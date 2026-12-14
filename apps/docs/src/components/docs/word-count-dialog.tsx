@@ -4,18 +4,13 @@
 import type { Editor } from '@tiptap/react';
 import { Button } from '@workspace/ui/components/button';
 import { DialogFooter } from '@workspace/ui/components/dialog';
+import type { DialogProps } from '@workspace/ui/components/form-dialog';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
 import { useState } from 'react';
 import type { TextCounts } from './word-count';
 import { countWords } from './word-count';
 
-type WordCountDialogProps = {
-    // The editor counted.
-    editor: Editor;
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    onCloseAutoFocus: (event: Event) => void;
-};
+type WordCountDialogProps = DialogProps & { editor: Editor };
 
 const ROWS: { key: keyof TextCounts; label: string }[] = [
     { key: 'words', label: 'Words' },

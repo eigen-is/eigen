@@ -7,7 +7,7 @@ tags: [webdav, drive, rclone, mountain-duck, sync, backup]
 related: [connect/mount-drive-on-your-computer, connect/app-passwords]
 crossSections: [drive]
 order: 50
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 On big folders, rclone and Mountain Duck are faster than Finder or File Explorer and keep the file list up to date. They connect to a drive with the same details as [Mount Drive on your computer](/support/connect/mount-drive-on-your-computer).
@@ -16,8 +16,8 @@ On big folders, rclone and Mountain Duck are faster than Finder or File Explorer
 
 On the [**Integrations**](/space/services) page in Space, get two things:
 
-- **The WebDAV URL** of the drive, under **WebDAV (Drive sync)**. Each drive needs its own connection.
-- **An [app password](/support/connect/app-passwords).** Type a name under **App passwords**, such as `rclone`, and click **Generate**. Copy the password now: it's shown only once.
+- **The WebDAV URL** of the drive, under **Drive (WebDAV)**. Each drive needs its own connection.
+- **An [app password](/support/connect/app-passwords).** Type a name in **New app password**, such as `rclone`, and click **Generate**. Copy the password now: it's shown only once.
 
 Your username is your Eigen email address.
 

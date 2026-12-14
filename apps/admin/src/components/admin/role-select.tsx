@@ -3,9 +3,11 @@
 // is never among them.
 
 import type { AssignableRole } from '@workspace/lib/types/admin';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 
 export const ROLE_LABELS: Record<AssignableRole, string> = { member: 'Member', admin: 'Admin' };
+
+const ROLE_OPTIONS = (['member', 'admin'] as const).map((value) => ({ value, label: ROLE_LABELS[value] }));
 
 export function RoleSelect({
     id,
@@ -18,16 +20,5 @@ export function RoleSelect({
     onChange: (role: AssignableRole) => void;
     className?: string;
 }) {
-    return (
-        // The two items below are the whole of what this can hand back.
-        <Select value={value} onValueChange={(next) => onChange(next === 'admin' ? 'admin' : 'member')}>
-            <SelectTrigger id={id} className={className}>
-                <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-                <SelectItem value="member">{ROLE_LABELS.member}</SelectItem>
-                <SelectItem value="admin">{ROLE_LABELS.admin}</SelectItem>
-            </SelectContent>
-        </Select>
-    );
+    return <OptionSelect id={id} value={value} onChange={onChange} options={ROLE_OPTIONS} className={className} />;
 }

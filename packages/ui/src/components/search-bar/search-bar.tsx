@@ -1,3 +1,6 @@
+// The search field above a list or on a page, such as Mail's messages or the help center's front page. What the user
+// types shows at once, and the host hears it after a short pause. The X clears the field and keeps the focus in it.
+
 import {
     InputGroup,
     InputGroupAddon,
@@ -10,44 +13,30 @@ import { Search, X } from 'lucide-react';
 import type { ChangeEvent, RefObject } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
-export type SearchBarProps = {
-    placeholder?: string;
+type SearchBarProps = {
+    placeholder: string;
     value: string;
     onChange: (value: string) => void;
-    className?: string;
     inputClassName?: string;
-    maxWidth?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'full';
     debounceMs?: number;
-    // Optional handle for imperative focus (mail's `/` shortcut). Forwarded to the input; callers
-    // that don't pass it are unaffected.
+    // Lets the host focus the field, as Mail's `/` shortcut does.
     inputRef?: RefObject<HTMLInputElement | null>;
 };
 
 export function SearchBar({
-    placeholder = 'Search...',
+    placeholder,
     value,
     onChange,
-    className,
     inputClassName,
-    maxWidth = 'sm',
     debounceMs = 200,
     inputRef,
 }: SearchBarProps) {
-    const maxWidthClasses = {
-        xs: 'max-w-xs',
-        sm: 'max-w-sm',
-        md: 'max-w-md',
-        lg: 'max-w-lg',
-        xl: 'max-w-xl',
-        full: 'max-w-full',
-    };
-
     const [displayValue, setDisplayValue] = useState(value);
     const lastEmittedRef = useRef(value);
     const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
     const internalRef = useRef<HTMLInputElement>(null);
 
-    // Sync from parent only for external changes (e.g. clear button)
+    // Takes over a value the host changed itself, not the echo of what was typed here.
     if (value !== lastEmittedRef.current && value !== displayValue) {
         lastEmittedRef.current = value;
         setDisplayValue(value);
@@ -55,7 +44,6 @@ export function SearchBar({
 
     useEffect(() => () => clearTimeout(timerRef.current), []);
 
-    // Merge the optional external ref with the internal one used for the clear button's refocus.
     const setInputRef = (el: HTMLInputElement | null) => {
         internalRef.current = el;
         if (inputRef) inputRef.current = el;
@@ -71,7 +59,6 @@ export function SearchBar({
         }, debounceMs);
     };
 
-    // Clear immediately (no debounce) and keep focus in the field so the user can retype.
     const handleClear = () => {
         clearTimeout(timerRef.current);
         setDisplayValue('');
@@ -81,30 +68,28 @@ export function SearchBar({
     };
 
     return (
-        <div className={cn('w-full', maxWidthClasses[maxWidth], className)}>
-            <InputGroup>
-                <InputGroupAddon align="inline-start">
-                    <InputGroupText>
-                        <Search className="h-4 w-4" />
-                    </InputGroupText>
+        <InputGroup>
+            <InputGroupAddon align="inline-start">
+                <InputGroupText>
+                    <Search className="h-4 w-4" />
+                </InputGroupText>
+            </InputGroupAddon>
+            <InputGroupInput
+                ref={setInputRef}
+                type="text"
+                placeholder={placeholder}
+                className={cn('w-full', inputClassName)}
+                value={displayValue}
+                onChange={handleChange}
+                autoComplete="one-time-code"
+            />
+            {displayValue && (
+                <InputGroupAddon align="inline-end">
+                    <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={handleClear}>
+                        <X />
+                    </InputGroupButton>
                 </InputGroupAddon>
-                <InputGroupInput
-                    ref={setInputRef}
-                    type="text"
-                    placeholder={placeholder}
-                    className={cn('w-full', inputClassName)}
-                    value={displayValue}
-                    onChange={handleChange}
-                    autoComplete="one-time-code"
-                />
-                {displayValue && (
-                    <InputGroupAddon align="inline-end">
-                        <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={handleClear}>
-                            <X />
-                        </InputGroupButton>
-                    </InputGroupAddon>
-                )}
-            </InputGroup>
-        </div>
+            )}
+        </InputGroup>
     );
 }

@@ -13,6 +13,7 @@ import { renderInDocument } from '../render-in-document';
 installHappyDom();
 
 const { act, createElement, useState } = await import('react');
+const { useMutation } = await import('@tanstack/react-query');
 const { createPortal } = await import('react-dom');
 const { FormShell, useFormSubmitted } = await import('../../components/form-shell');
 const { RadioGroup, RadioGroupItem } = await import('../../components/radio-group');
@@ -167,6 +168,28 @@ test('a refused submit focuses the field it marked invalid', async () => {
     ({ unmount } = await renderInDocument(createElement(CheckedForm)));
     await keydown(byLabel('Title'), { key: 'Enter', metaKey: true });
     expect(document.activeElement).toBe(byLabel('End'));
+});
+
+// Takes the field's error from the mutation the server refused, which renders a task after the rejection.
+function ServerCheckedForm() {
+    const save = useMutation({ mutationFn: () => Promise.reject(new Error('Taken')) });
+    return createElement(FormShell, {
+        onSubmit: async () => {
+            await save.mutateAsync().catch(() => {});
+            return false as const;
+        },
+        children: [
+            createElement('input', { key: 'title', 'aria-label': 'Title' }),
+            createElement('input', { key: 'name', 'aria-label': 'Name', 'aria-invalid': !!save.error || undefined }),
+        ],
+    });
+}
+
+test("a field the server refused gets the focus once its mutation's error shows", async () => {
+    ({ unmount } = await renderInDocument(createElement(ServerCheckedForm)));
+    await keydown(byLabel('Title'), { key: 'Enter', metaKey: true });
+    await act(nextTask);
+    expect(document.activeElement === byLabel('Name')).toBe(true);
 });
 
 // Refuses and hides itself as it opens another dialog over it, as Edit event does for a recurring event's choice.

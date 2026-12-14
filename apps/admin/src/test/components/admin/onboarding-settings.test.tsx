@@ -52,16 +52,16 @@ test('Onboarding keeps the page contract', async () => {
         kind: 'page',
         render: () => createElement(OnboardingSettingsPage),
         submitLabel: 'Save',
-        firstField: 'Subject',
+        firstField: 'Invite email subject',
         onSubmit: saveSettings,
-        makeChanged: () => type('Subject', 'Hi'),
-        modEnterFields: ['Body'],
+        makeChanged: () => type('Invite email subject', 'Hi'),
+        modEnterFields: ['Invite email body'],
     });
 });
 
 test('Ctrl+Enter in an email body saves the page, with no line break added', async () => {
     await openPage();
-    await type('Subject', 'You are in!');
+    await type('Invite email subject', 'You are in!');
     const body = document.querySelector('.ProseMirror');
     if (!body) throw new Error('the page has no invite body');
     // Happy-dom is no Mac, so the editor's Mod is Ctrl.

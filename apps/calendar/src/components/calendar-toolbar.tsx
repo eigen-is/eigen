@@ -4,20 +4,14 @@
 // keeps the day. It also binds Google's keys for the same moves, and c for New event, while no dialog or menu is open
 // and the focus is not in the event's column.
 
-import {
-    CALENDAR_VIEW_LABELS,
-    isCalendarViewMode,
-    stepFocus,
-    useCalendarShortcuts,
-    viewTitle,
-} from '@workspace/lib/calendar';
+import { CALENDAR_VIEW_LABELS, stepFocus, useCalendarShortcuts, viewTitle } from '@workspace/lib/calendar';
 import type { CalendarViewMode } from '@workspace/lib/types/calendar';
 import { CALENDAR_VIEW_MODES } from '@workspace/lib/types/calendar';
 import { Button } from '@workspace/ui/components/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { useLayout } from '@workspace/ui/components/layout/app';
 import { KebabTrigger, Toolbar, ToolbarTitle, TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { useDialogOpen, useMenuOpen } from '@workspace/ui/hooks/use-dialog-open';
 import { useFocusInDetail } from '@workspace/ui/hooks/use-focus-in-detail';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -57,7 +51,7 @@ export function CalendarToolbar({ mode, focus, onCreateEvent }: CalendarToolbarP
                         Today
                     </Button>
                 )}
-                <ToolbarTitle className="text-lg">{viewTitle(mode, focus)}</ToolbarTitle>
+                <ToolbarTitle>{viewTitle(mode, focus)}</ToolbarTitle>
             </div>
 
             <div className="flex items-center gap-2">
@@ -81,23 +75,13 @@ export function CalendarToolbar({ mode, focus, onCreateEvent }: CalendarToolbarP
                         </DropdownMenuContent>
                     </DropdownMenu>
                 ) : (
-                    <Select
+                    <OptionSelect
+                        aria-label="View"
                         value={mode}
-                        onValueChange={(value) => {
-                            if (isCalendarViewMode(value)) show(value, focus);
-                        }}
-                    >
-                        <SelectTrigger className="w-28 h-8">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {VIEW_OPTIONS.map(({ value, label }) => (
-                                <SelectItem key={value} value={value}>
-                                    {label}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                        onChange={(value) => show(value, focus)}
+                        options={VIEW_OPTIONS}
+                        className="w-28 h-8"
+                    />
                 )}
             </div>
         </Toolbar>

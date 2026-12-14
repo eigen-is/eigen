@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
 import { APP_PASSWORD_LENGTH } from '../../lib/auth/auth';
 import { updateServerConfig } from '../../lib/config/server-config';
 import { basicAuth } from '../dav-test-helpers';
@@ -207,8 +208,7 @@ describe('Protocol Auth', () => {
             }),
         );
         expect(res.status).toBe(200);
-        const body = await res.json();
-        expect(body.userId).toBe(ctx.alice.user.id);
+        expect(await res.json()).toEqual({ email: ctx.alice.user.email, home: `home/${ctx.alice.user.id}` });
     });
 
     test('internal auth endpoint rejects wrong password', async () => {
@@ -433,6 +433,24 @@ describe('Protocol Auth', () => {
                 await expect(verifyProtocolAuth(email, 'wrongpassword', 'mail')).rejects.toThrow('Unauthorized');
             }
             await expect(verifyProtocolAuth(email, 'wrongpassword', 'mail')).rejects.toThrow('Too many failed');
+        });
+
+        test('every spelling of one address shares one count', async () => {
+            const { email } = await freshMember();
+            // Invisible soft hyphens, which take the address past its longest and leave the domain within it.
+            const room = EMAIL_MAX_LENGTH - '@test.eigen.is'.length;
+            const padded = [0, 1, 2, 3].map((less) => email + String.fromCharCode(0xad).repeat(room - less));
+            const spellings = [email, `${email.toUpperCase()}.`, ...padded];
+            for (let i = 0; i < 10; i++) {
+                await expect(
+                    verifyProtocolAuth(spellings[i % spellings.length], 'wrongpassword', 'mail'),
+                ).rejects.toThrow('Unauthorized');
+            }
+            for (const spelling of spellings) {
+                await expect(verifyProtocolAuth(spelling, 'testpassword123', 'mail')).rejects.toThrow(
+                    'Too many failed',
+                );
+            }
         });
 
         test('a successful auth clears the failure counter', async () => {

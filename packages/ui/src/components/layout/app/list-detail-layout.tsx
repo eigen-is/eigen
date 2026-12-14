@@ -1,6 +1,6 @@
 // The page of a list whose items open a detail, such as the contacts, users and teams pages. With nothing selected
-// the list fills the page. Selecting an item opens its detail beside a narrower list, as a detail column, whose X, Esc
-// and phone back close it. On a phone the detail replaces the list. The page passes `detail` only while its URL names
+// the list fills the page. Selecting an item opens its detail beside a narrower list, as a detail column no wider than
+// a settings page, whose X, Esc and phone back close it. On a phone the detail replaces the list. The page passes `detail` only while its URL names
 // a selection, and opens and closes it through useDetailHistory, so back after a close never reopens the item.
 
 import type { ReactNode } from 'react';
@@ -36,7 +36,7 @@ export function ListDetailLayout({
             </Column>
             {open && (
                 <DetailColumn width="flex" actions={detailToolbar} onClose={onClose} fill={fillDetail}>
-                    {detail}
+                    {fillDetail ? detail : <div className="max-w-(--reading-col)">{detail}</div>}
                 </DetailColumn>
             )}
         </ColumnLayout>

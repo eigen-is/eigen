@@ -30,7 +30,7 @@ A reference has four forms:
 | person | 32 letters and digits | `7OEwianTfhULu6iG8wQz4G2dO5G2w0B4` |
 | team | `team_` and 32 letters and digits | `team_Qk3…` |
 | org | `org_` and 32 letters and digits, only as the owner of a Home | `org_9fB…` |
-| email | a valid address, in lower case | `jan@other.org` |
+| email | a valid address, in [the one spelling](#every-spelling-of-an-address-is-one-person) Eigen keeps | `jan@other.org` |
 
 One parser, `parseReference`, reads all four, on the server and in the browser alike. The server and the browser must never disagree about who a string names.
 
@@ -43,7 +43,8 @@ A reference holds no name. So a new name or photo changes nothing stored. Each p
 | Chat author, whisper target, comment author, card creator, assignee | yes | no | yes |
 | The actor of a history row or a notification | yes | no | yes |
 | Mention | yes | no | yes |
-| Calendar attendee and organizer | yes, as a stamp on the line | no | the line's address itself |
+| Calendar attendee | yes, as a stamp on the line | no | the line's address itself |
+| Calendar organizer | yes, as a stamp on the line | yes, for a team with a mailbox | the line's address itself |
 | Owner of a Home | yes | yes | never |
 
 The domain docs explain each rule ([ACL.md](ACL.md), [CALENDAR.md](CALENDAR.md), [CHAT.md](CHAT.md), [COMMENTS.md](COMMENTS.md)).
@@ -65,6 +66,27 @@ Accepted: a guest can't be upgraded to a member, and nothing moves a guest's sha
 
 Mail asks its own questions, because it is about delivery, not about who someone is. Which addresses this server delivers to, and whether it keeps the mailbox, are separate functions in the same file as `isMemberDomainAddress`. An SSO domain is a member domain, but the server has no mailboxes there. An account the server keeps no mailbox for gets no Mail ([SSO.md](SSO.md#an-account-the-server-does-not-host-gets-no-mail)). Mail asks `isMemberDomainAddress` where a member's links differ, because they are bare: which copy of a sent mail each recipient gets, and whether a link in a sent mail or a system email carries `?email=` for a guest ([MAIL.md](MAIL.md)).
 
+## Every spelling of an address is one person
+
+One mailbox can be written in more than one way: with capitals, with the DNS root's dot as in `acme.com.`, with fullwidth letters or an invisible character in the domain, or with an international domain either in the letters people read, `münchen.de`, or in the `xn--` form DNS uses. So Eigen keeps an outside address in one spelling, and compares addresses in it: lower case, with the domain in the letters people read. `cleanAddress` (`packages/lib/src/validation/email.ts`) gives it, on the server and in the browser. A share with `Zoe@xn--mnchen-3ya.de` and a sign-in as `zoe@münchen.de` are one guest. Before the `@` only capitals fold, because whether `jan+x` is Jan is for the other mail server to say.
+
+The `xn--` form stays where a machine needs it (`wireAddress`):
+
+- **A member's account and a team's address** (`memberAddress`), because better-auth's password sign-in takes nothing else. A lookup turns any spelling into the stored one, so `bob@acme.com.` is Bob.
+- **Every check of a domain** (`addressDomain`). It folds nothing the mailer would not: `acme.com/x` and `acme.com:25` are not `acme.com`.
+- **The guest and organizer lines Eigen writes** into a calendar file ([CALENDAR.md](CALENDAR.md#a-line-keeps-its-spelling-and-people-compare-by-mailbox)).
+- **Sending**, where nodemailer converts the domain itself.
+
+A calendar file, a contact card and a received mail keep what their writer wrote, so a comparison with one cleans both sides.
+
+Text is checked as it was written and again once it is clean (`parseEmailAddress`), because folding a domain can drop the character that makes the text no address, such as a tab, or add one: `bob@⑴acme.com` becomes `bob@(1)acme.com`, which some mail servers deliver to Bob. A domain with a bracket, a quote or another character an address is punctuated with is no address at all (`validateEmailAddress`), since a mail server skips some of them. A domain longer than an address can be is only lower-cased, because folding takes seconds on a hostile sender's 100 KB.
+
+Accepted: letters that only look alike make another person, such as a Cyrillic `а` in `acme.com`. They never make a member, and Eigen shows them with no warning, as it does in received mail. Reopen if someone is fooled by one.
+
+Accepted: an address stored in another spelling, such as a share with `zoe@xn--mnchen-3ya.de`, is a person of its own whom nobody can sign in as, so people share again. Rewriting every stored reference costs more than the few such shares. Reopen if servers with many of them turn up.
+
+On a server whose own mail domain is international, members see their own address in the `xn--` form ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#sharing-teams-and-accounts)).
+
 ## An address cannot change
 
 Once an account exists, its address is fixed. The server refuses any update that gives an account an address no account holds, and admins have no right to set one.
@@ -77,7 +99,7 @@ People think in addresses, so addresses still come in. A person types one in the
 
 1. An address on a member domain becomes the id of the member who holds it now. If no member holds it, the request is refused: "No account with this address yet. Ask an admin to create it, or share with a team."
 2. A role address such as postmaster is refused with its own message, because no admin can create that account. A name reserved for people, such as admin@, can't be made into an account either, so no member holds it and it meets the refusal of item 1. A team's address is refused as taken, with a message that points to the team or its members, since an address is never both a team's and a person's ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#a-teams-mail-address-is-a-row-in-users3db)).
-3. Any other address stays as it is. It is a guest.
+3. Any other address is a guest, kept in its one spelling.
 
 Everywhere else the browser sends references. A person picker hands the browser a reference, and the browser sends that back. So the server never has to guess who an address meant.
 

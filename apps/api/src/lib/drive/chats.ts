@@ -9,6 +9,7 @@ import { readerRefs } from '@workspace/lib/types/drive-access';
 import { CARD_TITLE_MAX_LENGTH } from '@workspace/lib/types/file-history';
 import type { Reference } from '@workspace/lib/types/owner';
 import { emailReference } from '@workspace/lib/types/owner';
+import { cleanAddress, truncateText } from '@workspace/lib/validation';
 import { withCommentIndex } from '../chat';
 import { broadcastCommentIndexUpdated } from '../chat/sse-events';
 import { ApiError } from '../core';
@@ -78,12 +79,12 @@ export async function assignComment(
         let picked = readers.find((ref) => ref === (typed ?? value));
         if (!picked && typed) {
             const accounts = await resolveReferences(readers);
-            picked = readers.find((ref) => accounts.get(ref)?.some((account) => account.email === typed));
+            picked = readers.find((ref) => accounts.get(ref)?.some((account) => cleanAddress(account.email) === typed));
         }
         if (!picked) throw new ApiError(400, 'Assignee is not a member of this document');
         assignee = picked;
     }
-    const card = title?.slice(0, CARD_TITLE_MAX_LENGTH);
+    const card = title && truncateText(title, CARD_TITLE_MAX_LENGTH);
     const changed = await withCommentIndex(drive, mountId, pathId, async (index) => {
         // Another assignment may land during the checks, so the change is decided against the row as it is now.
         const current = await index.get(chatName);
@@ -124,7 +125,7 @@ export async function setCommentStatus(
     user: User,
     title?: string,
 ): Promise<void> {
-    const card = title?.slice(0, CARD_TITLE_MAX_LENGTH);
+    const card = title && truncateText(title, CARD_TITLE_MAX_LENGTH);
     await withCommentIndex(drive, mountId, pathId, async (index) => {
         if (!(await index.get(chatName))) throw new ApiError(404, 'Comment thread not found');
         if (card) await index.setTitle(chatName, card);

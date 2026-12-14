@@ -2,7 +2,7 @@
 
 > **TLDR:** Full-text search is SQLite FTS5 inside each domain's own database, with no search service: `emails_fts` in `mail.db`, and `paths_fts` (names) plus `paths_content_fts` (bodies) in every mount's `metadata.db`. One route, `GET /search/:ownerId`, fans out and returns `{ mail, file }`. Three things are not obvious from the code: a `bm25()` score is never compared across two indexes, so the final file list sorts by recency; the `contentDirty` bit on `paths` is the reindex queue; and a document's body comes from the same readers export and preview use. Calendar events and contacts have no index. Finding a match inside the open document is [IN_DOCUMENT_SEARCH.md](IN_DOCUMENT_SEARCH.md).
 
-Search answers "which mail or file holds this term". Two places ask it. The ⌘K command palette shows mail and file hits as you type ([COMMAND-PALETTE.md](COMMAND-PALETTE.md)), and the mail app's search box shows mail hits. Both read the user's own Home: their mail, the files in their Drive mounts and, for the palette, their teams' drives, which the home relay reads in each team's Home ([SCALABILITY.md](SCALABILITY.md)).
+Search answers "which mail or file holds this term". Two places ask it. The ⌘K command palette shows mail and file hits as you type ([COMMAND-PALETTE.md](COMMAND-PALETTE.md)), and the mail app's search box shows mail hits from the account on screen, the user's own or a team's. The palette's mail hits come from the user's own mailbox or, in the Mail app, from the account on screen. Its file hits come from the user's own Home: the files in their Drive mounts and their teams' drives, which the home relay reads in each team's Home ([SCALABILITY.md](SCALABILITY.md)).
 
 A body index needs plain text. So docs, sheets, slides and drawings are read through the document content layer ([DOCUMENT-CONTENT-LAYER.md](DOCUMENT-CONTENT-LAYER.md)) in a background transform process ([DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md)). The client caches results for a short time and drops them on the SSE events that can change a hit ([SSE.md](SSE.md)).
 
@@ -22,7 +22,7 @@ Every search runs in two passes. Pass 1 is raw SQL: the FTS join ranks by `bm25(
 
 ## Mail matches the whole body, a draft only its preview
 
-`emails_fts` covers the subject, the sender and recipient columns and `textShort`, tokenized `porter unicode61`. Received mail stores its whole plain text in `textShort`. The list view cuts it to `MAIL_PREVIEW_CHARS` (200) at the response, so search still matches the full body. A draft save writes `textShort` already cut to 200 characters, so a draft is found only by its opening. The UPDATE trigger has no column gate, because a draft save rewrites several indexed columns at once.
+`emails_fts` covers the subject, the sender and recipient columns and `textShort`, tokenized `porter unicode61`. Received mail stores its whole plain text in `textShort`. The list view cuts it to `MAIL_PREVIEW_MAX_LENGTH` (200) at the response, so search still matches the full body. A draft save writes `textShort` already cut to 200 characters, so a draft is found only by its opening. The UPDATE trigger has no column gate, because a draft save rewrites several indexed columns at once.
 
 ## A mail filter narrows before the index ranks
 
@@ -42,7 +42,7 @@ The `paths_fts` UPDATE trigger fires only when the name changes, so the frequent
 
 A `bm25()` score is comparable only within one index. So `Drive.search` (`apps/api/src/lib/drive/drive.ts`) merges each mount's results and sorts them by `updatedAt`. That sort runs even for a single mount, so the name-first order decides which files make the cut but not the order they come back in.
 
-`teams=1` goes through `aggregateFileSearch` (`lib/drive/aggregate.ts`), which asks each of the caller's team homes through the home relay's `getFromHomes` (`'drive:search'`), dedupes by path id and sorts by recency again. A team home that fails to answer, or does not open within the relay's deadline, is left out. Mail stays personal, and items other users shared into the home are not searched.
+`teams=1` goes through `aggregateFileSearch` (`lib/drive/aggregate.ts`), which asks each of the caller's team homes through the home relay's `getFromHomes` (`'drive:search'`), dedupes by path id and sorts by recency again. A team home that fails to answer, or does not open within the relay's deadline, is left out. Items other users shared into the home are not searched.
 
 ## Body text lives in its own table
 
@@ -88,7 +88,7 @@ The drain clears the bit before it extracts, so a write that lands while the ext
 
 ## The route is self-only and returns domain types
 
-`GET /search/:ownerId` (`apps/api/src/routes/search.ts`) refuses guests and anyone but the owner. `sources` narrows against the shared `SearchSource` union (`packages/lib/src/types/search.ts`), so the two ends can't drift. The response carries the canonical `EmailSummary` and `DrivePath`, so an app renders hits with its existing row components. No score crosses the wire.
+`GET /search/:ownerId` (`apps/api/src/routes/search.ts`) refuses guests and anyone but the owner, with one exception: for `sources=mail` alone it takes a team's id from a member, through the same `resolveMail` as the mail routes, so the Mail app's search box and its palette search the account on screen. `sources` narrows against the shared `SearchSource` union (`packages/lib/src/types/search.ts`), so the two ends can't drift. The response carries the canonical `EmailSummary` and `DrivePath`, so an app renders hits with its existing row components. No score crosses the wire.
 
 ## The client caches per owner and events invalidate it
 

@@ -1,11 +1,13 @@
 // Backups keeps the page contract, and its Save sends only the backup settings that changed. A saved secret is never
 // shown: the page opens with nothing to save and saves the bucket with it blank, until the bucket moves, which asks for
-// it again. A save that brings a notice about the bucket shows it until dismissed.
+// it again. The number of backups to keep can be emptied and retyped, and one the server refuses saves nothing. A save
+// that brings a notice about the bucket shows it until dismissed.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import type { ServerSettingsView } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { renderInDocument } from '@workspace/ui/test/render-in-document';
+import { renderInDocument, unmountAllRoots } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
@@ -24,10 +26,12 @@ const WITH_SAVED_SECRET: ServerSettingsView['backups'] = {
     upload: { enabled: true, s3: { ...destination, secretSaved: true }, keep: 30 },
 };
 let backups = BACKUPS;
+let hasS3Mounts = false;
 const mutation = { mutate: () => {}, mutateAsync: async () => {}, isPending: false };
 const save = mock(async (_body: object): Promise<{ notice?: string; warning?: string }> => ({}));
 afterEach(() => {
     backups = BACKUPS;
+    hasS3Mounts = false;
     save.mockClear();
 });
 
@@ -42,7 +46,7 @@ mock.module('@workspace/lib/settings', () => ({
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
-    useServerArchives: () => ({ data: { archives: [], hasS3Mounts: false }, isLoading: false, isError: false }),
+    useServerArchives: () => ({ data: { archives: [], hasS3Mounts }, isLoading: false, isError: false }),
     useServerBackupJobs: () => ({ data: [], isError: false }),
     useStartServerBackup: () => mutation,
     useUploadServerArchive: () => mutation,
@@ -102,10 +106,40 @@ test('a change to the schedule alone saves the schedule and nothing else', async
     expect(save.mock.calls).toEqual([[{ backups: { schedule: { enabled: true, keep: 14 } } }]]);
 });
 
+test('the backups to keep can be emptied and retyped, and a number out of range saves nothing', async () => {
+    const keep = 'Backups to keep in the bucket';
+    backups = WITH_SAVED_SECRET;
+    await openPage();
+    for (const value of ['', '0', String(BACKUP_KEEP_MAX + 1), '2.5']) {
+        await type(keep, value);
+        expect(input(keep).value).toBe(value);
+        await clickSave();
+        expect(document.getElementById(input(keep).getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+            `Use a whole number from 1 to ${BACKUP_KEEP_MAX}`,
+        );
+        expect(save).not.toHaveBeenCalled();
+    }
+    await type(keep, '5');
+    await clickSave();
+    expect(save.mock.calls).toEqual([[{ backups: { upload: { keep: 5 } } }]]);
+});
+
+test('a half switched off with its number emptied saves without that number', async () => {
+    backups = { schedule: { ...BACKUPS.schedule, enabled: true }, upload: WITH_SAVED_SECRET.upload };
+    await openPage();
+    await type('Nightly backups to keep', '');
+    await act(async () => field('Back up every night').click());
+    await type('Backups to keep in the bucket', '0');
+    await act(async () => field('Upload to a backup bucket').click());
+    await clickSave();
+    expect(save.mock.calls).toEqual([[{ backups: { schedule: { enabled: false }, upload: { enabled: false } } }]]);
+});
+
 test('the backups page with a saved secret opens with nothing to save', async () => {
     backups = WITH_SAVED_SECRET;
     await openPage();
-    expect(button('Save')).toBeUndefined();
+    await act(async () => button('Save')?.click());
+    expect(save).not.toHaveBeenCalled();
 });
 
 test('a blank backup secret saves, the bucket sent whole', async () => {
@@ -137,4 +171,13 @@ test('a notice the save brings shows until dismissed', async () => {
     expect(document.body.textContent).toContain('Versioning is off.');
     await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')?.click());
     expect(document.body.textContent).not.toContain('Write the keys down.');
+});
+
+test('what to back up is a choice only while a mount keeps its files in a bucket', async () => {
+    await openPage();
+    expect(() => field('What to back up')).toThrow();
+    await unmountAllRoots();
+    hasS3Mounts = true;
+    await openPage();
+    expect(field('What to back up').getAttribute('role')).toBe('combobox');
 });

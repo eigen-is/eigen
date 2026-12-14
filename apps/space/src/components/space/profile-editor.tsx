@@ -2,137 +2,58 @@
 // the user's own contact card and returns to Space's start page, where a toast says it saved. A field the user changed
 // stays, and every other field follows the card, so a sync or a refused Save moves only what nobody touched.
 
-import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate } from '@tanstack/react-router';
 import { useMeContact, useUpdateProfile } from '@workspace/lib/contacts';
 import type { Contact } from '@workspace/lib/types/contact';
 import { contactFullName } from '@workspace/lib/types/contact';
+import { useFollowedFields } from '@workspace/lib/use-followed-fields';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
-import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@workspace/ui/components/form';
-import { Input } from '@workspace/ui/components/input';
 import { ErrorState, LoadingState, PageForm } from '@workspace/ui/components/layout/app';
-import { useContactAvatarUpload } from '@workspace/ui/components/use-contact-avatar-upload';
-import { useFollowedFields } from '@workspace/ui/hooks/use-followed-fields';
-import { InfoIcon } from 'lucide-react';
-import { useMemo } from 'react';
-import { useForm } from 'react-hook-form';
-import { z } from 'zod';
-
-const formSchema = z.object({
-    firstName: z.string().min(1, 'First name is required'),
-    lastName: z.string(),
-    avatar: z.string().nullable(),
-});
-
-type ProfileFormValues = z.infer<typeof formSchema>;
-
-const FORM_FIELDS = formSchema.keyof().options;
+import { PersonSection } from '@workspace/ui/components/user';
 
 export function ProfileEditor() {
-    const { data: contact, isLoading, error: fetchError } = useMeContact();
+    const { data: contact, error } = useMeContact();
+
+    if (contact) return <ProfileForm contact={contact} />;
+    return error ? <ErrorState message="Failed to load your profile information." /> : <LoadingState />;
+}
+
+function ProfileForm({ contact }: { contact: Contact }) {
     const updateProfile = useUpdateProfile();
     const navigate = useNavigate();
 
-    const form = useForm<ProfileFormValues>({
-        resolver: zodResolver(formSchema),
-        defaultValues: { firstName: '', lastName: '', avatar: null },
+    const { fields, edit, typing } = useFollowedFields({
+        firstName: contact.firstName,
+        lastName: contact.lastName,
+        avatar: contact.avatar ?? '',
     });
+    const { heldEtag, saveHeld } = useHeldEtag(contact.etag, typing);
 
-    const record = useMemo(() => (contact ? formValues(contact) : undefined), [contact]);
-    const typing = useFollowedFields(form, FORM_FIELDS, record);
-    const { heldEtag, saveHeld } = useHeldEtag(contact?.etag ?? '', typing);
+    const problems = { firstName: !fields.firstName.trim() && 'Add a first name' };
 
-    form.register('avatar');
-    const avatar = form.watch('avatar');
-    const setAvatar = (url: string | null) => form.setValue('avatar', url, { shouldDirty: true });
-    const uploadAvatar = useContactAvatarUpload(setAvatar);
-
-    const handleSubmit = form.handleSubmit(async (data) => {
-        if (!contact) return;
-
+    const handleSubmit = async () => {
+        if (problems.firstName) return false;
         await saveHeld(async () => {
             await updateProfile.mutateAsync({
                 ...contact,
-                firstName: data.firstName,
-                lastName: data.lastName,
-                avatar: data.avatar || '',
+                ...fields,
+                firstName: fields.firstName.trim(),
                 etag: heldEtag,
             });
             await navigate({ to: '/', ignoreBlocker: true });
         });
-    });
-
-    if (isLoading && !contact) {
-        return <LoadingState />;
-    }
-
-    if (fetchError && !contact) {
-        return <ErrorState message="Failed to load your profile information." />;
-    }
+    };
 
     return (
-        <Form {...form}>
-            <PageForm changed={typing} onSubmit={handleSubmit} submitLabel="Save">
-                <div className="flex justify-center mb-8">
-                    <AvatarEditor
-                        name={contact ? contactFullName(contact) : ''}
-                        avatar={avatar || ''}
-                        onRemove={avatar ? () => setAvatar(null) : undefined}
-                        onUpload={uploadAvatar}
-                    />
-                </div>
-
-                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                    <FormField
-                        control={form.control}
-                        name="firstName"
-                        render={({ field }) => (
-                            <FormItem>
-                                <FormLabel>First name</FormLabel>
-                                <FormControl>
-                                    <Input placeholder="Enter your first name" {...field} />
-                                </FormControl>
-                                <FormMessage />
-                            </FormItem>
-                        )}
-                    />
-
-                    <FormField
-                        control={form.control}
-                        name="lastName"
-                        render={({ field }) => (
-                            <FormItem>
-                                <FormLabel>Last name</FormLabel>
-                                <FormControl>
-                                    <Input placeholder="Enter your last name" {...field} />
-                                </FormControl>
-                                <FormMessage />
-                            </FormItem>
-                        )}
-                    />
-                </div>
-                <div className="bg-accent border text-accent-foreground rounded-md p-4">
-                    <div className="flex">
-                        <InfoIcon className="h-5 w-5 text-primary mr-2" />
-                        <div>
-                            <h3 className="font-medium">Important</h3>
-                            <p className="text-sm">
-                                Your profile picture and name are public information visible to other users. These
-                                details may appear in shared workspaces, messages, and documents throughout Eigen.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-            </PageForm>
-        </Form>
+        <PageForm changed={typing} onSubmit={handleSubmit} submitLabel="Save">
+            <PersonSection
+                own
+                name={contactFullName(contact)}
+                description="Your picture and name are public. Everyone in your Eigen sees them, and so can guests and anyone who opens a public link to your files."
+                fields={fields}
+                onChange={edit}
+                firstNameProblem={problems.firstName}
+            />
+        </PageForm>
     );
-}
-
-function formValues(contact: Contact): ProfileFormValues {
-    return {
-        firstName: contact.firstName,
-        lastName: contact.lastName,
-        avatar: contact.avatar || null,
-    };
 }

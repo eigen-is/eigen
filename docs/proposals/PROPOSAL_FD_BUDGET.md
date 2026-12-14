@@ -64,8 +64,8 @@ Per-home cost is **variable**:
   more; mounts on remote storage also run an `UploadQueue`/`ContentReindexQueue` (timers plus
   transient staging-file fds during `VACUUM INTO` + upload).
 - **+3–6 per open document container**: `Mount.documentDbs` caches a `ManagedDatabase` per `data.db` and `comments.db` while a reader or an open collab document holds it, and for five minutes after the last one lets go ([DATABASE.md](../DATABASE.md#a-reader-holds-a-container-database-only-while-it-runs)).
-- **TeamHome**: no mail/contacts/notifications → `calendar.db` + per-mount `metadata.db` +
-  `shared.db`, ~6–12 fds. **GuestHome** ~6–9. **OrgHome** ~0 (no subsystems).
+- **TeamHome**: no contacts/notifications → `calendar.db` + per-mount `metadata.db` +
+  `shared.db`, ~6–12 fds, and for a team with a mailbox also `mail.db` and the mail watchers. **GuestHome** ~6–9. **OrgHome** ~0 (no subsystems).
 
 Process-wide, independent of Homes: `users3.db` (auth — `auth.ts` opens two drizzle
 connections), `eigen.db` (share registry), `waitlist.db`, the listening socket, one socket per

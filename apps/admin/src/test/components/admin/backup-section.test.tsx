@@ -1,9 +1,10 @@
 // Uploading an archive is the owner's alone: another admin's Backup section offers no Upload backup. A team's archive
 // holds its mounts' secrets, so another admin can't create or download one either. A restore or delete asks first in
-// one red confirm that names the copy it acts on.
+// one red confirm that names the copy it acts on, and a restore of the whole account names the person or team.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { BackupArtifact, BackupSafetyCopy } from '@workspace/lib/types/backup';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { menuRows } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
@@ -32,6 +33,17 @@ afterAll(() => {
 const { act, createElement } = await import('react');
 const { BackupSection } = await import('../../../components/admin/backup-section');
 
+const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label);
+
+// The rows of the first backup's ⋮ menu, which Radix opens on a pointer press.
+async function menuOfFirst() {
+    const menu = document.querySelector('button[aria-label="More actions"]');
+    await act(async () => {
+        menu?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    });
+    return menuRows();
+}
+
 let unmount = async () => {};
 afterEach(async () => {
     await unmount();
@@ -41,13 +53,17 @@ afterEach(async () => {
 });
 
 test('the owner sees Upload backup, and another admin does not', async () => {
-    ({ unmount } = await renderInDocument(createElement(BackupSection, { ownerId: 'user-1' })));
-    expect(document.body.textContent).toContain('Create backup');
+    ({ unmount } = await renderInDocument(
+        createElement(BackupSection, { ownerId: 'user-1', ownerName: 'Ada Lovelace' }),
+    ));
+    expect(document.body.textContent).toContain('Back up now');
     expect(document.body.textContent).not.toContain('Upload backup');
     await unmount();
 
     isOwner = true;
-    ({ unmount } = await renderInDocument(createElement(BackupSection, { ownerId: 'user-1' })));
+    ({ unmount } = await renderInDocument(
+        createElement(BackupSection, { ownerId: 'user-1', ownerName: 'Ada Lovelace' }),
+    ));
     expect(document.body.textContent).toContain('Upload backup');
 });
 
@@ -62,27 +78,25 @@ test("a team's archive is created and downloaded by the owner alone", async () =
             verify: { status: 'unverified', failures: [] },
         },
     ];
-    const download = () => document.querySelector('button[aria-label="Download"]');
-    ({ unmount } = await renderInDocument(createElement(BackupSection, { ownerId: team })));
-    expect(document.body.textContent).not.toContain('Create backup');
-    expect(download()).toBeNull();
-    expect(document.querySelector('button[aria-label="Verify"]')).not.toBeNull();
+    ({ unmount } = await renderInDocument(createElement(BackupSection, { ownerId: team, ownerName: 'Design' })));
+    expect(document.body.textContent).not.toContain('Back up now');
+    expect(button('Verify')).toBeDefined();
+    expect(await menuOfFirst()).toEqual(['Delete']);
     await unmount();
 
     isOwner = true;
-    ({ unmount } = await renderInDocument(createElement(BackupSection, { ownerId: team })));
-    expect(document.body.textContent).toContain('Create backup');
-    expect(download()).not.toBeNull();
+    ({ unmount } = await renderInDocument(createElement(BackupSection, { ownerId: team, ownerName: 'Design' })));
+    expect(document.body.textContent).toContain('Back up now');
+    expect(await menuOfFirst()).toEqual(['Download', 'Delete']);
 });
 
-test('Restore this copy asks in a red confirm that names the copy', async () => {
+test('Restore on a safety copy asks in a red confirm that names the copy', async () => {
     const name = 'user-1.pre-restore-20261101-120000';
     backups.safetyCopies = [{ name, kind: 'pre-restore', createdAt: new Date(), bytes: 1024, truncated: false }];
-    ({ unmount } = await renderInDocument(createElement(BackupSection, { ownerId: 'user-1' })));
-    const restore = document.querySelector('button[aria-label="Restore this copy"]');
-    await act(async () => {
-        restore?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
+    ({ unmount } = await renderInDocument(
+        createElement(BackupSection, { ownerId: 'user-1', ownerName: 'Ada Lovelace' }),
+    ));
+    await act(async () => button('Restore')?.click());
 
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog?.querySelector('h2')?.textContent).toBe('Restore this safety copy');
@@ -93,4 +107,59 @@ test('Restore this copy asks in a red confirm that names the copy', async () => 
     );
     const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Restore');
     expect(confirm?.getAttribute('data-variant')).toBe('destructive');
+});
+
+test('a backup shows its size, and its restore names the person, never the id in its file name', async () => {
+    backups.artifacts = [
+        {
+            name: 'home-user-1-20261101-120000.tar.zst',
+            bytes: 1024,
+            createdAt: new Date(),
+            manifest: {
+                kind: 'user',
+                ownerId: 'user-1',
+                name: 'Ada Lovelace',
+                appVersion: '0.5.1',
+                counts: { databases: 1, files: 0, bytes: 1024 },
+                level: 'full-s3',
+                mounts: [],
+            },
+            verify: { status: 'verified', failures: [] },
+        },
+    ];
+    ({ unmount } = await renderInDocument(
+        createElement(BackupSection, { ownerId: 'user-1', ownerName: 'Ada Lovelace' }),
+    ));
+    expect(document.body.textContent).toContain('1.00 KB');
+    await act(async () => button('Restore')?.click());
+    expect(document.querySelector('[role="dialog"] strong')?.textContent).toBe('Ada Lovelace');
+    expect(document.body.textContent).not.toContain('user-1');
+});
+
+test('a backup that failed its check offers no Restore, and its failures open from one line', async () => {
+    backups.artifacts = [
+        {
+            name: 'home-user-1-20261101-120000.tar.zst',
+            bytes: 1024,
+            createdAt: new Date(),
+            manifest: {
+                kind: 'user',
+                ownerId: 'user-1',
+                name: 'Ada Lovelace',
+                appVersion: '0.5.1',
+                counts: { databases: 1, files: 0, bytes: 1024 },
+                level: 'full-s3',
+                mounts: [],
+            },
+            verify: { status: 'failed', failures: ['mail.db is damaged', 'a file is missing'] },
+        },
+    ];
+    ({ unmount } = await renderInDocument(
+        createElement(BackupSection, { ownerId: 'user-1', ownerName: 'Ada Lovelace' }),
+    ));
+    expect(button('Restore')).toBeUndefined();
+    expect(document.body.textContent).not.toContain('mail.db is damaged');
+    await act(async () => button('Failed checks (2)')?.click());
+    expect(document.body.textContent).toContain('mail.db is damaged');
+    expect(await menuOfFirst()).toEqual(['Verify again', 'Download', 'Delete']);
 });

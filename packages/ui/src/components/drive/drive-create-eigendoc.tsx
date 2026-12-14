@@ -1,6 +1,9 @@
+// The dialog that makes a new Eigen document, such as a doc or a sheet: the Drive location picker with a name field. It
+// opens the document once it is made. Drive's New menu and an editor's File menu open it at their own folder.
+
 import { openDocument } from '@workspace/lib/api';
 import { useCreateDriveItem } from '@workspace/lib/drive';
-import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
+import type { EigenDocType } from '@workspace/lib/types/drive';
 import { DriveLocationPicker } from './drive-location-picker';
 
 const LABELS: Record<EigenDocType, { title: string; nameLabel: string }> = {
@@ -19,7 +22,6 @@ type DriveCreateEigenDocProps = {
     defaultOwnerId?: string;
     defaultFolderId?: string;
     defaultMountId?: string;
-    onAfterCreate?: (path: DrivePath) => void;
 };
 
 export function DriveCreateEigenDoc({
@@ -29,20 +31,18 @@ export function DriveCreateEigenDoc({
     defaultOwnerId,
     defaultFolderId,
     defaultMountId,
-    onAfterCreate,
 }: DriveCreateEigenDocProps) {
     const createMutation = useCreateDriveItem(type);
     const labels = LABELS[type];
 
     const handleConfirm = async (location: { ownerId: string; mountId: string; folderId: string; name?: string }) => {
-        if (!location.name?.trim()) return;
+        if (!location.name) return;
         const newPath = await createMutation.mutateAsync({
             ownerId: location.ownerId,
             mountId: location.mountId,
             parentId: location.folderId,
-            fileName: location.name.trim(),
+            fileName: location.name,
         });
-        onAfterCreate?.(newPath);
         openDocument(newPath);
     };
 

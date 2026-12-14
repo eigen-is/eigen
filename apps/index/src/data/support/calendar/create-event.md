@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, events, recurring, attendees]
 related: [calendar/get-started, calendar/invite-people, calendar/recurring-events]
 order: 30
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Add an event to your calendar, fill in when it is and who comes, and change or delete it later.
@@ -24,7 +24,7 @@ Add an event to your calendar, fill in when it is and who comes, and change or d
 ## Edit an event
 
 1. Click the event. Its details open in a panel at the right, or fill the screen on a phone.
-2. Click **Edit event** (the pencil icon) at the top of the panel.
+2. Click **Edit event** (the pencil icon) at the top of the panel. On a computer you can also click the event again.
 3. Make your changes and click **Save**.
 
 On a repeating event, Calendar asks which occurrences to change: **This event**, **This and following events** or **All events in series**. Choose one and click **OK**.

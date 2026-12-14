@@ -4,7 +4,7 @@
 
 import { expect, test } from 'bun:test';
 import type { Op } from '@workspace/lib/sheets/ops';
-import { expectFormContract, type } from '@workspace/ui/test/form-contract';
+import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 
@@ -98,7 +98,12 @@ test('with no symbol, Enter says so under the field and keeps the dialog open', 
     await dialog.type(SYMBOL, '');
     expect(document.querySelector('[data-slot="field-error"]')).toBeNull();
     await act(async () => pressEnter(dialog.field(SYMBOL)));
-    expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe('Enter a currency symbol');
+    expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe('Add a currency symbol');
     expect(format(dialog.context())).toBeUndefined();
     expect(dialog.dialogs()).toHaveLength(1);
+});
+
+test('the layout select has a name', async () => {
+    await openCurrencies();
+    expect(field('Layout').getAttribute('role')).toBe('combobox');
 });

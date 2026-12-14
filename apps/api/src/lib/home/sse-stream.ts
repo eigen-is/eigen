@@ -14,7 +14,8 @@ import { buildDataEpochsEvent } from './sse-events';
 // A named event with no data: the browser never dispatches it to onmessage, but its bytes keep a proxy awake.
 const keepaliveItem = () => sse({ event: 'keepalive' });
 const KEEPALIVE_INTERVAL_MS = 15_000;
-// A bulk change of a full selection broadcasts one event per item in one turn, which must not drop a reading tab.
+// Far above what one turn of the event loop broadcasts, which is one path in Drive and at most 200 messages in Mail, so
+// only a tab that stopped reading gets here. At about 1 KB a mail row it holds some 30 MB.
 const MAX_BACKLOG = 3 * MAX_BULK_IDS;
 
 type StreamItem = SSEvent | ReturnType<typeof keepaliveItem>;

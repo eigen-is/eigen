@@ -6,7 +6,7 @@
 
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
 import type { CalendarShare, SharedCalendar } from '@workspace/lib/types/calendar';
-import { requireSelf, requireTeamAdmin } from '../auth/access';
+import { requireSelf, requireSelfOrMember, requireTeamAdmin } from '../auth/access';
 import { homeFolderExists } from '../config/paths';
 import { ApiError } from '../core';
 import { callerOf } from '../drive/acl';
@@ -17,17 +17,8 @@ import { getMemberships, getOwnerExists } from '../user';
 import type { Calendar } from './calendar';
 
 export async function resolveCalendar(user: User, ownerId: string): Promise<Calendar> {
-    const parsed = parseOwnerId(ownerId);
-    if (parsed.type === 'team') {
-        const memberships = await getMemberships(user.id);
-        if (!memberships.teamIds.includes(parsed.id)) {
-            throw new ApiError(403, 'Not a member of this team');
-        }
-    } else {
-        requireSelf(ownerId, user.id);
-    }
-    const home = await getHome(ownerId);
-    return home.calendar;
+    await requireSelfOrMember(ownerId, user.id);
+    return (await getHome(ownerId)).calendar;
 }
 
 export async function checkCalendarAccess(

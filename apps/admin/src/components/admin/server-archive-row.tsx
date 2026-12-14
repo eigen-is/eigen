@@ -1,14 +1,14 @@
-// One whole-server archive in the owner's list of backups: its date, level, reason and size, how its backup, verify
-// and upload went, the users and teams it lacks or holds with warnings, and its upload and delete buttons.
+// One backup of the whole server in the owner's list: its date, level, reason and size, how its backup, verify and
+// upload went, and the users and teams it lacks or holds with warnings. Restore shows the commands to run on the server,
+// and the menu uploads or deletes it.
 
 import { BACKUP_LEVEL_NAMES } from '@workspace/lib/constants/backup';
 import { formatFileSize } from '@workspace/lib/format';
 import type { BackupReason, ServerArchive } from '@workspace/lib/types/backup';
-import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import { Badge } from '@workspace/ui/components/badge';
-import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { AlertTriangle, CloudUpload, Trash2 } from 'lucide-react';
-import { BackupArtifactRow, VerifyBadge, VerifyFailures } from './backup-artifact-row';
+import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
+import { CloudUpload, Trash2 } from 'lucide-react';
+import { BackupNote, BackupNotes, BackupRow, VerifyBadge, VerifyFailures } from './backup-row';
 
 const REASON_LABEL: Record<BackupReason, string> = {
     scheduled: 'Scheduled',
@@ -19,21 +19,21 @@ const REASON_LABEL: Record<BackupReason, string> = {
 type ServerArchiveRowProps = {
     archive: ServerArchive;
     uploadable: boolean;
+    onRestore: () => void;
     onUpload: () => void;
     onDelete: () => void;
 };
 
-export function ServerArchiveRow({ archive, uploadable, onUpload, onDelete }: ServerArchiveRowProps) {
+export function ServerArchiveRow({ archive, uploadable, onRestore, onUpload, onDelete }: ServerArchiveRowProps) {
     const { record } = archive;
     const homes = record?.manifest?.homes ?? [];
     const detail = [
         BACKUP_LEVEL_NAMES[archive.level],
         REASON_LABEL[archive.reason],
         archive.bytes !== null && formatFileSize(archive.bytes),
-        archive.name,
     ].filter(Boolean);
     return (
-        <BackupArtifactRow
+        <BackupRow
             createdAt={archive.createdAt}
             detail={detail.join(' · ')}
             badges={
@@ -42,45 +42,47 @@ export function ServerArchiveRow({ archive, uploadable, onUpload, onDelete }: Se
                     <UploadBadge archive={archive} uploadable={uploadable} />
                 </>
             }
-            actions={
+            primary={isRestorable(archive) ? { label: 'Restore', onClick: onRestore } : undefined}
+            menu={
                 <>
                     {uploadable && (
-                        <TooltipButton
-                            icon={CloudUpload}
-                            tooltipText="Upload to the bucket"
-                            className="h-7 w-7"
-                            onClick={onUpload}
-                        />
+                        <DropdownMenuItem onSelect={onUpload}>
+                            <CloudUpload />
+                            Upload to the bucket
+                        </DropdownMenuItem>
                     )}
-                    <TooltipButton
-                        icon={Trash2}
-                        tooltipText="Delete"
-                        className="h-7 w-7"
+                    <DropdownMenuItem
+                        variant="destructive"
                         disabled={record?.state === 'running' || record?.upload?.state === 'running'}
-                        onClick={onDelete}
-                    />
+                        onSelect={onDelete}
+                    >
+                        <Trash2 />
+                        Delete
+                    </DropdownMenuItem>
                 </>
             }
         >
-            {record?.error && <p className="text-xs text-destructive pl-7">{record.error}</p>}
-            {record?.upload?.error && (
-                <p className="text-xs text-destructive pl-7">Not uploaded: {record.upload.error}</p>
-            )}
-            <HomesAlert
-                variant="destructive"
-                title="Not in this backup:"
-                homes={homes.flatMap(({ ownerId, name, failed }) => (failed ? [{ ownerId, name, why: failed }] : []))}
+            {record?.error && <BackupNote tone="destructive">{record.error}</BackupNote>}
+            {record?.upload?.error && <BackupNote tone="destructive">Not uploaded: {record.upload.error}</BackupNote>}
+            <BackupNotes
+                tone="destructive"
+                title="Not in this backup"
+                lines={homes.flatMap(({ name, failed }) => (failed ? [`${name}: ${failed}`] : []))}
             />
-            <HomesAlert
-                variant="warning"
-                title="In this backup with warnings:"
-                homes={homes.flatMap(({ ownerId, name, warnings }) =>
-                    warnings?.length ? [{ ownerId, name, why: warnings.join('; ') }] : [],
-                )}
+            <BackupNotes
+                tone="warning"
+                title="Warnings"
+                lines={homes.flatMap(({ name, warnings = [] }) => warnings.map((warning) => `${name}: ${warning}`))}
             />
             {record?.verify && <VerifyFailures verify={record.verify} />}
-        </BackupArtifactRow>
+        </BackupRow>
     );
+}
+
+// ./eigen restore checks a backup before it moves anything, so one that lacks a user or has no record still goes. One
+// that wrote no file or failed its check never does.
+function isRestorable({ bytes, record }: ServerArchive): boolean {
+    return bytes !== null && record?.state !== 'running' && record?.verify?.status !== 'failed';
 }
 
 // A backup still being written, one that failed, or how its verify went. A record that is missing or does not
@@ -98,30 +100,4 @@ function UploadBadge({ archive, uploadable }: { archive: ServerArchive; uploadab
     if (upload?.state === 'running') return <Badge variant="outline">Uploading</Badge>;
     if (upload?.state === 'failed') return <Badge variant="destructive">Not uploaded</Badge>;
     return uploadable ? <Badge variant="outline">Not uploaded</Badge> : null;
-}
-
-type HomesAlertProps = {
-    variant: 'destructive' | 'warning';
-    title: string;
-    homes: { ownerId: string; name: string; why: string }[];
-};
-
-// The homes of an archive the owner should look at: those it lacks, and those it holds with warnings.
-function HomesAlert({ variant, title, homes }: HomesAlertProps) {
-    if (homes.length === 0) return null;
-    return (
-        <Alert variant={variant} className="mt-1">
-            <AlertTriangle className="h-4 w-4" />
-            <AlertDescription>
-                <p>{title}</p>
-                <ul className="list-disc pl-4">
-                    {homes.map((home) => (
-                        <li key={home.ownerId}>
-                            {home.name}: {home.why}
-                        </li>
-                    ))}
-                </ul>
-            </AlertDescription>
-        </Alert>
-    );
 }

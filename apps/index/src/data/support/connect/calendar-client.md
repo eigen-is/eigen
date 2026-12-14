@@ -7,7 +7,7 @@ tags: [calendar, caldav, sync, integrations, app-passwords, thunderbird, apple-c
 related: [connect/app-passwords, connect/overview]
 crossSections: [calendar]
 order: 40
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Keep your Eigen calendars in step with Apple Calendar, Thunderbird, or any other CalDAV app on your computer or phone. Events you add on either side appear on the other within a minute or two.
@@ -16,7 +16,7 @@ Keep your Eigen calendars in step with Apple Calendar, Thunderbird, or any other
 
 You need the server address and an app password.
 
-**Copy the server address.** Open the [**Integrations** page](/space/services) in Space. Under **CalDAV (Calendar sync)** you find:
+**Copy the server address.** Open the [**Integrations** page](/space/services) in Space. Under **Calendar (CalDAV)** you find:
 
 - **Server URL**: the address for most apps.
 - **Server URL (Thunderbird)**: a longer address that points straight at your calendars, for Thunderbird.
@@ -24,7 +24,7 @@ You need the server address and an app password.
 
 Copy the address rather than typing it: one wrong character stops the connection.
 
-**Make an [app password](/support/connect/app-passwords).** On the same page, type a name under **App passwords**, such as `My phone`, and click **Generate**. Copy the password now: it's shown only once.
+**Make an [app password](/support/connect/app-passwords).** On the same page, type a name in **New app password**, such as `My phone`, and click **Generate**. Copy the password now: it's shown only once.
 
 You sign in with your Eigen **email address** as the username and the app password as the password.
 

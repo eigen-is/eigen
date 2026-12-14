@@ -7,10 +7,10 @@ import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useMyTeams } from '@workspace/lib/home';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
-import { contactAddress, contactFullName, isOnMailDomain } from '@workspace/lib/types/contact';
+import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
 import { emailReference } from '@workspace/lib/types/owner';
 import type { MyTeamMember } from '@workspace/lib/types/settings';
-import { addressDomain } from '@workspace/lib/validation';
+import { addressDomain, cleanAddress } from '@workspace/lib/validation';
 import { useMemo } from 'react';
 import { useContacts } from './use-contacts';
 
@@ -19,10 +19,10 @@ type TeamMemberSuggestion = MyTeamMember & { teamId: string };
 export function useContactSuggestions(
     query: string,
     onlyInternalMails: boolean = false,
-    // What a list holds already: addresses in any case, or references, such as a share list's member ids.
+    // What a list holds already: addresses in any spelling, or references, such as a share list's member ids.
     excludeIds: readonly string[] = [],
 ): { suggestions: readonly ContactSuggestion[]; isLoading: boolean } {
-    const myEmail = useAuth().user?.email.toLowerCase();
+    const myEmail = cleanAddress(useAuth().user?.email ?? '');
     const myRef = useMyReference();
     const { data: contacts, isLoading: contactsLoading } = useContacts();
     const { data: myTeams } = useMyTeams();
@@ -36,13 +36,19 @@ export function useContactSuggestions(
         const members = new Map<string, TeamMemberSuggestion>();
         for (const team of myTeams ?? []) {
             for (const member of team.members) {
-                const key = member.email.toLowerCase();
+                const key = cleanAddress(member.email);
                 if (members.has(key)) continue;
                 members.set(key, { ...member, teamId: team.id });
             }
         }
         return members;
     }, [myTeams]);
+
+    // Once per book, since cleaning every address on each key press lags a book of thousands.
+    const cards = useMemo(
+        () => (contacts ?? []).map((contact) => ({ ...contact, email: contact.email.map(cleanAddress) })),
+        [contacts],
+    );
 
     const lowerQuery = query.toLowerCase().split(',').pop()?.trim() || '';
     const excluded = useMemo(() => new Set(excludeIds.map((id) => emailReference(id) ?? id)), [excludeIds]);
@@ -74,36 +80,28 @@ export function useContactSuggestions(
         // A list that holds a person by reference also leaves out a contact card with their address, where it is known.
         const refOf = (email: string) => (email === myEmail ? myRef : teamMembers.get(email)?.ref);
 
-        if (contacts) {
-            for (const contact of contacts) {
-                const fullName = contactFullName(contact);
-                const nameMatch = fullName.toLowerCase().includes(lowerQuery);
-                const emailMatch = contact.email.find((e) => e.toLowerCase().includes(lowerQuery));
+        for (const card of cards) {
+            const fullName = contactFullName(card);
+            const nameMatch = fullName.toLowerCase().includes(lowerQuery);
+            const emailMatch = card.email.find((e) => e.includes(lowerQuery));
 
-                if (!nameMatch && !emailMatch) continue;
+            if (!nameMatch && !emailMatch) continue;
 
-                const bestEmail = emailMatch || contactAddress(contact, domain);
-                const internal = isOnMailDomain(bestEmail, domain) || !!ssoDomains?.includes(addressDomain(bestEmail));
-                if (onlyInternalMails && !internal) continue;
-                const emailKey = bestEmail.toLowerCase();
-                const ref = refOf(emailKey);
-                if (excluded.has(emailKey) || (ref && excluded.has(ref))) continue;
-                if (query.includes(bestEmail)) continue;
-                if (seenEmails.has(emailKey)) continue;
+            const email = emailMatch || contactAddress(card, domain);
+            const emailDomain = addressDomain(email);
+            const internal = emailDomain === domain || !!ssoDomains?.includes(emailDomain);
+            if (onlyInternalMails && !internal) continue;
+            const ref = refOf(email);
+            if (excluded.has(email) || (ref && excluded.has(ref))) continue;
+            if (query.includes(email)) continue;
+            if (seenEmails.has(email)) continue;
 
-                seenEmails.add(emailKey);
-                results.push({
-                    kind: 'personal',
-                    id: contact.id,
-                    displayName: fullName,
-                    email: bestEmail,
-                    avatar: contact.avatar,
-                });
-            }
+            seenEmails.add(email);
+            results.push({ kind: 'personal', id: card.id, displayName: fullName, email, avatar: card.avatar });
         }
 
         return results;
-    }, [contacts, teamMembers, lowerQuery, onlyInternalMails, excluded, query, domain, ssoDomains, myEmail, myRef]);
+    }, [cards, teamMembers, lowerQuery, onlyInternalMails, excluded, query, domain, ssoDomains, myEmail, myRef]);
 
     return { suggestions, isLoading: contactsLoading };
 }

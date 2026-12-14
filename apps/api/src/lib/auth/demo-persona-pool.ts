@@ -6,11 +6,10 @@ import { member, user } from '../../../auth-schema';
 import { getAuthDrizzleDb } from './auth';
 
 // Plain members only, so the setup admin, the org owner, stays out of a visitor's reach. A member with 2FA is left
-// out too, because signInEmail would send it into the 2FA step without a cookie, and so is a deactivated one, whom it
-// refuses.
-export function getDemoPersonaPool(orgId: string): { id: string; email: string }[] {
+// out too, because the entry asks for no code, and so is a deactivated one, whose sign-in is refused.
+export function getDemoPersonaPool(orgId: string): { id: string }[] {
     return getAuthDrizzleDb()
-        .select({ id: user.id, email: user.email })
+        .select({ id: user.id })
         .from(member)
         .innerJoin(user, eq(member.userId, user.id))
         .where(

@@ -1,7 +1,7 @@
-// The Backup section of one home in the Admin app's user and team details: its archives and safety
-// copies, the job that runs now, and the buttons that back up, verify, restore and delete, and for the owner upload.
-// A team's archive holds its mounts' secrets, so only the owner creates or downloads one. Guests never reach it: the
-// admin user list leaves them out and guest homes have their own route.
+// The backups of one user or team in the Admin app's details, in the panel the server's backups have too: a new backup,
+// an upload for the owner, the job that runs now, and the archives and safety copies with their verify, restore and
+// delete. A team's archive holds its mounts' secrets, so only the owner creates or downloads one. Guests never reach it:
+// the admin user list leaves them out and guest homes have their own route.
 
 import {
     useBackupArtifacts,
@@ -20,33 +20,33 @@ import { formatFileSize } from '@workspace/lib/format';
 import type { BackupArtifact, BackupSafetyCopy } from '@workspace/lib/types/backup';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import { BACKUP_ARTIFACT_EXTENSION, incompleteReason } from '@workspace/lib/validation';
-import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
-import { DetailSection, ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
-import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
+import { SettingRow } from '@workspace/ui/components/layout/app';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
-import { AlertTriangle, Archive, Download, RotateCcw, ShieldCheck, Trash2, Upload } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { BackupArtifactRow, VerifyBadge, VerifyFailures, VerifyLines } from './backup-artifact-row';
-import { BackupJobStatus } from './backup-job-status';
+import { Download, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
+import { useRef } from 'react';
+import { BackupPanel } from './backup-panel';
+import { BackupNote, BackupNotes, BackupRow, VerifyBadge, VerifyFailures } from './backup-row';
+import { DetailList } from './detail-list';
 
 const SAFETY_COPY_LABEL: Record<BackupSafetyCopy['kind'], string> = {
     'pre-restore': 'The account before a restore',
     'failed-restore': 'A restore that did not finish',
 };
 
-type ConfirmTarget = { name: string; ownerId: string };
+type ConfirmTarget = { name: string; ownerName: string };
 
 // The four confirmations this pane asks for, one dialog for all of them. Each names what it acts on: a restore of
 // the whole account names the account, the others the archive or copy.
 const CONFIRM_COPY = {
     'restore-artifact': {
         title: 'Restore this account',
-        description: ({ ownerId }: ConfirmTarget) => (
+        description: ({ ownerName }: ConfirmTarget) => (
             <>
-                Restore the account of <strong>{ownerId}</strong>? This replaces every file, mail and database of the
-                account with the archive. The account is unavailable while the restore runs, every open page of it
+                Restore the account of <strong>{ownerName}</strong>? This replaces every file, mail and database of the
+                account with the backup. The account is unavailable while the restore runs, every open page of it
                 reloads, and the state it is in now is kept beside it as a safety copy.
             </>
         ),
@@ -56,7 +56,7 @@ const CONFIRM_COPY = {
         title: 'Delete backup',
         description: ({ name }: ConfirmTarget) => (
             <>
-                Permanently delete the archive <strong>{name}</strong>?
+                Delete <strong>{name}</strong>? This cannot be undone.
             </>
         ),
         action: 'Delete',
@@ -76,8 +76,8 @@ const CONFIRM_COPY = {
         title: 'Delete safety copy',
         description: ({ name }: ConfirmTarget) => (
             <>
-                Permanently delete <strong>{name}</strong>? A safety copy is the only record of the account as it was at
-                that moment, and on a remote mount its own bucket objects are deleted with it.
+                Delete <strong>{name}</strong>? It is the only record of the account as it was at that moment, and on a
+                remote mount its own bucket objects are deleted too. This cannot be undone.
             </>
         ),
         action: 'Delete',
@@ -88,19 +88,21 @@ type BackupConfirm = { kind: keyof typeof CONFIRM_COPY; name: string };
 
 type BackupSectionProps = {
     ownerId: string;
+    ownerName: string;
 };
 
-export function BackupSection({ ownerId }: BackupSectionProps) {
+export function BackupSection({ ownerId, ownerName }: BackupSectionProps) {
     const confirmDialog = useDialogValue<BackupConfirm>();
     const confirm = confirmDialog.value;
-    const [dismissedJobId, setDismissedJobId] = useState<string | null>(null);
     const fileInput = useRef<HTMLInputElement>(null);
 
     const { data, isLoading, isError } = useBackupArtifacts(ownerId);
     const { data: jobs = [], isError: jobsFailed } = useBackupJobs(ownerId);
     const startBackup = useStartBackup(ownerId);
     const isOwner = useIsOrgOwner();
-    const opensArchives = isOwner || parseOwnerId(ownerId).type !== 'team';
+    const isTeam = parseOwnerId(ownerId).type === 'team';
+    const opensArchives = isOwner || !isTeam;
+    const holder = isTeam ? 'team' : 'account';
     const uploadBackup = useUploadBackup();
     const verifyBackup = useVerifyBackup(ownerId);
     const restoreBackup = useRestoreBackup(ownerId);
@@ -111,7 +113,8 @@ export function BackupSection({ ownerId }: BackupSectionProps) {
     // Newest first. The server runs one job per home at a time, so the newest job is the whole story.
     const latest = jobs[0];
     const running = latest?.state === 'running' ? latest : undefined;
-    const rowCount = data ? data.artifacts.length + data.safetyCopies.length : 0;
+    const artifacts = data?.artifacts ?? [];
+    const safetyCopies = data?.safetyCopies ?? [];
 
     const runConfirmed = async ({ kind, name }: BackupConfirm) => {
         if (kind === 'restore-artifact') await restoreBackup.mutateAsync(name);
@@ -127,73 +130,58 @@ export function BackupSection({ ownerId }: BackupSectionProps) {
     };
 
     return (
-        <DetailSection
-            label="Backup"
-            action={
-                <div className="flex items-center gap-1">
-                    {opensArchives && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={!!running || startBackup.isPending}
-                            onClick={() => startBackup.mutate()}
-                        >
-                            <Archive className="h-4 w-4 mr-1" />
-                            Create backup
-                        </Button>
-                    )}
-                    {isOwner && (
+        <>
+            <BackupPanel
+                title="Backups"
+                description={`A backup holds everything of this ${holder}: its files, mail, calendars and storage keys. It is not encrypted, so keep it somewhere safe.`}
+                controls={
+                    opensArchives && (
                         <>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                disabled={!!running || uploadBackup.isPending}
-                                onClick={() => fileInput.current?.click()}
+                            <SettingRow
+                                label="New backup"
+                                description={`The ${holder} keeps working while it is made.`}
                             >
-                                <Upload className="h-4 w-4 mr-1" />
-                                Upload backup
-                            </Button>
-                            <input
-                                ref={fileInput}
-                                type="file"
-                                accept={BACKUP_ARTIFACT_EXTENSION}
-                                className="hidden"
-                                onChange={handleUpload}
-                            />
+                                <Button
+                                    variant="outline"
+                                    disabled={!!running || startBackup.isPending}
+                                    onClick={() => startBackup.mutate()}
+                                >
+                                    Back up now
+                                </Button>
+                            </SettingRow>
+                            {isOwner && (
+                                <SettingRow
+                                    label="Backup from a file"
+                                    description={`One of this ${holder} that you downloaded before, or from another server.`}
+                                >
+                                    <Button
+                                        variant="outline"
+                                        disabled={!!running || uploadBackup.isPending}
+                                        onClick={() => fileInput.current?.click()}
+                                    >
+                                        Upload backup
+                                    </Button>
+                                    <input
+                                        ref={fileInput}
+                                        type="file"
+                                        accept={BACKUP_ARTIFACT_EXTENSION}
+                                        className="hidden"
+                                        onChange={handleUpload}
+                                    />
+                                </SettingRow>
+                            )}
                         </>
-                    )}
-                </div>
-            }
-        >
-            <div className="space-y-3">
-                {rowCount > 0 && (
-                    <Alert variant="warning">
-                        <AlertTriangle className="h-4 w-4" />
-                        <AlertDescription>
-                            An archive holds everything in this account: files, mail, calendars and the stored storage
-                            credentials. It is a secret, so keep it somewhere safe.
-                        </AlertDescription>
-                    </Alert>
-                )}
-
-                {latest && latest.id !== dismissedJobId && (
-                    <BackupJobStatus job={latest} onDismiss={() => setDismissedJobId(latest.id)} />
-                )}
-                {jobsFailed && (
-                    <p className="text-xs text-destructive">Could not load the jobs running for this account.</p>
-                )}
-
-                {isLoading ? (
-                    <LoadingState />
-                ) : isError || !data ? (
-                    <ErrorState message="Could not load the backups of this account." />
-                ) : rowCount === 0 ? (
-                    <p className="text-sm text-muted-foreground">No backups yet.</p>
-                ) : (
-                    // Both lists in one branch: the empty state above stands for the whole section, and
-                    // a home with no archive can still have a safety copy beside it.
-                    <div className="space-y-2">
-                        {data.artifacts.map((artifact) => (
+                    )
+                }
+                jobs={latest ? [latest] : []}
+                jobsFailed={jobsFailed}
+                isLoading={isLoading}
+                isError={isError || !data}
+                isEmpty={artifacts.length + safetyCopies.length === 0}
+            >
+                {artifacts.length > 0 && (
+                    <DetailList>
+                        {artifacts.map((artifact) => (
                             <ArtifactRow
                                 key={artifact.name}
                                 artifact={artifact}
@@ -208,40 +196,35 @@ export function BackupSection({ ownerId }: BackupSectionProps) {
                                 }
                             />
                         ))}
-                        {data.safetyCopies.length > 0 && (
-                            <div className="space-y-2 pt-1">
-                                <h4 className="eigen-section-label">Safety copies</h4>
-                                {data.safetyCopies.map((copy) => (
-                                    <SafetyCopyRow
-                                        key={copy.name}
-                                        copy={copy}
-                                        busy={!!running}
-                                        onRestore={() =>
-                                            confirmDialog.openDialog({ kind: 'restore-copy', name: copy.name })
-                                        }
-                                        onDelete={() =>
-                                            confirmDialog.openDialog({ kind: 'delete-copy', name: copy.name })
-                                        }
-                                    />
-                                ))}
-                            </div>
-                        )}
-                    </div>
+                    </DetailList>
                 )}
+                {safetyCopies.length > 0 && (
+                    <DetailList title="Safety copies">
+                        {safetyCopies.map((copy) => (
+                            <SafetyCopyRow
+                                key={copy.name}
+                                copy={copy}
+                                busy={!!running}
+                                onRestore={() => confirmDialog.openDialog({ kind: 'restore-copy', name: copy.name })}
+                                onDelete={() => confirmDialog.openDialog({ kind: 'delete-copy', name: copy.name })}
+                            />
+                        ))}
+                    </DetailList>
+                )}
+            </BackupPanel>
 
-                {confirm && (
-                    <ConfirmDialog
-                        open={confirmDialog.open}
-                        onOpenChange={confirmDialog.setOpen}
-                        title={CONFIRM_COPY[confirm.kind].title}
-                        description={CONFIRM_COPY[confirm.kind].description({ name: confirm.name, ownerId })}
-                        onConfirm={() => runConfirmed(confirm)}
-                        confirmText={CONFIRM_COPY[confirm.kind].action}
-                        destructive
-                    />
-                )}
-            </div>
-        </DetailSection>
+            {confirm && (
+                <ConfirmDialog
+                    open={confirmDialog.open}
+                    onOpenChange={confirmDialog.setOpen}
+                    title={CONFIRM_COPY[confirm.kind].title}
+                    description={CONFIRM_COPY[confirm.kind].description({ name: confirm.name, ownerName })}
+                    onConfirm={() => runConfirmed(confirm)}
+                    confirmText={CONFIRM_COPY[confirm.kind].action}
+                    destructive
+                />
+            )}
+        </>
     );
 }
 
@@ -261,65 +244,50 @@ function ArtifactRow({ artifact, busy, downloadable, onVerify, onRestore, onDele
     // A metadata-only member of a whole-server archive: restoreHome refuses it, so the row says why
     // instead of offering it.
     const incomplete = artifact.manifest && incompleteReason(artifact.manifest);
-    // Without a manifest (an archive copied in by hand) nothing is known of what it holds. A verify writes one.
-    const restorable = artifact.manifest !== null && artifact.verify.status !== 'failed' && !incomplete;
+    const restorable = artifact.verify.status !== 'failed' && !incomplete;
+    const verify = { label: 'Verify', disabled: busy, onClick: onVerify };
+    const restore = { label: 'Restore', disabled: busy, onClick: onRestore };
     return (
-        <BackupArtifactRow
+        <BackupRow
             createdAt={artifact.createdAt}
-            detail={`${formatFileSize(artifact.bytes)} · ${artifact.name}`}
+            detail={formatFileSize(artifact.bytes)}
             badges={<VerifyBadge verify={artifact.verify} />}
-            actions={
+            // Without a manifest (an archive copied in by hand) nothing is known of what it holds. A verify writes one.
+            primary={artifact.manifest ? (restorable ? restore : undefined) : verify}
+            menu={
                 <>
+                    {artifact.manifest && (
+                        <DropdownMenuItem disabled={busy} onSelect={onVerify}>
+                            <ShieldCheck />
+                            Verify again
+                        </DropdownMenuItem>
+                    )}
                     {downloadable && (
-                        <TooltipButton
-                            icon={Download}
-                            tooltipText="Download"
-                            className="h-7 w-7"
-                            onClick={() => window.open(getBackupArtifactUrl(artifact.name), '_blank')}
-                        />
+                        <DropdownMenuItem onSelect={() => window.open(getBackupArtifactUrl(artifact.name), '_blank')}>
+                            <Download />
+                            Download
+                        </DropdownMenuItem>
                     )}
-                    <TooltipButton
-                        icon={ShieldCheck}
-                        tooltipText="Verify"
-                        className="h-7 w-7"
-                        disabled={busy}
-                        onClick={onVerify}
-                    />
-                    {/* The lines below say why an archive is not offered. */}
-                    {restorable && (
-                        <TooltipButton
-                            icon={RotateCcw}
-                            tooltipText="Restore"
-                            className="h-7 w-7"
-                            disabled={busy}
-                            onClick={onRestore}
-                        />
-                    )}
-                    <TooltipButton
-                        icon={Trash2}
-                        tooltipText="Delete"
-                        className="h-7 w-7"
-                        disabled={busy}
-                        onClick={onDelete}
-                    />
+                    <DropdownMenuItem variant="destructive" disabled={busy} onSelect={onDelete}>
+                        <Trash2 />
+                        Delete
+                    </DropdownMenuItem>
                 </>
             }
         >
             {!artifact.manifest && (
-                <p className="text-xs text-muted-foreground pl-7">
-                    Verify first: nothing is known about this archive until then.
-                </p>
+                <BackupNote>Verify it first: nothing is known about this backup until then.</BackupNote>
             )}
-            {incomplete && <p className="text-xs text-muted-foreground pl-7">This archive {incomplete}.</p>}
+            {incomplete && <BackupNote>This backup {incomplete}.</BackupNote>}
             {skipped.map((mount) => (
-                <p key={mount.id} className="text-xs text-muted-foreground pl-7 truncate">
+                <BackupNote key={mount.id}>
                     Skipped mount {mount.id}: {mount.skipped}
-                </p>
+                </BackupNote>
             ))}
             {/* Still restorable: what it lacks, the live home cannot serve either. */}
-            <VerifyLines lines={artifact.manifest?.warnings ?? []} tone="warning" />
+            <BackupNotes tone="warning" title="Warnings" lines={artifact.manifest?.warnings ?? []} />
             <VerifyFailures verify={artifact.verify} />
-        </BackupArtifactRow>
+        </BackupRow>
     );
 }
 
@@ -334,31 +302,18 @@ function SafetyCopyRow({ copy, busy, onRestore, onDelete }: SafetyCopyRowProps) 
     // Measuring a whole home stops after a cap, so the number is a floor.
     const size = `${copy.truncated ? 'at least ' : ''}${formatFileSize(copy.bytes)}`;
     return (
-        <BackupArtifactRow
+        <BackupRow
             icon={RotateCcw}
             createdAt={copy.createdAt}
             detail={`${SAFETY_COPY_LABEL[copy.kind]} · ${size}`}
-            actions={
-                <>
-                    {/* Only a pre-restore copy is a home this can put back; a failed-restore folder is a
-                        half-written one, which the route refuses. */}
-                    {copy.kind === 'pre-restore' && (
-                        <TooltipButton
-                            icon={RotateCcw}
-                            tooltipText="Restore this copy"
-                            className="h-7 w-7"
-                            disabled={busy}
-                            onClick={onRestore}
-                        />
-                    )}
-                    <TooltipButton
-                        icon={Trash2}
-                        tooltipText="Delete safety copy"
-                        className="h-7 w-7"
-                        disabled={busy}
-                        onClick={onDelete}
-                    />
-                </>
+            // Only a pre-restore copy is a home this can put back; a failed-restore folder is a half-written one, which
+            // the route refuses.
+            primary={copy.kind === 'pre-restore' ? { label: 'Restore', disabled: busy, onClick: onRestore } : undefined}
+            menu={
+                <DropdownMenuItem variant="destructive" disabled={busy} onSelect={onDelete}>
+                    <Trash2 />
+                    Delete
+                </DropdownMenuItem>
             }
         />
     );

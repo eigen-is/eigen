@@ -229,7 +229,7 @@ test('Empty trash asks first, then empties every mount of the viewer', async () 
     const container = await open();
     await click(button(container, 'Empty trash'));
     expect(writes).toEqual([]);
-    expect(dialog()?.textContent).toContain('permanently delete all items in trash');
+    expect(dialog()?.textContent).toContain('Empty the trash? This cannot be undone.');
     expect(dialog()?.textContent).not.toContain('team drives');
     expect(button(dialog() ?? document, 'Empty trash')?.getAttribute('data-variant')).toBe('destructive');
     await click(button(dialog() ?? document, 'Empty trash'));
@@ -241,7 +241,7 @@ test('with team items listed, Empty trash says they stay and empties no team dri
     const container = await open();
     await click(button(container, 'Empty trash'));
     expect(dialog()?.querySelector('p')?.textContent).toBe(
-        'Are you sure you want to permanently delete all items from your own drive? Items from team drives stay in the trash. This action cannot be undone.',
+        'Empty the trash? Items from team drives stay. This cannot be undone.',
     );
     await click(button(dialog() ?? document, 'Empty trash'));
     expect([...writes].sort()).toEqual(EMPTIED);
@@ -340,9 +340,7 @@ test('the Delete permanently dialog keeps its count while it closes', async () =
         });
         await act(async () => palette.actions?.find(({ action }) => action.id === 'delete-permanently')?.run());
         await click(button(document.querySelector('[role="dialog"]') ?? document, 'Cancel'));
-        expect(closingDialog()?.querySelector('p')?.textContent).toBe(
-            'Are you sure you want to permanently delete 3 items? This action cannot be undone.',
-        );
+        expect(closingDialog()?.querySelector('p')?.textContent).toBe('Delete 3 items? This cannot be undone.');
     } finally {
         release();
     }

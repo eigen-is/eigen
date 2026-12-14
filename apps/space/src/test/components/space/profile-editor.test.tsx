@@ -154,7 +154,7 @@ test('Personal info keeps the page contract', async () => {
         firstField: 'First name',
         onSubmit: put,
         makeChanged: () => type(field('First name'), 'Augusta'),
-        makeInvalid: () => type(field('First name'), ''),
+        makeInvalid: () => type(field('First name'), '  '),
         invalidField: 'First name',
     });
 });
@@ -203,18 +203,28 @@ test('a clean form follows the card, and its Save answers to what it shows', asy
     expect(page.pathname()).toBe('/');
 });
 
-test('a name typed back to what it held follows the card, so its Save overwrites nothing', async () => {
+test('a name typed back to what the card holds follows it again, so its Save overwrites nothing', async () => {
     await open();
     await type(field('First name'), 'Augusta');
+    await type(field('First name'), 'Ada');
     changeElsewhere({ firstName: 'Augusta Ada' });
     await sync();
-    expect(field('First name').value).toBe('Augusta');
-
-    await type(field('First name'), 'Ada');
-    await settle();
     expect(field('First name').value).toBe('Augusta Ada');
 
     await save();
     expect(server.writes).toEqual(['v2']);
     expect(server.contact.firstName).toBe('Augusta Ada');
+});
+
+test('each name tells the browser which of your names it is', async () => {
+    await open();
+    expect(field('First name').autocomplete).toBe('given-name');
+    expect(field('Last name').autocomplete).toBe('family-name');
+});
+
+test('the camera button on the picture has a name', async () => {
+    await open();
+    expect(document.querySelector('form button[aria-haspopup="menu"]')?.getAttribute('aria-label')).toBe(
+        'Change avatar',
+    );
 });

@@ -3,6 +3,7 @@
 // was clicked and opens the menu for one area, on a right click or a long press on touch. A read-only grid opens it
 // too, with only the rows that write nothing.
 
+import { pasteFromClipboard } from '@workspace/lib/clipboard';
 import { CommentLifecycleMenuItems, DeleteCommentDialog } from '@workspace/ui/components/comments';
 import type { MenuSectionsProps } from '@workspace/ui/components/context-menu';
 import {
@@ -40,7 +41,6 @@ import {
     handleLink,
     hasComment,
     ONE_AREA_ONLY,
-    pasteFromClipboard,
 } from '../../state';
 import { clearCells } from '../../state/writers/cells';
 import { createFilter, insertTickBox, sortSelection } from '../../state/writers/data';

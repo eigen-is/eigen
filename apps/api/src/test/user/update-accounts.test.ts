@@ -25,6 +25,16 @@ describe('the accounts the update pass converts with', () => {
         expect(accounts.convertAddress('Jan@Other.test')).toBe(testRef('jan@other.test'));
     });
 
+    test('an international address is the same person in either spelling', () => {
+        const mia = { id: 'miaEEEEEEEEEEEEEEEEEEEEEEEEEEEEE', email: 'mia@xn--mnchen-3ya.de' };
+        const accounts = accountsFrom(() => [mia], onAcme);
+        for (const domain of ['xn--mnchen-3ya.de', 'München.de']) {
+            expect(accounts.convertAddress(`mia@${domain}`)).toBe(testRef(mia.id));
+            expect(accounts.convertAddress(`zoe@${domain}`)).toBe(testRef('zoe@münchen.de'));
+            expect(accounts.convertActor(GUEST_ID, `zoe@${domain}`)).toBe(testRef('zoe@münchen.de'));
+        }
+    });
+
     test('an own-domain address no member holds is nobody', () => {
         const accounts = accountsFrom(() => [ANNA], onAcme);
         expect(accounts.convertAddress('gone@acme.test')).toBeNull();

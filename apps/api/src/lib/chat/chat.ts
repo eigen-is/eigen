@@ -15,7 +15,7 @@ import type { NotificationPersistInput } from '@workspace/lib/types/notification
 import type { Reference } from '@workspace/lib/types/owner';
 import type { SSEventChat } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { cutOnTokenEdge, findMentions, formatMention } from '@workspace/lib/validation';
+import { cutOnTokenEdge, findMentions, formatMention, truncateText } from '@workspace/lib/validation';
 import type { SQL } from 'drizzle-orm';
 import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
@@ -29,7 +29,7 @@ import { CONTAINER_DATA_DB, CONTAINER_MEDIA_FOLDER } from '../mount/container-db
 import type { User } from '../user';
 import { referenceOfUser, resolveReference } from '../user/references';
 import type { CommentIndex } from './comment-index';
-import { RECENT_TEXT_CAP, withCommentIndex } from './comment-index';
+import { RECENT_TEXT_MAX_LENGTH, withCommentIndex } from './comment-index';
 import { CHAT_ROOM_DB_CONFIG } from './db-config';
 import * as schema from './schema';
 import { searchableMessageText, searchNames } from './search-text';
@@ -451,14 +451,14 @@ async function buildRecentText(db: BunSQLiteDatabase<typeof schema>): Promise<st
         .orderBy(...schema.NEWEST_FIRST)
         // Every row adds at least one character, because empty messages are left out above. So this
         // many rows always fill the cap, and the query needn't read the whole thread.
-        .limit(RECENT_TEXT_CAP)
+        .limit(RECENT_TEXT_MAX_LENGTH)
         .all();
     const nameOf = searchNames();
     let text = '';
     for (const row of rows) {
         const content = await searchableMessageText(row, nameOf);
         text = text ? `${text}\n${content}` : content;
-        if (text.length >= RECENT_TEXT_CAP) break;
+        if (text.length >= RECENT_TEXT_MAX_LENGTH) break;
     }
-    return text.slice(0, RECENT_TEXT_CAP);
+    return truncateText(text, RECENT_TEXT_MAX_LENGTH);
 }

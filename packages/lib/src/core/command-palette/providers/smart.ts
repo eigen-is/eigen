@@ -25,6 +25,7 @@ export function useSmartResults(
 ): PaletteResult[] {
     return useMemo(() => {
         const out: PaletteResult[] = [];
+        const { mailOwnerId } = ctx;
         const parsed = parseSmartInput(input);
         // The selected files go along only where the page offers to mail them; Trash, for one, does not.
         const items = ctx.selectionActions?.some(({ action }) => action.id === 'mail-to')
@@ -32,7 +33,7 @@ export function useSmartResults(
             : [];
 
         // A whole email address or URL claims the Top hit.
-        if (ctx.hasMailbox && parsed?.kind === 'email') {
+        if (mailOwnerId && parsed?.kind === 'email') {
             if (items.length > 0) {
                 const title =
                     items.length === 1
@@ -46,7 +47,7 @@ export function useSmartResults(
                     group: 'smart',
                     rank: SMART_RANKS.DETERMINISTIC,
                     deterministic: true,
-                    run: (rctx) => rctx.openMailComposeWith({ to: parsed.value, attachments: items }),
+                    run: (rctx) => rctx.openMailComposeWith(mailOwnerId, { to: parsed.value, attachments: items }),
                 });
             } else {
                 out.push({
@@ -57,7 +58,7 @@ export function useSmartResults(
                     group: 'smart',
                     rank: SMART_RANKS.DETERMINISTIC,
                     deterministic: true,
-                    run: (rctx) => rctx.openMailComposeWith({ to: parsed.value }),
+                    run: (rctx) => rctx.openMailComposeWith(mailOwnerId, { to: parsed.value }),
                 });
             }
         } else if (parsed?.kind === 'url') {
@@ -78,7 +79,7 @@ export function useSmartResults(
         // The top contact adds rows under Suggestions, never the Top hit, so the contact card itself can
         // claim it. A typed address that is already the contact's has its row from above.
         const top = suggestions[0];
-        if (ctx.hasMailbox && top && parsed?.value !== top.email) {
+        if (mailOwnerId && top && parsed?.value !== top.email) {
             // A mail without attachments, offered even with a selection, for a mail about something else.
             out.push({
                 kind: 'smart',
@@ -88,7 +89,7 @@ export function useSmartResults(
                 group: 'smart',
                 rank: SMART_RANKS.CONTACT_PLAIN,
                 deterministic: false,
-                run: (rctx) => rctx.openMailComposeWith({ to: top.email }),
+                run: (rctx) => rctx.openMailComposeWith(mailOwnerId, { to: top.email }),
             });
             if (items.length > 0) {
                 const title =
@@ -103,7 +104,7 @@ export function useSmartResults(
                     group: 'smart',
                     rank: SMART_RANKS.CONTACT_WITH_ATTACH,
                     deterministic: false,
-                    run: (rctx) => rctx.openMailComposeWith({ to: top.email, attachments: items }),
+                    run: (rctx) => rctx.openMailComposeWith(mailOwnerId, { to: top.email, attachments: items }),
                 });
             }
         }

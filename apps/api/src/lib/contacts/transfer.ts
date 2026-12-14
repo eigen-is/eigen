@@ -3,6 +3,7 @@
 // each one through putCard, as a CardDAV PUT would. Routes for "import" and "export" call it.
 
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
+import { cleanAddress } from '@workspace/lib/validation';
 import { eq } from 'drizzle-orm';
 import { ApiError, decodeUtf8Strict, NOT_A_VCARD_FILE, NOT_UTF8_FILE, VCARD_IMPORT_MAX_CARDS } from '../core';
 import { insufficientStorage } from '../core/errors';
@@ -72,12 +73,7 @@ export async function importCards(contacts: Contacts, bytes: Uint8Array): Promis
     if (cards.length > VCARD_IMPORT_MAX_CARDS) throw new ApiError(413, 'Too many cards');
 
     // Built outside the write lock, so a concurrent import or DAV PUT may still add the same address twice.
-    const emails = new Set<string>();
-    for (const contact of await contacts.getContacts()) {
-        for (const email of contact.email) {
-            if (email.trim()) emails.add(email.trim().toLowerCase());
-        }
-    }
+    const known = new Set((await contacts.getContacts()).flatMap((contact) => contact.email.map(cleanAddress)));
 
     const result: ImportCountsResult = { imported: 0, skipped: 0, failed: 0 };
     // The store announces nothing, so the file is one event, sent even when a refusal stops it partway.
@@ -107,8 +103,8 @@ export async function importCards(contacts: Contacts, bytes: Uint8Array): Promis
                     continue;
                 }
             }
-            const firstEmail = parsed.email[0]?.trim().toLowerCase();
-            if (firstEmail && emails.has(firstEmail)) {
+            const emails = parsed.email.map(cleanAddress);
+            if (emails[0] && known.has(emails[0])) {
                 result.skipped++;
                 continue;
             }
@@ -122,9 +118,7 @@ export async function importCards(contacts: Contacts, bytes: Uint8Array): Promis
             });
             if (put.ok) {
                 result.imported++;
-                for (const email of parsed.email) {
-                    if (email.trim()) emails.add(email.trim().toLowerCase());
-                }
+                for (const email of emails) known.add(email);
             } else if (put.error === 'uid-conflict') {
                 result.skipped++;
             } else if (put.error === 'quota') {
@@ -142,9 +136,8 @@ export async function importCards(contacts: Contacts, bytes: Uint8Array): Promis
 // The lines a later export of the same card writes differently: the app that wrote it, when, and in which version.
 const NOT_CONTENT = new Set(['PRODID', 'REV', 'VERSION']);
 
-// A card with no UID, such as every card macOS Contacts exports, gets one made from its content, so importing the same
-// file again finds it by UID and skips it. A card with no email has nothing else to match on. Only an identical card
-// matches, so two people are never taken for one, and a card changed since imports as a new card.
+// A card with no UID, such as every one macOS Contacts exports, gets one made from its content, so a second import of
+// the file skips it. Only an identical card matches, so two people are never taken for one.
 function withMintedUid(parsed: ParsedCard): string {
     const content = parsed.lines
         .filter((line) => !NOT_CONTENT.has(line.name))

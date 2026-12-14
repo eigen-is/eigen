@@ -8,6 +8,7 @@
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ChatMessage } from '@workspace/lib/types/chat';
+import type { Contact } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
 import { formatMention } from '@workspace/lib/validation';
 import { messageBox, pressInBox, shownText, typeInBox } from '../../form-contract';
@@ -43,11 +44,24 @@ const LOOKUP: Record<string, Person> = {
     [ADA]: { kind: 'member', name: 'Ada Lovelace', email: 'ada@example.com', avatar: `p/avatar/${ADA}` },
     [GRACE]: { kind: 'member', name: 'Grace Hopper', email: 'grace@example.com', avatar: `p/avatar/${GRACE}` },
 };
+// The viewer's own address book.
+const CARDS: Contact[] = [
+    {
+        id: 'c1',
+        etag: 'e1',
+        firstName: 'Ada',
+        lastName: 'At Work',
+        email: ['Ada@example.com'],
+        phone: [],
+        company: 'Engines Ltd',
+    },
+];
 beforeEach(() => {
     spyOn(globalThis, 'fetch').mockImplementation(
         Object.assign(
             async (input: URL | RequestInfo, init?: RequestInit) => {
                 const url = String(input instanceof Request ? input.url : input);
+                if (url.endsWith('/contacts')) return Response.json(CARDS);
                 if (!url.endsWith('/users/lookup')) return Response.json([]);
                 const { ids } = JSON.parse(String(init?.body)) as { ids: string[] };
                 return Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])));
@@ -373,6 +387,24 @@ test("each author shows by reference, and only the viewer's own message offers E
     expect(shown('anna')).toEqual({ text: 'Anna Jansen', edit: false, remove: false });
     expect(shown('leaver')).toEqual({ text: 'Piet Bakker (deleted)', edit: false, remove: false });
     expect(shown('old-mine')).toEqual({ text: 'me@acme.com', edit: false, remove: false });
+});
+
+test("an inspect card shows the person's name and address, and the company on the viewer's own card", async () => {
+    const { container } = await renderInDocument(
+        createElement(
+            PreviewContext.Provider,
+            { value: NO_PREVIEW },
+            createElement(ChatMessageList, {
+                messages: [{ ...MINE, type: 'system', content: `inspect:${ADA}` }],
+                isLoading: false,
+                viewer: ME,
+                roomMembers: [],
+            }),
+        ),
+    );
+    await waitUntil(() => container.textContent?.includes('Engines Ltd') === true, 'the company');
+    expect(container.textContent).toContain('Ada Lovelace');
+    expect(container.textContent).toContain('ada@example.com');
 });
 
 test('a deleted message between two of one author keeps them in one group', async () => {

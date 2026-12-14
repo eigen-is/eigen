@@ -27,7 +27,6 @@ export function AddMemberDialog({ open, onOpenChange, teamId, availableMembers }
             title="Add member to team"
             description="Search your users and add one to the team."
         >
-            {/* Mounted with the dialog, so each opening starts with an empty search. */}
             <MemberPicker teamId={teamId} availableMembers={availableMembers} />
         </FormDialog>
     );

@@ -31,7 +31,7 @@ export async function parseEml(messageId: string, mailbox: string, file: BunFile
     return parseEmlBytes(messageId, mailbox, Buffer.from(await file.arrayBuffer()));
 }
 
-// Lets a draft save skip the disk read-back of the bytes it just wrote.
+// From bytes in hand, such as those a draft save just wrote.
 export function parseEmlBytes(messageId: string, mailbox: string, bytes: Buffer): IndexedEmail {
     return indexedEmailOf(messageId, mailbox, parseMail(bytes), bytes.length);
 }
@@ -43,13 +43,7 @@ export function indexedEmailOf(messageId: string, mailbox: string, parsedMail: P
 
 // The one entry that hands out a body, sanitized: every surface that renders a message reads its result. A draft's
 // references come out first, because the sanitize drops the comment they sit in.
-export async function parseEmlForReader(
-    messageId: string,
-    mailbox: string,
-    file: BunFile,
-    isDraft: boolean,
-): Promise<ParsedEmail> {
-    const bytes = Buffer.from(await file.arrayBuffer());
+export function parseEmlForReader(messageId: string, mailbox: string, bytes: Buffer, isDraft: boolean): ParsedEmail {
     const parsedMail = parseMail(bytes);
     const draft = isDraft ? cutDraftReferences(parsedMail.html ?? '') : undefined;
     if (draft) parsedMail.html = draft.html;
@@ -57,7 +51,7 @@ export async function parseEmlForReader(
         const html = parsedMail.html;
         parsedMail.html = sanitizeMailHtml(html).replace(/\s+/g, ' ').trim();
     }
-    return { ...toEmail(messageId, mailbox, parsedMail, file.size), driveReferences: draft?.driveReferences };
+    return { ...toEmail(messageId, mailbox, parsedMail, bytes.length), driveReferences: draft?.driveReferences };
 }
 
 function toEmail(messageId: string, mailbox: string, parsedMail: ParsedMail, size: number): ParsedEmail {

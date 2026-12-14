@@ -94,7 +94,8 @@ const flagsMutation = {
         return { failed: [] };
     },
 };
-const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
+const ME = 'u1'.padEnd(32, '0');
+const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
 const CONFIG: PublicConfig = {
     domain: 'test.eigen.is',
     mailDomain: 'test.eigen.is',
@@ -118,6 +119,7 @@ const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realMail = { ...(await import('@workspace/lib/mail')) };
 const realPublic = { ...(await import('@workspace/lib/public')) };
 const realSpace = { ...(await import('@workspace/lib/space')) };
+const realHome = { ...(await import('@workspace/lib/home')) };
 const realSearch = { ...(await import('@workspace/lib/search')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
 mock.module('@workspace/lib/mail', () => ({
@@ -150,6 +152,12 @@ mock.module('@workspace/lib/public', () => ({
     usePublicConfig: () => ({ data: publicConfig.data, isPending: !publicConfig.data }),
     useHasMailbox: () => !publicConfig.data || session.user.email.endsWith(`@${publicConfig.data.mailDomain}`),
 }));
+// The user's teams, which a test can have fail to load.
+const NO_TEAMS = { data: [], isLoading: false, error: null, refetch: () => {} };
+const myTeams: { answer: { data?: object[]; isLoading: boolean; error: Error | null; refetch: () => void } } = {
+    answer: NO_TEAMS,
+};
+mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => myTeams.answer }));
 // The keyboard shortcuts are off, as by default, unless a test turns them on.
 const settings = { keyboardShortcuts: false };
 mock.module('@workspace/lib/space', () => ({
@@ -171,6 +179,7 @@ afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/mail', () => realMail);
     mock.module('@workspace/lib/public', () => realPublic);
+    mock.module('@workspace/lib/home', () => realHome);
     mock.module('@workspace/lib/space', () => realSpace);
     mock.module('@workspace/lib/search', () => realSearch);
 });
@@ -193,6 +202,7 @@ let unmount = async () => {};
 afterEach(async () => {
     settings.keyboardShortcuts = false;
     publicConfig.data = CONFIG;
+    myTeams.answer = NO_TEAMS;
     searchState.isFetching = false;
     await unmount();
 });
@@ -229,21 +239,36 @@ const closeButton = () => document.querySelector<HTMLButtonElement>('button[aria
 test('the app asks for no mailbox, list or message until the config says the user has a mailbox here', async () => {
     mailReads.length = 0;
     publicConfig.data = undefined;
-    await open('/box/inbox?mailId=m1');
+    await open(`/${ME}/inbox?mailId=m1`);
     expect(document.querySelector('[aria-label="Loading"]')).not.toBeNull();
     await unmount();
     publicConfig.data = { ...CONFIG, mailDomain: 'elsewhere.example' };
-    await open('/box/inbox?mailId=m1');
+    await open(`/${ME}/inbox?mailId=m1`);
     expect(document.body.textContent).toContain('This server keeps no mailbox for your address');
     expect(mailReads).toEqual([]);
     await unmount();
     publicConfig.data = CONFIG;
-    await open('/box/inbox?mailId=m1');
+    await open(`/${ME}/inbox?mailId=m1`);
     expect(mailReads).toEqual(expect.arrayContaining(['mailboxes', 'list inbox', 'message m1']));
 });
 
+test.each([
+    ['the start page of someone with only a team mailbox', '/', 'elsewhere.example'],
+    ["a link into a team's mailbox", `/team_${'5a1e'.repeat(8)}/inbox`, 'test.eigen.is'],
+])('%s says the teams failed to load, and offers to try again', async (_page, url, mailDomain) => {
+    const refetch = mock(() => {});
+    publicConfig.data = { ...CONFIG, mailDomain };
+    myTeams.answer = { isLoading: false, error: new Error('Boom'), refetch };
+    await open(url);
+    expect(document.body.textContent).toContain("Couldn't load your mailboxes.");
+    expect(document.body.textContent).not.toContain('keeps no mailbox');
+    expect(document.body.textContent).not.toContain('could not be found');
+    await settle(() => button('Try again')?.click());
+    expect(refetch).toHaveBeenCalledTimes(1);
+});
+
 test('a row opens its message on a new entry, another row replaces it, and X goes back keeping ?q=', async () => {
-    const page = await open('/box/inbox?q=plans');
+    const page = await open(`/${ME}/inbox?q=plans`);
     await clickRow(0);
     expect(page.search()).toEqual({ q: 'plans', mailId: 'm1' });
     expect(page.index()).toBe(1);
@@ -256,7 +281,7 @@ test('a row opens its message on a new entry, another row replaces it, and X goe
 });
 
 test('X on a message a link opened replaces it, so back after it does not reopen the message', async () => {
-    const page = await open('/box/inbox', '/box/inbox?mailId=m1&q=plans');
+    const page = await open(`/${ME}/inbox`, `/${ME}/inbox?mailId=m1&q=plans`);
     await settle(() => closeButton()?.click());
     expect(page.search()).toEqual({ q: 'plans' });
     expect(page.index()).toBe(1);
@@ -266,7 +291,7 @@ test('X on a message a link opened replaces it, so back after it does not reopen
 });
 
 test('Esc closes the message a click opened, though its row is selected', async () => {
-    const page = await open('/box/inbox');
+    const page = await open(`/${ME}/inbox`);
     await clickRow(0);
     expect(page.search()).toEqual({ mailId: 'm1' });
     const list = document.querySelector('[tabindex="0"]');
@@ -278,11 +303,11 @@ test('Esc closes the message a click opened, though its row is selected', async 
 });
 
 test('a message opened from the composer leaves the compose session behind', async () => {
-    const page = await open('/box/inbox');
+    const page = await open(`/${ME}/inbox`);
     await settle(() =>
         page.router.navigate({
-            to: '/$filterType/$filterId',
-            params: { filterType: 'box', filterId: 'inbox' },
+            to: '/$ownerId/$mailbox',
+            params: { ownerId: ME, mailbox: 'inbox' },
             search: { mode: 'compose' },
             state: { composeSessionKey: 'k1', prefillDraft: { subject: 'RE: Plans' } },
         }),
@@ -301,7 +326,7 @@ const button = (label: string) =>
     );
 
 test('Compose from the list opens on a new entry, and X goes back to the list keeping ?q=', async () => {
-    const page = await open('/box/inbox?q=plans');
+    const page = await open(`/${ME}/inbox?q=plans`);
     await settle(() => button('Compose')?.click());
     expect(page.search()).toEqual({ q: 'plans', mode: 'compose' });
     expect(page.index()).toBe(1);
@@ -312,7 +337,7 @@ test('Compose from the list opens on a new entry, and X goes back to the list ke
 });
 
 test('Compose over an open message replaces it, so X goes back to the list and not to the message', async () => {
-    const page = await open('/box/inbox');
+    const page = await open(`/${ME}/inbox`);
     await clickRow(0);
     await settle(() => button('Compose')?.click());
     expect(page.search()).toEqual({ mode: 'compose' });
@@ -323,7 +348,7 @@ test('Compose over an open message replaces it, so X goes back to the list and n
 });
 
 test('archiving or deleting the open message closes it by going back', async () => {
-    const page = await open('/box/inbox');
+    const page = await open(`/${ME}/inbox`);
     // The last row, so there is no next message to move on to.
     await clickRow(1);
     expect(page.index()).toBe(1);
@@ -347,7 +372,7 @@ const menuItem = async (index: number, label: string) => {
 };
 
 test("archiving another row from the list leaves the open message open, and the open message's own row closes it", async () => {
-    const page = await open('/box/inbox');
+    const page = await open(`/${ME}/inbox`);
     await clickRow(0);
     expect(page.search()).toEqual({ mailId: 'm1' });
     const archiveOther = await menuItem(1, 'Archive');
@@ -374,7 +399,7 @@ const kebabItem = async (label: string) => {
 };
 
 test("Report spam moves to Junk from the toolbar, its menu and the list's menu, and Not spam is not offered", async () => {
-    await open('/box/inbox');
+    await open(`/${ME}/inbox`);
     moves.length = 0;
     await clickRow(0);
     expect(button('Not spam')).toBeUndefined();
@@ -389,7 +414,7 @@ test("Report spam moves to Junk from the toolbar, its menu and the list's menu, 
 });
 
 test('in Spam, Not spam takes the place of Report spam and moves to the inbox', async () => {
-    await open('/box/junk');
+    await open(`/${ME}/junk`);
     moves.length = 0;
     await clickRow(0);
     expect(button('Report spam')).toBeUndefined();
@@ -404,7 +429,7 @@ test('in Spam, Not spam takes the place of Report spam and moves to the inbox', 
 const offeredItems = () => [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent);
 
 test.each(['sent', 'drafts'])("in %s, the toolbar and the open message's menu offer no Report spam", async (box) => {
-    await open(`/box/${box}`);
+    await open(`/${ME}/${box}`);
     await clickRow(0);
     expect(button('Report spam')).toBeUndefined();
     expect(button('Not spam')).toBeUndefined();
@@ -414,7 +439,7 @@ test.each(['sent', 'drafts'])("in %s, the toolbar and the open message's menu of
 });
 
 test.each(['sent', 'drafts'])("in %s, the list's menu offers no Report spam", async (box) => {
-    await open(`/box/${box}`);
+    await open(`/${ME}/${box}`);
     expect(await menuItem(0, 'Archive')).toBeDefined();
     expect(offeredItems()).not.toContain('Report spam');
     expect(offeredItems()).not.toContain('Not spam');
@@ -422,16 +447,14 @@ test.each(['sent', 'drafts'])("in %s, the list's menu offers no Report spam", as
 
 test('Spam says how long it keeps a message, and the inbox does not', async () => {
     const notice = () => document.body.textContent?.includes('in Spam for more than 30 days are deleted');
-    const page = await open('/box/junk');
+    const page = await open(`/${ME}/junk`);
     expect(notice()).toBe(true);
-    await settle(() =>
-        page.router.navigate({ to: '/$filterType/$filterId', params: { filterType: 'box', filterId: 'inbox' } }),
-    );
+    await settle(() => page.router.navigate({ to: '/$ownerId/$mailbox', params: { ownerId: ME, mailbox: 'inbox' } }));
     expect(notice()).toBe(false);
 });
 
 test('the folder picker moves to Spam', async () => {
-    await open('/box/inbox');
+    await open(`/${ME}/inbox`);
     // The list takes the focus a moment after it mounts, and a submenu closes when the focus leaves it.
     await waitUntil(() => row(0)?.closest('[tabindex="0"]') === document.activeElement, 'the list to take the focus');
     moves.length = 0;
@@ -451,7 +474,7 @@ const typeSearch = (text: string) =>
     });
 
 test("a search row in Spam offers Not spam, though the list is the inbox's", async () => {
-    await open('/box/inbox');
+    await open(`/${ME}/inbox`);
     await typeSearch('prize');
     await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to list the message in Spam');
     expect(await menuItem(0, 'Report spam')).toBeUndefined();
@@ -462,7 +485,7 @@ test("a search row in Spam offers Not spam, though the list is the inbox's", asy
 
 test('a search keeps its rows on screen while it refetches', async () => {
     searchState.isFetching = true;
-    await open('/box/inbox');
+    await open(`/${ME}/inbox`);
     await typeSearch('prize');
     await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to list the message in Spam');
 });
@@ -474,7 +497,7 @@ const pressUndo = (target: Element | null) => {
 };
 
 test('Mod+Z in the list undoes the last move', async () => {
-    await open('/box/inbox');
+    await open(`/${ME}/inbox`);
     moves.length = 0;
     await clickMenuItem(await menuItem(0, 'Report spam'));
     await pressUndo(row(0));
@@ -483,7 +506,7 @@ test('Mod+Z in the list undoes the last move', async () => {
 });
 
 test('Mod+Z in the search field leaves the last move alone', async () => {
-    await open('/box/inbox');
+    await open(`/${ME}/inbox`);
     moves.length = 0;
     await clickMenuItem(await menuItem(0, 'Report spam'));
     await pressUndo(document.querySelector('input[placeholder="Search emails..."]'));
@@ -504,7 +527,7 @@ test.each([
 ])('%s where the message already is keeps it open, keeps the cursor and sends nothing', async (key, shift, box, id) => {
     settings.keyboardShortcuts = true;
     moves.length = 0;
-    const page = await open(`/box/${box}?mailId=${id}`);
+    const page = await open(`/${ME}/${box}?mailId=${id}`);
     await press(key, shift);
     expect(page.search()).toEqual({ mailId: id });
     await settle(() => closeButton()?.click());
@@ -518,10 +541,37 @@ test.each([
 
 test('the open message shows unread in the list when the list says so, and Shift+I marks it read', async () => {
     settings.keyboardShortcuts = true;
-    await open('/box/later?mailId=u1');
+    await open(`/${ME}/later?mailId=u1`);
     const unreadDot = () => row(0)?.querySelector('[class*="bg-(--app-current-color)"]');
     expect(unreadDot()).not.toBeNull();
     readChanges.length = 0;
     await press('I', true);
     expect(readChanges).toEqual(['u1 true']);
+});
+
+test("Mark as unread and Mark as read, from the list's menu and the open message's, change just that message", async () => {
+    await open(`/${ME}/inbox`);
+    readChanges.length = 0;
+    await clickMenuItem(await menuItem(1, 'Mark as unread'));
+    await clickRow(0);
+    await clickMenuItem(await kebabItem('Mark as unread'));
+    expect(readChanges).toEqual(['m2 false', 'm1 false']);
+    await unmount();
+
+    await open(`/${ME}/later`);
+    readChanges.length = 0;
+    await clickMenuItem(await menuItem(0, 'Mark as read'));
+    expect(readChanges).toEqual(['u1 true']);
+});
+
+// A colleague can mark the message unread while it is open here, and only the list hears of it.
+test("the open message's menu goes by the list's row", async () => {
+    LISTS.inbox = [{ ...EMAILS[0], isRead: false }, EMAILS[1]];
+    try {
+        await open(`/${ME}/inbox?mailId=m1`);
+        expect(await kebabItem('Mark as read')).toBeDefined();
+        expect(offeredItems()).not.toContain('Mark as unread');
+    } finally {
+        delete LISTS.inbox;
+    }
 });

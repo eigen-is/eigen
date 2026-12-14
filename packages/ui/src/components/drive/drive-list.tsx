@@ -209,7 +209,7 @@ export function DriveListToolbar({
                     mountLabel={mountLabel}
                     onNavigate={(path) => onRowActivate?.(path)}
                     onOpenSharedWithMe={onOpenSharedWithMe}
-                    itemClassName="flex items-center"
+                    itemClassName="flex items-center text-base"
                 />
             ) : title ? (
                 <ToolbarTitle>{title}</ToolbarTitle>

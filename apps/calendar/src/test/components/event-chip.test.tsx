@@ -73,7 +73,8 @@ async function rootClasses(element: React.ReactElement): Promise<string[]> {
     return classes;
 }
 
-const ownShape = (classes: string[]) => classes.filter((c) => /^(rounded|shadow)/.test(c));
+// The inset shadow is the color stripe, which every colored surface draws.
+const ownShape = (classes: string[]) => classes.filter((c) => /^(rounded|shadow(?!-\[inset))/.test(c));
 
 test('a block, a bar, a draft and a ghost are each one square eigen-block', async () => {
     const drawn = [

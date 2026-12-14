@@ -9,28 +9,19 @@ import { keepsSavedSecret, missingS3Fields } from '@workspace/lib/types/mount';
 import type { S3CheckResult, S3HardenResult } from '@workspace/lib/types/settings';
 import { cn } from '@workspace/ui/lib/utils';
 import { AlertTriangle, CheckCircle2, Wifi } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { Alert, AlertDescription } from '../alert';
-import { EigenLoader } from '../braket/eigen-loader';
 import { Button } from '../button';
-import { Field, FieldDescription, FieldError, FieldLabel } from '../field';
-import { useFormSubmitted } from '../form-shell';
-import { Input } from '../input';
-import { NO_AUTOFILL } from '../required-text-field';
+import { NO_AUTOFILL, TextField } from '../text-field';
 import { BucketSafetyPanel, RetentionDialog } from './bucket-safety';
 
-const S3_FIELDS: { key: keyof S3Config; label: string; placeholder: string; whenMissing?: string }[] = [
+const S3_FIELDS: { key: keyof S3Config; label: string; placeholder?: string; whenMissing?: string }[] = [
     { key: 'endpoint', label: 'Endpoint', placeholder: 'https://s3.amazonaws.com', whenMissing: 'Add an endpoint' },
     { key: 'bucket', label: 'Bucket', placeholder: 'my-bucket', whenMissing: 'Add a bucket' },
     { key: 'prefix', label: 'Prefix', placeholder: 'optional/path' },
     { key: 'region', label: 'Region', placeholder: 'eu-west-1' },
     { key: 'accessKeyId', label: 'Access key ID', placeholder: 'AKIA...', whenMissing: 'Add an access key ID' },
-    {
-        key: 'secretAccessKey',
-        label: 'Secret access key',
-        placeholder: 'Enter the secret access key',
-        whenMissing: 'Add the secret access key',
-    },
+    { key: 'secretAccessKey', label: 'Secret access key', whenMissing: 'Add the secret access key' },
 ];
 
 // Password managers stay out, or they would offer the Eigen sign-in password in an empty saved-secret field.
@@ -54,8 +45,6 @@ export function S3ConfigCard({ value, onChange, onCheck, onHarden, isEdit, onChe
     const [checking, setChecking] = useState(false);
     const [retentionOpen, setRetentionOpen] = useState(false);
     const [days, setDays] = useState(S3_NONCURRENT_DAYS_DEFAULT);
-    const fieldId = useId();
-    const submitted = useFormSubmitted();
 
     const missing = missingS3Fields(value, saved);
     const valid = missing.length === 0;
@@ -110,42 +99,31 @@ export function S3ConfigCard({ value, onChange, onCheck, onHarden, isEdit, onChe
                 </Alert>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {S3_FIELDS.map(({ key, label, placeholder, whenMissing }) => {
-                    const refused = submitted && missing.includes(key);
                     const secret = key === 'secretAccessKey';
-                    const moved = secret && secretMoved;
                     return (
-                        <Field key={key}>
-                            <FieldLabel htmlFor={`${fieldId}-${key}`}>{label}</FieldLabel>
-                            <Input
-                                id={`${fieldId}-${key}`}
-                                aria-invalid={refused || undefined}
-                                aria-describedby={
-                                    [moved && `${fieldId}-${key}-moved`, refused && `${fieldId}-${key}-error`]
-                                        .filter(Boolean)
-                                        .join(' ') || undefined
-                                }
-                                {...(secret ? SECRET_INPUT : {})}
-                                value={value[key] ?? ''}
-                                onChange={(e) => updateField(key, e.target.value)}
-                                placeholder={secret && secretKept ? 'Saved. Leave empty to keep it' : placeholder}
-                            />
-                            {moved && (
-                                <FieldDescription id={`${fieldId}-${key}-moved`}>
-                                    Enter it again: the saved one works only with the saved endpoint, bucket, prefix and
-                                    access key ID.
-                                </FieldDescription>
-                            )}
-                            {refused && <FieldError id={`${fieldId}-${key}-error`}>{whenMissing}</FieldError>}
-                        </Field>
+                        <TextField
+                            key={key}
+                            {...(secret ? SECRET_INPUT : {})}
+                            label={label}
+                            value={value[key] ?? ''}
+                            onChange={(text) => updateField(key, text)}
+                            placeholder={secret && secretKept ? 'Saved. Leave empty to keep it' : placeholder}
+                            description={
+                                secret &&
+                                secretMoved &&
+                                'Enter it again: the saved one works only with the saved endpoint, bucket, prefix and access key ID.'
+                            }
+                            problem={missing.includes(key) && whenMissing}
+                        />
                     );
                 })}
             </div>
 
             <div className="flex items-center gap-3">
-                <Button variant="outline" size="sm" onClick={handleCheck} disabled={!valid || checking}>
-                    {checking ? <EigenLoader className="mr-1 text-current" /> : <Wifi className="h-4 w-4 mr-1" />}
+                <Button variant="outline" size="sm" onClick={handleCheck} disabled={!valid} pending={checking}>
+                    {!checking && <Wifi className="h-4 w-4 mr-1" />}
                     Test connection
                 </Button>
 

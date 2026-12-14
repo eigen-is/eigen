@@ -2,21 +2,12 @@
 // suggestion arrives in. The pickers that add people one at a time, such as an event's guests or a share list, call it
 // through their shared input hook.
 
-import { validateEmailAddress } from './email';
+import { parseEmailAddress } from './email';
 
 export type ParsedContactInput = { email: string; displayName?: string } | null;
 
 export function parseContactInput(value: string): ParsedContactInput {
-    const emailMatch = value.match(/<(.+)>/);
-
-    if (emailMatch) {
-        const email = emailMatch[1].trim().toLowerCase();
-        if (!validateEmailAddress(email)) return null;
-        const displayName = value.split('<')[0].trim();
-        return { email, displayName: displayName || undefined };
-    }
-
-    if (validateEmailAddress(value)) return { email: value.trim().toLowerCase() };
-
-    return null;
+    const named = value.match(/^([^<]*)<(.+)>/);
+    const email = parseEmailAddress(named?.[2] ?? value);
+    return email ? { email, displayName: named?.[1].trim() || undefined } : null;
 }

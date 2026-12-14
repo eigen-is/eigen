@@ -563,6 +563,7 @@ describe('the owner routes for sign-in providers', () => {
         const guests = [
             await createGuestUser(`gus-${crypto.randomUUID()}@${domain}`),
             await createGuestUser(`gia-${crypto.randomUUID()}@${domain}`),
+            await createGuestUser(`gil-${crypto.randomUUID()}@${domain}.`),
         ];
         for (const guest of guests) await addRegistryEntry(ctx.alice.user.id, testRef(guest.email));
         const step = await dnsStep(provider.providerId);

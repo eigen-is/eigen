@@ -1,20 +1,28 @@
 # Mail
 
-> **TLDR:** Mail is each user's own email: a web app (`apps/mail/`) and a server half (`apps/api/src/lib/mail/`) over a Maildir, a folder with one file per message. Mail clients such as Apple Mail read the same files over IMAP through Dovecot, and Postfix carries mail in and out. The files are the truth, and `mail.db` is an index rebuilt from them.
+> **TLDR:** Mail is email for each person and for each team with a mailbox of its own: a web app (`apps/mail/`) and a server half (`apps/api/src/lib/mail/`) over a Maildir, a folder with one file per message. Mail clients such as Apple Mail read the same files over IMAP through Dovecot, and Postfix carries mail in and out. The files are the truth, and `mail.db` is an index rebuilt from them.
 
-Every user has one mailbox. Teams and guests have none, but an admin can give a team an address whose mail reaches each member's own mailbox ([§ A team's address delivers one copy to each member](#a-teams-address-delivers-one-copy-to-each-member)). Mail exists only on a server that hosts its own mail ([SERVER-SETTINGS.md § What a server without hosted mail leaves out](SERVER-SETTINGS.md#what-a-server-without-hosted-mail-leaves-out)), and on a demo box, which seeds mailboxes without a mail server. Everywhere else every `/mail/` route answers 403 (`isMailAppEnabled`).
+Every person whose address is on the server's mail domain has one mailbox, and a guest has none. An admin chooses what a team has: no address, an address whose mail reaches each member as a copy ([§ Copy to every member is a rewrite in Postfix's lookup](#copy-to-every-member-is-a-rewrite-in-postfixs-lookup)), or a team mailbox that its members read and answer from together ([§ A team mailbox is one mailbox its members share](#a-team-mailbox-is-one-mailbox-its-members-share)). Mail exists only on a server that hosts its own mail ([SERVER-SETTINGS.md § What a server without hosted mail leaves out](SERVER-SETTINGS.md#what-a-server-without-hosted-mail-leaves-out)), and on a demo box, which seeds mailboxes without a mail server. Everywhere else every `/mail/` route answers 403 (`isMailAppEnabled`).
 
-A message gets in and out in four ways. The web app calls the REST routes in `apps/api/src/routes/mail.ts`. A mail client reads the same mailbox over IMAP, which Dovecot serves straight from the files. Postfix, the mail server beside the API, asks the API who is behind each address on the mail domain, hands every arriving message to the API and carries every send out. And a user can import an `.eml` file from the computer or from Drive.
+A message gets in and out in four ways. The web app calls the REST routes in `apps/api/src/routes/mail.ts`. A mail client reads the same mailbox over IMAP, which Dovecot serves straight from the files. Postfix, the mail server beside the API, asks the API who is behind each address on the mail domain, hands every arriving message to the API and carries every send out. And a person can import an `.eml` file from the computer or from Drive.
 
-The Maildir lives at `eigen.mail/Maildir/` in the user's home folder, with `mail.db` beside it ([STORAGE.md](STORAGE.md#every-owners-data-lives-under-one-folder)). Dovecot moves and renames those files behind the API's back, so the files are the truth and the index follows them. How the index keeps up, and how each write survives a crash, is in [IMAP.md](IMAP.md#the-files-are-the-truth-because-dovecot-writes-them-too).
+The Maildir lives at `eigen.mail/Maildir/` in the folder of the person or the team, with `mail.db` beside it ([STORAGE.md](STORAGE.md#every-owners-data-lives-under-one-folder)). Dovecot moves and renames those files behind the API's back, so the files are the truth and the index follows them. How the index keeps up, and how each write survives a crash, is in [IMAP.md](IMAP.md#the-files-are-the-truth-because-dovecot-writes-them-too).
 
-Mail touches the rest of Eigen in a few places. A draft can link Drive documents, and the send can share them with its recipients ([ACL.md](ACL.md), [GUEST-ACCESS.md](GUEST-ACCESS.md)). An invitation in arriving mail updates the calendar ([CALENDAR.md](CALENDAR.md)). Mail counts toward the user's storage budget ([QUOTA.md](QUOTA.md)). And every change reaches the open app as a live event ([SSE.md](SSE.md)).
+Mail touches the rest of Eigen in a few places. A draft can link Drive documents, and the send can share them with its recipients ([ACL.md](ACL.md), [GUEST-ACCESS.md](GUEST-ACCESS.md)). An invitation in arriving mail updates the calendar ([CALENDAR.md](CALENDAR.md)). Mail counts toward the storage budget of the person or team that holds it ([QUOTA.md](QUOTA.md)), so the sidebar's warning of nearly full storage, which is about the person's own, shows only with their own mailbox on screen. And every change reaches the open app as a live event ([SSE.md](SSE.md)).
 
-A few things surprise people. A draft is rewritten whole on every save ([§ A draft's `.eml` is its only copy](#a-drafts-eml-is-its-only-copy)). The list sorts by when mail arrived, not by its `Date:` ([§ The list sorts by when a message arrived](#the-list-sorts-by-when-a-message-arrived-not-by-its-date-header)). A spam filter, rspamd, files spam in Junk and learns from the user's moves into and out of it ([§ rspamd scores only what other servers send on port 25](#rspamd-scores-only-what-other-servers-send-on-port-25)). And Postfix decides at RCPT, the step where the sending server names a recipient, so mail for a name nobody holds is refused at once and every new message waits while the API is down ([§ While the API is down, new mail waits at RCPT](#while-the-api-is-down-new-mail-waits-at-rcpt)).
+A few things surprise people. A team mailbox is shared all the way, read state and drafts included. A draft is rewritten whole on every save ([§ A draft's `.eml` is its only copy](#a-drafts-eml-is-its-only-copy)). The list sorts by when mail arrived, not by its `Date:` ([§ The list sorts by when a message arrived](#the-list-sorts-by-when-a-message-arrived-not-by-its-date-header)). A spam filter, rspamd, files spam in Junk and learns from the user's moves into and out of it ([§ rspamd scores only what other servers send on port 25](#rspamd-scores-only-what-other-servers-send-on-port-25)). And Postfix decides at RCPT, the step where the sending server names a recipient, so mail for a name nobody holds is refused at once and every new message waits while the API is down ([§ While the API is down, new mail waits at RCPT](#while-the-api-is-down-new-mail-waits-at-rcpt)).
 
-## Mail is personal and sits behind a swappable store
+## A mailbox opens for its owner and for its team's members
 
-Every user route is `requireSelf`: a mailbox belongs to one user and has no sharing. A route calls the user's `Mail` (`mail-domain.ts`), which calls `MaildirStore`. No file name gets past the store, so a second backend, such as [JMAP](proposals/PROPOSAL_STALWART_MAIL.md) or [the user's own provider over IMAP](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md), can take its interface from that class.
+A Home holds one person's or one team's data ([STORAGE.md](STORAGE.md#a-home-is-loaded-on-demand-and-dropped-when-idle)), and its mail is one `Mail` (`mail-domain.ts`). Every mail route names the Home in its URL, and `resolveMail` (`lib/mail/get-mail.ts`) opens it for its owner or, for a team, for whoever is a member at that moment, so someone who leaves the team loses its mailbox on their next click. An org admin outside the team gets a 403 like everyone else: an admin who needs to read `support@` joins the team, where the members can see it. A Home without a mailbox here answers 403 too, and a guest always does.
+
+The Mail app calls the mail of one Home an account. Its URL names the account (`/$ownerId/$mailbox`), so a link opens the mailbox it was copied from, and `useMailAccount` reads the address there for the composer's From line and for who a reply to all leaves out. You write from the account on screen, so there is no From picker. `useMailAccounts` lists your accounts for the switcher: your own, then each team with a mailbox. What works outside the Mail app stays personal: a new-mail notification, the command palette in another app, and mailing a file or a contact all use your own mailbox, and an old `/box/…` link opens it. In the Mail app the palette uses the account on screen ([COMMAND-PALETTE.md](COMMAND-PALETTE.md#in-the-mail-app-the-palette-uses-the-mailbox-on-screen)).
+
+Accepted: someone whose only mailbox is a team's is offered no "Import to mail", no mail to a contact and, outside the Mail app, no mail in the palette, and an old `/box/…` link shows them "This page could not be found." Reopen if servers have many such people.
+
+## Only the store knows a message's file name
+
+`Mail` calls `MaildirStore` for every read and write. No file name gets past the store, so a second backend, such as [JMAP](proposals/PROPOSAL_STALWART_MAIL.md) or [the user's own provider over IMAP](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md), can take its interface from that class.
 
 The row the list, the search and the live events return (`EmailSummary`) leaves the file name out. The name changes with every flag, so a row that carried it would never equal the tab's own patched copy, and every echo of a "mark all read" would draw the list again.
 
@@ -47,7 +55,8 @@ A mailbox of 50,000 messages is 34 MB as one list. So the app loads it a page at
 - **Paging.** `MailDB.listMessages` pages on a cursor of arrival time and id; the id breaks ties, since the time holds whole seconds. Each page carries the cursor of the next one, and the tab pages by that cursor, never by counting rows, because a change can empty a loaded page that isn't the last.
 - **One request for many messages.** A move, a delete or a flag change names all its messages in one request, up to `MAX_BULK_IDS`, so a select-all of a thousand rows doesn't trip the rate limit. The answer (`BulkResult`) lists each id that failed and why. An id already gone counts as done. The app sends a larger selection in turns of that many (`inTurns`, `packages/lib/src/core/bulk.ts`, which Contacts and Drive share): a turn that fails as a whole fails its own messages with its reason and the turns after it still go, and only when every turn fails does the request's own error come back.
 - **Patch first, correct on failure.** The app patches its cached lists before it sends (`patchEmails` in `packages/lib/src/core/mail/hooks/keys.ts`). There is no rollback: when anything failed, the lists reload from the server, which brings those messages back, and one toast counts them and gives the first one's reason (`reportFailed`, worded by `failedMessage` as Drive's partial failures are).
-- **Live events.** Each mail event carries the message's row, or only its id for a delete, and `upsertEmail` puts the row in place in every loaded list. It also writes the flags into a cached open message, since they decide whether opening it marks it read: a message read here and marked unread on a phone must be marked read again when it opens. The folder counts and the search reload shortly after a burst of changes. The lists reload only when the cache can't be trusted: when a list fetch was already running as a change landed, or a change from this tab failed.
+- **Live events.** Each mail event names its account by owner id and carries the message's row, or only its id for a delete, and `upsertEmail` puts the row in place in every loaded list. It also writes the flags into a cached open message, since they decide whether opening it marks it read: a message read here and marked unread on a phone must be marked read again when it opens. Opening marks a message read once, so when a colleague marks it unread while you have it on screen, it stays unread. The folder counts and the search reload shortly after a burst of changes. The lists reload only when the cache can't be trusted: when a list fetch was already running as a change landed, or a change from this tab failed.
+- **One event for a large change.** A change of more than 200 messages, one page of the list (`MAIL_PAGE_SIZE`), sends a single event that the account changed, and the tab refetches that account's counts, lists and open message once per burst. Past a page, patching the rows keeps a tab as busy as refetching, and in a team mailbox every row would go to every member online.
 
 Accepted: a list fetch that was already running when a change landed can undo the patch for a moment, until the lists reload once the changes stop. Cancelling it on every event would starve a load-more during a long sync. Reopen if rows visibly flip back while a mail app syncs.
 
@@ -58,6 +67,8 @@ Accepted: a message deleted for good while open keeps its cached copy for five m
 ## A sender is a member only when the server says so
 
 The reader shows a member's name and photo only when the server says the sender is one. `messageGet` (`lib/mail/mail.ts`) adds `senderRef` when the From address belongs to a member today and the message arrived after that member's account was made. Delivery sets the arrival time and a sender can't, so old mail from a deleted member never shows whoever holds the address now. Every other sender shows as an address, named from the user's contacts or the header.
+
+The parser shows every `xn--` label of a received domain, a subdomain's too, in the letters people read ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)), and leaves the rest as the sender wrote it. It folds only what the mailer folds, so `zoe@xn--mnchen-3ya.de/evil.com` is never shown as an address at `münchen.de`.
 
 Accepted: a forged From on our own domain shows the member, as the From line itself does, and a message imported or appended over IMAP brings its own arrival time. Reopen if a forged member shows up in practice.
 
@@ -75,11 +86,13 @@ The composer saves 2.5 s after the last edit and once more when it closes. A clo
 
 The file also keeps what never goes out. The Bcc stays, as in any client's Sent copy. `X-Eigen-Replied-To` names the message a reply answers, because the index has no Message-ID to find it from `In-Reply-To`. Linked Drive documents sit in the HTML between `<!--eigen-refs:…-->` markers, so the composer can turn them back into chips ([MEDIA-REFERENCES.md](MEDIA-REFERENCES.md)). A mail client can write that block too, so `cutDraftReferences` (`reference-links.ts`) reads it as untrusted input: no regex, every field checked, every id passed through `isSafePathSegment`. Anything wrong leaves the HTML as plain links.
 
-A save to a message that is no longer a draft answers 409, under the same lock as the write. So a stale tab can't pull a sent message back into Drafts, and a send replayed after it finished can't mail twice. The client picks the draft's id, which names a file, so an id `isSafePathSegment` refuses is a 400. It is never mapped to a safe name, since two mapped ids could land on one file.
+A save to a message that is no longer a draft answers 409, under the same lock as the write. So a stale tab can't pull a sent message back into Drafts, and a send replayed after it finished can't mail twice, unless a colleague saved the draft while it went out. The client picks the draft's id, which names a file, so an id `isSafePathSegment` refuses is a 400. It is never mapped to a safe name, since two mapped ids could land on one file.
 
 When a mail client edits a draft, it saves a new message and deletes the old one. A composer that started that draft, such as a reply still open, writes the old id again on its next save, so there are two drafts and no text is lost (`mail-draft-file.test.ts`).
 
-Accepted: two tabs on one draft overwrite each other, and two sends of one draft at the same moment both mail. Reopen if users lose draft text across tabs.
+Accepted: two tabs on one draft, or two members in one draft of a team mailbox, overwrite each other, and two sends of one draft at the same moment both mail. Reopen if people lose draft text this way.
+
+Accepted: a colleague who saves a draft while it is being sent keeps their newer version in Drafts, where it can be sent as a second mail, since moving it to Sent would lose what they typed. Reopen if a customer gets two answers this way.
 
 ## The composer is seeded in TipTap's own form
 
@@ -87,19 +100,25 @@ The composer seeds its HTML exactly as TipTap writes it: an empty paragraph is `
 
 ## The open message and the composer share one detail column
 
-The reader and the composer share one `DetailColumn` beside the list. `useMailDetail` drives it through the URL (`?mailId=`, `?mode=compose`) with `useDetailHistory`, so X, Esc, `u` and the close after an archive, a delete or a send all go back one step and keep the search. Opening a message or a composer over another replaces the history entry instead of adding one, so X never steps back into the one before. Each compose entry carries its own prefill and a fresh session key, so a prefill never rides into the next one. The reader's and the composer's main actions sit at the left of the bar (`EmailDetailToolbar`, `EmailDraftToolbar`).
+The reader and the composer share one `DetailColumn` beside the list. `useMailDetail` drives it through the URL (`?mailId=`, `?mode=compose`) with `useDetailHistory`, so X, Esc, `u` and the close after an archive, a delete or a send all go back one step and keep the search. Opening a message or a composer over another replaces the history entry instead of adding one, so X never steps back into the one before. Each compose entry carries its own prefill and a fresh session key, so a prefill never rides into the next one. The first save of a new draft adds `?mailId=` to its entry. The composer reads its draft only as it mounts, so after a reload the column shows a loading state until the message is there, or "Email not found" when it is gone, and the prefill in the history state no longer counts. The save puts its answer in the cache before the id reaches the URL, so in the middle of a session nothing waits and the composer stays mounted. The reader's and the composer's main actions sit at the left of the bar (`EmailDetailToolbar`, `EmailDraftToolbar`).
 
 ## A forward carries the original's parts through the browser
 
-Forward attaches every attachment the reader lists. A mail part has no Drive path, so `useAttachMailPart` downloads it and uploads it to the draft, where it is an ordinary upload like a file the user picked. The bytes cross the network twice, and a part over the upload limit is left out with a toast. The forwarded parts count as prefill, so a forward the user leaves alone saves no draft.
+Forward attaches every attachment the reader lists. A mail part has no Drive path, so `useAttachMailPart` downloads it and uploads it to the draft, where it is an ordinary upload like a file the user picked. The bytes cross the network twice, and a part over the upload limit is left out with a toast. The forwarded parts count as prefill, so a forward the user leaves alone saves no draft. They stay in the history state until a saved draft holds them all, and a reload before that attaches the ones the draft lacks.
 
 ## Delivery attempts every copy and retries none
 
-`messageSend` saves the draft, which pins From to the account so a crafted draft can't send as someone else, then hands each copy to `trySendMail` (`lib/mailer/mailer.ts`). It answers whether the receiving server took the copy and which recipients it refused, instead of throwing, so every copy gets its try. A server that refuses one recipient of an envelope still takes the message for the rest, so a typo beside a real address is no failed send. If any copy is accepted, the draft moves to Sent and the answer lists the recipients that failed or were refused, which the composer names in its error. If none is, the draft stays in Drafts. When the server refused every recipient for good, with a 5xx such as Postfix's 550 for a name nobody holds, the route answers 400 "Delivery to … failed" naming them. Otherwise it answers 500 "Failed to send email": the server was not reached, or it refused someone only for now, with a 4xx such as greylisting or a lookup while the API restarts, which says nothing about the address. Nothing retries, because a retry would deliver the accepted copies twice. Once a copy is accepted, a reply marks its original as answered.
+`messageSend` saves the draft, which pins From to the account's name and address so a crafted draft can't send as someone else, then hands each copy to `trySendMail` (`lib/mailer/mailer.ts`). It answers whether the receiving server took the copy and which recipients it refused, instead of throwing, so every copy gets its try. A server that refuses one recipient of an envelope still takes the message for the rest, so a typo beside a real address is no failed send. If any copy is accepted, the draft moves to Sent and the answer lists the recipients that failed or were refused, which the composer names in its error. If none is, the draft stays in Drafts. When the server refused every recipient for good, with a 5xx such as Postfix's 550 for a name nobody holds, the route answers 400 "Delivery to … failed" naming them. Otherwise it answers 500 "Failed to send email": the server was not reached, or it refused someone only for now, with a 4xx such as greylisting or a lookup while the API restarts, which says nothing about the address. Nothing retries, because a retry would deliver the accepted copies twice. Once a copy is accepted, a reply marks its original as answered.
 
 Accepted: when the message goes out to others, a recipient the server refuses for now, with a 4xx such as a failed lookup or greylisting, is listed as failed like one refused for good, and nothing tries it again. The composer names the address, so the user can send it again from Sent. Reopen if users see recipients fail that a second send reaches.
 
 `lib/mailer/` also holds the HTML shell and the system emails: shares, invites, sign-in. Auth, Drive and Calendar send through it, so it imports only config and `core`; one import of `mail`, `drive` or `home` would close an import loop. A system email to a stored person mails a member at their address today. A former member gets nothing, since their old address may belong to someone else now ([ACL.md](ACL.md)).
+
+**Only what the composer shows goes out.** The send names the attachments on screen, so a file a colleague, or another tab, added to the same draft meanwhile is not mailed by someone who never saw it. Sent holds the message as it was sent.
+
+**Everything the composer shows goes out, or nothing does.** A colleague can also take a file off the draft, or delete the draft. A send that names a part the server no longer has answers 412 with the file's name, before anything is written, shared or mailed. The composer stays open with its text and saves the draft once, whose answer takes the lost file's chip off, so the sender can attach it again or press Send to go without. The send names the files as they were when Send was pressed, since its own save first can be what finds one gone. A draft save skips a missing part without a word, because its answer updates the chips.
+
+**Send waits for a file that is still on its way.** An upload, a copy from Drive and a forwarded part get their chip only once the server has staged them, so Send is disabled until then, with "Attaching..." beside the chips, and a failed one frees it. So a mail's files are settled when Send is pressed, and the composer ignores a file pasted or dropped on a question it asks before the send.
 
 ## A send with links splits per external recipient
 
@@ -107,7 +126,7 @@ Accepted: when the message goes out to others, a recipient the server refuses fo
 
 ## A send grants access only when the sender says so
 
-Before it sends, the composer checks each linked document (the drive `access-check` route) and asks once, in `ShareAndSendDialog`, what to share. The send names the documents to share (`grantAccessRefIds`). `grantAccessForReferences` checks every link before it writes any, and refuses the whole send with a 403 when the sender may not share one ([ACL.md § Re-Share Prevention](ACL.md#re-share-prevention)) or one is in the trash, where no entry can be added. It runs before the first copy goes out, so every share exists before anyone clicks. Only To and Cc are granted, because an access entry would show a Bcc recipient to every reader. A team's address grants the team itself (`referenceForAddress`), as a share with the team in Drive does, so every member can open the document. The shares send no share email of their own, since the mail is the invitation, and they are never rolled back.
+Before it sends, the composer checks each linked document (the drive `access-check` route) and asks once, in `ShareAndSendDialog`, what to share. The dialog shows each file's name as the server knows it, since a team's draft can hold a link another member typed over. A document the sender can't open, such as a colleague's private one in a team's draft, is named as the draft has it, with a note that they can't share it. The send names the documents to share (`grantAccessRefIds`). `grantAccessForReferences` checks every link before it writes any, and refuses the whole send with a 403 when the person who sends may not share one, from a team mailbox too, ([ACL.md § Re-Share Prevention](ACL.md#re-share-prevention)) or one is in the trash, where no entry can be added. It runs before the first copy goes out, so every share exists before anyone clicks. Only To and Cc are granted, because an access entry would show a Bcc recipient to every reader. A team's address grants the team itself (`referenceForAddress`), as a share with the team in Drive does, so every member can open the document. The shares send no share email of their own, since the mail is the invitation, and they are never rolled back.
 
 ## A draft's message and parts are never stored, and any other revalidates by its id
 
@@ -119,15 +138,17 @@ Nothing caches a parse: each part request parses the whole `.eml`, about 30 ms a
 
 ## Submission is held to the login's own address
 
-The app sends to Postfix on port 25 without a login. Mail clients send on 587 and 465, where a login may only send as its own address (`docker/postfix/sender_login.regexp`). There are no aliases, so login and sender are one string. The empty sender `<>` is allowed, because read receipts and away replies must use it (RFC 3834).
+The app sends to Postfix on port 25 without a login. Mail clients send on 587 and 465, where a login may only send as its own address (`docker/postfix/sender_login.regexp`). A login names one mailbox and a mailbox has one address, so login and sender are one string. A mail app signs in to a team mailbox with the team's address, so it sends as the team ([IMAP.md](IMAP.md#a-team-mailbox-opens-with-a-members-own-app-password)). The empty sender `<>` is allowed, because read receipts and away replies must use it (RFC 3834).
 
 Port 25 relays without a login only for loopback and the `eigen` Docker network, minus its gateway (`docker/postfix/entrypoint.sh`). Under Docker Desktop, under rootless Docker with its default `builtin` port driver, and from the host itself, outside clients arrive from that gateway, so trusting it would make Postfix an open relay. OpenDKIM leaves the gateway out too, or it would sign their forged mail as ours. The entrypoint finds the gateway from the default route. When another network's route wins, the gateway is unknown, so Postfix trusts loopback only and outbound mail stops until the `eigen` network has the default route ([SELF-HOSTING.md](SELF-HOSTING.md#docker-composeoverrideyml)).
 
 Password guessing meets three layers:
 
-- The API counts failures per address and per client IP for 15 minutes (`protocol-rate-limit.ts`). A valid app password is checked first, so a full bucket never locks its owner out.
+- The API counts failures per address, all its spellings together, and per client IP for 15 minutes (`protocol-rate-limit.ts`). Only failures count, because mail and calendar apps sign in on every poll. A success clears the address's count but never the IP's, or one valid account could reset the count for guesses at many others. A valid app password is checked before the limit, so a full count never locks out an app that uses one.
 - Postfix allows 20 sign-in attempts and 60 messages a minute per client IP on the submission ports, and hangs up after 5 errors. A 61st message gets a 450, so a burst is delayed, not lost. The limits count per client IP, not per login, so a stolen login used from many addresses gets 60 a minute from each.
 - fail2ban (`docker/fail2ban/`, optional) bans in Docker's `DOCKER-USER` chain, because traffic to published ports never passes `INPUT`.
+
+Accepted: a flood of wrong passwords at an account whose apps use the account password locks those apps out until the 15 minutes pass. An app password avoids it. Reopen if someone is locked out on purpose.
 
 The mail ports listen on IPv4 only (`docker-compose.yml`). The `eigen` network has no IPv6, so Docker would forward every IPv6 client from one address, and one attacker could use up the shared sign-in budget and lock every IPv6 user out. A sending server or mail app falls back to IPv4.
 
@@ -135,13 +156,13 @@ The mail ports listen on IPv4 only (`docker-compose.yml`). The `eigen` network h
 
 ## Mail only arrives from the local MTA
 
-Postfix delivers to `POST /mail/deliver/:to`, which takes no login but answers only callers on the server itself (`requireLocalhost`). It puts the message in the INBOX, or in Junk when the spam filter marked it, and runs any calendar invitation in what lands in the INBOX ([CALENDAR.md](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)). Mail to `postmaster`, `abuse` or `noreply` goes to every org admin with a mailbox here, so bounces and DMARC reports reach a person; the owner, made on the mail domain, always has one. With no such admin, as after a `MAIL_DOMAIN` change, Postfix refuses them at RCPT rather than take mail nobody would get. No account can take those addresses.
+Postfix delivers to `POST /mail/deliver/:to`, which takes no login but answers only callers on the server itself (`requireLocalhost`). `mailboxDeliver` (`lib/mail/mail.ts`) opens the Home of whoever `addressOwner` says holds the address, a person or a team, and puts the message in its INBOX, or in Junk when the spam filter marked it, and runs any calendar invitation in what lands in the INBOX ([CALENDAR.md](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)). Mail to `postmaster`, `abuse` or `noreply` goes to every org admin with a mailbox here, so bounces and DMARC reports reach a person; the owner, made on the mail domain, always has one. With no such admin, as after a `MAIL_DOMAIN` change, Postfix refuses them at RCPT rather than take mail nobody would get. No account can take those addresses.
 
 `requireLocalhost` (`lib/auth/access.ts`) trusts loopback and the `eigen` network, minus its gateway, as Postfix does, and refuses anything Caddy forwarded. A user on the host reaches the API from that gateway and could otherwise post mail with a forged `Authentication-Results`.
 
-Postfix runs each message through `docker/postfix/eigen-deliver`, which turns the API's answer into an exit code: a 404 bounces at once, a 400 or 413 fails for good, and anything else makes Postfix try again later. Postfix refuses an address nobody holds before the message arrives ([§ An address nobody holds is refused at RCPT](#an-address-nobody-holds-is-refused-at-rcpt)), so a 404 means an account deleted between the two. The sender picks the recipient, which goes into curl's URL, so the script bounces a recipient with a character a URL path can't carry as is, such as a bracket, '/' or '%', before it calls the API. Postfix hands over only addresses on the mail domain, which are never a guest's: a guest's address is on another domain, and should a `MAIL_DOMAIN` change put one on it, `mailbox` still does not find it. A member whose address is on another domain has no mailbox here either, and `Mail.mailboxDeliver` answers 404 for one before it writes anything.
+Postfix runs each message through `docker/postfix/eigen-deliver`, which turns the API's answer into an exit code: a 404 bounces at once, a 400 or 413 fails for good, and anything else makes Postfix try again later. Postfix refuses an address nobody holds before the message arrives ([§ An address nobody holds is refused at RCPT](#an-address-nobody-holds-is-refused-at-rcpt)), so a 404 means that between the two an account was deleted or a team mailbox turned off. The sender picks the recipient, which goes into curl's URL, so the script bounces a recipient with a character a URL path can't carry as is, such as a bracket, '/' or '%', before it calls the API. Postfix hands over only addresses on the mail domain, which are never a guest's: a guest's address is on another domain, and should a `MAIL_DOMAIN` change put one on it, `mailbox` still does not find it. A member whose address is on another domain has no mailbox here either, and neither has a team without a team mailbox: `Mail.mailboxDeliver` answers 404 for both before it writes anything.
 
-Only delivered mail counts as new mail ([IMAP.md](IMAP.md#only-a-delivered-message-is-new-mail)) and raises a notification. An imported `.eml` lands unread, raises nothing and runs no invitation, since this server never checked its signature.
+Only delivered mail counts as new mail ([IMAP.md](IMAP.md#only-a-delivered-message-is-new-mail)) and raises a notification, though never for a team mailbox. An imported `.eml` lands unread, raises nothing and runs no invitation, since this server never checked its signature.
 
 ## Postfix asks the API who is behind an address
 
@@ -149,11 +170,11 @@ Postfix keeps no list of addresses. It asks the API over socketmap, Postfix's lo
 
 | Map | Postfix asks it for | Found |
 |---|---|---|
-| `alias` | Every recipient of every new message (`virtual_alias_maps`) | A team's address, answered with its members' addresses |
-| `mailbox` | Whether an address on the mail domain is a recipient (`virtual_mailbox_maps`) | A member's account, or a role address such as `postmaster` while an admin has a mailbox here |
+| `alias` | Every recipient of every new message (`virtual_alias_maps`) | The address of a team on Copy to every member, answered with its members' addresses |
+| `mailbox` | Whether an address on the mail domain is a recipient (`virtual_mailbox_maps`) | A member's account, a team mailbox, or a role address such as `postmaster` while an admin has a mailbox here |
 | `internal` | Mail from another server on port 25 (`check_recipient_access`) | An internal-only team, answered with a 550 5.7.1 refusal |
 
-Each lookup reads `users3.db`, so a new team, member or account counts from the next message. `mailbox` never finds a team. A team is found only through `alias`, so one that expands to nobody is refused at the door instead of reaching `eigen-deliver` and bouncing.
+Each lookup reads `users3.db`, so a new team, member or account counts from the next message. A team on Copy to every member is found only through `alias`, so one that expands to nobody is refused at the door instead of reaching `eigen-deliver` and bouncing.
 
 **A lookup that fails answers TEMP, never not found.** Not found refuses the mail for good, while TEMP makes Postfix answer 4xx and the sender try again. A map name the listener doesn't know answers PERM, which Postfix logs as a configuration error, since only a bug of ours sends one.
 
@@ -169,19 +190,35 @@ The restriction list names `reject_unlisted_recipient` before the `internal` che
 
 Accepted: an outsider can test which names exist on the mail domain, one RCPT at a time, and an internal-only team answers 5.7.1 rather than 5.1.1. Port 25 keeps Postfix's defaults, which slow a session to one reply a second after 10 errors and end it after 20, and nothing limits new sessions. A bounce would give the same answer, only slower, and most names are people's, which their mail shows anyway. Reopen if harvesting shows up in the logs, with a connection rate limit on port 25 or a fail2ban jail.
 
-## A team's address delivers one copy to each member
+## A team mailbox is one mailbox its members share
 
-Postfix rewrites a team's address into its members' addresses after the message arrives, and hands each to `eigen-deliver` alone, so every member gets a copy in their own INBOX with its own read state. Only members with a mailbox here count: a member on another domain gets none. A team with no such member expands to the org admins with a mailbox here, so its mail always reaches a person, and the team's page in Admin says so. With no admin either, the address is not found and refused.
+A team mailbox is an ordinary mailbox in the team's Home. So read state, stars, folders, drafts and Sent belong to the mailbox: a message one member opens is read for all of them, and Sent shows every answer the team gave. A new member sees everything that came in before they joined. New mail shows as a dot on every member's switcher (`useUnreadElsewhere`) and in the unread counts of its menu, and rings no bell, since a busy `support@` would ring every member for every message. A team mailbox gets no welcome mail.
+
+The dot means an inbox other than the one on screen has unread mail. So opening Mail asks for the mailbox list of each of your accounts, the same cached query as the sidebar's and the menu's, and the mail events keep it current. Only the account on screen is also asked again every minute, for folders outside the standard six, which have no file watcher. A list that fails to load shows no dot and no error.
+
+**Only a team mailbox receives, keeps, sends or organizes anything as the team.** So there are three choices and not a fourth, copies plus sending as the team: an answer sent that way would sit in one member's Sent, where nobody else sees it, and two members would answer the same customer. A guest's answer to an event the team organizes lands in the mailbox and updates the team's calendar ([CALENDAR.md](CALENDAR.md#a-team-with-a-mailbox-organizes-its-events)).
+
+Accepted: nothing records which member sent an answer, read a message or deleted one for good, since the Maildir keeps no such thing and a mail app would show the shared state anyway. Reopen if teams ask who answered, with a header in the Sent copy as `X-Eigen-Replied-To` is one.
+
+Accepted: a message waiting in Postfix's queue while the team's mailbox is turned off, or changed to copies, bounces to its sender, because it was already addressed to the mailbox. Reopen if an admin meets it.
+
+Accepted: a renamed team keeps its old name on the From line until its Home next opens. Reopen if someone notices.
+
+## Copy to every member is a rewrite in Postfix's lookup
+
+When a team has Copy to every member, Postfix rewrites its address into its members' addresses after the message arrives, and hands each to `eigen-deliver` alone, so every member gets a copy in their own INBOX with its own read state. Only members with a mailbox here count: a member on another domain gets none. A team with no such member expands to the org admins with a mailbox here, so its mail always reaches a person, and the team's page in Admin says so. With no admin either, the address is not found and refused.
 
 `enable_original_recipient = no` makes Postfix drop duplicates by the final address alone, compared without case and whatever DSN ORCPT or NOTIFY the sending server gave each recipient, so a member on Cc of a team mail, or in two teams it went to, gets one copy. Nothing in Eigen reads the original recipient.
 
-An internal-only team refuses mail from another server with 550 5.7.1. The `internal` check sits after `permit_mynetworks`, so the web app's mail passes, and the submission ports have their own restrictions without it. So everyone with a mailbox here can write to it, in the team or not.
+Internal only, a switch of this choice alone, refuses mail from another server with 550 5.7.1. A team mailbox can't have it, since a mailbox that writes to the world must hear its answers. The `internal` check sits after `permit_mynetworks`, so the web app's mail passes, and the submission ports have their own restrictions without it. So everyone with a mailbox here can write to it, in the team or not.
 
 Accepted: a team whose expansion passes Postfix's default limit of 1000 addresses (`virtual_alias_expansion_limit`; the 100 KB socketmap reply comes later) can't take mail: Postfix answers 4xx once the message is sent, and the sender's server tries again until it gives up and bounces it. A server with a thousand mailboxes outgrows this single box first. Reopen with a larger limit in `main.cf.template`, or Admin refusing an address on such a team.
 
 Accepted: when one member's copy fails for good, the bounce to the outside sender names that member's address. It needs a malformed message or a member deleted mid-delivery, and a direct address bounces the same way. Reopen if members ask to stay unnamed.
 
-Accepted: an invitation sent to a team's address stays a message for each member and files nothing in a calendar, since it lists the team and not the member. A team answering as one attendee would need one answer for many people, and Google and Microsoft 365 don't offer it either. Reopen if organizers ask to invite a team as one.
+Accepted: a member who writes to their own team's address gets the message back in their inbox, since the lookup names every member and doesn't know the sender. Reopen if members complain.
+
+Accepted: an invitation sent to a team's address, with copies or a mailbox, stays a message and files nothing in a calendar, since it lists the team and not a member. A team answering as one attendee would need one answer for many people, and Google and Microsoft 365 don't offer it either. Reopen if organizers ask to invite a team as one.
 
 ## While the API is down, new mail waits at RCPT
 
@@ -235,7 +272,7 @@ Accepted: a failed learn is lost. Reopen if learns go missing in practice.
 
 An invitation that landed in Junk waits for the user. When the user moves the message from Junk to the INBOX, the invitation runs then, through the same path and sender check as delivery (`actOnInvitation` in `mail-domain.ts`). Only a message carrying rspamd's mark runs, since that marks exactly what delivery held back, so a message the user filed in Junk themselves runs nothing on its way back. It runs after the move answers, one message at a time, and a failure is logged without blocking the move. Running one twice is harmless, because the calendar ignores an invitation no newer than what it holds.
 
-Accepted: a rescue in a mail client goes through Dovecot and runs no invitation. An old invitation rescued after the meeting changed can bring back what the organizer cancelled meanwhile, and an old answer can overwrite a newer one; fixing that needs a record of every held invitation. Both change only the user's own calendar, after steps of their own. Reopen if users rescue stale invitations, or if anyone but the user can move messages in their mailbox.
+Accepted: a rescue in a mail client goes through Dovecot and runs no invitation. An old invitation rescued after the meeting changed can bring back what the organizer cancelled meanwhile, and an old answer can overwrite a newer one; fixing that needs a record of every held invitation. In a team mailbox any member can do either, but there no invitation files an event, so all a rescue can change is one guest's answer on a team event, which the guest can give again. Reopen if people rescue stale invitations.
 
 ## A dead or hung rspamd costs seconds, never mail
 
@@ -264,12 +301,14 @@ Accepted: there is no setting to turn it off. Reopen if a self-hoster must keep 
 ## What we could add next
 
 - Make, rename and delete folders in the web app, which today only a mail client can.
-- Forwarding, an away reply and filter rules, a conversation view, and personal aliases.
-- rspamd learning from a move into or out of Junk in a mail client, and rejecting the worst spam at the door.
-- A team's address organizing its calendar's events, and members answering as the team, from a team mailbox they work from together.
+- Forwarding, an away reply and filter rules, a conversation view, and extra addresses for a person or a team.
+- rspamd rejecting the worst spam at the door, where it only goes to Junk today. The score, and whether to greylist, wait until real servers have measured theirs, because a rejected good mail is lost for good ([#18](https://github.com/eigen-is/eigen/issues/18)).
+- rspamd learning from a move into or out of Junk in a mail client, through a Dovecot hook that applies the web app's rule.
+- rspamd signing outbound DKIM and ARC in place of OpenDKIM, with automatic key rotation, for a DNS change on every server. It may add no `Authentication-Results` above the one invitations rely on ([CALENDAR.md](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)).
+- rspamd on a network of its own: it parses every message other servers send, inside the subnet Postfix and the API trust ([#23](https://github.com/eigen-is/eigen/pull/23)).
 - JMAP, through Stalwart in place of Postfix and Dovecot, once a user asks for it ([PROPOSAL_STALWART_MAIL.md](proposals/PROPOSAL_STALWART_MAIL.md)).
 
-The detail, sizes and decisions of the others are in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack).
+The folders, forwarding, conversation view and extra addresses are planned, with their sizes and decisions, in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack). The rspamd items are not planned.
 
 ## See also
 

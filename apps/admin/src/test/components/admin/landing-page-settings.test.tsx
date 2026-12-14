@@ -1,5 +1,5 @@
 // Landing page keeps the page contract, and its Save sends only the landing settings, each link trimmed and given
-// https:// when it has no scheme. Each link's remove button is named after the link: its title, its URL when the
+// https:// when it has no scheme. A button that misses its title or its address says so and nothing is saved. Each link's remove button is named after the link: its title, its URL when the
 // title is empty, or "empty link" for a row with neither, so a screen reader hears which one goes.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { ServerSettings } from '@workspace/lib/types/settings';
@@ -52,7 +52,7 @@ async function openPage() {
 const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
 
 test('Landing page keeps the page contract', async () => {
-    // With no links, the switch is the page's first field: a link's boxes have only placeholders.
+    // With no links, the switch is the page's first field.
     landing = { links: [], showInstall: false };
     await expectFormContract({
         kind: 'page',
@@ -61,6 +61,8 @@ test('Landing page keeps the page contract', async () => {
         firstField: 'Show install section',
         onSubmit: save,
         makeChanged: () => act(async () => field('Show install section').click()),
+        makeInvalid: () => act(async () => button('Add button')?.click()),
+        invalidField: 'Title',
     });
 });
 
@@ -78,19 +80,36 @@ test("each landing link's remove button is named after the link's title, else it
     expect(buttonNamed('Remove empty link')).not.toBeNull();
 });
 
-test('a new link saves trimmed with https:// added, and a row without a title is dropped', async () => {
-    landing = { links: [], showInstall: false };
-    await openPage();
+async function addLink(title: string, url: string) {
     await act(async () => button('Add button')?.click());
-    await act(async () => button('Add button')?.click());
-    const [title] = document.querySelectorAll<HTMLInputElement>('input[placeholder="Title"]');
-    const [url] = document.querySelectorAll<HTMLInputElement>('input[placeholder="https://..."]');
-    if (!title || !url) throw new Error('the page drew no link row');
-    await type(title, ' Status ');
-    await type(url, 'status.example.com ');
+    await type('Title', title);
+    await type('Web address', url);
+}
+
+async function pressSave() {
     await act(async () => button('Save')?.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+}
+
+test('a new link saves trimmed with https:// added', async () => {
+    landing = { links: [], showInstall: false };
+    await openPage();
+    await addLink(' Status ', 'status.example.com ');
+    await pressSave();
     expect(save.mock.calls).toEqual([
         [{ landing: { links: [{ title: 'Status', url: 'https://status.example.com' }] } }],
     ]);
+});
+
+test.each([
+    ['a title', ' ', 'status.example.com', 'Title', 'Add a title'],
+    ['an address', 'Status', ' ', 'Web address', 'Add a web address'],
+])('a button without %s says so under the field and saves nothing', async (_missing, title, url, label, message) => {
+    landing = { links: [], showInstall: false };
+    await openPage();
+    await addLink(title, url);
+    await pressSave();
+    expect(save).not.toHaveBeenCalled();
+    expect([...document.querySelectorAll('[role="alert"]')].map((error) => error.textContent)).toEqual([message]);
+    expect(document.activeElement === field(label)).toBe(true);
 });

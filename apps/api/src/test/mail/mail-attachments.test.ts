@@ -1,15 +1,17 @@
 import { beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { EmailDraft } from '@workspace/lib/types/mail';
+import type { DraftUpdateOptions, Email, EmailDraft } from '@workspace/lib/types/mail';
 import type { FileSink } from 'bun';
 import { getHome } from '../../lib/home';
 import { MaildirStore } from '../../lib/mail/maildir-store';
+import * as mailer from '../../lib/mailer/mailer';
 import { mailboxRows, mailRootOf } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
+    call,
     findOrFail,
     getTestContext,
     putDraft,
@@ -629,6 +631,107 @@ describe('Mail — Draft Attachments', () => {
             );
             const kept = await save({ id: first.id }, { keepAttachments: named(first.attachments.slice(1)) });
             expect(kept.attachments.map((a) => a.size)).toEqual([5]);
+        });
+    });
+
+    // A colleague can add a file to a draft in a team's mailbox while it is open in somebody's composer.
+    describe('a send names the parts its composer shows', () => {
+        const to = { value: [{ address: 'bob@test.eigen.is', name: 'Bob' }], text: 'Bob <bob@test.eigen.is>' };
+        const mail = { subject: 'Shared draft', to, text: 'x', html: '<p>x</p>' };
+        const stage = async (name: string, body: string) =>
+            (await uploadDraftAttachment(ctx.alice.user.sessionToken, ctx.alice.user.id, new File([body], name)))
+                .tempId;
+        const save = (options: DraftUpdateOptions, id?: string) =>
+            putDraft(ctx.alice.user.sessionToken, ctx.alice.user.id, { ...mail, id }, options);
+
+        // What went out over SMTP and what Sent shows.
+        async function send(id: string, keepAttachments?: DraftUpdateOptions['keepAttachments']) {
+            const mailed: string[][] = [];
+            const smtp = spyOn(mailer, 'trySendMail').mockImplementation(async ({ attachments = [] }) => {
+                mailed.push(attachments.map((a) => `${a.filename} ${a.content}`));
+                return { sent: true, refused: [] };
+            });
+            try {
+                const path = `/mail/${ctx.alice.user.id}/message/send`;
+                await assertJson(await call(ctx.alice.user, 'POST', path, { mail: { ...mail, id }, keepAttachments }));
+            } finally {
+                smtp.mockRestore();
+            }
+            const sent = await assertJson<Email>(
+                await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/${id}`),
+            );
+            expect(sent.mailbox).toBe('Sent');
+            return { mailed, sent: sent.attachments.map((a) => a.filename) };
+        }
+
+        test("a colleague's file it never showed goes to nobody", async () => {
+            const mine = await save({ tempAttachmentIds: [await stage('mine.txt', 'mine')] });
+            const both = await save({ tempAttachmentIds: [await stage('theirs.txt', 'theirs')] }, mine.id);
+            expect(both.attachments.length).toBe(2);
+
+            expect(await send(mine.id, named(mine.attachments))).toEqual({
+                mailed: [['mine.txt mine']],
+                sent: ['mine.txt'],
+            });
+        });
+
+        test('a file a colleague took off, or a draft they deleted, stops the send before anything is written', async () => {
+            const tempAttachmentIds = [await stage('contract.txt', 'signed'), await stage('terms.txt', 'all')];
+            const draft = await save({ tempAttachmentIds });
+            const body = {
+                mail: { ...mail, id: draft.id, text: 'my text' },
+                keepAttachments: named(draft.attachments),
+            };
+            const path = `/mail/${ctx.alice.user.id}/message`;
+            const refused = async (names: string) => {
+                const sent = await call(ctx.alice.user, 'POST', `${path}/send`, body);
+                expect(sent.status).toBe(412);
+                expect(await sent.text()).toContain(`this draft no longer has ${names}.`);
+            };
+            const smtp = spyOn(mailer, 'trySendMail').mockResolvedValue({ sent: true, refused: [] });
+            try {
+                await save({ keepAttachments: named(draft.attachments.slice(1)) }, draft.id);
+                await refused('contract.txt');
+                const left = await assertJson<Email>(await call(ctx.alice.user, 'GET', `${path}/${draft.id}`));
+                expect(left).toMatchObject({ mailbox: 'Drafts', text: 'x' });
+
+                await assertJson(await call(ctx.alice.user, 'POST', `${path}/delete`, { ids: [draft.id] }));
+                await refused('contract.txt, terms.txt');
+                expect((await call(ctx.alice.user, 'GET', `${path}/${draft.id}`)).status).toBe(404);
+                expect(smtp).not.toHaveBeenCalled();
+
+                // The composer's save answers what is left, and the send that follows it goes.
+                const again = await save({ keepAttachments: body.keepAttachments }, draft.id);
+                expect(again.attachments).toEqual([]);
+            } finally {
+                smtp.mockRestore();
+            }
+            expect(await send(draft.id, [])).toEqual({ mailed: [[]], sent: [] });
+        });
+
+        // Send right after attaching: the composer names the file as its upload answered it.
+        test.each([
+            ['a name with a path in it', 'Q3/Q4 plan.pdf', 'application/pdf', 'bytes'],
+            ['a mail', 'note.eml', 'message/rfc822', 'Subject: Hi\nFrom: a@example.com\n\nOne\nTwo é\n'],
+            ['a text with no line end', 'notes.txt', 'text/plain', 'one\ntwo\r\nthree'],
+            ['an invitation', 'invite.ics', 'text/calendar', 'BEGIN:VCALENDAR\nEND:VCALENDAR\n'],
+        ])('%s goes out under what its upload answered', async (_what, name, type, body) => {
+            const { user } = ctx.alice;
+            const upload = await uploadDraftAttachment(user.sessionToken, user.id, new File([body], name, { type }));
+            const draft = await save({ tempAttachmentIds: [upload.tempId] });
+            expect(await send(draft.id, [{ filename: upload.filename, size: upload.size }])).toEqual({
+                mailed: [[`${upload.filename} ${body}`]],
+                sent: [upload.filename],
+            });
+        });
+
+        test('two files of one name and size both go out', async () => {
+            const tempAttachmentIds = [await stage('same.txt', 'one'), await stage('same.txt', 'two')];
+            const draft = await save({ tempAttachmentIds });
+            expect(await send(draft.id, named(draft.attachments))).toEqual({
+                mailed: [['same.txt one', 'same.txt two']],
+                sent: ['same.txt', 'same.txt'],
+            });
         });
     });
 

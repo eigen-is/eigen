@@ -12,7 +12,8 @@ import {
     writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { ORG_NAME_MAX } from '@workspace/lib/constants/settings';
+import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
+import { ORG_NAME_MAX_LENGTH } from '@workspace/lib/constants/settings';
 import type { S3Config } from '@workspace/lib/types/mount';
 import { getServerDataPath } from '../../lib/config/paths';
 import { getDomain, getPublicOrigin, getServedOrigin } from '../../lib/config/server-config';
@@ -272,6 +273,16 @@ describe('the /setup routes before setup', () => {
         });
     }
 
+    test("/setup/complete refuses an admin's name longer than a member's may be, and leaves the server to set up", async () => {
+        const res = await post('complete', {
+            ...admin,
+            adminName: 'A'.repeat(MEMBER_NAME_MAX_LENGTH + 1),
+            setupToken: await freshToken(),
+        });
+        expect(res.status).toBe(422);
+        expect((await (await fetch(`${base}/setup/status`)).json()).setupRequired).toBe(true);
+    });
+
     test('the right token reaches S3 on both checks', async () => {
         const setupToken = await freshToken();
         const before = s3Requests;
@@ -332,7 +343,7 @@ describe('the /setup routes before setup', () => {
         expect(reserved.status).toBe(400);
         expect(await reserved.text()).toBe('This username is reserved');
         // Settings would refuse it, so setup does too.
-        const longOrgName = { ...admin, orgName: 'a'.repeat(ORG_NAME_MAX + 1), setupToken: newer };
+        const longOrgName = { ...admin, orgName: 'a'.repeat(ORG_NAME_MAX_LENGTH + 1), setupToken: newer };
         expect((await post('complete', longOrgName)).status).toBe(422);
         const badSender = await post('complete', { ...admin, senderAddress: 'noreply', setupToken: newer });
         expect(badSender.status).toBe(400);
@@ -343,7 +354,7 @@ describe('the /setup routes before setup', () => {
         // The wizard prefills the sender address with the default, which stays empty, so it follows the domain.
         const sender = { senderName: 'Acme Mail', senderAddress: `noreply@${MAIL_DOMAIN}` };
         const storage = { storageType: 's3', s3Config: { ...bucketConfig, prefix: 'eigen-data' } };
-        const orgName = 'a'.repeat(ORG_NAME_MAX);
+        const orgName = 'a'.repeat(ORG_NAME_MAX_LENGTH);
         const body = { ...admin, orgName, ...sender, ...storage, domain: 'elsewhere.example', setupToken: newer };
         const [done, twice] = (await Promise.all([post('complete', body), post('complete', body)])).sort(
             (a, b) => a.status - b.status,

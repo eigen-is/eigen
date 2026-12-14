@@ -10,7 +10,7 @@ What surprises people: a successful mail or DAV sign-in writes nothing ([§ Only
 
 ## A person is a reference, and what was typed is never stored
 
-Every person in a line is a reference ([IDENTITY.md](IDENTITY.md#a-reference-says-who-is-meant-and-nothing-else)): a member's id, a guest's lower-case address, `team_<id>` for a team. A deleted member's id still reads as their name through the former members, so a line outlives the account. A failed sign-in names an account only when the typed address is one; an address no account has is left out, since people type their password into the address field. No line has a field for a password, code, key, token or session id.
+Every person in a line is a reference ([IDENTITY.md](IDENTITY.md#a-reference-says-who-is-meant-and-nothing-else)): a member's id, a guest's address, `team_<id>` for a team. A deleted member's id still reads as their name through the former members, so a line outlives the account. A failed sign-in names an account only when the typed address is one; an address no account has is left out, since people type their password into the address field. No line has a field for a password, code, key, token or session id.
 
 Two addresses are stored as text, both ones an admin acted on: a waitlist entry's, which has no account yet, and a team's address on the server's own mail domain.
 
@@ -24,7 +24,7 @@ Accepted: a full disk can leave half a line at the end of a day file, and the ne
 
 ## Every string is cut, and a reason is a code
 
-The writer serializes each line with one `JSON.stringify` whose replacer cuts every string to `FIELD_MAX` code points with `…` and removes every control character, line and paragraph separator and bidi control, so a crafted User-Agent cannot grow a line, break it, send escape codes to a terminal or show it reversed.
+The writer serializes each line with one `JSON.stringify` whose replacer cuts every string to `FIELD_MAX_LENGTH` characters with `…` and removes every control character, line and paragraph separator and bidi control, so a crafted User-Agent cannot grow a line, break it, send escape codes to a terminal or show it reversed.
 
 A reason is a code, never free text. A reason the better-auth hook writes must be a code-shaped word, letters, digits, `_`, `-` and spaces, at most 64 (`REASON` in `security-log-hooks.ts`), else it becomes `other`. That keeps better-auth's codes and the OAuth codes an SSO callback brings back, and no address fits, so a typed one never reaches the log. The reasons of mail and DAV (`ProtocolRefusal`) and of guest codes are fixed in Eigen's code.
 
@@ -44,7 +44,7 @@ Accepted: like the rate limits, a restart in a flood allows one more cap's worth
 
 ## Only refused mail and DAV sign-ins are written
 
-`verifyProtocolAuth` (`apps/api/src/lib/auth/protocol-auth.ts`) writes a line for each sign-in it refused, with `via` mail or dav, the IP the mail server forwarded or the DAV request came from, and why: `no-account` (an unknown address, or a guest's, which the protocols refuse alike), `deactivated` (a deactivated account, named, since it is an account and not a typed address), `wrong-app-password`, `app-password-needed` (the account password of a 2FA account) or `wrong-password`. A success writes nothing: DAV clients sign in on every request, and a line each would bury the rest. A refusal by the failure limit writes nothing either, since it checked no password.
+`verifyProtocolAuth` (`apps/api/src/lib/auth/protocol-auth.ts`) writes a line for each sign-in it refused, with `via` mail or dav, the IP the mail server forwarded or the DAV request came from, and why: `no-account` (an unknown address, or a guest's, which the protocols refuse alike), `deactivated` (a deactivated account, named, since it is an account and not a typed address), `wrong-app-password`, `app-password-needed` (the account password of a 2FA account) or `wrong-password`. A refused sign-in to a team mailbox writes the same kind of line (`verifyMailLogin`) and names the team, since the login is the team's address and nothing says who tried. A success writes nothing, to a team mailbox either: DAV clients sign in on every request, and a line each would bury the rest. A refusal by the failure limit writes nothing either, since it checked no password.
 
 ## A plugin after two-factor turns better-auth's routes into lines
 

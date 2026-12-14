@@ -5,9 +5,8 @@
 
 import { useBlocker } from '@tanstack/react-router';
 import { AppError, rethrowUntoasted } from '@workspace/lib/api-error';
-import { useAuth } from '@workspace/lib/auth';
-import { flattenAddresses } from '@workspace/lib/mail';
-import type { AuthUser } from '@workspace/lib/types/auth';
+import type { MailAccount } from '@workspace/lib/mail';
+import { flattenAddresses, useMailAccount } from '@workspace/lib/mail';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type {
     AddressObject,
@@ -66,6 +65,9 @@ type UseDraftOptions = {
     onDraftIdAssigned?: (id: string) => void;
 };
 
+// What a send mails: the draft as the server has it, and the parts the composer showed when Send was pressed.
+export type DraftToSend = { draft: NewDraft } & Pick<DraftUpdateOptions, 'keepAttachments'>;
+
 type Draft = {
     state: DraftFields;
     setField: (field: DraftEditableField, value: string) => void;
@@ -78,7 +80,8 @@ type Draft = {
     isSendable: boolean;
     disableSaves: () => void;
     enableSaves: () => void;
-    flushAndGetDraft: () => Promise<NewDraft>;
+    flushAndGetDraft: () => Promise<DraftToSend>;
+    refreshAttachments: () => Promise<void>;
 };
 
 export function useDraft({
@@ -89,7 +92,7 @@ export function useDraft({
     onSave,
     onDraftIdAssigned,
 }: UseDraftOptions): Draft {
-    const { user } = useAuth();
+    const account = useMailAccount();
     const [state, dispatch] = useReducer(draftReducer, undefined, () =>
         savedState(initFields(email, prefillTo, prefillDraft, signatureHtml)),
     );
@@ -97,17 +100,17 @@ export function useDraft({
     const inFlightRef = useRef<Promise<EmailDraft> | null>(null);
     const disabledRef = useRef(false);
 
-    // For code that runs after an `await`, where the captured closure may be stale: the timer, the closing save, the send flush.
-    const latestRef = useRef({ state, user, onSave, onDraftIdAssigned });
-    latestRef.current = { state, user, onSave, onDraftIdAssigned };
+    // For code that runs after an `await`, such as the timer or the send flush, where the captured closure may be stale.
+    const latestRef = useRef({ state, onSave, onDraftIdAssigned });
+    latestRef.current = { state, onSave, onDraftIdAssigned };
 
-    const runSave = async (): Promise<void> => {
+    const runSave = async (force = false): Promise<void> => {
         // One save at a time, because each needs the answer before it: the draft's id and the uploads it embedded.
         while (inFlightRef.current) await inFlightRef.current.catch(() => {});
         if (disabledRef.current) return;
-        const { state: s, user: u, onSave: cb } = latestRef.current;
-        if (!hasUnsavedEdit(s)) return;
-        const promise = cb(fieldsToDraft(s.fields, u), buildSaveOptions(s.fields));
+        const { state: s, onSave: cb } = latestRef.current;
+        if (!force && !hasUnsavedEdit(s)) return;
+        const promise = cb(fieldsToDraft(s.fields, account), buildSaveOptions(s.fields));
         inFlightRef.current = promise;
         try {
             const saved = await promise;
@@ -162,8 +165,8 @@ export function useDraft({
         markEditorReady,
         isSendable: !!state.fields.to.trim(),
 
-        // Called when a send is dispatched, not at flush time, so backing out of "Share before sending?" returns to a draft that
-        // still auto-saves. The send's own save owns the write from here.
+        // Called when a send is dispatched, not at flush time, so backing out of "Share before sending?" returns to a
+        // draft that still auto-saves.
         disableSaves: () => {
             disabledRef.current = true;
         },
@@ -174,11 +177,17 @@ export function useDraft({
         },
 
         // Saves stay enabled: the caller disables them only once it commits to sending.
-        flushAndGetDraft: async (): Promise<NewDraft> => {
+        flushAndGetDraft: async (): Promise<DraftToSend> => {
+            // Read before the save, whose answer drops the chip of a part that is gone: the send must still name that
+            // part, or the server mails without it.
+            const shown = latestRef.current.state.fields.attachments.map(({ filename, size }) => ({ filename, size }));
             await runSave();
-            const { state: s, user: u } = latestRef.current;
-            return fieldsToDraft(s.fields, u);
+            const { fields } = latestRef.current.state;
+            return { draft: fieldsToDraft(fields, account), keepAttachments: fields.id ? shown : undefined };
         },
+
+        // A save's answer lists the parts the server has, so this takes off the chips of those that are gone.
+        refreshAttachments: () => runSave(true),
     };
 }
 
@@ -304,11 +313,11 @@ function fingerprintFields(f: DraftFields): string {
     });
 }
 
-function fieldsToDraft(f: DraftFields, user: AuthUser | null | undefined): NewDraft {
+function fieldsToDraft(f: DraftFields, account: MailAccount): NewDraft {
     return {
         id: f.id,
         from: {
-            value: [{ name: user?.name || '', address: user?.email || '' }],
+            value: [{ name: account.name, address: account.address }],
             text: '',
         },
         to: stringToAddressObject(f.to),

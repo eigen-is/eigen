@@ -8,22 +8,23 @@ import { usePublicConfig } from '@workspace/lib/public';
 import { useTeamMembers } from '@workspace/lib/team';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import { Button } from '@workspace/ui/components/button';
-import { DetailSection, EmptyState } from '@workspace/ui/components/layout/app';
+import { SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { UserItem } from '@workspace/ui/components/user';
-import { UserRoundPlus, X } from 'lucide-react';
+import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
+import { X } from 'lucide-react';
 import { useState } from 'react';
 import { AddMemberDialog } from './add-member-dialog';
+import { DetailList } from './detail-list';
 import { RemoveFromTeamDialog } from './remove-from-team-dialog';
 
 export function TeamMembersSection({ team }: { team: OrgTeam }) {
     const [showAddDialog, setShowAddDialog] = useState(false);
-    // Kept after the question closes, so it still names the member while it fades out.
-    const [removing, setRemoving] = useState({ userId: '', name: '' });
-    const [confirmOpen, setConfirmOpen] = useState(false);
 
     const { data: teamMembers = [] } = useTeamMembers(team.id);
     const { data: allMembers = [] } = useMembers();
+    const removeDialog = useDialogValue<(typeof teamMembers)[number]>();
+    const removing = removeDialog.value;
     const { data: config } = usePublicConfig();
     const isDefaultTeam = team.id === config?.defaultTeamId;
 
@@ -31,11 +32,13 @@ export function TeamMembersSection({ team }: { team: OrgTeam }) {
     const availableMembers = allMembers.filter((m) => !teamMemberUserIds.has(m.userId));
 
     return (
-        <DetailSection
-            label={`Members (${teamMembers.length})`}
+        <SettingsSection
+            title={`Members (${teamMembers.length})`}
+            description={
+                isDefaultTeam && "This is the organization's default team. Every user joins it, so it can't be deleted."
+            }
             action={
-                <Button variant="ghost" size="sm" onClick={() => setShowAddDialog(true)}>
-                    <UserRoundPlus className="h-4 w-4 mr-1" />
+                <Button variant="outline" size="sm" onClick={() => setShowAddDialog(true)}>
                     Add
                 </Button>
             }
@@ -48,9 +51,9 @@ export function TeamMembersSection({ team }: { team: OrgTeam }) {
             />
 
             {teamMembers.length === 0 ? (
-                <EmptyState icon={<UserRoundPlus className="h-6 w-6" />} message="No members in this team yet" />
+                <p className="text-sm text-muted-foreground">No members yet.</p>
             ) : (
-                <div className="divide-y">
+                <DetailList>
                     {[...teamMembers]
                         .sort((a, b) => a.name.localeCompare(b.name))
                         .map((member) => (
@@ -61,18 +64,22 @@ export function TeamMembersSection({ team }: { team: OrgTeam }) {
                                         icon={X}
                                         tooltipText={`Remove ${member.name || member.email} from team`}
                                         className="h-7 w-7 shrink-0"
-                                        onClick={() => {
-                                            setRemoving({ userId: member.userId, name: member.name || member.email });
-                                            setConfirmOpen(true);
-                                        }}
+                                        onClick={() => removeDialog.openDialog(member)}
                                     />
                                 )}
                             </div>
                         ))}
-                </div>
+                </DetailList>
             )}
 
-            <RemoveFromTeamDialog open={confirmOpen} onOpenChange={setConfirmOpen} team={team} member={removing} />
-        </DetailSection>
+            {removing && (
+                <RemoveFromTeamDialog
+                    open={removeDialog.open}
+                    onOpenChange={removeDialog.setOpen}
+                    team={team}
+                    member={{ userId: removing.userId, name: removing.name || removing.email }}
+                />
+            )}
+        </SettingsSection>
     );
 }

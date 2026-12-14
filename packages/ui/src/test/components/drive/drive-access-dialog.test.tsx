@@ -8,7 +8,7 @@
 // Share with team menu, and a viewer who may only look gets Close alone, as does someone who edits only through the
 // signed-in link: sharing needs an owner, or write held by name. In the trash, even the owner only sees the list. Every
 // row is a reference shown by its lookup, a former member as deleted, and a change or a Remove sends the reference
-// stored, a team's included; a picked member goes as their reference, and a typed address as typed. A person the server
+// stored, a team's included; a picked member goes as their reference, and a typed person by address. A person the server
 // refuses, such as an address with no account yet, is named under the field, and any other failure is the hook's toast.
 // An access request opens with the requester waiting in the list.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
@@ -49,6 +49,7 @@ const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
 // The signed-in member, who owns what drivePath makes unless a test names another owner.
 const ME = testRef('Owner0123456789abcdefABCDEFghijk');
 const MY_EMAIL = 'owner@example.com';
+let myEmail = MY_EMAIL;
 // A member, and a former member the server still knows the name of.
 const MARK = testRef('Mark0123456789abcdefABCDEFghijkl');
 const ANNA = testRef('Anna0123456789abcdefABCDEFghijkl');
@@ -76,7 +77,14 @@ const ADDRESSES: Record<string, string> = {
     [MARK]: 'mark@test.eigen.is',
     [testRef('jan@other.org')]: 'jan@other.org',
 };
-const team = (id: string): MyTeam => ({ id, name: 'Design', members: [], mounts: [], calendars: [] });
+const team = (id: string): MyTeam => ({
+    id,
+    name: 'Design',
+    members: [],
+    mounts: [],
+    calendars: [],
+    mailAddress: null,
+});
 const NO_ACCOUNT = 'No account with this address yet. Ask an admin to create it, or share with a team.';
 
 // What the Drive hooks answer, which a test changes before it opens the dialog.
@@ -118,7 +126,7 @@ mock.module('@workspace/lib/drive', () => ({
 }));
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useAuth: () => ({ user: { id: ME, email: MY_EMAIL } }),
+    useAuth: () => ({ user: { id: ME, email: myEmail } }),
     useIsGuest: () => isGuest,
 }));
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => ({ data: myTeams }) }));
@@ -193,6 +201,7 @@ beforeEach(() => {
     publicLinks = true;
     suggestions = [];
     unanswered = [];
+    myEmail = MY_EMAIL;
     requester = undefined;
 });
 
@@ -343,6 +352,11 @@ test('Share lists who has access, and Save with nothing changed closes and sends
         'bob@example.com: Viewer',
         'carol@example.com: Viewer',
     ]);
+    // A screen reader hears whose access each select holds.
+    expect([field('ada@example.com'), field('bob@example.com')].map((s) => s.textContent)).toEqual([
+        'Editor',
+        'Viewer',
+    ]);
     expect(footerButtons().map((b) => b.textContent)).toEqual(['Cancel', 'Save']);
     await click(button('Save'));
     await settle();
@@ -391,6 +405,14 @@ test('your own address is refused under the field, listed or not', async () => {
     await addByEnter(MY_EMAIL);
     expect(fieldError()).toBe('You already have access');
     expect(people()).not.toContain('Olivia Owner: Editor');
+});
+
+// On an international mail domain an account keeps the xn-- form, and people type the letters.
+test('your own address typed with the letters of its domain is yours', async () => {
+    myEmail = 'owner@xn--mnchen-3ya.de';
+    await open();
+    await addByEnter('owner@münchen.de');
+    expect(fieldError()).toBe('You already have access');
 });
 
 test('a person set to Remove is added back with the access they had', async () => {
@@ -482,13 +504,15 @@ test('a team member picked from the suggestions is sent by their reference, neve
     expect(JSON.stringify(updateACL.mock.calls)).not.toContain(email);
 });
 
-test("a teammate's address typed in is sent by the reference their team gives, with no lookup", async () => {
+test.each([
+    ['tom@test.eigen.is', 'tom@test.eigen.is'],
+    ['tom@xn--mnchen-3ya.de', 'tom@münchen.de'],
+])('a teammate at %s, typed as %s, is sent by the reference their team gives', async (email, typed) => {
     const tom = testRef('Tom00123456789abcdefABCDEFghijkl');
-    const email = 'tom@test.eigen.is';
     baseDirectList = [OWNER];
     myTeams = [{ ...team('design'.padEnd(32, '0')), members: [{ ref: tom, email, name: 'Tom Visser' }] }];
     await open();
-    await type('Add people', email);
+    await type('Add people', typed);
     await click(button('Save'));
     await settle();
     expect(updateACL.mock.calls).toEqual([

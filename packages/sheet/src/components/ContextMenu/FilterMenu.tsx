@@ -5,8 +5,8 @@
 import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Input } from '@workspace/ui/components/input';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Popover, PopoverAnchor, PopoverContent } from '@workspace/ui/components/popover';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { cn } from '@workspace/ui/lib/utils';
 // `difference` from the bare entry, not /compat: the compat one spreads its second array into call arguments, which
 // passes V8's argument limit on a date with many rows.
@@ -131,6 +131,11 @@ const DateSelectTree: React.FC<{
     </>
 );
 
+const CONDITION_OPTIONS: { value: FilterConditionName | 'none'; label: string }[] = [
+    { value: 'none', label: 'None' },
+    ...FILTER_CONDITION_ITEMS.map(({ name, label }) => ({ value: name, label })),
+];
+
 // The condition the menu offers under a name, or none: a peer can store any name.
 const conditionNamed = (name: string | undefined) =>
     FILTER_CONDITION_ITEMS.find((item) => item.name === name)?.name ?? 'none';
@@ -164,7 +169,7 @@ export const FilterMenu: React.FC = () => {
     }>({ bgColors: [], fcColors: [], late: false });
     const [conditionExpanded, setConditionExpanded] = useState(false);
     const [conditionName, setConditionName] = useState<FilterConditionName | 'none'>('none');
-    const [conditionValues, setConditionValues] = useState<[string, string]>(['', '']);
+    const [conditionValues, setConditionValues] = useState(['', '']);
     const [showSubMenu, setShowSubMenu] = useState(false);
     const subMenuCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -323,6 +328,7 @@ export const FilterMenu: React.FC = () => {
 
     if (!filterContextMenu) return null;
     const arity = conditionName === 'none' ? 0 : filterConditionArity(conditionName);
+    const valueNames = arity === 2 ? ['Value 1', 'Value 2'] : ['Value'];
 
     return (
         <Popover open onOpenChange={(open) => !open && close()}>
@@ -441,37 +447,25 @@ export const FilterMenu: React.FC = () => {
                     </button>
                     {conditionExpanded && (
                         <div className="px-2 pt-1 pb-1.5 space-y-1.5">
-                            <Select value={conditionName} onValueChange={(v) => setConditionName(conditionNamed(v))}>
-                                <SelectTrigger size="sm" className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="none">None</SelectItem>
-                                    {FILTER_CONDITION_ITEMS.map((item) => (
-                                        <SelectItem key={item.name} value={item.name}>
-                                            {item.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            {arity >= 1 && (
+                            <OptionSelect
+                                aria-label="Condition"
+                                size="sm"
+                                value={conditionName}
+                                onChange={setConditionName}
+                                options={CONDITION_OPTIONS}
+                                className="w-full"
+                            />
+                            {valueNames.slice(0, arity).map((name, at) => (
                                 <Input
+                                    key={name}
+                                    aria-label={name}
                                     className="h-8"
                                     placeholder="Enter filter value"
-                                    value={conditionValues[0]}
+                                    value={conditionValues[at]}
                                     onKeyDown={(e) => e.stopPropagation()}
-                                    onChange={(e) => setConditionValues([e.target.value, conditionValues[1]])}
+                                    onChange={(e) => setConditionValues(conditionValues.with(at, e.target.value))}
                                 />
-                            )}
-                            {arity === 2 && (
-                                <Input
-                                    className="h-8"
-                                    placeholder="Enter filter value"
-                                    value={conditionValues[1]}
-                                    onKeyDown={(e) => e.stopPropagation()}
-                                    onChange={(e) => setConditionValues([conditionValues[0], e.target.value])}
-                                />
-                            )}
+                            ))}
                         </div>
                     )}
                 </div>
@@ -500,6 +494,7 @@ export const FilterMenu: React.FC = () => {
                     </div>
                     <Input
                         onKeyDown={(e) => e.stopPropagation()}
+                        aria-label="Filter by values"
                         placeholder="Filter by values"
                         className="h-7 mb-1.5"
                         value={searchText}

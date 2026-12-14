@@ -30,9 +30,8 @@ export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
     const { ff: fontName, fs: fontSize, bl, it } = caret ?? runStyleOf(look);
     const setFontSize = (size: number) => setContext((ctx, apply) => formatCells(ctx, apply, { fs: size }));
 
-    // The row folds from its right end as the bar narrows, as the Docs bar does, so its order is its priority order.
-    // Each breakpoint is the bar width at which a part fits beside the menus, measured with the font picker showing
-    // its widest font.
+    // The row folds from its right end. Each breakpoint is the bar width at which a part fits beside the menus,
+    // measured with the font picker showing its widest font.
     return (
         <div className="hidden @[1000px]:flex items-center gap-0.5" role="toolbar" aria-label="Formatting">
             <FontPicker
@@ -43,18 +42,12 @@ export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
 
             <ToolbarSeparator />
 
-            {/* The size box hands the focus back as it blurs on Enter or Escape, with nowhere else to go. */}
-            <div
-                onBlur={(e) => {
-                    if (!e.relatedTarget) refocusCellEditor(e.nativeEvent);
-                }}
-            >
-                <FontSizeStepper
-                    value={fontSize}
-                    onChange={setFontSize}
-                    onStep={(by) => setFontSize(nextFontSize(fontSize, by))}
-                />
-            </div>
+            <FontSizeStepper
+                value={fontSize}
+                onChange={setFontSize}
+                onStep={(by) => setFontSize(nextFontSize(fontSize, by))}
+                returnFocus={refocusCellEditor}
+            />
 
             <ToolbarSeparator />
 

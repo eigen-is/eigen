@@ -34,7 +34,7 @@ export function SupportArticle({ article, body, related }: SupportArticleProps) 
             }
         >
             <ReadingLayout aside={<ArticleToc toc={article.toc} />}>
-                <h1 className="site-title">{article.title}</h1>
+                <h1 className="eigen-page-title">{article.title}</h1>
                 {article.updated && (
                     <p className="mt-2 text-sm text-muted-foreground">Updated {formatDateOnly(article.updated)}</p>
                 )}

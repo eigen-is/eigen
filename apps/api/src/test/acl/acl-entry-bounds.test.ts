@@ -1,13 +1,13 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { MAX_SEND_RECIPIENTS } from '@workspace/lib/constants/mail';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { MAX_EMAIL_LENGTH } from '@workspace/lib/validation';
+import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
 import type { TestContext } from '../setup';
 import { authedRequest, driveGet, drivePost, getTestContext } from '../setup';
 
 const MOUNT = 'default';
 
-// An ACL id is an email or a team id; the chat invite route bounds the same field by MAX_EMAIL_LENGTH,
+// An ACL id is an email or a team id; the chat invite route bounds the same field by EMAIL_MAX_LENGTH,
 // and an unbounded one would flow into the share registry, notifications and invite mail as-is.
 describe('ACL entry bounds', () => {
     let ctx: TestContext;
@@ -46,8 +46,8 @@ describe('ACL entry bounds', () => {
         return path.acl;
     }
 
-    test('an id over MAX_EMAIL_LENGTH is refused at the schema, nothing is stored', async () => {
-        const res = await putAcl(`${'x'.repeat(MAX_EMAIL_LENGTH)}@example.com`);
+    test('an id over EMAIL_MAX_LENGTH is refused at the schema, nothing is stored', async () => {
+        const res = await putAcl(`${'x'.repeat(EMAIL_MAX_LENGTH)}@example.com`);
         expect(res.status).toBe(422);
         expect(await storedAcl()).toBeNull();
     });
@@ -62,7 +62,7 @@ describe('ACL entry bounds', () => {
 
     test('an id at the limit is accepted', async () => {
         const domain = '@example.com';
-        const res = await putAcl(`${'a'.repeat(MAX_EMAIL_LENGTH - domain.length)}${domain}`);
+        const res = await putAcl(`${'a'.repeat(EMAIL_MAX_LENGTH - domain.length)}${domain}`);
         expect(res.status).toBe(200);
     });
 });

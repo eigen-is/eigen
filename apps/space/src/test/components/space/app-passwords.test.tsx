@@ -3,6 +3,7 @@
 // asks first, since a deleted password can't be brought back. A member without a password whose session is too old
 // confirms with SSO first, and a failed confirm shows its fixed words as an alert in the notice.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { APP_PASSWORD_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
@@ -84,13 +85,13 @@ test('the app password form keeps the page rules', async () => {
         kind: 'page',
         render: () => createElement(AppPasswords, { email: EMAIL }),
         submitLabel: 'Generate',
-        firstField: 'Name',
+        firstField: 'New app password',
         onSubmit: createAppPassword.mutateAsync,
         makeChanged: () => typeName('Thunderbird'),
         makeInvalid: async () => {},
-        invalidField: 'Name',
+        invalidField: 'New app password',
         noDraft: true,
-        except: { focus: 'the form sits far down the Integrations page, so it takes no focus as the page opens' },
+        except: { focus: 'the page is mostly read, so it takes no focus as it opens' },
     });
 });
 
@@ -99,8 +100,13 @@ test('Generate shows the new password once and clears the name', async () => {
     await typeName('  Thunderbird ');
     await act(async () => pressEnter(nameField()));
     expect(createAppPassword.mutateAsync.mock.calls).toEqual([['Thunderbird']]);
-    expect(document.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe('eigen_secret_key');
+    expect(field('App password').value).toBe('eigen_secret_key');
     expect(nameField().value).toBe('');
+});
+
+test('the name stops at the length better-auth takes', async () => {
+    await renderCard();
+    expect(nameField().getAttribute('maxlength')).toBe(String(APP_PASSWORD_NAME_MAX_LENGTH));
 });
 
 test('a delete asks first, and only Delete removes the password', async () => {
@@ -170,12 +176,14 @@ function button(label: string): HTMLButtonElement {
     return found;
 }
 
-function nameField(): HTMLInputElement {
-    const tag = [...document.querySelectorAll('label')].find((element) => element.textContent === 'Name');
+function field(label: string): HTMLInputElement {
+    const tag = [...document.querySelectorAll('label')].find((element) => element.textContent === label);
     const input = tag?.htmlFor ? document.getElementById(tag.htmlFor) : null;
-    if (!(input instanceof HTMLInputElement)) throw new Error('no Name field');
+    if (!(input instanceof HTMLInputElement)) throw new Error(`no ${label} field`);
     return input;
 }
+
+const nameField = () => field('New app password');
 
 // React reads the value off its own tracker, so the native setter is what a keystroke looks like.
 const typeName = (value: string) =>

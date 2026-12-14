@@ -1,19 +1,22 @@
 // Sign-in for the protocols that cannot use a browser session. authenticateBasic reads HTTP Basic auth for the DAV
-// servers, such as CalDAV and WebDAV, and the mail server's login check reaches verifyProtocolAuth through an
-// internal route. The password is an app password or, for an account without 2FA, the account password. A
-// guest's or a deactivated account's address is refused like an unknown one, and failed attempts are rate limited per
-// email and per IP and written to the security log. A client signs in on every request or login, so a credential that
-// passed is remembered.
+// servers, such as CalDAV and WebDAV, and the mail server's login check reaches verifyMailLogin through an internal
+// route. The password is an app password or, for an account without 2FA, the account password; a team mailbox takes only
+// a member's app password. Failed attempts are rate limited and written to the security log. A client signs in on every
+// request or login, so an account password that passed is remembered.
 
 import { createHmac, randomBytes } from 'node:crypto';
 import type { Reference } from '@workspace/lib/types/owner';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { ProtocolRefusal } from '@workspace/lib/types/security-log';
 import { ApiError } from '../core/errors';
 import { writeSecurityLog } from '../security-log/security-log';
+import { getTeamMemberIds } from '../team';
+import { teamMailboxAddress } from '../team/team-address';
 import type { User } from '../user';
-import { getUserByEmail, isGuest } from '../user';
+import { getUserByEmail, getUserById, isGuest } from '../user';
+import { addressOwner } from '../user/address-owner';
 import { referenceOfUser } from '../user/references';
-import { clientIpKey } from './access';
+import { clientIpKey, requireMailbox } from './access';
 import { APP_PASSWORD_LENGTH, auth } from './auth';
 import { checkProtocolAuthLimit, clearProtocolAuthFailures, recordProtocolAuthFailure } from './protocol-rate-limit';
 
@@ -57,6 +60,39 @@ function decodeCredentials(base64: string): string {
     }
 }
 
+// IMAP and SMTP: the login names the mailbox, and the password proves that this person may open it. The answer is whose
+// mailbox it is and its stored address.
+export async function verifyMailLogin(
+    login: string,
+    password: string,
+    ip?: string,
+): Promise<{ ownerId: string; email: string }> {
+    const owner = await addressOwner(login);
+    const email = owner.kind === 'team' ? teamMailboxAddress(owner.teamId) : null;
+    if (owner.kind !== 'team' || !email) {
+        const user = await verifyProtocolAuth(login, password, 'mail', ip);
+        requireMailbox(user);
+        return { ownerId: user.id, email: user.email };
+    }
+
+    const { teamId } = owner;
+    const who = teamOwnerId(teamId);
+    const makerId = await appPasswordMaker(password);
+    const isMember = makerId !== null && (await getTeamMemberIds([teamId], [makerId])).length > 0;
+    const maker = isMember ? await getUserById(makerId) : null;
+    // Before the limit, as for a person, so nobody locks the team out by guessing. The count stays as it is: emptied, it
+    // would let one member's stale app fill the count of the IP that the whole office shares.
+    if (maker && !isGuest(maker) && !maker.deactivatedAt) return { ownerId: who, email };
+
+    checkProtocolAuthLimit(who, ip);
+    // No account to try, so it only spends the hash every refusal costs.
+    await checkAccountPassword(null, password);
+    recordProtocolAuthFailure(who, ip);
+    const reason = APP_PASSWORD_SHAPE.test(password) ? 'wrong-app-password' : 'wrong-password';
+    writeSecurityLog({ kind: 'sign-in', via: 'mail', outcome: 'failed', reason, who, ip: ip ?? null });
+    throw new ApiError(401, 'Unauthorized');
+}
+
 // `ip` is the client's address, not the caller's, such as the one Dovecot forwards for a mail login. Dovecot's own
 // sessions have none, and then only the email's failure count fills.
 export async function verifyProtocolAuth(
@@ -72,12 +108,9 @@ export async function verifyProtocolAuth(
 
     // An app password goes before the failure limit: it is the only one a 2FA account has, so a stale client or a
     // flood must not lock it out, and its check is a cheap lookup.
-    if (user && APP_PASSWORD_SHAPE.test(password)) {
-        const { valid, key } = await auth.api.verifyApiKey({ body: { key: password } });
-        if (valid && key?.referenceId === user.id) {
-            clearProtocolAuthFailures(email);
-            return user;
-        }
+    if (user && (await appPasswordMaker(password)) === user.id) {
+        clearProtocolAuthFailures(email);
+        return user;
     }
 
     // Past here every attempt is a guess at the account password, so the limit applies.
@@ -91,6 +124,13 @@ export async function verifyProtocolAuth(
     recordProtocolAuthFailure(email, ip);
     writeSecurityLog({ kind: 'sign-in', via, outcome: 'failed', ...refusalOf(found, password), ip: ip ?? null });
     throw new ApiError(401, 'Unauthorized');
+}
+
+// The id of the user who made this app password, or null when it is none or no longer works.
+async function appPasswordMaker(password: string): Promise<string | null> {
+    if (!APP_PASSWORD_SHAPE.test(password)) return null;
+    const { valid, key } = await auth.api.verifyApiKey({ body: { key: password } });
+    return valid && key ? key.referenceId : null;
 }
 
 // What the address typed is never stored, so an address no account has, or a guest's, reads only as no-account.

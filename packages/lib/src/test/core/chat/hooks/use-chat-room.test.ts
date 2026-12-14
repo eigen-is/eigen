@@ -179,22 +179,26 @@ test('a post that succeeds leaves the drive attachments gone', async () => {
 
 const staged = [new File(['x'], 'photo.png', { type: 'image/png' })];
 
-test.each(['/help', '/whoami', '/nosuchcommand', '/inspect ada@example.com', '/invite not-an-email', '/reply hello'])(
-    '%s posts and uploads nothing, leaves the attachments waiting and keeps the staged files',
-    async (command) => {
-        answerPostsWith(200);
-        const { room, unmount } = await renderRoom();
-        let filesTaken: boolean | undefined;
-        await act(async () => {
-            filesTaken = await room().handleSendMessage(command, staged);
-        });
-        expect(posts).toEqual([]);
-        expect(filesTaken).toBe(false);
-        expect(room().driveAttachments).toEqual([toAttachmentReference(doc)]);
-        expect(room().messages.at(-1)?.type).toBe('system');
-        await unmount();
-    },
-);
+test.each([
+    '/help',
+    '/whoami',
+    '/nosuchcommand',
+    '/inspect <@ada@example.com>',
+    '/invite not-an-email',
+    '/reply hello',
+])('%s posts and uploads nothing, leaves the attachments waiting and keeps the staged files', async (command) => {
+    answerPostsWith(200);
+    const { room, unmount } = await renderRoom();
+    let filesTaken: boolean | undefined;
+    await act(async () => {
+        filesTaken = await room().handleSendMessage(command, staged);
+    });
+    expect(posts).toEqual([]);
+    expect(filesTaken).toBe(false);
+    expect(room().driveAttachments).toEqual([toAttachmentReference(doc)]);
+    expect(room().messages.at(-1)?.type).toBe('system');
+    await unmount();
+});
 
 test('an /invite that reaches the server uploads nothing and leaves the attachments waiting', async () => {
     answerPostsWith(200, { alreadyHasAccess: false });

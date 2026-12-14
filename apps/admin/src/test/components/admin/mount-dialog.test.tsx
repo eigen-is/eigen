@@ -176,7 +176,7 @@ async function openAdd() {
 
 async function openEdit(mountName: string) {
     await renderSection();
-    const row = [...document.querySelectorAll('.border.rounded-lg')].find((r) => r.textContent?.includes(mountName));
+    const row = document.querySelector(`button[aria-label="Enable ${mountName}"]`)?.parentElement;
     await click(row?.querySelector('button[aria-label="Mount settings"]'));
 }
 
@@ -210,7 +210,7 @@ test('Add mount on an S3 default hands the bucket on with the size', async () =>
     await type(nameField(), 'Media');
     await type(sizeField(), '2500');
     await type(s3Field('my-bucket'), 'media-bucket');
-    expect(secretField().placeholder).toBe('Enter the secret access key');
+    expect(secretField().placeholder).toBe('');
     await type(secretField(), bucket.secretAccessKey);
     await click(button('Create'));
     await settle();

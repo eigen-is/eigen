@@ -4,9 +4,10 @@
 // in with SSO only, with no password field and no password sent, and whose address may only use letters, digits, dots,
 // hyphens and underscores, checked as typed. Otherwise it suggests a password in clear text, so Chrome fills in no
 // saved login, with a button that copies it. Create with a field missing or wrong names the problem under each field
-// and creates nothing, an address the server already has shows under the username, and the dialog shows no form until
-// the server's config has loaded.
+// and creates nothing, an address the server already has shows under the username, the name stops at the length the
+// route takes, and the dialog shows no form until the server's config has loaded.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -117,6 +118,11 @@ test('a full address on the mail domain goes whole and hides the domain beside t
     expect(createUser.mock.calls).toEqual([
         [{ name: 'Ada', email: 'ada@example.org', password: 'correct horse', role: 'member' }],
     ]);
+});
+
+test('the name stops at the length the server takes', async () => {
+    ({ unmount } = await renderInDocument(createElement(Toolbar)));
+    expect(field('Name').getAttribute('maxlength')).toBe(String(MEMBER_NAME_MAX_LENGTH));
 });
 
 test('without SSO domains the field is a username alone', async () => {

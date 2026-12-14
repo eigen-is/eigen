@@ -44,7 +44,7 @@ export function DateCalendar({ className, classNames, ...props }: React.Componen
                 month_caption: cn('flex h-(--cell-size) items-center px-2', defaultClassNames.month_caption),
                 caption_label: cn('select-none text-sm font-medium', defaultClassNames.caption_label),
                 weekday: cn(
-                    'h-(--cell-size) min-w-(--cell-size) select-none text-[0.7rem] font-normal text-muted-foreground',
+                    'h-(--cell-size) min-w-(--cell-size) select-none text-2xs font-normal text-muted-foreground',
                     defaultClassNames.weekday,
                 ),
                 day: cn('h-(--cell-size) min-w-(--cell-size) p-0 text-center', defaultClassNames.day),

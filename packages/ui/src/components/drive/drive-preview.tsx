@@ -26,6 +26,7 @@ import { contactFullName } from '@workspace/lib/types/contact';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isEmlFile, isIcsFile, isVCardFile } from '@workspace/lib/types/file-kinds';
 import { emailReference } from '@workspace/lib/types/owner';
+import { cleanAddress } from '@workspace/lib/validation';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
@@ -215,7 +216,7 @@ function IcsHero({ path, icon, color }: { path: DrivePath; icon: LucideIcon; col
 
 // The card's own name, email and photo, not the address book's: this previews a file.
 function VCardRow({ contact }: { contact: Contact }) {
-    const email = contact.email[0] ?? '';
+    const email = cleanAddress(contact.email[0] ?? '');
     const title = contactFullName(contact) || email;
 
     return (

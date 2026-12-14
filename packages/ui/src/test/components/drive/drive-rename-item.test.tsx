@@ -117,7 +117,6 @@ test("a document's rename asks for its name without the extension", async () => 
     await open(notes);
     expect(dialog()?.querySelector('h2')?.textContent).toBe('Rename Notes');
     expect(fieldLabel()).toBe('File name');
-    expect(nameField().placeholder).toBe('Enter file name');
     expect(nameField().value).toBe('Notes');
     expect(button('Rename')?.disabled).toBe(false);
 });
@@ -131,7 +130,6 @@ test("a plain file's rename shows its whole name", async () => {
 test("a folder's rename asks for the whole folder name", async () => {
     await open(folder);
     expect(fieldLabel()).toBe('Folder name');
-    expect(nameField().placeholder).toBe('Enter folder name');
     expect(nameField().value).toBe('a.b');
 });
 

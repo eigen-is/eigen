@@ -8,7 +8,7 @@ import { DEFAULT_RELAY_PORT, defaultSenderAddress } from '@workspace/lib/constan
 import type { ImipMethod } from '@workspace/lib/types/calendar';
 import { ICS_MIME } from '@workspace/lib/types/file-kinds';
 import type { ServerSettings } from '@workspace/lib/types/settings';
-import { validateEmailAddress } from '@workspace/lib/validation';
+import { cleanAddress, validateEmailAddress } from '@workspace/lib/validation';
 import nodemailer from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import type Mail from 'nodemailer/lib/mailer';
@@ -140,7 +140,7 @@ export function buildMailOptions(message: OutboundMail): Mail.Options {
         subject: message.subject,
         text: message.text,
     };
-    if (person && from !== person) options.replyTo = person;
+    if (person?.address && from !== person) options.replyTo = person;
     if (message.cc?.length) options.cc = message.cc;
     if (message.bcc?.length) options.bcc = message.bcc;
     if (message.html) options.html = message.html;
@@ -167,7 +167,7 @@ export function buildMailOptions(message: OutboundMail): Mail.Options {
 // that refuses only some recipients still takes the message for the rest, so that is no error.
 export async function sendMailOrThrow(message: OutboundMail): Promise<string[]> {
     const info = await createTransport().sendMail(buildMailOptions(message));
-    return info.rejected ?? [];
+    return (info.rejected ?? []).map(cleanAddress);
 }
 
 export async function sendMail(message: OutboundMail): Promise<boolean> {
@@ -201,7 +201,7 @@ export async function trySendMail(message: OutboundMail): Promise<SendOutcome> {
         const forGood = refusals.every(
             (refusal) => refusal instanceof Error && 'permanent' in refusal && refusal.permanent === true,
         );
-        const refused = error.rejected.filter((address): address is string => typeof address === 'string');
+        const refused = error.rejected.filter((address) => typeof address === 'string').map(cleanAddress);
         return { sent: false, refused: forGood ? refused : [] };
     }
 }

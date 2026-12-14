@@ -135,8 +135,8 @@ function WaitlistRoute() {
                                 key={entry.id}
                                 type="button"
                                 className={cn(
-                                    'flex flex-col gap-0.5 app-gutter-x py-3 text-left hover:bg-muted/50 border-b',
-                                    entry.id === entryId && 'bg-muted',
+                                    'flex flex-col gap-0.5 app-gutter-x py-3 border-b text-left eigen-list-item',
+                                    entry.id === entryId && 'eigen-list-item-active',
                                 )}
                                 onClick={() => detail.open(entry.id)}
                             >
@@ -157,7 +157,7 @@ function WaitlistRoute() {
                     title="Delete waitlist entry"
                     description={
                         <>
-                            Permanently delete the waitlist entry for <strong>{deleting.email}</strong>?
+                            Delete <strong>{deleting.email}</strong>? This cannot be undone.
                         </>
                     }
                     onConfirm={() => handleDelete(deleting)}
@@ -232,7 +232,7 @@ function WaitlistDetail({ entry }: { entry: WaitlistEntry }) {
     return (
         <>
             <div className="flex items-center gap-3">
-                <h2 className="text-lg font-medium">{entry.email}</h2>
+                <h2 className="eigen-title">{entry.email}</h2>
                 <Badge variant={statusVariant} className="capitalize">
                     {entry.status}
                 </Badge>

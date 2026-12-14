@@ -276,39 +276,41 @@ test('a photo that arrives with a sync is saved with the rest of a clean form', 
     expect(server.contact.avatar).toBe('/avatars/ada.png');
 });
 
-test('a field typed back to what it held follows the card, so its Save overwrites nothing', async () => {
-    server.contact = { ...ada, notes: 'a' };
-    await open();
-    await type('Notes', 'ax');
-    changeElsewhere({ notes: 'b' });
-    await sync();
-    expect(field('Notes')).toHaveProperty('value', 'ax');
-
-    await type('Notes', 'a');
-    await settle();
-    expect(field('Notes')).toHaveProperty('value', 'b');
-
-    await save();
-    expect(server.writes).toEqual(['v2']);
-    expect(server.contact.notes).toBe('b');
-});
-
-test('a field typed back follows the card while another stays typed', async () => {
+test('a field typed back to what the card holds follows it again, while another stays typed', async () => {
     server.contact = { ...ada, notes: 'a' };
     await open();
     await type('Company', 'Analytical Engines');
     await type('Notes', 'ax');
+    await type('Notes', 'a');
     changeElsewhere({ notes: 'b' });
     await sync();
-
-    await type('Notes', 'a');
-    await settle();
     expect(field('Notes')).toHaveProperty('value', 'b');
     expect(field('Company')).toHaveProperty('value', 'Analytical Engines');
 
     await save();
     expect(server.writes).toEqual(['v1']);
     expect(toasts).toEqual([STALE_TOAST]);
+
+    await type('Company', '');
+    await sync();
+    await save();
+    expect(server.writes).toEqual(['v1', 'v2']);
+    expect(server.contact.notes).toBe('b');
+});
+
+test('a field typed back after it changed elsewhere stays as typed, and its first Save is refused', async () => {
+    server.contact = { ...ada, notes: 'a' };
+    await open();
+    await type('Notes', 'ax');
+    changeElsewhere({ notes: 'b' });
+    await sync();
+    await type('Notes', 'a');
+    expect(field('Notes')).toHaveProperty('value', 'a');
+
+    await save();
+    expect(server.writes).toEqual(['v1']);
+    expect(toasts).toEqual([STALE_TOAST]);
+    expect(server.contact.notes).toBe('b');
 });
 
 test('a list typed back to what it held keeps its row, with the cursor in it', async () => {

@@ -6,10 +6,10 @@ category: Backups
 tags: [admin, backup, restore, server]
 related: [admin/back-up-home, admin/restore-home]
 order: 92
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
-A backup made from the **Backup** section in Admin is one archive of one user or one team. This page lists what is in it and how Eigen checks it. To make or restore one, see [Back up a user or team](/support/admin/back-up-home) and [Restore a user or team](/support/admin/restore-home).
+A backup made under **Backups** on a user's or team's page in Admin is one archive of one user or one team. This page lists what is in it and how Eigen checks it. To make or restore one, see [Back up a user or team](/support/admin/back-up-home) and [Restore a user or team](/support/admin/restore-home).
 
 ## What is in a backup
 
@@ -34,7 +34,7 @@ An archive holds every file, every mail, saved passwords, and any S3 keys the ac
 
 ## How verification works
 
-Eigen checks every archive after it is made, whenever you click **Verify**, and at the start of every restore. Three checks run in order:
+Eigen checks every archive after it is made, whenever you click **Verify** or **Verify again**, and at the start of every restore. Three checks run in order:
 
 1. **Files**: every file has exactly the size and checksum recorded for it, and there is nothing extra.
 2. **Databases**: each database passes an integrity check, and none is from a newer Eigen than this server.
@@ -52,4 +52,4 @@ Archives and safety copies stay until you delete them. One job runs at a time fo
 
 The owner backs up the whole server on the **Backups** page in [Admin](/admin), every night or by hand. It holds every user and team, and the server's own databases and settings as well. See [Back up and restore the whole server](/support/self-hosting/back-up-and-restore).
 
-An archive of one user or team, copied out of a whole-server backup into the backups folder, lists in their **Backup** section like any other. One out of a **Full** backup holds no files of a drive in an S3 bucket, so it doesn't restore on its own, and its row says why.
+An archive of one user or team, copied out of a whole-server backup into the backups folder, lists under **Backups** on their page like any other. One out of a **Full** backup holds no files of a drive in an S3 bucket, so it doesn't restore on its own, and its row says why.

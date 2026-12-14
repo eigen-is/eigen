@@ -317,6 +317,8 @@ describe('Mail — grant access to references at send', () => {
             grant: [docId],
         });
         expect(res.status).toBe(403);
+        // The document's own name, not the one the draft's link carries.
+        expect(await res.text()).toStartWith('You can no longer share "grant-readonly-');
         expect(sent.length).toBe(0);
         expect(await getAcl(docId)).toEqual(before);
 

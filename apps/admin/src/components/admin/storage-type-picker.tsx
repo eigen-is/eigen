@@ -4,11 +4,16 @@
 import { STORAGE_TYPE_HINTS, STORAGE_TYPE_LABELS } from '@workspace/lib/constants/mount';
 import type { S3Config, S3ConfigView } from '@workspace/lib/types/mount';
 import type { S3CheckResult, S3HardenResult, ServerStorageType } from '@workspace/lib/types/settings';
-import { isServerStorageType, mapStorageType, SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
-import { Label } from '@workspace/ui/components/label';
+import { mapStorageType, SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
+import { SettingsRows } from '@workspace/ui/components/layout/app';
 import { S3ConfigCard } from '@workspace/ui/components/mount';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { SelectField } from '@workspace/ui/components/select-field';
 import { useEffect, useState } from 'react';
+
+const STORAGE_TYPE_OPTIONS = SERVER_STORAGE_TYPES.map((value) => ({
+    value,
+    label: STORAGE_TYPE_LABELS[mapStorageType(value)],
+}));
 
 type StorageTypePickerProps = {
     storageType: ServerStorageType;
@@ -46,25 +51,15 @@ export function StorageTypePicker({
 
     return (
         <div className="space-y-4">
-            <div className="space-y-1.5">
-                <Label>Storage type</Label>
-                <Select
+            <SettingsRows>
+                <SelectField
+                    label="Storage type"
+                    description={STORAGE_TYPE_HINTS[mapStorageType(storageType)]}
                     value={storageType}
-                    onValueChange={(value) => isServerStorageType(value) && handleStorageTypeChange(value)}
-                >
-                    <SelectTrigger className="w-48">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {SERVER_STORAGE_TYPES.map((type) => (
-                            <SelectItem key={type} value={type}>
-                                {STORAGE_TYPE_LABELS[mapStorageType(type)]}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">{STORAGE_TYPE_HINTS[mapStorageType(storageType)]}</p>
-            </div>
+                    onChange={handleStorageTypeChange}
+                    options={STORAGE_TYPE_OPTIONS}
+                />
+            </SettingsRows>
 
             {isS3 && (
                 <S3ConfigCard

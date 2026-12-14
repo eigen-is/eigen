@@ -1,10 +1,11 @@
-// Email collaborators keeps the dialog contract: a subject seeded with the file's name, a message seeded with the user's
-// signature, and a copy to self. While the settings load, a loader shows above Close, and the signature is there once
-// they arrive. A message that says no more than the signature says "Add a message" once Send is pressed, and one past
-// the limit says so at once. Send, Cmd+Enter or Ctrl+Enter sends, the message as typed: Enter in the subject does
-// nothing, and Enter in the message starts a new paragraph.
+// Email collaborators keeps the dialog contract: a subject seeded with the file's name, cut to the subject's limit, a
+// message seeded with the user's signature, and a copy to self. While the settings load, a loader shows above Close,
+// and the signature is there once they arrive. A message that says no more than the signature says "Add a message"
+// once Send is pressed, and one past the limit says so at once. Send, Cmd+Enter or Ctrl+Enter sends, the message as
+// typed: Enter in the subject does nothing, and Enter in the message starts a new paragraph.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Editor } from '@tiptap/react';
+import { SHARE_SUBJECT_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
 import { drivePath } from '../../drive-path';
 import { expectFormContract, type } from '../../form-contract';
@@ -52,12 +53,15 @@ beforeEach(() => {
     sendEmail.mockImplementation(async () => {});
     onOpenChange.mockClear();
     settingsLoaded = true;
+    fileName = 'Notes.eigendoc';
 });
+
+let fileName = 'Notes.eigendoc';
 
 function Harness() {
     const [open, setOpen] = useState(true);
     return createElement(DriveEmailCollaborators, {
-        path: drivePath({ id: 'notes', name: 'Notes.eigendoc', mimeType: DRIVE_MIME_DOC }),
+        path: drivePath({ id: 'notes', name: fileName, mimeType: DRIVE_MIME_DOC }),
         open,
         onOpenChange: (next: boolean) => {
             onOpenChange(next);
@@ -155,6 +159,17 @@ test('an emptied subject sends as the file name', async () => {
     await act(async () => button('Send')?.click());
     await settle();
     expect(sendEmail.mock.calls[0]?.[0].subject).toBe('Notes');
+});
+
+test("a file's name longer than a subject sends cut to the length the server takes, never in half a character", async () => {
+    // The 200th unit is the first half of an emoji, so the cut drops it whole.
+    fileName = `${'N'.repeat(SHARE_SUBJECT_MAX_LENGTH - 1)}😀 and more.eigendoc`;
+    await open();
+    expect(subjectField().value).toBe('N'.repeat(SHARE_SUBJECT_MAX_LENGTH - 1));
+    await typeMessage('Hi. ');
+    await act(async () => button('Send')?.click());
+    await settle();
+    expect(sendEmail.mock.calls[0]?.[0].subject).toBe('N'.repeat(SHARE_SUBJECT_MAX_LENGTH - 1));
 });
 
 test('a first open before the settings arrive shows the loader and Close alone, then the signature', async () => {

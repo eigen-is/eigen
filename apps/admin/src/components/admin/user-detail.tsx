@@ -15,15 +15,14 @@ import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DangerZone, DangerZoneRow } from '@workspace/ui/components/delete/danger-zone';
 import { StorageUsageBars } from '@workspace/ui/components/home';
-import { DetailSection, PageForm } from '@workspace/ui/components/layout/app';
-import { Separator } from '@workspace/ui/components/separator';
+import { PageForm, SettingRow, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
 import { UserDetailHero } from '@workspace/ui/components/user';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
-import { Pencil } from 'lucide-react';
 import { useId, useState } from 'react';
 import { AllowSsoDialog } from './allow-sso-dialog';
 import { BackupSection } from './backup-section';
 import { DeactivateDialog } from './deactivate-dialog';
+import { DetailRow, DetailRows } from './detail-row';
 import { MakeAdminDialog } from './make-admin-dialog';
 import { RemoveTwoFactorDialog } from './remove-two-factor-dialog';
 import { ResetPasswordDialog } from './reset-password-dialog';
@@ -67,42 +66,44 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
 
     return (
         <div className="space-y-6">
-            <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                    <UserDetailHero
-                        name={user.name}
-                        reference={referenceOf({ id: user.id, email: user.email, isGuest: !!guest })}
-                        subtitle={user.email}
-                    />
-                </div>
-                {editable && !editing && (
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setEditing(true)}
-                        data-focus-key={ACCESS_FOCUS_KEY}
-                    >
-                        <Pencil className="h-4 w-4 mr-1" />
-                        Edit
-                    </Button>
-                )}
-            </div>
+            <UserDetailHero
+                name={user.name}
+                reference={referenceOf({ id: user.id, email: user.email, isGuest: !!guest })}
+                subtitle={user.email}
+            />
 
-            {editing ? (
-                <AccountForm
-                    user={user}
-                    guest={guest}
-                    savedRole={editableRole}
-                    onReactivate={canReactivate ? () => activeChange.openDialog(true) : undefined}
-                    onDone={() => setEditing(false)}
-                    onPromoteWithPassword={() => {
-                        setEditing(false);
-                        setShowMakeAdmin(true);
-                    }}
-                />
-            ) : (
-                <AccountRows user={user} guest={guest} />
-            )}
+            <SettingsSection
+                title="Account"
+                action={
+                    editable &&
+                    !editing && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setEditing(true)}
+                            data-focus-key={ACCESS_FOCUS_KEY}
+                        >
+                            Edit
+                        </Button>
+                    )
+                }
+            >
+                {editing ? (
+                    <AccountForm
+                        user={user}
+                        guest={guest}
+                        savedRole={editableRole}
+                        onReactivate={canReactivate ? () => activeChange.openDialog(true) : undefined}
+                        onDone={() => setEditing(false)}
+                        onPromoteWithPassword={() => {
+                            setEditing(false);
+                            setShowMakeAdmin(true);
+                        }}
+                    />
+                ) : (
+                    <AccountRows user={user} guest={guest} />
+                )}
+            </SettingsSection>
 
             {/* Not tied to promotionNeedsPassword, which a failed promotion changes while the dialog stays open. */}
             {user.role !== null && (
@@ -115,63 +116,47 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
             )}
 
             {(canResetPassword || canSignOut) && (
-                <>
-                    <Separator />
-                    <DetailSection label="Sign-in">
-                        <div className="flex flex-wrap justify-end gap-2">
-                            {canResetPassword && (
-                                <>
-                                    <Button variant="outline" size="sm" onClick={() => setShowResetPassword(true)}>
-                                        Reset password
-                                    </Button>
-                                    <ResetPasswordDialog
-                                        open={showResetPassword}
-                                        onOpenChange={setShowResetPassword}
-                                        user={user}
-                                    />
-                                </>
-                            )}
-                            {canSignOut && (
-                                <>
-                                    <Button variant="outline" size="sm" onClick={() => setShowSignOutEverywhere(true)}>
-                                        Sign out everywhere
-                                    </Button>
-                                    <SignOutEverywhereDialog
-                                        open={showSignOutEverywhere}
-                                        onOpenChange={setShowSignOutEverywhere}
-                                        user={user}
-                                        guest={guest}
-                                    />
-                                </>
-                            )}
-                        </div>
-                    </DetailSection>
-                </>
+                <SettingsSection title="Sign-in">
+                    <SettingsRows>
+                        {canResetPassword && (
+                            <SettingRow label="Password" description="Set a new one and share it with them.">
+                                <Button variant="outline" onClick={() => setShowResetPassword(true)}>
+                                    Reset password
+                                </Button>
+                                <ResetPasswordDialog
+                                    open={showResetPassword}
+                                    onOpenChange={setShowResetPassword}
+                                    user={user}
+                                />
+                            </SettingRow>
+                        )}
+                        {canSignOut && (
+                            <SettingRow label="Signed-in devices" description="For a lost device, or someone who left.">
+                                <Button variant="outline" onClick={() => setShowSignOutEverywhere(true)}>
+                                    Sign out everywhere
+                                </Button>
+                                <SignOutEverywhereDialog
+                                    open={showSignOutEverywhere}
+                                    onOpenChange={setShowSignOutEverywhere}
+                                    user={user}
+                                    guest={guest}
+                                />
+                            </SettingRow>
+                        )}
+                    </SettingsRows>
+                </SettingsSection>
             )}
 
             {/* Only a member of the organization can join one of its teams. */}
-            {!guest && user.role !== null && (
-                <>
-                    <Separator />
-                    <UserTeamsSection user={user} />
-                </>
-            )}
+            {!guest && user.role !== null && <UserTeamsSection user={user} />}
 
             {!guest && (
-                <>
-                    <Separator />
-                    <DetailSection label="Storage">
-                        {usage ? <StorageUsageBars data={usage} /> : <p className="text-muted-foreground">—</p>}
-                    </DetailSection>
-
-                    {ownsPasswordAndBackups && (
-                        <>
-                            <Separator />
-                            <BackupSection ownerId={user.id} />
-                        </>
-                    )}
-                </>
+                <SettingsSection title="Storage">
+                    {usage ? <StorageUsageBars data={usage} /> : <p className="text-sm text-muted-foreground">—</p>}
+                </SettingsSection>
             )}
+
+            {!guest && ownsPasswordAndBackups && <BackupSection ownerId={user.id} ownerName={user.name} />}
 
             {/* The server refuses to delete your own account or the owner's. */}
             {canEndAccess && (
@@ -198,9 +183,8 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
                         title="Delete user"
                         description={
                             <>
-                                Permanently delete <strong>{user.name}</strong> and all their data? This removes the
-                                user account, files, emails, contacts, and calendars.
-                                <span className="mt-2 block">This cannot be undone.</span>
+                                Delete <strong>{user.name}</strong>? Their files, emails, contacts and calendars are
+                                deleted too. This cannot be undone.
                             </>
                         }
                         onConfirm={handleDelete}
@@ -249,11 +233,9 @@ function AccountForm({ user, guest, savedRole, onReactivate, onDone, onPromoteWi
     };
 
     return (
-        <div className="border rounded-lg p-4">
-            <PageForm changed={role !== initialRole} onSubmit={handleSave} onCancel={onDone} submitLabel="Save">
-                <AccountRows user={user} guest={guest} edit={{ role, onRoleChange: setRole, onReactivate }} />
-            </PageForm>
-        </div>
+        <PageForm changed={role !== initialRole} onSubmit={handleSave} onCancel={onDone} submitLabel="Save">
+            <AccountRows user={user} guest={guest} edit={{ role, onRoleChange: setRole, onReactivate }} />
+        </PageForm>
     );
 }
 
@@ -272,62 +254,48 @@ type AccountRowsProps = {
 function AccountRows({ user, guest, edit }: AccountRowsProps) {
     const roleId = useId();
     return (
-        <div className="space-y-4">
+        <DetailRows>
             {!guest && (
-                <div className="flex items-center justify-between gap-3">
-                    <label htmlFor={edit?.role && roleId} className="text-sm text-muted-foreground">
-                        Role
-                    </label>
+                <DetailRow label="Role" htmlFor={edit?.role && roleId}>
                     {edit?.role ? (
                         <RoleSelect id={roleId} value={edit.role} onChange={edit.onRoleChange} className="w-32" />
                     ) : user.role === null ? (
-                        <span className="text-sm text-muted-foreground">No organization</span>
+                        <span className="text-muted-foreground">No organization</span>
                     ) : user.role === 'owner' ? (
-                        <span className="text-sm">Owner</span>
+                        'Owner'
                     ) : (
-                        <span className="text-sm">{ROLE_LABELS[user.role]}</span>
+                        ROLE_LABELS[user.role]
                     )}
-                </div>
+                </DetailRow>
             )}
             {user.sso && (
-                <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm text-muted-foreground">Single sign-on</span>
+                <DetailRow label="Single sign-on">
                     <SsoState user={user} sso={user.sso} editing={!!edit} />
-                </div>
+                </DetailRow>
             )}
             {!guest && (
-                <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm text-muted-foreground">Two-factor</span>
+                <DetailRow label="Two-factor">
                     <TwoFactorState user={user} editing={!!edit} />
-                </div>
+                </DetailRow>
             )}
             {user.deactivatedAt && (
-                <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm text-muted-foreground">Deactivated</span>
-                    <div className="flex items-center gap-3">
-                        <span className="text-sm">{formatDate(user.deactivatedAt)}</span>
-                        {edit?.onReactivate && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={edit.onReactivate}
-                                data-focus-key={ACCESS_FOCUS_KEY}
-                            >
-                                Reactivate
-                            </Button>
-                        )}
-                    </div>
-                </div>
+                <DetailRow label="Deactivated">
+                    <span>{formatDate(user.deactivatedAt)}</span>
+                    {edit?.onReactivate && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={edit.onReactivate}
+                            data-focus-key={ACCESS_FOCUS_KEY}
+                        >
+                            Reactivate
+                        </Button>
+                    )}
+                </DetailRow>
             )}
-            <div className="flex items-center justify-between gap-3">
-                <span className="text-sm text-muted-foreground">Last active</span>
-                <span className="text-sm">{user.lastActiveAt ? formatTimeAgo(user.lastActiveAt) : '—'}</span>
-            </div>
-            <div className="flex items-center justify-between gap-3">
-                <span className="text-sm text-muted-foreground">Joined</span>
-                <span className="text-sm">{formatDate(user.createdAt)}</span>
-            </div>
-        </div>
+            <DetailRow label="Last active">{user.lastActiveAt ? formatTimeAgo(user.lastActiveAt) : '—'}</DetailRow>
+            <DetailRow label="Joined">{formatDate(user.createdAt)}</DetailRow>
+        </DetailRows>
     );
 }
 
@@ -340,8 +308,8 @@ const TWO_FACTOR_STATE: Record<AdminUserRow['twoFactor'], string> = { on: 'On', 
 function TwoFactorState({ user, editing }: { user: AdminUserRow; editing: boolean }) {
     const [showRemove, setShowRemove] = useState(false);
     return (
-        <div className="flex items-center gap-3">
-            <span className="text-sm">{TWO_FACTOR_STATE[user.twoFactor]}</span>
+        <>
+            <span>{TWO_FACTOR_STATE[user.twoFactor]}</span>
             {editing && canRemoveTwoFactor(user) && (
                 <Button variant="outline" size="sm" onClick={() => setShowRemove(true)}>
                     Remove 2FA
@@ -349,7 +317,7 @@ function TwoFactorState({ user, editing }: { user: AdminUserRow; editing: boolea
             )}
             {/* Not tied to twoFactor, which someone else's removal changes while the dialog stays open. */}
             <RemoveTwoFactorDialog open={showRemove} onOpenChange={setShowRemove} user={user} />
-        </div>
+        </>
     );
 }
 
@@ -364,8 +332,8 @@ const SSO_STATE: Record<SsoLink, string> = {
 function SsoState({ user, sso, editing }: { user: AdminUserRow; sso: SsoLink; editing: boolean }) {
     const [showAllowSso, setShowAllowSso] = useState(false);
     return (
-        <div className="flex items-center gap-3">
-            <span className="text-sm">{SSO_STATE[sso]}</span>
+        <>
+            <span>{SSO_STATE[sso]}</span>
             {editing && sso === 'eligible' && (
                 <Button variant="outline" size="sm" onClick={() => setShowAllowSso(true)}>
                     Allow SSO
@@ -373,7 +341,7 @@ function SsoState({ user, sso, editing }: { user: AdminUserRow; sso: SsoLink; ed
             )}
             {/* Not tied to sso, which the allow itself changes while the dialog closes. */}
             <AllowSsoDialog open={showAllowSso} onOpenChange={setShowAllowSso} members={[user]} />
-        </div>
+        </>
     );
 }
 

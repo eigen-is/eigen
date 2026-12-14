@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, keyboard, shortcuts, settings]
 related: [mail/archive-delete-spam, mail/work-with-several-emails, mail/get-started]
 order: 130
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Mail has single-key shortcuts in the style of Gmail: **j** and **k** move through the list, **e** archives, **c** starts a new message. Turn them on, and look up every key below.
@@ -14,8 +14,7 @@ Mail has single-key shortcuts in the style of Gmail: **j** and **k** move throug
 ## Turn the shortcuts on
 
 1. Open [**Mail**](/space/email) in Space.
-2. Scroll to **Keyboard and navigation**.
-3. Turn on **Keyboard shortcuts**.
+2. Under **Keyboard and navigation**, turn on **Keyboard shortcuts**.
 
 ## Open the cheat sheet
 

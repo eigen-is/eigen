@@ -316,9 +316,9 @@ export async function deleteResource(
 }
 
 // A UID travels into etags and sync deltas, so an unprintable or endless one is refused rather than stored.
-const MAX_UID_LENGTH = 255;
+const UID_MAX_LENGTH = 255;
 function isStorableUid(uid: string): boolean {
-    return uid.length <= MAX_UID_LENGTH && !CONTROL_CHARS.test(uid);
+    return uid.length <= UID_MAX_LENGTH && !CONTROL_CHARS.test(uid);
 }
 
 // A copy of somebody else's event: the server's own organizer stamp says so, where the ORGANIZER address is the

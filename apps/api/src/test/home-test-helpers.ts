@@ -7,7 +7,8 @@ import type { Home } from '../lib/home';
 
 // A domain class over a temp home directory with no booted app behind it: the stub Home supplies only the
 // members a domain touches — a memoized getLocalDatabase (so a second init() reuses the same connection), the
-// current user, a broadcast sink and a notify that drops the notice. The Contacts and Calendar harnesses are both built on this.
+// current user, a broadcast sink, the address its mail goes out from and a notify that drops the notice. The Contacts and Calendar
+// harnesses are both built on this.
 
 export type TestHomeUser = { id: string; email: string; name: string };
 
@@ -55,6 +56,7 @@ export async function openTestHome<T extends TestHomeDomain>(
         getLocalDatabase,
         broadcast: (e: SSEvent) => broadcasts.push(e),
         notify: () => {},
+        mailAddress: user.email,
     } as unknown as Home;
     const instance = create(home);
     await instance.init();
@@ -74,11 +76,15 @@ export async function openTestHome<T extends TestHomeDomain>(
 
 // Each harness gets its own home-N subdir under `root`, mkdir'd here so no shared beforeAll hook is needed (an
 // imported module's top-level hooks wouldn't fire per importing test file).
-export function makeTestHome<T extends TestHomeDomain>(create: (home: Home) => T, root: string): Promise<TestHome<T>> {
+export function makeTestHome<T extends TestHomeDomain>(
+    create: (home: Home) => T,
+    root: string,
+    email?: string,
+): Promise<TestHome<T>> {
     const n = counter++;
     return openTestHome(create, join(root, `home-${n}`), {
         id: crypto.randomUUID().replaceAll('-', ''),
-        email: `me-${n}@test.local`,
+        email: email ?? `me-${n}@test.local`,
         name: 'Ada Lovelace',
     });
 }

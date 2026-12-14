@@ -8,9 +8,10 @@ import {
     getDriveAppUrl,
     getDriveItemUrl,
     getDriveShareUrl,
-    getMailAppUrl,
+    getMailboxUrl,
 } from '@workspace/lib/api';
 import { calendarEventLink } from '@workspace/lib/calendar';
+import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isChatType, isCollabType } from '@workspace/lib/types/drive';
 import type { ChatNotificationThread, Notification, NotificationPath } from '@workspace/lib/types/notification';
@@ -36,8 +37,10 @@ export function isClickableNotification(type: string): boolean {
     ].includes(type);
 }
 
+// `userId` is whose notification it is, so a mail one opens the user's own mailbox.
 export async function resolveNotificationLink(
     notification: Pick<Notification, 'type' | 'tag' | 'details'>,
+    userId: string,
 ): Promise<string | null> {
     const { type, tag, details } = notification;
     if (!tag) return null;
@@ -62,7 +65,7 @@ export async function resolveNotificationLink(
 
         case 'mail': {
             const mailId = details && 'mailId' in details ? details.mailId : undefined;
-            return getMailAppUrl(mailId ? `box/inbox?mailId=${encodeURIComponent(mailId)}` : 'box/inbox');
+            return getMailboxUrl(userId, MAILBOX_INBOX, mailId ? { mailId } : {});
         }
 
         case 'access-request': {

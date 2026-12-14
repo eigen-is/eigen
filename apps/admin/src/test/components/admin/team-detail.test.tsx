@@ -1,5 +1,5 @@
 // A team's detail offers its deletion in a Danger zone at its foot, except for the organization's default team, which
-// every user joins and the server refuses to delete: that team has no Danger zone, and its detail says why. A delete
+// every user joins and the server refuses to delete: that team has no Danger zone, and its Members say why. A delete
 // keeps its question busy until the page has left for the teams list.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
@@ -55,7 +55,6 @@ let unmount = async () => {};
 afterEach(() => unmount());
 
 const team = (id: string, name: string): OrgTeam => ({ id, name, createdAt: new Date('2026-10-01') });
-const note = "This is the organization's default team, which every user joins. It can't be deleted.";
 
 async function render(element: Parameters<typeof renderInDocument>[0]) {
     let container: HTMLElement;
@@ -66,19 +65,17 @@ async function render(element: Parameters<typeof renderInDocument>[0]) {
 const deleteButton = (detail: HTMLElement) =>
     [...detail.querySelectorAll('button')].find((b) => b.textContent === 'Delete team');
 
-test('a team an admin made has Delete team in its Danger zone and no note', async () => {
+test('a team an admin made has Delete team in its Danger zone', async () => {
     const detail = await render(createElement(TeamDetail, { team: team(DESIGN, 'Design'), organizationId: 'org-1' }));
     expect(detail.textContent).toContain('TeamMembersSection');
     expect(detail.textContent).toContain('Danger zone');
     expect(deleteButton(detail)?.getAttribute('data-variant')).toBe('destructive');
-    expect(detail.textContent).not.toContain(note);
 });
 
-test('the default team has no Danger zone, and its detail says it is the default team', async () => {
+test('the default team has no Danger zone', async () => {
     const detail = await render(createElement(TeamDetail, { team: team(ACME, 'Acme'), organizationId: 'org-1' }));
     expect(detail.textContent).not.toContain('Danger zone');
     expect(deleteButton(detail)).toBeUndefined();
-    expect(detail.textContent).toContain(note);
 });
 
 test('Delete keeps its question busy until the page has left for the teams list, past an open settings draft', async () => {

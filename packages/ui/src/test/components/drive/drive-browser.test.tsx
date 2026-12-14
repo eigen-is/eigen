@@ -8,7 +8,7 @@ import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
 import type { DriveLocationValue } from '@workspace/lib/types/drive-view';
 import { closingDialog, holdClosingDialogs } from '../../closing-dialog';
 import { drivePath } from '../../drive-path';
-import { type } from '../../form-contract';
+import { field, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { pressEnter } from '../../press-enter';
 import { renderInDocument } from '../../render-in-document';
@@ -260,13 +260,11 @@ test('a closed folder picker reads no root', async () => {
 test('New folder creates in the folder shown, and the browser moves into the new folder', async () => {
     await openFolderPicker({ defaultFolderId: 'docs' });
     await click(buttonNamed('New folder'));
-    const name = document.querySelector<HTMLInputElement>('input[placeholder="Enter folder name"]');
-    if (!name) throw new Error('New folder asked for no name');
-    await type(name, 'Drafts');
+    await type('Folder name', 'Drafts');
     await act(async () => buttonNamed('Create').click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(created).toEqual([{ ownerId: ME, mountId: 'default', parentId: 'docs', folderName: 'Drafts' }]);
-    expect(document.querySelector('input[placeholder="Enter folder name"]')).toBeNull();
+    expect(() => field('Folder name')).toThrow();
     expect(crumbs()).toEqual(['Drive', 'Docs', 'Drafts']);
     expect(rowNames()).toEqual([]);
     expect(await confirmed()).toEqual([{ ownerId: ME, mountId: 'default', folderId: 'made' }]);

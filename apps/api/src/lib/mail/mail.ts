@@ -1,36 +1,36 @@
-// What the mail routes do around a mailbox: find the user's Mail in their home, check a quota first,
-// or reach into Drive. Examples are handing a message that arrived from Postfix to its recipient, and
-// moving an attachment between Drive and a draft or a message. The work inside one mailbox stays in Mail.
+// What the mail routes do around a mailbox, such as handing a message that arrived from Postfix to whoever owns its
+// address, a member or a team, and moving an attachment between Drive and a draft or a message. Drive is reached as
+// the signed-in user, also when the mailbox is a team's. The work inside one mailbox stays in Mail.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DraftAttachmentUpload, Email } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import { getMailUploadMaxSize, getUploadMaxSize } from '../config/enforcement';
-import { isHostedAddress, isRoleAddress } from '../config/server-config';
+import { isHostedAddress } from '../config/server-config';
 import { ApiError, payloadTooLarge } from '../core/errors';
 import { getSharedDrive } from '../drive';
 import { downloadName } from '../drive/serve-file';
 import { getHome } from '../home';
 import type { User } from '../user';
 import { getOrgAdmins, getUserByEmail, isGuest } from '../user';
+import { addressOwner } from '../user/address-owner';
 import { referenceOfUser } from '../user/references';
 import type { Mail } from './mail-domain';
 
-export async function getMailClient(user: User): Promise<Mail> {
-    const home = await getHome(user.id);
-    return home.mail;
-}
-
 export async function mailboxDeliver(to: string, file: ArrayBuffer): Promise<string> {
-    // Write raw bytes verbatim — decoding to a string mangles non-UTF-8 mail (Latin-1/Shift-JIS/binary).
+    // The raw bytes, because decoding to a string mangles mail that is not UTF-8.
     const buffer = Buffer.from(file);
-    const user = await getUserByEmail(to);
+    const owner = await addressOwner(to);
+    if (owner.kind === 'team') {
+        return (await getHome(teamOwnerId(owner.teamId))).mail.mailboxDeliver(buffer);
+    }
     // Role addresses (postmaster, abuse, noreply) have no mailbox of their own; every admin with a mailbox here gets
     // the bytes, and the owner, made on the mail domain, always has one.
-    const admins = isRoleAddress(to) ? (await getOrgAdmins()).filter((admin) => isHostedAddress(admin.email)) : [];
-    const recipients = user ? [user] : admins;
+    const admins = owner.kind === 'role' ? (await getOrgAdmins()).filter((admin) => isHostedAddress(admin.email)) : [];
+    const recipients = owner.kind === 'user' ? [owner.user] : admins;
     if (recipients.length === 0) throw new ApiError(404, `Recipient '${to}' not found`);
-    // A throw partway through makes Postfix redeliver, duplicating for earlier admins — fine at this scale.
+    // A throw partway through makes Postfix redeliver, duplicating for earlier admins, fine at this scale.
     let uniqueId = '';
     for (const recipient of recipients) {
         uniqueId = await (await getHome(recipient.id)).mail.mailboxDeliver(buffer);
@@ -38,8 +38,7 @@ export async function mailboxDeliver(to: string, file: ArrayBuffer): Promise<str
     return uniqueId;
 }
 
-export async function messageGet(user: User, messageId: string): Promise<Email> {
-    const mail = await getMailClient(user);
+export async function messageGet(mail: Mail, messageId: string): Promise<Email> {
     const message = await mail.messageGet(messageId);
     if (!message) {
         throw new ApiError(404, `Message '${messageId}' not found`);
@@ -52,21 +51,14 @@ export async function messageGet(user: User, messageId: string): Promise<Email> 
     return { ...message, senderRef: isMember ? referenceOfUser(member) : undefined };
 }
 
-export async function uploadDraftAttachment(user: User, request: Request): Promise<DraftAttachmentUpload> {
-    const maxSize = await getMailUploadMaxSize(user.id);
-    const mailClient = await getMailClient(user);
-    return await mailClient.uploadDraftAttachment(request, maxSize);
-}
-
 export async function attachFromDrive(
+    mail: Mail,
     user: User,
     sourceOwnerId: string,
     sourceMountId: string,
     sourcePathId: string,
 ): Promise<DraftAttachmentUpload> {
-    const maxSize = await getMailUploadMaxSize(user.id);
-    const mailClient = await getMailClient(user);
-
+    const maxSize = await getMailUploadMaxSize(mail.home.user.id);
     const drive = await getSharedDrive(sourceOwnerId, user);
     const { mount, path } = await drive.resolveFile(sourceMountId, sourcePathId);
     if (path.size > maxSize) throw payloadTooLarge();
@@ -75,13 +67,14 @@ export async function attachFromDrive(
     if (!sourceFile) throw new ApiError(404, 'Source file missing on disk');
 
     const filename = await downloadName(mount, path);
-    return await mailClient.stageDriveAttachment(sourceFile, filename, path.mimeType, maxSize);
+    return await mail.stageDriveAttachment(sourceFile, filename, path.mimeType, maxSize);
 }
 
 export async function saveAttachmentsToDrive(
+    mail: Mail,
     user: User,
     messageId: string,
-    indexes: number[],
+    indexes: readonly number[],
     targetOwnerId: string,
     targetMountId: string,
     targetParentId: string,
@@ -90,18 +83,15 @@ export async function saveAttachmentsToDrive(
     if (new Set(indexes).size !== indexes.length) throw new ApiError(400, 'Duplicate attachment indexes');
     if (indexes.some((i) => !Number.isInteger(i) || i < 0)) throw new ApiError(400, 'Invalid attachment index');
 
-    const mail = await getMailClient(user);
     const drive = await getSharedDrive(targetOwnerId, user);
     const maxSize = await getUploadMaxSize(targetOwnerId, targetMountId);
 
-    // Indexes refer to positions in the raw parsed EML attachment list (including calendar parts).
     const attachments = await mail.messageGetAttachments(messageId);
     for (const index of indexes) {
         if (index >= attachments.length) throw new ApiError(404, `Attachment ${index} not found`);
     }
 
-    // Validate + materialize every selected attachment BEFORE the first write, so a late invalid or
-    // oversized attachment can't leave earlier files persisted (a retry would then duplicate them).
+    // All of them before the first write, so an oversized one can't leave earlier files a retry would duplicate.
     const prepared = indexes.map((index) => {
         const att = attachments[index];
         const filename = mailAttachmentName(att, index);

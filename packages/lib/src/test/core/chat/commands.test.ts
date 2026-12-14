@@ -14,7 +14,7 @@ const ANNA = ref('Anna0123456789abcdefABCDEFghijkl');
 const anna = formatMention(ANNA);
 
 test('a command the browser runs is unknown to the server, and the browser runs it', () => {
-    for (const raw of ['/help', '/whoami', '/invite jan@other.org', '/inspect jan@other.org', '/reply see you']) {
+    for (const raw of ['/help', '/whoami', '/invite jan@other.org', `/inspect ${anna}`, '/reply see you']) {
         expect(parseCommand(raw)).toEqual({ kind: 'error', error: 'Unknown command' });
         expect(getLocalCommand(raw)?.kind).not.toBe('error');
     }

@@ -5,7 +5,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { createGuestUser } from '../../lib/auth/guest-auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { addRegistryEntry } from '../../lib/share/registry';
 import { testRef } from '../reference-test-helpers';
@@ -15,6 +15,7 @@ import {
     assertJson,
     authedRequest,
     createTeam,
+    createTestUser,
     driveGet,
     drivePost,
     drivePut,
@@ -235,6 +236,20 @@ describe('Drive access check', () => {
             expect(body.recipients.some((r) => r.email === ctx.alice.user.email.toLowerCase())).toBe(false);
             expect(body.recipients.some((r) => r.email === other)).toBe(true);
         });
+
+        test('the caller on an international domain is left out in every spelling', async () => {
+            await updateServerConfig({ memberDomains: { 'xn--mnchen-3ya.de': true } });
+            const zoe = await createTestUser('zoe@xn--mnchen-3ya.de', 'testpassword123', 'Zoe Huber');
+            const root = await driveGet<DrivePath>(zoe.sessionToken, zoe.id, MOUNT, 'root');
+            const body = await assertJson<DriveAccessCheckResult>(
+                await accessCheck(zoe.sessionToken, zoe.id, root.id, [
+                    'zoe@xn--mnchen-3ya.de',
+                    'Zoe@münchen.de',
+                    ctx.bob.user.email,
+                ]),
+            );
+            expect(body.recipients.map((r) => r.email)).toEqual([ctx.bob.user.email]);
+        });
     });
 
     // 5. SharedDrive gating: canShare mirrors updateACLDelta's write + sharing-restricted gate; strangers 403.
@@ -322,6 +337,29 @@ describe('Drive access check', () => {
             expect((await check()).recipients).toEqual([{ ...team, hasReadAccess: false }, role]);
             await setAcl(folderId, { add: [{ id: teamOwnerId(teamId), read: true, write: false }] });
             expect((await check()).recipients).toEqual([{ ...team, hasReadAccess: true }, role]);
+        });
+    });
+
+    describe('the name', () => {
+        test('is what the path is called now, also for a reader who may not share it', async () => {
+            const folderId = await createFolder('before-rename');
+            await setAcl(folderId, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
+            const newName = `after-rename-${crypto.randomUUID()}`;
+            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, `path/${folderId}/rename`, {
+                newName,
+            });
+
+            for (const { user } of [ctx.alice, ctx.bob]) {
+                const res = await accessCheck(user.sessionToken, ctx.alice.user.id, folderId, ['probe@example.com']);
+                expect((await assertJson<DriveAccessCheckResult>(res)).name).toBe(newName);
+            }
+        });
+
+        test('is not told to someone who has no access', async () => {
+            const folderId = await createFolder('secret-name');
+            const res = await accessCheck(ctx.charlie.user.sessionToken, ctx.alice.user.id, folderId, []);
+            expect(res.status).toBe(403);
+            expect(await res.text()).not.toContain('secret-name');
         });
     });
 

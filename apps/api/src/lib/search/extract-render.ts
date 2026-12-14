@@ -5,6 +5,7 @@
 
 import type { JSONContent } from '@tiptap/core';
 import { chartSearchText, readChartSpec } from '@workspace/lib/charts';
+import { truncateToBytes } from '@workspace/lib/validation';
 import type { ElementKindRegistry, VectorElement } from '@workspace/lib/vector';
 import type { Book } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
@@ -63,24 +64,10 @@ function appendCapped(out: CappedText, text: string, cap: number): boolean {
     const separator = out.parts.length > 0 ? 1 : 0;
     const remaining = cap - out.bytes - separator;
     if (remaining <= 0) return false;
-    const fitting = Buffer.byteLength(text) <= remaining ? text : cutToBytes(text, remaining);
+    const fitting = truncateToBytes(text, remaining);
     out.parts.push(fitting);
     out.bytes += separator + Buffer.byteLength(fitting);
     return out.bytes < cap;
-}
-
-// Cuts at a code-point boundary — a split surrogate pair would land as U+FFFD in the
-// index. UTF-16 units cost at least one byte each, so slicing to maxBytes units first
-// bounds the encode of a huge leaf.
-function cutToBytes(text: string, maxBytes: number): string {
-    let head = text.slice(0, maxBytes);
-    const last = head.charCodeAt(head.length - 1);
-    if (last >= 0xd800 && last <= 0xdbff) head = head.slice(0, -1);
-    const bytes = Buffer.from(head, 'utf-8');
-    if (bytes.byteLength <= maxBytes) return head;
-    let end = maxBytes;
-    while (end > 0 && (bytes[end] & 0xc0) === 0x80) end--;
-    return bytes.toString('utf-8', 0, end);
 }
 
 // `attributeText` and `readEquation` ride in from the caller's dynamic import, which keeps the doc schema out of the

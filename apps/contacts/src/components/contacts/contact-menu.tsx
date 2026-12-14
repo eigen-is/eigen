@@ -12,6 +12,8 @@ import type { AuthUser } from '@workspace/lib/types/auth';
 import type { Contact } from '@workspace/lib/types/contact';
 import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
+import { emailReference } from '@workspace/lib/types/owner';
+import { cleanAddress } from '@workspace/lib/validation';
 import { ChatCreateWizard } from '@workspace/ui/components/chat';
 import { EXPORTING_CONTACTS_TITLE } from '@workspace/ui/components/contacts';
 import { MenuSections } from '@workspace/ui/components/context-menu';
@@ -36,8 +38,8 @@ export function withoutOwnCard(contacts: readonly Contact[], user: AuthUser | nu
 // Mail and chat skip a card that reaches the user: their own, or a copy of it that carries their account email.
 export function reachesYou(contact: Contact, user: AuthUser | null): boolean {
     if (isOwnCard(contact, user)) return true;
-    const myEmail = (user?.email ?? '').trim().toLowerCase();
-    return myEmail.length > 0 && contact.email.some((email) => email.trim().toLowerCase() === myEmail);
+    const myEmail = cleanAddress(user?.email ?? '');
+    return myEmail.length > 0 && contact.email.some((email) => cleanAddress(email) === myEmail);
 }
 
 type ContactMenuActions = {
@@ -81,7 +83,7 @@ export function useContactMenu(): {
         const reachable = contacts
             .filter((contact) => !reachesYou(contact, user))
             .map((contact) => ({ email: contactAddress(contact, mailDomain), name: contactFullName(contact) }))
-            .filter((person) => person.email.length > 0);
+            .filter((person) => emailReference(person.email));
         const canReach = reachable.length > 0;
         const canMail = canReach && hasMailbox;
         const canExport = !!showExport && contacts.length > 0;

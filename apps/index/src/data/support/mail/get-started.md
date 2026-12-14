@@ -4,10 +4,10 @@ description: "Find your way around Mail: the mailboxes, the message list, and th
 type: overview
 category: Basics
 tags: [mail, getting-started, email, inbox]
-related: [mail/read-and-reply, mail/compose-and-send, drive/get-started]
+related: [mail/read-and-reply, mail/compose-and-send, mail/team-mailbox, drive/get-started]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Mail is your email in Eigen. You read, write, and organize messages without leaving the browser.
@@ -32,6 +32,10 @@ When a mailbox has unread messages, the count appears next to its name, like **I
 
 If you also read this account in another mail app and made folders of your own there, they appear below the six, under **Folders**. See [Email is missing or not syncing](/support/mail/email-missing-or-not-syncing).
 
+## Your team's mail
+
+When you're in a team with its own mailbox, your name and address show at the top of the sidebar. Click them to switch to the team's mail. See [Work from a team mailbox](/support/mail/team-mailbox).
+
 ## The message list
 
 The middle column lists the messages in the mailbox you've opened, newest first. Each row shows who the message is from, the subject, a short preview of the text, and when it arrived.
@@ -51,7 +55,7 @@ The toolbar above the message has the actions you'll use most:
 - **Report spam** to move it to Spam. In Spam, **Not spam** takes its place and moves the message back to the Inbox.
 - **Delete** to send it to the Trash.
 
-The **More actions** menu (the **⋮** button) adds **Print**, **Download**, and **Move to folder**.
+The **More actions** menu (the **⋮** button) adds **Mark as unread**, **Move to folder**, **Download**, and **Print**.
 
 ## Write a message
 

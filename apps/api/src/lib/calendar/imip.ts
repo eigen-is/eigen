@@ -9,6 +9,7 @@ import type { Attendee, CalendarPerson, ImipMethod, Organizer } from '@workspace
 import type { AddressObject, Attachment, CalendarInvite } from '@workspace/lib/types/mail';
 import { isCalendarPart } from '@workspace/lib/types/mail';
 import { parseReference } from '@workspace/lib/types/owner';
+import { cleanAddress } from '@workspace/lib/validation';
 import type { Home } from '../home';
 import { parseIcs, serializeEventForImip } from '../ical';
 import type { EventToBuild } from '../ical/ical-component';
@@ -58,7 +59,7 @@ export function composeInviteEmail(
     request?: OutboundICalEvent,
     updated = false,
 ): OutboundMail {
-    const footer = `Invitation from ${organizer.name || organizer.email}`;
+    const footer = `Invitation from ${organizer.name || cleanAddress(organizer.email)}`;
     return {
         from: { name: organizer.name ?? '', address: organizer.email },
         to: attendees.map((a) => ({ name: a.name ?? '', address: a.email })),
@@ -75,7 +76,7 @@ export function composeCancelEmail(
     attendees: Attendee[],
     series?: EventToBuild,
 ): OutboundMail {
-    const footer = `Invitation from ${organizer.name || organizer.email}`;
+    const footer = `Invitation from ${organizer.name || cleanAddress(organizer.email)}`;
     return {
         from: { name: organizer.name ?? '', address: organizer.email },
         to: attendees.map((a) => ({ name: a.name ?? '', address: a.email })),
@@ -170,9 +171,9 @@ export async function processInboundImip(
     const calAttachment = extractCalendarAttachment(mail);
     if (!calAttachment) return;
 
-    const sender = mail.from?.value?.[0]?.address?.toLowerCase() ?? null;
+    const sender = cleanAddress(mail.from?.value[0]?.address ?? '');
     if (!sender || !verdict.verified) {
-        console.info(`iMIP: not acting on mail from ${sender ?? 'unknown sender'} — ${verdict.reason}`);
+        console.info(`iMIP: not acting on mail from ${sender || 'unknown sender'} — ${verdict.reason}`);
         return;
     }
 
@@ -183,12 +184,12 @@ export async function processInboundImip(
 
     // The user's own mail coming back. Acting on it would make their own event somebody else's copy, so every CalDAV
     // PUT could change only its alarms.
-    if (method !== 'REPLY' && sender === home.user.email.toLowerCase()) {
+    if (method !== 'REPLY' && sender === cleanAddress(home.user.email)) {
         console.info(`iMIP: not acting on a ${method} the recipient sent themselves (${sender})`);
         return;
     }
 
-    const sentBy = (email: string | undefined): email is string => email?.toLowerCase() === sender;
+    const sentBy = (person: Attendee | Organizer) => cleanAddress(person.email) === sender;
     const recipient = calendarPersonOf(home.user);
 
     const calendar = home.calendar;
@@ -229,7 +230,8 @@ export async function processInboundImip(
     for (const parsed of ordered) {
         const { recurrenceDate } = parsed;
         if (method === 'CANCEL') {
-            if (!sentBy(parsed.data?.organizer?.email) || !isForRecipient(method, [parsed], recipient)) continue;
+            const organizer = parsed.data?.organizer;
+            if (!organizer || !sentBy(organizer) || !isForRecipient(method, [parsed], recipient)) continue;
             if (recurrenceDate) {
                 await calendar.cancelInvitationOccurrence(parsed.uid, mailbox.ref, { ...parsed, recurrenceDate });
             } else {
@@ -238,7 +240,7 @@ export async function processInboundImip(
         } else if (method === 'REPLY') {
             if (recurrenceDate && ++replyDates > IMIP_MAX_REPLY_DATES) continue;
             // A sender answers for themselves alone, once: a later listing of the same address says nothing more.
-            const attendee = parsed.data?.attendees?.find((a) => sentBy(a.email));
+            const attendee = parsed.data?.attendees?.find(sentBy);
             if (!attendee) continue;
             // Exceptions share the UID, so a REPLY binds to the organizer's own master and never to an exception row.
             const ownerEvent = (await calendar.getEventsByUid(parsed.uid)).find(
@@ -250,7 +252,7 @@ export async function processInboundImip(
                     ...parsed,
                     recurrenceDate,
                 });
-            } else if (ownerEvent.data?.attendees?.some((a) => a.email.toLowerCase() === sender)) {
+            } else if (ownerEvent.data?.attendees?.some(sentBy)) {
                 await calendar.receiveAttendeeStatus(ownerEvent.id, answerer, attendee.status);
             }
         }

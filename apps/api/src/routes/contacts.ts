@@ -7,6 +7,7 @@ import type { Contact } from '@workspace/lib/types/contact';
 import { isVCardFile } from '@workspace/lib/types/file-kinds';
 import type { Label } from '@workspace/lib/types/label';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
+import { truncateText } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest } from '../lib/auth/access';
 import { enforceAvatarUpload } from '../lib/config/enforcement';
@@ -221,7 +222,7 @@ export const contactsRouter = new Elysia({ name: 'contacts' })
             let fileName = 'contacts.vcf';
             if (body.ids?.length === 1) {
                 const fn = parseVCardLines(text).find((line) => line.name === 'FN');
-                const name = fn ? unescapeText(fn.value).trim().slice(0, 200) : '';
+                const name = fn ? truncateText(unescapeText(fn.value).trim(), 200) : '';
                 fileName = `${name || 'contact'}.vcf`;
             }
             set.headers['Content-Type'] = VCARD_CONTENT_TYPE;

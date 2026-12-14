@@ -9,10 +9,9 @@ import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
 import {
     GUEST_INACTIVITY_DAYS_MAX,
     GUEST_INACTIVITY_DAYS_MIN,
-    LANDING_LINK_TITLE_MAX,
-    LANDING_LINK_URL_MAX,
+    LANDING_LINK_TITLE_MAX_LENGTH,
+    LANDING_LINK_URL_MAX_LENGTH,
     LANDING_LINKS_MAX,
-    ORG_NAME_MAX,
     QUOTA_MIN_MB,
     SECURITY_LOG_DAYS_MAX,
     SECURITY_LOG_DAYS_MIN,
@@ -60,8 +59,11 @@ import { removeTwoFactor } from '../lib/user/remove-two-factor';
 import { resetUserPassword } from '../lib/user/reset-password';
 import { betterAuth } from './auth';
 import {
+    emailSchema,
     enumOf,
+    memberNameSchema,
     optionalEnum,
+    orgNameSchema,
     s3ConfigBody,
     s3HardenBody,
     senderAddressSchema,
@@ -222,10 +224,10 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                         links: t.Optional(
                             t.Array(
                                 t.Object({
-                                    title: t.String({ minLength: 1, maxLength: LANDING_LINK_TITLE_MAX }),
+                                    title: t.String({ minLength: 1, maxLength: LANDING_LINK_TITLE_MAX_LENGTH }),
                                     url: t.String({
                                         minLength: 1,
-                                        maxLength: LANDING_LINK_URL_MAX,
+                                        maxLength: LANDING_LINK_URL_MAX_LENGTH,
                                         pattern: '^https?://',
                                     }),
                                 }),
@@ -313,7 +315,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             logAdmin(user, { action: 'org.renamed', from, to: name });
             return { name };
         },
-        { body: t.Object({ name: t.String({ minLength: 1, maxLength: ORG_NAME_MAX }) }), auth: true },
+        { body: t.Object({ name: orgNameSchema }), auth: true },
     )
 
     // From the owner, as a share notification is, so it tests whether the relay sends as users.
@@ -382,8 +384,8 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         },
         {
             body: t.Object({
-                name: t.String({ minLength: 1, maxLength: 100 }),
-                email: t.String(),
+                name: memberNameSchema,
+                email: emailSchema,
                 password: t.Optional(t.String()),
                 role: roleSchema,
             }),

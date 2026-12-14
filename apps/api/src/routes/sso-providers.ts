@@ -20,13 +20,12 @@ import { betterAuth } from './auth';
 import type { TypesEqual } from './shared-schemas';
 
 // A pasted value is trimmed before it is used, so one of only spaces is no value.
-const pasted = (maxLength: number) => t.String({ maxLength, pattern: '\\S' });
-const clientSecret = pasted(1024);
+const pasted = t.String({ pattern: '\\S' });
 const ssoProviderBody = t.Object({
-    domain: t.String({ minLength: 1, maxLength: 253 }),
-    issuer: pasted(2048),
-    clientId: pasted(1024),
-    clientSecret,
+    domain: t.String({ minLength: 1 }),
+    issuer: pasted,
+    clientId: pasted,
+    clientSecret: pasted,
 });
 const _ssoProviderBodyMatchesType: TypesEqual<Static<typeof ssoProviderBody>, SsoProviderInput> = true;
 void _ssoProviderBodyMatchesType;
@@ -64,7 +63,7 @@ export const ssoProvidersRouter = new Elysia({ name: 'sso-providers' })
             logAdmin(user, { action: 'sso.client-secret-changed', providerId, domain });
             return changed;
         },
-        { auth: true, body: t.Object({ clientSecret }) },
+        { auth: true, body: t.Object({ clientSecret: pasted }) },
     )
 
     .delete(

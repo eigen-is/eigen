@@ -1,12 +1,12 @@
 // A draft page on PageForm keeps the page contract: it opens on its first field, Enter and Cmd+Enter save once, a bad
-// value is pointed at, Save shows that it is busy, and leaving with a change asks. Its Reset and Save show only once
-// something changed, Enter on a page with nothing changed saves nothing, Reset puts back what was saved, and a failed
-// save keeps the draft beside its hook's toast. A page form with no Reset, such as Change password, keeps the contract
-// too, and shows its button all along, so a Save with nothing typed still runs and says what is missing. An edit opened
-// from a view shows Cancel and Save throughout, Cancel goes back to the view, and its Save runs with nothing changed,
-// leaving the caller to go back. A page that makes one thing shows Cancel and its own label, such as Create, from
-// the start, and keeps the same contract.
-import { afterEach, expect, mock, test } from 'bun:test';
+// value is pointed at, Save shows that it is busy, and leaving with a change asks. Its Reset and Save are always there,
+// Enter on a page with nothing changed saves nothing, Reset puts back what was saved, and a failed save keeps the draft
+// beside its hook's toast. A page form with no Reset, such as Change password, keeps the contract too, and a Save with
+// nothing typed still runs and says what is missing. An edit opened from a view shows Cancel and Save, Cancel goes back
+// to the view, and its Save runs with nothing changed, leaving the caller to go back. A page that makes one thing shows
+// Cancel and its own label, such as Create, and keeps the same contract. A changed page the browser brings back as it
+// was left loads anew.
+import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import type { ReactNode } from 'react';
 import { expectFormContract, type } from '../../../form-contract';
 import { installHappyDom } from '../../../happy-dom';
@@ -154,14 +154,14 @@ test('a page form with no Reset shows its button all along, and sends with nothi
     expect(save).toHaveBeenCalledWith('');
 });
 
-test('Reset and Save show once something changed, and Reset puts back what was saved', async () => {
+test('Reset and Save are always there, and Reset puts back what was saved and keeps the focus', async () => {
     await openPage();
-    expect(button('Save')).toBeUndefined();
-    await type('Name', 'Plans');
     expect(button('Save')).toBeDefined();
+    await type('Name', 'Plans');
+    button('Reset')?.focus();
     await act(async () => button('Reset')?.click());
     expect(nameField().value).toBe('Notes');
-    expect(button('Save')).toBeUndefined();
+    expect(document.activeElement).toBe(button('Reset') ?? null);
 });
 
 test('Enter on a page with nothing changed saves nothing', async () => {
@@ -170,12 +170,11 @@ test('Enter on a page with nothing changed saves nothing', async () => {
     expect(save).not.toHaveBeenCalled();
 });
 
-test('a saved page hides its footer, and a failed save keeps the draft beside its toast', async () => {
+test('a failed save keeps the draft beside its toast', async () => {
     await openPage();
     await type('Name', 'Plans');
     await act(async () => pressEnter(nameField()));
     expect(save).toHaveBeenCalledWith('Plans');
-    expect(button('Save')).toBeUndefined();
 
     // The mutation hook toasts a failure before the page sees it, and the page leaves no rejection behind.
     save.mockImplementation(async () => {
@@ -187,6 +186,20 @@ test('a saved page hides its footer, and a failed save keeps the draft beside it
     await act(async () => pressEnter(nameField()));
     expect(nameField().value).toBe('Ideas');
     expect(button('Save')?.getAttribute('aria-busy')).toBeNull();
+});
+
+// The browser keeps a page as it was left and shows it again on Back, with the draft the user chose to drop.
+test('a changed page the browser brings back loads anew, and an unchanged one stays', async () => {
+    const reload = spyOn(window.location, 'reload').mockImplementation(() => {});
+    const bringBack = () =>
+        act(async () => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })));
+    await openPage();
+    await bringBack();
+    expect(reload).not.toHaveBeenCalled();
+    await type('Name', 'Plans');
+    await bringBack();
+    expect(reload).toHaveBeenCalledTimes(1);
+    reload.mockRestore();
 });
 
 // The same name, edited from a view of it, as a team's settings are.

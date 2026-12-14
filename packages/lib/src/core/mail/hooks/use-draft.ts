@@ -5,7 +5,6 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getDriveAppUrl, getMailDraftAttachmentUploadUrl, mailApi } from '@workspace/lib/api';
-import { useAuth } from '@workspace/lib/auth';
 import type { DriveImportSource } from '@workspace/lib/types/drive-convert';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
 import type {
@@ -14,6 +13,7 @@ import type {
     DraftUpdateOptions,
     EmailDraft,
     NewDraft,
+    SendDraftOptions,
 } from '@workspace/lib/types/mail';
 import { toast } from 'sonner';
 import { AppError, onMutationError } from '../../api-error';
@@ -21,6 +21,7 @@ import { invalidateItemCreated } from '../../drive/hooks/keys';
 import { subjectInfo } from '../../file-subject';
 import { invalidateHomeSize } from '../../home';
 import { fetchImportBlob } from '../../transfer';
+import { useMailAccount } from '../mail-account';
 import { emailKeys, invalidateEmailDetails, invalidateMailChanged } from './keys';
 
 export function createDraftEmail(input: DraftInput): NewDraft {
@@ -50,8 +51,7 @@ async function uploadDraftAttachmentRequest(ownerId: string, file: File): Promis
 }
 
 export function useUpdateDraft() {
-    const { user } = useAuth();
-    const ownerId = user?.id ?? '';
+    const { ownerId } = useMailAccount();
     const queryClient = useQueryClient();
 
     return useMutation({
@@ -93,13 +93,12 @@ export function useUpdateDraft() {
 }
 
 export function useSendDraft() {
-    const { user } = useAuth();
-    const ownerId = user?.id ?? '';
+    const { ownerId } = useMailAccount();
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: async ({ draft, grantAccessRefIds }: { draft: NewDraft; grantAccessRefIds?: string[] }) => {
-            const response = await mailApi({ ownerId }).message.send.post({ mail: draft, grantAccessRefIds });
+        mutationFn: async ({ draft, ...options }: { draft: NewDraft } & SendDraftOptions) => {
+            const response = await mailApi({ ownerId }).message.send.post({ mail: draft, ...options });
             if (response.error) throw new AppError(response);
             return response.data;
         },
@@ -117,8 +116,7 @@ export function useSendDraft() {
 }
 
 export function useUploadDraftAttachment() {
-    const { user } = useAuth();
-    const ownerId = user?.id ?? '';
+    const { ownerId } = useMailAccount();
 
     return useMutation({
         mutationFn: (file: File) => uploadDraftAttachmentRequest(ownerId, file),
@@ -129,8 +127,7 @@ export function useUploadDraftAttachment() {
 // A part of a message the user forwards has no Drive path behind it, so the browser carries its bytes from
 // the part's download route to the draft upload, and it is staged like a file the user picked.
 export function useAttachMailPart() {
-    const { user } = useAuth();
-    const ownerId = user?.id ?? '';
+    const { ownerId } = useMailAccount();
 
     return useMutation({
         mutationFn: async (part: FileSubject) => {
@@ -144,8 +141,7 @@ export function useAttachMailPart() {
 }
 
 export function useAttachFromDrive() {
-    const { user } = useAuth();
-    const ownerId = user?.id ?? '';
+    const { ownerId } = useMailAccount();
 
     return useMutation({
         mutationFn: async (source: DriveImportSource) => {
@@ -158,15 +154,16 @@ export function useAttachFromDrive() {
 }
 
 export function useSaveMailAttachmentsToDrive() {
-    const { user } = useAuth();
-    const ownerId = user?.id ?? '';
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: async ({
+            ownerId,
             messageId,
             ...target
         }: {
+            // The account that holds the message, since its quick look sits outside the Mail app's account.
+            ownerId: string;
             messageId: string;
             indexes: number[];
             targetOwnerId: string;

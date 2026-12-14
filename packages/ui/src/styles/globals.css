@@ -278,6 +278,31 @@
     }
 }
 
+/* The titles of the apps, the website and its articles, one size per level. They are utilities, so a stylesheet that can't
+   put a class on its element, such as the one for an article's Markdown, takes them with @apply. */
+
+/* The title of a page on the website, such as an article. The apps' pages start one step down. */
+@utility eigen-page-title {
+    @apply text-4xl font-medium tracking-tight;
+}
+
+/* The title of a page in the apps, such as Space's Personal info, or a heading in an article. */
+@utility eigen-heading {
+    font-size: 1.5rem;
+    line-height: 1.27;
+    font-weight: var(--font-weight-medium);
+    letter-spacing: -0.015em;
+}
+
+/* The title of a dialog, an opened item or a group of a page, such as Signature in Space's Mail settings, or a
+   subheading in an article. */
+@utility eigen-title {
+    font-size: 1.125rem;
+    line-height: 1.33;
+    font-weight: var(--font-weight-medium);
+    letter-spacing: -0.01em;
+}
+
 @layer base {
     * {
         @apply border-border outline-ring/50;
@@ -367,6 +392,9 @@
         --sidebar-newbtn-bg: var(--app-current-color);
         --sidebar-newbtn-fg: #fff;
 
+        /* The column of a page to read or fill in: an article on the website, a settings page in Space and Admin. */
+        --reading-col: 45.5rem;
+
         scroll-behavior: smooth;
     }
 
@@ -386,10 +414,10 @@
     }
 
     /* Title shown in a content toolbar (drive filter views, chat name, plain
-       page titles). Thin weight to match the breadcrumb page; callsites add
-       any wrapping layout. */
+       page titles). Thin weight and size to match the breadcrumb page; callsites
+       add any wrapping layout. */
     .eigen-toolbar-title {
-        @apply text-sm font-normal text-foreground truncate;
+        @apply text-base font-normal text-foreground truncate;
     }
 
     /* Standard content gutter (sidebar, panels, …). The values live in
@@ -494,41 +522,25 @@
         -webkit-touch-callout: none;
     }
 
-    /* Soft app-color wash for row states. The wash itself lives in
-       --app-current-color-soft (per-app); the 2px stripe uses the saturated
-       --app-current-color. */
+    /* A row under the pointer turns the sidebar's hover grey, with no stripe and no app color, so it never reads as
+       the open one. An open or selected row keeps its look under the pointer. */
     .eigen-list-item:hover {
-        background-color: var(--app-current-color-soft);
-        box-shadow: inset 2px 0 0 0 var(--app-current-color);
+        background-color: var(--muted);
     }
 
-    .eigen-list-item-active {
-        background-color: var(--app-current-color-soft);
-        box-shadow: inset 2px 0 0 0 var(--app-current-color);
-    }
-
-    /* Keyboard cursor: the 2px stripe WITHOUT the wash, so it reads as distinct
-       from the open/active row (stripe + wash). */
-    .eigen-list-item-cursor {
-        box-shadow: inset 2px 0 0 0 var(--app-current-color);
-    }
-
+    .eigen-list-item.eigen-list-item-active,
     .eigen-list-item.eigen-list-item-selected {
         background-color: var(--app-current-color-soft);
     }
 
-    .eigen-list-item.eigen-list-item-selected:hover {
-        background-color: var(--app-current-color-soft);
+    /* The open row has the stripe and the wash, the keyboard cursor on another row the stripe alone. */
+    .eigen-list-item-active,
+    .eigen-list-item-cursor {
         box-shadow: inset 2px 0 0 0 var(--app-current-color);
     }
 
-    .eigen-list-item-selected.eigen-list-item-active {
-        background-color: var(--app-current-color-soft);
-        box-shadow: inset 2px 0 0 0 var(--app-current-color);
-    }
-
-    /* Grid tiles use a full app-color border on hover, open and selected, since the row wash would
-       only cover a tile's label strip. The keyboard cursor is the row cursor's stripe instead. */
+    /* Grid tiles use a full app-color border when open or selected, and a fainter one on hover, since the row wash
+       would only cover a tile's label strip. The keyboard cursor is the row cursor's stripe instead. */
     .eigen-tile {
         @apply bg-background select-none;
         border-color: var(--border);
@@ -537,9 +549,12 @@
         -webkit-touch-callout: none;
     }
 
-    .eigen-tile:hover,
-    .eigen-tile-active,
-    .eigen-tile-selected {
+    .eigen-tile:hover {
+        border-color: color-mix(in oklab, var(--app-current-color) 45%, var(--border));
+    }
+
+    .eigen-tile.eigen-tile-active,
+    .eigen-tile.eigen-tile-selected {
         border-color: var(--app-current-color);
     }
 
@@ -556,7 +571,7 @@
     /* Launcher tile shaped like the wordmark's |name>: the body carries the top/bottom/left
        border and the 2px stripe, the SVG ket carries the slanted right edge. The ket keeps the
        logo's 4:15 proportions, so the tile height is fixed and the ket width derives from it.
-       Hover is the row wash (.eigen-list-item), mixed here from the tile's own color. */
+       Hover is the open row's wash (.eigen-list-item-active), mixed here from the tile's own color. */
     .eigen-ket-tile {
         --ket-tile-height: 3.5rem;
         --ket-tile-width: calc(var(--ket-tile-height) * 4 / 15);
@@ -648,7 +663,7 @@
 
     /* An item drawn as a block of its own, such as a card on a board, a calendar event or the block atop an opened
        card: square like a list row, with one faint shadow. It sets Tailwind's shadow variable, so a ring on the block
-       adds to it, and in dark mode the color stripe of colorSurface takes its place. It comes after the search ring,
+       adds to it, and the color stripe of colorSurface takes its place on a colored one. It comes after the search ring,
        which rounds what it rings, so a searched card stays square. */
     .eigen-block {
         @apply rounded-none shadow-[0_1px_2px_0_rgb(0_0_0/0.08)];
@@ -785,6 +800,71 @@
     position: absolute;
     top: -1.4em;
     left: -1px;
+}
+
+/* The rows of a settings page (SettingsRows): each has its label and hint left and its control right, or the control
+   under them where the page is narrow. The page's own width decides, not the screen's, since the sidebar takes
+   its share. Out of any layer, so it wins over the stacked look a Field has everywhere else. */
+.eigen-settings-rows {
+    --settings-row-columns: minmax(0, 1fr) 20rem;
+    container-type: inline-size;
+}
+
+.eigen-settings-rows-wide {
+    --settings-row-columns: 12rem minmax(0, 1fr);
+}
+
+.eigen-settings-rows > * {
+    padding-block: 0.5rem;
+}
+
+.eigen-settings-rows [data-slot="field"] > [data-slot="field-label"] {
+    order: -2;
+    overflow-wrap: anywhere;
+}
+
+.eigen-settings-rows [data-slot="field"] > [data-slot="field-description"] {
+    order: -1;
+    margin-top: -0.375rem;
+}
+
+@container (width >= 36rem) {
+    /* The last row takes what a long hint needs beyond its control, so the control and an error under it stay together. */
+    .eigen-settings-rows [data-slot="field"] {
+        display: grid;
+        grid-template: auto auto auto auto 1fr / var(--settings-row-columns);
+        gap: 0 1.5rem;
+        align-items: start;
+    }
+
+    .eigen-settings-rows [data-slot="field"] > * {
+        grid-area: 1 / 2 / span 2;
+    }
+
+    /* A lone label stands level with the text in its box. */
+    .eigen-settings-rows [data-slot="field"] > [data-slot="field-label"] {
+        grid-area: 1 / 1;
+        padding-top: 0.5rem;
+    }
+
+    .eigen-settings-rows [data-slot="field"]:has(> [data-slot="field-description"]) > [data-slot="field-label"] {
+        padding-top: 0;
+    }
+
+    /* A CopyInput is one line of text high. */
+    .eigen-settings-rows [data-slot="field"]:has(> [data-slot="copy-input"]) > [data-slot="field-label"] {
+        padding-top: 0.125rem;
+    }
+
+    .eigen-settings-rows [data-slot="field"] > [data-slot="field-description"] {
+        grid-area: 2 / 1 / span 4;
+        margin-top: 0.125rem;
+    }
+
+    .eigen-settings-rows [data-slot="field"] > :is([data-slot="field-status"], [data-slot="field-error"]) {
+        grid-area: auto / 2;
+        margin-top: 0.5rem;
+    }
 }
 
 /* An element that paints nothing (an empty text box, a shape with neither fill nor border, an image

@@ -5,7 +5,7 @@
 import { normalizeTimezone } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, EventData } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
-import { PERSON_REFUSALS } from '@workspace/lib/validation';
+import { cleanAddress, PERSON_REFUSALS, wireAddress } from '@workspace/lib/validation';
 import { RRule } from 'rrule';
 import { ApiError } from '../core';
 import type { EventToBuild } from '../ical/ical-component';
@@ -78,15 +78,14 @@ export async function stampPeople(
 ): Promise<EventData | null | undefined> {
     if (!data) return data;
     const stamp = async ({ ref, ...row }: AttendeeInput): Promise<Attendee> => {
-        const address = row.email.trim().toLowerCase();
+        const email = wireAddress(row.email);
+        const address = cleanAddress(row.email);
         const stored = held.get(address);
-        if (ref) {
-            const accepted = ref === stored ? stored : await acceptStamp(ref, address);
-            if (!accepted) throw new ApiError(400, PERSON_REFUSALS.notTheirAddress);
-            return { ...row, ref: accepted };
-        }
-        if (held.has(address)) return { ...row, ref: stored };
-        return { ...row, ref: await stampForGuest(address) };
+        if (held.has(address) && (!ref || ref === stored)) return { ...row, email, ref: stored };
+        if (!ref) return { ...row, email, ref: await stampForGuest(email) };
+        const accepted = await acceptStamp(ref, email);
+        if (!accepted) throw new ApiError(400, PERSON_REFUSALS.notTheirAddress);
+        return { ...row, email, ref: accepted };
     };
     return { ...data, attendees: data.attendees && (await Promise.all(data.attendees.map(stamp))) };
 }

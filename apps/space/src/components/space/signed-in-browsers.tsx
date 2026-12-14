@@ -16,7 +16,13 @@ import { formatDate } from '@workspace/lib/date';
 import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
-import { ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import {
+    ErrorState,
+    LoadingState,
+    SettingRow,
+    SettingsRows,
+    SettingsSection,
+} from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@workspace/ui/components/table';
 import { LogOut } from 'lucide-react';
@@ -45,16 +51,18 @@ export function SignedInBrowsers() {
     if (!data) return isError ? <ErrorState message="Failed to load your signed-in browsers." /> : <LoadingState />;
 
     return (
-        <div className="space-y-6">
-            <p className="text-sm text-muted-foreground">
-                These browsers are signed in to your account. Mail, calendar and file apps aren't listed: they sign in
-                with an app password, which you manage under{' '}
-                <Link to="/services" className="text-link hover:underline">
-                    Integrations
-                </Link>
-                .
-            </p>
-
+        <SettingsSection
+            description={
+                <>
+                    These browsers are signed in to your account. Mail, calendar and file apps aren't listed: they sign
+                    in with an app password, which you manage under{' '}
+                    <Link to="/services" className="text-link hover:underline">
+                        Integrations
+                    </Link>
+                    .
+                </>
+            }
+        >
             <Table>
                 <TableHeader>
                     <TableRow>
@@ -96,11 +104,13 @@ export function SignedInBrowsers() {
             </Table>
 
             {data.some((session) => !session.current) && (
-                <div className="flex justify-end">
-                    <Button variant="outline" onClick={() => setConfirmOthers(true)}>
-                        Sign out all other browsers
-                    </Button>
-                </div>
+                <SettingsRows>
+                    <SettingRow label="Other browsers" description="Apps that use an app password stay signed in.">
+                        <Button variant="outline" onClick={() => setConfirmOthers(true)}>
+                            Sign out all other browsers
+                        </Button>
+                    </SettingRow>
+                </SettingsRows>
             )}
 
             {hasPassword !== undefined && (
@@ -126,11 +136,9 @@ export function SignedInBrowsers() {
                 onOpenChange={setConfirmOthers}
                 title="Sign out all other browsers"
                 description="Every other browser is signed out. Apps that use an app password stay signed in."
-                onConfirm={async () => {
-                    await signOutOthers.mutateAsync();
-                }}
+                onConfirm={() => signOutOthers.mutateAsync()}
                 confirmText="Sign out"
             />
-        </div>
+        </SettingsSection>
     );
 }

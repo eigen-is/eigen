@@ -43,7 +43,7 @@ test('a size past the limit says why, refuses Apply, and keeps the typed value',
     expect(dialog.button('Apply')?.disabled).toBe(false);
     const describedBy = dialog.field(ROW_HEIGHT).getAttribute('aria-describedby');
     const reason = describedBy ? document.getElementById(describedBy) : null;
-    expect(reason?.textContent).toBe('Enter a value between 1 and 545.');
+    expect(reason?.textContent).toBe('Use a whole number from 1 to 545');
     expect(reason?.getAttribute('role')).toBe('alert');
     await act(async () => pressEnter(dialog.field(ROW_HEIGHT)));
     expect(dialog.applied()).toEqual([]);

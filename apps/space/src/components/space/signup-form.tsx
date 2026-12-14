@@ -1,110 +1,88 @@
 // The form of the invite sign-up page: a name, a username at the server's mail domain, and a password typed twice.
-// It checks them before it sends anything, with each problem under its field, then creates the account through the
-// invite and reloads into the new session on Space's start page.
+// It checks them before it sends anything, with each problem under its field, as the server's word that the username is
+// taken is, then creates the account through the invite and reloads into the new session on Space's start page.
 
-import { zodResolver } from '@hookform/resolvers/zod';
-import { loadIntoSession, useInviteRegister } from '@workspace/lib/auth';
+import { isUsernameTaken, loadIntoSession, useInviteRegister } from '@workspace/lib/auth';
+import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH, validateUsername } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@workspace/ui/components/form';
 import { FormShell } from '@workspace/ui/components/form-shell';
-import { Input } from '@workspace/ui/components/input';
-import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
-import { useForm } from 'react-hook-form';
-import { z } from 'zod';
-
-const signupSchema = z
-    .object({
-        name: z.string().min(1, FIELD_MESSAGES.nameMissing),
-        username: z.string().superRefine((username, context) => {
-            const problem = validateUsername(username.toLowerCase());
-            if (problem) context.addIssue({ code: 'custom', message: problem });
-        }),
-        password: z.string().min(MIN_PASSWORD_LENGTH, FIELD_MESSAGES.passwordTooShort),
-        confirmPassword: z.string(),
-    })
-    .refine((values) => values.password === values.confirmPassword, {
-        message: FIELD_MESSAGES.passwordsDiffer,
-        path: ['confirmPassword'],
-    });
+import { useState } from 'react';
 
 export function SignupForm({ token, mailDomain }: { token: string; mailDomain: string }) {
     const register = useInviteRegister(token);
     const { pending, run } = useDialogPending();
-    const form = useForm<z.infer<typeof signupSchema>>({
-        resolver: zodResolver(signupSchema),
-        defaultValues: { name: '', username: '', password: '', confirmPassword: '' },
-    });
+    const [name, setName] = useState('');
+    const [username, setUsername] = useState('');
+    const [password, setPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
 
-    const onSubmit = form.handleSubmit(async ({ name, username, password }) => {
-        await register.mutateAsync({ name, username: username.toLowerCase(), password });
+    const problems = {
+        name: !name.trim() && FIELD_MESSAGES.nameMissing,
+        username: username ? validateUsername(username.toLowerCase()) : FIELD_MESSAGES.usernameMissing,
+        password: password.length < MIN_PASSWORD_LENGTH && FIELD_MESSAGES.passwordTooShort,
+        confirmPassword: confirmPassword !== password && FIELD_MESSAGES.passwordsDiffer,
+    };
+
+    const onSubmit = async () => {
+        if (Object.values(problems).some(Boolean)) return false;
+        try {
+            await register.mutateAsync({ name: name.trim(), username: username.toLowerCase(), password });
+        } catch (error) {
+            if (isUsernameTaken(error)) return false;
+            throw error;
+        }
         await loadIntoSession('/');
-    });
+    };
 
     return (
-        <Form {...form}>
-            <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
-                <FormField
-                    control={form.control}
-                    name="name"
-                    render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Name</FormLabel>
-                            <FormControl>
-                                <Input {...field} />
-                            </FormControl>
-                            <FormMessage />
-                        </FormItem>
-                    )}
-                />
+        <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
+            <TextField
+                label="Name"
+                name="name"
+                autoComplete="name"
+                maxLength={MEMBER_NAME_MAX_LENGTH}
+                value={name}
+                onChange={setName}
+                problem={problems.name}
+            />
+            <TextField
+                label="Username"
+                name="username"
+                endAddon={`@${mailDomain}`}
+                autoComplete="username"
+                value={username}
+                onChange={(value) => {
+                    setUsername(value);
+                    if (register.error) register.reset();
+                }}
+                problem={problems.username}
+                error={isUsernameTaken(register.error) && register.error.message}
+            />
+            <TextField
+                label="Password"
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={setPassword}
+                problem={problems.password}
+            />
+            <TextField
+                label="Confirm password"
+                name="confirmPassword"
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={setConfirmPassword}
+                problem={problems.confirmPassword}
+            />
 
-                <FormField
-                    control={form.control}
-                    name="username"
-                    render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Username</FormLabel>
-                            <FormControl>
-                                <MailDomainInput mailDomain={mailDomain} {...field} />
-                            </FormControl>
-                            <FormMessage />
-                        </FormItem>
-                    )}
-                />
-
-                <FormField
-                    control={form.control}
-                    name="password"
-                    render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Password</FormLabel>
-                            <FormControl>
-                                <Input type="password" autoComplete="new-password" {...field} />
-                            </FormControl>
-                            <FormMessage />
-                        </FormItem>
-                    )}
-                />
-
-                <FormField
-                    control={form.control}
-                    name="confirmPassword"
-                    render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Confirm password</FormLabel>
-                            <FormControl>
-                                <Input type="password" autoComplete="new-password" {...field} />
-                            </FormControl>
-                            <FormMessage />
-                        </FormItem>
-                    )}
-                />
-
-                <Button type="submit" className="w-full" pending={pending}>
-                    Create account
-                </Button>
-            </FormShell>
-        </Form>
+            <Button type="submit" className="w-full" pending={pending}>
+                Create account
+            </Button>
+        </FormShell>
     );
 }

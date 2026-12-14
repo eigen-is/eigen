@@ -1,11 +1,10 @@
-// Space's Mail settings page: the email signature and the mail preferences. For a user without a mailbox here, such
-// as on a server with mail off, it shows the mail-off notice instead.
+// Space's Mail settings page: the mail preferences, and the email signature last, so its Save ends the page. For a user
+// without any account in Mail, such as on a server with mail off, it shows the mail-off notice instead.
 
 import { createFileRoute } from '@tanstack/react-router';
-import { useHasMailbox } from '@workspace/lib/public';
+import { useHasMailAccount } from '@workspace/lib/public';
 import { SettingsPage } from '@workspace/ui/components/layout/app';
 import { MailOffState } from '@workspace/ui/components/mail';
-import { Separator } from '@workspace/ui/components/separator';
 import { MailPrefsSection } from '../components/space/mail-prefs-section';
 import { SignatureSection } from '../components/space/signature-section';
 
@@ -14,9 +13,9 @@ export const Route = createFileRoute('/_auth/email')({
 });
 
 function RouteComponent() {
-    const hasMailbox = useHasMailbox();
+    const hasMailAccount = useHasMailAccount();
 
-    if (!hasMailbox) {
+    if (!hasMailAccount) {
         return (
             <SettingsPage title="Mail">
                 <MailOffState />
@@ -26,10 +25,9 @@ function RouteComponent() {
 
     return (
         <SettingsPage title="Mail">
-            <div className="space-y-8">
-                <SignatureSection />
-                <Separator />
+            <div className="space-y-10">
                 <MailPrefsSection />
+                <SignatureSection />
             </div>
         </SettingsPage>
     );

@@ -14,6 +14,10 @@ function giveTeam(address: string, teamId: string, internalOnly = false): void {
     getAuthDrizzleDb().insert(mailAddress).values({ address, teamId, internalOnly }).run();
 }
 
+function giveMailbox(address: string, teamId: string): void {
+    getAuthDrizzleDb().insert(mailAddress).values({ address, teamId, mailbox: true }).run();
+}
+
 const fresh = (name: string) => `${name}-${crypto.randomUUID()}@test.eigen.is`;
 const NOTFOUND = 'NOTFOUND ';
 
@@ -115,6 +119,12 @@ describe('lookupRecipient', () => {
             expect(await lookupRecipient('alias', billing)).toBe(`OK ${ctx.bob.user.email}`);
         });
 
+        test("does not expand a team mailbox, which keeps the team's mail itself", async () => {
+            const support = fresh('support');
+            giveMailbox(support, await teamOf('Support Desk', ctx.bob.user.id));
+            expect(await lookupRecipient('alias', support)).toBe(NOTFOUND);
+        });
+
         test('finds nothing for anything but a team', async () => {
             for (const key of [
                 ctx.bob.user.email,
@@ -142,7 +152,17 @@ describe('lookupRecipient', () => {
             }
         });
 
-        test('takes no team, reserved name, unknown name or outside address', async () => {
+        test('takes a team mailbox, with members or without', async () => {
+            const support = fresh('support');
+            giveMailbox(support, await teamOf('Desk', ctx.bob.user.id));
+            const empty = fresh('nobody-yet');
+            giveMailbox(empty, await teamOf('Empty Desk'));
+            for (const key of [support, support.toUpperCase(), empty]) {
+                expect(await lookupRecipient('mailbox', key)).toBe('OK yes');
+            }
+        });
+
+        test('takes no team on copies, reserved name, unknown name or outside address', async () => {
             const sales = fresh('sales');
             giveTeam(sales, await teamOf('Mailbox', ctx.bob.user.id));
             for (const key of [sales, 'admin@test.eigen.is', fresh('nobody'), 'someone@other.org', jan.email]) {
@@ -177,7 +197,9 @@ describe('lookupRecipient', () => {
         test('lets everything else through', async () => {
             const open = fresh('open');
             giveTeam(open, await teamOf('Open', ctx.bob.user.id));
-            for (const key of [open, ctx.bob.user.email, 'test.eigen.is', 'someone@other.org']) {
+            const desk = fresh('desk');
+            giveMailbox(desk, await teamOf('Open Desk', ctx.bob.user.id));
+            for (const key of [open, desk, ctx.bob.user.email, 'test.eigen.is', 'someone@other.org']) {
                 expect(await lookupRecipient('internal', key)).toBe(NOTFOUND);
             }
         });

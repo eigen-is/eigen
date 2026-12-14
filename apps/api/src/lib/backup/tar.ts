@@ -4,6 +4,7 @@
 // writer holds the whole archive in memory, and its reader stops at or crashes on the first non-ASCII name.
 
 import * as path from 'node:path';
+import { truncateToBytes } from '@workspace/lib/validation';
 
 export const BLOCK = 512;
 export const FILE_TYPEFLAG = '0';
@@ -36,11 +37,11 @@ export function* headerChunks(
     const mtime = Math.floor(mtimeMs / 1000);
     if (ENCODER.encode(name).length > NAME_FIELD) {
         const payload = ENCODER.encode(paxRecord('path', name));
-        yield tarHeader(`PaxHeader/${truncateUtf8(path.basename(name), 80)}`, payload.length, mtime, 'x', mode);
+        yield tarHeader(`PaxHeader/${truncateToBytes(path.basename(name), 80)}`, payload.length, mtime, 'x', mode);
         yield payload;
         yield padding(payload.length);
     }
-    yield tarHeader(truncateUtf8(name, NAME_FIELD), size, mtime, typeflag, mode);
+    yield tarHeader(truncateToBytes(name, NAME_FIELD), size, mtime, typeflag, mode);
 }
 
 export async function* fileChunks(name: string, absPath: string, size: number): AsyncGenerator<Uint8Array> {
@@ -198,15 +199,6 @@ function paxRecord(key: string, value: string): string {
     let total = bodyLength + 1;
     while (`${total}`.length + bodyLength !== total) total = `${total}`.length + bodyLength;
     return `${total}${body}`;
-}
-
-function truncateUtf8(text: string, maxBytes: number): string {
-    const bytes = ENCODER.encode(text);
-    if (bytes.length <= maxBytes) return text;
-    // Back off to the start of a character, so the cut never splits one.
-    let end = maxBytes;
-    while (end > 0 && (bytes[end] & 0xc0) === 0x80) end--;
-    return DECODER.decode(bytes.subarray(0, end));
 }
 
 function tarHeader(name: string, size: number, mtime: number, typeflag: string, mode: number): Uint8Array {

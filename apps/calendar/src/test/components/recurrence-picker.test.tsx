@@ -1,6 +1,7 @@
 // The Repeat select shows a saved rule as its preset when one matches, in the form the server hands the rule back,
 // and any other rule as a sentence.
 import { afterEach, expect, test } from 'bun:test';
+import { field } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -22,7 +23,7 @@ async function triggerText(value: string | null, startDate = FRIDAY, onChange = 
         createElement(RecurrencePicker, { value, onChange, startDate, timezone: 'Europe/Amsterdam' }),
     );
     unmount = rendered.unmount;
-    return rendered.container.querySelector('[data-slot="select-trigger"]')?.textContent;
+    return field('Repeat').textContent;
 }
 
 test('a saved weekly rule, as the server returns it, shows its preset', async () => {
@@ -44,9 +45,7 @@ const pointAt = (element: Element) =>
 test('a start in the fifth week repeats monthly on the last weekday', async () => {
     const picked: (string | null)[] = [];
     await triggerText(null, FIFTH_FRIDAY, (rrule) => picked.push(rrule));
-    const trigger = document.querySelector('[data-slot="select-trigger"]');
-    if (!trigger) throw new Error('the picker has no trigger');
-    await pointAt(trigger);
+    await pointAt(field('Repeat'));
     const option = [...document.querySelectorAll('[role="option"]')].find(
         (o) => o.textContent === 'Monthly on the last Friday',
     );

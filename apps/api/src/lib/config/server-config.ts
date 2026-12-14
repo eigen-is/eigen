@@ -77,15 +77,15 @@ export function getPublicOrigin(): string | undefined {
 }
 
 // The domain of every mail address, the web domain unless MAIL_DOMAIN names another, such as @example.com for a
-// server at eigen.example.com.
+// server at eigen.example.com. It is in the one spelling addressDomain gives, so the two compare as they are.
 export function getMailDomain(): string {
-    return process.env['MAIL_DOMAIN'] || getDomain();
+    return addressDomain(process.env['MAIL_DOMAIN'] || getDomain());
 }
 
 // The mail domain the accounts were made on, when MAIL_DOMAIN now names another one.
 export function changedMailDomain(): string | null {
     const recorded = store.get().mailDomain;
-    return recorded && recorded.toLowerCase() !== getMailDomain().toLowerCase() ? recorded : null;
+    return recorded && addressDomain(recorded) !== getMailDomain() ? recorded : null;
 }
 
 // The accounts Eigen makes, such as setup's, are on the recorded mail domain, and an address never changes; on another
@@ -102,10 +102,9 @@ export function assertMailDomainUnchanged(): void {
     console.warn(mismatch);
 }
 
-// Whether the address is on this server's mail domain, on the `@domain` boundary and in any case. A server that sends
-// through a relay may hold no mailbox for it.
+// Whether the address is on this server's mail domain. A server that sends through a relay may hold no mailbox for it.
 export function isInternalAddress(address: string): boolean {
-    return address.toLowerCase().endsWith(`@${getMailDomain().toLowerCase()}`);
+    return addressDomain(address) === getMailDomain();
 }
 
 // Whether this server keeps the address's mailbox itself. With hosted mail on, Postfix keeps the mail domain local even
@@ -114,15 +113,10 @@ export function isHostedAddress(address: string): boolean {
     return isMailAppEnabled() && isInternalAddress(address);
 }
 
-// Whether the address can only be a member's, never a guest's, its domain matched exactly. Whether it has a mailbox
-// here is isInternalAddress's question, since a member domain can have none.
+// Whether the address can only be a member's, never a guest's: on the mail domain or on a proven sign-in provider's.
+// Whether it has a mailbox here is isInternalAddress's question, since a member domain can have none.
 export function isMemberDomainAddress(address: string): boolean {
-    return isInternalAddress(address) || isMemberDomain(addressDomain(address));
-}
-
-// Whether a proven sign-in provider's domain made this one a member domain, in lower case as stored.
-function isMemberDomain(domain: string): boolean {
-    return Object.hasOwn(store.get().memberDomains, domain);
+    return isInternalAddress(address) || Object.hasOwn(store.get().memberDomains, addressDomain(address));
 }
 
 // RFC 2142 role mailboxes on this server's mail domain: no user may claim them, mail to them goes to the admins.

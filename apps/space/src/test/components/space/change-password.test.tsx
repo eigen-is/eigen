@@ -1,7 +1,8 @@
 // Change password keeps the page contract and sends the change once: while the server answers, the button spins and
 // takes no second Enter or click. A done change returns to Space's start page; a refused one shows its toast and the
-// form can try again. A too-short new password says so, and stops saying so once the password is long enough.
+// form can try again, and a wrong current password reads under its field. A too-short new password says so, and stops saying so once the password is long enough.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
@@ -29,7 +30,7 @@ mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
     useAuth: () => session,
     useHasPassword: () => ({ data: true }),
-    useChangePassword: () => changePassword,
+    useChangePassword: () => useMutation({ mutationFn: (data: PasswordChange) => changePassword.mutateAsync(data) }),
 }));
 mock.module('sonner', () => ({
     ...realSonner,
@@ -41,7 +42,8 @@ afterAll(() => {
 });
 
 const { act, createElement } = await import('react');
-const { onMutationError } = await import('@workspace/lib/api-error');
+const { useMutation } = await import('@tanstack/react-query');
+const { AppError, onMutationError } = await import('@workspace/lib/api-error');
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { UploadProvider } = await import('@workspace/ui/components/upload-provider');
 const { ChangePassword } = await import('../../../components/space/change-password');
@@ -124,6 +126,32 @@ test('sends the passwords and the choice to sign out all other browsers', async 
     ]);
 });
 
+// A password manager fills every field and submits in one go.
+test('what a password manager fills in one go is sent', async () => {
+    changePassword.mutateAsync.mockImplementation(async () => {});
+    await open();
+    await act(async () => {
+        for (const label of ['Current password', 'New password', 'Confirm new password']) {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+                field(label),
+                `${label === 'Current password' ? 'old' : 'new'}-password-123`,
+            );
+            field(label).dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        document.querySelector('form')?.requestSubmit();
+    });
+    expect(changePassword.mutateAsync.mock.calls).toEqual([
+        [{ currentPassword: 'old-password-123', newPassword: 'new-password-123', revokeOtherSessions: true }],
+    ]);
+});
+
+test('a password manager knows each field', async () => {
+    await open();
+    expect(field('Current password').autocomplete).toBe('current-password');
+    expect(field('New password').autocomplete).toBe('new-password');
+    expect(field('Confirm new password').autocomplete).toBe('new-password');
+});
+
 test('a second Enter while the change is on its way sends nothing', async () => {
     const page = await open();
     await fillIn();
@@ -151,6 +179,24 @@ test('a refused change shows its toast, stays on the page and its button takes a
     expect(page.pathname()).toBe('/security/password');
     expect(submitButton()?.getAttribute('aria-busy')).toBeNull();
     expect(field('Current password').value).toBe('wrong-password');
+});
+
+test('a wrong current password reads under its field until it is typed again, with no toast', async () => {
+    changePassword.mutateAsync.mockImplementation(async () => {
+        const value = { message: 'Invalid password', code: 'INVALID_PASSWORD' };
+        throw new AppError({ status: 400, error: { status: 400, value } });
+    });
+    await open();
+    await fillIn();
+    field('Confirm new password').focus();
+    await act(async () => pressEnter(field('Confirm new password')));
+    const message = () => document.getElementById(field('Current password').getAttribute('aria-describedby') ?? '');
+    await waitUntil(() => document.activeElement === field('Current password'), 'the focus on the refused field');
+    expect(message()?.textContent).toBe('Invalid password');
+    expect(toasts).toEqual([]);
+
+    await type(field('Current password'), 'another-password');
+    await waitUntil(() => message() === null, 'the refusal to go');
 });
 
 test('a too-short new password says so until it is long enough', async () => {

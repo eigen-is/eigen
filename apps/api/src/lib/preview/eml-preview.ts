@@ -13,6 +13,7 @@ import { reviveTimestamp } from '@workspace/lib/revive-timestamp';
 import type { ParsedMail } from '@workspace/lib/types/mail';
 import { isListedFile } from '@workspace/lib/types/mail';
 import type { EmlPreview } from '@workspace/lib/types/preview';
+import { truncateText } from '@workspace/lib/validation';
 import DOMPurify from 'isomorphic-dompurify';
 import { ApiError } from '../core/errors';
 import { READER_SANITIZE_CONFIG, sanitizeMailHtml } from '../mail/mail-parse';
@@ -23,7 +24,7 @@ import { parseMail } from '../mail/mail-parser';
 export const EML_PREVIEW_MAX_ATTACHMENTS = 50;
 export const EML_PREVIEW_MAX_HTML_BYTES = 2 * 1024 * 1024;
 // A character count, like the parser's own body ceilings.
-export const EML_PREVIEW_MAX_TEXT_CHARS = 1024 * 1024;
+export const EML_PREVIEW_TEXT_MAX_LENGTH = 1024 * 1024;
 
 export const parseEmlPreview = (body: string): EmlPreview => JSON.parse(body, reviveTimestamp);
 
@@ -91,7 +92,7 @@ export function buildEmlPreviewPayload(data: ArrayBuffer): EmlPreview {
         cc: parsed.cc ?? null,
         date: parsed.date ?? null,
         html: parsed.html === null ? null : boundedHtml(parsed.html),
-        text: parsed.text?.slice(0, EML_PREVIEW_MAX_TEXT_CHARS) ?? null,
+        text: parsed.text == null ? null : truncateText(parsed.text, EML_PREVIEW_TEXT_MAX_LENGTH),
         attachments: files
             .slice(0, EML_PREVIEW_MAX_ATTACHMENTS)
             .map(({ filename, contentType, size }) => ({ filename, contentType, size })),

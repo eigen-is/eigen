@@ -5,8 +5,6 @@
 import { createFileRoute, Navigate } from '@tanstack/react-router';
 import { useHasPassword, useTwoFactorEnabled } from '@workspace/lib/auth';
 import { SettingsPage } from '@workspace/ui/components/layout/app';
-import { Separator } from '@workspace/ui/components/separator';
-import { ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import type { TwoFactorSecret } from '../components/space/fa2';
 import {
@@ -32,18 +30,11 @@ function TwoFaComponent() {
     if (hasPassword === false) return <Navigate to="/services" replace />;
     if (isPending) return null;
 
-    // Setup's steps stay until the user leaves: its last one shows the backup codes after two-factor is already on.
+    // Setup's steps stay until the user leaves: its last one shows the recovery codes after two-factor is already on.
     if (twoFactorEnabled && !setup) {
         return (
             <SettingsPage title="Two-factor authentication">
-                <div className="space-y-6">
-                    <div className="flex items-center gap-3 text-sm">
-                        <ShieldCheck className="h-5 w-5 text-primary" />
-                        <span>Two-factor authentication is enabled on your account.</span>
-                    </div>
-                    <Separator />
-                    <TwoFactorDisable />
-                </div>
+                <TwoFactorDisable />
             </SettingsPage>
         );
     }
@@ -52,24 +43,18 @@ function TwoFaComponent() {
 
     return (
         <SettingsPage title="Two-factor authentication">
-            <div className="space-y-8 pb-20">
-                <p className="text-sm text-muted-foreground">
-                    Add an extra layer of security to your account by enabling two-factor authentication.
-                </p>
-                <Separator />
-                {!setup && <TwoFactorPasswordStep onEnabled={(secret) => setSetup({ secret, step: 'qrcode' })} />}
-                {setup?.step === 'qrcode' && (
-                    <TwoFactorQrStep
-                        totpURI={setup.secret.totpURI}
-                        onBack={() => setSetup(null)}
-                        onContinue={() => goTo('verification')}
-                    />
-                )}
-                {setup?.step === 'verification' && (
-                    <TwoFactorVerifyStep onBack={() => goTo('qrcode')} onVerified={() => goTo('recoverycodes')} />
-                )}
-                {setup?.step === 'recoverycodes' && <TwoFactorCodesStep backupCodes={setup.secret.backupCodes} />}
-            </div>
+            {!setup && <TwoFactorPasswordStep onEnabled={(secret) => setSetup({ secret, step: 'qrcode' })} />}
+            {setup?.step === 'qrcode' && (
+                <TwoFactorQrStep
+                    totpURI={setup.secret.totpURI}
+                    onBack={() => setSetup(null)}
+                    onContinue={() => goTo('verification')}
+                />
+            )}
+            {setup?.step === 'verification' && (
+                <TwoFactorVerifyStep onBack={() => goTo('qrcode')} onVerified={() => goTo('recoverycodes')} />
+            )}
+            {setup?.step === 'recoverycodes' && <TwoFactorCodesStep backupCodes={setup.secret.backupCodes} />}
         </SettingsPage>
     );
 }

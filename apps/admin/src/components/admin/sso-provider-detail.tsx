@@ -10,9 +10,8 @@ import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import { DangerZone, DangerZoneRow } from '@workspace/ui/components/delete/danger-zone';
-import { DetailSection, ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import { ErrorState, LoadingState, SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { Separator } from '@workspace/ui/components/separator';
 import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { ChangeSsoSecretDialog } from './change-sso-secret-dialog';
@@ -54,25 +53,24 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
     return (
         <div className="space-y-6">
             <div className="flex items-center gap-3">
-                <h2 className="truncate text-xl font-medium">{domain}</h2>
+                <h2 className="eigen-heading truncate">{domain}</h2>
                 <VerifiedBadge provider={provider} />
             </div>
 
-            <div className="space-y-4">
+            <SettingsSection title="Provider">
                 <CopyInput label="Issuer" value={provider.issuer} />
                 <CopyInput label="Redirect address" value={provider.redirectUrl} />
                 <p className="text-xs text-muted-foreground">
                     Add the redirect address to the client at your login system.
                 </p>
-            </div>
+            </SettingsSection>
 
             {provider.domainVerified ? (
-                <>
-                    <Separator />
-                    <DetailSection label="Domain">
-                        <p>Domain verified. Admins allow members on {domain} to sign in with SSO in Users.</p>
-                    </DetailSection>
-                </>
+                <SettingsSection title="Domain">
+                    <p className="text-sm">
+                        Domain verified. Admins allow members on {domain} to sign in with SSO in Users.
+                    </p>
+                </SettingsSection>
             ) : (
                 <DnsStepSection provider={provider} />
             )}
@@ -112,12 +110,7 @@ function DnsStepSection({ provider }: { provider: SsoProvider }) {
     if (step) body = <DnsStep provider={provider} step={step} />;
     else if (isError) body = <ErrorState message={`Could not load the DNS record for ${provider.domain}.`} />;
 
-    return (
-        <>
-            <Separator />
-            <DetailSection label="Verify the domain">{body}</DetailSection>
-        </>
-    );
+    return <SettingsSection title="Verify the domain">{body}</SettingsSection>;
 }
 
 function DnsStep({ provider, step: { record, guests } }: { provider: SsoProvider; step: SsoDnsStep }) {
@@ -125,7 +118,7 @@ function DnsStep({ provider, step: { record, guests } }: { provider: SsoProvider
     const [confirming, setConfirming] = useState(false);
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-4 text-sm">
             {record && (
                 <>
                     <p className="text-muted-foreground">
@@ -160,14 +153,13 @@ function DnsStep({ provider, step: { record, guests } }: { provider: SsoProvider
                     <>
                         Check the record and delete{' '}
                         {guests.length === 1 ? 'this guest' : `these ${guests.length} guests`},{' '}
-                        <strong>{new Intl.ListFormat('en').format(guests.map((guest) => guest.name))}</strong>?
+                        <strong>{new Intl.ListFormat('en').format(guests.map((guest) => guest.name))}</strong>? This
+                        cannot be undone.
                     </>
                 }
                 confirmText="Delete"
                 destructive
-                onConfirm={async () => {
-                    await check.mutateAsync();
-                }}
+                onConfirm={() => check.mutateAsync()}
             />
         </div>
     );

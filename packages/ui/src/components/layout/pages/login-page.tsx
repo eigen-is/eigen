@@ -1,14 +1,10 @@
 // The sign-in page every app shows a visitor with no session: a member signs in with username and password, or by SSO
 // on a server that has it, and a guest asks for a one-time code by email and types it in. Each form goes through its
-// sign-in hook. A refusal of what was typed shows under its field, in the server's words where it gave some; a rate
-// limit, a server error or no connection is the hook's toast. A refusal of the account itself, such as a deactivated
-// one, and a failed SSO sign-in's code show above the form until the next try. A config read that fails says the server
-// can't be reached, with a retry button.
+// sign-in hook. A refusal of what was typed shows under its field; a refusal of the account itself, such as a
+// deactivated one, and a failed SSO sign-in's code show above the form. Anything else is the hook's toast.
 
-import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from '@tanstack/react-router';
 import { getDemoEnterUrl } from '@workspace/lib/api';
-import { getErrorMessage } from '@workspace/lib/api-error';
 import {
     isRefusedAccount,
     isRefusedAddress,
@@ -24,13 +20,12 @@ import {
     useVerifyGuestCode,
     withoutSsoError,
 } from '@workspace/lib/auth';
+import { SIGN_IN_CODE_LENGTH } from '@workspace/lib/constants/auth';
 import { useDemoMode, usePublicConfig } from '@workspace/lib/public';
-import { FIELD_MESSAGES, memberAddress, validateEmailAddress } from '@workspace/lib/validation';
+import { FIELD_MESSAGES, memberAddress, validateEmailAddress, wireAddress } from '@workspace/lib/validation';
 import type { MouseEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import type { FieldValues, UseFormReturn } from 'react-hook-form';
-import { useForm } from 'react-hook-form';
-import { z } from 'zod';
+import type { DialogAction } from '../../../hooks/use-dialog-pending';
 import { useDialogPending } from '../../../hooks/use-dialog-pending';
 import { useReturnedSsoError } from '../../../hooks/use-returned-sso-error';
 import { Alert, AlertDescription } from '../../alert';
@@ -38,31 +33,12 @@ import { Bar } from '../../braket/bar';
 import { Ket } from '../../braket/ket';
 import { Button } from '../../button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../card';
-import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '../../form';
 import { FormShell } from '../../form-shell';
-import { Input } from '../../input';
-import { MailDomainInput } from '../../mail-domain-input';
 import { Separator } from '../../separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../tabs';
+import { EMAIL_INPUT, TextField } from '../../text-field';
 import { ErrorState } from '../app/error-state';
 import { useApp } from '../app/layout-context';
-
-const loginFormSchema = z.object({
-    email: z.string().min(1, 'Username is required'),
-    password: z.string().min(1, 'Password is required'),
-});
-
-const guestEmailSchema = z.object({
-    email: z.string().refine(validateEmailAddress, FIELD_MESSAGES.invalidEmail),
-});
-
-const workEmailSchema = z.object({
-    email: z.string().trim().refine(validateEmailAddress, FIELD_MESSAGES.invalidEmail),
-});
-
-const guestCodeSchema = z.object({
-    otp: z.string().min(6, 'Code must be 6 digits'),
-});
 
 export function LoginPage({ email: initialEmail, sso = true }: { email?: string; sso?: boolean } = {}) {
     const { appName } = useApp();
@@ -136,7 +112,7 @@ export function LoginPage({ email: initialEmail, sso = true }: { email?: string;
         <div className="flex w-full h-[calc(100vh-64px)] items-center justify-center">
             <Card className="w-full max-w-md">
                 <CardHeader className="text-center">
-                    <CardTitle className="text-2xl">
+                    <CardTitle className="eigen-heading">
                         <span className="font-medium">eigen</span>
                         <span className="font-normal text-app">
                             <Bar />
@@ -208,41 +184,41 @@ function MemberSignIn({
 }
 
 function WorkEmailForm({ onBack }: { onBack: () => void }) {
-    const form = useForm<z.infer<typeof workEmailSchema>>({
-        resolver: zodResolver(workEmailSchema),
-        defaultValues: { email: '' },
-    });
-
     const signIn = useSsoSignIn();
+    const [email, setEmail] = useState('');
+    const problem = !validateEmailAddress(email) && FIELD_MESSAGES.invalidEmail;
 
-    const onSubmit = async ({ email }: z.infer<typeof workEmailSchema>) => {
+    const onSubmit = async () => {
+        if (problem) return false;
         try {
-            await signIn.mutateAsync({ email: email.toLowerCase() });
+            // An SSO user is a member, and better-auth finds the provider by the domain's `xn--` form.
+            await signIn.mutateAsync({ email: wireAddress(email) });
         } catch (error) {
-            if (!isRefusedSsoAddress(error)) throw error;
-            form.setError('email', { message: getErrorMessage(error) }, { shouldFocus: true });
+            if (isRefusedSsoAddress(error)) return false;
+            throw error;
         }
     };
 
     return (
         <>
-            <SignInForm form={form} onSubmit={onSubmit} submitLabel="Continue">
-                <FormField
-                    control={form.control}
+            <SignInForm onSubmit={onSubmit} submitLabel="Continue">
+                <TextField
+                    label="Work email"
                     name="email"
-                    render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Work email</FormLabel>
-                            <FormControl>
-                                <Input type="email" placeholder="you@company.com" autoFocus {...field} />
-                            </FormControl>
-                            <FormMessage />
-                        </FormItem>
-                    )}
+                    {...EMAIL_INPUT}
+                    placeholder="you@company.com"
+                    autoFocus
+                    value={email}
+                    onChange={(value) => {
+                        setEmail(value);
+                        if (signIn.error) signIn.reset();
+                    }}
+                    problem={problem}
+                    error={isRefusedSsoAddress(signIn.error) && signIn.error.message}
                 />
             </SignInForm>
             <div className="mt-2 text-center">
-                <Button type="button" variant="link" size="sm" onClick={onBack}>
+                <Button variant="link" size="sm" onClick={onBack}>
                     Use your password instead
                 </Button>
             </div>
@@ -254,21 +230,22 @@ function PasswordLoginForm({ mailDomain }: { mailDomain: string }) {
     const { isAuthenticated } = useAuth();
     const signIn = usePasswordSignIn();
     const router = useRouter();
+    const [username, setUsername] = useState('');
+    const [password, setPassword] = useState('');
+    const problems = {
+        username: !username && 'Username is required',
+        password: !password && 'Password is required',
+    };
 
-    const form = useForm<z.infer<typeof loginFormSchema>>({
-        resolver: zodResolver(loginFormSchema),
-        defaultValues: { email: '', password: '' },
-    });
-
-    const onSubmit = async ({ email, password }: z.infer<typeof loginFormSchema>) => {
+    const onSubmit = async () => {
+        if (problems.username || problems.password) return false;
         try {
             // A full address is a member on another domain, such as an SSO domain, who was given a password.
-            await signIn.mutateAsync({ email: memberAddress(email, mailDomain), password });
+            await signIn.mutateAsync({ email: memberAddress(username, mailDomain), password });
         } catch (error) {
-            if (isRefusedAccount(error)) form.setError('root', { message: getErrorMessage(error) });
-            else if (isRefusedCredentials(error)) {
-                form.setError('password', { message: getErrorMessage(error) }, { shouldFocus: true });
-            } else throw error;
+            if (isRefusedAccount(error)) return;
+            if (isRefusedCredentials(error)) return false;
+            throw error;
         }
     };
 
@@ -278,73 +255,64 @@ function PasswordLoginForm({ mailDomain }: { mailDomain: string }) {
     }, [isAuthenticated, router]);
 
     return (
-        <SignInForm form={form} onSubmit={onSubmit} submitLabel="Sign in">
-            <FormField
-                control={form.control}
+        <SignInForm
+            onSubmit={onSubmit}
+            submitLabel="Sign in"
+            refusal={isRefusedAccount(signIn.error) && signIn.error.message}
+        >
+            <TextField
+                label="Username"
                 name="email"
-                render={({ field }) => (
-                    <FormItem>
-                        <FormLabel>Username</FormLabel>
-                        <FormControl>
-                            <MailDomainInput
-                                mailDomain={field.value.includes('@') ? null : mailDomain}
-                                placeholder="username"
-                                autoFocus
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
+                endAddon={!username.includes('@') && `@${mailDomain}`}
+                autoComplete="username"
+                autoFocus
+                value={username}
+                onChange={setUsername}
+                problem={problems.username}
             />
-
-            <FormField
-                control={form.control}
+            <TextField
+                label="Password"
                 name="password"
-                render={({ field }) => (
-                    <FormItem>
-                        <FormLabel>Password</FormLabel>
-                        <FormControl>
-                            <Input type="password" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(value) => {
+                    setPassword(value);
+                    if (signIn.error) signIn.reset();
+                }}
+                problem={problems.password}
+                error={isRefusedCredentials(signIn.error) && signIn.error.message}
             />
         </SignInForm>
     );
 }
 
 // The form and its full-width submit button, which spins while the sign-in runs. A second Enter or Cmd+Enter in that
-// time sends nothing. A refusal of the account shows above the fields, and react-hook-form drops it on the next submit.
-// A failure its hook toasted ends here.
-function SignInForm<Values extends FieldValues>({
-    form,
+// time sends nothing. A refusal of the account shows above the fields. A failure its hook toasted ends here.
+function SignInForm({
     onSubmit,
     submitLabel,
+    refusal,
     children,
 }: {
-    form: UseFormReturn<Values>;
-    onSubmit: (values: Values) => Promise<void>;
+    onSubmit: DialogAction;
     submitLabel: string;
+    refusal?: string | false;
     children: ReactNode;
 }) {
     const { pending, run } = useDialogPending();
-    const refusal = form.formState.errors.root?.message;
     return (
-        <Form {...form}>
-            <FormShell className="space-y-6" onSubmit={() => run(form.handleSubmit(onSubmit))}>
-                {refusal && (
-                    <Alert variant="destructive">
-                        <AlertDescription>{refusal}</AlertDescription>
-                    </Alert>
-                )}
-                {children}
-                <Button type="submit" className="w-full" pending={pending}>
-                    {submitLabel}
-                </Button>
-            </FormShell>
-        </Form>
+        <FormShell className="space-y-6" onSubmit={() => run(onSubmit)}>
+            {refusal && (
+                <Alert variant="destructive">
+                    <AlertDescription>{refusal}</AlertDescription>
+                </Alert>
+            )}
+            {children}
+            <Button type="submit" className="w-full" pending={pending}>
+                {submitLabel}
+            </Button>
+        </FormShell>
     );
 }
 
@@ -359,88 +327,81 @@ function GuestLoginForm({ initialEmail }: { initialEmail?: string }) {
 }
 
 function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; onSent: (email: string) => void }) {
-    const form = useForm<z.infer<typeof guestEmailSchema>>({
-        resolver: zodResolver(guestEmailSchema),
-        defaultValues: { email: initialEmail },
-    });
-
     const requestCode = useRequestGuestCode();
+    const [email, setEmail] = useState(initialEmail);
+    const problem = !validateEmailAddress(email) && FIELD_MESSAGES.invalidEmail;
 
-    const onSubmit = async ({ email }: z.infer<typeof guestEmailSchema>) => {
+    const onSubmit = async () => {
+        if (problem) return false;
         try {
-            await requestCode.mutateAsync(email);
+            await requestCode.mutateAsync(email.trim());
         } catch (error) {
-            if (!isRefusedAddress(error)) throw error;
-            form.setError('email', { message: getErrorMessage(error) }, { shouldFocus: true });
-            return;
+            if (isRefusedAddress(error)) return false;
+            throw error;
         }
-        onSent(email);
+        onSent(email.trim());
     };
 
     return (
-        <SignInForm form={form} onSubmit={onSubmit} submitLabel="Send code">
-            <FormField
-                control={form.control}
+        <SignInForm onSubmit={onSubmit} submitLabel="Send code">
+            <TextField
+                label="Email"
                 name="email"
-                render={({ field }) => (
-                    <FormItem>
-                        <FormLabel>Email</FormLabel>
-                        <FormControl>
-                            <Input type="email" placeholder="you@example.com" autoFocus {...field} />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
+                {...EMAIL_INPUT}
+                placeholder="you@example.com"
+                autoFocus
+                value={email}
+                onChange={(value) => {
+                    setEmail(value);
+                    if (requestCode.error) requestCode.reset();
+                }}
+                problem={problem}
+                error={isRefusedAddress(requestCode.error) && requestCode.error.message}
             />
         </SignInForm>
     );
 }
 
 function GuestCodeForm({ email }: { email: string }) {
-    const form = useForm<z.infer<typeof guestCodeSchema>>({
-        resolver: zodResolver(guestCodeSchema),
-        defaultValues: { otp: '' },
-    });
-
     const verifyCode = useVerifyGuestCode();
+    const [otp, setOtp] = useState('');
+    const problem = otp.length !== SIGN_IN_CODE_LENGTH && FIELD_MESSAGES.codeIncomplete;
 
-    const onSubmit = async ({ otp }: z.infer<typeof guestCodeSchema>) => {
+    const onSubmit = async () => {
+        if (problem) return false;
         try {
             await verifyCode.mutateAsync({ email, otp });
         } catch (error) {
-            if (isRefusedAccount(error)) form.setError('root', { message: getErrorMessage(error) });
-            else if (isRefusedCode(error)) {
-                form.setError('otp', { message: getErrorMessage(error) }, { shouldFocus: true });
-            } else throw error;
-            return;
+            if (isRefusedAccount(error)) return;
+            if (isRefusedCode(error)) return false;
+            throw error;
         }
         await loadIntoSession(withoutSsoError(window.location.href).href);
     };
 
     return (
-        <SignInForm form={form} onSubmit={onSubmit} submitLabel="Verify">
-            <FormField
-                control={form.control}
+        <SignInForm
+            onSubmit={onSubmit}
+            submitLabel="Verify"
+            refusal={isRefusedAccount(verifyCode.error) && verifyCode.error.message}
+        >
+            <TextField
+                label="One-time code"
                 name="otp"
-                render={({ field }) => (
-                    <FormItem>
-                        <FormLabel>One-time code</FormLabel>
-                        <FormControl>
-                            <Input
-                                type="text"
-                                inputMode="numeric"
-                                placeholder="123456"
-                                maxLength={6}
-                                autoFocus
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormDescription>
-                            Check your email for the 6-digit code. If you asked for more than one, use the newest.
-                        </FormDescription>
-                        <FormMessage />
-                    </FormItem>
-                )}
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="123456"
+                maxLength={SIGN_IN_CODE_LENGTH}
+                autoFocus
+                value={otp}
+                onChange={(value) => {
+                    setOtp(value);
+                    if (verifyCode.error) verifyCode.reset();
+                }}
+                description="Check your email for the 6-digit code. If you asked for more than one, use the newest."
+                problem={problem}
+                error={isRefusedCode(verifyCode.error) && verifyCode.error.message}
             />
         </SignInForm>
     );

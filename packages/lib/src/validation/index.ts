@@ -32,19 +32,37 @@ export { validateCommand } from './command';
 export type { ParsedContactInput } from './contact-input';
 export { parseContactInput } from './contact-input';
 export { validateDomainName } from './domain';
-export { MAX_EMAIL_LENGTH, validateEmailAddress, validateEmailTarget } from './email';
+export {
+    addressDomain,
+    addressLocalPart,
+    cleanAddress,
+    EMAIL_MAX_LENGTH,
+    isSsoAddress,
+    memberAddress,
+    parseEmailAddress,
+    validateEmailAddress,
+    wireAddress,
+} from './email';
 export { FIELD_MESSAGES } from './field-messages';
 export { isStringList, parseJson, parseStringRecord } from './json';
-export { addressDomain, addressLocalPart, isSsoAddress, memberAddress } from './member-address';
 export { cutOnTokenEdge, findMentions, formatMention, mentionsAsText, readMention } from './mention-token';
+export { quotaProblem, wholeNumberProblem } from './number';
 export { MIN_PASSWORD_LENGTH, validatePasswordStrength } from './password';
 export { isPersonRefusal, PERSON_REFUSALS } from './person-refusals';
 export {
-    MAX_RESTART_MESSAGE_LENGTH,
     MAX_RESTART_WAIT_SECONDS,
+    RESTART_MESSAGE_MAX_LENGTH,
     RESTART_MESSAGE_PATTERN,
     RESTART_NOTICE_EXPIRY_MS,
 } from './restart';
-export { CONTROL_CHARS, fitName, isSafeFileName, MAX_NAME_BYTES, NO_CONTROL_PATTERN } from './text';
+export {
+    CONTROL_CHARS,
+    fitName,
+    isSafeFileName,
+    NAME_MAX_BYTES,
+    NO_CONTROL_PATTERN,
+    truncateText,
+    truncateToBytes,
+} from './text';
 export { ROLE_MAILBOX_LOCAL_PARTS, reservedLocalPart, validateTeamLocalPart, validateUsername } from './username';
 export { resolveWebLink, webLinkHref } from './web-link';

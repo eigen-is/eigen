@@ -30,7 +30,7 @@ function SignupPage() {
         <div className="flex w-full min-h-[calc(100vh-64px)] items-center justify-center overflow-y-auto py-8">
             <Card className="w-full max-w-md">
                 <CardHeader className="text-center">
-                    <CardTitle className="text-2xl">
+                    <CardTitle className="eigen-heading">
                         <span className="font-medium">eigen</span>
                         <span className="font-normal text-app">
                             <Bar />

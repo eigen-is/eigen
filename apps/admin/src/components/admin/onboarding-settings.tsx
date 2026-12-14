@@ -3,38 +3,34 @@
 // saves them together.
 
 import { useMailEnabled } from '@workspace/lib/public';
-import { useServerSettings, useUpdateServerSettings } from '@workspace/lib/settings';
+import { useUpdateServerSettings } from '@workspace/lib/settings';
 import type { ServerSettings } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
 import { LightEditor } from '@workspace/ui/components/editor';
-import { Input } from '@workspace/ui/components/input';
-import { Label } from '@workspace/ui/components/label';
-import { LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
-import { Separator } from '@workspace/ui/components/separator';
-import { Switch } from '@workspace/ui/components/switch';
+import { Field, FieldDescription, FieldLabel } from '@workspace/ui/components/field';
+import { PageForm, SettingsRows, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useId, useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
+import { ServerSettingsLoaded } from './server-settings-loaded';
 
 type OnboardingDraft = DeepPartial<ServerSettings['onboarding']>;
 
 export function OnboardingSettingsPage() {
-    const { data: settings, isLoading } = useServerSettings();
-
-    if (isLoading || !settings) {
-        return <LoadingState />;
-    }
-    return <OnboardingSettingsForm onboarding={settings.onboarding} />;
+    return (
+        <ServerSettingsLoaded>
+            {(settings) => <OnboardingSettingsForm onboarding={settings.onboarding} />}
+        </ServerSettingsLoaded>
+    );
 }
 
-// Mounted once the settings have loaded, so the draft starts from them.
 function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['onboarding'] }) {
     const updateSettings = useUpdateServerSettings();
     const mailEnabled = useMailEnabled();
 
     const { draft, setDraft, current, changed, reset } = usePageDraft(onboarding, withDraft);
-    // LightEditor reads `content` once, as it mounts, so Reset bumps this key to remount both editors on what was saved.
+    // LightEditor reads `content` once, as it mounts, so Reset bumps this key to remount both emails on what was saved.
     const [editorKey, setEditorKey] = useState(0);
-    const fieldId = useId();
 
     const update = (patch: OnboardingDraft) => {
         setDraft((prev) => ({
@@ -58,120 +54,97 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
 
     return (
         <PageForm changed={changed} onSubmit={handleSave} onReset={handleReset}>
-            <SettingsSection
-                title="Waitlist"
-                description='When enabled, the landing page shows a "Join waitlist" form.'
-            >
-                <div className="flex items-center gap-3">
-                    <Switch
-                        id={`${fieldId}-waitlist`}
+            <SettingsSection title="Waitlist">
+                <SettingsRows>
+                    <SwitchRow
+                        label="Enable waitlist"
+                        description='The landing page shows a "Join waitlist" form.'
                         checked={current.waitlist.enabled}
-                        onCheckedChange={(enabled) => update({ waitlist: { enabled } })}
+                        onChange={(enabled) => update({ waitlist: { enabled } })}
                     />
-                    <Label htmlFor={`${fieldId}-waitlist`}>Enable waitlist</Label>
-                </div>
+                </SettingsRows>
+                {current.waitlist.enabled && (
+                    <EmailFields
+                        key={`invite-${editorKey}`}
+                        name="Invite email"
+                        description="Sent to someone on the waitlist when you accept them."
+                        placeholders="{email}, {orgName}, {domain}, {inviteLink}"
+                        email={current.inviteEmail}
+                        onChange={(inviteEmail) => update({ inviteEmail })}
+                    />
+                )}
             </SettingsSection>
 
-            {current.waitlist.enabled && (
-                <SettingsSection
-                    title="Invite email"
-                    description="Email sent to waitlist members when their application is accepted."
-                >
-                    <div className="space-y-1.5">
-                        <Label htmlFor={`${fieldId}-invite-subject`}>Subject</Label>
-                        <Input
-                            id={`${fieldId}-invite-subject`}
-                            value={current.inviteEmail.subject}
-                            onChange={(e) => update({ inviteEmail: { subject: e.target.value } })}
-                        />
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label id={`${fieldId}-invite-body`}>Body</Label>
-                        <div className="border rounded-md p-3 min-h-[160px] bg-background">
-                            <LightEditor
-                                key={`invite-${editorKey}`}
-                                labelledBy={`${fieldId}-invite-body`}
-                                content={current.inviteEmail.body}
-                                onChange={(body) => update({ inviteEmail: { body } })}
-                                submitOnModEnter
-                                toolbar="floating"
-                                containerClassName="relative flex flex-col"
-                            />
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                            Available placeholders: {'{email}'}, {'{orgName}'}, {'{domain}'}, {'{inviteLink}'}
-                        </p>
-                    </div>
-                </SettingsSection>
-            )}
-
-            <Separator />
-
-            <SettingsSection
-                title="Auto-add admin contact"
-                description="Automatically add the organization owner as a contact for new users."
-            >
-                <div className="flex items-center gap-3">
-                    <Switch
-                        id={`${fieldId}-owner-contact`}
+            <SettingsSection title="New users">
+                <SettingsRows>
+                    <SwitchRow
+                        label="Add owner to new user contacts"
+                        description="Every new user starts with the organization owner as a contact."
                         checked={current.autoAddOwnerContact}
-                        onCheckedChange={(autoAddOwnerContact) => update({ autoAddOwnerContact })}
+                        onChange={(autoAddOwnerContact) => update({ autoAddOwnerContact })}
                     />
-                    <Label htmlFor={`${fieldId}-owner-contact`}>Add owner to new user contacts</Label>
-                </div>
+                    {/* Never sent without hosted mail, so there is nothing to set. */}
+                    {mailEnabled && (
+                        <SwitchRow
+                            label="Send welcome email"
+                            description="Every new user gets it when their account is created."
+                            checked={current.welcomeMail.enabled}
+                            onChange={(enabled) => update({ welcomeMail: { enabled } })}
+                        />
+                    )}
+                </SettingsRows>
+                {mailEnabled && current.welcomeMail.enabled && (
+                    <EmailFields
+                        key={`welcome-${editorKey}`}
+                        name="Welcome email"
+                        placeholders="{name}, {orgName}, {domain}"
+                        email={current.welcomeMail}
+                        onChange={(welcomeMail) => update({ welcomeMail })}
+                    />
+                )}
             </SettingsSection>
-
-            {/* Never sent without hosted mail, so there is nothing to set. */}
-            {mailEnabled && (
-                <>
-                    <Separator />
-
-                    <SettingsSection
-                        title="Welcome mail"
-                        description="Send a welcome email to new users when their account is created."
-                    >
-                        <div className="flex items-center gap-3">
-                            <Switch
-                                id={`${fieldId}-welcome`}
-                                checked={current.welcomeMail.enabled}
-                                onCheckedChange={(enabled) => update({ welcomeMail: { enabled } })}
-                            />
-                            <Label htmlFor={`${fieldId}-welcome`}>Send welcome email</Label>
-                        </div>
-
-                        {current.welcomeMail.enabled && (
-                            <>
-                                <div className="space-y-1.5">
-                                    <Label htmlFor={`${fieldId}-welcome-subject`}>Subject</Label>
-                                    <Input
-                                        id={`${fieldId}-welcome-subject`}
-                                        value={current.welcomeMail.subject}
-                                        onChange={(e) => update({ welcomeMail: { subject: e.target.value } })}
-                                    />
-                                </div>
-                                <div className="space-y-1.5">
-                                    <Label id={`${fieldId}-welcome-body`}>Body</Label>
-                                    <div className="border rounded-md p-3 min-h-[160px] bg-background">
-                                        <LightEditor
-                                            key={`welcome-${editorKey}`}
-                                            labelledBy={`${fieldId}-welcome-body`}
-                                            content={current.welcomeMail.body}
-                                            onChange={(body) => update({ welcomeMail: { body } })}
-                                            submitOnModEnter
-                                            toolbar="floating"
-                                            containerClassName="relative flex flex-col"
-                                        />
-                                    </div>
-                                    <p className="text-xs text-muted-foreground">
-                                        Available placeholders: {'{name}'}, {'{orgName}'}, {'{domain}'}
-                                    </p>
-                                </div>
-                            </>
-                        )}
-                    </SettingsSection>
-                </>
-            )}
         </PageForm>
+    );
+}
+
+type EmailText = { subject: string; body: string };
+
+type EmailFieldsProps = {
+    name: string;
+    description?: string;
+    placeholders: string;
+    email: EmailText;
+    onChange: (change: Partial<EmailText>) => void;
+};
+
+// The subject and body of an email this server sends by itself. The body takes the whole width, as a mail does.
+function EmailFields({ name, description, placeholders, email, onChange }: EmailFieldsProps) {
+    const bodyId = useId();
+    return (
+        <>
+            <SettingsRows>
+                <TextField
+                    label={`${name} subject`}
+                    description={description}
+                    value={email.subject}
+                    onChange={(subject) => onChange({ subject })}
+                />
+            </SettingsRows>
+            <Field>
+                <FieldLabel id={bodyId}>{`${name} body`}</FieldLabel>
+                <div className="border rounded-md p-3 min-h-[160px] bg-background">
+                    <LightEditor
+                        labelledBy={bodyId}
+                        content={email.body}
+                        onChange={(body) => onChange({ body })}
+                        submitOnModEnter
+                        toolbar="floating"
+                        containerClassName="relative flex flex-col"
+                    />
+                </div>
+                <FieldDescription>Available placeholders: {placeholders}</FieldDescription>
+            </Field>
+        </>
     );
 }
 

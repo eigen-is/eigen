@@ -2,7 +2,7 @@
 // the event's time, place, guests and calendar, and a guest of an invitation can reply to it here. Its bar edits,
 // deletes or exports the event, and a delete or a reply on a repeating event first asks which occurrences it applies
 // to. A save or a reply keeps the column open on the event as saved; a delete closes it. The view route mounts it for
-// the event its URL names.
+// the event its URL names, and calls its `edit` when that event is clicked again.
 
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import {
@@ -36,7 +36,8 @@ import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { UserNameCard } from '@workspace/ui/components/user';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { Calendar, Check, Download, HelpCircle, Pencil, Trash2, X as XIcon } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import type { Ref } from 'react';
+import { useImperativeHandle, useMemo, useState } from 'react';
 import { EditEventDialog } from './edit-event-dialog';
 import type { EventSave } from './hooks/use-event-detail-state';
 import { RecurringActionDialog } from './recurring-action-dialog';
@@ -48,7 +49,10 @@ const RSVP_CHOICES = [
     { status: 'declined', icon: XIcon, label: 'Decline' },
 ] as const;
 
+export type EventDetailHandle = { edit: () => void };
+
 type EventDetailProps = {
+    ref?: Ref<EventDetailHandle>;
     event: CalendarEventOccurrence;
     calendar: CalendarItem | null;
     sharedCalendar: SharedCalendar | null;
@@ -58,7 +62,7 @@ type EventDetailProps = {
     onSaved: (save: EventSave) => void;
 };
 
-export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose, onSaved }: EventDetailProps) {
+export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onClose, onSaved }: EventDetailProps) {
     const { user } = useAuth();
     const me = useMyCalendarPerson();
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -83,6 +87,12 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
     const isPartOfSeries = isSeriesOccurrence(event);
     const calendarName = calendar?.name || (sharedCalendar ? sharedCalendarLabel(sharedCalendar) : null);
     const canEdit = !sharedCalendar || sharedCalendar.permission === 'write';
+    const edit = () => {
+        if (!canEdit) return;
+        setEditMount((mount) => mount + 1);
+        setEditOpen(true);
+    };
+    useImperativeHandle(ref, () => ({ edit }));
     const canExport = !isGuest && isTransferableCalendarHome(ownerId, user?.id ?? '');
     const attendees = event.data?.attendees ?? [];
     const myAttendeeStatus = attendees.find((a) => isAttendee(a, me))?.status;
@@ -187,14 +197,7 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
                     <>
                         {canEdit && (
                             <>
-                                <TooltipButton
-                                    icon={Pencil}
-                                    tooltipText="Edit event"
-                                    onClick={() => {
-                                        setEditMount((mount) => mount + 1);
-                                        setEditOpen(true);
-                                    }}
-                                />
+                                <TooltipButton icon={Pencil} tooltipText="Edit event" onClick={edit} />
                                 <TooltipButton
                                     icon={Trash2}
                                     tooltipText="Delete event"
@@ -275,7 +278,7 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
                 title="Delete event"
                 description={
                     <>
-                        Are you sure you want to delete <strong>{event.title}</strong>?
+                        Delete <strong>{event.title}</strong>? This cannot be undone.
                     </>
                 }
                 onConfirm={handleNonRecurringDelete}

@@ -31,7 +31,8 @@ async function mountPalette() {
     const controls = { setOpen: (_open: boolean) => {} };
     const ctx: CommandContext = {
         ownerId: 'owner-1',
-        hasMailbox: false,
+        mailOwnerId: null,
+        hasMailAccount: false,
         selection: { items: [item] },
         selectionActions: [
             {
@@ -109,7 +110,8 @@ test('a row that opens a dialog leaves the focus in it, and the list gets it bac
         const [renameOpen, setRenameOpen] = useState(false);
         const ctx: CommandContext = {
             ownerId: 'owner-1',
-            hasMailbox: false,
+            mailOwnerId: null,
+            hasMailAccount: false,
             selection: { items: [item] },
             selectionActions: [
                 {

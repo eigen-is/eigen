@@ -12,11 +12,15 @@
 # name nobody holds is refused at RCPT, a team's address reaches each member once, an internal-only one refuses outside
 # mail, and while the API is down new mail waits at RCPT and queued mail still moves. Then deactivating a user cuts
 # off their IMAP session and refuses their password while their mail still arrives, and reactivating lets it in again.
-# Last, a folder deleted over IMAP leaves search and the storage count.
+# Then a folder deleted over IMAP leaves search and the storage count. Last, a team mailbox: its mail lands in the team's
+# Maildir alone, a member's app password opens it and sends as the team, more clients than Dovecot's default limit stay
+# open on it, two IMAP clients and the API write it at once without losing a message, and whatever ends a member's
+# access, or the mailbox, cuts off the open clients.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
 #   PROBES=2,3,4 ./docker/test-mail-hardening.sh   # subset
+#   PROBES=36,37,38,39,40,41 ...                   # the team mailbox alone
 #   HARNESS_KEEP=1 ...                             # leave the scratch install up
 #
 # Needs:  docker, openssl, nc, curl, git. The install is fresh, so the script creates the admin
@@ -31,7 +35,7 @@
 # mail and calendar through the API; probe 26 adds a test domain and its DKIM key to Unbound, and the key to a file that
 # OpenDKIM reads.
 #
-# Runtime is about 8 minutes: probe 10 paces itself under Postfix's anvil AUTH cap and probe 8 waits
+# Runtime is about 10 minutes: probe 10 paces itself under Postfix's anvil AUTH cap and probe 8 waits
 # for the queue monitor's next interval; everything else is quick. A PROBES subset that names any
 # login probe also runs probe 1, which is what proves the credentials.
 
@@ -177,10 +181,10 @@ probe_submission() {
         return
     fi
     if [ "$expect" = accept ]; then
-        if printf '%s\n' "$transcript" | grep -q '^5'; then
-            fail "$desc — expected acceptance, got a 5xx: $(oneline "$transcript")"
-        else
+        if printf '%s\n' "$transcript" | grep -q '^250 2\.1\.5'; then
             ok "$desc → accepted"
+        else
+            fail "$desc — expected a 250 2.1.5 at RCPT: $(oneline "$transcript")"
         fi
     elif printf '%s\n' "$transcript" | grep -q '^553'; then
         ok "$desc → 553 rejected"
@@ -212,7 +216,7 @@ echo 0
 
 scratch_init mailhard
 new_install "eigentestmailhard$$"
-write_override
+write_override --team-volume
 # The queue probe needs a threshold the seeded mail can cross. In the env file before setup, because
 # queue-monitor.sh reads its environment once, at container start; configure keeps both keys.
 printf 'QUEUE_ALERT_THRESHOLD=%s\nQUEUE_CHECK_INTERVAL=%s\n' "${QUEUE_ALERT_THRESHOLD:-3}" \
@@ -1161,9 +1165,9 @@ learned_after() {
     printf '%s' "$now"
 }
 
-# move <id> <mailbox>: Alice moves the message, as the mail app does.
+# move <id> <mailbox> [owner ID]: the person in $JAR moves the message, as the mail app does; Alice's own by default.
 move() {
-    api PUT "/mail/$ADMIN_ID/message/move" "{\"ids\":[\"$1\"],\"mailbox\":\"$2\"}" >/dev/null
+    api PUT "/mail/${3:-$ADMIN_ID}/message/move" "{\"ids\":[\"$1\"],\"mailbox\":\"$2\"}" >/dev/null
 }
 
 # A message to Alice with this subject and body line, from another server on port 25.
@@ -1364,7 +1368,7 @@ fi
 # background. IDLE_WRITER and IDLE_CLIENT are the pids of its writer and its openssl. A fifo, since macOS's bash 3.2
 # has no coproc.
 imap_idle() {
-    rm -f "$3.in"
+    rm -f "$3" "$3.in"
     mkfifo "$3.in"
     {
         printf 'a1 LOGIN "%s" "%s"\n' "$1" "$2"
@@ -1377,6 +1381,45 @@ imap_idle() {
     IDLE_WRITER=$!
     openssl s_client -connect "localhost:$PORT_IMAPS" -quiet -crlf <"$3.in" >"$3" 2>/dev/null &
     IDLE_CLIENT=$!
+}
+
+# imap_idling <transcript…>: waits up to 30 s until every client of imap_idle is on IDLE.
+imap_idling() {
+    local transcript waiting
+    for _ in $(seq 1 30); do
+        waiting=no
+        for transcript in "$@"; do grep -qs '^+ idling' "$transcript" || waiting=yes; done
+        [ "$waiting" = no ] && return 0
+        sleep 1
+    done
+    return 1
+}
+
+# imap_cut <client pid>: waits up to 10 s until the server has closed that client's connection.
+imap_cut() {
+    for _ in $(seq 1 10); do
+        kill -0 "$1" 2>/dev/null || return 0
+        sleep 1
+    done
+    return 1
+}
+
+# imap_stop <pid…>: ends what imap_idle started, the writers and the clients.
+imap_stop() {
+    local pid
+    for pid in "$@"; do
+        pkill -P "$pid" 2>/dev/null || true
+        kill "$pid" 2>/dev/null || true
+    done
+    wait "$@" 2>/dev/null || true
+}
+
+# The IMAP commands on stdin, sent to port 993 as they are, with the server's answers on stdout.
+imap_pipe() { openssl s_client -connect "localhost:$PORT_IMAPS" -quiet 2>/dev/null || true; }
+
+# imap_session <login> <password> [commands]: logs in as a1, sends the commands, their \r\n included, and logs out.
+imap_session() {
+    { printf 'a1 LOGIN "%s" "%s"\r\n' "$1" "$2"; printf '%b' "${3:-}"; printf 'a9 LOGOUT\r\n'; } | imap_pipe
 }
 
 # The last 300 characters of a transcript, on one line.
@@ -1397,37 +1440,19 @@ if should_run 28; then
     imap_idle "$ALICE_EMAIL" "$ALICE_PASSWORD" "$SCRATCH/imap-alice"
     alice_writer=$IDLE_WRITER alice_client=$IDLE_CLIENT
     idling=no
-    for _ in $(seq 1 15); do
-        if grep -qs '^+ idling' "$SCRATCH/imap-bob" && grep -qs '^+ idling' "$SCRATCH/imap-alice"; then
-            idling=yes
-            break
-        fi
-        sleep 1
-    done
+    if imap_idling "$SCRATCH/imap-bob" "$SCRATCH/imap-alice"; then idling=yes; fi
     reset='' bob_cut=no alice_on=no relogin=''
     if [ "$idling" = yes ]; then
         reset=$(api PUT "/settings/user/$bob_id/password" "{\"password\":\"probe-$RUN-bob-new-password\"}")
-        for _ in $(seq 1 10); do
-            if ! kill -0 "$bob_client" 2>/dev/null; then
-                bob_cut=yes
-                break
-            fi
-            sleep 1
-        done
+        if imap_cut "$bob_client"; then bob_cut=yes; fi
         if kill -0 "$alice_client" 2>/dev/null; then alice_on=yes; fi
-        relogin=$(printf 'a1 LOGIN "%s" "%s"\na2 LOGOUT\n' "$bob_email" "$bob_password" |
-            openssl s_client -connect "localhost:$PORT_IMAPS" -quiet -crlf 2>/dev/null || true)
+        relogin=$(imap_session "$bob_email" "$bob_password")
     fi
-    for writer in "$bob_writer" "$alice_writer"; do
-        pkill -P "$writer" 2>/dev/null || true
-        kill "$writer" 2>/dev/null || true
-    done
-    kill "$bob_client" "$alice_client" 2>/dev/null || true
-    wait "$bob_writer" "$alice_writer" "$bob_client" "$alice_client" 2>/dev/null || true
+    imap_stop "$bob_writer" "$alice_writer" "$bob_client" "$alice_client"
     if [ -z "$bob_id" ]; then
         fail "creating $bob_email in Admin gave no id"
     elif [ "$idling" != yes ]; then
-        fail "the IMAP clients never reached IDLE in 15 s: Bob: $(transcript_tail "$SCRATCH/imap-bob") Alice: $(transcript_tail "$SCRATCH/imap-alice")"
+        fail "the IMAP clients never reached IDLE in 30 s: Bob: $(transcript_tail "$SCRATCH/imap-bob") Alice: $(transcript_tail "$SCRATCH/imap-alice")"
     elif [ "$bob_cut" != yes ]; then
         fail "Bob's IMAP client was still connected 10 s after his password reset ($(oneline "$reset")): $(transcript_tail "$SCRATCH/imap-bob")"
     elif [ "$alice_on" != yes ]; then
@@ -1504,18 +1529,25 @@ person() {
     printf '%s' "$id"
 }
 
-# addressed_team <name> <address> <internal only: true|false> <member ID…>: Alice makes the team with those members and
+# address_body <address> <copy|internal|mailbox>: the body that gives a team that address, for a copy to every member,
+# for copies of inside mail alone, or for a mailbox of the team's own.
+address_body() {
+    local mailbox=false internal=false
+    case "$2" in mailbox) mailbox=true ;; internal) internal=true ;; esac
+    printf '{"address":"%s","mailbox":%s,"internalOnly":%s}' "$1" "$mailbox" "$internal"
+}
+
+# addressed_team <name> <address> <copy|internal|mailbox> <member ID…>: Alice makes the team with those members and
 # gives it the address; prints the team's ID once the address took.
 addressed_team() {
-    local name="$1" address="$2" internal="$3" id member
+    local name="$1" address="$2" kind="$3" id member
     shift 3
     id=$(api POST /auth/organization/create-team "{\"name\":\"$name\",\"organizationId\":\"$ORG_ID\"}" | first_id)
     for member in "$@"; do
         api POST /auth/organization/add-team-member \
             "{\"teamId\":\"$id\",\"userId\":\"$member\",\"organizationId\":\"$ORG_ID\"}" >/dev/null
     done
-    if api PUT "/team/team_$id/address" "{\"address\":\"$address\",\"internalOnly\":$internal}" |
-        grep -qF "\"address\":\"$address\""; then
+    if api PUT "/team/team_$id/address" "$(address_body "$address" "$kind")" | grep -qF "\"address\":\"$address\""; then
         printf '%s' "$id"
     fi
 }
@@ -1537,11 +1569,11 @@ team_people() {
     ORG_ID=$(curl -sk "$BASE/p/config" | grep -o '"orgId":"[^"]*"' | cut -d'"' -f4 || true)
     BOB_ID=$(person Bob "$BOB_EMAIL" "$BOB_JAR")
     CAROL_ID=$(person Carol "$CAROL_EMAIL" "$CAROL_JAR")
-    sales=$(addressed_team Sales "$SALES" false "$BOB_ID" "$CAROL_ID" "$ADMIN_ID")
+    sales=$(addressed_team Sales "$SALES" copy "$BOB_ID" "$CAROL_ID" "$ADMIN_ID")
     api POST /auth/organization/remove-team-member \
         "{\"teamId\":\"$sales\",\"userId\":\"$ADMIN_ID\",\"organizationId\":\"$ORG_ID\"}" >/dev/null
-    support=$(addressed_team Support "$SUPPORT" false "$BOB_ID")
-    billing=$(addressed_team Billing "$BILLING" true "$CAROL_ID")
+    support=$(addressed_team Support "$SUPPORT" copy "$BOB_ID")
+    billing=$(addressed_team Billing "$BILLING" internal "$CAROL_ID")
     TEAMS=failed
     if [ -n "$BOB_ID" ] && [ -n "$CAROL_ID" ] && [ -n "$sales" ] && [ -n "$support" ] && [ -n "$billing" ]; then
         TEAMS=ready
@@ -1799,48 +1831,29 @@ if should_run 34; then
     imap_idle "$ALICE_EMAIL" "$ALICE_PASSWORD" "$SCRATCH/imap-alice-34"
     alice_writer=$IDLE_WRITER alice_client=$IDLE_CLIENT
     idling=no
-    for _ in $(seq 1 15); do
-        if grep -qs '^+ idling' "$SCRATCH/imap-dee" && grep -qs '^+ idling' "$SCRATCH/imap-alice-34"; then
-            idling=yes
-            break
-        fi
-        sleep 1
-    done
+    if imap_idling "$SCRATCH/imap-dee" "$SCRATCH/imap-alice-34"; then idling=yes; fi
     deactivated='' dee_cut=no alice_on=no imap_login='' submission='' incoming='' reactivated='' relogin='' copies=0
     if [ "$idling" = yes ]; then
         deactivated=$(api PUT "/settings/user/$dee_id/active" '{"active":false}')
-        for _ in $(seq 1 10); do
-            if ! kill -0 "$dee_client" 2>/dev/null; then
-                dee_cut=yes
-                break
-            fi
-            sleep 1
-        done
+        if imap_cut "$dee_client"; then dee_cut=yes; fi
         if kill -0 "$alice_client" 2>/dev/null; then alice_on=yes; fi
-        imap_login=$(printf 'a1 LOGIN "%s" "%s"\na2 LOGOUT\n' "$dee_email" "$dee_password" |
-            openssl s_client -connect "localhost:$PORT_IMAPS" -quiet -crlf 2>/dev/null || true)
+        imap_login=$(imap_session "$dee_email" "$dee_password")
         anvil_reserve 1
         submission=$(smtp465 "EHLO $HELO_NAME\nAUTH PLAIN $(auth_plain "$dee_email" "$dee_password")\nQUIT\n") || true
         deliver_mail
         incoming=$(outside_dialog "$dee_subject" "$dee_email")
         left_queue "$dee_subject" || true
         reactivated=$(api PUT "/settings/user/$dee_id/active" '{"active":true}')
-        relogin=$(printf 'a1 LOGIN "%s" "%s"\na2 LOGOUT\n' "$dee_email" "$dee_password" |
-            openssl s_client -connect "localhost:$PORT_IMAPS" -quiet -crlf 2>/dev/null || true)
+        relogin=$(imap_session "$dee_email" "$dee_password")
         curl -sk -c "$dee_jar" -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
             -d "{\"email\":\"$dee_email\",\"password\":\"$dee_password\"}" "$BASE/auth/sign-in/email" || true
         copies=$(copies_within "$dee_jar" "$dee_id" "$dee_subject")
     fi
-    for writer in "$dee_writer" "$alice_writer"; do
-        pkill -P "$writer" 2>/dev/null || true
-        kill "$writer" 2>/dev/null || true
-    done
-    kill "$dee_client" "$alice_client" 2>/dev/null || true
-    wait "$dee_writer" "$alice_writer" "$dee_client" "$alice_client" 2>/dev/null || true
+    imap_stop "$dee_writer" "$alice_writer" "$dee_client" "$alice_client"
     if [ -z "$dee_id" ]; then
         fail "creating $dee_email in Admin gave no id"
     elif [ "$idling" != yes ]; then
-        fail "the IMAP clients never reached IDLE in 15 s: Dee: $(transcript_tail "$SCRATCH/imap-dee") Alice: $(transcript_tail "$SCRATCH/imap-alice-34")"
+        fail "the IMAP clients never reached IDLE in 30 s: Dee: $(transcript_tail "$SCRATCH/imap-dee") Alice: $(transcript_tail "$SCRATCH/imap-alice-34")"
     elif ! printf '%s' "$deactivated" | grep -q '"success":true'; then
         fail "Deactivate did not answer success: $(oneline "$deactivated")"
     elif [ "$dee_cut" != yes ]; then
@@ -1877,13 +1890,9 @@ if should_run 35; then
     gone_message=$(printf 'From: probe@example.com\r\nTo: %s\r\nSubject: %s\r\nMessage-ID: <%s@probe>\r\n\r\n%s' \
         "$ALICE_EMAIL" "$gone_word" "$gone_word" "$gone_body")
     alice_id=$(session_user)
-    imap_as_alice() {
-        { printf 'a1 LOGIN "%s" "%s"\r\n' "$ALICE_EMAIL" "$ALICE_PASSWORD"; printf '%b' "$1"; printf 'a9 LOGOUT\r\n'; } |
-            openssl s_client -connect "localhost:$PORT_IMAPS" -quiet 2>/dev/null || true
-    }
     search_hits() { api GET "/search/$alice_id?q=$gone_word&sources=mail" | grep -o "\"subject\":\"$gone_word\"" | grep -c . || true; }
     used_bytes() { api GET "/home/$alice_id/size" | sed -n 's/.*"homeData":{"used":\([0-9]*\).*/\1/p'; }
-    created=$(imap_as_alice "a2 CREATE \"$gone_folder\"\r\na3 APPEND \"$gone_folder\" {${#gone_message}+}\r\n$gone_message\r\n")
+    created=$(imap_session "$ALICE_EMAIL" "$ALICE_PASSWORD" "a2 CREATE \"$gone_folder\"\r\na3 APPEND \"$gone_folder\" {${#gone_message}+}\r\n$gone_message\r\n")
     found_before=0
     for _ in $(seq 1 30); do
         api GET "/mail/$alice_id/mailboxes" >/dev/null
@@ -1892,7 +1901,7 @@ if should_run 35; then
         sleep 1
     done
     used_before=$(used_bytes)
-    deleted=$(imap_as_alice "a2 DELETE \"$gone_folder\"\r\n")
+    deleted=$(imap_session "$ALICE_EMAIL" "$ALICE_PASSWORD" "a2 DELETE \"$gone_folder\"\r\n")
     found_after=1
     for _ in $(seq 1 90); do
         api GET "/mail/$alice_id/mailboxes" >/dev/null
@@ -1918,6 +1927,401 @@ if should_run 35; then
     fi
 else
     skip "probe 35 not selected"
+fi
+
+# The team mailbox the last probes share, made once a run: Desk, with Bob and Carol in it and Alice, the admin, outside.
+# Each of the three has an app password. MAILBOX is ready once all of it took.
+DESK="desk-$RUN@$MAIL_DOMAIN"
+MAILBOX=''
+team_mailbox() {
+    if [ -n "$MAILBOX" ]; then return 0; fi
+    team_people
+    DESK_ID=$(addressed_team Desk "$DESK" mailbox "$BOB_ID" "$CAROL_ID")
+    read -r BOB_KEY BOB_KEY_ID <<<"$(app_password "$BOB_JAR")"
+    read -r CAROL_KEY _ <<<"$(app_password "$CAROL_JAR")"
+    read -r ALICE_KEY _ <<<"$(app_password "$JAR")"
+    MAILBOX=failed
+    if [ "$TEAMS" = ready ] && [ -n "$DESK_ID" ] && [ -n "$BOB_KEY_ID" ] && [ -n "$CAROL_KEY" ] && [ -n "$ALICE_KEY" ]; then
+        MAILBOX=ready
+    fi
+}
+
+# app_password <cookie jar>: a new app password of the person in that jar, and its ID.
+app_password() {
+    local made
+    made=$(JAR="$1" api POST /auth/api-key/create '{"name":"Mail probe"}')
+    printf '%s %s' "$(printf '%s' "$made" | grep -o '"key":"[^"]*"' | cut -d'"' -f4 || true)" "$(printf '%s' "$made" | first_id)"
+}
+
+no_mailbox() { fail "Bob, Carol, the team mailbox <$DESK> and the app passwords could not be set up (team '${DESK_ID:-}', teams $TEAMS)"; }
+
+# imap_append <tag> <subject>: the APPEND of a small message to the INBOX, without its closing \r\n.
+imap_append() {
+    local message
+    message=$(printf 'From: probe@example.com\r\nSubject: %s\r\n\r\nprobe' "$2")
+    printf '%s APPEND INBOX {%s+}\r\n%s' "$1" "${#message}" "$message"
+}
+
+# mail_files <start of a subject>: each message file in any person's or team's Maildir whose subject starts with that, as
+# "<home|team>/<ID> <folder> <subject> <flags>".
+mail_files() {
+    dc exec -T -e SUBJECT="$1" eigen-api sh -c \
+        'cd /app/data && grep -r -m1 -H --include="*,S=*" "^Subject: $SUBJECT" home team' 2>/dev/null | tr -d '\r' |
+        sed -nE -e 's#/Maildir/(cur|new)/#/Maildir/.INBOX/\1/#' \
+            -e 's#^([^/]+/[^/]+)/eigen\.mail/Maildir/\.([^/]+)/(cur|new)/[^:]+(:2,([A-Za-z]*))?:Subject: (.*)$#\1 \2 \6 \5#p' |
+        sort || true
+}
+
+# mail_owners <subject>: whose Maildirs hold it, one name a copy, on one line.
+mail_owners() { mail_files "$1" | cut -d' ' -f1 | sort | tr '\n' ' '; }
+
+##############################################################################
+header "Probe 36 — mail to a team mailbox lands once, in the team's Maildir alone, and copies still reach a team's members"
+##############################################################################
+# One message goes to Desk alone, another to Desk and to Sales, whose mail is a copy to every member. The files on disk
+# are counted over every Maildir of the server, so a copy in any folder of anybody shows.
+if should_run 36; then
+    deliver_mail
+    team_mailbox
+    alone_subject="mailbox-alone-probe-$RUN"
+    both_subject="mailbox-and-copies-probe-$RUN"
+    alone_sent=$(outside_dialog "$alone_subject" "$DESK")
+    both_sent=$(outside_dialog "$both_subject" "$DESK" "$SALES")
+    left_queue "$alone_subject" || true
+    left_queue "$both_subject" || true
+    alone=$(mail_owners "$alone_subject")
+    both=$(mail_owners "$both_subject")
+    both_expected=$(printf '%s\n' "home/$BOB_ID" "home/$CAROL_ID" "team/$DESK_ID" | sort | tr '\n' ' ')
+    listed=$(copies_within "$BOB_JAR" "team_$DESK_ID" "$alone_subject")
+    if [ "$MAILBOX" != ready ]; then
+        no_mailbox
+    elif [ "$alone" != "team/$DESK_ID " ]; then
+        fail "expected the mail to <$DESK> in team/$DESK_ID alone, found it in '$alone': $(oneline "$alone_sent")"
+    elif [ "$both" != "$both_expected" ]; then
+        fail "expected the mail to <$DESK> and <$SALES> in '$both_expected', found it in '$both': $(oneline "$both_sent")"
+    elif [ "$listed" != 1 ]; then
+        fail "the API shows Bob $listed copies in the team mailbox, expected 1"
+    else
+        ok "mail to <$DESK> is one file, in the team's Maildir, which Bob sees through the API, and <$SALES> still copies to Bob and Carol"
+    fi
+else
+    skip "probe 36 not selected"
+fi
+
+##############################################################################
+header "Probe 37 — only a member's app password opens the team mailbox over IMAP"
+##############################################################################
+# Bob logs in as the team and files a message, which must land in the team's Maildir. His account password and Alice's
+# app password each open their own mailbox, so their refusal at the team's is about the team. A refusal must be
+# AUTHENTICATIONFAILED: a login helper that can't reach the API answers NO too, but UNAVAILABLE.
+# imap_refused <transcript>: whether its login was refused as a wrong password.
+imap_refused() { printf '%s\n' "$1" | grep -q '^a1 NO \[AUTHENTICATIONFAILED\]'; }
+
+# imap_opened <transcript>: whether its login was taken.
+imap_opened() { printf '%s\n' "$1" | grep -q '^a1 OK'; }
+
+if should_run 37; then
+    team_mailbox
+    login_subject="mailbox-login-probe-$RUN"
+    opened=$(imap_session "$DESK" "$BOB_KEY" "$(imap_append a2 "$login_subject")\r\n")
+    filed=$(mail_owners "$login_subject")
+    account_own=$(imap_session "$BOB_EMAIL" "$ALICE_PASSWORD")
+    account=$(imap_session "$DESK" "$ALICE_PASSWORD")
+    outsider_own=$(imap_session "$ALICE_EMAIL" "$ALICE_KEY")
+    outsider=$(imap_session "$DESK" "$ALICE_KEY")
+    if [ "$MAILBOX" != ready ]; then
+        no_mailbox
+    elif ! imap_opened "$opened" || [ "$filed" != "team/$DESK_ID " ]; then
+        fail "Bob's app password did not file a message in team/$DESK_ID as <$DESK> (found in '$filed'): $(oneline "$opened")"
+    elif ! imap_opened "$account_own" || ! imap_opened "$outsider_own"; then
+        fail "Bob's account password or Alice's app password does not open their own mailbox, so a refusal proves nothing: $(oneline "$account_own $outsider_own")"
+    elif ! imap_refused "$account"; then
+        fail "Bob's account password was not refused at <$DESK>: $(oneline "$account")"
+    elif ! imap_refused "$outsider"; then
+        fail "the app password of Alice, who is not in the team, was not refused at <$DESK>: $(oneline "$outsider")"
+    else
+        ok "Bob's app password opens the team's Maildir as <$DESK>; his account password and Alice's app password are refused there"
+    fi
+else
+    skip "probe 37 not selected"
+fi
+
+##############################################################################
+header "Probe 38 — a member sends as the team only when signed in as the team"
+##############################################################################
+if should_run 38; then
+    team_mailbox
+    if [ "$MAILBOX" != ready ]; then
+        no_mailbox
+    else
+        anvil_reserve 3
+        probe_submission "AUTH <$DESK> with Bob's app password + MAIL FROM <$DESK>" "$DESK" "$BOB_KEY" "$DESK" accept
+        probe_submission "AUTH <$DESK> with Bob's app password + MAIL FROM <$BOB_EMAIL>" "$DESK" "$BOB_KEY" "$BOB_EMAIL" reject
+        probe_submission "AUTH <$BOB_EMAIL> with Bob's app password + MAIL FROM <$DESK>" "$BOB_EMAIL" "$BOB_KEY" "$DESK" reject
+    fi
+else
+    skip "probe 38 not selected"
+fi
+
+##############################################################################
+header "Probe 39 — 12 IMAP clients of one team mailbox stay open from one IP"
+##############################################################################
+# Dovecot allows 10 sessions per login and IP by default, and every member signs in as the team's one address. Its log
+# must show one client IP, or the limit was not tested.
+if should_run 39; then
+    team_mailbox
+    pids=() clients=() transcripts=()
+    for i in $(seq 1 12); do
+        key=$BOB_KEY
+        if [ $((i % 2)) = 0 ]; then key=$CAROL_KEY; fi
+        imap_idle "$DESK" "$key" "$SCRATCH/imap-desk-$i"
+        pids+=("$IDLE_WRITER" "$IDLE_CLIENT")
+        clients+=("$IDLE_CLIENT")
+        transcripts+=("$SCRATCH/imap-desk-$i")
+    done
+    imap_idling "${transcripts[@]}" || true
+    sleep 3
+    open=0
+    for i in $(seq 0 11); do
+        if kill -0 "${clients[$i]}" 2>/dev/null && grep -qs '^+ idling' "${transcripts[$i]}"; then open=$((open + 1)); fi
+    done
+    ips=$(dc logs --no-color dovecot 2>&1 | grep -F "Login: user=<$DESK>" | tail -n 12 |
+        sed -n 's/.*rip=\([^,]*\),.*/\1/p' | sort -u | tr '\n' ' ' || true)
+    imap_stop "${pids[@]}"
+    if [ "$MAILBOX" != ready ]; then
+        no_mailbox
+    elif [ "$open" != 12 ]; then
+        fail "$open of 12 IMAP clients on <$DESK> stayed open: $(oneline "$(grep -h '^a1 NO\|^\* BYE' "${transcripts[@]}" | sort -u || true)")"
+    elif [ "$(printf '%s' "$ips" | wc -w | tr -d ' ')" != 1 ]; then
+        fail "Dovecot saw the clients come from '$ips', not from one IP, so its limit was not tested"
+    else
+        ok "12 IMAP clients on <$DESK> from ${ips% } are open at once"
+    fi
+else
+    skip "probe 39 not selected"
+fi
+
+##############################################################################
+header "Probe 40 — two IMAP clients and the API write one team mailbox at once, and every message is there once"
+##############################################################################
+# In each of 24 rounds, each of the three writers files a message of its own in the INBOX, marks it read and starred, and
+# then leaves it, moves it to the Archive or deletes it; and all three put a flag of their own on one shared message. So
+# the end state is known: the files with their flags, the API's lists and what a new IMAP client reads must all match
+# it. No message is moved by one writer while another flags it, the one race IMAP.md accepts a duplicate for. The IMAP
+# writers log in first and wait for a marker, so the three start together, and pause in each round, to stay as slow as
+# the API's.
+BOX="box-$RUN"
+ROUNDS=$(seq -w 1 24)
+
+# imap_ask <transcript> <tag> <command>: sends the command and waits for its answer there, as a mail app does. Dovecot may
+# finish a later command first, and $ would then be another SEARCH's messages.
+imap_ask() {
+    printf '%s %s\r\n' "$2" "$3"
+    for _ in $(seq 1 240); do
+        if grep -q "^$2 " "$1"; then return; fi
+        sleep 0.25
+    done
+}
+
+# imap_writer <name> <app password> <flag for the shared messages> <marker file> <transcript>: $ goes to the last
+# SEARCH's messages.
+imap_writer() {
+    local n own append
+    {
+        printf 'a1 LOGIN "%s" "%s"\r\na2 SELECT INBOX\r\n' "$DESK" "$2"
+        for _ in $(seq 1 60); do
+            [ -f "$4" ] && break
+            sleep 0.5
+        done
+        for n in $ROUNDS; do
+            own="$BOX-$1-$n"
+            append=$(imap_append "b$n" "$own")
+            imap_ask "$5" "b$n" "${append#* }"
+            imap_ask "$5" "d$n" "SEARCH RETURN (SAVE) SUBJECT \"$own\""
+            imap_ask "$5" "e$n" 'STORE $ +FLAGS (\Seen \Flagged)'
+            case $((10#$n % 3)) in
+                1) imap_ask "$5" "f$n" 'MOVE $ Archive' ;;
+                2)
+                    imap_ask "$5" "f$n" 'STORE $ +FLAGS (\Deleted)'
+                    imap_ask "$5" "g$n" 'EXPUNGE'
+                    ;;
+            esac
+            imap_ask "$5" "h$n" "SEARCH RETURN (SAVE) SUBJECT \"$BOX-shared-$n\""
+            imap_ask "$5" "i$n" "STORE \$ +FLAGS ($3)"
+            sleep 0.2
+        done
+        printf 'a9 LOGOUT\r\n'
+    } | imap_pipe
+}
+
+# box_import <subject>: Bob imports a message into the team's INBOX; prints its ID.
+box_import() {
+    api POST "/mail/team_$DESK_ID/import" "$(printf 'From: probe@example.com\r\nSubject: %s\r\n\r\nprobe' "$1")" | first_id
+}
+
+# api_writer: the same rounds through the API, with the shared messages' IDs in SHARED.
+api_writer() {
+    local n id shared=0 mail="/mail/team_$DESK_ID/message"
+    for n in $ROUNDS; do
+        id=$(box_import "$BOX-api-$n")
+        api PUT "$mail/flags" "{\"ids\":[\"$id\"],\"read\":true,\"flagged\":true}"
+        case $((10#$n % 3)) in
+            1) move "$id" Archive "team_$DESK_ID" ;;
+            2) api POST "$mail/delete" "{\"ids\":[\"$id\"]}" ;;
+        esac
+        api PUT "$mail/flags" "{\"ids\":[\"${SHARED[$shared]}\"],\"read\":true}"
+        shared=$((shared + 1))
+    done
+}
+
+# box_by_api / box_by_imap: "<folder> <subject>" of the probe's messages, as the API lists them and as IMAP reads them.
+box_by_api() {
+    local box
+    api GET "/mail/team_$DESK_ID/mailboxes" >/dev/null
+    for box in INBOX Archive; do
+        api GET "/mail/team_$DESK_ID/mailbox/$box?limit=500" | grep -o "\"subject\":\"$BOX-[^\"]*\"" | cut -d'"' -f4 |
+            sed "s/^/$box /" || true
+    done | sort
+}
+box_by_imap() {
+    local box
+    for box in INBOX Archive; do
+        imap_session "$DESK" "$BOB_KEY" "a2 SELECT $box\r\na3 FETCH 1:* (BODY.PEEK[HEADER.FIELDS (SUBJECT)])\r\n" |
+            tr -d '\r' | sed -n "s/^Subject: \($BOX-.*\)/$box \1/p"
+    done | sort
+}
+
+# unlike <expected> <found>: the lines in one alone, "<" for a missing one and ">" for one too many; empty when equal.
+unlike() { oneline "$(diff <(printf '%s\n' "$1") <(printf '%s\n' "$2") | grep '^[<>]' || true)" | cut -c1-600; }
+
+if should_run 40; then
+    team_mailbox
+    SHARED=()
+    expected=$(for n in $ROUNDS; do
+        echo "team/$DESK_ID INBOX $BOX-shared-$n FRS"
+        for writer in a b api; do
+            case $((10#$n % 3)) in
+                (0) echo "team/$DESK_ID INBOX $BOX-$writer-$n FS" ;;
+                (1) echo "team/$DESK_ID Archive $BOX-$writer-$n FS" ;;
+            esac
+        done
+    done | sort)
+    expected_list=$(printf '%s\n' "$expected" | cut -d' ' -f2,3 | sort)
+    files='' listed='' read_back='' selected=no
+    if [ "$MAILBOX" = ready ]; then
+        # As an open Mail app does, so the API watches the folders while the IMAP clients write.
+        JAR="$BOB_JAR" api GET "/mail/team_$DESK_ID/mailboxes" >/dev/null
+        for n in $ROUNDS; do SHARED+=("$(JAR="$BOB_JAR" box_import "$BOX-shared-$n")"); done
+        marker="$SCRATCH/box-start"
+        rm -f "$marker"
+        imap_writer a "$BOB_KEY" '\Flagged' "$marker" "$SCRATCH/box-a" >"$SCRATCH/box-a" &
+        writer_a=$!
+        imap_writer b "$CAROL_KEY" '\Answered' "$marker" "$SCRATCH/box-b" >"$SCRATCH/box-b" &
+        writer_b=$!
+        for _ in $(seq 1 25); do
+            if grep -qs '^a2 OK' "$SCRATCH/box-a" && grep -qs '^a2 OK' "$SCRATCH/box-b"; then
+                selected=yes
+                break
+            fi
+            sleep 1
+        done
+        touch "$marker"
+        JAR="$BOB_JAR" api_writer >"$SCRATCH/box-api"
+        wait "$writer_a" "$writer_b" || true
+        files=$(mail_files "$BOX-")
+        # The API learns of the last IMAP changes from its watchers, a moment later.
+        for _ in $(seq 1 30); do
+            listed=$(JAR="$BOB_JAR" box_by_api)
+            [ "$listed" = "$expected_list" ] && break
+            sleep 1
+        done
+        read_back=$(box_by_imap)
+    fi
+    refused=$(grep -hE '^[a-i][0-9]+ (NO|BAD)' "$SCRATCH/box-a" "$SCRATCH/box-b" 2>/dev/null | head -n 3 || true)
+    if [ "$MAILBOX" != ready ]; then
+        no_mailbox
+    elif [ "$selected" != yes ]; then
+        fail "the two IMAP writers did not both open the team's INBOX: $(transcript_tail "$SCRATCH/box-a") $(transcript_tail "$SCRATCH/box-b")"
+    elif [ "$files" != "$expected" ]; then
+        fail "the team's Maildir is not what the three writers left (< missing, > too many): $(unlike "$expected" "$files") IMAP refusals: $(oneline "$refused")"
+    elif [ "$listed" != "$expected_list" ]; then
+        fail "the files are right, but after 30 s the API lists others (< missing, > too many): $(unlike "$expected_list" "$listed")"
+    elif [ "$read_back" != "$expected_list" ]; then
+        fail "the files are right, but a new IMAP client reads others (< missing, > too many): $(unlike "$expected_list" "$read_back")"
+    else
+        ok "after 24 rounds by two IMAP clients and the API at once, the files with their flags, the API and IMAP all show the same $(printf '%s\n' "$expected" | grep -c .) messages, each once"
+    fi
+else
+    skip "probe 40 not selected"
+fi
+
+##############################################################################
+header "Probe 41 — whatever ends a member's access, or the mailbox, cuts off the open IMAP client and refuses the next login"
+##############################################################################
+# Five ends, each on a client that idles on the team mailbox. After each one a login that should still work must work, so
+# a refusal is not a Dovecot or a mailbox that broke; and what the next end needs is put back. Runs last, since it
+# deletes Bob's app password.
+# access_ends <what> <app password> <method> <path> <json>: opens the client, makes the call, and adds to WRONG what
+# still works after it.
+WRONG=''
+access_ends() {
+    local transcript="$SCRATCH/imap-access-ends" answer relogin
+    imap_idle "$DESK" "$2" "$transcript"
+    if imap_idling "$transcript"; then
+        answer=$(api "$3" "$4" "$5")
+        if ! imap_cut "$IDLE_CLIENT"; then WRONG+="$1: the open client stayed ($(oneline "$answer" | cut -c1-200)); "; fi
+        relogin=$(imap_session "$DESK" "$2")
+        if ! imap_refused "$relogin"; then WRONG+="$1: the next login was not refused ($(oneline "$relogin" | cut -c1-200)); "; fi
+    else
+        WRONG+="$1: the client never reached IDLE ($(transcript_tail "$transcript")); "
+    fi
+    imap_stop "$IDLE_WRITER" "$IDLE_CLIENT"
+}
+
+# still_opens <after what> <login> <app password>: adds to WRONG when that login is refused.
+still_opens() {
+    local transcript
+    transcript=$(imap_session "$2" "$3")
+    if ! imap_opened "$transcript"; then WRONG+="$1: <$2> no longer opens ($(oneline "$transcript" | cut -c1-200)); "; fi
+}
+
+if should_run 41; then
+    team_mailbox
+    if [ "$MAILBOX" = ready ]; then
+        front="front-$RUN@$MAIL_DOMAIN"
+        address_path="/team/team_$DESK_ID/address"
+        membership="{\"teamId\":\"$DESK_ID\",\"userId\":\"$BOB_ID\",\"organizationId\":\"$ORG_ID\"}"
+
+        access_ends 'Bob leaves the team' "$BOB_KEY" POST /auth/organization/remove-team-member "$membership"
+        still_opens 'Bob left the team, Carol did not' "$DESK" "$CAROL_KEY"
+        api POST /auth/organization/add-team-member "$membership" >/dev/null
+
+        access_ends 'Carol is deactivated' "$CAROL_KEY" PUT "/settings/user/$CAROL_ID/active" '{"active":false}'
+        still_opens 'Carol is deactivated, Bob is back' "$DESK" "$BOB_KEY"
+        api PUT "/settings/user/$CAROL_ID/active" '{"active":true}' >/dev/null
+
+        access_ends 'the address changes' "$BOB_KEY" PUT "$address_path" "$(address_body "$front" mailbox)"
+        still_opens 'the address changed' "$front" "$BOB_KEY"
+        api PUT "$address_path" "$(address_body "$DESK" mailbox)" >/dev/null
+
+        access_ends 'the mailbox is switched off' "$BOB_KEY" PUT "$address_path" \
+            '{"address":null,"mailbox":false,"internalOnly":false}'
+        api PUT "$address_path" "$(address_body "$DESK" mailbox)" >/dev/null
+        still_opens 'the mailbox is on again' "$DESK" "$BOB_KEY"
+
+        JAR="$BOB_JAR" access_ends "Bob's app password is deleted" "$BOB_KEY" POST /auth/api-key/delete \
+            "{\"keyId\":\"$BOB_KEY_ID\"}"
+        still_opens "Bob's app password is deleted, Carol's is not" "$DESK" "$CAROL_KEY"
+    fi
+    if [ "$MAILBOX" != ready ]; then
+        no_mailbox
+    elif [ -n "$WRONG" ]; then
+        fail "${WRONG%; }"
+    else
+        ok "leaving the team, a deactivation, a deleted app password, the mailbox switched off and a changed address each cut off the open client and refuse the next login"
+    fi
+else
+    skip "probe 41 not selected"
 fi
 
 ##############################################################################

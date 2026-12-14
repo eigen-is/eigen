@@ -88,4 +88,5 @@ export type DriveAccessRecipient = {
     hasReadAccess: boolean;
     needsGuestAdmission: boolean;
 };
-export type DriveAccessCheckResult = { canShare: boolean; recipients: DriveAccessRecipient[] };
+// The name is the path's own, because a draft's link carries whatever name its writer gave it.
+export type DriveAccessCheckResult = { name: string; canShare: boolean; recipients: DriveAccessRecipient[] };

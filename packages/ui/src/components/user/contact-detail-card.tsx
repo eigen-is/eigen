@@ -1,29 +1,30 @@
-// One contact shown as a card: name, job title, company, emails, phone numbers, addresses, birthday and
-// notes. Views such as Contacts' detail and the .vcf preview show it.
+// One contact shown as a card: name, job title, company, emails, phone numbers, addresses, birthday and notes. Views
+// such as Contacts' detail and the .vcf preview show it.
 
-import { getMailComposeUrl } from '@workspace/lib/api';
 import { readableTextColor } from '@workspace/lib/constants/colors';
 import { formatDateOnly } from '@workspace/lib/date';
-import { useHasMailbox } from '@workspace/lib/public';
 import type { Address, Contact } from '@workspace/lib/types/contact';
 import { contactFullName } from '@workspace/lib/types/contact';
+import { cleanAddress } from '@workspace/lib/validation';
 import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
 import { Building, Calendar, Mail, MapPin, Phone } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge } from '../badge';
 import { DetailSection } from '../layout/app/detail-item';
+import { MailComposeLink } from './mail-compose-link';
 import { UserDetailHero } from './user-detail-hero';
 
-export type ContactDetailCardProps = {
+type ContactDetailCardProps = {
     contact: Contact;
     labels: { name: string; color?: string }[];
+    // The mail account its addresses write from, such as a team's. Without one, the viewer's own.
+    mailOwnerId?: string;
     className?: string;
 };
 
-export function ContactDetailCard({ contact, labels, className }: ContactDetailCardProps) {
+export function ContactDetailCard({ contact, labels, mailOwnerId, className }: ContactDetailCardProps) {
     const addresses = contact.address ?? [];
-    const hasMailbox = useHasMailbox();
 
     return (
         <div className={cn('flex flex-col md:flex-row gap-8', className)}>
@@ -58,15 +59,9 @@ export function ContactDetailCard({ contact, labels, className }: ContactDetailC
                     <div className="space-y-4">
                         {contact.email.length > 0 && (
                             <Field icon={Mail} label="Email">
-                                {contact.email.map((email, index) => (
+                                {contact.email.map(cleanAddress).map((email, index) => (
                                     <div key={index}>
-                                        {hasMailbox ? (
-                                            <a className="text-primary hover:underline" href={getMailComposeUrl(email)}>
-                                                {email}
-                                            </a>
-                                        ) : (
-                                            email
-                                        )}
+                                        <MailComposeLink email={email} ownerId={mailOwnerId} className="text-primary" />
                                     </div>
                                 ))}
                             </Field>

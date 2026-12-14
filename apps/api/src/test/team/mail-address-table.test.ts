@@ -9,7 +9,8 @@ function olderInstall(): Database {
     return db;
 }
 
-// The mail_address table holds the addresses on the mail domain that a team owns, and whether they take mail from inside only.
+// The mail_address table holds the addresses on the mail domain that a team owns, whether they take mail from inside only,
+// and whether the team has a mailbox of its own.
 describe('The mail_address table', () => {
     test('an install made before the table gets it at the next start, and a second start changes nothing', () => {
         const db = olderInstall();
@@ -20,9 +21,38 @@ describe('The mail_address table', () => {
         ensureAuthSchemaColumns(db);
 
         const columns = db.query<{ name: string }, []>(`PRAGMA table_info("mail_address")`).all();
-        expect(columns.map((column) => column.name)).toEqual(['address', 'team_id', 'user_id', 'internal_only']);
+        expect(columns.map((column) => column.name)).toEqual([
+            'address',
+            'team_id',
+            'user_id',
+            'internal_only',
+            'mailbox',
+        ]);
         expect(db.query('SELECT * FROM "mail_address"').all()).toEqual([
-            { address: 'sales@test.eigen.is', team_id: 'team_a', user_id: null, internal_only: 1 },
+            { address: 'sales@test.eigen.is', team_id: 'team_a', user_id: null, internal_only: 1, mailbox: 0 },
+        ]);
+    });
+
+    // As made by a build that had the table but knew no team mailbox.
+    test('a table without the mailbox column gets it, and its rows stay as copies to every member', () => {
+        const db = olderInstall();
+        db.run(`CREATE TABLE "mail_address" (
+            "address" text PRIMARY KEY NOT NULL,
+            "team_id" text,
+            "user_id" text,
+            "internal_only" integer NOT NULL DEFAULT 0,
+            CHECK (("team_id" IS NULL) <> ("user_id" IS NULL)),
+            CHECK ("address" = lower("address"))
+        )`);
+        db.run(`INSERT INTO "mail_address" ("address", "team_id", "internal_only") VALUES
+            ('billing@test.eigen.is', 'team_b', 1), ('sales@test.eigen.is', 'team_a', 0)`);
+
+        ensureAuthSchemaColumns(db);
+        ensureAuthSchemaColumns(db);
+
+        expect(db.query('SELECT * FROM "mail_address" ORDER BY "address"').all()).toEqual([
+            { address: 'billing@test.eigen.is', team_id: 'team_b', user_id: null, internal_only: 1, mailbox: 0 },
+            { address: 'sales@test.eigen.is', team_id: 'team_a', user_id: null, internal_only: 0, mailbox: 0 },
         ]);
     });
 

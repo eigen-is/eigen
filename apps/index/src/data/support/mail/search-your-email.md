@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, search, find, email]
 related: [mail/get-started]
 order: 30
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Find a message by who sent it, who it went to, its subject, or its text. Search the folder you're in, or all your mail at once.
@@ -29,6 +29,8 @@ To see the whole folder again, delete the text from the box.
 3. Matching emails appear under the **Mail** heading. Click one to open it.
 
 This search looks through every folder except **Trash** and **Spam**. To search those, open the folder and use its own search box.
+
+In Mail, this searches the mailbox on screen, so with a [team mailbox](/support/mail/team-mailbox) open it finds your team's mail. In the other apps it searches your own.
 
 The same box finds files and other things in Eigen too. To see only email, type `mail:` before your words.
 

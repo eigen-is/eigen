@@ -12,6 +12,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { EIGEN_DOC_TYPE_INFO, withEigenExtension } from '@workspace/lib/types/drive';
 import type { Reference } from '@workspace/lib/types/owner';
 import { teamOwnerId } from '@workspace/lib/types/owner';
+import { cleanAddress } from '@workspace/lib/validation';
 import { useMemo } from 'react';
 import { AppError, onMutationError } from '../../api-error';
 import { driveKeys, invalidateItemCreated } from '../../drive/hooks/keys';
@@ -26,9 +27,8 @@ type ChatSections = {
     teams: { id: string; name: string; chats: DrivePath[] }[];
 };
 
-// One aggregate request for the personal and team chats, split into sidebar sections that keep its newest-first
-// order. A caller that shows them only now and then, such as the New chat wizard in team mode, passes `enabled` false
-// until it does.
+// One request for the personal and team chats, split into sidebar sections that keep its newest-first order. A caller
+// that shows them only now and then, such as the New chat wizard, passes `enabled` false until it does.
 export function useChatSections(enabled: boolean = true): ChatSections & { isLoading: boolean } {
     const { data: chats, isLoading } = useAggregateMimeContent(CHAT_MIME_SLUG, STALE_TIME.ONE_MINUTE, enabled);
     const { data: myTeams, isLoading: teamsLoading } = useMyTeams();
@@ -189,10 +189,10 @@ export function useStartChatWith(): (email: string) => Promise<'opened' | { emai
     const queryClient = useQueryClient();
     const { user } = useAuth();
     const ownerId = user?.id || '';
-    const myEmail = (user?.email ?? '').toLowerCase();
+    const myEmail = cleanAddress(user?.email ?? '');
 
     return async (address) => {
-        const email = address.toLowerCase();
+        const email = cleanAddress(address);
         // The user is never their own counterpart, and a target of only themselves would match every unshared chat.
         if (!ownerId || !email || email === myEmail) return { email };
         // A failed lookup, such as an own-domain address no member holds, falls through to opening the wizard.

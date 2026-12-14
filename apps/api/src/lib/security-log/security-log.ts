@@ -17,6 +17,7 @@ import type {
     SecurityLogLine,
     SettingChanges,
 } from '@workspace/lib/types/security-log';
+import { truncateText } from '@workspace/lib/validation';
 import { getServerDataPath, SERVER_FILES } from '../config/paths';
 import { getServerSettings } from '../config/server-settings';
 import type { User } from '../user';
@@ -30,7 +31,7 @@ export const ACCOUNT_SIGN_INS_PER_DAY = 500;
 // One account's own changes of one kind, far above what a person does by hand.
 export const OWN_CHANGES_PER_DAY = 100;
 // Every string is cut to this many characters, so a crafted header cannot grow a line.
-export const FIELD_MAX = 256;
+export const FIELD_MAX_LENGTH = 256;
 // A read answers at most this many lines, the last of the day, so a flood makes no huge answer.
 export const SECURITY_LOG_READ_MAX = 5000;
 
@@ -163,8 +164,8 @@ function bound(_key: string, value: unknown): unknown {
 // No CR, LF, line or paragraph separator, escape sequence or bidi control survives, so no terminal, viewer or JSON
 // reader splits a line or shows it reversed.
 function cut(value: string): string {
-    const points = [...value.replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, '')];
-    return points.length > FIELD_MAX ? `${points.slice(0, FIELD_MAX).join('')}…` : points.join('');
+    const line = value.replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, '');
+    return line.length > FIELD_MAX_LENGTH ? `${truncateText(line, FIELD_MAX_LENGTH)}…` : line;
 }
 
 // The first failure, then at most one report an hour, which counts the lines lost since the last.

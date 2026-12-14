@@ -5,6 +5,7 @@
 
 import { useRouter } from '@tanstack/react-router';
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
+import { SHARE_MESSAGE_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import { useRequestAccess } from '@workspace/lib/drive';
 import { usePerson } from '@workspace/lib/public';
 import { parseReference } from '@workspace/lib/types/owner';
@@ -53,7 +54,7 @@ export function RequestAccessView({ ownerId, mountId, pathId }: RequestAccessVie
         <div className="flex flex-col items-center justify-center h-full w-full gap-6 p-8 text-center">
             <LockKeyhole className="h-12 w-12 text-muted-foreground" />
             <div className="space-y-1">
-                <h2 className="text-lg font-medium">You need access</h2>
+                <h2 className="eigen-title">You need access</h2>
                 {(owner.kind === 'member' || owner.kind === 'team') && (
                     <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
                         <UserAvatar reference={ownerRef} size="sm" />
@@ -79,6 +80,7 @@ export function RequestAccessView({ ownerId, mountId, pathId }: RequestAccessVie
                             placeholder="Add a message (optional)"
                             value={message}
                             onChange={(e) => setMessage(e.target.value)}
+                            maxLength={SHARE_MESSAGE_MAX_LENGTH}
                             rows={3}
                             className="w-full"
                             autoFocus

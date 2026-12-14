@@ -1,4 +1,12 @@
-// Names better-auth gives its own records, which the server's sign-in rules and Space's security pages both read.
+// What an account's forms and the server's sign-in rules share: the longest name a person or an app password may have,
+// and the names better-auth gives its own records.
 
 // better-auth's provider id for a password login; every other login is a sign-in provider's.
 export const CREDENTIAL_PROVIDER_ID = 'credential';
+
+// A person's name on their account.
+export const MEMBER_NAME_MAX_LENGTH = 100;
+export const APP_PASSWORD_NAME_MAX_LENGTH = 32;
+
+// The digits of a code from an authenticator app or a guest's email.
+export const SIGN_IN_CODE_LENGTH = 6;

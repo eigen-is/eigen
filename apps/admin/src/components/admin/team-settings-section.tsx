@@ -2,7 +2,7 @@
 // the quota overrides that raise its members' storage limits above the server's defaults. Edit opens them on a
 // PageForm. The avatar saves as it changes; the rest saves through one Save, which toasts once, and a refused save is
 // toasted there, or shown under the address when it is taken, and keeps the form open with what was typed. The view
-// says when the address reaches no member with a mailbox here, since its mail then goes to the admins.
+// names the address with the way its mail goes, and says when that mail reaches no member.
 
 import { useCalendars } from '@workspace/lib/calendar';
 import { CALENDAR_PERMISSION_LABELS } from '@workspace/lib/constants/calendar';
@@ -12,6 +12,7 @@ import {
     isTeamAddressTaken,
     useRemoveTeamAvatar,
     useSaveTeamSettings,
+    useTeamMembers,
     useTeamSettings,
     useUploadTeamAvatar,
 } from '@workspace/lib/team';
@@ -19,22 +20,29 @@ import type { OrgTeam } from '@workspace/lib/types/admin';
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
 import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import { addressLocalPart, FIELD_MESSAGES } from '@workspace/lib/validation';
+import { FIELD_MESSAGES, quotaProblem } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { Button } from '@workspace/ui/components/button';
-import { FieldError } from '@workspace/ui/components/field';
-import { Input } from '@workspace/ui/components/input';
-import { Label } from '@workspace/ui/components/label';
-import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
-import { Separator } from '@workspace/ui/components/separator';
-import { UserAvatar } from '@workspace/ui/components/user';
-import { Pencil } from 'lucide-react';
-import { useId, useState } from 'react';
-import { SwitchRow } from './switch-row';
+import { PageForm, SettingRow, SettingsRows, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
+import { SelectField } from '@workspace/ui/components/select-field';
+import { TextField } from '@workspace/ui/components/text-field';
+import { UserDetailHero } from '@workspace/ui/components/user';
+import { useState } from 'react';
+import { DetailRow, DetailRows } from './detail-row';
 import type { TeamAddressDraft } from './team-address-fields';
-import { TeamAddressFields, teamAddressChange, teamAddressProblem } from './team-address-fields';
+import {
+    NO_MEMBERS_NOTE,
+    TEAM_MAIL_LABELS,
+    TeamAddressFields,
+    teamAddressChange,
+    teamAddressDraft,
+    teamAddressProblem,
+} from './team-address-fields';
+
+const CALENDAR_PERMISSION_OPTIONS = CALENDAR_SHARE_PERMISSIONS.map((value) => ({
+    value,
+    label: CALENDAR_PERMISSION_LABELS[value],
+}));
 
 type TeamSettingsSectionProps = {
     team: OrgTeam;
@@ -60,6 +68,8 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
     const [avatarUrl, setAvatarUrl] = useState(freshAvatarUrl);
 
     const { data: settings } = useTeamSettings(team.id);
+    const { data: members } = useTeamMembers(team.id);
+    const noMembers = members?.length === 0;
     const { data: config } = usePublicConfig();
     // A team address takes mail only while this server hosts mail.
     const mailDomain = config?.mailEnabled ? config.mailDomain : undefined;
@@ -68,6 +78,8 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
     const { data: calendars = [] } = useCalendars(ownerId, !!settings && calendarEnabled);
     const homeDataLabel = useHomeDataLabel();
 
+    const savedAddress = teamAddressDraft(settings);
+    const { mail } = savedAddress;
     const defaultCal = calendars.find((c) => c.isDefault);
     const notifyMembers = settings?.notifyMembers !== false;
     const overrides = settings?.memberOverrides;
@@ -79,82 +91,63 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
         .join(' · ');
     const calendarPermission = defaultCal?.shares?.find((s) => s.targetId === ownerId)?.permission ?? 'read';
 
+    if (editing) {
+        return (
+            <TeamSettingsForm
+                team={team}
+                organizationId={organizationId}
+                saved={{
+                    name: team.name,
+                    calendarEnabled,
+                    calendarPermission,
+                    notifyMembers,
+                    homeDataMaxMB: overrides?.homeDataMaxMB?.toString() ?? '',
+                    mountMaxMB: overrides?.defaultMountMaxSizeMB?.toString() ?? '',
+                    ...savedAddress,
+                }}
+                mailDomain={mailDomain}
+                noMembers={noMembers}
+                defaultCalendar={defaultCal}
+                avatarUrl={avatarUrl}
+                onAvatarChange={() => setAvatarUrl(freshAvatarUrl())}
+                onDone={() => setEditing(false)}
+            />
+        );
+    }
+
     return (
         <>
-            <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                    <UserAvatar size="lg" name={team.name} avatar={avatarUrl} />
-                    <h2 className="text-xl font-medium truncate">{team.name}</h2>
-                </div>
-                {!editing && (
-                    <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
-                        <Pencil className="h-4 w-4 mr-1" />
+            <UserDetailHero name={team.name} avatar={avatarUrl} />
+            <SettingsSection
+                title="Settings"
+                action={
+                    <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
                         Edit
                     </Button>
-                )}
-            </div>
-
-            {editing ? (
-                <TeamSettingsForm
-                    team={team}
-                    organizationId={organizationId}
-                    saved={{
-                        name: team.name,
-                        calendarEnabled,
-                        calendarPermission,
-                        notifyMembers,
-                        homeDataMaxMB: overrides?.homeDataMaxMB?.toString() ?? '',
-                        mountMaxMB: overrides?.defaultMountMaxSizeMB?.toString() ?? '',
-                        addressEnabled: !!settings?.address,
-                        address: settings?.address ? addressLocalPart(settings.address) : '',
-                        internalOnly: settings?.internalOnly === true,
-                    }}
-                    mailDomain={mailDomain}
-                    defaultCalendar={defaultCal}
-                    avatarUrl={avatarUrl}
-                    onAvatarChange={() => setAvatarUrl(freshAvatarUrl())}
-                    onDone={() => setEditing(false)}
-                />
-            ) : (
-                <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                        <span className="text-sm text-muted-foreground">Calendar</span>
-                        <span className="text-sm">
-                            {calendarEnabled
-                                ? `Enabled (${CALENDAR_PERMISSION_LABELS[calendarPermission]})`
-                                : 'Disabled'}
-                        </span>
-                    </div>
+                }
+            >
+                <DetailRows>
+                    <DetailRow label="Calendar">
+                        {calendarEnabled ? `Enabled (${CALENDAR_PERMISSION_LABELS[calendarPermission]})` : 'Disabled'}
+                    </DetailRow>
                     {mailDomain && (
-                        <div className="space-y-1">
-                            <div className="flex items-center justify-between">
-                                <span className="text-sm text-muted-foreground">Email address</span>
-                                <span className="text-sm">
-                                    {settings?.address
-                                        ? `${settings.address}${settings.internalOnly ? ' (Internal only)' : ''}`
-                                        : 'None'}
-                                </span>
-                            </div>
-                            {settings?.address && settings.noMemberMailbox && (
-                                <p className="text-xs text-muted-foreground">
-                                    No member has a mailbox on this server, so mail to this address goes to the
-                                    organization's admins.
-                                </p>
-                            )}
-                        </div>
+                        <DetailRow
+                            label="Team mail"
+                            note={
+                                mail === 'copies' && settings?.noMemberMailbox
+                                    ? "No member has a mailbox on this server, so mail to this address goes to the organization's admins."
+                                    : mail === 'mailbox' && noMembers && NO_MEMBERS_NOTE
+                            }
+                        >
+                            {settings?.address
+                                ? `${settings.address} (${TEAM_MAIL_LABELS[mail]}${settings.internalOnly ? ', internal only' : ''})`
+                                : 'None'}
+                        </DetailRow>
                     )}
-                    <div className="flex items-center justify-between">
-                        <span className="text-sm text-muted-foreground">Notify members</span>
-                        <span className="text-sm">{notifyMembers ? 'Enabled' : 'Disabled'}</span>
-                    </div>
-                    {overridesText && (
-                        <div className="flex items-center justify-between">
-                            <span className="text-sm text-muted-foreground">Quota overrides</span>
-                            <span className="text-sm">{overridesText}</span>
-                        </div>
-                    )}
-                </div>
-            )}
+                    <DetailRow label="Notify members">{notifyMembers ? 'Enabled' : 'Disabled'}</DetailRow>
+                    {overridesText && <DetailRow label="Quota overrides">{overridesText}</DetailRow>}
+                </DetailRows>
+            </SettingsSection>
         </>
     );
 }
@@ -164,18 +157,19 @@ type TeamSettingsFormProps = {
     organizationId: string;
     saved: TeamSettingsDraft;
     mailDomain: string | undefined;
+    noMembers: boolean;
     defaultCalendar: CalendarItem | undefined;
     avatarUrl: string;
     onAvatarChange: () => void;
     onDone: () => void;
 };
 
-// Mounted with Edit, so each opening starts from the team as it is saved.
 function TeamSettingsForm({
     team,
     organizationId,
     saved,
     mailDomain,
+    noMembers,
     defaultCalendar,
     avatarUrl,
     onAvatarChange,
@@ -190,12 +184,15 @@ function TeamSettingsForm({
     const uploadAvatar = useUploadTeamAvatar(team.id);
     const removeAvatar = useRemoveTeamAvatar(team.id);
     const homeDataLabel = useHomeDataLabel();
-    const id = useId();
 
     const update = (patch: Partial<TeamSettingsDraft>) => setDraft((prev) => ({ ...prev, ...patch }));
     const name = draft.name.trim();
-    const homeDataTooSmall = draft.homeDataMaxMB !== '' && Number(draft.homeDataMaxMB) < QUOTA_MIN_MB;
-    const mountTooSmall = draft.mountMaxMB !== '' && Number(draft.mountMaxMB) < QUOTA_MIN_MB;
+    const problems = {
+        name: !name && FIELD_MESSAGES.nameMissing,
+        homeData: draft.homeDataMaxMB !== '' && quotaProblem(Number(draft.homeDataMaxMB)),
+        mount: draft.mountMaxMB !== '' && quotaProblem(Number(draft.mountMaxMB)),
+        address: mailDomain && teamAddressProblem(draft),
+    };
 
     const changed = JSON.stringify(draft) !== JSON.stringify(initial);
 
@@ -204,7 +201,7 @@ function TeamSettingsForm({
             onDone();
             return;
         }
-        if (!name || homeDataTooSmall || mountTooSmall || (mailDomain && teamAddressProblem(draft))) return false;
+        if (Object.values(problems).some(Boolean)) return false;
         const existingShares = (defaultCalendar?.shares ?? []).filter((s) => s.targetId !== ownerId);
         // Members read their team's calendar without a share row, so Can view drops the team's row.
         const shares =
@@ -237,29 +234,24 @@ function TeamSettingsForm({
     };
 
     return (
-        <div className="border rounded-lg p-4">
-            <PageForm changed={changed} onSubmit={handleSave} onCancel={onDone} submitLabel="Save">
-                <div className="space-y-1.5">
-                    <Label>Avatar</Label>
-                    <AvatarEditor
-                        className="h-24 w-24"
-                        name={team.name}
-                        avatar={avatarUrl}
-                        onUpload={(file) => uploadAvatar.mutate(file, { onSuccess: onAvatarChange })}
-                        onRemove={() => removeAvatar.mutate(undefined, { onSuccess: onAvatarChange })}
+        <PageForm changed={changed} onSubmit={handleSave} onCancel={onDone} submitLabel="Save">
+            <SettingsSection title="Settings">
+                <SettingsRows>
+                    <SettingRow label="Picture">
+                        <AvatarEditor
+                            className="h-24 w-24"
+                            name={team.name}
+                            avatar={avatarUrl}
+                            onUpload={(file) => uploadAvatar.mutate(file, { onSuccess: onAvatarChange })}
+                            onRemove={() => removeAvatar.mutate(undefined, { onSuccess: onAvatarChange })}
+                        />
+                    </SettingRow>
+                    <TextField
+                        label="Team name"
+                        value={draft.name}
+                        onChange={(name) => update({ name })}
+                        problem={problems.name}
                     />
-                </div>
-
-                <RequiredTextField
-                    label="Team name"
-                    value={draft.name}
-                    onChange={(name) => update({ name })}
-                    message={FIELD_MESSAGES.nameMissing}
-                />
-
-                <Separator />
-
-                <div className="space-y-4">
                     <SwitchRow
                         label="Calendar"
                         description="A calendar the whole team shares."
@@ -267,101 +259,58 @@ function TeamSettingsForm({
                         onChange={(calendarEnabled) => update({ calendarEnabled })}
                     />
                     {draft.calendarEnabled && (
-                        <div className="flex items-start justify-between gap-4">
-                            <div className="space-y-0.5">
-                                <Label htmlFor={`${id}-member-access`}>Member access</Label>
-                                <p className="text-xs text-muted-foreground">
-                                    What members can do in the team calendar.
-                                </p>
-                            </div>
-                            <Select
-                                value={draft.calendarPermission}
-                                onValueChange={(value) =>
-                                    update({
-                                        calendarPermission:
-                                            CALENDAR_SHARE_PERMISSIONS.find((permission) => permission === value) ??
-                                            'read',
-                                    })
-                                }
-                            >
-                                <SelectTrigger id={`${id}-member-access`} className="w-32">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {Object.entries(CALENDAR_PERMISSION_LABELS).map(([permission, label]) => (
-                                        <SelectItem key={permission} value={permission}>
-                                            {label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
+                        <SelectField
+                            label="Member access"
+                            description="What members can do in the team calendar."
+                            value={draft.calendarPermission}
+                            onChange={(calendarPermission) => update({ calendarPermission })}
+                            options={CALENDAR_PERMISSION_OPTIONS}
+                        />
                     )}
-                </div>
-
-                <Separator />
-
-                {mailDomain && (
-                    <>
+                    {mailDomain && (
                         <TeamAddressFields
+                            saved={initial}
                             draft={draft}
                             onChange={update}
                             mailDomain={mailDomain}
+                            noMembers={noMembers}
                             taken={taken?.address === draft.address ? taken.message : undefined}
                         />
-                        <Separator />
-                    </>
-                )}
+                    )}
+                    <SwitchRow
+                        label="Notify members"
+                        description="Tell every member when someone asks for access to a file on the team's Drive."
+                        checked={draft.notifyMembers}
+                        onChange={(notifyMembers) => update({ notifyMembers })}
+                    />
+                </SettingsRows>
+            </SettingsSection>
 
-                <SwitchRow
-                    label="Notify members"
-                    description="Tell every member when someone asks for access to a file on the team's Drive."
-                    checked={draft.notifyMembers}
-                    onChange={(notifyMembers) => update({ notifyMembers })}
-                />
-
-                <Separator />
-
-                <SettingsSection
-                    title="Quota overrides"
-                    description="Override server defaults for members of this team. Leave empty to inherit."
-                >
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="space-y-1.5">
-                            <Label htmlFor={`${id}-home-data`}>{homeDataLabel} (MB)</Label>
-                            <Input
-                                id={`${id}-home-data`}
-                                type="number"
-                                min={QUOTA_MIN_MB}
-                                placeholder="Inherit"
-                                value={draft.homeDataMaxMB}
-                                onChange={(e) => update({ homeDataMaxMB: e.target.value })}
-                                aria-invalid={homeDataTooSmall || undefined}
-                                aria-describedby={homeDataTooSmall ? `${id}-home-data-error` : undefined}
-                            />
-                            {homeDataTooSmall && (
-                                <FieldError id={`${id}-home-data-error`}>At least {QUOTA_MIN_MB} MB</FieldError>
-                            )}
-                        </div>
-                        <div className="space-y-1.5">
-                            <Label htmlFor={`${id}-mount`}>Default mount (MB)</Label>
-                            <Input
-                                id={`${id}-mount`}
-                                type="number"
-                                min={QUOTA_MIN_MB}
-                                placeholder="Inherit"
-                                value={draft.mountMaxMB}
-                                onChange={(e) => update({ mountMaxMB: e.target.value })}
-                                aria-invalid={mountTooSmall || undefined}
-                                aria-describedby={mountTooSmall ? `${id}-mount-error` : undefined}
-                            />
-                            {mountTooSmall && (
-                                <FieldError id={`${id}-mount-error`}>At least {QUOTA_MIN_MB} MB</FieldError>
-                            )}
-                        </div>
-                    </div>
-                </SettingsSection>
-            </PageForm>
-        </div>
+            <SettingsSection
+                title="Quota overrides"
+                description="Override server defaults for members of this team. Leave empty to inherit."
+            >
+                <SettingsRows>
+                    <TextField
+                        label={`${homeDataLabel} (MB)`}
+                        type="number"
+                        min={QUOTA_MIN_MB}
+                        placeholder="Inherit"
+                        value={draft.homeDataMaxMB}
+                        onChange={(homeDataMaxMB) => update({ homeDataMaxMB })}
+                        error={problems.homeData}
+                    />
+                    <TextField
+                        label="Default mount (MB)"
+                        type="number"
+                        min={QUOTA_MIN_MB}
+                        placeholder="Inherit"
+                        value={draft.mountMaxMB}
+                        onChange={(mountMaxMB) => update({ mountMaxMB })}
+                        error={problems.mount}
+                    />
+                </SettingsRows>
+            </SettingsSection>
+        </PageForm>
     );
 }

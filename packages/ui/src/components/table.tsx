@@ -1,4 +1,5 @@
-// shadcn's Table: a plain HTML table with Eigen's row borders and spacing, such as the services list in Space.
+// shadcn's Table: a plain HTML table with Eigen's row borders and spacing, such as the app passwords in Space. Its first
+// and last columns stand on the edges of the page around it.
 
 import { cn } from '@workspace/ui/lib/utils';
 import type * as React from 'react';
@@ -20,7 +21,7 @@ function TableBody({ className, ...props }: React.ComponentProps<'tbody'>) {
 }
 
 function TableRow({ className, ...props }: React.ComponentProps<'tr'>) {
-    return <tr data-slot="table-row" className={cn('border-b transition-colors', className)} {...props} />;
+    return <tr data-slot="table-row" className={cn('border-b', className)} {...props} />;
 }
 
 function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
@@ -28,7 +29,7 @@ function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
         <th
             data-slot="table-head"
             className={cn(
-                'text-muted-foreground h-10 px-2 text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
+                'text-muted-foreground h-10 px-2 first:pl-0 last:pr-0 text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
                 className,
             )}
             {...props}
@@ -41,7 +42,7 @@ function TableCell({ className, ...props }: React.ComponentProps<'td'>) {
         <td
             data-slot="table-cell"
             className={cn(
-                'p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
+                'p-2 first:pl-0 last:pr-0 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
                 className,
             )}
             {...props}

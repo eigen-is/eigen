@@ -63,7 +63,7 @@ export function DeleteCommentDialog({ noun = 'comment', ...props }: DeleteCommen
         <ConfirmDialog
             {...props}
             title={`Delete ${noun}`}
-            description={`This deletes the ${noun} and its replies.`}
+            description={`Delete this ${noun} and its replies?`}
             confirmText="Delete"
             destructive
         />

@@ -75,11 +75,11 @@ test('an unread card with no replies still shows the dot, and a read one has no 
     expect(read.container.querySelector('p')).toBeNull();
 });
 
-test('a tile is one square eigen-block, with no corner or shadow of its own, colored or not', async () => {
+test('a tile is one square eigen-block, with no corner or shadow of its own but the color stripe', async () => {
     for (const color of [undefined, '#fde68a']) {
         const { container } = await renderInDocument(<CardTile title="A card" color={color} />);
         const classes = container.firstElementChild?.className.split(' ') ?? [];
         expect(classes).toContain('eigen-block');
-        expect(classes.filter((c) => /^(rounded|shadow)/.test(c))).toEqual([]);
+        expect(classes.filter((c) => /^(rounded|shadow(?!-\[inset))/.test(c))).toEqual([]);
     }
 });

@@ -43,7 +43,7 @@ type UseMailShortcutsOptions = {
     openEmailId: string | undefined;
     onRowClick: (emailId: string) => void;
     closeDetail: () => void;
-    navigateToMailbox: (filterId: string) => void;
+    navigateToMailbox: (mailbox: string) => void;
     onCompose: () => void;
     focusSearch: () => void;
     openHelp: () => void;

@@ -96,7 +96,7 @@ export function SplitColumn() {
         <FormDialog {...dialogProps} title="Split text">
             <FormDialogForm submitLabel="Apply" changed={selected.size > 0 || otherValue !== ''} onSubmit={split}>
                 <FieldSet>
-                    <FieldLegend variant="label">Separators</FieldLegend>
+                    <FieldLegend>Separators</FieldLegend>
                     <FieldGroup data-slot="checkbox-group">
                         {SEPARATORS.map(({ id: separator, label }) => (
                             <Field orientation="horizontal" key={separator}>
@@ -123,7 +123,7 @@ export function SplitColumn() {
                                 {...invalidIf(refusal?.field === 'other', refusalId)}
                                 value={otherValue}
                                 onChange={(e) => {
-                                    setRefusal(undefined);
+                                    toggle('other', true);
                                     setOtherValue(e.target.value);
                                 }}
                             />

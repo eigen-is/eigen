@@ -1,7 +1,8 @@
 // One open message: its toolbar of actions, the headers, the body and its attachments. The mail route shows it
-// beside the list.
+// beside the list. Opening an unread message marks it read.
 
 import { canReportSpam, MAILBOX_ARCHIVE, MAILBOX_JUNK, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
+import { useMailAccount } from '@workspace/lib/mail';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
 import { isCalendarPart } from '@workspace/lib/types/mail';
 import { DropdownMenu, DropdownMenuContent } from '@workspace/ui/components/dropdown-menu';
@@ -17,9 +18,12 @@ import { ReadAttachments } from './read-attachments';
 
 type EmailDetailToolbarProps = {
     email: Email;
+    // As the list has it: the open message's own flags can be stale.
+    isRead: boolean;
     onReply: (emailId: string) => void;
     onReplyAll: (emailId: string) => void;
     onForward: (emailId: string) => void;
+    onSetRead: (emailIds: string[], isRead: boolean) => void;
     onArchive: (emailId: string) => void;
     onReportSpam: (emailId: string) => void;
     onNotSpam: (emailId: string) => void;
@@ -30,9 +34,11 @@ type EmailDetailToolbarProps = {
 
 export function EmailDetailToolbar({
     email,
+    isRead,
     onReply,
     onReplyAll,
     onForward,
+    onSetRead,
     onArchive,
     onReportSpam,
     onNotSpam,
@@ -69,11 +75,13 @@ export function EmailDetailToolbar({
                         <EmailContextMenu
                             messageIds={[email.id]}
                             isSingleSelect
+                            hasUnread={!isRead}
                             mailboxes={mailboxes}
                             currentMailboxId={email.mailbox}
                             onReply={onReply}
                             onReplyAll={onReplyAll}
                             onForward={onForward}
+                            onSetRead={onSetRead}
                             onArchive={(ids) => {
                                 for (const id of ids) onArchive(id);
                             }}
@@ -100,6 +108,7 @@ export function EmailDetailToolbar({
 
 type EmailDetailProps = {
     email: Email;
+    refetching: boolean;
     toggleMailRead: (mail: Email, isRead: boolean) => void;
     highlightTerm?: string;
     remoteImagesLoaded: boolean;
@@ -108,32 +117,34 @@ type EmailDetailProps = {
 
 export function EmailDetail({
     email,
+    refetching,
     toggleMailRead,
     highlightTerm,
     remoteImagesLoaded,
     onLoadRemoteImages,
 }: EmailDetailProps) {
-    const hasMarkedAsRead = useRef<string | null>(null);
+    const { ownerId } = useMailAccount();
+    const openedId = useRef<string | null>(null);
 
-    // Marks the message read when it changes, and only then. The Effect Event reads the latest toggleMailRead, which is
-    // a new function on every render.
+    // toggleMailRead is a new function on every render, so the Effect Event reads the latest.
     const markRead = useEffectEvent((mail: Email) => {
         toggleMailRead(mail, true);
     });
 
+    // On opening only: a team's message another member marks unread while it is open here stays unread. An old copy
+    // that says read may be wrong, so it waits for its refetch.
     useEffect(() => {
-        if (!email.isRead && hasMarkedAsRead.current !== email.id) {
-            hasMarkedAsRead.current = email.id;
-            markRead(email);
-        }
-    }, [email]);
+        if (openedId.current === email.id || (email.isRead && refetching)) return;
+        openedId.current = email.id;
+        if (!email.isRead) markRead(email);
+    }, [email, refetching]);
 
     return (
         <div className="flex flex-col h-full bg-background">
-            {/* y-scroll (not auto): the body's scale-to-fit reacts to pane width, so a scrollbar
-                that comes and goes with the scaled height would oscillate on classic scrollbars. */}
+            {/* Always a scrollbar: the body scales to the pane's width, so one that came and went would oscillate. */}
             <div className="app-gutter flex-1 overflow-y-scroll" data-document="email-detail">
                 <MessageView
+                    ownerId={ownerId}
                     subject={email.subject}
                     from={email.from}
                     senderRef={email.senderRef}

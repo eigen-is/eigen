@@ -3,22 +3,23 @@
 
 import { MAIL_QUEUE_BACKLOG_TAG } from '@workspace/lib/notification/tags';
 import { Elysia, t } from 'elysia';
-import { requireLocalhost, requireMailbox } from '../lib/auth/access';
-import { verifyProtocolAuth } from '../lib/auth/protocol-auth';
+import { requireLocalhost } from '../lib/auth/access';
+import { verifyMailLogin } from '../lib/auth/protocol-auth';
+import { homeDirUnder } from '../lib/config/paths';
 import { refuseShutHome } from '../lib/home';
 import { alertOwner } from '../lib/user/alert-owner';
 
 export const internalRouter = new Elysia({ name: 'internal' })
     .post(
         '/internal/auth/verify',
-        async ({ body, request, server }) => {
+        async ({ body, request, server }): Promise<{ email: string; home: string }> => {
             requireLocalhost(request, server);
-            const user = await verifyProtocolAuth(body.email, body.password, 'mail', body.ip);
-            requireMailbox(user);
+            const { ownerId, email } = await verifyMailLogin(body.email, body.password, body.ip);
             // After a yes Dovecot creates the Maildir's missing folders, which would remake a home that a restore or a
             // deletion is moving. The mail server takes this refusal as a temporary failure, so the client retries.
-            refuseShutHome(user.id);
-            return { userId: user.id, email: user.email };
+            refuseShutHome(ownerId);
+            // Relative, because the API and the mail server mount the data folder at different paths.
+            return { email, home: homeDirUnder('', ownerId) };
         },
         {
             body: t.Object({

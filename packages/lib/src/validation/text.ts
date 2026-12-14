@@ -1,7 +1,8 @@
 // The control characters a line of text from outside may not hold, such as a file name, a header or a calendar uid,
-// the rule for a name looked up in a folder, and how long a stored name may be. The patterns here refuse the C0 range.
-// The C1 range is one a pattern opts into, such as the message of a restart notice. The ranges are strings, because a
-// TypeBox pattern takes one and compiles it without the u flag.
+// the rule for a name looked up in a folder, how long a stored name may be, and truncateText and truncateToBytes, the
+// one way to cut text to a length. The patterns here refuse the C0 range. The C1 range is one a pattern opts into, such
+// as the message of a restart notice. The ranges are strings, because a TypeBox pattern takes one and compiles it
+// without the u flag.
 
 // C0 and DEL, which can split a header line or a path.
 export const C0_CONTROL_RANGE = '\\x00-\\x1f\\x7f';
@@ -19,13 +20,25 @@ export function isSafeFileName(name: string): boolean {
 }
 
 // Filesystem ENAMETOOLONG is a byte limit, not a character limit.
-export const MAX_NAME_BYTES = 255;
+export const NAME_MAX_BYTES = 255;
 
 // The name with its suffix, such as ` (2).jpg`, its stem cut where the two would be longer than a name may be.
-// encodeInto writes whole characters only, so a cut never splits one.
 export function fitName(stem: string, suffix: string): string {
-    const encoder = new TextEncoder();
-    const room = Math.max(0, MAX_NAME_BYTES - encoder.encode(suffix).length);
-    const { read } = encoder.encodeInto(stem, new Uint8Array(room));
-    return `${stem.slice(0, read)}${suffix}`;
+    const room = Math.max(0, NAME_MAX_BYTES - new TextEncoder().encode(suffix).length);
+    return `${truncateToBytes(stem, room)}${suffix}`;
+}
+
+// Text cut to a length, for a value nobody typed into a field that stops there, such as a mail's subject that starts as
+// a file's name. The length counts UTF-16 units, as an input's maxLength does, and the cut never splits a pair of them.
+export function truncateText(text: string, max: number): string {
+    if (text.length <= max) return text;
+    return text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
+}
+
+// The same for a limit in UTF-8 bytes, such as a file system's. encodeInto writes whole characters only.
+export function truncateToBytes(text: string, maxBytes: number): string {
+    // A UTF-16 unit takes at most three bytes, so most texts fit without being encoded.
+    if (text.length * 3 <= maxBytes) return text;
+    const { read } = new TextEncoder().encodeInto(text, new Uint8Array(maxBytes));
+    return text.slice(0, read);
 }

@@ -128,7 +128,7 @@ export function FilePreview({ subject, siblings, onClose, onPrev, onNext }: File
                     {getFileIcon(info.mimeType, drive?.type ?? 'file', info.name, {
                         className: 'size-16 text-muted-foreground',
                     })}
-                    <span className="text-lg font-medium">{info.name}</span>
+                    <span className="eigen-title">{info.name}</span>
                     <span className="text-sm text-muted-foreground">No preview available</span>
                 </div>
             )}

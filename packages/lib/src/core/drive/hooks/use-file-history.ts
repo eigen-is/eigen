@@ -9,6 +9,7 @@ import { useAuth } from '@workspace/lib/auth';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { ClientFileEventInput } from '@workspace/lib/types/file-history';
 import { CARD_TITLE_MAX_LENGTH } from '@workspace/lib/types/file-history';
+import { truncateText } from '@workspace/lib/validation';
 import { AppError, onMutationError } from '../../api-error';
 import { driveKeys } from './keys';
 
@@ -16,7 +17,7 @@ import { driveKeys } from './keys';
 export function useRecordHistory(ownerId: string, mountId: string, pathId: string) {
     return useMutation({
         mutationFn: async (input: ClientFileEventInput) => {
-            const clip = (text: string) => text.slice(0, CARD_TITLE_MAX_LENGTH);
+            const clip = (text: string) => truncateText(text, CARD_TITLE_MAX_LENGTH);
             const event: ClientFileEventInput =
                 input.eventType === 'card-removed'
                     ? { ...input, details: { ...input.details, card: clip(input.details.card) } }

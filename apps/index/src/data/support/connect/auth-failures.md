@@ -6,7 +6,7 @@ category: Authentication
 tags: [authentication, app passwords, imap, caldav, webdav, "401", integrations]
 related: [connect/app-passwords, connect/overview]
 order: 200
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 When an app shows a sign-in error or won't connect, the cause is almost always the password, the username, or a connection without HTTPS.
@@ -15,11 +15,13 @@ When an app shows a sign-in error or won't connect, the cause is almost always t
 
 A `401 Unauthorized` error means Eigen got your username and password but couldn't confirm them.
 
-**The password was mis-copied.** App passwords are long and easy to get wrong. On the [**Integrations**](/space/services) page, delete the password from the **App passwords** list with the trash icon, click **Generate** for a fresh one, and copy it straight from the box.
+**The password was mis-copied.** App passwords are long and easy to get wrong. On the [**Integrations**](/space/services) page, delete the password from the list under **Sign-in** with the trash icon, type a name in **New app password** and click **Generate** for a fresh one, and copy it straight from the box.
 
 **You used your main password.** With two-factor authentication on, apps need an [app password](/support/connect/app-passwords). Create one on the [**Integrations**](/space/services) page and enter it in the app.
 
 **The username is wrong.** Use your Eigen **email address**, as shown in the **Username** field on the [**Integrations**](/space/services) page.
+
+**The app opens a team mailbox.** Use the team's address as the username and an app password of your own, not your main password. See [Add a team mailbox](/support/connect/mail-client#add-a-team-mailbox).
 
 **An admin signed you out everywhere or reset your password.** Both delete every app password you had. Make a new one and enter it in the app.
 

@@ -6,16 +6,16 @@ category: WebDAV
 tags: [webdav, drive, finder, windows, mount]
 crossSections: [drive]
 related: [drive/get-started, connect/app-passwords, connect/advanced-webdav]
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Connect a drive to your computer, and your files appear in Finder or File Explorer like any other folder. You open, edit and save them there, without the browser.
 
 ## Before you start
 
-You sign in with an [app password](/support/connect/app-passwords), not your main password. Open the [**Integrations** page](/space/services) in Space, enter a name under **App passwords**, such as "My laptop", and click **Generate**. Copy the password now: it's shown only once.
+You sign in with an [app password](/support/connect/app-passwords), not your main password. Open the [**Integrations** page](/space/services) in Space, enter a name in **New app password**, such as "My laptop", and click **Generate**. Copy the password now: it's shown only once.
 
-The same page lists the WebDAV URL of each of your drives. Copy the one you want to connect.
+Under **Drive (WebDAV)**, the same page lists the URL of each of your drives. Copy the one you want to connect.
 
 ## Connect on macOS
 

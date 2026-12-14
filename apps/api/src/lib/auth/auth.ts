@@ -9,20 +9,31 @@ import { apiKey } from '@better-auth/api-key';
 import { BASE_ERROR_CODES } from '@better-auth/core/error';
 import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import { sso } from '@better-auth/sso';
-import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
+import {
+    APP_PASSWORD_NAME_MAX_LENGTH,
+    CREDENTIAL_PROVIDER_ID,
+    MEMBER_NAME_MAX_LENGTH,
+} from '@workspace/lib/constants/auth';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
-import { addressLocalPart, isSsoAddress, MIN_PASSWORD_LENGTH, reservedLocalPart } from '@workspace/lib/validation';
+import {
+    addressLocalPart,
+    isSsoAddress,
+    MIN_PASSWORD_LENGTH,
+    reservedLocalPart,
+    truncateText,
+} from '@workspace/lib/validation';
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
+import { setSessionCookie } from 'better-auth/cookies';
 import { organization, twoFactor } from 'better-auth/plugins';
 import { and, eq, isNull, like, lt } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
-import { getPublicApiUrl, getPublicAppUrl, getSsoPrivateOrigins, isProduction } from '../config/env';
+import { getPublicApiUrl, getPublicAppUrl, getSsoPrivateOrigins, isDemo, isProduction } from '../config/env';
 import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
 import {
     getAuthSecret,
@@ -33,7 +44,7 @@ import {
     isSetupRequired,
 } from '../config/server-config';
 import { ApiError, tuneConnection } from '../core';
-import { kickImap } from '../mail/dovecot';
+import { kickImap, kickTeam } from '../mail/dovecot';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
 import { getLogins, hasPassword } from '../user/member';
@@ -86,7 +97,7 @@ const ssoStartBody = z.object({
     newUserCallbackURL: ssoReturn.optional(),
 });
 
-// better-auth runs validateUserInfo and its user hooks only inside one of its endpoints, so a member is made in one.
+// better-auth runs validateUserInfo and its user hooks, and signs a cookie, only inside one of its endpoints.
 const eigenMembers = {
     id: 'eigen-members',
     endpoints: {
@@ -116,6 +127,18 @@ const eigenMembers = {
                     });
                 }
                 return ctx.json({ user });
+            },
+        ),
+        signInWithoutPassword: createAuthEndpoint.serverOnly(
+            { method: 'POST', body: z.object({ userId: z.string() }) },
+            async (ctx) => {
+                const user = await getUserById(ctx.body.userId);
+                if (!user || !(isGuest(user) || isDemo())) {
+                    throw new APIError('FORBIDDEN', { message: 'Only a guest signs in without a password' });
+                }
+                const session = await ctx.context.internalAdapter.createSession(user.id);
+                await setSessionCookie(ctx, { session, user });
+                return ctx.json({ success: true });
             },
         ),
     },
@@ -194,9 +217,9 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressReserved,
                         });
                     }
-                    // An identity provider may send no name. A member starts without the SSO mark, whatever the
-                    // provider says of the address.
-                    const name = user.name.trim() === '' ? addressLocalPart(user.email) : user.name;
+                    // An identity provider may send no name, or one longer than a form takes. A member starts without
+                    // the SSO mark, whatever the provider says of the address.
+                    const name = truncateText(user.name.trim(), MEMBER_NAME_MAX_LENGTH) || addressLocalPart(user.email);
                     return { data: { name, emailVerified: false } };
                 },
                 // The row is committed, so a failure here must not turn a created account into a 500. No share waits
@@ -210,10 +233,10 @@ export const auth = betterAuth({
                 },
             },
             update: {
-                // The hook gets the changed fields, not the row, so an address no account holds is a new one. An
-                // update that only changes the name or the image has no email.
+                // The hook gets the changed fields, not the row, so an address no account holds in that very spelling is
+                // a new one. An update that only changes the name or the image has no email.
                 before: async (user, ctx) => {
-                    if (user.email !== undefined && !(await getUserByEmail(user.email))) {
+                    if (user.email !== undefined && (await getUserByEmail(user.email))?.email !== user.email) {
                         throw new APIError('BAD_REQUEST', { message: "An account's address can't be changed" });
                     }
                     // A Trust this device row can outlive 2FA being off, and would skip the code of the 2FA set up
@@ -329,6 +352,9 @@ export const auth = betterAuth({
                     const { reconcileShares } = await import('../share');
                     await reconcileShares(user, teamMember.teamId);
                 },
+                afterRemoveTeamMember: async ({ team }) => {
+                    await kickTeam(team.id);
+                },
                 // The team row still exists here, and a throw keeps it, as user.delete.before does for a user.
                 // The default team holds the org-wide drive every member joins, and its teardown can't be undone.
                 beforeDeleteTeam: async ({ team }) => {
@@ -349,6 +375,7 @@ export const auth = betterAuth({
         }),
         apiKey({
             defaultKeyLength: APP_PASSWORD_LENGTH,
+            maximumNameLength: APP_PASSWORD_NAME_MAX_LENGTH,
             rateLimit: { enabled: false },
         }),
         sso({
@@ -452,9 +479,8 @@ export async function deleteSignIns(userId: string): Promise<void> {
     forgetTrustedDevices(userId);
 }
 
-// Deactivate keeps the app passwords and trusted browsers for a Reactivate to give back. The column goes first, so
-// a sign-in between the steps is refused, and a repeat keeps the first date. Reactivate stamps updatedAt, so the
-// guest sweep counts it as activity.
+// Deactivate keeps the app passwords and trusted browsers for a Reactivate. The column goes first, so a sign-in between
+// the steps is refused. Reactivate stamps updatedAt, so the guest sweep counts it as activity.
 export async function setUserActive(userId: string, active: boolean): Promise<void> {
     const db = getAuthDrizzleDb();
     if (active) {

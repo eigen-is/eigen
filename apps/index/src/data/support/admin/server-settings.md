@@ -5,18 +5,18 @@ type: reference
 tags: [admin, settings, quotas, storage, notifications, mail, security]
 related: [admin/get-started, admin/storage-quotas, admin/security-log, self-hosting/back-up-and-restore, admin/landing-page-buttons]
 order: 80
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 The **Settings** page in Admin is where the server owner sets up the organization, mail, storage, the security log, and notifications. Only the owner sees it: go to [Admin](/admin) and click **Settings** under **Server** in the sidebar.
 
 Backups of the whole server and the landing page have pages of their own next to it, **Backups** and **Landing page**. See [Back up and restore the whole server](/support/self-hosting/back-up-and-restore) and [Add your own buttons to the landing page](/support/admin/landing-page-buttons).
 
-The **Save** button appears at the bottom of the page once you change something. **Reset** throws away every unsaved change.
+Your changes count once you click **Save** at the bottom of the page. **Reset** throws away every unsaved change.
 
 ## General
 
-**Organization name** is the name people see in Eigen and in the mail it sends. **Web address** and **Mail domain** were set when the server was first set up, and are shown here for reference.
+**Organization name** is the name people see in Eigen and in the mail it sends.
 
 ::: grid columns="1"
 ![The top of Settings: the organization name, the web address and the server](/data/about/media/admin-still-settings.webp)
@@ -24,10 +24,12 @@ The **Save** button appears at the bottom of the page once you change something.
 
 ## Server
 
-This section shows how the server is doing.
+This section shows how the server was set up and how it is doing.
 
 | Row | What it shows |
 |---|---|
+| **Web address** | The address people open Eigen at, set at first setup |
+| **Mail domain** | What comes after the `@` in everyone's address, set at first setup |
 | **Version** | The version of Eigen the server runs |
 | **Mail** | Whether this server hosts mailboxes, sends its mail through your relay, or sends no email |
 | **Disk** | How much disk space is free |

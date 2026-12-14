@@ -2,7 +2,8 @@
 // username. Complete setup with fields missing names each under its field and sends nothing, and the success card
 // follows a completed setup.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
-import { ORG_NAME_MAX, SENDER_NAME_MAX } from '@workspace/lib/constants/settings';
+import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
+import { ORG_NAME_MAX_LENGTH, SENDER_NAME_MAX_LENGTH } from '@workspace/lib/constants/settings';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -37,14 +38,15 @@ afterEach(() => unmount());
 
 const fill = async (name = 'Acme') => {
     await type('Organization name', name);
-    await type('Full name', 'Jane Doe');
+    await type('Name', 'Jane Doe');
     await type('Username', 'Jane');
     await type('Password', 'correct horse');
 };
 const messageUnder = (label: string) => {
     const input = field(label);
     if (input.getAttribute('aria-invalid') !== 'true') return undefined;
-    return document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent;
+    // The error comes after the hint, which stays.
+    return document.getElementById(input.getAttribute('aria-describedby')?.split(' ').at(-1) ?? '')?.textContent;
 };
 const completeButton = () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Complete setup');
 
@@ -88,22 +90,32 @@ test('Complete setup with fields missing names each under its field and sends no
     await act(async () => completeButton()?.click());
     expect(completeSetup).not.toHaveBeenCalled();
     expect(messageUnder('Organization name')).toBe('Add a name');
-    expect(messageUnder('Full name')).toBe('Add your name');
+    expect(messageUnder('Name')).toBe('Add a name');
     expect(messageUnder('Username')).toBe('Add a username');
     expect(messageUnder('Password')).toBe(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
     expect(document.activeElement).toBe(field('Organization name'));
 });
 
-test('the organization name and the sender name stop at the length the server takes', async () => {
+test("the organization's, the sender's and the admin's names stop at the length the server takes", async () => {
     ({ unmount } = await renderInDocument(wizard()));
-    expect(field('Organization name').getAttribute('maxlength')).toBe(String(ORG_NAME_MAX));
-    expect(field('Sender name').getAttribute('maxlength')).toBe(String(SENDER_NAME_MAX));
+    expect(field('Organization name').getAttribute('maxlength')).toBe(String(ORG_NAME_MAX_LENGTH));
+    expect(field('Sender name').getAttribute('maxlength')).toBe(String(SENDER_NAME_MAX_LENGTH));
+    expect(field('Name').getAttribute('maxlength')).toBe(String(MEMBER_NAME_MAX_LENGTH));
 });
 
-test('a username the rules refuse and a wrong sender say so as they are typed', async () => {
+test('a username the rules refuse and a wrong sender say so once Complete setup is pressed', async () => {
     ({ unmount } = await renderInDocument(wizard()));
     await type('Username', 'a');
-    expect(messageUnder('Username')).toBe('Username must be 2-30 characters');
     await type('Sender address', 'nobody');
+    expect(messageUnder('Username')).toBeUndefined();
+    expect(messageUnder('Sender address')).toBeUndefined();
+    await act(async () => completeButton()?.click());
+    expect(messageUnder('Username')).toBe('Username must be 2-30 characters');
     expect(messageUnder('Sender address')).toBe('Enter a valid email address');
+});
+
+test('a password manager saves the admin under their username', async () => {
+    ({ unmount } = await renderInDocument(wizard()));
+    expect(field('Username').getAttribute('autocomplete')).toBe('username');
+    expect(field('Password').getAttribute('autocomplete')).toBe('new-password');
 });

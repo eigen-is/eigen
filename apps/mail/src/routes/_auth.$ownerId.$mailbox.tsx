@@ -1,0 +1,382 @@
+// The mail app's one page: a mailbox's message list beside the open message or the composer, in a detail column.
+// It reads the mailbox and the message from the URL, whose account the root route provides, and the compose prefill from
+// history state. It hands them to the list, the reader and the composer, which share one set of mail actions and
+// shortcuts.
+
+import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router';
+import { JUNK_MAX_AGE_DAYS } from '@workspace/lib/constants/mail';
+import { canonicalMailbox, MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
+import { usePathInfos } from '@workspace/lib/drive';
+import { useEmail, useEmails, useMailAccount, useMailboxes } from '@workspace/lib/mail';
+import { useSearchQuery } from '@workspace/lib/search';
+import { useSpaceSettings } from '@workspace/lib/space';
+import type { DrivePath } from '@workspace/lib/types/drive';
+import type { EmailSummary } from '@workspace/lib/types/mail';
+import { isEmailDraft } from '@workspace/lib/types/mail';
+import { cleanAddress } from '@workspace/lib/validation';
+import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
+import { EmptyState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
+import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { EmailDetail, EmailDetailToolbar } from '../components/mail/email-detail';
+import { EmailDraft, EmailDraftToolbar } from '../components/mail/email-draft';
+import { EmailList, EmailListToolbar } from '../components/mail/email-list';
+import type { DeleteResult, OneClickMove } from '../components/mail/hooks/use-mail-actions';
+import { useMailActions } from '../components/mail/hooks/use-mail-actions';
+import { useMailList } from '../components/mail/hooks/use-mail-list';
+import { useMailShortcuts } from '../components/mail/hooks/use-mail-shortcuts';
+import { MailShortcutsDialog } from '../components/mail/mail-shortcuts-dialog';
+
+type MailSearchParams = {
+    mailId?: string;
+    mode?: string;
+    to?: string;
+    // `<ownerId>/<mountId>/<pathId>,…`: Drive items to attach, sent by another app's Mail to….
+    attach?: string;
+    // A search hit's terms, highlighted in each email the user opens. The list is not filtered by it.
+    q?: string;
+};
+
+export const Route = createFileRoute('/_auth/$ownerId/$mailbox')({
+    component: MailRoute,
+    validateSearch: (search: Record<string, unknown>): MailSearchParams => ({
+        mailId: typeof search.mailId === 'string' ? search.mailId : undefined,
+        // mode stays 'compose' once auto-save gives a new draft its mailId, so the composer keeps its session.
+        mode: typeof search.mode === 'string' ? search.mode : undefined,
+        to: typeof search.to === 'string' ? cleanAddress(search.to) : undefined,
+        attach: typeof search.attach === 'string' ? search.attach : undefined,
+        q: typeof search.q === 'string' ? search.q : undefined,
+    }),
+});
+
+function MailRoute() {
+    const { mailbox } = Route.useParams();
+    const { ownerId } = useMailAccount();
+    const { mailId, mode, to, attach, q } = Route.useSearch();
+    const navigate = useNavigate();
+    // Reply, Forward and Compose hand the composer its prefill through history state. A new composeSessionKey
+    // starts a new compose session, which remounts the composer.
+    const { prefillDraft, forwardedParts, composeSessionKey } = useLocation().state;
+
+    const { data: selectedEmail = null, isPending: isEmailPending, isFetching: isEmailFetching } = useEmail(mailId);
+    // The composer reads its draft only as it mounts, so after a reload it waits too. The id auto-save adds mid-session
+    // comes with the saved draft already in the cache, so it never waits here.
+    const isMissing = !!mailId && !selectedEmail;
+
+    // The composer applies its Drive attachments once, so the list waits until every ?attach= item has resolved.
+    const attachRefs = useMemo(() => parseAttachRefs(attach), [attach]);
+    const pathQueries = usePathInfos(attachRefs);
+    const allSettled = attachRefs.length > 0 && pathQueries.every((query) => !query.isPending);
+    const initialDriveAttachments = useMemo<DrivePath[] | undefined>(() => {
+        if (!allSettled) return undefined;
+        const paths = pathQueries.map((query) => query.data).filter((path): path is DrivePath => !!path);
+        return paths.length > 0 ? paths : undefined;
+    }, [allSettled, pathQueries]);
+
+    // Drop ?attach= once resolved, or a reload or auto-save's ?mailId rewrite would attach the items again. It stays while
+    // the composer waits for its draft, which has to attach them first.
+    useEffect(() => {
+        if (!allSettled || isMissing) return;
+        navigate({
+            to: Route.fullPath,
+            params: { ownerId, mailbox },
+            search: (prev) => ({ ...prev, attach: undefined }),
+            state: true,
+            replace: true,
+        });
+    }, [allSettled, isMissing, navigate, ownerId, mailbox]);
+
+    const [searchQuery, setSearchQuery] = useState('');
+    const deleteDialog = useDialogValue<EmailSummary[]>();
+    const pendingDeleteEmails = deleteDialog.value;
+    const {
+        emails,
+        fetchNextPage,
+        hasNextPage,
+        isFetchingNextPage,
+        isLoading: isEmailsLoading,
+        error: emailsError,
+    } = useEmails(mailbox);
+    const { data: mailboxes = [] } = useMailboxes();
+    const { data: spaceSettings } = useSpaceSettings();
+    const signatureHtml = spaceSettings?.email?.signatures?.[0]?.html;
+
+    // Search asks the server's index for this mailbox, capped at the search route's 50 hits, and its results
+    // replace the paged list while it runs.
+    const isSearching = searchQuery.trim().length > 0;
+    const { data: searchData, isLoading: isSearchLoading } = useSearchQuery({
+        ownerId,
+        q: searchQuery,
+        sources: ['mail'],
+        mailbox,
+        limit: 50,
+        enabled: isSearching,
+    });
+    const listEmails = isSearching ? (searchData?.mail ?? []) : emails;
+    const isListLoading = isSearching ? isSearchLoading : isEmailsLoading;
+
+    // The open message may be missing from the list, such as one opened from a notification.
+    const actions = useMailActions(selectedEmail ? [selectedEmail, ...listEmails] : listEmails);
+
+    // The ordered rows, selection and cursor live here, not in EmailList, so the shortcuts act on the list shown.
+    const { orderedEmails, selection, cursorIndex, setCursorIndex, setCursorById } = useMailList({
+        emails: listEmails,
+        activeId: mailId,
+    });
+
+    // Opening a row also selects it, so the batch keys act on the message the user is reading.
+    const openEmail = (emailId: string) => {
+        selection.setSelection([emailId]);
+        actions.handleRowClick(emailId);
+    };
+
+    // The keyboard shortcuts are opt-in, and inert while composing or while their help is open.
+    const shortcutsEnabled = spaceSettings?.email?.keyboardShortcuts ?? false;
+    const autoAdvance = spaceSettings?.email?.autoAdvance ?? 'older';
+    const isComposing = mode === 'compose' || !!selectedEmail?.isDraft;
+    const searchInputRef = useRef<HTMLInputElement>(null);
+    // Delete and Backspace act only while focus is inside this element.
+    const mailSurfaceRef = useRef<HTMLDivElement>(null);
+    const [helpOpen, setHelpOpen] = useState(false);
+
+    const confirmIfNeeded = (result: DeleteResult) => {
+        if (result.needsConfirmation) deleteDialog.openDialog(result.emails);
+    };
+
+    // The move or delete is not awaited: waiting for the round trip would leave the actioned email on screen.
+    // So the next email to open is picked before it starts.
+    const actOnOpenEmail = (action: OneClickMove | 'delete') => {
+        const id = mailId;
+        if (!id) return;
+        const idx = orderedEmails.findIndex((e) => e.id === id);
+        // An open email missing from the list goes back to the list, not to the top row.
+        const landId =
+            idx < 0 || autoAdvance === 'list'
+                ? undefined
+                : autoAdvance === 'older'
+                  ? orderedEmails[idx + 1]?.id
+                  : orderedEmails[idx - 1]?.id;
+        if (action === 'delete') {
+            if (selectedEmail?.mailbox === MAILBOX_TRASH) {
+                deleteDialog.openDialog([selectedEmail]);
+                return;
+            }
+            actions.deleteEmailByIdOnly(id);
+        } else {
+            actions.moveEmailByIdOnly(id, action);
+        }
+        if (landId) openEmail(landId);
+        else actions.closeDetail();
+    };
+
+    // False when the Trash confirm opened instead, so the cursor moves on only after a real delete.
+    const requestDeleteById = (emailId: string) => {
+        const result = actions.deleteEmailByIdOnly(emailId);
+        confirmIfNeeded(result);
+        return !result.needsConfirmation;
+    };
+
+    useMailShortcuts({
+        orderedEmails,
+        cursorIndex,
+        setCursorIndex,
+        setCursorById,
+        selection,
+        surfaceRef: mailSurfaceRef,
+        isComposing,
+        helpOpen,
+        shortcutsEnabled,
+        openEmailId: mailId,
+        onRowClick: openEmail,
+        closeDetail: actions.closeDetail,
+        navigateToMailbox: (target: string) =>
+            navigate({ to: Route.fullPath, params: { ownerId, mailbox: target }, search: {} }),
+        onCompose: actions.openCompose,
+        focusSearch: () => searchInputRef.current?.focus(),
+        openHelp: () => setHelpOpen((o) => !o),
+        actOnOpenEmail,
+        requestDeleteById,
+        moveEmailByIdOnly: actions.moveEmailByIdOnly,
+        setReadByIds: actions.setReadByIds,
+        setFlaggedByIds: actions.setFlaggedByIds,
+        archiveEmailsByIds: actions.handleArchiveEmailsByIds,
+        reportSpamByIds: actions.handleReportSpamByIds,
+        deleteEmailsByIds: (emailIds) => confirmIfNeeded(actions.handleDeleteEmailsByIds(emailIds)),
+        onReply: actions.handleReplyEmail,
+        onReplyAll: actions.handleReplyAllEmail,
+        onForward: actions.handleForwardEmail,
+        undoLast: actions.undoLast,
+    });
+
+    const [filePickerOpen, setFilePickerOpen] = useState(false);
+    // isSendPending alone would leave the Send button live for the composer's flush + access probe,
+    // so EmailDraft reports that earlier window here and both it and the toolbar read one flag.
+    const [preparingSend, setPreparingSend] = useState(false);
+    const isSending = actions.isSendPending || preparingSend;
+    const [isAttaching, setIsAttaching] = useState(false);
+    const showDetail = !!mailId || mode === 'compose';
+
+    const listToolbar = (
+        <EmailListToolbar
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            inputRef={searchInputRef}
+            onShowShortcuts={() => setHelpOpen(true)}
+        />
+    );
+
+    const detailToolbar = isMissing ? null : isComposing ? (
+        <EmailDraftToolbar
+            onDelete={() =>
+                isEmailDraft(selectedEmail) && actions.handleDeleteEmail(selectedEmail).then(confirmIfNeeded)
+            }
+            onAttach={() => setFilePickerOpen(true)}
+            isSending={isSending}
+            isAttaching={isAttaching}
+            hasId={!!selectedEmail?.id}
+        />
+    ) : selectedEmail ? (
+        <EmailDetailToolbar
+            email={selectedEmail}
+            isRead={(orderedEmails.find((e) => e.id === selectedEmail.id) ?? selectedEmail).isRead}
+            onDelete={() => actOnOpenEmail('delete')}
+            onArchive={() => actOnOpenEmail('archive')}
+            onReportSpam={() => actOnOpenEmail('spam')}
+            onNotSpam={() => actOnOpenEmail('notSpam')}
+            onMoveToFolder={(emailId, folderId) => actions.handleMoveEmailsToFolderByIds([emailId], folderId)}
+            onReply={actions.handleReplyEmail}
+            onReplyAll={actions.handleReplyAllEmail}
+            onForward={actions.handleForwardEmail}
+            onSetRead={actions.handleSetReadByIds}
+            mailboxes={mailboxes}
+        />
+    ) : null;
+
+    // Leaving compose is safe: EmailDraft saves the draft on unmount.
+    const detail = !showDetail ? null : isMissing ? (
+        isEmailPending ? (
+            <LoadingState />
+        ) : (
+            <EmptyState message="Email not found" />
+        )
+    ) : isComposing ? (
+        <EmailDraft
+            // A compose session stays mounted across auto-save's URL update. An open
+            // draft keys on its id, because the editor reads its content on mount only.
+            key={mode === 'compose' ? `compose-${composeSessionKey ?? 'fresh'}` : (selectedEmail?.id ?? 'empty')}
+            email={isEmailDraft(selectedEmail) ? selectedEmail : null}
+            prefillDraft={prefillDraft}
+            forwardedParts={forwardedParts}
+            to={to}
+            initialDriveAttachments={initialDriveAttachments}
+            driveAttachmentsPending={attachRefs.length > 0}
+            signatureHtml={signatureHtml}
+            sendDraft={actions.handleSendEmail}
+            onAutoSave={actions.saveDraft}
+            onDraftIdAssigned={actions.handleDraftIdAssigned}
+            onForwardedPartsSaved={actions.handleForwardedPartsSaved}
+            isSending={isSending}
+            onPreparingSendChange={setPreparingSend}
+            onAttachingChange={setIsAttaching}
+            filePickerOpen={filePickerOpen}
+            onFilePickerOpenChange={setFilePickerOpen}
+        />
+    ) : selectedEmail ? (
+        <EmailDetail
+            email={selectedEmail}
+            refetching={isEmailFetching}
+            toggleMailRead={actions.handleToggleMailRead}
+            highlightTerm={q}
+            remoteImagesLoaded={actions.imagesLoadedFor === selectedEmail.id}
+            onLoadRemoteImages={() => actions.loadRemoteImages(selectedEmail.id)}
+        />
+    ) : null;
+
+    return (
+        <>
+            <MailShortcutsDialog open={helpOpen} onOpenChange={setHelpOpen} enabled={shortcutsEnabled} />
+            {pendingDeleteEmails && (
+                <ConfirmDialog
+                    open={deleteDialog.open}
+                    onOpenChange={deleteDialog.setOpen}
+                    title={
+                        pendingDeleteEmails.length === 1
+                            ? 'Delete email'
+                            : `Delete ${pendingDeleteEmails.length} emails`
+                    }
+                    description={
+                        <>
+                            Delete{' '}
+                            {pendingDeleteEmails.length > 1 ? (
+                                `${pendingDeleteEmails.length} emails`
+                            ) : pendingDeleteEmails[0].subject ? (
+                                <strong>{pendingDeleteEmails[0].subject}</strong>
+                            ) : (
+                                'this email'
+                            )}
+                            ? This cannot be undone.
+                        </>
+                    }
+                    onConfirm={() => actions.confirmDeleteEmails(pendingDeleteEmails)}
+                    confirmText="Delete"
+                    destructive
+                />
+            )}
+            {/* display:contents, so the ref hangs on a real node without changing the layout. */}
+            <div ref={mailSurfaceRef} className="contents">
+                <ListDetailLayout
+                    listToolbar={listToolbar}
+                    detail={detail}
+                    detailToolbar={detailToolbar}
+                    onClose={actions.closeDetail}
+                    fillDetail
+                >
+                    <EmailList
+                        // A new mailbox or search text scrolls the list to the top. A refined search
+                        // that shrinks the results would otherwise keep a scroll offset past the end.
+                        resetKey={`${mailbox}:${searchQuery.trim()}`}
+                        orderedEmails={orderedEmails}
+                        selection={selection}
+                        cursorIndex={cursorIndex}
+                        setCursorIndex={setCursorIndex}
+                        isLoading={isListLoading}
+                        error={emailsError}
+                        // Paging only applies to the live mailbox; search returns a single capped set.
+                        hasMore={!isSearching && !!hasNextPage}
+                        isFetchingMore={isFetchingNextPage}
+                        onLoadMore={fetchNextPage}
+                        onRowClick={openEmail}
+                        activeRowId={mailId}
+                        // The same gate the shortcuts layer uses: while the inline composer owns
+                        // typing, the list must not grab or reclaim focus.
+                        isComposing={isComposing}
+                        mailboxes={mailboxes}
+                        onDelete={(emailIds) => confirmIfNeeded(actions.handleDeleteEmailsByIds(emailIds))}
+                        onArchive={actions.handleArchiveEmailsByIds}
+                        onReportSpam={actions.handleReportSpamByIds}
+                        onNotSpam={actions.handleNotSpamByIds}
+                        onMoveToFolder={actions.handleMoveEmailsToFolderByIds}
+                        onReply={actions.handleReplyEmail}
+                        onReplyAll={actions.handleReplyAllEmail}
+                        onForward={actions.handleForwardEmail}
+                        onSetRead={actions.handleSetReadByIds}
+                        notice={
+                            canonicalMailbox(mailbox) === MAILBOX_JUNK && !isSearching
+                                ? `Messages that have been in Spam for more than ${JUNK_MAX_AGE_DAYS} days are deleted.`
+                                : undefined
+                        }
+                    />
+                </ListDetailLayout>
+            </div>
+        </>
+    );
+}
+
+function parseAttachRefs(attach: string | undefined): { ownerId: string; mountId: string; pathId: string }[] {
+    if (!attach) return [];
+    return attach
+        .split(',')
+        .map((entry) => entry.split('/'))
+        .filter((parts): parts is [string, string, string] => parts.length === 3 && parts.every(Boolean))
+        .map(([ownerId, mountId, pathId]) => ({ ownerId, mountId, pathId }));
+}

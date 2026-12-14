@@ -88,7 +88,7 @@ const STATE_RETRY_MS = 5000;
 // The linger after the last tab leaves, then the fold.
 const FOLD_WAIT_MS = 5 * 60_000;
 const SEARCH_SAMPLE = 3;
-// An open tab learns of a revoke on its socket's 15-second keepalive; the rest is room for the check itself.
+// A revoke closes an open tab at its next edit, or at its socket's 15-second keepalive; the rest is room for the check.
 export const REVOKED_CLOSE_MS = 25_000;
 
 const DOC_SCHEMA = getSchema(getDocExtensions());

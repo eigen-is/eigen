@@ -9,7 +9,7 @@
 // current time only while today is in view. Google's keys switch the view on the same day, go to today and open New
 // event, and do nothing while a dialog is open. The sidebar's mini month sits under the calendar lists at full width,
 // marks the view's days, browses months on its own, and opens a clicked day in the current view. With an event open, a
-// click on empty grid only closes it and a drag still creates, a save that re-keys it moves the URL with it or closes
+// click on it opens Edit event, one on empty grid only closes it and a drag still creates, a save that re-keys it moves the URL with it or closes
 // it when nothing is left, every view navigation keeps it, and the view keys stand down while the focus is in its
 // column.
 import { afterAll, afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
@@ -1073,7 +1073,7 @@ test('an empty week still has an all-day lane, and a click there opens an all-da
     });
 });
 
-test('in dark mode a block, a bar and a drawn range leave room after their color stripe', async () => {
+test('a block, a bar and a drawn range leave room after their color stripe', async () => {
     ownEvents.data = [
         event({ title: 'Review', startTime: at(14, 14) }),
         event({
@@ -1084,14 +1084,14 @@ test('in dark mode a block, a bar and a drawn range leave room after their color
         }),
     ];
     const { container } = await open('/view/week/2026-10-14');
-    expect(pill(container, 'Review')?.classList).toContain('dark:pl-2');
-    expect(pill(container, 'Retreat')?.classList).toContain('dark:pl-2');
+    expect(pill(container, 'Review')?.classList).toContain('pl-2');
+    expect(pill(container, 'Retreat')?.classList).toContain('pl-2');
     const column = dayColumn(container, 2);
     let draftClasses = '';
     await press(column, 10 * HOUR_HEIGHT, 11 * HOUR_HEIGHT, 'mouse', () => {
         draftClasses = column.querySelector('.pointer-events-none')?.className ?? '';
     });
-    expect(draftClasses.split(' ')).toContain('dark:pl-2');
+    expect(draftClasses.split(' ')).toContain('pl-2');
 });
 
 const typeKey = (key: string) =>
@@ -1141,6 +1141,22 @@ test('while a menu or the view select is open the keys do nothing', async () => 
 // The week of 12 October with Review open in the column, from a deep link, so a close replaces at once.
 const REVIEW_OPEN = '/view/week/2026-10-14?eventId=Review';
 const review = () => event({ title: 'Review', startTime: at(13, 14) });
+
+test('a click on the open event opens Edit event, and one on an event the viewer may not change opens nothing', async () => {
+    ownEvents.data = [review()];
+    const { container } = await open('/view/week/2026-10-14');
+    await click(pill(container, 'Review'));
+    expect(detailTitle()).toBe('Review');
+    expect(dialogTitle()).toBeUndefined();
+    await click(pill(container, 'Review'));
+    expect(dialogTitle()).toBe('Edit event');
+
+    await click(button('Cancel'));
+    await click(pill(container, 'Team sync'));
+    await click(pill(container, 'Team sync'));
+    expect(detailTitle()).toBe('Team sync');
+    expect(dialogTitle()).toBeUndefined();
+});
 
 test('with an event open, a click on an empty slot only closes it and creates nothing', async () => {
     ownEvents.data = [review()];

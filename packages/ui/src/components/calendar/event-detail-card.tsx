@@ -52,7 +52,7 @@ export function EventDetailCard({
 
     return (
         <div className={className}>
-            <h2 className="text-xl leading-snug font-medium break-words">{title || '(No title)'}</h2>
+            <h2 className="eigen-title break-words">{title || '(No title)'}</h2>
             <div className="mt-1 text-sm">
                 {status === 'cancelled' && (
                     <Badge variant="destructive" className="mb-1">

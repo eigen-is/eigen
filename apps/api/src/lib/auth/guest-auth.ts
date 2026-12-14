@@ -1,12 +1,11 @@
 // Sign-in for guests, people without an account who were given access to something by email. A guest asks for a
 // one-time code, gets it by mail and sends it back. A right code finds or creates the guest account, reconciles its
 // shares and signs it in. Requesting and guessing codes are rate limited, and every checked code goes into the
-// security log. The account comes from createGuestUser and the session from signInWithScopedPassword, which the demo
-// seeder and the demo entry share.
+// security log.
 
 import { generateId } from '@better-auth/core/utils/id';
 import type { SecurityLogClient } from '@workspace/lib/types/security-log';
-import { addressLocalPart, validateEmailAddress } from '@workspace/lib/validation';
+import { addressLocalPart } from '@workspace/lib/validation';
 import { and, eq, like, lt } from 'drizzle-orm';
 import { user as userTable, verification } from '../../../auth-schema';
 import { getDomain, getOrgName, isMemberDomainAddress } from '../config/server-config';
@@ -21,7 +20,6 @@ import { referenceOfUser } from '../user/references';
 import type { User } from '../user/user';
 import { getUserByEmail } from '../user/user';
 import { auth, getAuthDrizzleDb } from './auth';
-import { setCredentialPassword } from './credential-password';
 import { checkOtpRateLimit, countOtpGuess, refundOtpRequests, resetOtpGuesses } from './otp-rate-limit';
 
 const OTP_EXPIRY_MS = 15 * 60 * 1000;
@@ -30,19 +28,13 @@ const OTP_EXPIRY_MS = 15 * 60 * 1000;
 const MEMBER_ADDRESS = 'This address signs in on the Sign in tab.';
 
 export async function requestOtp(email: string, ip: string): Promise<void> {
-    if (!validateEmailAddress(email)) throw new ApiError(400, 'Not a valid email address');
     checkOtpRateLimit(email, ip);
 
-    const existingUser = await getUserByEmail(email);
-    if (existingUser) {
-        if (!isGuest(existingUser)) throw new ApiError(400, MEMBER_ADDRESS);
-    } else {
-        // A guest is made by a direct insert, past the auth hook that keeps member domains for members.
-        if (isMemberDomainAddress(email)) throw new ApiError(400, MEMBER_ADDRESS);
-        if (!getServerSettings().guests.openSignup) {
-            const entries = await getEntriesForTarget(email);
-            if (entries.length === 0) throw new ApiError(400, 'No shared resources found for this email');
-        }
+    // Every member's address is on a member domain, so this refuses them all.
+    if (isMemberDomainAddress(email)) throw new ApiError(400, MEMBER_ADDRESS);
+    if (!getServerSettings().guests.openSignup && !(await getUserByEmail(email))) {
+        const entries = await getEntriesForTarget(email);
+        if (entries.length === 0) throw new ApiError(400, 'No shared resources found for this email');
     }
 
     const db = getAuthDrizzleDb();
@@ -122,7 +114,7 @@ export async function verifyOtpAndSignIn(email: string, otp: string, client: Sec
     // Every sign-in reconciles, not only the first, so a first reconcile that failed heals at the next sign-in.
     await reconcileShares(guestUser);
 
-    const response = await signInWithScopedPassword('guest', guestUser.id, email);
+    const response = await auth.api.signInWithoutPassword({ body: { userId: guestUser.id }, asResponse: true });
     if (response.ok) writeSecurityLog({ ...line, outcome: 'ok', who: referenceOfUser(guestUser) });
     return response;
 }
@@ -145,18 +137,6 @@ export async function createGuestUser(email: string): Promise<User> {
         })
         .returning()
         .get();
-}
-
-// The password is written on every call, so one that was changed heals and one visitor cannot lock out the next.
-export async function signInWithScopedPassword(
-    scope: 'guest' | 'demo',
-    userId: string,
-    email: string,
-): Promise<Response> {
-    // Nobody sees it: it only lets auth.api.signInEmail sign the cookie. Scoped so the two flows never collide.
-    const password = new Bun.CryptoHasher('sha256', auth.options.secret).update(`${scope}:${email}`).digest('hex');
-    await setCredentialPassword(userId, password);
-    return auth.api.signInEmail({ body: { email, password }, asResponse: true });
 }
 
 // Six digits, from 32 random bits.

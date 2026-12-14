@@ -6,7 +6,7 @@ category: Backups
 tags: [admin, backup, restore, server]
 related: [admin/back-up-home, admin/backup-contents]
 order: 91
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Put one user's or team's account back to the state in a backup archive. Eigen checks the archive first, then replaces the account from it, and keeps the current state as a safety copy, so nothing is thrown away. Admins can do this, and only the owner can restore the owner's account.
@@ -16,13 +16,13 @@ An archive restores only the account it was made from, even when it comes from a
 ## Restore an account
 
 1. Open [Admin](/admin), and pick the user under **Users** or the team under **Teams**.
-2. In the detail panel, scroll to the **Backup** section.
-3. Hover over the archive's row and click **Restore** (the circular arrow icon).
+2. In the detail panel, scroll to **Backups**.
+3. Click **Restore** on the archive's row.
 4. Read the **Restore this account** dialog and click **Restore**.
 
 The section shows **Restoring account** while it runs, then **Account restored**. If the check fails, or the disk has no room to unpack the archive, the restore stops and the account stays exactly as it was.
 
-An archive that failed its check, or that holds only part of the account, has no **Restore** button: its row says why. An archive copied in by hand says **Verify first**: click **Verify**.
+An archive that failed its check, or that holds only part of the account, has no **Restore** button: its row says why. An archive copied in by hand has a **Verify** button first: click it, and **Restore** takes its place.
 
 ## What people see while it runs
 
@@ -34,11 +34,11 @@ The account keeps working while Eigen checks the archive. It is unavailable only
 
 ## Safety copies and undoing a restore
 
-Every restore keeps the account as it stood beforehand, under **Safety copies** in the same **Backup** section:
+Every restore keeps the account as it stood beforehand, under **Safety copies** in the same list:
 
 - **The account before a restore** is the account as it was right before you restored it.
 - **A restore that did not finish** is the leftover of an interrupted restore. You can only delete it.
 
-To undo a restore, hover over the matching **The account before a restore** row and click **Restore this copy**. The account goes back, and its current state becomes a new safety copy.
+To undo a restore, click **Restore** on the matching row, **The account before a restore**. The account goes back, and its current state becomes a new safety copy.
 
-Each safety copy is a full second copy of the account on disk. Click **Delete safety copy** once you are sure you no longer need it.
+Each safety copy is a full second copy of the account on disk. Once you are sure you no longer need it, click **⋮** on its row and then **Delete**.

@@ -8,8 +8,8 @@ import { makeTestHome } from './home-test-helpers';
 export const CONTACTS_TEST_ROOT = join(import.meta.dir, `../../../../data-test/test-contacts-${Date.now()}`);
 
 // Isolated Contacts instance over a temp home dir — see home-test-helpers.ts for the stub Home under it.
-export function makeContacts(): Promise<TestHome<Contacts>> {
-    return makeTestHome((home) => new Contacts(home), CONTACTS_TEST_ROOT);
+export function makeContacts(email?: string): Promise<TestHome<Contacts>> {
+    return makeTestHome((home) => new Contacts(home), CONTACTS_TEST_ROOT, email);
 }
 
 // The avatar cache is the one thing contacts still keeps as files, so tests still reach for its directory.

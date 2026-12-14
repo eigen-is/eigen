@@ -25,6 +25,7 @@ mock.module('@workspace/lib/chat', () => ({
 const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
+    useHasMailbox: () => true,
     usePublicConfig: () => ({ data: { mailDomain: 'test.eigen.is' } }),
 }));
 afterAll(() => {
@@ -69,6 +70,11 @@ test('a card with your email reaches you, in any case and with spaces around it'
     expect(reachesYou(card({ email: ['ada@example.com', '  ME@Test.Eigen.is '] }), user)).toBe(true);
 });
 
+test('a card with your email reaches you in either spelling of its domain', () => {
+    const me = { ...user, email: 'me@xn--mnchen-3ya.de' };
+    expect(reachesYou(card({ email: ['me@münchen.de'] }), me)).toBe(true);
+});
+
 test("someone else's card does not reach you", () => {
     expect(reachesYou(card({ eigenId: 'u2', email: ['ada@example.com'] }), user)).toBe(false);
 });
@@ -103,4 +109,18 @@ test("Start chat goes to the card's own-domain address, though an outside one is
     await clickRow('Start chat');
     expect(chatsStarted).toEqual(['bob@test.eigen.is']);
     await unmount();
+});
+
+// An imported card's address is free text, and a chat or a mail to it could only fail.
+test('a card whose address is no address has no Start chat or Send email, and a selection leaves it out', async () => {
+    const homeless = card({ id: 'c2', email: ['turing at home'] });
+    const renderRows = async (contacts: Contact[]) => {
+        const Menu = () => useContactMenu().renderItems(contacts, () => {}, { onEdit: () => {} });
+        const { unmount } = await renderOpenMenu(createElement(Menu));
+        const rows = [...document.querySelectorAll('[role="menuitem"]')].map((row) => row.textContent?.trim());
+        await unmount();
+        return rows;
+    };
+    expect(await renderRows([homeless])).toEqual(['Edit']);
+    expect(await renderRows([homeless, card({ email: ['ada@example.com'] })])).toEqual(['Send email', 'Start chat']);
 });

@@ -35,8 +35,15 @@ const message = subjectFromMailAttachment('owner-1', 'message-1', 1, {
     filename: 'fwd.eml',
     size: 2048,
 });
+// It imports into the account that holds it, so the reader's own mailbox doesn't matter.
+const teamMessage = subjectFromMailAttachment('team_5a1e', 'message-1', 1, {
+    contentType: 'message/rfc822',
+    filename: 'fwd.eml',
+    size: 2048,
+});
 
 const vcard = subjectFromPath(drivePath({ name: 'team.vcf', mimeType: 'text/vcard', size: 2048 }));
+const savedMessage = subjectFromPath(drivePath({ name: 'fwd.eml', mimeType: 'message/rfc822', size: 2048 }));
 const doc = subjectFromPath(drivePath({ name: 'Plan.eigendoc', type: 'doc', mimeType: DRIVE_MIME_DOC }));
 
 async function idsFor(...args: Parameters<typeof useFileActions>): Promise<string[]> {
@@ -66,12 +73,14 @@ test('a guest gets no import row, on either format', async () => {
     expect(await idsFor(message)).toEqual(['quick-look', 'download', 'save-to-drive']);
 });
 
-test('a user without a mailbox here gets no Import to Mail, and keeps every other row', async () => {
+test("a user without a mailbox here gets Import to Mail on a part of a team's message alone", async () => {
     guest.is = false;
     mail.enabled = false;
-    expect(await idsFor(message)).toEqual(['quick-look', 'download', 'save-to-drive']);
-    expect(await idsFor(subject)).toEqual(['quick-look', 'download', 'save-to-drive', 'import-contacts']);
+    expect(await idsFor(savedMessage)).toEqual(['quick-look', 'download']);
+    expect(await idsFor(vcard)).toEqual(['quick-look', 'download', 'import-contacts']);
+    expect(await idsFor(teamMessage)).toEqual(['quick-look', 'download', 'save-to-drive', 'import-mail']);
     mail.enabled = true;
+    expect(await idsFor(savedMessage)).toEqual(['quick-look', 'download', 'import-mail']);
 });
 
 test('the host’s own exclusions still apply, guest or not', async () => {

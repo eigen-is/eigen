@@ -9,10 +9,12 @@ import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { AddressObject, EmailDraft } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
 import { ApiError } from '../../lib/core';
+import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
 import { parseMail } from '../../lib/mail/mail-parser';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import { cutDraftReferences } from '../../lib/mail/reference-links';
+import * as mailer from '../../lib/mailer/mailer';
 import { boxDir, fileNameOf, mailboxRows, mailRootOf, seedMaildirFile } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
 import {
@@ -335,7 +337,7 @@ describe('Mail — a draft file is the only copy of the draft', () => {
             const home = await getHome(user.id);
             const fields = { subject: 'Went out', to, text: 'as sent', html: '<p>as sent</p>' };
             const draft = await home.mail.messageHandleDraft(fields);
-            await home.mail.messageSend({ ...fields, id: draft.id });
+            await home.mail.messageSend({ ...fields, id: draft.id }, home.user);
             const before = await download(draft.id);
 
             const res = await putRaw({ ...fields, id: draft.id, text: 'stale tab', html: '<p>stale tab</p>' });
@@ -368,7 +370,7 @@ describe('Mail — a draft file is the only copy of the draft', () => {
                 return rename(from, dest);
             });
             try {
-                await home.mail.messageSend({ ...fields, id: draft.id });
+                await home.mail.messageSend({ ...fields, id: draft.id }, home.user);
             } finally {
                 renaming.mockRestore();
                 saving.mockRestore();
@@ -380,6 +382,51 @@ describe('Mail — a draft file is the only copy of the draft', () => {
             expect(filesOf(MAILBOX_SENT, draft.id).map((name) => name.split(':2,')[1])).toEqual(['S']);
             expect(home.mail.messageGetSummary(draft.id)).toMatchObject({ mailbox: MAILBOX_SENT, isDraft: false });
             expect((await read(draft.id)).text?.trim()).toBe('as sent');
+        });
+
+        // A colleague in a team's mailbox, or a second tab, can do this during the seconds the mail takes to go out.
+        async function sendWhile(during: (home: Home, id: string) => Promise<unknown>) {
+            const home = await getHome(user.id);
+            const fields = { subject: 'On its way', to, text: 'as sent', html: '<p>as sent</p>' };
+            const draft = await home.mail.messageHandleDraft(fields);
+            const sentBefore = new Set((await home.mail.mailboxGet(MAILBOX_SENT)).emails.map((row) => row.id));
+            const smtp = spyOn(mailer, 'trySendMail').mockImplementation(async () => {
+                await during(home, draft.id);
+                return { sent: true, refused: [] };
+            });
+            try {
+                await home.mail.messageSend({ ...fields, id: draft.id }, home.user);
+            } finally {
+                smtp.mockRestore();
+            }
+            const { emails } = await home.mail.mailboxGet(MAILBOX_SENT);
+            return { home, id: draft.id, filed: emails.filter((row) => !sentBefore.has(row.id)) };
+        }
+
+        test('a save while the mail goes out stays a draft, and Sent holds what was sent', async () => {
+            const { home, id, filed } = await sendWhile((home, id) =>
+                home.mail.messageHandleDraft({ id, subject: 'Newer', to, text: 'newer', html: '<p>newer</p>' }),
+            );
+            expect(filed).toMatchObject([{ subject: 'On its way', isRead: true, isDraft: false }]);
+            expect((await read(filed[0].id)).html).toBe('<p>as sent</p>');
+            expect(home.mail.messageGetSummary(id)).toMatchObject({ mailbox: MAILBOX_DRAFTS, subject: 'Newer' });
+            expect((await read(id)).html).toBe('<p>newer</p>');
+        });
+
+        test('a draft deleted while the mail goes out is in Sent all the same', async () => {
+            const { home, id, filed } = await sendWhile((home, id) => home.mail.messagesDelete([id]));
+            expect(filed).toMatchObject([{ subject: 'On its way', isRead: true, isDraft: false }]);
+            expect(home.mail.messageGetSummary(id)).toBeUndefined();
+        });
+
+        test('a draft a phone flagged while the mail goes out moves to Sent itself', async () => {
+            const { id, filed } = await sendWhile(async (_home, id) => {
+                const cur = join(boxDir(user.id, MAILBOX_DRAFTS), 'cur');
+                const name = fileNameOf(user.id, MAILBOX_DRAFTS, id);
+                await fsPromises.rename(join(cur, name), join(cur, name.replace(':2,DS', ':2,DFS')));
+            });
+            expect(filed).toMatchObject([{ id, isDraft: false, isFlagged: true }]);
+            expect(filesOf(MAILBOX_DRAFTS, id)).toEqual([]);
         });
 
         test('answers 409 for a message in the inbox, which stays there', async () => {

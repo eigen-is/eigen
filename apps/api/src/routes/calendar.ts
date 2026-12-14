@@ -15,6 +15,7 @@ import type {
 import { RECURRENCE_SCOPES } from '@workspace/lib/types/calendar';
 import { ICS_CONTENT_TYPE, isIcsFile } from '@workspace/lib/types/file-kinds';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
+import { truncateText } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest, requireSelf } from '../lib/auth/access';
 import {
@@ -377,7 +378,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             set.headers['Content-Type'] = ICS_CONTENT_TYPE;
             set.headers['Content-Disposition'] = contentDisposition(
                 'attachment',
-                `${name.trim().slice(0, 200) || 'calendar'}.ics`,
+                `${truncateText(name.trim(), 200) || 'calendar'}.ics`,
             );
             return text;
         },

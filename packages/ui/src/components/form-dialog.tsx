@@ -10,6 +10,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import type { DialogAction } from '../hooks/use-dialog-pending';
 import { useDialogPending } from '../hooks/use-dialog-pending';
 import { useDiscardChanges } from '../hooks/use-discard-changes';
+import { cn } from '../lib/utils';
 import { Button } from './button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './dialog';
 import { FormShell, focusFirstField } from './form-shell';
@@ -27,15 +28,22 @@ type FormDialogProps = {
     children: ReactNode;
 };
 
+// What a host, such as Docs' toolbar, hands a dialog it opens. The host says where the focus goes on a close, since it
+// would otherwise return to a menu's trigger.
+export type DialogProps = Required<Pick<FormDialogProps, 'open' | 'onOpenChange' | 'onCloseAutoFocus'>>;
+
 type FormDialogFormProps = {
     // Returns or resolves false to stay open, such as a check that marked a field invalid, which then gets the focus.
     onSubmit: DialogAction;
-    // Whether the fields differ from what the dialog opened with, such as react-hook-form's isDirty.
+    // Whether the fields differ from what the dialog opened with.
     changed: boolean;
     submitLabel: string;
     // Tools on the left of the footer, such as a trash icon or Share with team, which wait while a submit runs. A raw
     // <button> there needs type="button": it comes before the submit button, so Enter in a field would click it.
     footerStart?: ReactNode;
+    // Off only in a picker until something is picked: it has no field to show a message under.
+    canSubmit?: boolean;
+    className?: string;
     // A Close button alone, for someone who may only look.
     readOnly?: boolean;
     children: ReactNode;
@@ -93,6 +101,8 @@ export function FormDialogForm({
     changed,
     submitLabel,
     footerStart,
+    canSubmit = true,
+    className,
     readOnly = false,
     children,
 }: FormDialogFormProps) {
@@ -108,7 +118,10 @@ export function FormDialogForm({
     }, [asks, setChanged]);
 
     return (
-        <FormShell className="flex flex-col gap-4" onSubmit={() => (readOnly ? undefined : submit(onSubmit))}>
+        <FormShell
+            className={cn('flex flex-col gap-4', className)}
+            onSubmit={() => (readOnly || !canSubmit ? undefined : submit(onSubmit))}
+        >
             {children}
             {readOnly ? (
                 <DialogFooter showCloseButton />
@@ -117,6 +130,7 @@ export function FormDialogForm({
                     start={footerStart}
                     pending={pending}
                     onCancel={() => handleOpenChange(false)}
+                    canSubmit={canSubmit}
                     submitLabel={submitLabel}
                 />
             )}
@@ -136,7 +150,6 @@ export function FormFooter({
     start?: ReactNode;
     pending: boolean;
     onCancel: () => void;
-    // Off only in a picker until something is picked: it has no field to show a message under.
     canSubmit?: boolean;
     submitLabel: string;
 }) {

@@ -4,7 +4,7 @@
 // handed more than the owner's id, so it grants nothing by itself.
 
 import type { Reference } from '@workspace/lib/types/owner';
-import { validateEmailAddress } from '@workspace/lib/validation';
+import { emailReference } from '@workspace/lib/types/owner';
 import { eq } from 'drizzle-orm';
 import { getEigenDb } from './db';
 import { shareRegistry } from './schema';
@@ -36,7 +36,7 @@ export async function removeEntriesFromSource(fromUserId: string): Promise<void>
     db.delete(shareRegistry).where(eq(shareRegistry.fromUserId, fromUserId)).run();
 }
 
-// An address is kept in lower case, and a team id in its own case, as lowercasing it would name no team.
+// An address is kept in its one spelling, and a team id in its own case, as lowercasing it would name no team.
 export function storedTarget(target: string): string {
-    return validateEmailAddress(target) ? target.trim().toLowerCase() : target;
+    return emailReference(target) ?? target;
 }

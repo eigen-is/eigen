@@ -5,6 +5,7 @@
 
 import type { app } from '@apps/api';
 import { treaty } from '@elysiajs/eden';
+import { MAILBOX_INBOX, mailboxRouteSegment } from '../constants/mailboxes';
 import type { DriveItemRef, DrivePath } from '../types/drive';
 import {
     DRIVE_TYPE_CHAT,
@@ -134,18 +135,25 @@ const getSheetUrl = (ownerId: string, mountId: string, pathId: string) =>
 const getVectorUrl = (ownerId: string, mountId: string, pathId: string) =>
     getVectorAppUrl(`vector/${ownerId}/${mountId}/${pathId}`);
 
-export const getMailComposeUrl = (address: string) =>
-    getMailAppUrl(`box/inbox?mode=compose&to=${encodeURIComponent(address)}`);
+// One mailbox of one account in the Mail app, with the search params its route reads, such as mailId.
+export function getMailboxUrl(ownerId: string, mailbox: string, params: Record<string, string> = {}): string {
+    const search = new URLSearchParams(params).toString();
+    const path = `${ownerId}/${encodeURIComponent(mailboxRouteSegment(mailbox))}`;
+    return getMailAppUrl(search ? `${path}?${search}` : path);
+}
+
+export const getMailComposeUrl = (ownerId: string, address: string) =>
+    getMailboxUrl(ownerId, MAILBOX_INBOX, { mode: 'compose', to: address });
 
 // Each attachment's `ownerId/mountId/pathId` rides the URL so the Mail route can re-fetch its DrivePath and seed the
 // composer's `driveReferences`.
-export function openMailComposeWith(opts: { to?: string; attachments?: readonly DrivePath[] }): void {
-    const params = new URLSearchParams({ mode: 'compose' });
-    if (opts.to) params.set('to', opts.to);
+export function openMailComposeWith(ownerId: string, opts: { to?: string; attachments?: readonly DrivePath[] }): void {
+    const params: Record<string, string> = { mode: 'compose' };
+    if (opts.to) params.to = opts.to;
     if (opts.attachments?.length) {
-        params.set('attach', opts.attachments.map((a) => `${a.ownerId}/${a.mountId}/${a.id}`).join(','));
+        params.attach = opts.attachments.map((a) => `${a.ownerId}/${a.mountId}/${a.id}`).join(',');
     }
-    window.location.href = getMailAppUrl(`box/inbox?${params}`);
+    window.location.href = getMailboxUrl(ownerId, MAILBOX_INBOX, params);
 }
 
 export const getSpaceProfileUrl = () => getSpaceAppUrl('user');
@@ -155,9 +163,8 @@ export const getLicensesUrl = () => getIndexAppUrl('licenses');
 export const getChangelogUrl = () => getIndexAppUrl('changelog');
 export const getSpaceLogin2faUrl = (search: string = '') => `${getSpaceAppUrl('login-2fa')}${search}`;
 
-// The page a sign-in goes on to, from a `redirect` param anyone can write: a path on this origin, or a page of one of
-// Eigen's apps. Anything else, such as a `javascript:` URL or another site, becomes the start page. A path resolves
-// against this origin, where `//evil` and `/\evil` turn out to name another host.
+// A `redirect` param is anyone's to write: only a path on this origin or a page of one of Eigen's apps stays. A path
+// resolves against this origin, where `//evil` and `/\evil` turn out to name another host.
 export function safeRedirect(target: string): string {
     const here = window.location.origin;
     const base = target.startsWith('/') ? here : undefined;

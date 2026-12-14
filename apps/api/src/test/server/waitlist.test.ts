@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import type { ServerSettings } from '@workspace/lib/types/settings';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 // `setup` must run before any module that touches server-config — it sets EIGEN_DATA_ROOT
@@ -71,6 +72,25 @@ describe('Waitlist', () => {
             }),
         );
         expect(res.status).toBe(200);
+    });
+
+    test('two spellings of one address are one entry, with the domain people read', async () => {
+        const submit = (email: string, notes: string) =>
+            ctx.app.handle(
+                new Request('http://localhost/p/waitlist', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, notes }),
+                }),
+            );
+        expect((await submit('Zoe@xn--mnchen-3ya.de', 'first')).status).toBe(200);
+        expect((await submit('zoe@münchen.de', 'second')).status).toBe(200);
+        // A tab drops out of a folded domain, so the address is checked as written.
+        expect((await submit('zoe@mün\tchen.de', 'third')).status).toBe(400);
+
+        const res = await authedRequest(ctx.alice.user.sessionToken, '/waitlist/entries');
+        const entries = (await assertJson<WaitlistEntry[]>(res)).filter((e) => e.email.startsWith('zoe@'));
+        expect(entries.map((e) => [e.email, e.notes])).toEqual([['zoe@münchen.de', 'second']]);
     });
 
     test('submit rejects invalid email', async () => {
@@ -209,6 +229,21 @@ describe('Waitlist', () => {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name: 'Test', username: 'waitlistuser', password: 'short' }),
+            }),
+        );
+        expect(res.status).toBe(422);
+    });
+
+    test("register refuses a name longer than a member's may be", async () => {
+        const res = await ctx.app.handle(
+            new Request(`http://localhost/p/invite/${inviteToken}/register`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: 'W'.repeat(MEMBER_NAME_MAX_LENGTH + 1),
+                    username: 'waitlistuser',
+                    password: 'testpassword123',
+                }),
             }),
         );
         expect(res.status).toBe(422);

@@ -378,7 +378,7 @@ const MODIFIERS = [
 ] as const;
 
 const CHOICE = '[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"]';
-const MESSAGE = '[data-slot="field-error"], [data-slot="form-message"]';
+const MESSAGE = '[data-slot="field-error"]';
 const ONE_LINE_TYPES = new Set(['text', 'search', 'url', 'tel', 'email', 'password', 'number']);
 
 // Holds every submit until the returned release, then lets each run as it would have, or fail as a mutation whose

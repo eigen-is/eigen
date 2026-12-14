@@ -31,9 +31,9 @@ A calendar invitation treats a guest like an external address: an iMIP mail, and
 
 ## Sign-in is a two-step code flow on custom endpoints
 
-Guests do not use better-auth's emailOTP plugin. `POST /guest-auth/request-otp` mails a 6-digit code, and `POST /guest-auth/verify-otp` checks it and signs the guest in (`apps/api/src/routes/guest-auth.ts`). The code expires after 15 minutes. A new request replaces the email's previous code, so only the newest one works.
+Guests do not use better-auth's emailOTP plugin. `POST /guest-auth/request-otp` mails a 6-digit code, and `POST /guest-auth/verify-otp` checks it and signs the guest in (`apps/api/src/routes/guest-auth.ts`). Both routes bring the address into its one spelling first ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)), so every spelling of it shares one code, one count of guesses and one request limit. The code expires after 15 minutes. A new request replaces the email's previous code, so only the newest one works.
 
-`request-otp` refuses an address that belongs to a non-guest user and an address on a member domain, both with "This address signs in on the Sign in tab." The second check is needed because a guest is created by a direct insert that skips the auth hook guarding member domains. `verify-otp` checks the member domains again before it creates a guest, since a sign-in provider's domain can become one while a code is out.
+`request-otp` refuses an address on a member domain with "This address signs in on the Sign in tab." That covers every member whose domain still is one; `verify-otp` refuses any other member's address. `verify-otp` checks the member domains again before it creates a guest, since a sign-in provider's domain can become one while a code is out.
 
 ## Open signup decides who may ask for a code
 
@@ -53,7 +53,7 @@ A wrong guess leaves the code usable. A code gets 10 guesses (`MAX_OTP_GUESSES`)
 
 ## Verification creates the guest and reconciles on every sign-in
 
-A successful verify finds or creates the user with `role: 'guest'`. The insert is direct, so it bypasses `databaseHooks` and joins no org. The guest signs in through `auth.api.signInEmail()` with a password nobody sees, `HMAC-SHA256('guest:{email}', auth secret)`, re-derived and written on every sign-in so a tampered credential heals.
+A successful verify finds or creates the user with `role: 'guest'`. The insert is direct, so it bypasses `databaseHooks` and joins no org. A guest signs in with a code, never a password. `signInWithoutPassword`, a server-only endpoint of the `eigenMembers` plugin (`apps/api/src/lib/auth/auth.ts`), makes the session and its cookie from the account id. It is an endpoint because better-auth signs a cookie only inside one, and no HTTP path reaches it. Its caller has checked the code, and it refuses anyone who is not a guest, except on a demo server ([DEMO_MODE.md](DEMO_MODE.md#the-entry-route-signs-a-visitor-in-as-a-persona)). better-auth's own password sign-in would not do: it refuses valid addresses such as `zoe@münchen.de`, `zoë@example.com` and `a&b@example.com`.
 
 Every successful sign-in, not only the first, calls `reconcileShares()` for the guest's address to seed `shared.db` from the share registry ([ACL.md § Reconciliation](ACL.md#reconciliation)). A failed first reconcile then heals at the next sign-in.
 
@@ -97,7 +97,7 @@ A guest sees the same screen without the request form, told to ask the owner to 
 
 The notification tag is `access-request:{ownerId}:{mountId}:{pathId}:{requester}`, with the requester's reference (`accessRequestTag`, `packages/lib/src/core/notification/tags.ts`), so a repeat request updates the same notification. The owner also gets an email when `notifications.email.ownerOnAccessRequest` is on (default), at most once an hour per requester, path and recipient. The notification folds a repeat on its tag, but a mail cannot be taken back, so without the window one user could mail an owner on every click. The window lives in the API process, as the OTP limiter's does. A failed send opens it again, so the next click retries the mail.
 
-On a team-owned path the members stand in for the owner, since no one signs in as a team: each member except the requester gets the notification and the email, unless the team's `notifyMembers` setting is off, which drops both ([NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md#every-user-and-guest-home-has-its-own-notification-database)). Members are co-owners of a team drive and may grant access ([ACL.md § Design Decisions](ACL.md#design-decisions)), so the mail's "grant them access from the share dialog" holds for each of them. Each member's mail has its own window, and a failed send reopens only that member's.
+On a team-owned path the members stand in for the owner, since no one signs in to Eigen as a team: each member except the requester gets the notification and the email, unless the team's `notifyMembers` setting is off, which drops both ([NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md#every-user-and-guest-home-has-its-own-notification-database)). Members are co-owners of a team drive and may grant access ([ACL.md § Design Decisions](ACL.md#design-decisions)), so the mail's "grant them access from the share dialog" holds for each of them. Each member's mail has its own window, and a failed send reopens only that member's.
 
 The "Access requested" state on the button is client-side only and resets on a refresh.
 
@@ -107,7 +107,7 @@ Clicking the notification opens Drive with the share dialog pre-filled: `resolve
 
 ## The guest frontend is a narrower shell
 
-The login page (`packages/ui/src/components/layout/pages/login-page.tsx`) has a "Guest" tab next to "Sign in": email, send code, 6-digit code, verify, reload. A login URL with `?email=` opens on the Guest tab with the address filled in, which is where the link in a share mail or an assignment mail lands.
+The login page (`packages/ui/src/components/layout/pages/login-page.tsx`) has a "Guest" tab next to "Sign in": email, send code, 6-digit code, verify, reload. The email is a text field, because Chrome's email field refuses `zoë@example.com`. A login URL with `?email=` opens on the Guest tab with the address filled in, which is where the link in a share mail or an assignment mail lands.
 
 The topbar limits a guest's app switcher to Drive, Docs, Stickies, Slides, Vector, Sheets and Chat (`GUEST_APPS` in `topbar.tsx`), and gives them a reduced user menu with no settings, profile or theme.
 
@@ -123,11 +123,11 @@ The sweep calls `deleteUserCompletely(userId, null)`, the system mode that goes 
 
 ## Guests have two Admin pages, and one is the org owner's
 
-The Admin app has two guest pages. **Guests** (`/guests`) is every admin's: every `role: 'guest'` account from `GET /settings/users/guests`, drawn by the Users page's own table and detail (`AdminUsersTable`, `UserDetail` with `guest`). The route returns the Users row shape, so a guest comes back with no role and no teams. The table keeps name, email and last active, and the detail drops role, teams, storage, backup and the password reset: a guest has none of them, and `sizeHome` answers zero for it. **Guest access** (`/guest-settings`) holds the `guests.openSignup` toggle, the **Public links** section's **Allow public links** switch (`sharing.publicLinks`, [SERVER-SETTINGS.md](SERVER-SETTINGS.md)) and the `guests.inactivityDays` threshold, since all three decide who from outside gets in, and only the org owner sees it, because it is server settings ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#the-owner-holds-server-settings-and-admins-manage-people)). No endpoint turns a guest into a regular user.
+The Admin app has two guest pages. **Guests** (`/guests`) is every admin's: every `role: 'guest'` account from `GET /settings/users/guests`, drawn by the Users page's own table and detail (`AdminUsersTable`, `UserDetail` with `guest`). The route returns the Users row shape, so a guest comes back with no role and no teams. The table keeps name, email and last active, and the detail drops role, teams, storage, backup and the password reset: a guest has none of them, and `sizeHome` answers zero for it. **Guest access** (`/guest-settings`) holds the `guests.openSignup` toggle, the **Allow public links** switch (`sharing.publicLinks`, [SERVER-SETTINGS.md](SERVER-SETTINGS.md)) and the `guests.inactivityDays` threshold, since all three decide who from outside gets in, and only the org owner sees it, because it is server settings ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#the-owner-holds-server-settings-and-admins-manage-people)). No endpoint turns a guest into a regular user.
 
 ## See also
 
 - [ACL.md](ACL.md): the sharing model, propagation and the share registry
 - [SERVER-SETTINGS.md](SERVER-SETTINGS.md): the `guests` and `notifications.email` settings
 - [ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md): user deletion
-- [DEMO_MODE.md](DEMO_MODE.md): the demo sign-in that shares the scoped-password session mint
+- [DEMO_MODE.md](DEMO_MODE.md): the demo entry, which makes its session through the same endpoint

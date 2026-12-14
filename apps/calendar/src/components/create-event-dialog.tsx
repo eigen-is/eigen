@@ -17,12 +17,11 @@ import { NEW_EVENT_MINUTES } from '@workspace/lib/constants/calendar';
 import type { Attendee } from '@workspace/lib/types/calendar';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { LoadingState } from '@workspace/ui/components/layout/app';
-import { UsersRound } from 'lucide-react';
 import { useState } from 'react';
 import { AttendeeEditor, useGuestInput } from './attendee-editor';
-import { buildEventTimes, calendarKey } from './calendar-utils';
-import type { EventFieldTimes } from './event-form-fields';
-import { EventFormFields, timesDiffer } from './event-form-fields';
+import { calendarKey } from './calendar-utils';
+import type { EventFieldDetails, EventFieldTimes } from './event-form-fields';
+import { buildEventTimes, EventFormFields, timesDiffer } from './event-form-fields';
 import { roundToNext15Minutes, toTimeString } from './time-select';
 
 // The form's start and end fields: an all-day event's end is its last day, as the end date field shows it.
@@ -43,7 +42,6 @@ export function CreateEventDialog({ open, onOpenChange, defaultDate, initial }: 
     );
 }
 
-// Mounted with the dialog, so each opening starts empty at its own times.
 function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 'open' | 'onOpenChange'>) {
     const { user } = useAuth();
     const ownerId = user?.id ?? '';
@@ -69,27 +67,27 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
             endTime: toTimeString(end),
         };
     });
-    const [title, setTitle] = useState('');
-    const [description, setDescription] = useState('');
-    const [location, setLocation] = useState('');
-    const [pickedCalKey, setPickedCalKey] = useState<string>();
+    const [details, setDetails] = useState<EventFieldDetails>({
+        title: '',
+        description: '',
+        location: '',
+        calendarKey: '',
+    });
     const [times, setTimes] = useState(seed);
     const [attendees, setAttendees] = useState<Attendee[]>([]);
     const guestInput = useGuestInput({ attendees, onChange: setAttendees });
-    // One user action can set several of these in a row, so each builds on the last.
-    const editTimes = (change: Partial<EventFieldTimes>) => setTimes((current) => ({ ...current, ...change }));
 
     // Until the user picks one, the default calendar follows the list.
     const defaultCal = calendarOptions.find((c) => c.id === defaultCalendar(calendars ?? [])?.id);
     const defaultCalKey = defaultCal ? calendarKey(defaultCal) : '';
-    const selectedCalKey = pickedCalKey ?? defaultCalKey;
+    const selectedCalKey = details.calendarKey || defaultCalKey;
     const selectedCal = calendarOptions.find((c) => calendarKey(c) === selectedCalKey);
     const createEvent = useCreateEvent(selectedCal?.ownerId ?? ownerId);
 
     if (!calendars) return <LoadingState />;
 
     const changed =
-        [title, description, location].some((text) => text !== '') ||
+        [details.title, details.description, details.location].some((text) => text !== '') ||
         selectedCalKey !== defaultCalKey ||
         timesDiffer(times, seed) ||
         attendees.length > 0 ||
@@ -102,22 +100,16 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
             onSubmit={async () => {
                 const guests = guestInput.commitGuests() ?? attendees;
                 // A calendar picked here that a refetch dropped shows the picker's placeholder.
-                if (!title.trim() || guests === false || !selectedCal) return false;
-                const { start, end } = buildEventTimes(
-                    times.allDay,
-                    times.startDate,
-                    times.endDate,
-                    times.startTime,
-                    times.endTime,
-                );
+                if (!details.title.trim() || guests === false || !selectedCal) return false;
+                const { start, end } = buildEventTimes(times);
                 await createEvent.mutateAsync({
                     calendarId: selectedCal.id,
-                    title: title.trim(),
+                    title: details.title.trim(),
                     startTime: start,
                     endTime: end,
                     allDay: times.allDay,
-                    description: description.trim() || null,
-                    location: location.trim() || null,
+                    description: details.description.trim() || null,
+                    location: details.location.trim() || null,
                     rrule: times.rrule,
                     timezone: times.allDay ? null : viewerTimeZone(),
                     data: guests.length > 0 ? { attendees: guests } : undefined,
@@ -125,37 +117,13 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
             }}
         >
             <EventFormFields
-                title={title}
-                setTitle={setTitle}
-                allDay={times.allDay}
-                setAllDay={(allDay) => editTimes({ allDay })}
-                startDate={times.startDate}
-                setStartDate={(startDate) => editTimes({ startDate })}
-                endDate={times.endDate}
-                setEndDate={(endDate) => editTimes({ endDate })}
-                startTime={times.startTime}
-                setStartTime={(startTime) => editTimes({ startTime })}
-                endTime={times.endTime}
-                setEndTime={(endTime) => editTimes({ endTime })}
-                location={location}
-                setLocation={setLocation}
-                description={description}
-                setDescription={setDescription}
-                rruleString={times.rrule}
-                setRruleString={(rrule) => editTimes({ rrule })}
-                selectedCalKey={selectedCalKey}
-                setSelectedCalKey={setPickedCalKey}
+                details={{ ...details, calendarKey: selectedCalKey }}
+                onDetailsChange={(change) => setDetails({ ...details, ...change })}
+                times={times}
+                onTimesChange={(change) => setTimes({ ...times, ...change })}
                 calendarOptions={calendarOptions}
-                recurrenceStartDate={new Date(`${times.startDate}T00:00:00`)}
                 timezone={viewerTimeZone()}
-                attendeesSection={
-                    <div className="flex items-start gap-3">
-                        <UsersRound className="h-4 w-4 mt-2.5 text-muted-foreground shrink-0" />
-                        <div className="flex-1">
-                            <AttendeeEditor attendees={attendees} onChange={setAttendees} input={guestInput} />
-                        </div>
-                    </div>
-                }
+                guests={<AttendeeEditor attendees={attendees} onChange={setAttendees} input={guestInput} />}
             />
         </FormDialogForm>
     );

@@ -1,5 +1,5 @@
 // One line for a backup job, an account's or the server's: a running job's step and progress, or what a finished
-// or failed one leaves until it is dismissed. The account and server backup sections show it under their buttons.
+// or failed one leaves until it is dismissed. The backup panel shows it above the backups.
 
 import type { BackupJob } from '@workspace/lib/types/backup';
 import { EigenLoader } from '@workspace/ui/components/braket';
@@ -10,7 +10,7 @@ import { X } from 'lucide-react';
 
 const JOB_LABEL: Record<BackupJob['kind'], string> = {
     backup: 'Creating backup',
-    verify: 'Verifying archive',
+    verify: 'Verifying backup',
     restore: 'Restoring account',
     'server-backup': 'Backing up the server',
     upload: 'Uploading the server backup',
@@ -18,7 +18,7 @@ const JOB_LABEL: Record<BackupJob['kind'], string> = {
 
 const JOB_DONE_LABEL: Record<BackupJob['kind'], string> = {
     backup: 'Backup created',
-    verify: 'Archive verified',
+    verify: 'Backup verified',
     restore: 'Account restored',
     'server-backup': 'Server backed up',
     upload: 'Server backup uploaded',

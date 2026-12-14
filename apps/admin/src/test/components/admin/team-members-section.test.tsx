@@ -1,6 +1,6 @@
 // A team's Members section gives each member a remove button named after them, so a screen reader hears whom it
 // removes. The organization's default team, which every user joins, is the exception: there nobody can be removed,
-// so no row has the button. The button asks before it removes anyone.
+// so no row has the button and the section says which team it is. The button asks before it removes anyone.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -71,6 +71,8 @@ const removeButtons = (section: HTMLElement) => section.querySelectorAll('button
 
 const buttonNamed = (section: HTMLElement, name: string) => section.querySelector(`button[aria-label="${name}"]`);
 
+const DEFAULT_TEAM_NOTE = "This is the organization's default team. Every user joins it, so it can't be deleted.";
+
 test('a team an admin made has a remove button on each member, named after the name or email the row shows', async () => {
     const section = await render('team-1');
     expect(section.textContent).toContain('Ada');
@@ -78,12 +80,14 @@ test('a team an admin made has a remove button on each member, named after the n
     expect(buttonNamed(section, 'Remove Ada from team')).not.toBeNull();
     expect(buttonNamed(section, 'Remove nameless@test.eigen.is from team')).not.toBeNull();
     expect(buttonNamed(section, 'Remove from team')).toBeNull();
+    expect(section.textContent).not.toContain(DEFAULT_TEAM_NOTE);
 });
 
-test('the default team has no remove button on any member', async () => {
+test('the default team has no remove button on any member, and says it is the default team', async () => {
     const section = await render('team-0');
     expect(section.textContent).toContain('Ada');
     expect(removeButtons(section)).toBe(0);
+    expect(section.textContent).toContain(DEFAULT_TEAM_NOTE);
 });
 
 test('the remove button asks first, and Remove takes the member out of the team', async () => {

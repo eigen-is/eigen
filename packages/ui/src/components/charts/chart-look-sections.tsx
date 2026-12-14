@@ -11,7 +11,6 @@ import {
     FILL_STYLE_OPTIONS,
     getMergedValue,
     MergedSelect,
-    PropertyRow,
     PropertySection,
     StrokeRows,
     WidthRow,
@@ -63,13 +62,12 @@ export function ChartLookSections({ charts, hasAxes, onChange }: ChartLookProps 
 export function SeriesLookRows({ charts, onChange }: ChartLookProps) {
     return (
         <>
-            <PropertyRow label="Fill">
-                <MergedSelect
-                    value={getMergedValue(charts, (chart) => chart.seriesFillStyle)}
-                    onChange={(seriesFillStyle) => onChange({ seriesFillStyle })}
-                    options={SERIES_FILL_OPTIONS}
-                />
-            </PropertyRow>
+            <MergedSelect
+                label="Fill"
+                value={getMergedValue(charts, (chart) => chart.seriesFillStyle)}
+                onChange={(seriesFillStyle) => onChange({ seriesFillStyle })}
+                options={SERIES_FILL_OPTIONS}
+            />
             <WidthRow
                 label="Width"
                 value={getMergedValue(charts, (chart) => chart.seriesStrokeWidth)}
