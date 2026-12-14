@@ -13,7 +13,6 @@ type SettingsSectionProps = {
     titleId?: string;
     description?: ReactNode;
     action?: ReactNode;
-    // In red, for DangerZone.
     destructive?: boolean;
     children: ReactNode;
 };

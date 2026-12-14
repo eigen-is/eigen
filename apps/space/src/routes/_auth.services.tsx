@@ -9,7 +9,7 @@ import { useCalendars } from '@workspace/lib/calendar';
 import { useMounts } from '@workspace/lib/drive';
 import { useMyTeams } from '@workspace/lib/home';
 import { useMailAccounts } from '@workspace/lib/mail';
-import { teamOwnerId } from '@workspace/lib/types';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import { SettingsPage, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
 import { AppPasswords } from '../components/space/app-passwords';

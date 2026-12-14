@@ -18,7 +18,7 @@ import { UserDetailHero } from './user-detail-hero';
 
 type ContactDetailCardProps = {
     contact: Contact;
-    labels: { name: string; color?: string }[];
+    labels: readonly { name: string; color?: string }[];
     // The mail account its addresses write from, such as a team's. Without one, the viewer's own.
     mailOwnerId?: string;
     className?: string;
