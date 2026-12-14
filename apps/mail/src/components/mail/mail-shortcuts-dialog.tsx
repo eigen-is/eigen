@@ -4,14 +4,8 @@
 import { formatForDisplay } from '@tanstack/react-hotkeys';
 import { getSpaceAppUrl } from '@workspace/lib/api';
 import { UNDO_HOTKEY } from '@workspace/lib/constants/hotkeys';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@workspace/ui/components/dialog';
+import { DialogFooter } from '@workspace/ui/components/dialog';
+import { FormDialog } from '@workspace/ui/components/form-dialog';
 import { Kbd } from '@workspace/ui/components/kbd';
 
 type Shortcut = { keys: string[]; label: string };
@@ -93,52 +87,47 @@ type MailShortcutsDialogProps = {
 
 export function MailShortcutsDialog({ open, onOpenChange, enabled }: MailShortcutsDialogProps) {
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            {/* flex + max-h so the header stays put and the groups scroll when they don't fit the viewport. */}
-            <DialogContent className="flex max-h-[85vh] flex-col">
-                <DialogHeader>
-                    <DialogTitle>Keyboard shortcuts</DialogTitle>
-                    <DialogDescription>Keyboard shortcuts to move around Mail without the mouse.</DialogDescription>
-                </DialogHeader>
-                <div className="app-gutter-bleed min-h-0 flex-1 overflow-y-auto">
-                    {/* Balanced CSS columns flow the groups top-to-bottom, evenly, without the ragged
-                        gaps a row-based grid leaves. break-inside-avoid keeps a group whole. */}
-                    <div className="columns-1 gap-8 sm:columns-2">
-                        {SHORTCUT_GROUPS.map((group) => (
-                            <div key={group.title} className="mb-6 flex break-inside-avoid flex-col gap-2">
-                                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                    {group.title}
-                                </h3>
-                                <ul className="flex flex-col gap-2">
-                                    {group.shortcuts.map((shortcut) => (
-                                        <li
-                                            key={shortcut.label}
-                                            className="flex items-center justify-between gap-4 text-sm text-foreground"
-                                        >
-                                            <span>{shortcut.label}</span>
-                                            <span className="flex shrink-0 gap-1">
-                                                {shortcut.keys.map((key) => (
-                                                    <Kbd key={key}>{key}</Kbd>
-                                                ))}
-                                            </span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </div>
-                        ))}
+        <FormDialog
+            open={open}
+            onOpenChange={onOpenChange}
+            title="Keyboard shortcuts"
+            description="Keyboard shortcuts to move around Mail without the mouse."
+        >
+            {/* CSS columns balance the groups, where a grid's rows would leave gaps. */}
+            <div className="columns-1 gap-8 sm:columns-2">
+                {SHORTCUT_GROUPS.map((group) => (
+                    <div key={group.title} className="mb-6 flex break-inside-avoid flex-col gap-2">
+                        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                            {group.title}
+                        </h3>
+                        <ul className="flex flex-col gap-2">
+                            {group.shortcuts.map((shortcut) => (
+                                <li
+                                    key={shortcut.label}
+                                    className="flex items-center justify-between gap-4 text-sm text-foreground"
+                                >
+                                    <span>{shortcut.label}</span>
+                                    <span className="flex shrink-0 gap-1">
+                                        {shortcut.keys.map((key) => (
+                                            <Kbd key={key}>{key}</Kbd>
+                                        ))}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
                     </div>
-                </div>
-                {!enabled && (
-                    <p className="text-xs text-muted-foreground">
-                        Keyboard shortcuts are turned off.{' '}
-                        <a href={getSpaceAppUrl('email')} className="text-link hover:underline">
-                            Turn them on in Mail settings
-                        </a>
-                        .
-                    </p>
-                )}
-                <DialogFooter showCloseButton />
-            </DialogContent>
-        </Dialog>
+                ))}
+            </div>
+            {!enabled && (
+                <p className="text-xs text-muted-foreground">
+                    Keyboard shortcuts are turned off.{' '}
+                    <a href={getSpaceAppUrl('email')} className="text-link hover:underline">
+                        Turn them on in Mail settings
+                    </a>
+                    .
+                </p>
+            )}
+            <DialogFooter showCloseButton />
+        </FormDialog>
     );
 }

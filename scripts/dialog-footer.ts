@@ -9,7 +9,7 @@ import type { SourceFile } from './unused-primitives';
 export const OWN_DIALOG_FOOTER = new Set([
     'apps/docs/src/components/docs/word-count-dialog.tsx', // information only, in a FormDialog shell
     'apps/drive/src/components/editor/conflict-dialog.tsx', // three actions, in a FormDialog shell
-    'apps/mail/src/components/mail/mail-shortcuts-dialog.tsx', // information only
+    'apps/mail/src/components/mail/mail-shortcuts-dialog.tsx', // information only, in a FormDialog shell
     'apps/mail/src/components/mail/share-and-send-dialog.tsx', // three actions
     'packages/sheet/src/components/ConditionFormat/ManageRules.tsx', // a list, in a FormDialog shell
     'packages/ui/src/components/charts/chart-data-dialog.tsx', // a grid
