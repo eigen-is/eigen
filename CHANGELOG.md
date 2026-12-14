@@ -7,7 +7,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Added
 
 - **Security log** — Eigen logs sign-ins with their IP and browser, refused mail, calendar and file app sign-ins, password and 2FA changes, and admin actions. Admins read it a day at a time under **Security log** in Admin, and the owner keeps it 30 to 365 days in **Settings**. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Team mail addresses** — under **Email address** in a team's settings, an admin picks **Copy to every member**, for a copy in each member's own inbox, or **Team mailbox**. **Internal only** keeps mail from other servers out of the copies. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Team mail addresses** — under **Team mail** in a team's settings, an admin picks **Copy to every member**, for a copy in each member's own inbox, or **Team mailbox**. **Internal only** keeps mail from other servers out of the copies. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Team mailboxes in Mail** — members read a team's mail in one shared mailbox and answer from the team's address. Switch between your own mail and your teams' at the top of the sidebar
 - **Team mailboxes in mail apps** — add one to Thunderbird, Apple Mail or a phone with the team's address and an app password of your own. A member who leaves the team is signed out of it
 - **Linked documents in mail to a team** — a document you link and share with **Share & send** opens for every member. Thanks to [Tobias Sattler](https://github.com/seitsu)

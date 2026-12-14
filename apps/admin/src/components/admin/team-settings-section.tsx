@@ -139,7 +139,7 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                     {mailDomain && (
                         <div className="space-y-1">
                             <div className="flex items-baseline justify-between gap-4">
-                                <span className="shrink-0 text-sm text-muted-foreground">Email address</span>
+                                <span className="shrink-0 text-sm text-muted-foreground">Team mail</span>
                                 <span className="min-w-0 break-words text-right text-sm">
                                     {settings?.address
                                         ? `${settings.address} (${TEAM_MAIL_LABELS[mail]}${settings.internalOnly ? ', internal only' : ''})`

@@ -197,7 +197,7 @@ const MAILBOX_HINT = 'Mail lands in one mailbox that every member opens in Mail 
 const shown = () => document.body.textContent;
 const toggle = (label: string) => act(async () => field(label).click());
 
-// Picks an option of the Email address select, as a press on it and then on the option does.
+// Picks an option of the Team mail select, as a press on it and then on the option does.
 async function choose(option: string) {
     const press = (element: Element | undefined) =>
         act(async () => {
@@ -205,7 +205,7 @@ async function choose(option: string) {
             element?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
             element?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         });
-    await press(field('Email address'));
+    await press(field('Team mail'));
     const row = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === option);
     if (!row) throw new Error(`no option ${option}`);
     await press(row);
@@ -219,7 +219,7 @@ const SALES_MAILBOX = { ...SALES, mailbox: true };
 
 test('Off shows no address, and says what it does', async () => {
     await openForm();
-    expect(field('Email address').textContent).toBe('Off');
+    expect(field('Team mail').textContent).toBe('Off');
     expect(shown()).toContain(OFF_HINT);
     expect(() => field('Address')).toThrow();
     expect(() => field('Internal only')).toThrow();
@@ -228,7 +228,7 @@ test('Off shows no address, and says what it does', async () => {
 test('Copy to every member shows the address and Internal only, and says what it does', async () => {
     await openForm();
     await choose('Copy to every member');
-    expect(field('Email address').textContent).toBe('Copy to every member');
+    expect(field('Team mail').textContent).toBe('Copy to every member');
     expect(shown()).toContain(COPIES_HINT);
     expect(shown()).not.toContain(OFF_HINT);
     expect(field('Address')).toBeDefined();
@@ -239,7 +239,7 @@ test('Copy to every member shows the address and Internal only, and says what it
 test('Team mailbox shows the address alone, and says what it does', async () => {
     await openForm();
     await choose('Team mailbox');
-    expect(field('Email address').textContent).toBe('Team mailbox');
+    expect(field('Team mail').textContent).toBe('Team mailbox');
     expect(shown()).toContain(MAILBOX_HINT);
     expect(field('Address')).toBeDefined();
     expect(() => field('Internal only')).toThrow();
@@ -350,10 +350,10 @@ test('a team mailbox stays one when its address is changed', async () => {
     });
 });
 
-test('with hosted mail off there is no email address choice', async () => {
+test('with hosted mail off there is no Team mail choice', async () => {
     mailEnabled = false;
     await openForm();
-    expect(() => field('Email address')).toThrow();
+    expect(() => field('Team mail')).toThrow();
 });
 
 const CLOSED_WARNING =
@@ -437,7 +437,7 @@ for (const [kind, settings] of [
     test(`the view shows the address and its kind: ${kind}`, async () => {
         teamSettings = settings;
         await renderPage(Section);
-        expect(shown()).toContain(`Email addresssales@test.eigen.is (${kind})`);
+        expect(shown()).toContain(`Team mailsales@test.eigen.is (${kind})`);
         expect(shown()).not.toContain(NO_MEMBER_MAILBOX_NOTE);
         expect(shown()).not.toContain(NO_MEMBERS_NOTE);
     });
@@ -470,7 +470,7 @@ test('a team without an address shows None and no note', async () => {
     teamSettings = { ...NO_ADDRESS, noMemberMailbox: true };
     teamMembers = [];
     await renderPage(Section);
-    expect(shown()).toContain('Email addressNone');
+    expect(shown()).toContain('Team mailNone');
     expect(shown()).not.toContain(NO_MEMBER_MAILBOX_NOTE);
     expect(shown()).not.toContain(NO_MEMBERS_NOTE);
 });

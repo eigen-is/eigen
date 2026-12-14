@@ -43,7 +43,7 @@ You can also change one person's teams from their detail panel on the [**Users**
 2. Change what you need:
    - **Team name**.
    - **Calendar**: turn the team calendar on or off, and choose what members can do: **Can edit**, **Can view**, or **Free/busy**.
-   - **Email address**: choose what happens with mail to the team, if your server hosts its own mail. See [Give a team a mail address](#give-a-team-a-mail-address).
+   - **Team mail**: choose what happens with mail to the team, if your server hosts its own mail. See [Give a team a mail address](#give-a-team-a-mail-address).
    - **Notify members**: while it is on, every member gets a notification when someone asks for access to a file on the team's Drive.
    - **Quota overrides**: raise the storage limits of this team's members. Leave the fields empty to use the server defaults. See [Set storage quotas](/support/admin/storage-quotas).
 3. Click **Save**.
@@ -52,14 +52,14 @@ You can also change one person's teams from their detail panel on the [**Users**
 
 A team can have its own address on your mail domain, such as `support@`. The option shows when your server hosts its own mail, and you choose what happens with the mail:
 
-| **Email address** | What happens | Good for |
+| **Team mail** | What happens | Good for |
 |---|---|---|
 | **Off** | The team has no address. | Teams that need no mail |
 | **Copy to every member** | Each member gets a copy in their own inbox, and answers from their own address. | News everyone should see, such as `board@` |
 | **Team mailbox** | Mail lands in one mailbox that every member opens in Mail and answers from as the team. | Questions one person picks up, such as `support@` |
 
 1. On the **Teams** page, click the team, then click **Edit**.
-2. Under **Email address**, choose **Copy to every member** or **Team mailbox**.
+2. Under **Team mail**, choose **Copy to every member** or **Team mailbox**.
 3. In **Address**, type the part before the @.
 4. With **Copy to every member**, turn on **Internal only** to accept mail only from people with a mailbox on this server.
 5. Click **Save**.

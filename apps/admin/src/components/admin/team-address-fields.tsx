@@ -78,7 +78,7 @@ export function TeamAddressFields({
     return (
         <div className="space-y-4">
             <div className="space-y-1.5">
-                <Label htmlFor={`${id}-mail`}>Email address</Label>
+                <Label htmlFor={`${id}-mail`}>Team mail</Label>
                 <Select
                     value={draft.mail}
                     onValueChange={(value) => {
