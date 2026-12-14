@@ -31,7 +31,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **The row under the pointer** — in every list it turns grey, and at once, where it looked the same as the open row. In Drive's grid a hovered file gets a fainter border than the open one
 - **Delete questions** — they read the same in every app: what is deleted, what else goes with it, and that it cannot be undone when that is so
 - **Edit an event with a second click** — with an event open at the right, click it again in the calendar and **Edit event** opens
-- **Today in Calendar** — the day has a grey background in the month, week and 3-day views
+- **Today in Calendar** — the day has a light grey background in the month, week and 3-day views, and the weekend no longer has one
 - **Colors of a conditional format in Sheets** — the color grid closes once you pick one
 - **Cards, comments and events** — in light mode each has a soft stripe of its color at the left, as it had in dark mode
 - **People and teams without a photo** — their picture is in one of Eigen's accent colors, and a member's has the color of their cursor in a shared document. Contacts outside Eigen each have a color, where all had the same red circle
