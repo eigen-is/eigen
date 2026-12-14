@@ -46,6 +46,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
+- **Addresses ending in a dot** — an address typed with a dot after its domain, such as `jan@acme.com.`, is refused under the field when you share, add a guest to an event or someone to a chat, or sign in as a guest, instead of making a guest beside the member at `jan@acme.com`. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Folders deleted in a mail app** — once you open Mail, the messages of a folder you deleted in another mail app no longer show in search, where they failed to open, or count toward your storage. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Refused recipients in Mail** — when the mail server turns down some of a message's recipients, or all of them for good, Mail names them, instead of counting the message as sent to everyone or saying only that sending failed. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again

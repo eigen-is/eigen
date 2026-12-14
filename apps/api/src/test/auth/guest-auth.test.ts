@@ -120,6 +120,30 @@ describe('Guest Auth', () => {
             expect(db.select().from(userSchema).where(eq(userSchema.email, 'jan@localhost')).get()).toBeUndefined();
         });
 
+        test("open signup refuses an address whose domain ends in a dot, a member's too, and makes no code", async () => {
+            await updateServerSettings({ guests: { openSignup: true } });
+            for (const email of [`${ctx.alice.user.email}.`, `dotted-${crypto.randomUUID()}@example.com.`]) {
+                const res = await ctx.app.handle(
+                    new Request('http://localhost/guest-auth/request-otp', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email }),
+                    }),
+                );
+                expect({ email, status: res.status, body: await res.text() }).toEqual({
+                    email,
+                    status: 400,
+                    body: 'Not a valid email address',
+                });
+                const code = getAuthDrizzleDb()
+                    .select()
+                    .from(verificationSchema)
+                    .where(eq(verificationSchema.identifier, `guest-otp:${email}`))
+                    .get();
+                expect(code).toBeUndefined();
+            }
+        });
+
         test('closed signup rejects unknown email', async () => {
             await updateServerSettings({ guests: { openSignup: false } });
             const res = await ctx.app.handle(

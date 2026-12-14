@@ -10,6 +10,7 @@ import { deleteUserCompletely } from '../../lib/user/delete-user';
 import {
     acceptReference,
     accountsAmong,
+    referenceForAddress,
     resolveReference,
     resolveReferences,
     stampForAddress,
@@ -78,6 +79,21 @@ describe('references', () => {
         test('gives an outside address in lower case', async () => {
             expect<string>(await acceptReference(' Jan@Other.ORG ', ['email'])).toBe('jan@other.org');
         });
+
+        // `bob@acme.com.` names the same mailbox as `bob@acme.com` but compares as another domain, past the member check.
+        test("refuses an address whose domain ends in a dot, a member's or an outside one", async () => {
+            for (const value of [`${ctx.bob.user.email}.`, 'jan@other.org.']) {
+                const error = await rejectionOf(acceptReference(value, ['person', 'email']));
+                expect({ value, status: error instanceof ApiError && error.status }).toEqual({ value, status: 400 });
+                expect(error.message).toBe('Enter a valid email address');
+            }
+        });
+    });
+
+    test('referenceForAddress makes nobody of an address whose domain ends in a dot', async () => {
+        expect(await referenceForAddress(`${ctx.bob.user.email}.`)).toBeNull();
+        expect(await referenceForAddress('jan@other.org.')).toBeNull();
+        expect<string | null>(await referenceForAddress('jan@other.org')).toBe('jan@other.org');
     });
 
     describe('acceptReference', () => {

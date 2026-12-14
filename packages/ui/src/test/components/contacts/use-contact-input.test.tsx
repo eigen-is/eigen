@@ -1,7 +1,8 @@
 // A people field says whether it holds typed text, so its form counts that text as a change, and commits that text on
 // the form's Save: the person added is returned, so the form saves them in the same submit, or the reason they are
 // refused is returned and shown. A person already in the
-// list is refused the same way in every field, with no host of its own deciding.
+// list is refused the same way in every field, with no host of its own deciding, and so is a picked contact whose
+// address ends in a dot.
 import { afterEach, expect, mock, test } from 'bun:test';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -66,6 +67,14 @@ test('a picked contact or member is taken with the reference, and the host judge
         [{ email: 'bob@mailhost', displayName: 'Bob', ref: undefined }],
         [{ email: 'ada@example.org', displayName: 'Ada', ref }],
     ]);
+});
+
+test('a picked contact whose address ends in a dot is refused in the field, as typed, and not added', async () => {
+    const field = await mount();
+    await field.pick({ kind: 'personal', id: 'c3', displayName: 'Dot', email: 'dot@example.org.' });
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(field.current().value).toBe('dot@example.org.');
+    expect(field.current().error).toBe('Enter a valid email address');
 });
 
 test('commitTyped adds the typed person, returns them and empties the field', async () => {
