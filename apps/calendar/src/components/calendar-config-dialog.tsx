@@ -120,7 +120,6 @@ function CalendarConfigForm({
         >
             <TextField
                 label="Calendar name"
-                placeholder="Enter calendar name"
                 maxLength={CALENDAR_NAME_MAX_LENGTH}
                 value={name}
                 onChange={setName}

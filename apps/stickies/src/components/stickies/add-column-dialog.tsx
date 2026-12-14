@@ -32,13 +32,7 @@ function AddColumnForm({ onAddColumn }: Pick<AddColumnDialogProps, 'onAddColumn'
 
     return (
         <FormDialogForm changed={title !== ''} submitLabel="Add column" onSubmit={handleSubmit}>
-            <TextField
-                label="Title"
-                value={title}
-                onChange={setTitle}
-                placeholder="Enter column title"
-                problem={problem}
-            />
+            <TextField label="Title" value={title} onChange={setTitle} problem={problem} />
         </FormDialogForm>
     );
 }
