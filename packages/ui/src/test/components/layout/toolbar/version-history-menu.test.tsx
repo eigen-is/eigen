@@ -106,9 +106,8 @@ test('the dialog names the size the menu passed and deletes on its button', asyn
 
     expect(dialog?.querySelector('h2')?.textContent).toBe('Delete version history?');
     expect(dialog?.querySelector('p')?.textContent).toBe(
-        `Frees ${formatFileSize(size)}. Earlier versions of this document and its comments can't be restored after ` +
-            'this. Images and comments you deleted are removed now, except those added or replied to in the last 3 ' +
-            'days.',
+        `Delete the earlier versions of Plan and its comments? This frees ${formatFileSize(size)}. Images and comments ` +
+            'you deleted are removed now, except those added or replied to in the last 3 days. This cannot be undone.',
     );
     const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find(
         (button) => button.textContent === 'Delete history',
