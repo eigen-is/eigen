@@ -1,11 +1,8 @@
-// One contact shown as a card: name, job title, company, emails, phone numbers, addresses, birthday and
-// notes. Views such as Contacts' detail and the .vcf preview show it.
+// One contact shown as a card: name, job title, company, emails, phone numbers, addresses, birthday and notes. Views
+// such as Contacts' detail and the .vcf preview show it.
 
-import { getMailComposeUrl } from '@workspace/lib/api';
 import { readableTextColor } from '@workspace/lib/constants/colors';
 import { formatDateOnly } from '@workspace/lib/date';
-import { useMailAccount } from '@workspace/lib/mail';
-import { useHasMailbox } from '@workspace/lib/public';
 import type { Address, Contact } from '@workspace/lib/types/contact';
 import { contactFullName } from '@workspace/lib/types/contact';
 import { cn } from '@workspace/ui/lib/utils';
@@ -14,9 +11,10 @@ import { Building, Calendar, Mail, MapPin, Phone } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge } from '../badge';
 import { DetailSection } from '../layout/app/detail-item';
+import { MailComposeLink } from './mail-compose-link';
 import { UserDetailHero } from './user-detail-hero';
 
-export type ContactDetailCardProps = {
+type ContactDetailCardProps = {
     contact: Contact;
     labels: { name: string; color?: string }[];
     className?: string;
@@ -24,8 +22,6 @@ export type ContactDetailCardProps = {
 
 export function ContactDetailCard({ contact, labels, className }: ContactDetailCardProps) {
     const addresses = contact.address ?? [];
-    const hasMailbox = useHasMailbox();
-    const { ownerId } = useMailAccount();
 
     return (
         <div className={cn('flex flex-col md:flex-row gap-8', className)}>
@@ -62,16 +58,7 @@ export function ContactDetailCard({ contact, labels, className }: ContactDetailC
                             <Field icon={Mail} label="Email">
                                 {contact.email.map((email, index) => (
                                     <div key={index}>
-                                        {hasMailbox ? (
-                                            <a
-                                                className="text-primary hover:underline"
-                                                href={getMailComposeUrl(ownerId, email)}
-                                            >
-                                                {email}
-                                            </a>
-                                        ) : (
-                                            email
-                                        )}
+                                        <MailComposeLink email={email} className="text-primary" />
                                     </div>
                                 ))}
                             </Field>
