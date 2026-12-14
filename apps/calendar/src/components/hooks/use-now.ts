@@ -1,5 +1,5 @@
-// The time now, for a view that marks today or the current time. The month, the hour grid and the schedule read it, so a
-// calendar left open past midnight moves on to the new day.
+// The time now, for a view that marks today or the current time, such as the month or the hour grid, so a calendar left
+// open past midnight moves on to the new day.
 
 import { useEffect, useState } from 'react';
 

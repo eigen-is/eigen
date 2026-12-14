@@ -1,7 +1,7 @@
 // A contact card as the web apps, the API and the CardDAV import all see it, and the input shapes a client writes.
 // It also spells a contact's name, picks their picture and the address to reach them at, and finds the contact an
-// address belongs to, the way every view of a person reads them, such as a guest list, a contact card or a self card pushed to the
-// user's profile.
+// address belongs to, the way every view of a person reads them, such as a guest list, a contact card or a self card
+// pushed to the user's profile.
 
 import { addressDomain, cleanAddress } from '../validation';
 import type { Reference } from './owner';
