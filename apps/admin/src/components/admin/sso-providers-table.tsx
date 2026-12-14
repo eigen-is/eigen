@@ -39,7 +39,6 @@ export function SsoProvidersToolbar({
                 placeholder="Search providers..."
                 value={searchQuery}
                 onChange={onSearchChange}
-                maxWidth="full"
                 inputClassName="h-8 bg-background"
             />
             <TooltipButton

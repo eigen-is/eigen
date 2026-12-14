@@ -1,5 +1,5 @@
-// The Background section of a properties panel: a color, a gradient or an image, or none where the host allows it. An
-// image can be replaced or removed, and the host supplies the picker.
+// The Background section of a properties panel: a color, a gradient, an image or none. An image can be replaced
+// or removed, and the host supplies the picker.
 
 import { DEFAULT_FILL_COLOR } from '@workspace/lib/background';
 import type { BackgroundFill } from '@workspace/lib/types/background';
@@ -53,7 +53,6 @@ type BackgroundFillBlockProps = {
     onChange: (next: BackgroundFill | null) => void;
     title?: string;
     allowedTypes?: FillType[];
-    allowNone?: boolean;
     mixed?: boolean;
     onPickImage?: () => void;
     imagePreviewUrl?: string | null;
@@ -69,7 +68,6 @@ export function BackgroundFillBlock({
     onChange,
     title = 'Background',
     allowedTypes = ['solid', 'gradient', 'image'],
-    allowNone = true,
     mixed = false,
     onPickImage,
     imagePreviewUrl,
@@ -106,11 +104,9 @@ export function BackgroundFillBlock({
                 }}
             >
                 <TabsList className="w-full">
-                    {allowNone && (
-                        <TabsTrigger value="none" aria-label="No fill">
-                            <Ban className="h-3.5 w-3.5" />
-                        </TabsTrigger>
-                    )}
+                    <TabsTrigger value="none" aria-label="No fill">
+                        <Ban className="h-3.5 w-3.5" />
+                    </TabsTrigger>
                     {allowedTypes.includes('solid') && (
                         <TabsTrigger value="solid" aria-label="Solid color">
                             <Palette className="h-3.5 w-3.5" />

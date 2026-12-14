@@ -44,7 +44,6 @@ export function EmailListToolbar({ searchQuery, onSearchChange, inputRef, onShow
                 placeholder="Search emails..."
                 value={searchQuery}
                 onChange={onSearchChange}
-                maxWidth="full"
                 inputClassName="h-8 bg-background"
                 inputRef={inputRef}
             />

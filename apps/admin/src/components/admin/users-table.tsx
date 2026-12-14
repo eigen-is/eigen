@@ -52,7 +52,6 @@ export function AdminUsersToolbar({ searchQuery, onSearchChange, guests, users }
                 placeholder={guests ? 'Search guests...' : 'Search users...'}
                 value={searchQuery}
                 onChange={onSearchChange}
-                maxWidth="full"
                 inputClassName="h-8 bg-background"
             />
             {!guests && (

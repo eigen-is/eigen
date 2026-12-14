@@ -12,23 +12,19 @@ type AssigneePickerProps = {
     value: Reference | null;
     onChange: (ref: Reference | null) => void;
     members: readonly EffectiveMember[];
-    disabled?: boolean;
     children: ReactNode;
 };
 
-export function AssigneePicker({ value, onChange, members, disabled, children }: AssigneePickerProps) {
+export function AssigneePicker({ value, onChange, members, children }: AssigneePickerProps) {
     const [open, setOpen] = useState(false);
     const select = (ref: Reference | null) => {
         onChange(ref);
         setOpen(false);
     };
     return (
-        // modal: inside the card dialog, the Dialog's scroll lock would otherwise swallow
-        // wheel events over the portalled member list.
+        // Modal, or the card dialog's scroll lock swallows the wheel over the member list.
         <Popover open={open} onOpenChange={setOpen} modal>
-            <PopoverTrigger asChild disabled={disabled}>
-                {children}
-            </PopoverTrigger>
+            <PopoverTrigger asChild>{children}</PopoverTrigger>
             <PopoverContent className="w-64 p-0" align="start">
                 <MemberCommandList
                     members={members}

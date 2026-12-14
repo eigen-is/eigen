@@ -3,7 +3,6 @@
 
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import { Copy } from 'lucide-react';
-import { cn } from '../lib/utils';
 import { Input } from './input';
 import { Label } from './label';
 import { TooltipButton } from './layout/toolbar/tooltip-button';
@@ -11,19 +10,13 @@ import { TooltipButton } from './layout/toolbar/tooltip-button';
 type CopyInputProps = {
     value: string;
     label?: string;
-    inputClassName?: string;
     successMessage?: string;
 };
 
-export function CopyInput({ value, label, inputClassName, successMessage }: CopyInputProps) {
+export function CopyInput({ value, label, successMessage }: CopyInputProps) {
     const row = (
         <div className="flex items-center gap-2">
-            <Input
-                readOnly
-                value={value}
-                className={cn('font-mono text-sm', inputClassName)}
-                onClick={(e) => e.currentTarget.select()}
-            />
+            <Input readOnly value={value} className="font-mono text-sm" onClick={(e) => e.currentTarget.select()} />
             <TooltipButton
                 icon={Copy}
                 tooltipText="Copy to clipboard"
