@@ -18,7 +18,6 @@ import {
     useHardenS3Bucket,
     useSaveServerSettingsPage,
     useSendTestMail,
-    useServerSettings,
     useServerStatus,
 } from '@workspace/lib/settings';
 import { EMPTY_S3, isS3ConfigValid, toS3Draft } from '@workspace/lib/types/mount';
@@ -34,6 +33,7 @@ import { RequiredTextField } from '@workspace/ui/components/required-text-field'
 import { Separator } from '@workspace/ui/components/separator';
 import { useId, useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
+import { ServerSettingsLoaded } from './server-settings-loaded';
 import { ServerStatusSection } from './server-status-section';
 import { StorageTypePicker } from './storage-type-picker';
 import { SwitchRow } from './switch-row';
@@ -42,16 +42,16 @@ type PublicConfig = NonNullable<ReturnType<typeof usePublicConfig>['data']>;
 type EditableSettings = Pick<ServerSettings, 'mail' | 'quotas' | 'defaults' | 'notifications' | 'security'>;
 
 export function ServerSettingsPage() {
-    const { data: settings, isLoading } = useServerSettings();
     const { data: config } = usePublicConfig();
 
-    if (isLoading || !settings || !config) {
-        return <LoadingState />;
-    }
-    return <ServerSettingsForm settings={settings} config={config} />;
+    if (!config) return <LoadingState />;
+    return (
+        <ServerSettingsLoaded>
+            {(settings) => <ServerSettingsForm settings={settings} config={config} />}
+        </ServerSettingsLoaded>
+    );
 }
 
-// The page's fields, mounted once the settings and the organization have loaded, so every draft starts from them.
 function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView; config: PublicConfig }) {
     const s3Check = useCheckS3Connection();
     const s3Harden = useHardenS3Bucket();

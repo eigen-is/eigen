@@ -4,7 +4,7 @@
 import { useSpaceSettings, useUpdateSpaceSettings } from '@workspace/lib/space';
 import type { EmailSettings } from '@workspace/lib/types/settings';
 import { Label } from '@workspace/ui/components/label';
-import { LoadingState } from '@workspace/ui/components/layout/app';
+import { ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { Switch } from '@workspace/ui/components/switch';
 
@@ -15,13 +15,13 @@ const AUTO_ADVANCE_OPTIONS = [
 ] as const satisfies readonly { value: NonNullable<EmailSettings['autoAdvance']>; label: string }[];
 
 export function MailPrefsSection() {
-    const { data, isLoading } = useSpaceSettings();
+    const { data, isError } = useSpaceSettings();
     const update = useUpdateSpaceSettings();
 
-    if (isLoading) return <LoadingState />;
+    if (!data) return isError ? <ErrorState message="Failed to load your mail preferences." /> : <LoadingState />;
 
-    const keyboardShortcuts = data?.email?.keyboardShortcuts ?? false;
-    const autoAdvance = data?.email?.autoAdvance ?? 'older';
+    const keyboardShortcuts = data.email?.keyboardShortcuts ?? false;
+    const autoAdvance = data.email?.autoAdvance ?? 'older';
 
     return (
         <div className="space-y-6">

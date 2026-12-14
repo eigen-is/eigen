@@ -5,16 +5,16 @@
 import { useSpaceSettings, useTheme, useUpdateSpaceSettings } from '@workspace/lib/space';
 import { celebrationsOn, isUserTheme, THEMES } from '@workspace/lib/types/settings';
 import { Label } from '@workspace/ui/components/label';
-import { LoadingState } from '@workspace/ui/components/layout/app';
+import { ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { Switch } from '@workspace/ui/components/switch';
 
 export function PreferencesSection() {
-    const { data, isLoading } = useSpaceSettings();
+    const { data, isError } = useSpaceSettings();
     const update = useUpdateSpaceSettings();
     const { theme, setTheme } = useTheme();
 
-    if (isLoading) return <LoadingState />;
+    if (!data) return isError ? <ErrorState message="Failed to load your preferences." /> : <LoadingState />;
 
     return (
         <div className="space-y-6">

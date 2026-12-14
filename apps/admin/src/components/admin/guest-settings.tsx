@@ -5,29 +5,28 @@
 // shows it.
 
 import { GUEST_INACTIVITY_DAYS_MAX, GUEST_INACTIVITY_DAYS_MIN } from '@workspace/lib/constants/settings';
-import { useServerSettings, useUpdateServerSettings } from '@workspace/lib/settings';
+import { useUpdateServerSettings } from '@workspace/lib/settings';
 import type { ServerSettings } from '@workspace/lib/types/settings';
 import { FieldError } from '@workspace/ui/components/field';
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
-import { LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
+import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { Separator } from '@workspace/ui/components/separator';
 import { Switch } from '@workspace/ui/components/switch';
 import { useId } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
+import { ServerSettingsLoaded } from './server-settings-loaded';
 
 export function GuestSettingsPage() {
-    const { data: settings, isLoading } = useServerSettings();
-
-    if (isLoading || !settings) {
-        return <LoadingState />;
-    }
-    return <GuestSettingsForm guests={settings.guests} sharing={settings.sharing} />;
+    return (
+        <ServerSettingsLoaded>
+            {(settings) => <GuestSettingsForm guests={settings.guests} sharing={settings.sharing} />}
+        </ServerSettingsLoaded>
+    );
 }
 
 type GuestAccessSettings = Pick<ServerSettings, 'guests' | 'sharing'>;
 
-// Mounted once the settings have loaded, so the draft starts from them.
 function GuestSettingsForm(loaded: GuestAccessSettings) {
     const updateSettings = useUpdateServerSettings();
     const { draft, setDraft, current, changed, reset } = usePageDraft(loaded, (settings, patch) => ({

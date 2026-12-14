@@ -7,28 +7,27 @@ import {
     LANDING_LINK_URL_MAX_LENGTH,
     LANDING_LINKS_MAX,
 } from '@workspace/lib/constants/settings';
-import { useServerSettings, useUpdateServerSettings } from '@workspace/lib/settings';
+import { useUpdateServerSettings } from '@workspace/lib/settings';
 import type { LandingLink, ServerSettings } from '@workspace/lib/types/settings';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
-import { LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
+import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { Separator } from '@workspace/ui/components/separator';
 import { Plus, Trash2 } from 'lucide-react';
 import { usePageDraft } from './hooks/use-page-draft';
+import { ServerSettingsLoaded } from './server-settings-loaded';
 import { SwitchRow } from './switch-row';
 
 export function LandingPageSettingsPage() {
-    const { data: settings, isLoading } = useServerSettings();
-
-    if (isLoading || !settings) {
-        return <LoadingState />;
-    }
-    return <LandingPageSettingsForm landing={settings.landing} />;
+    return (
+        <ServerSettingsLoaded>
+            {(settings) => <LandingPageSettingsForm landing={settings.landing} />}
+        </ServerSettingsLoaded>
+    );
 }
 
-// Mounted once the settings have loaded, so the draft starts from them.
 function LandingPageSettingsForm({ landing }: { landing: ServerSettings['landing'] }) {
     const updateSettings = useUpdateServerSettings();
     const { draft, setDraft, current, changed, reset } = usePageDraft(landing, (loaded, patch) => ({
