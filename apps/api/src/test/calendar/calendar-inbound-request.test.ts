@@ -546,32 +546,6 @@ describe('one REQUEST, one write', () => {
         expect(await ctagOf(calendar, id)).toBe(before);
     });
 
-    // A new date that took the series' guests would let a small mail grow the file by the whole list per date.
-    test('a new date that lists nobody is not added, and the rest of the message is', async () => {
-        const { harness, calendar, id } = await harnessWith();
-        const [master, unlisted, listed, cancelled] = seriesRequest(harness.user.email, 3);
-        const others = Array.from({ length: 200 }, (_, i): Attendee => {
-            return { email: `guest${i}@external.com`, status: 'pending', role: 'required' };
-        });
-        const attendees = [...(master.data?.attendees ?? []), ...others];
-        await calendar.receiveRequest([{ ...master, data: { ...master.data, attendees } }], LINK);
-
-        const nobody = { ...master.data, attendees: undefined };
-        const renamed = { ...master, title: 'Standup v2', data: { ...master.data, attendees } };
-        await calendar.receiveRequest(
-            [renamed, { ...unlisted, data: nobody }, listed, { ...cancelled, data: nobody }],
-            LINK,
-        );
-
-        const rows = storedEvents(calendar, id);
-        expect(rows.map((e) => [e.recurrenceDate, e.title, e.status])).toEqual([
-            [null, 'Standup v2', 'confirmed'],
-            [cancelled.recurrenceDate, 'Standup v2', 'cancelled'],
-            [listed.recurrenceDate, 'Standup moved 2', 'confirmed'],
-        ]);
-        expect(rows.flatMap((e) => e.data?.attendees ?? [])).toHaveLength(attendees.length + 1);
-    });
-
     // The file names one occurrence twice: the later of two equal revisions stands, and the copy keeps it live.
     test('an occurrence the message cancels and then restates stays a live override', async () => {
         const { harness, calendar, id } = await harnessWith();

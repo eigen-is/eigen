@@ -373,13 +373,11 @@ function requestedEdit(
     }
     // A copy of single dates has no series to exclude another date from.
     if (cancelled && series.recurrenceDate) return null;
-    // RFC 5546 § 3.2.2: a REQUEST lists its guests, so a live date that names nobody asks nobody.
-    if (!cancelled && !attendees) return null;
     const exception = {
         ...parsed,
         timezone,
         recurrenceDate: key,
-        data: { ...series.data, attendees },
+        data: { ...series.data, attendees: attendees ?? (existing ?? series).data?.attendees ?? [] },
         createByUserId: series.createByUserId,
     };
     return events.exceptionEdit(series, exception, events.writeContext(false, parsed));
