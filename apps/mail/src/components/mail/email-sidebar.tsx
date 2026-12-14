@@ -1,6 +1,6 @@
 // Mail's sidebar for the account on screen: the account switcher, the compose button, the special mailboxes such as
 // Inbox and Sent with their unread counts, and the folders made in another mail client. A mailbox row takes a dragged
-// message as a move into it.
+// message as a move into it. With the user's own account it also warns when their storage is nearly full.
 
 import {
     mailboxDisplayName,
@@ -10,6 +10,7 @@ import {
 } from '@workspace/lib/constants/mailboxes';
 import { useMailAccount, useMailboxes, useMoveEmails } from '@workspace/lib/mail';
 import { CUSTOM_MAILBOX_ICON, MAILBOX_ICONS } from '@workspace/lib/mailbox-icons';
+import { parseOwnerId } from '@workspace/lib/types/owner';
 import { StorageUsage } from '@workspace/ui/components/home';
 import { SidebarBody, SidebarSection } from '@workspace/ui/components/layout/sidebar';
 import { DroppableSidebarItem } from '@workspace/ui/components/layout/sidebar/droppable-sidebar-item';
@@ -36,6 +37,7 @@ const defaultMailboxes: SidebarMailbox[] = SIDEBAR_MAILBOXES.map((box) => ({
 }));
 
 export function EmailSidebar({ condensed }: { condensed: boolean }) {
+    const { ownerId } = useMailAccount();
     // The last list the server sent, which a failed refetch keeps; missing until a first load succeeds.
     const { data: mailboxes, isLoading } = useMailboxes();
     const moveEmails = useMoveEmails();
@@ -91,7 +93,10 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
                 </SidebarSection>
             )}
 
-            <StorageUsage className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
+            {/* It tells the user's own storage, which a team's mail doesn't fill. */}
+            {parseOwnerId(ownerId).type !== 'team' && (
+                <StorageUsage className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
+            )}
         </SidebarBody>
     );
 }

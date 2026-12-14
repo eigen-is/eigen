@@ -6,7 +6,7 @@
 // to the next: a draft saves into its own account's Drafts even when the switch falls during a save, and the search, the
 // selection, the open message, the undo and a send on its way stay behind. A reload of the composer waits for its saved
 // draft, or says it is gone, and the id an auto-save assigns leaves the composer as it is. The command palette finds
-// and writes mail in the account on screen.
+// and writes mail in the account on screen. The storage warning, which is about the person's own, shows with their mail.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { QueryClient } from '@tanstack/react-query';
 import type { HistoryState } from '@tanstack/react-router';
@@ -82,9 +82,16 @@ const INBOX: Record<string, { id: string; subject: string }> = {
     [SALES]: { id: 'ours', subject: 'A quote' },
 };
 
+const NEARLY_FULL = {
+    total: { used: 95, max: 100 },
+    homeData: { used: 5, max: 10 },
+    drive: { default: { used: 90, max: 90 } },
+};
+
 async function answer(method: string, path: string, query: URLSearchParams, body: string): Promise<unknown> {
     if (path === '/p/config') return { mailEnabled: true, mailDomain: 'example.org', ssoDomains: [] };
     if (path === `/home/${ME}/my-teams`) return server.teams;
+    if (path === `/home/${ME}/size`) return NEARLY_FULL;
     const [, area, ownerId, ...rest] = path.split('/');
     const route = rest.join('/');
     const inbox = INBOX[ownerId];
@@ -370,6 +377,14 @@ test('the switcher lists each account with its address and unread count, and ope
     await page.back();
     expect(page.href()).toBe(`/${ME}/sent?q=plans`);
     expect(switcher()?.textContent).toContain('jan@example.org');
+});
+
+test("the storage warning shows with the own mailbox, and not with a team's", async () => {
+    const page = await open(`/${ME}/inbox`);
+    await showing('Storage');
+    await page.goTo(SALES);
+    await showing('A quote');
+    expect(shows('Storage')).toBe(false);
 });
 
 test('after a switch the keyboard is in the message list, not lost with the old sidebar', async () => {
