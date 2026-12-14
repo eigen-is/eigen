@@ -40,8 +40,8 @@ export type ChatMessage = {
     createdAt: Date;
 };
 
-// A chat slash command as validateCommand reads it. A whisper or an emote names its person by reference, and a local
-// command such as /invite by the address as typed.
+// A chat slash command as validateCommand reads it. One about a person in the chat, such as a whisper, names them by
+// reference, and /invite by the address as typed.
 export type ChatCommand =
     | { kind: 'help' }
     | { kind: 'whoami' }
@@ -50,7 +50,7 @@ export type ChatCommand =
     | { kind: 'whisper'; target: Reference; content: string }
     | { kind: 'reply'; content: string }
     | { kind: 'invite'; target: string }
-    | { kind: 'inspect'; target: string }
+    | { kind: 'inspect'; target: Reference }
     | { kind: 'error'; error: string };
 
 // The address is the one the lookup shows for the member, which a typed whisper or emote target is matched with.

@@ -70,12 +70,9 @@ describe('Command Validation', () => {
             expect(validateCommand('/invite test@example.com')).toEqual({ kind: 'invite', target: 'test@example.com' });
         });
 
-        test('accepts inspect with valid email', () => {
-            expect(validateCommand('/inspect test@example.com')).toEqual({
-                kind: 'inspect',
-                target: 'test@example.com',
-            });
-            expect(validateCommand('/look user@domain.com')).toEqual({ kind: 'inspect', target: 'user@domain.com' });
+        test('accepts inspect at a token', () => {
+            expect(validateCommand(`/inspect ${anna}`)).toEqual({ kind: 'inspect', target: ANNA });
+            expect(validateCommand(`/look ${jan}`)).toEqual({ kind: 'inspect', target: JAN });
         });
 
         test('accepts whoami', () => {
@@ -175,18 +172,13 @@ describe('Command Validation', () => {
             });
         });
 
-        test('rejects inspect without email', () => {
-            expect(validateCommand('/inspect')).toEqual({
-                kind: 'error',
-                error: 'inspect target cannot be empty',
-            });
-        });
-
-        test('rejects inspect with invalid email', () => {
-            expect(validateCommand('/look invalid-email')).toEqual({
-                kind: 'error',
-                error: "'invalid-email' is not a valid email address",
-            });
+        test('rejects inspect without a person, and at a typed address', () => {
+            for (const raw of ['/inspect', '/inspect test@example.com']) {
+                expect(validateCommand(raw)).toEqual({
+                    kind: 'error',
+                    error: '/inspect names a person picked from the list',
+                });
+            }
         });
 
         test('rejects trout without target', () => {

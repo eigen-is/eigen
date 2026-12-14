@@ -1,6 +1,6 @@
 // Reads a chat slash command, for the browser and the server alike: which command it is, its person or text, and
-// whether it names its target as it must. A whisper or an emote names a person by the mention token the message box
-// writes for them, and a local command such as /invite by a typed address. It is the one reader of the grammar.
+// whether it names its target as it must. A command about someone in the chat, such as a whisper, names them by the
+// mention token the message box writes, and /invite names a person by their address. It is the one reader of the grammar.
 
 import { getEmoteCommand, resolveEmoteKey } from '../core/chat/emotes';
 import type { ChatCommand } from '../types/chat';
@@ -60,11 +60,16 @@ export function validateCommand(raw: string): ChatCommand {
         return { kind: 'reply', content: rest };
     }
 
-    if (['invite', 'inspect', 'look', 'finger'].includes(cmdWord)) {
-        const kind = cmdWord === 'invite' ? 'invite' : 'inspect';
-        if (!rest) return { kind: 'error', error: `${kind} target cannot be empty` };
+    if (cmdWord === 'invite') {
+        if (!rest) return { kind: 'error', error: 'invite target cannot be empty' };
         if (!validateEmailAddress(rest)) return { kind: 'error', error: `'${rest}' is not a valid email address` };
-        return { kind, target: rest };
+        return { kind: 'invite', target: rest };
+    }
+
+    if (cmdWord === 'inspect' || cmdWord === 'look' || cmdWord === 'finger') {
+        const target = readMention(rest);
+        if (!target) return { kind: 'error', error: `/${cmdWord} names a person picked from the list` };
+        return { kind: 'inspect', target };
     }
 
     const cmd = trimmed.split(' ')[0];

@@ -11,6 +11,7 @@ import type { ChatMessage, RoomMember } from '@workspace/lib/types/chat';
 import { isAttachmentReference } from '@workspace/lib/types/chat';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
 import type { Reference } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
 import { UserNameCard } from '@workspace/ui/components/user/user-name-card';
 import { Check, Download, Pencil, Trash2, X } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -257,7 +258,7 @@ export function ChatMessageList({
 
                 if (isSystem) {
                     if (message.content.startsWith('inspect:')) {
-                        const target = message.content.slice('inspect:'.length);
+                        const target = parseReference(message.content.slice('inspect:'.length))?.ref;
                         return (
                             <div key={message.id} className="flex gap-3 app-gutter-x py-2">
                                 <div className="w-9 shrink-0" />
