@@ -161,6 +161,21 @@ test.each([
     expect(addressDomain(clean)).toBe(addressDomain(typed.trim()));
 });
 
+// The sign-in limit counts by the clean address and a lookup finds a member by theirs, so a spelling only one of them
+// folds would get guesses of its own.
+test.each([
+    ['plain', 'acme.com'],
+    ['with a dot', 'ACME.com.'],
+    ['with invisible padding', `acme.com${SOFT_HYPHEN.repeat(EMAIL_MAX_LENGTH - 'acme.com'.length)}`],
+    ['longer than is folded', `acme.com${SOFT_HYPHEN.repeat(EMAIL_MAX_LENGTH)}`],
+    ['in encoded labels longer than is folded', `${'xn--mnchen-3ya.'.repeat(20)}de`],
+    ['international', MUNICH],
+])('a member address and a clean one fold a domain alike: %s', (_, domain) => {
+    const typed = ` Bob@${domain} `;
+    expect(cleanAddress(memberAddress(typed, 'x.example'))).toBe(cleanAddress(typed));
+    expect(memberAddress(cleanAddress(typed), 'x.example')).toBe(memberAddress(typed, 'x.example'));
+});
+
 // No name, a name with another spelling, a cut-off label, one past Unicode's end and one longer than DNS allows.
 test.each(['xn--a', 'xn--zzzzzz', 'xn--acme-', 'xn--99999999', 'xn--', `xn--${'a'.repeat(60)}`])(
     'a label %p that stands for no name stays',
@@ -181,12 +196,16 @@ test('a domain in any script reads as Node reads it', () => {
     }
 });
 
-// Anyone can send these, in a mail or at sign-in, and folding one takes the server seconds.
+// Anyone can send these, in a mail or at sign-in, and folding one takes the server seconds. Coming back as typed shows
+// that none was folded.
 test.each([
-    ['marks out of order', `a${String.fromCharCode(0x323, 0x301).repeat(EMAIL_MAX_LENGTH)}.com`],
-    ['dots at the end', `acme.com${'.'.repeat(EMAIL_MAX_LENGTH)}`],
-    ['encoded labels', 'xn--mnchen-3ya.'.repeat(EMAIL_MAX_LENGTH)],
+    ['marks out of order', `a${String.fromCharCode(0x323, 0x301).repeat(1_000_000)}.com`],
+    ['dots at the end', `acme.com${'.'.repeat(1_000_000)}`],
+    ['hyphens', `xn--${'-'.repeat(1_000_000)}.com`],
+    ['one encoded label', `xn--${'a'.repeat(1_000_000)}.com`],
+    ['encoded labels', 'xn--mnchen-3ya.'.repeat(100_000)],
 ])('a domain longer than an address is not folded: %s', (_, domain) => {
-    expect(addressDomain(`zoe@${domain}`)).toBe(domain);
-    expect(cleanAddress(`Zoe@${domain}`)).toBe(`zoe@${domain}`);
+    expect(addressDomain(`zoe@${domain}`) === domain).toBe(true);
+    expect(cleanAddress(`Zoe@${domain}`) === `zoe@${domain}`).toBe(true);
+    expect(memberAddress(`Zoe@${domain}`, '') === `zoe@${domain}`).toBe(true);
 });

@@ -18,11 +18,11 @@ export function validateEmailAddress(value: string): boolean {
     return address.length <= EMAIL_MAX_LENGTH && EMAIL_REGEX.test(address);
 }
 
-// The one spelling Eigen keeps and compares an address in: lower case, with the domain people read. Text with no @ or
-// too long for an address only loses its capitals and the space around it.
+// The one spelling Eigen keeps and compares an address in: lower case, with the domain people read. Text with no @ only
+// loses its capitals and the space around it.
 export function cleanAddress(address: string): string {
     const typed = address.trim();
-    if (!typed.includes('@') || typed.length > EMAIL_MAX_LENGTH) return typed.toLowerCase();
+    if (!typed.includes('@')) return typed.toLowerCase();
     return `${addressLocalPart(typed).toLowerCase()}@${readableDomain(typed)}`;
 }
 
