@@ -61,7 +61,7 @@ export function StorageTypePicker({
                     options={STORAGE_TYPE_OPTIONS}
                     className="w-48"
                 />
-                <p className="text-xs text-muted-foreground">{STORAGE_TYPE_HINTS[mapStorageType(storageType)]}</p>
+                <p className="text-sm text-muted-foreground">{STORAGE_TYPE_HINTS[mapStorageType(storageType)]}</p>
             </div>
 
             {isS3 && (

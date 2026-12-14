@@ -21,12 +21,11 @@ import {
 } from '@workspace/lib/validation';
 import { Field, FieldContent, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { LoadingState } from '@workspace/ui/components/layout/app';
+import { LoadingState, SwitchRow } from '@workspace/ui/components/layout/app';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useId, useState } from 'react';
 import { generatePassword, NewPasswordField } from './new-password-field';
 import { RoleSelect } from './role-select';
-import { SwitchRow } from './switch-row';
 
 type CreateUserDialogProps = {
     open: boolean;

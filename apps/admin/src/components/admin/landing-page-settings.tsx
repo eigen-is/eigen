@@ -11,14 +11,13 @@ import { useUpdateServerSettings } from '@workspace/lib/settings';
 import type { LandingLink, ServerSettings } from '@workspace/lib/types/settings';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
-import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
+import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Separator } from '@workspace/ui/components/separator';
 import { TextField } from '@workspace/ui/components/text-field';
 import { Plus, Trash2 } from 'lucide-react';
 import { usePageDraft } from './hooks/use-page-draft';
 import { ServerSettingsLoaded } from './server-settings-loaded';
-import { SwitchRow } from './switch-row';
 
 export function LandingPageSettingsPage() {
     return (

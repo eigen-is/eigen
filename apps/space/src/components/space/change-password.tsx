@@ -10,7 +10,6 @@ import { Label } from '@workspace/ui/components/label';
 import { PageForm } from '@workspace/ui/components/layout/app';
 import { Progress } from '@workspace/ui/components/progress';
 import { TextField } from '@workspace/ui/components/text-field';
-import { InfoIcon } from 'lucide-react';
 import { useState } from 'react';
 
 export function ChangePassword() {
@@ -43,7 +42,6 @@ export function ChangePassword() {
                 label="Current password"
                 name="currentPassword"
                 type="password"
-                placeholder="Enter current password"
                 autoComplete="current-password"
                 value={currentPassword}
                 onChange={setCurrentPassword}
@@ -55,7 +53,6 @@ export function ChangePassword() {
                     label="New password"
                     name="newPassword"
                     type="password"
-                    placeholder="Enter new password"
                     autoComplete="new-password"
                     value={newPassword}
                     onChange={setNewPassword}
@@ -68,7 +65,6 @@ export function ChangePassword() {
                 label="Confirm new password"
                 name="confirmPassword"
                 type="password"
-                placeholder="Confirm new password"
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={setConfirmPassword}
@@ -86,10 +82,9 @@ export function ChangePassword() {
                 </Label>
             </div>
 
-            <div className="flex items-start gap-2 text-sm text-muted-foreground">
-                <InfoIcon className="h-4 w-4 mt-0.5 shrink-0" />
-                <p>Choose a strong password and don't reuse it for other accounts.</p>
-            </div>
+            <p className="text-sm text-muted-foreground">
+                Choose a strong password and don't reuse it for other accounts.
+            </p>
         </PageForm>
     );
 }

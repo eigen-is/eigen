@@ -23,9 +23,8 @@ const MODES = {
     totp: {
         problemOf: (code: string) => code.length !== 6 && 'Code must be 6 digits',
         label: 'Verification code',
-        placeholder: 'Enter 6-digit code',
         description: 'Enter the code from your authenticator app',
-        input: { maxLength: 6, inputMode: 'numeric', autoComplete: 'one-time-code' },
+        input: { placeholder: 'Enter 6-digit code', maxLength: 6, inputMode: 'numeric', autoComplete: 'one-time-code' },
         submitLabel: 'Verify',
         switchLabel: 'Use a recovery code instead',
         other: 'backup',
@@ -33,7 +32,6 @@ const MODES = {
     backup: {
         problemOf: (code: string) => !code && 'Recovery code is required',
         label: 'Recovery code',
-        placeholder: 'Enter recovery code',
         description: 'Enter one of your saved recovery codes',
         input: { autoComplete: 'off' },
         submitLabel: 'Verify with recovery code',
@@ -73,7 +71,7 @@ function CodeForm({ mode, redirect, onSwitch }: { mode: Mode; redirect?: string;
     const verifyTotp = useVerifyTotp();
     const verifyBackupCode = useVerifyBackupCode();
     const verify = mode === 'totp' ? verifyTotp : verifyBackupCode;
-    const { problemOf, label, placeholder, description, input, submitLabel, switchLabel } = MODES[mode];
+    const { problemOf, label, description, input, submitLabel, switchLabel } = MODES[mode];
     const { pending, run } = useDialogPending();
     const navigate = useNavigate();
 
@@ -105,7 +103,6 @@ function CodeForm({ mode, redirect, onSwitch }: { mode: Mode; redirect?: string;
             <TextField
                 label={label}
                 name="code"
-                placeholder={placeholder}
                 description={description}
                 {...input}
                 value={code}

@@ -8,10 +8,8 @@ import type { ServerSettings } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
 import { LightEditor } from '@workspace/ui/components/editor';
 import { Field, FieldDescription, FieldLabel } from '@workspace/ui/components/field';
-import { Label } from '@workspace/ui/components/label';
-import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
+import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { Separator } from '@workspace/ui/components/separator';
-import { Switch } from '@workspace/ui/components/switch';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useId, useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
@@ -58,18 +56,13 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
 
     return (
         <PageForm changed={changed} onSubmit={handleSave} onReset={handleReset}>
-            <SettingsSection
-                title="Waitlist"
-                description='When enabled, the landing page shows a "Join waitlist" form.'
-            >
-                <div className="flex items-center gap-3">
-                    <Switch
-                        id={`${fieldId}-waitlist`}
-                        checked={current.waitlist.enabled}
-                        onCheckedChange={(enabled) => update({ waitlist: { enabled } })}
-                    />
-                    <Label htmlFor={`${fieldId}-waitlist`}>Enable waitlist</Label>
-                </div>
+            <SettingsSection title="Waitlist">
+                <SwitchRow
+                    label="Enable waitlist"
+                    description='The landing page shows a "Join waitlist" form.'
+                    checked={current.waitlist.enabled}
+                    onChange={(enabled) => update({ waitlist: { enabled } })}
+                />
             </SettingsSection>
 
             {current.waitlist.enabled && (
@@ -104,18 +97,13 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
 
             <Separator />
 
-            <SettingsSection
-                title="Auto-add admin contact"
-                description="Automatically add the organization owner as a contact for new users."
-            >
-                <div className="flex items-center gap-3">
-                    <Switch
-                        id={`${fieldId}-owner-contact`}
-                        checked={current.autoAddOwnerContact}
-                        onCheckedChange={(autoAddOwnerContact) => update({ autoAddOwnerContact })}
-                    />
-                    <Label htmlFor={`${fieldId}-owner-contact`}>Add owner to new user contacts</Label>
-                </div>
+            <SettingsSection title="Auto-add admin contact">
+                <SwitchRow
+                    label="Add owner to new user contacts"
+                    description="Every new user starts with the organization owner as a contact."
+                    checked={current.autoAddOwnerContact}
+                    onChange={(autoAddOwnerContact) => update({ autoAddOwnerContact })}
+                />
             </SettingsSection>
 
             {/* Never sent without hosted mail, so there is nothing to set. */}
@@ -123,18 +111,13 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
                 <>
                     <Separator />
 
-                    <SettingsSection
-                        title="Welcome mail"
-                        description="Send a welcome email to new users when their account is created."
-                    >
-                        <div className="flex items-center gap-3">
-                            <Switch
-                                id={`${fieldId}-welcome`}
-                                checked={current.welcomeMail.enabled}
-                                onCheckedChange={(enabled) => update({ welcomeMail: { enabled } })}
-                            />
-                            <Label htmlFor={`${fieldId}-welcome`}>Send welcome email</Label>
-                        </div>
+                    <SettingsSection title="Welcome mail">
+                        <SwitchRow
+                            label="Send welcome email"
+                            description="Every new user gets it when their account is created."
+                            checked={current.welcomeMail.enabled}
+                            onChange={(enabled) => update({ welcomeMail: { enabled } })}
+                        />
 
                         {current.welcomeMail.enabled && (
                             <>

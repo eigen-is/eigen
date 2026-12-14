@@ -5,7 +5,6 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useHasMailbox } from '@workspace/lib/public';
 import { SettingsPage } from '@workspace/ui/components/layout/app';
 import { MailOffState } from '@workspace/ui/components/mail';
-import { Separator } from '@workspace/ui/components/separator';
 import { MailPrefsSection } from '../components/space/mail-prefs-section';
 import { SignatureSection } from '../components/space/signature-section';
 
@@ -28,7 +27,6 @@ function RouteComponent() {
         <SettingsPage title="Mail">
             <div className="space-y-8">
                 <SignatureSection />
-                <Separator />
                 <MailPrefsSection />
             </div>
         </SettingsPage>

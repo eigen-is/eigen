@@ -275,7 +275,6 @@ function PasswordLoginForm({ mailDomain }: { mailDomain: string }) {
                 name="email"
                 mailDomain={username.includes('@') ? null : mailDomain}
                 autoComplete="username"
-                placeholder="username"
                 autoFocus
                 value={username}
                 onChange={setUsername}

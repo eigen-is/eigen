@@ -6,7 +6,7 @@
 import { useSaveSignature, useSpaceSettings } from '@workspace/lib/space';
 import type { EmailSignature } from '@workspace/lib/types/settings';
 import { LightEditor } from '@workspace/ui/components/editor';
-import { ErrorState, LoadingState, PageForm } from '@workspace/ui/components/layout/app';
+import { ErrorState, LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { useId, useState } from 'react';
 
 export function SignatureSection() {
@@ -37,24 +37,21 @@ function SignatureForm({ id, existing }: { id: string; existing?: EmailSignature
 
     return (
         <PageForm changed={isDirty} onSubmit={handleSave} submitLabel="Save">
-            <div>
-                <h2 id={headingId} className="text-lg font-medium">
-                    Signature
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                    Added to the bottom of new emails and above the quoted content in replies and forwards.
-                </p>
-            </div>
-            <div className="border rounded-md p-4 min-h-[200px] bg-background">
-                <LightEditor
-                    content={html}
-                    onChange={setHtml}
-                    toolbar="floating"
-                    placeholder="Type your signature here..."
-                    labelledBy={headingId}
-                    submitOnModEnter
-                />
-            </div>
+            <SettingsSection
+                title="Signature"
+                titleId={headingId}
+                description="Added to the bottom of new emails and above the quoted content in replies and forwards."
+            >
+                <div className="border rounded-md p-4 min-h-[200px] bg-background">
+                    <LightEditor
+                        content={html}
+                        onChange={setHtml}
+                        toolbar="floating"
+                        labelledBy={headingId}
+                        submitOnModEnter
+                    />
+                </div>
+            </SettingsSection>
         </PageForm>
     );
 }

@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2671 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2672 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (337)
+## Components (338)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -221,6 +221,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `RequestAccessView` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/request-access-view.tsx |
 | `SettingsPage` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/settings-page.tsx |
 | `SettingsSection` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/settings-section.tsx |
+| `SwitchRow` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/switch-row.tsx |
 | `Topbar` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/topbar.tsx |
 | `UnsyncedEditsGuard` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/unsynced-edits-guard.tsx |
 | `VersionLabel` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/version-label.tsx |

@@ -22,14 +22,13 @@ import { addressLocalPart, FIELD_MESSAGES } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { Button } from '@workspace/ui/components/button';
 import { Label } from '@workspace/ui/components/label';
-import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
+import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Separator } from '@workspace/ui/components/separator';
 import { TextField } from '@workspace/ui/components/text-field';
 import { UserAvatar } from '@workspace/ui/components/user';
 import { Pencil } from 'lucide-react';
 import { useId, useState } from 'react';
-import { SwitchRow } from './switch-row';
 import type { TeamAddressDraft } from './team-address-fields';
 import { TeamAddressFields, teamAddressChange, teamAddressProblem } from './team-address-fields';
 
@@ -278,7 +277,7 @@ function TeamSettingsForm({
                         <div className="flex items-start justify-between gap-4">
                             <div className="space-y-0.5">
                                 <Label htmlFor={`${id}-member-access`}>Member access</Label>
-                                <p className="text-xs text-muted-foreground">
+                                <p className="text-sm text-muted-foreground">
                                     What members can do in the team calendar.
                                 </p>
                             </div>
