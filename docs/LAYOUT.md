@@ -97,7 +97,7 @@ A sidebar row is selected by its path alone (`includeSearch: false` in `SidebarI
 
 ## Every yes or no is one `ConfirmDialog`
 
-A question with only a yes and a no, such as Delete calendar, Move to trash or Discard changes, is `ConfirmDialog`, with no wrapper per kind. Its caller writes the whole description as sentences, the item's name in bold where it reads naturally (`<>Delete <strong>{name}</strong>? All events in it will be lost.</>`), and names its own button. The dialog adds nothing to the text, so a sentence never ends in a stray name or a doubled question mark. `destructive` makes the yes red where it loses work or access: delete, trash, empty trash, remove, delete history, leave a share, and a restore that replaces an account's live data. A restore of a document version saves the current state as a version first, so it stays plain.
+A question with only a yes and a no, such as Delete calendar, Move to trash or Discard changes, is `ConfirmDialog`, with no wrapper per kind. Its caller writes the whole description as sentences and names its own button; the dialog adds nothing to the text. A delete has one wording: "Delete **name**? This cannot be undone.", with one sentence between the two where something else goes or stays (`<>Delete <strong>{name}</strong>? All events in it are deleted too. This cannot be undone.</>`). The last sentence is left out where undo or a version restore brings it back, as for a comment, and a board's column says how long undo can. No "Are you sure" in front: the question and the red button say that. `destructive` makes the yes red where it loses work or access: delete, trash, empty trash, remove, delete history, leave a share, and a restore that replaces an account's live data. A restore of a document version saves the current state as a version first, so it stays plain.
 
 ## A closing dialog gives the focus back
 
@@ -118,6 +118,8 @@ The returned focus shows a ring only when its target had one as it left (`:focus
 ## A dialog opened by a value keeps it while it closes
 
 A dialog that shows a value, such as the items to delete, still draws its text while it fades out, so its owner never clears that value on close. `useDialogValue<T>()` (`packages/ui/src/hooks/use-dialog-value.ts`) holds the open flag and the last value: `openDialog(value)` sets both, `setOpen` is the dialog's `onOpenChange`, and the owner mounts the dialog once `value` is set. An `open` derived from `value !== null` is the bug, because the close then blanks the text or counts "0 items", and unmounting the dialog on close skips its fade-out.
+
+Accepted: a dialog opened again while it still fades out, within about 200 ms, shows its new title over its old fields, because Radix keeps the content mounted. Every form dialog would need a key and its own focus for it. Reopen if someone meets it in use.
 
 A test reads a closing dialog with `holdClosingDialogs` (`packages/ui/src/test/closing-dialog.ts`). It goes in before the dialog mounts, because Radix reads the content's animation as it mounts.
 
@@ -277,13 +279,15 @@ A row's state is a class in `globals.css`, painted in the current app's color:
 
 | Class | State | Paint |
 |---|---|---|
+| `eigen-list-item` | every row, at rest and under the pointer | on hover the sidebar's grey (`--muted`), with no stripe and no app color, so it never reads as the open row |
 | `eigen-list-item-active` | the open row | stripe and wash |
 | `eigen-list-item-cursor` | the keyboard cursor on another row | stripe only, so it reads apart from the open row |
 | `eigen-list-item-selected` | multi-selected | wash |
 | `eigen-tile-active`, `eigen-tile-selected` | the open or a multi-selected grid tile | a full border, because the wash would cover only a tile's label strip |
+| `eigen-tile` | every grid tile | on hover a fainter app-color border |
 | `eigen-tile-cursor` | the keyboard cursor on a grid tile | the row cursor's stripe on the tile's left edge, drawn over the thumbnail |
 
-A row or tile takes every class that holds, so a selected tile under the cursor shows the border and the stripe. A right-click or ⋮ selects its row without opening it, so the open row keeps its look.
+A row or tile takes every class that holds, so a selected tile under the cursor shows the border and the stripe, and an open or selected one keeps its look under the pointer. A right-click or ⋮ selects its row without opening it, so the open row keeps its look.
 
 One context menu serves the whole list, so a list never draws a `DropdownMenu` per row. A row's button opens it from the button's own rect, because a click made with Enter reports 0,0. `ContextMenuAnchor` portals its trigger to `document.body`, because a transformed ancestor, such as a dialog's centering translate, would otherwise move the menu.
 
