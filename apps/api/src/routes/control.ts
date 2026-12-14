@@ -44,7 +44,7 @@ export const controlRouter = new Elysia({ name: 'control' })
     .post(
         '/reset-password',
         async ({ body }): Promise<ResetPasswordResult> => {
-            const user = await getUserByEmail(body.email.trim());
+            const user = await getUserByEmail(body.email);
             if (!user) throw new ApiError(404, `No account uses ${body.email}.`);
             await resetUserPassword(user, body.password);
             const target = referenceOfUser(user);
@@ -56,7 +56,7 @@ export const controlRouter = new Elysia({ name: 'control' })
     .post(
         '/reset-two-factor',
         async ({ body }): Promise<RemoveTwoFactorResult> => {
-            const user = await getUserByEmail(body.email.trim());
+            const user = await getUserByEmail(body.email);
             if (!user) throw new ApiError(404, `No account uses ${body.email}.`);
             const removed = removeTwoFactor(user, null);
             const target = referenceOfUser(user);
