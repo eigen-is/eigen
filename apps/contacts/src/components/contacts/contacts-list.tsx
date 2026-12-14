@@ -56,7 +56,6 @@ export function ContactsListToolbar({
                 placeholder="Search contacts..."
                 value={searchQuery}
                 onChange={onSearchChange}
-                maxWidth="full"
                 inputClassName="h-8 bg-background"
             />
             {onSortChange && (

@@ -45,6 +45,7 @@ export {
 export { FIELD_MESSAGES } from './field-messages';
 export { isStringList, parseJson, parseStringRecord } from './json';
 export { cutOnTokenEdge, findMentions, formatMention, mentionsAsText, readMention } from './mention-token';
+export { quotaProblem, wholeNumberProblem } from './number';
 export { MIN_PASSWORD_LENGTH, validatePasswordStrength } from './password';
 export { isPersonRefusal, PERSON_REFUSALS } from './person-refusals';
 export {

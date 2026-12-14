@@ -57,7 +57,7 @@ function ColorButton({ value, onChange, allowNone, noneLabel = 'None', automatic
                         <button
                             type="button"
                             className={cn(
-                                'flex items-center gap-2 px-2 py-1.5 -mx-1 rounded-md text-sm hover:bg-accent transition-colors',
+                                'flex items-center gap-2 px-2 py-1.5 -mx-1 rounded-md text-sm hover:bg-accent',
                                 none && 'bg-accent',
                             )}
                             onClick={() => pick(TRANSPARENT_COLOR)}

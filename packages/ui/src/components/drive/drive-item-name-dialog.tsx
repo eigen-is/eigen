@@ -9,11 +9,11 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Field, FieldDescription, FieldTitle } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
+import { TextField } from '@workspace/ui/components/text-field';
 import type { RefObject } from 'react';
 import { useRef, useState } from 'react';
 
-// The word the title, the label and the placeholder use for the item.
+// The word the title and the label use for the item.
 type ItemType = 'Folder' | 'File';
 
 type DriveItemNameDialogProps = {
@@ -67,7 +67,6 @@ export function DriveItemNameDialog({
     );
 }
 
-// Mounted with the dialog, so each opening starts from the default name.
 function ItemNameForm({
     fieldRef,
     type,
@@ -86,13 +85,14 @@ function ItemNameForm({
     const [itemName, setItemName] = useState(defaultValue);
     // The server's reason for the name last sent, until the name changes.
     const [taken, setTaken] = useState<string>();
+    const problem = !itemName.trim() && FIELD_MESSAGES.nameMissing;
 
     return (
         <FormDialogForm
             changed={itemName !== defaultValue}
             submitLabel={submitLabel}
             onSubmit={async () => {
-                if (!itemName.trim()) return false;
+                if (problem) return false;
                 try {
                     await onSave(itemName);
                 } catch (error) {
@@ -102,16 +102,15 @@ function ItemNameForm({
                 }
             }}
         >
-            <RequiredTextField
+            <TextField
                 ref={fieldRef}
                 label={`${type} name`}
-                placeholder={`Enter ${type.toLowerCase()} name`}
                 value={itemName}
                 onChange={(name) => {
                     setItemName(name);
                     setTaken(undefined);
                 }}
-                message={FIELD_MESSAGES.nameMissing}
+                problem={problem}
                 error={taken}
             />
             <Field>

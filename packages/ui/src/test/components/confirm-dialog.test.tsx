@@ -14,7 +14,7 @@ const { ConfirmDialog } = await import('../../components/confirm-dialog');
 let unmount = async () => {};
 afterEach(() => unmount());
 
-async function confirmWith(onConfirm: () => void | Promise<void>) {
+async function confirmWith(onConfirm: () => unknown) {
     const onOpenChange = mock((_open: boolean) => {});
     ({ unmount } = await renderInDocument(
         createElement(ConfirmDialog, {
@@ -42,12 +42,9 @@ function confirmFailingWith(status: number) {
 }
 
 test('an action that resolves with data closes the dialog, even when the data is false', async () => {
-    // A handler typed as returning nothing may still hand back what its mutation resolved, such as a boolean.
-    const deleted: () => void = () => Promise.resolve(false);
-    expect(await confirmWith(deleted)).toEqual([[false]]);
+    expect(await confirmWith(() => Promise.resolve(false))).toEqual([[false]]);
     await unmount();
-    const created: () => void = () => Promise.resolve({ id: 't1' });
-    expect(await confirmWith(created)).toEqual([[false]]);
+    expect(await confirmWith(() => Promise.resolve({ id: 't1' }))).toEqual([[false]]);
 });
 
 test('a refused action closes the dialog', async () => {

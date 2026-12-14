@@ -3,7 +3,7 @@
 
 import { nthWeekdayOfMonth, rruleToText } from '@workspace/lib/calendar';
 import { formatMonth } from '@workspace/lib/date';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import type { Options } from 'rrule';
 import { Frequency, RRule } from 'rrule';
 
@@ -59,29 +59,19 @@ export function RecurrencePicker({ value, onChange, startDate, timezone, disable
         },
     ];
 
-    const currentValue = value || 'none';
-    const rruleText = rruleToText(value, timezone);
-    const matchedPreset = presets.find((p) => p.value === currentValue);
-    const selectValue = matchedPreset ? currentValue : 'custom';
+    const current = value || 'none';
+    const custom = { label: `Custom: ${rruleToText(value, timezone)}`, value: current };
 
     return (
-        // A custom rule reads as a sentence ("every year on the 1st, 2nd …"), so the trigger has to be shrinkable.
-        <div className="flex items-center gap-3 min-w-0">
-            <Select value={selectValue} disabled={disabled} onValueChange={(v) => onChange(v === 'none' ? null : v)}>
-                <SelectTrigger className="flex-1 min-w-0">
-                    <SelectValue placeholder="Does not repeat">
-                        {matchedPreset ? matchedPreset.label : rruleText ? `Custom: ${rruleText}` : 'Does not repeat'}
-                    </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                    {presets.map((preset) => (
-                        <SelectItem key={preset.value} value={preset.value}>
-                            {preset.label}
-                        </SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
-        </div>
+        <OptionSelect
+            aria-label="Repeat"
+            value={current}
+            onChange={(rule) => onChange(rule === 'none' ? null : rule)}
+            options={presets.some((preset) => preset.value === current) ? presets : [...presets, custom]}
+            disabled={disabled}
+            // A custom rule reads as a sentence, such as "every year on the 1st, 2nd …", so the trigger has to shrink.
+            className="min-w-0"
+        />
     );
 }
 

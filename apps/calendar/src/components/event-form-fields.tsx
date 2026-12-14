@@ -1,19 +1,21 @@
 // The fields the New event and Edit event dialogs share: title, dates and times, all day, repeat, calendar, place
-// and notes. The dialogs own the state; this file keeps an end after its start when the start or all day changes.
+// and notes. The dialogs own the state; this file moves an end along with its start date, keeps it after a new start
+// time, hands them only whole dates, and turns the fields into the start and end a save sends.
 
-import { toLocalDateString } from '@workspace/lib/calendar';
+import { addDays, occurrenceDateToString, toLocalDateString } from '@workspace/lib/calendar';
 import { NEW_EVENT_MINUTES } from '@workspace/lib/constants/calendar';
 import type { CalendarOption } from '@workspace/lib/types/calendar';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { TextField } from '@workspace/ui/components/text-field';
 import { Textarea } from '@workspace/ui/components/textarea';
-import { AlignLeft, Calendar, Clock, MapPin } from 'lucide-react';
+import { cn } from '@workspace/ui/lib/utils';
+import { AlignLeft, Calendar, Clock, MapPin, UsersRound } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { calendarKey } from './calendar-utils';
 import { RecurrencePicker } from './recurrence-picker';
 import { addMinutes, endAfter, endForStart, roundToNext15Minutes, TimeSelect, toTimeString } from './time-select';
@@ -35,86 +37,74 @@ export function timesDiffer(a: EventFieldTimes, b: EventFieldTimes): boolean {
     return TIME_FIELDS.some((field) => a[field] !== b[field]);
 }
 
+// All-day bounds are midnight UTC with an exclusive end, so the last day counts one past it.
+export function buildEventTimes({ allDay, startDate, startTime, endDate, endTime }: EventFieldTimes): {
+    start: Date;
+    end: Date;
+} {
+    if (allDay) {
+        const start = new Date(`${startDate}T00:00:00Z`);
+        const end = new Date(`${endDate}T00:00:00Z`);
+        end.setUTCDate(end.getUTCDate() + 1);
+        return { start, end };
+    }
+    return { start: new Date(`${startDate}T${startTime}`), end: new Date(`${endDate}T${endTime}`) };
+}
+
+// What the user types or picks beside the times.
+export type EventFieldDetails = { title: string; description: string; location: string; calendarKey: string };
+
 type EventFormFieldsProps = {
-    title: string;
-    setTitle: (value: string) => void;
-    allDay: boolean;
-    setAllDay: (value: boolean) => void;
-    startDate: string;
-    setStartDate: (value: string) => void;
-    endDate: string;
-    setEndDate: (value: string) => void;
-    startTime: string;
-    setStartTime: (value: string) => void;
-    endTime: string;
-    setEndTime: (value: string) => void;
-    location: string;
-    setLocation: (value: string) => void;
-    description: string;
-    setDescription: (value: string) => void;
-    rruleString: string | null;
-    setRruleString: (value: string | null) => void;
-    selectedCalKey: string;
-    setSelectedCalKey: (value: string) => void;
+    details: EventFieldDetails;
+    onDetailsChange: (change: Partial<EventFieldDetails>) => void;
+    times: EventFieldTimes;
+    onTimesChange: (change: Partial<EventFieldTimes>) => void;
     calendarOptions: CalendarOption[];
-    recurrenceStartDate: Date;
     timezone: string;
-    attendeesSection: ReactNode;
+    guests: ReactNode;
     // An invitation's details belong to the organizer: updateEvent's linked-event guard drops them anyway.
     detailsDisabled?: boolean;
 };
 
 export function EventFormFields({
-    title,
-    setTitle,
-    allDay,
-    setAllDay,
-    startDate,
-    setStartDate,
-    endDate,
-    setEndDate,
-    startTime,
-    setStartTime,
-    endTime,
-    setEndTime,
-    location,
-    setLocation,
-    description,
-    setDescription,
-    rruleString,
-    setRruleString,
-    selectedCalKey,
-    setSelectedCalKey,
+    details,
+    onDetailsChange,
+    times,
+    onTimesChange,
     calendarOptions,
-    recurrenceStartDate,
     timezone,
-    attendeesSection,
+    guests,
     detailsDisabled,
 }: EventFormFieldsProps) {
     const id = useId();
+    const { allDay, startDate, startTime, endDate, endTime } = times;
+
+    // The end moves along, so an event past midnight or over several days keeps its length.
+    const handleStartDateChange = (newStart: string) => {
+        const length = Math.max(0, Date.parse(endDate) - Date.parse(startDate));
+        const end = new Date(Date.parse(newStart) + length);
+        onTimesChange({ startDate: newStart, endDate: occurrenceDateToString(end) });
+    };
+
     const handleStartTimeChange = (newStart: string) => {
-        setStartTime(newStart);
         const end = endForStart(new Date(`${startDate}T${newStart}`), { date: endDate, time: endTime });
-        setEndTime(end.time);
-        setEndDate(end.date);
+        onTimesChange({ startTime: newStart, endDate: end.date, endTime: end.time });
     };
 
     const handleEndTimeChange = (newEnd: string, dayOffset: number) => {
-        setEndTime(newEnd);
-        const endDay = new Date(`${startDate}T00:00`);
-        endDay.setDate(endDay.getDate() + dayOffset);
-        setEndDate(toLocalDateString(endDay));
+        const endDay = addDays(new Date(`${startDate}T00:00`), dayOffset);
+        onTimesChange({ endDate: toLocalDateString(endDay), endTime: newEnd });
     };
 
     return (
         <div className="space-y-4">
-            <RequiredTextField
+            <TextField
                 label="Title"
                 labelClassName="sr-only"
                 placeholder="Add title"
-                value={title}
-                onChange={setTitle}
-                message={FIELD_MESSAGES.titleMissing}
+                value={details.title}
+                onChange={(title) => onDetailsChange({ title })}
+                problem={!details.title.trim() && FIELD_MESSAGES.titleMissing}
                 disabled={detailsDisabled}
                 inputClassName="text-lg border-0 border-b rounded-none px-0 focus-visible:ring-0 focus-visible:border-primary"
             />
@@ -122,75 +112,52 @@ export function EventFormFields({
             <div className="flex items-start gap-3">
                 <Clock className="h-4 w-4 mt-2 text-muted-foreground shrink-0" />
                 <div className="flex-1 space-y-3">
-                    {allDay ? (
-                        <div className="flex flex-wrap items-center gap-2">
-                            <Label htmlFor={`${id}-start-date`} className="sr-only">
-                                Start date
-                            </Label>
-                            <Input
-                                id={`${id}-start-date`}
-                                type="date"
-                                value={startDate}
-                                onChange={(e) => {
-                                    setStartDate(e.target.value);
-                                    if (endDate < e.target.value) setEndDate(e.target.value);
-                                }}
-                                disabled={detailsDisabled}
-                                className="flex-1 min-w-fit h-8 text-sm"
-                            />
-                            <span className="text-muted-foreground text-sm">to</span>
-                            <Label htmlFor={`${id}-end-date`} className="sr-only">
-                                End date
-                            </Label>
-                            <Input
-                                id={`${id}-end-date`}
-                                type="date"
-                                value={endDate}
-                                min={startDate}
-                                onChange={(e) => setEndDate(e.target.value)}
-                                disabled={detailsDisabled}
-                                className="flex-1 min-w-fit h-8 text-sm"
-                            />
-                        </div>
-                    ) : (
-                        <div className="flex flex-wrap items-center gap-2">
-                            <Label htmlFor={`${id}-start-date`} className="sr-only">
-                                Start date
-                            </Label>
-                            <Input
-                                id={`${id}-start-date`}
-                                type="date"
-                                value={startDate}
-                                onChange={(e) => {
-                                    setStartDate(e.target.value);
-                                    setEndDate(e.target.value);
-                                }}
-                                disabled={detailsDisabled}
-                                className="h-8 text-sm"
-                            />
-                            <Label htmlFor={`${id}-start-time`} className="sr-only">
-                                Start time
-                            </Label>
-                            <TimeSelect
-                                id={`${id}-start-time`}
-                                value={startTime}
-                                onChange={handleStartTimeChange}
-                                disabled={detailsDisabled}
-                            />
-                            <span className="text-muted-foreground text-sm">–</span>
-                            <Label htmlFor={`${id}-end-time`} className="sr-only">
-                                End time
-                            </Label>
-                            <TimeSelect
-                                id={`${id}-end-time`}
-                                value={endTime}
-                                onChange={handleEndTimeChange}
-                                referenceTime={startTime}
-                                minTime={addMinutes(startTime, 15)}
-                                disabled={detailsDisabled}
-                            />
-                        </div>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <DateField
+                            label="Start date"
+                            value={startDate}
+                            onChange={handleStartDateChange}
+                            disabled={detailsDisabled}
+                            className={allDay ? 'flex-1 min-w-fit' : undefined}
+                        />
+                        {allDay ? (
+                            <>
+                                <span className="text-muted-foreground text-sm">to</span>
+                                <DateField
+                                    label="End date"
+                                    value={endDate}
+                                    min={startDate}
+                                    onChange={(date) => onTimesChange({ endDate: date })}
+                                    disabled={detailsDisabled}
+                                    className="flex-1 min-w-fit"
+                                />
+                            </>
+                        ) : (
+                            <>
+                                <Label htmlFor={`${id}-start-time`} className="sr-only">
+                                    Start time
+                                </Label>
+                                <TimeSelect
+                                    id={`${id}-start-time`}
+                                    value={startTime}
+                                    onChange={handleStartTimeChange}
+                                    disabled={detailsDisabled}
+                                />
+                                <span className="text-muted-foreground text-sm">–</span>
+                                <Label htmlFor={`${id}-end-time`} className="sr-only">
+                                    End time
+                                </Label>
+                                <TimeSelect
+                                    id={`${id}-end-time`}
+                                    value={endTime}
+                                    onChange={handleEndTimeChange}
+                                    referenceTime={startTime}
+                                    minTime={addMinutes(startTime, 15)}
+                                    disabled={detailsDisabled}
+                                />
+                            </>
+                        )}
+                    </div>
 
                     <div className="flex flex-wrap items-center gap-4">
                         <div className="flex items-center gap-2">
@@ -199,24 +166,24 @@ export function EventFormFields({
                                 checked={allDay}
                                 disabled={detailsDisabled}
                                 onCheckedChange={(checked) => {
-                                    const isAllDay = !!checked;
-                                    setAllDay(isAllDay);
-                                    if (!isAllDay) {
-                                        const start = toTimeString(roundToNext15Minutes(new Date()));
-                                        const end = endAfter(new Date(`${startDate}T${start}`), NEW_EVENT_MINUTES);
-                                        setStartTime(start);
-                                        setEndTime(end.time);
+                                    if (checked) return onTimesChange({ allDay: true });
+                                    const start = toTimeString(roundToNext15Minutes(new Date()));
+                                    const end = endAfter(new Date(`${startDate}T${start}`), NEW_EVENT_MINUTES);
+                                    onTimesChange({
+                                        allDay: false,
+                                        startTime: start,
+                                        endTime: end.time,
                                         // An event over several days keeps its last day.
-                                        if (endDate <= startDate) setEndDate(end.date);
-                                    }
+                                        endDate: endDate <= startDate ? end.date : endDate,
+                                    });
                                 }}
                             />
                             <Label htmlFor={`${id}-all-day`}>All day</Label>
                         </div>
                         <RecurrencePicker
-                            value={rruleString}
-                            onChange={setRruleString}
-                            startDate={recurrenceStartDate}
+                            value={times.rrule}
+                            onChange={(rrule) => onTimesChange({ rrule })}
+                            startDate={new Date(`${startDate}T00:00:00`)}
                             timezone={timezone}
                             disabled={detailsDisabled}
                         />
@@ -229,20 +196,24 @@ export function EventFormFields({
                 </div>
             </div>
 
-            {attendeesSection}
+            {guests && (
+                <div className="flex items-start gap-3">
+                    <UsersRound
+                        className={cn('h-4 w-4 text-muted-foreground shrink-0', detailsDisabled ? 'mt-0.5' : 'mt-2.5')}
+                    />
+                    <div className="flex-1">{guests}</div>
+                </div>
+            )}
 
             <div className="flex items-start gap-3">
                 <MapPin className="h-4 w-4 mt-2.5 text-muted-foreground shrink-0" />
-                <Label htmlFor={`${id}-location`} className="sr-only">
-                    Location
-                </Label>
-                <Input
-                    id={`${id}-location`}
+                <TextField
+                    label="Location"
+                    labelClassName="sr-only"
                     placeholder="Add location"
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
+                    value={details.location}
+                    onChange={(location) => onDetailsChange({ location })}
                     disabled={detailsDisabled}
-                    className="flex-1"
                 />
             </div>
 
@@ -254,8 +225,8 @@ export function EventFormFields({
                 <Textarea
                     id={`${id}-description`}
                     placeholder="Add description"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
+                    value={details.description}
+                    onChange={(e) => onDetailsChange({ description: e.target.value })}
                     disabled={detailsDisabled}
                     rows={3}
                     className="flex-1"
@@ -268,7 +239,7 @@ export function EventFormFields({
                     <Label htmlFor={`${id}-calendar`} className="sr-only">
                         Calendar
                     </Label>
-                    <Select value={selectedCalKey} onValueChange={setSelectedCalKey}>
+                    <Select value={details.calendarKey} onValueChange={(key) => onDetailsChange({ calendarKey: key })}>
                         <SelectTrigger id={`${id}-calendar`} className="flex-1 min-w-0">
                             <SelectValue placeholder="Select calendar" />
                         </SelectTrigger>
@@ -289,5 +260,43 @@ export function EventFormFields({
                 </div>
             )}
         </div>
+    );
+}
+
+type DateFieldProps = {
+    label: string;
+    value: string;
+    min?: string;
+    onChange: (value: string) => void;
+    disabled?: boolean;
+    className?: string;
+};
+
+// A date input's value is empty while any part of the date is missing. Writing the old date back then would break off
+// the typing, so the box stays empty until it holds a whole date or loses the focus, and the form keeps its date.
+function DateField({ label, value, min, onChange, disabled, className }: DateFieldProps) {
+    const id = useId();
+    const [emptied, setEmptied] = useState(false);
+    return (
+        <>
+            <Label htmlFor={id} className="sr-only">
+                {label}
+            </Label>
+            <Input
+                id={id}
+                type="date"
+                value={emptied ? '' : value}
+                min={min}
+                // Without it the year takes six digits, which Date can't parse.
+                max="9999-12-31"
+                onChange={(e) => {
+                    setEmptied(!e.target.value);
+                    if (e.target.value) onChange(e.target.value);
+                }}
+                onBlur={() => setEmptied(false)}
+                disabled={disabled}
+                className={cn('h-8 text-sm', className)}
+            />
+        </>
     );
 }

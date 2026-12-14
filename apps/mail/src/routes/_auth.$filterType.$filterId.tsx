@@ -289,16 +289,17 @@ function MailRoute() {
                             : `Delete ${pendingDeleteEmails.length} emails`
                     }
                     description={
-                        pendingDeleteEmails.length > 1 ? (
-                            `Are you sure you want to permanently delete ${pendingDeleteEmails.length} emails?`
-                        ) : pendingDeleteEmails[0].subject ? (
-                            <>
-                                Are you sure you want to permanently delete{' '}
-                                <strong>{pendingDeleteEmails[0].subject}</strong>?
-                            </>
-                        ) : (
-                            'Are you sure you want to permanently delete this email?'
-                        )
+                        <>
+                            Delete{' '}
+                            {pendingDeleteEmails.length > 1 ? (
+                                `${pendingDeleteEmails.length} emails`
+                            ) : pendingDeleteEmails[0].subject ? (
+                                <strong>{pendingDeleteEmails[0].subject}</strong>
+                            ) : (
+                                'this email'
+                            )}
+                            ? This cannot be undone.
+                        </>
                     }
                     onConfirm={() => actions.confirmDeleteEmails(pendingDeleteEmails)}
                     confirmText="Delete"

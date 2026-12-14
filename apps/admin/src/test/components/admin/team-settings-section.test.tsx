@@ -154,7 +154,7 @@ test('a quota below the minimum is refused under its field, and nothing is writt
     const mount = field('Default mount (MB)');
     expect(mount.getAttribute('aria-invalid')).toBe('true');
     const message = document.getElementById(mount.getAttribute('aria-describedby') ?? '');
-    expect(message?.textContent).toBe(`At least ${QUOTA_MIN_MB} MB`);
+    expect(message?.textContent).toBe(`Use at least ${QUOTA_MIN_MB} MB`);
     expect(document.activeElement).toBe(mount);
 });
 

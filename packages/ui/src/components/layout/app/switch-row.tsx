@@ -1,9 +1,9 @@
-// One on/off setting on an admin page, such as an email notification in Server settings: its label and a sentence on
-// what it does, with the switch on the right. The label names the switch and the sentence describes it.
+// One on/off setting on a settings page, such as an email notification in Admin or Celebrations in Space: its label and
+// a sentence on what it does, with the switch on the right. The label names the switch and the sentence describes it.
 
-import { Label } from '@workspace/ui/components/label';
-import { Switch } from '@workspace/ui/components/switch';
 import { useId } from 'react';
+import { FieldLabel } from '../../field';
+import { Switch } from '../../switch';
 
 export function SwitchRow({
     label,
@@ -20,8 +20,8 @@ export function SwitchRow({
     return (
         <div className="flex items-start justify-between gap-4">
             <div className="space-y-0.5">
-                <Label htmlFor={id}>{label}</Label>
-                <p id={`${id}-description`} className="text-xs text-muted-foreground">
+                <FieldLabel htmlFor={id}>{label}</FieldLabel>
+                <p id={`${id}-description`} className="text-sm text-muted-foreground">
                     {description}
                 </p>
             </div>

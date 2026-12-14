@@ -32,7 +32,7 @@ function TwoFaComponent() {
     if (hasPassword === false) return <Navigate to="/services" replace />;
     if (isPending) return null;
 
-    // Setup's steps stay until the user leaves: its last one shows the backup codes after two-factor is already on.
+    // Setup's steps stay until the user leaves: its last one shows the recovery codes after two-factor is already on.
     if (twoFactorEnabled && !setup) {
         return (
             <SettingsPage title="Two-factor authentication">
@@ -52,11 +52,7 @@ function TwoFaComponent() {
 
     return (
         <SettingsPage title="Two-factor authentication">
-            <div className="space-y-8 pb-20">
-                <p className="text-sm text-muted-foreground">
-                    Add an extra layer of security to your account by enabling two-factor authentication.
-                </p>
-                <Separator />
+            <div className="pb-20">
                 {!setup && <TwoFactorPasswordStep onEnabled={(secret) => setSetup({ secret, step: 'qrcode' })} />}
                 {setup?.step === 'qrcode' && (
                     <TwoFactorQrStep

@@ -23,20 +23,14 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 - **The body lives in the `emails` row** (M, migration): A read of many rows that no index covers pages through every body, and a `from:` or `to:` search scans them all, about 0.4 s at 100,000 messages. The fix is a side table for the body, filled in the update pass.
 - **A bulk action sends one live event per message** (S–M): Archiving 2,198 messages sends each open tab as many events, about 1.3 MB. The team mailbox's step 2 fixes it ([proposal](proposals/PROPOSAL_TEAM_MAILBOX.md#live-updates-reach-members-the-way-team-files-do)): a batch above a few dozen messages sends one event that the account changed. That replaces the chunks of 250 the owner agreed to earlier.
 
-## Contacts
-
-- **The label pencil is a button inside a link** (S): In the sidebar, `LabelManager`'s pencil sits inside the row's `<a>`. Move it beside the link.
-
 ## Comments, chat and notifications
 
 - **A chat toast shows while you are in that room** (S): `handleNotificationSSEvent` (`packages/lib/src/core/notification/sse-handlers.ts`) raises one for every new message. Skip the toast, not the bell row, for the open room.
-- **New chat has three loose ends** (S): Start chat on one person and, while that lookup is slow, on another, and the slower answer wins (`useStartChatWith` in `packages/lib/src/core/chat/hooks/use-chat.ts`). And a click on Next that adds a typed person disables the button, which drops the focus out of the dialog. Start chat on a contact whose address is no address fails only at Create.
 
 ## Backup and restore
 
 - **A staged upload that settles during a restore may get older bytes back** (unverified) (S): `./eigen restore` picks the uploads to replay before the swap (`replayPendingUploads` in `apps/api/src/lib/backup/restore-server.ts`), so one the live queue finishes in between would be overwritten. Pin it with a test first, then check the live rows again at the swap.
 - **A large database holds up every request while it is checked or copied** (M): A check takes about 1 s per GB and a backup's `VACUUM INTO` about 10 s for 1.5 GB, all in the API's process ([BACKUP.md](BACKUP.md)). Run `verifyFolder` in a child process; the copy has no design yet. Real installs probably have no database that large (owner).
-- **A home backup's row and its restore dialog show the raw user id** (S): Show the user's or team's name in `BackupSection` (`apps/admin/src/components/admin/backup-section.tsx`). The file name stays, since a restore finds the home by it.
 - **A Full + S3 backup downloads one object at a time** (S): `snapshotMountData` (`apps/api/src/lib/backup/snapshot-mount.ts`). Download a few at once; speed only.
 
 ## Storage, versions and collaboration
@@ -54,10 +48,8 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Interface
 
-- **A dialog reopened while it fades out keeps its old fields** (S–M): Open Rename on one file within 200 ms of closing it on another, and the second title stands above the first name. Radix keeps the content mounted during the fade. New chat counts its openings as a key; `FormDialog` (`packages/ui/src/components/form-dialog.tsx`) and `DriveLocationPicker` need the same, and then set their own focus.
-- **Esc means different things in the side panels' number fields** (S): One field keeps the typed value and the other drops it, and a 0 typed into a width reads 0 while the document holds the minimum (`PropertyNumberInput`, `FontSizeStepper`, [FORMS.md](FORMS.md#every-form-is-one-of-eight-kinds-and-four-have-a-shell)). Needs a ruling on one model.
-- **A refused menu Paste in Docs, Slides and Vector does nothing** (S): Sheets shows a notice to press ⌘V. One clipboard reader in `@workspace/lib/clipboard` for all of them, with that notice.
-- **A hovered list row looks the same as the open row** (S): In every list. A lighter wash on hover, with screenshots for the owner.
+- **Cancel on a page's edit form drops the focus** (S): Team settings and a user's page in Admin take away the button that had the focus, so a keyboard user starts over at the top. FORMS.md promises it goes back to what opened the form. `PageForm` (`packages/ui/src/components/layout/app/page-form.tsx`) is the place.
+- **The number boxes in a side panel have no name** (S): A screen reader reads X, Y, W, H and Angle in Slides and Vector, and a picture's width and height in Docs, as a bare number, because `PropertyRow`'s label is not tied to its field. The selects beside them are named. Pass the row's label on to `PropertyNumberInput` and Docs' `FigureField`.
 
 ## Code and tests
 

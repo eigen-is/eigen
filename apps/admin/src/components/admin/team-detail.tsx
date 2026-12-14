@@ -44,7 +44,7 @@ export function TeamDetail({ team, organizationId }: TeamDetailProps) {
 
             <Separator />
 
-            <BackupSection ownerId={teamOwnerId(team.id)} />
+            <BackupSection ownerId={teamOwnerId(team.id)} ownerName={team.name} />
 
             <Separator />
 
@@ -73,9 +73,8 @@ export function TeamDetail({ team, organizationId }: TeamDetailProps) {
                         title="Delete team"
                         description={
                             <>
-                                Delete team <strong>{team.name}</strong>? Its drives, their files and its calendar are
-                                deleted too.
-                                <span className="mt-2 block">This cannot be undone.</span>
+                                Delete <strong>{team.name}</strong>? Its drives, their files and its calendar are
+                                deleted too. This cannot be undone.
                             </>
                         }
                         onConfirm={handleRemove}

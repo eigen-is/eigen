@@ -3,17 +3,13 @@
 
 import type { Editor } from '@tiptap/react';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
+import type { DialogProps } from '@workspace/ui/components/form-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
 import { useId, useState } from 'react';
 import { restartNumbering } from './list-numbering';
 
-type RestartNumberingDialogProps = {
-    editor: Editor;
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    onCloseAutoFocus: (event: Event) => void;
-};
+type RestartNumberingDialogProps = DialogProps & { editor: Editor };
 
 export function RestartNumberingDialog({ editor, open, onOpenChange, onCloseAutoFocus }: RestartNumberingDialogProps) {
     return (
@@ -28,7 +24,6 @@ export function RestartNumberingDialog({ editor, open, onOpenChange, onCloseAuto
     );
 }
 
-// Mounted with the dialog, so each opening starts at 1.
 function RestartNumberingForm({ editor }: { editor: Editor }) {
     const [startAt, setStartAt] = useState('1');
     const start = Number(startAt);

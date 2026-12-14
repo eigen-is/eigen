@@ -1,18 +1,18 @@
+// One group of an app's sidebar, such as Labels or Team drives: a small heading with an optional action beside it, and
+// the rows under it. While its rows load or fail to, the section shows that in their place and keeps its heading.
+
 import type { ReactNode } from 'react';
 import { cn } from '../../../lib/utils';
 import { EigenLoader } from '../../braket/eigen-loader';
 
-export type SidebarSectionProps = {
+type SidebarSectionProps = {
     title?: string;
     action?: ReactNode;
     children?: ReactNode;
     condensed?: boolean;
     className?: string;
-    // The one canonical sidebar-scale loader/error/empty treatment. When set, it
-    // replaces the section body (the header stays); apps stop hand-rolling these.
     loading?: boolean;
     error?: string;
-    empty?: string;
 };
 
 export function SidebarSection({
@@ -23,7 +23,6 @@ export function SidebarSection({
     className,
     loading = false,
     error,
-    empty,
 }: SidebarSectionProps) {
     const showHeader = title || action;
     return (
@@ -43,8 +42,6 @@ export function SidebarSection({
                 </div>
             ) : error ? (
                 <p className="px-2.5 py-2 text-sm text-center text-destructive">{error}</p>
-            ) : empty ? (
-                <p className="px-2.5 py-2 text-sm text-center text-muted-foreground">{empty}</p>
             ) : (
                 <div className="space-y-0.5">{children}</div>
             )}

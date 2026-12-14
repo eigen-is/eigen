@@ -5,7 +5,7 @@
 import { useCreateTeam } from '@workspace/lib/admin';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useState } from 'react';
 
 type CreateTeamDialogProps = {
@@ -22,21 +22,21 @@ export function CreateTeamDialog({ open, onOpenChange, organizationId }: CreateT
     );
 }
 
-// Mounted with the dialog, so each opening starts with an empty name.
 function CreateTeamForm({ organizationId }: { organizationId: string }) {
     const [name, setName] = useState('');
     const createTeam = useCreateTeam(organizationId);
+    const problem = !name.trim() && FIELD_MESSAGES.nameMissing;
 
     return (
         <FormDialogForm
             changed={name !== ''}
             submitLabel="Create"
             onSubmit={async () => {
-                if (!name.trim()) return false;
+                if (problem) return false;
                 await createTeam.mutateAsync(name.trim());
             }}
         >
-            <RequiredTextField label="Team name" value={name} onChange={setName} message={FIELD_MESSAGES.nameMissing} />
+            <TextField label="Team name" value={name} onChange={setName} problem={problem} />
         </FormDialogForm>
     );
 }

@@ -494,41 +494,25 @@
         -webkit-touch-callout: none;
     }
 
-    /* Soft app-color wash for row states. The wash itself lives in
-       --app-current-color-soft (per-app); the 2px stripe uses the saturated
-       --app-current-color. */
+    /* A row under the pointer turns the sidebar's hover grey, with no stripe and no app color, so it never reads as
+       the open one. An open or selected row keeps its look under the pointer. */
     .eigen-list-item:hover {
-        background-color: var(--app-current-color-soft);
-        box-shadow: inset 2px 0 0 0 var(--app-current-color);
+        background-color: var(--muted);
     }
 
-    .eigen-list-item-active {
-        background-color: var(--app-current-color-soft);
-        box-shadow: inset 2px 0 0 0 var(--app-current-color);
-    }
-
-    /* Keyboard cursor: the 2px stripe WITHOUT the wash, so it reads as distinct
-       from the open/active row (stripe + wash). */
-    .eigen-list-item-cursor {
-        box-shadow: inset 2px 0 0 0 var(--app-current-color);
-    }
-
+    .eigen-list-item.eigen-list-item-active,
     .eigen-list-item.eigen-list-item-selected {
         background-color: var(--app-current-color-soft);
     }
 
-    .eigen-list-item.eigen-list-item-selected:hover {
-        background-color: var(--app-current-color-soft);
+    /* The open row has the stripe and the wash, the keyboard cursor on another row the stripe alone. */
+    .eigen-list-item-active,
+    .eigen-list-item-cursor {
         box-shadow: inset 2px 0 0 0 var(--app-current-color);
     }
 
-    .eigen-list-item-selected.eigen-list-item-active {
-        background-color: var(--app-current-color-soft);
-        box-shadow: inset 2px 0 0 0 var(--app-current-color);
-    }
-
-    /* Grid tiles use a full app-color border on hover, open and selected, since the row wash would
-       only cover a tile's label strip. The keyboard cursor is the row cursor's stripe instead. */
+    /* Grid tiles use a full app-color border when open or selected, and a fainter one on hover, since the row wash
+       would only cover a tile's label strip. The keyboard cursor is the row cursor's stripe instead. */
     .eigen-tile {
         @apply bg-background select-none;
         border-color: var(--border);
@@ -537,9 +521,12 @@
         -webkit-touch-callout: none;
     }
 
-    .eigen-tile:hover,
-    .eigen-tile-active,
-    .eigen-tile-selected {
+    .eigen-tile:hover {
+        border-color: color-mix(in oklab, var(--app-current-color) 45%, var(--border));
+    }
+
+    .eigen-tile.eigen-tile-active,
+    .eigen-tile.eigen-tile-selected {
         border-color: var(--app-current-color);
     }
 
@@ -556,7 +543,7 @@
     /* Launcher tile shaped like the wordmark's |name>: the body carries the top/bottom/left
        border and the 2px stripe, the SVG ket carries the slanted right edge. The ket keeps the
        logo's 4:15 proportions, so the tile height is fixed and the ket width derives from it.
-       Hover is the row wash (.eigen-list-item), mixed here from the tile's own color. */
+       Hover is the open row's wash (.eigen-list-item-active), mixed here from the tile's own color. */
     .eigen-ket-tile {
         --ket-tile-height: 3.5rem;
         --ket-tile-width: calc(var(--ket-tile-height) * 4 / 15);

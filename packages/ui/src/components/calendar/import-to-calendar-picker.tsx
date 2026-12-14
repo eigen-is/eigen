@@ -24,8 +24,8 @@ import { Field, FieldError, FieldLabel } from '../field';
 import { FormDialog, FormDialogForm } from '../form-dialog';
 import { useFormSubmitted } from '../form-shell';
 import { ErrorState } from '../layout/app/error-state';
-import { RequiredTextField } from '../required-text-field';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '../select';
+import { TextField } from '../text-field';
 
 // The leading colon keeps this out of the target space: every real value is a home and a calendar id joined by one.
 const NEW_CALENDAR = ':new';
@@ -55,7 +55,6 @@ export function ImportToCalendarPicker({ subject, open, onClose }: ImportToCalen
     );
 }
 
-// Mounted with the dialog, so each opening asks for the calendars and starts from the defaults.
 function ImportToCalendarForm({ source, fileName }: { source: FileImportSource; fileName: string }) {
     const { user } = useAuth();
     const ownerId = user?.id ?? '';
@@ -85,13 +84,14 @@ function ImportToCalendarForm({ source, fileName }: { source: FileImportSource; 
         truncateText(fileName.replace(/\.ics$/i, ''), CALENDAR_NAME_MAX_LENGTH) || 'Imported calendar',
     );
     const [name, setName] = useState(defaultName);
+    const nameProblem = !name.trim() && FIELD_MESSAGES.nameMissing;
 
     const handleSubmit = async () => {
         if (chosen) {
             await importToCalendar(source, { kind: 'existing', ownerId: chosen.ownerId, calendarId: chosen.id });
             return;
         }
-        if (!isNew || !name.trim()) return false;
+        if (!isNew || nameProblem) return false;
         // A new calendar is always made in the viewer's own home; a team home is only ever written into.
         const color =
             EIGEN_ACCENT_COLORS_SHUFFLED[(calendars?.length ?? 0) % EIGEN_ACCENT_COLORS_SHUFFLED.length].value;
@@ -123,6 +123,7 @@ function ImportToCalendarForm({ source, fileName }: { source: FileImportSource; 
                     teamTargets={teamTargets}
                     name={isNew ? name : undefined}
                     onNameChange={setName}
+                    nameProblem={nameProblem}
                 />
             )}
         </FormDialogForm>
@@ -138,6 +139,7 @@ function TargetFields({
     teamTargets,
     name,
     onNameChange,
+    nameProblem,
 }: {
     target: string;
     onTargetChange: (target: string) => void;
@@ -147,6 +149,7 @@ function TargetFields({
     // Only a new calendar has one.
     name: string | undefined;
     onNameChange: (name: string) => void;
+    nameProblem: string | false;
 }) {
     const noTarget = useFormSubmitted() && !target;
     return (
@@ -180,11 +183,11 @@ function TargetFields({
             </Field>
 
             {name !== undefined && (
-                <RequiredTextField
+                <TextField
                     label="Calendar name"
                     value={name}
                     onChange={onNameChange}
-                    message={FIELD_MESSAGES.nameMissing}
+                    problem={nameProblem}
                     maxLength={CALENDAR_NAME_MAX_LENGTH}
                 />
             )}

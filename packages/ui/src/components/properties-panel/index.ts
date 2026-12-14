@@ -5,7 +5,7 @@ export { ColorRow } from './color-row';
 export { FontRow } from './font-row';
 export { FontSizeRow } from './font-size-row';
 export { MergedNumberInput } from './merged-number-input';
-export { MergedSelect, numToStr } from './merged-select';
+export { MergedSelect } from './merged-select';
 export { MergedSlider } from './merged-slider';
 export { getMergedValue, isMixed, type MergedValue, MIXED } from './merged-value';
 export { CornersRow, FILL_STYLE_OPTIONS, PaintSections, StrokeRows, WidthRow } from './paint-sections';

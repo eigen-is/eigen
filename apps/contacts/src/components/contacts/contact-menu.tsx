@@ -12,6 +12,7 @@ import type { AuthUser } from '@workspace/lib/types/auth';
 import type { Contact } from '@workspace/lib/types/contact';
 import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
+import { emailReference } from '@workspace/lib/types/owner';
 import { cleanAddress } from '@workspace/lib/validation';
 import { ChatCreateWizard } from '@workspace/ui/components/chat';
 import { EXPORTING_CONTACTS_TITLE } from '@workspace/ui/components/contacts';
@@ -82,7 +83,7 @@ export function useContactMenu(): {
         const reachable = contacts
             .filter((contact) => !reachesYou(contact, user))
             .map((contact) => ({ email: contactAddress(contact, mailDomain), name: contactFullName(contact) }))
-            .filter((person) => person.email.length > 0);
+            .filter((person) => emailReference(person.email));
         const canReach = reachable.length > 0;
         const canMail = canReach && hasMailbox;
         const canExport = !!showExport && contacts.length > 0;

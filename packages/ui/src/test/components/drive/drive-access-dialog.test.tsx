@@ -345,6 +345,11 @@ test('Share lists who has access, and Save with nothing changed closes and sends
         'bob@example.com: Viewer',
         'carol@example.com: Viewer',
     ]);
+    // A screen reader hears whose access each select holds.
+    expect([field('ada@example.com'), field('bob@example.com')].map((s) => s.textContent)).toEqual([
+        'Editor',
+        'Viewer',
+    ]);
     expect(footerButtons().map((b) => b.textContent)).toEqual(['Cancel', 'Save']);
     await click(button('Save'));
     await settle();

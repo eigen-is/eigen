@@ -4,15 +4,12 @@
 // draft, back on the link's cell.
 
 import type { CellLinkType } from '@workspace/lib/sheets';
-import { isCellLinkType } from '@workspace/lib/sheets';
-import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
+import { Field, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { useFormSubmitted } from '@workspace/ui/components/form-shell';
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@workspace/ui/components/input-group';
 import { LinkAddressField, LinkTextField } from '@workspace/ui/components/link-fields';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
-import { Grid3x3 } from 'lucide-react';
-import { useContext, useId, useState } from 'react';
+import { OptionSelect } from '@workspace/ui/components/option-select';
+import { TextField } from '@workspace/ui/components/text-field';
+import { useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
 import type { LinkCardProps, ViewportPoint } from '../../state';
@@ -26,15 +23,15 @@ import {
     overlayRegionForCell,
 } from '../../state';
 import { saveLink } from '../../state/writers/looks';
-import { CellRangeDialog, NO_RANGE_MESSAGE } from '../CellRangeDialog';
+import { CellRangeDialog, NO_RANGE_MESSAGE, PickRangeButton } from '../CellRangeDialog';
 
 // The range picker opens a few pixels under the link's cell.
 const RANGE_PICKER_GAP = 5;
 
-const LINK_TYPES: { text: string; value: CellLinkType }[] = [
-    { text: 'Webpages', value: 'webpage' },
-    { text: 'Cell range', value: 'cellrange' },
-    { text: 'Sheet', value: 'sheet' },
+const LINK_TYPES: { label: string; value: CellLinkType }[] = [
+    { label: 'Webpages', value: 'webpage' },
+    { label: 'Cell range', value: 'cellrange' },
+    { label: 'Sheet', value: 'sheet' },
 ];
 
 // The fields as the user left them when the range picker took this dialog's place.
@@ -100,13 +97,13 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                     setContext((ctx, apply) => saveLink(ctx, apply, link, linkText, linkType, linkAddress));
                 }}
             >
-                <LinkTextField value={linkText} onValueChange={setLinkText} autoFocus />
+                <LinkTextField value={linkText} onValueChange={setLinkText} />
                 <Field>
                     <FieldLabel htmlFor="link-type">Link type</FieldLabel>
-                    <Select
+                    <OptionSelect
+                        id="link-type"
                         value={linkType}
-                        onValueChange={(value) => {
-                            if (!isCellLinkType(value)) return;
+                        onChange={(value) => {
                             if (value === 'cellrange') {
                                 pickRange({ text: linkText, type: value, address: '' });
                                 return;
@@ -120,91 +117,45 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                             }
                             setLinkType(value);
                         }}
-                    >
-                        <SelectTrigger id="link-type" className="w-full">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {LINK_TYPES.map((type) => (
-                                <SelectItem key={type.value} value={type.value}>
-                                    {type.text}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                        options={LINK_TYPES}
+                        className="w-full"
+                    />
                 </Field>
                 {linkType === 'webpage' && <LinkAddressField value={linkAddress} onValueChange={setLinkAddress} />}
                 {linkType === 'cellrange' && (
-                    <RangeField
+                    <TextField
+                        label="Cell range"
+                        spellCheck={false}
                         value={linkAddress}
-                        refusal={validity.tooltip}
-                        onValueChange={setLinkAddress}
-                        onPick={() => pickRange({ text: linkText, type: linkType, address: linkAddress })}
+                        onChange={setLinkAddress}
+                        endAddon={
+                            <PickRangeButton
+                                label="Select cell range"
+                                onPick={() => pickRange({ text: linkText, type: linkType, address: linkAddress })}
+                            />
+                        }
+                        problem={!linkAddress && NO_RANGE_MESSAGE}
+                        error={validity.tooltip}
                     />
                 )}
                 {linkType === 'sheet' && (
                     <Field>
                         <FieldLabel htmlFor="link-sheet">Worksheet</FieldLabel>
-                        <Select
+                        <OptionSelect
+                            id="link-sheet"
                             value={linkAddress}
-                            onValueChange={(value) => {
+                            onChange={(value) => {
                                 if (!linkText) setLinkText(value);
                                 setLinkAddress(value);
                             }}
-                        >
-                            <SelectTrigger id="link-sheet" className="w-full">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {context.book.sheets().map(({ id, fields }) => (
-                                    <SelectItem key={id} value={fields.name}>
-                                        {fields.name}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                            options={context.book
+                                .sheets()
+                                .map(({ fields: { name } }) => ({ value: name, label: name }))}
+                            className="w-full"
+                        />
                     </Field>
                 )}
             </FormDialogForm>
         </FormDialog>
-    );
-}
-
-// A range typed in, or picked with the grid button. `refusal` says why Sheets can't read what was typed, and an empty
-// range says so once Apply was pressed.
-function RangeField({
-    value,
-    refusal,
-    onValueChange,
-    onPick,
-}: {
-    value: string;
-    refusal: string;
-    onValueChange: (value: string) => void;
-    onPick: () => void;
-}) {
-    const missing = useFormSubmitted() && !value;
-    const problem = refusal || (missing ? NO_RANGE_MESSAGE : '');
-    const problemId = useId();
-    return (
-        <Field>
-            <FieldLabel htmlFor="link-cell">Cell range</FieldLabel>
-            <InputGroup>
-                <InputGroupInput
-                    id="link-cell"
-                    aria-invalid={problem !== ''}
-                    aria-describedby={problem ? problemId : undefined}
-                    spellCheck={false}
-                    value={value}
-                    onChange={(e) => onValueChange(e.target.value)}
-                />
-                <InputGroupAddon align="inline-end">
-                    <InputGroupButton size="icon-xs" aria-label="Select cell range" onClick={onPick}>
-                        <Grid3x3 />
-                    </InputGroupButton>
-                </InputGroupAddon>
-            </InputGroup>
-            {problem && <FieldError id={problemId}>{problem}</FieldError>}
-        </Field>
     );
 }

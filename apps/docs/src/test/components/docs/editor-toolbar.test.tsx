@@ -1,7 +1,7 @@
 // A writer always has the Insert and Format menus; the icon row beside them folds from its right end as the window narrows.
 // Tools reaches everyone, viewers included.
 
-import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { PageSetup } from '@workspace/lib/docs/eigendoc';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -42,6 +42,7 @@ const { BAND_EXCLUDED_NODES, DEFAULT_PAGE_SETUP, getDocExtensions } = await impo
 const { DRIVE_MIME_DOC } = await import('@workspace/lib/types/drive');
 const { drivePath } = await import('@workspace/ui/test/drive-path');
 const { CommandPaletteProvider } = await import('@workspace/ui/components/layout/app');
+const { toast } = await import('sonner');
 const { EditorToolbar } = await import('../../../components/docs/editor-toolbar');
 const { PositionedFigures } = await import('../../../components/docs/extensions/positioned-figure');
 
@@ -78,6 +79,7 @@ const onPageNumbers = mock((_preset: unknown) => {});
 const onToggleOutline = mock(() => {});
 const closeColumn = mock(() => {});
 const onPageSetupChange = mock((_from: PageSetup, _to: PageSetup) => {});
+const onPageSetup = mock(() => {});
 
 async function render(
     width: number,
@@ -123,8 +125,7 @@ async function render(
         canRedo: false,
         pageSetup,
         onPageSetupChange,
-        textWidth: 'narrow',
-        onTextWidthChange: () => {},
+        onPageSetup,
         onUpdateNormalStyle: () => {},
         onAccessDialogOpen: () => {},
         closeColumn,
@@ -370,6 +371,21 @@ test("the size box shows the selection's size, and a typed size replaces Small",
     ]);
     expect(box()?.value).toBe('14');
 });
+
+test.each(['Escape', 'Enter'])(
+    '%s in the size box with nothing to apply gives the focus back to the editor',
+    async (key) => {
+        editor.commands.setContent(TWO_WORDS);
+        editor.commands.setTextSelection(1);
+        await render(1920, true);
+        const box = document.querySelector<HTMLInputElement>('input[aria-label="Font size"]');
+        await act(async () => box?.focus());
+        await withBrowserFrames(async () => {
+            await act(async () => box?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+        });
+        expect(document.activeElement === editor.view.dom).toBe(true);
+    },
+);
 
 test('Format › Paragraph styles lists Normal text, Heading 1 to 6, Title and Subtitle, then Quote', async () => {
     await render(1920, true);
@@ -1071,10 +1087,11 @@ test('Format switches a doc to page-less and back, and a page-less one has no Pa
 });
 
 test('Format › Page orientation opens Page setup', async () => {
+    onPageSetup.mockClear();
     await render(1920, true);
     await openMenu('Format');
     await clickItem('Page orientation');
-    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Page setup');
+    expect(onPageSetup).toHaveBeenCalledTimes(1);
 });
 
 const ONE_PARAGRAPH = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a' }] }] };
@@ -1159,26 +1176,9 @@ test.each(['Format', 'Normal text', 'Align'])(
 test('a dialog a menu opens keeps focus', async () => {
     await render(1920, true);
     await openMenu('Format');
-    await withBrowserFrames(() => clickItem('Page orientation'));
+    await openSubmenu('Align and indent');
+    await withBrowserFrames(() => clickItem('Indentation options…'));
     expect(document.activeElement?.closest('[role="dialog"]')).not.toBeNull();
-});
-
-// Radix would hand focus back to the Format menu's trigger, which the menu's close left behind.
-test.each(['Apply', 'Cancel'])('Page setup closed with %s gives focus back to the editor', async (label) => {
-    editor.commands.setContent(ONE_PARAGRAPH);
-    editor.commands.setTextSelection(1);
-    await render(1920, true);
-    await openMenu('Format');
-    await withBrowserFrames(() => clickItem('Page orientation'));
-    const button = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
-        (candidate) => candidate.textContent === label,
-    );
-    if (!button) throw new Error(`no ${label} button`);
-    await withBrowserFrames(async () => {
-        await act(async () => button.click());
-    });
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.activeElement === editor.view.dom).toBe(true);
 });
 
 const dialogButton = (label: string) =>
@@ -1196,8 +1196,8 @@ test('Add link and Insert › Link hand the link dialog to the editor', async ()
     expect(onLink).toHaveBeenCalledTimes(2);
 });
 
-// Each dialog the toolbar opens hands the focus back to the editor as it closes, the way Page setup does above, so the
-// next keystroke types in the doc and not on a trigger.
+// Each dialog the toolbar opens hands the focus back to the editor as it closes, so the next keystroke types in
+// the doc and not on a trigger.
 const openToolbarDialog = {
     'Restart numbering': async () => {
         editor.commands.setContent(orderedList({ start: 1, type: null }));
@@ -1576,7 +1576,8 @@ describe('Edit › Paste', () => {
         expect(document.activeElement === editor.view.dom).toBe(true);
     });
 
-    test('pastes nothing when the browser refuses to read the clipboard', async () => {
+    test('pastes nothing when the browser refuses to read the clipboard, and says to press the key', async () => {
+        const toastError = spyOn(toast, 'error');
         readClipboard.mockImplementationOnce(async () => {
             throw new DOMException('Read permission denied.', 'NotAllowedError');
         });
@@ -1585,8 +1586,9 @@ describe('Edit › Paste', () => {
         await render(1920, true);
         await openMenu('Edit');
         await withBrowserFrames(() => clickItem(`Paste${formatForDisplay('Mod+V')}`));
-        expect(readClipboard).toHaveBeenCalledTimes(1);
+        expect(String(toastError.mock.calls[0]?.[0])).toStartWith('Your browser blocks Paste from a menu. Press ');
         expect(editor.getText()).toBe('Hello world');
+        toastError.mockRestore();
     });
 });
 

@@ -1,3 +1,8 @@
+// The header and footer bands on the page, and the bar of controls on the one being edited. A band is drawn by its own
+// live editor in the page's top or bottom margin: at rest the one the long page's end prints, page 1's header or the
+// other pages' footer, and with Different first page both while edited, page 1's nearest the paper's edge. A
+// double-click in a margin asks the docs editor, which holds the bands' editors and the Page setup dialog, to enter one.
+
 import type { Editor } from '@tiptap/react';
 import { EditorContent, useEditorState } from '@tiptap/react';
 import type { BandEdge, BandRoot, PageSetup } from '@workspace/lib/docs/eigendoc';
@@ -22,7 +27,7 @@ import { useId, useState } from 'react';
 import { keepEditorFocus } from './editor-toolbar';
 import type { PageNumberPreset } from './page-numbers';
 import { PageNumberItems } from './page-numbers';
-import { HeadersAndFootersDialog, PageSetupDialog } from './page-setup-dialog';
+import { HeadersAndFootersDialog } from './page-setup-dialog';
 
 const BAND_LABEL: Record<BandRoot, string> = {
     header: 'Header',
@@ -43,12 +48,8 @@ type PageBandsProps = {
     controls: ReactNode;
 };
 
-// One margin of the page and the bands in it, each drawn by its own live editor: the header above the first block, the
-// footer after the last. The margin's negative margins pull it over the page's padding to the paper's edges, so a
-// double-click anywhere in it reaches it, and its min-height gives the room back, so a band, with its bar while edited,
-// taller than the room left by its distance pushes the body, as in Word. Not edited, a margin shows the band the long page's end prints, with
-// content: page 1's header, the other pages' footer. Edited, with Different first page, both stack, page 1's at the
-// paper's edge and the other pages' next to the body.
+// The margin's negative margins pull it over the page's padding to the paper's edges, so a double-click anywhere in it
+// reaches it. Its min-height gives that room back, so a taller band pushes the body down, as in Word.
 export function PageBands({ edge, editors, setup, editing, onEnter, controls }: PageBandsProps) {
     const first = FIRST_PAGE_BAND[edge];
     const roots: BandRoot[] = edge === 'header' ? [first, edge] : [edge, first];
@@ -147,6 +148,7 @@ type BandControlsProps = {
     editor: Editor;
     setup: PageSetup;
     onSetupChange: (from: PageSetup, to: PageSetup) => void;
+    onPageSetup: () => void;
     onDifferentFirstPage: (differentFirstPage: boolean) => void;
     onPageNumbers: (preset: PageNumberPreset) => void;
     onRemove: () => void;
@@ -159,11 +161,11 @@ export function BandControls({
     editor,
     setup,
     onSetupChange,
+    onPageSetup,
     onDifferentFirstPage,
     onPageNumbers,
     onRemove,
 }: BandControlsProps) {
-    const [pageSetupOpen, setPageSetupOpen] = useState(false);
     const [formatOpen, setFormatOpen] = useState(false);
     const differentFirstPageId = useId();
     const edge = bandEdge(band);
@@ -210,7 +212,7 @@ export function BandControls({
                                         <PageNumberItems editor={editor} onPreset={onPageNumbers} />
                                     </DropdownMenuSubContent>
                                 </DropdownMenuSub>
-                                <DropdownMenuItem onClick={() => setPageSetupOpen(true)}>
+                                <DropdownMenuItem onClick={onPageSetup}>
                                     <FileSliders className="h-4 w-4" /> Page setup…
                                 </DropdownMenuItem>
                             </>
@@ -228,14 +230,6 @@ export function BandControls({
                 onOpenChange={setFormatOpen}
                 onCloseAutoFocus={keepBandFocus}
                 setup={setup}
-                onSetupChange={onSetupChange}
-            />
-            <PageSetupDialog
-                open={pageSetupOpen}
-                onOpenChange={setPageSetupOpen}
-                onCloseAutoFocus={keepBandFocus}
-                setup={setup}
-                canWrite
                 onSetupChange={onSetupChange}
             />
         </div>

@@ -20,11 +20,11 @@ afterAll(() => {
     mock.module('@workspace/lib/contacts', () => realContacts);
 });
 
-const { createElement } = await import('react');
+const { act, createElement } = await import('react');
 const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { LabelManager } = await import('../../../components/labels/label-manager');
 
-test('the pencil shows on hover only, and Tab reaches and shows it', async () => {
+async function renderLabels() {
     const router = createRouter({
         routeTree: createRootRoute({
             component: () => createElement(LabelManager, { labels: [{ id: 'l1', name: 'Urgent', color: '#ef4444' }] }),
@@ -32,14 +32,29 @@ test('the pencil shows on hover only, and Tab reaches and shows it', async () =>
         history: createMemoryHistory(),
     });
     await router.load();
-    await renderInDocument(createElement(RouterProvider, { router }));
-    const button = document.querySelector('button[aria-label="Edit label"]');
-    const wrapper = button?.parentElement;
-    if (!button || !wrapper) throw new Error('the label has no pencil');
+    const { unmount } = await renderInDocument(createElement(RouterProvider, { router }));
+    const button = document.querySelector<HTMLButtonElement>('button[aria-label="Edit label"]');
+    if (!button?.parentElement) throw new Error('the label has no pencil');
+    return { router, button, wrapper: button.parentElement, unmount };
+}
+
+test('the pencil shows on hover only, and Tab reaches and shows it', async () => {
+    const { button, wrapper, unmount } = await renderLabels();
     expectKeyboardReveal(button);
     const classes = wrapper.className.split(' ');
     expect(classes).toContain('group-hover:opacity-80');
     expect(classes).toContain('pointer-coarse:opacity-80');
     expect(classes).not.toContain('group-hover:opacity-100');
     expect(classes).not.toContain('pointer-coarse:opacity-100');
+    await unmount();
+});
+
+// The row is a link, which also closes a phone's sidebar, so the pencil may not stand in it.
+test("the pencil opens the label's dialog and leaves the page where it is", async () => {
+    const { router, button, unmount } = await renderLabels();
+    await act(async () => button.click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Edit label');
+    expect(router.state.location.pathname).toBe('/');
+    expect(button.closest('a')).toBeNull();
+    await unmount();
 });

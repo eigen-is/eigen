@@ -126,9 +126,7 @@ export function SignedInBrowsers() {
                 onOpenChange={setConfirmOthers}
                 title="Sign out all other browsers"
                 description="Every other browser is signed out. Apps that use an app password stay signed in."
-                onConfirm={async () => {
-                    await signOutOthers.mutateAsync();
-                }}
+                onConfirm={() => signOutOthers.mutateAsync()}
                 confirmText="Sign out"
             />
         </div>

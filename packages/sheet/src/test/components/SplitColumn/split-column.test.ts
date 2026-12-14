@@ -4,7 +4,7 @@
 // stays open: only Replace overwrites them.
 
 import { afterEach, expect, spyOn, test } from 'bun:test';
-import { expectFormContract } from '@workspace/ui/test/form-contract';
+import { expectFormContract, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { SheetsContext } from '../../state/factories/context';
 
@@ -76,6 +76,20 @@ test('with nothing to split at, Apply says why and keeps the dialog', async () =
     expect(document.activeElement).toBe(dialog.field('Other separator'));
     expect(row(dialog.context(), 0)).toEqual(['Ada,Lovelace', null]);
     expect(dialog.dialogs()).toHaveLength(1);
+});
+
+test('typing a separator beside Other ticks it', async () => {
+    const dialog = await openSplitText([
+        [cell('Ada|Lovelace'), null],
+        [cell('Alan|Turing'), null],
+    ]);
+    await type('Other separator', '|');
+    expect(preview()).toEqual([
+        ['Ada', 'Lovelace'],
+        ['Alan', 'Turing'],
+    ]);
+    await dialog.click('Apply');
+    expect(dialog.dialogs()).toHaveLength(0);
 });
 
 test('a row whose pieces repeat previews every piece', async () => {

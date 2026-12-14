@@ -23,6 +23,7 @@ export { PhoneDetail } from './phone-detail';
 export { RequestAccessView } from './request-access-view';
 export { SettingsPage } from './settings-page';
 export { SettingsSection } from './settings-section';
+export { SwitchRow } from './switch-row';
 export { ThemeProvider } from './theme-provider';
 export { Topbar } from './topbar';
 export { UnsyncedEditsGuard } from './unsynced-edits-guard';

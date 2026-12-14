@@ -80,7 +80,7 @@ export function DriveRow({
             role="row"
             aria-rowindex={index + 1}
             className={cn(
-                'grid border-b transition-colors eigen-list-item app-gutter-x',
+                'grid border-b eigen-list-item app-gutter-x',
                 gridCols,
                 // As in Mail: the open row gets the stripe and the wash, the cursor on another row the stripe only.
                 isActive && 'eigen-list-item-active',

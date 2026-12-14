@@ -8,7 +8,7 @@ import {
     EIGEN_CLIPBOARD_RENDER_ATTR,
     extractClipboardSvgMetadata,
     inlineClipboardSvgMedia,
-    readEigenClipboardAsync,
+    pasteFromClipboard,
     reUploadImage,
     svgToImageDataUri,
     svgToImageFile,
@@ -47,8 +47,7 @@ import type { PastePlan } from '../tools/paste-elements';
 import { planElementsPaste, planForeignPaste, planTextPaste, textBoxWidth } from '../tools/paste-elements';
 import { deleteSelection } from './selection-ops';
 
-// How many images from another media folder upload again at once. Any web page can write the payload, so a paste must
-// not start hundreds of fetches and uploads together. A handful keeps a normal paste of several images quick.
+// Any web page can write the payload, so a paste must not start hundreds of fetches and uploads together.
 const REUPLOAD_CONCURRENCY = 4;
 
 // The fields of a text box that its measured width depends on.
@@ -56,23 +55,20 @@ const FONT_FIELDS = ['fontSize', 'fontFamily', 'fontWeight', 'letterSpacing'] as
 
 type CanvasClipboardParams = {
     canEdit: boolean;
-    // Whether a text editor owns the keyboard. The listeners are bound once, so they read it from a ref. The label
-    // editor and the in-place editor keep the native clipboard while they are open.
+    // Whether a text editor owns the keyboard, and with it the native clipboard.
     textEditingRef: { current: boolean };
     // The canvas surface. A text run selected outside it, such as in a comment, owns copy and cut.
     containerRef: { current: HTMLDivElement | null };
     viewport: 'infinite' | 'frame';
     frameId: string;
-    // The host's table for a new element, such as Excalifont 20 in a drawing. A pasted text box is a new element like
-    // any other, so it is measured and created with this table. Otherwise ⌘V and the Text tool would disagree.
+    // What a new element looks like, such as Excalifont 20 in a drawing. A pasted text box is one too.
     styleDefaults: StyleDefaults;
     // The scene in z-order, its background and the selection: what a copy writes.
     ordered: readonly VectorElement[];
     meta: VectorMeta;
     selectedIds: readonly string[];
     setSelectedIds: (ids: string[]) => void;
-    // The canvas's writers. Its addElements stamps the active frame over the caller's fields, so a pasted element lands
-    // in the frame it is pasted into, never the one it was copied from.
+    // Stamps the active frame, so a pasted element never lands in the frame it was copied from.
     addElements: (partials: NewVectorElement[]) => string[];
     updateElements: (patches: { id: string; fields: VectorElementPatch }[]) => void;
     updateElementsUntracked: (patches: { id: string; fields: VectorElementPatch }[]) => void;
@@ -94,8 +90,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
     const { deleteElements, deleteElementsUntracked, undoManager, viewportCenterScene } = params;
     const { insertImageFiles, mediaFolderId, resolveMediaPath, resolveMediaUrl, uploadFile } = params;
 
-    // The latest rendered scene, for a heal that lands after the render that started it. It can trail the Y.Doc for a
-    // moment, and the next render brings it up to date.
+    // The latest rendered scene, for a paste's text boxes measured again after the render that added them.
     const orderedRef = useRef(ordered);
     orderedRef.current = ordered;
 
@@ -107,10 +102,6 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
     );
     const plainText = useCallback(() => selectionPlainText(ordered, selectedIds), [ordered, selectedIds]);
 
-    // Our `svg` references images by name, so it draws them blank outside Eigen. The menu's copy alone also writes an
-    // `<img>` of that SVG with its images inlined as data URIs, so a plain editor in another app pastes a picture. The
-    // bytes come from the media resolver, and past the size cap, or when inlining fails, the flavor is skipped. ⌘C
-    // writes no bytes, because a copy event can't wait for a fetch.
     const fetchMediaBlob = useCallback(
         async (name: string): Promise<Blob | null> => {
             const url = resolveMediaUrl(name);
@@ -124,12 +115,13 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
         },
         [resolveMediaUrl],
     );
+    // Our SVG names its images, which another app draws blank, so the menu's copy adds a picture with them inlined. ⌘C
+    // can't: a copy event waits for no fetch.
     const foreignImgHtml = useCallback(
         async (svg: string | undefined): Promise<string | undefined> => {
             if (!svg) return undefined;
             const inlined = await inlineClipboardSvgMedia(svg, fetchMediaBlob);
-            // The mark makes hasRichHtmlBeyondMarker ignore the img. Otherwise a copy of shapes reads as rich HTML, and
-            // a host without media would store the base64 SVG as a figure.
+            // Unmarked, the img would read as rich HTML, and a host without media would store the SVG as a figure.
             return inlined
                 ? `<img ${EIGEN_CLIPBOARD_RENDER_ATTR}="" src="${await svgToImageDataUri(inlined)}">`
                 : undefined;
@@ -137,8 +129,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
         [fetchMediaBlob],
     );
 
-    // One paste is one undo step: every add and the remap of the arrows' bindings are sealed together. Then the images
-    // from another media folder upload untracked, and the text boxes are measured again once their slices load.
+    // One paste is one undo step, so what lands after it, uploaded images and measured text, is written untracked.
     const commitPaste = useCallback(
         (plan: PastePlan): boolean => {
             if (!plan.partials.length) return false;
@@ -151,13 +142,8 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
             if (!ids.length) return false;
             setSelectedIds(ids);
 
-            // A box measured before the slices of its text loaded holds the fallback's size, so it is measured again
-            // once they have. Every box is written in one transaction once all the loads settle, because each write
-            // reads the whole scene again. The write is untracked, so the paste stays one undo step, and ⌘Z removes the
-            // box whole. A box whose text, font or width changed since the paste has been edited or resized, and that
-            // edit owns its size, so it is left alone. The heal writes the height too, because the fit only grows: a
-            // fallback that wrapped the text grew the box. The height is what textBoxFitHeight asks of a box with none
-            // yet: the text plus the inset and the border.
+            // A box measured before its font loaded holds the fallback font's size, so it is measured again after.
+            // One edited or resized since keeps its size. All are written at once, as each write reads the scene again.
             const unloaded = plan.measuredText.filter(({ text, font }) => !isVectorFontLoaded(text, font));
             const measures = Promise.allSettled(unloaded.map(({ text, font }) => measureLoadedVectorText(text, font)));
             measures.then((results) => {
@@ -169,6 +155,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
                     if (result.status === 'rejected' || !el || !isTextBox(el)) continue;
                     if (el.html !== textToParagraphHtml(text) || el.width !== width) continue;
                     if (!FONT_FIELDS.every((field) => el[field] === font[field])) continue;
+                    // Measured from no height, as the fit only grows and the fallback may have wrapped the text.
                     const healed = {
                         width: textBoxWidth(result.value.width),
                         height: textBoxFitHeight({ ...el, height: 0 }, result.value.height) ?? el.height,
@@ -180,9 +167,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
                 if (patches.length > 0) updateElementsUntracked(patches);
             });
 
-            // An image from another media folder is fetched from its source and uploaded into ours. Its pending name
-            // is then swapped for the real one, or the element is dropped when the upload fails. A forged payload can
-            // carry hundreds of images, so a few upload at a time.
+            // An image from another media folder is uploaded into ours, and dropped when that fails.
             const pending = [...plan.crossMount];
             const drain = async (): Promise<void> => {
                 const next = pending.shift();
@@ -197,8 +182,6 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
                         uploadFile,
                         next.item.mediaName,
                     ).catch(() => null);
-                    // Untracked, so the swap is no undo step of its own and one ⌘Z takes back the whole paste. A redo
-                    // adds the element back under its pending name, as every optimistic insert does.
                     if (result) updateElementsUntracked([{ id, fields: { mediaName: result.mediaName } }]);
                     else deleteElementsUntracked([id]);
                 }
@@ -219,12 +202,8 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
         ],
     );
 
-    // Our own payload restores its elements: whole stored records through the reader, moved as a set. Its image items
-    // only say where each image's bytes are. A payload without an elements item pastes another app's items.
-    //
-    // Returns whether anything was placed. A payload can hold items and still place nothing, such as when the reader
-    // drops every item as forged, or when images have no media folder to upload into. The caller must not claim the
-    // event then, because the later flavors and the container's file handler still deserve their turn.
+    // Returns whether anything was placed. A payload may place nothing, such as a forged one, and then the clipboard's
+    // other flavors get their turn.
     const pasteEigenItems = useCallback(
         (items: EigenClipboardItem[]): boolean => {
             if (!items.length) return false;
@@ -246,9 +225,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
         [commitPaste, viewport, frameId, viewportCenterScene, mediaFolderId, styleDefaults, slideWidth],
     );
 
-    // An SVG of ours carries its items in a `<metadata>` block, and pastes as those elements. Another app's drawing
-    // returns false, and the caller inserts it as an image. ⌘V and a file drop share this, so dropping an SVG we
-    // exported restores its elements as pasting it does.
+    // False for another app's SVG, which the caller inserts as an image.
     const pasteSvgText = useCallback(
         (svg: string): boolean => {
             const restored = extractClipboardSvgMetadata(svg);
@@ -257,36 +234,37 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
         [pasteEigenItems],
     );
 
-    // Text with no payload of ours and no OS files becomes one text box at the viewport center: the plain text, or the
-    // text of pasted HTML. Its alignment comes from the HTML's block text-align. ⌘V and the menu share this. It returns
-    // whether it pasted, so ⌘V claims the event only for a real paste.
-    const pasteNonEigenText = useCallback(
-        (html: string, plain: string): boolean => {
-            const content = plain || htmlToPlainText(html);
-            if (!content.trim()) return false;
-            const textAlign = (html && readDominantTextAlign(html)) || 'left';
-            commitPaste(planTextPaste(content, textAlign, viewportCenterScene(), styleDefaults));
+    // Places the first flavor that can be, and returns whether one was. ⌘V leaves OS files to the container's own paste
+    // target, which a menu's Paste never reaches.
+    const placePaste = (clipboardData: DataTransfer, fromMenu: boolean): boolean => {
+        const paste = classifyPaste(clipboardData);
+        if (paste.eigen && pasteEigenItems(paste.eigen.items)) return true;
+        if (paste.svg && pasteSvgText(paste.svg.svg)) return true;
+        const images = paste.svg ? [svgToImageFile(paste.svg.svg)] : fromMenu ? paste.imageFiles : [];
+        // An image needs a media folder to upload into; without one the text gets its turn.
+        if (images.length > 0 && mediaFolderId) {
+            void insertImageFiles(images, viewportCenterScene());
             return true;
-        },
-        [commitPaste, viewportCenterScene, styleDefaults],
-    );
+        }
+        if (!fromMenu && paste.files.length > 0) return false;
+        const text = paste.text || htmlToPlainText(paste.html);
+        if (text.trim()) {
+            const textAlign = (paste.html && readDominantTextAlign(paste.html)) || 'left';
+            commitPaste(planTextPaste(text, textAlign, viewportCenterScene(), styleDefaults));
+            return true;
+        }
+        if (paste.eigen) toast.info('Nothing in this paste could be placed on the canvas');
+        return false;
+    };
 
-    // ⌘C, ⌘X and ⌘V listen for the document's clipboard events, because only a native event can write our MIME and read
-    // the clipboard at once. They stand down while a text field has focus, so the label editor and a comment composer
-    // keep the native clipboard. Our items are tried first. A paste of anything else falls through, in the capture
-    // phase, to the container's file paste target. The three listeners bind once and read the live scene and writers
-    // through this ref, so a canvas render, such as a drag preview, never rebinds them.
+    // The document's listeners bind once and read the scene and writers through this ref, so a canvas render, such as
+    // a drag preview, never rebinds them.
     const handlers = {
         canEdit,
         selectedIds,
         buildData,
         plainText,
-        pasteEigenItems,
-        pasteSvgText,
-        pasteNonEigenText,
-        insertImageFiles,
-        mediaFolderId,
-        viewportCenterScene,
+        placePaste,
         deleteElements,
         setSelectedIds,
         undoManager,
@@ -296,9 +274,6 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
 
     useEffect(() => {
         const blocked = () => isTypingTarget() || !live.current.canEdit || textEditingRef.current;
-        // A text run selected outside the canvas owns copy and cut: the user is copying that text, and writing the
-        // elements instead would take the clipboard from them with nothing on screen to explain it. Inside the canvas
-        // there is no such text, because the in-place editor is `blocked()` above.
         const textSelectedOutside = () => outsideTextSelection(containerRef.current) !== null;
         const onCopyEvent = (e: ClipboardEvent) => {
             const { selectedIds, buildData, plainText } = live.current;
@@ -313,8 +288,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
             if (blocked() || textSelectedOutside() || selectedIds.length === 0) return;
             const { data, serializedIds, pendingImages } = buildData();
             if (!data.items.length) {
-                // A selection of only images still uploading copies nothing, so nothing may be deleted. The event is
-                // claimed anyway to say why, because a cut that silently did nothing looks like one that worked.
+                // Only images still uploading: nothing is copied, so nothing is cut, and the toast says why.
                 if (!pendingImages) return;
                 e.preventDefault();
                 warnPartialCut(pendingImages);
@@ -322,55 +296,15 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
             }
             e.preventDefault();
             writeEigenClipboard(e, data, plainText());
-            // Only what the payload carries is deleted. An image whose media path doesn't resolve yet was left out of
-            // the copy, so cutting it would destroy its one copy, and undo is no substitute for not losing it. The
-            // delete is one undo step.
+            // Only what the payload carries: an image still uploading was left out, and a cut would lose its one copy.
             deleteSelection(serializedIds, deleteElements, setSelectedIds, undoManager);
             warnPartialCut(pendingImages);
         };
         const onPasteEvent = (e: ClipboardEvent) => {
-            const { pasteEigenItems, pasteSvgText, pasteNonEigenText } = live.current;
-            const { insertImageFiles, mediaFolderId, viewportCenterScene } = live.current;
-            if (blocked()) return;
-            const cd = e.clipboardData;
-            if (!cd) return;
-            const paste = classifyPaste(cd);
-            const claim = () => {
-                e.preventDefault();
-                e.stopPropagation();
-            };
-            // Our items go before the SVG, so a paste between canvases restores the elements rather than one flat
-            // image. The event is claimed only when something was placed, so a payload that places nothing leaves the
-            // flavors below their turn.
-            if (paste.eigen && pasteEigenItems(paste.eigen.items)) {
-                claim();
-                return;
-            }
-            // An SVG on its own: one of ours restores its elements, and any other is inserted as an image.
-            if (paste.svg) {
-                if (pasteSvgText(paste.svg.svg)) {
-                    claim();
-                    return;
-                }
-                // Another app's SVG lands as an image, which needs a media folder to upload into. Without one
-                // insertImageFiles places nothing, so the paste is claimed only when there is one, and the text
-                // below gets its turn otherwise.
-                if (mediaFolderId) {
-                    claim();
-                    void insertImageFiles([svgToImageFile(paste.svg.svg)], viewportCenterScene());
-                    return;
-                }
-            }
-            // Nothing was placed yet. OS files fall through to the container's file paste target.
-            if (paste.files.length > 0) return;
-            // Plain text, or the text of pasted HTML, becomes a text box. The event is claimed only when it did.
-            if (pasteNonEigenText(paste.html, paste.text)) {
-                claim();
-                return;
-            }
-            // A payload of ours was there and nothing in it could be placed. Without this ⌘V would do nothing and say
-            // nothing.
-            if (paste.eigen) toast.info('Nothing in this paste could be placed on the canvas');
+            if (blocked() || !e.clipboardData) return;
+            if (!live.current.placePaste(e.clipboardData, false)) return;
+            e.preventDefault();
+            e.stopPropagation();
         };
         document.addEventListener('copy', onCopyEvent);
         document.addEventListener('cut', onCutEvent);
@@ -382,8 +316,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
         };
     }, [textEditingRef, containerRef]);
 
-    // The menu's clipboard rows. They have no clipboard event, so copy and cut go through the async writer and paste
-    // through the async reader, which gives no OS files. They build and place through the same code as the keys.
+    // The menu's rows have no clipboard event, so they go through the async clipboard.
     const onMenuCopy = () => {
         const { data } = buildData();
         if (!data.items.length) return;
@@ -395,12 +328,10 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
         if (!canEdit) return;
         const { data, serializedIds, pendingImages } = buildData();
         if (!data.items.length) {
-            // Nothing was copied, as in the ⌘X case, but there is no event to claim.
             warnPartialCut(pendingImages);
             return;
         }
-        // The delete waits for the write to land, because a denied write must not destroy the selection: it would then
-        // exist nowhere but the undo stack. It deletes only the ids the payload carries, as ⌘X does.
+        // The delete waits for the write, as a denied one would leave the selection nowhere but the undo stack.
         void writeEigenClipboardAsync(data, plainText(), foreignImgHtml(data.svg))
             .then(() => {
                 deleteSelection(serializedIds, deleteElements, setSelectedIds, undoManager);
@@ -409,41 +340,10 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
             .catch(() => {});
     };
     const onMenuPaste = () => {
-        // ⌘V asks canEdit, and so does this. The menu opens only when the user can edit, but a write must never
-        // depend on a caller remembering that.
         if (!canEdit) return;
-        (async () => {
-            const data = await readEigenClipboardAsync();
-            if (data && pasteEigenItems(data.items)) return;
-            // Nothing was placed yet, so this tries the flavors in ⌘V's order, through the same classifier: an SVG
-            // restores our elements or lands as an image, and anything else becomes a text box. Pasting OS files needs
-            // ⌘V, because the async API gives no File objects.
-            let html = '';
-            let text = '';
-            for (const clip of await navigator.clipboard.read()) {
-                if (!html && clip.types.includes('text/html')) html = await (await clip.getType('text/html')).text();
-                if (!text && clip.types.includes('text/plain')) text = await (await clip.getType('text/plain')).text();
-            }
-            const transfer = new DataTransfer();
-            if (html) transfer.setData('text/html', html);
-            if (text) transfer.setData('text/plain', text);
-            const paste = classifyPaste(transfer);
-            if (paste.svg) {
-                if (pasteSvgText(paste.svg.svg)) return;
-                if (mediaFolderId) {
-                    await insertImageFiles([svgToImageFile(paste.svg.svg)], viewportCenterScene());
-                    return;
-                }
-            }
-            if (pasteNonEigenText(paste.html, paste.text)) return;
-            // A payload of ours was there and nothing in it could be placed: ⌘V's toast, for the same reason.
-            if (data) toast.info('Nothing in this paste could be placed on the canvas');
-        })().catch(() => {
-            /* clipboard read denied or unavailable */
-        });
+        void pasteFromClipboard((clipboardData) => placePaste(clipboardData, true));
     };
 
-    // Download image: the elements as the browser draws them, on the drawing's background when it is the whole drawing.
     const downloadImage = useCallback(
         (name: string, elements: VectorElement[], background?: string) => {
             downloadCanvasImage(elements, { name, background, fetchMedia: fetchMediaBlob }).catch(onMutationError);
@@ -454,15 +354,12 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
     return { onMenuCopy, onMenuCut, onMenuPaste, pasteSvgText, downloadImage };
 }
 
-// The canvas drops a text run selected outside it when the pointer lands on the canvas. The surface is `select-none`,
-// and the in-place editor swallows its own pointerdown, so nothing else collapses a selection made in, say, a comment.
-// It would survive the click that selects an element and keep ⌘C and ⌘X, which would copy that text and cut nothing.
+// Called as the pointer lands on the canvas, which is `select-none`, so nothing else collapses a selection made in, say,
+// a comment. It would keep ⌘C and ⌘X from the elements clicked next.
 export function dropOutsideTextSelection(container: HTMLElement | null): void {
     outsideTextSelection(container)?.removeAllRanges();
 }
 
-// A cut deletes only what the clipboard carries, so an image that could not be copied stays put. The user is told,
-// or a cut of most of the selection would look like a cut of all of it, and a cut of that image alone like nothing.
 function warnPartialCut(pendingImages: number) {
     if (pendingImages <= 0) return;
     toast.info(
@@ -472,7 +369,7 @@ function warnPartialCut(pendingImages: number) {
     );
 }
 
-// A text selection outside the canvas that is more than a caret, if there is one: the run a copy would carry.
+// A text run selected outside the canvas, such as in a comment, which then owns copy and cut.
 function outsideTextSelection(container: HTMLElement | null): Selection | null {
     const selection = container?.ownerDocument.getSelection() ?? null;
     if (!selection || selection.isCollapsed || selection.toString().trim() === '') return null;

@@ -2,10 +2,12 @@
 // geometry on typed fields, carried in the HTML and SVG beside what other apps paste. The apps' copy and paste hooks
 // build and read every item through these helpers, and a paste drops any item that doesn't match its own shape.
 
+import { formatForDisplay } from '@tanstack/react-hotkeys';
 import { toast } from 'sonner';
 import { exceedsChartSpecDepth } from '../../charts/limits';
 import { readChartLook } from '../../charts/look';
 import { chartSpecTexts, readChartSpec } from '../../charts/spec';
+import { PASTE_HOTKEY } from '../../constants/hotkeys';
 import type { ChartSpecTexts } from '../../types/chart';
 import { isChartSpecPartKey } from '../../types/chart';
 import type {
@@ -287,27 +289,23 @@ export function readEigenClipboard(clipboardData: DataTransfer): EigenClipboardD
     return null;
 }
 
-// For a handler with no ClipboardEvent, such as a menu's Paste row. Only the marker in `text/html` is read, since
-// navigator.clipboard carries no custom MIME type.
-export async function readEigenClipboardAsync(): Promise<EigenClipboardData | null> {
+// A menu's Paste gets no ClipboardEvent, so this reads the clipboard and hands `paste` what a ⌘V would have had. Where
+// the browser refuses the read, or has none, it says to press the key, as Google does.
+export async function pasteFromClipboard(paste: (clipboardData: DataTransfer) => void): Promise<void> {
+    const clipboardData = new DataTransfer();
     try {
-        const clipItems = await navigator.clipboard.read();
-        for (const clip of clipItems) {
-            if (!clip.types.includes('text/html')) continue;
-            const html = await (await clip.getType('text/html')).text();
-            const match = html.match(new RegExp(`${HTML_MARKER}="([^"]*?)"`));
-            if (match?.[1]) {
-                try {
-                    return parseEigenJson(decodeURIComponent(match[1]));
-                } catch {
-                    /* invalid encoding */
-                }
+        for (const item of await navigator.clipboard.read()) {
+            for (const type of item.types) {
+                const blob = await item.getType(type);
+                if (type === 'text/html' || type === 'text/plain') clipboardData.setData(type, await blob.text());
+                else if (type.startsWith('image/')) clipboardData.items.add(new File([blob], 'image', { type }));
             }
         }
     } catch {
-        /* clipboard read denied or unavailable */
+        toast.error(`Your browser blocks Paste from a menu. Press ${formatForDisplay(PASTE_HOTKEY)} instead.`);
+        return;
     }
-    return null;
+    paste(clipboardData);
 }
 
 export function writeEigenClipboard(e: ClipboardEvent, data: EigenClipboardData, plainText?: string, html?: string) {

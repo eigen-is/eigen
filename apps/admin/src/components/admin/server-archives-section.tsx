@@ -23,7 +23,7 @@ import {
 } from '@workspace/ui/components/code-block';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { ErrorState, LoadingState, SettingsSection } from '@workspace/ui/components/layout/app';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { Archive } from 'lucide-react';
 import { useState } from 'react';
@@ -60,21 +60,13 @@ export function ServerArchivesSection({ uploadSaved }: { uploadSaved: boolean })
     return (
         <SettingsSection title="Server backups">
             <div className="flex items-center gap-2">
-                <Select
+                <OptionSelect
+                    aria-label="What to back up"
+                    size="sm"
                     value={shownLevel}
-                    onValueChange={(next) => setLevel(levels.find((option) => option === next) ?? 'full')}
-                >
-                    <SelectTrigger size="sm">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {levels.map((option) => (
-                            <SelectItem key={option} value={option}>
-                                {BACKUP_LEVEL_NAMES[option]}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+                    onChange={setLevel}
+                    options={levels.map((value) => ({ value, label: BACKUP_LEVEL_NAMES[value] }))}
+                />
                 <Button
                     variant="outline"
                     size="sm"
@@ -110,12 +102,12 @@ export function ServerArchivesSection({ uploadSaved }: { uploadSaved: boolean })
                     ))}
                 </div>
             )}
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
                 Backups stay in the backups folder of your Eigen install. Copy one off the server with{' '}
                 <code>{'scp you@server:/opt/eigen/backups/<name> .'}</code> Each file under homes/ in a backup is the
                 backup of one user or team: extract it into the backups folder to restore that one from its page.
             </p>
-            <div className="space-y-1.5 text-xs text-muted-foreground">
+            <div className="space-y-1.5 text-sm text-muted-foreground">
                 <p>
                     <strong>Restore</strong> runs on the server, not here: it replaces the server this page runs on. In
                     the install folder:
@@ -142,12 +134,10 @@ export function ServerArchivesSection({ uploadSaved }: { uploadSaved: boolean })
                     title="Delete server backup"
                     description={
                         <>
-                            Permanently delete the backup <strong>{deleting}</strong>?
+                            Delete <strong>{deleting}</strong>? This cannot be undone.
                         </>
                     }
-                    onConfirm={async () => {
-                        await deleteArchive.mutateAsync(deleting);
-                    }}
+                    onConfirm={() => deleteArchive.mutateAsync(deleting)}
                     confirmText="Delete"
                     destructive
                 />

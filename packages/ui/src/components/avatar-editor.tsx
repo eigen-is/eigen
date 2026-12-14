@@ -47,6 +47,7 @@ export function AvatarEditor({ name, avatar, onUpload, onRemove, className }: Av
                 <DropdownMenuTrigger asChild>
                     <Button
                         size="icon"
+                        aria-label="Change avatar"
                         variant="secondary"
                         className="absolute bottom-1 right-1 rounded-full h-8 w-8 shadow-md opacity-80 hover:opacity-100"
                     >

@@ -17,7 +17,6 @@ import {
     FontSizeRow,
     getMergedValue,
     MergedSelect,
-    PropertyRow,
     PropertySection,
 } from '@workspace/ui/components/properties-panel';
 import type { KindPanelSectionProps } from './index';
@@ -49,10 +48,8 @@ export function ArrowPanelSection({ elements, scene, slideWidth, onChange, onCha
     const endArrowhead = getMergedValue(arrows, (el) => el.endArrowhead);
     const fontFamily = getMergedValue(arrows, (el) => el.fontFamily);
 
-    // arrowShapeFields owns the stored fields each shape writes. A switch to elbow first collapses the arrow
-    // to its two endpoints, because an elbow route is derived from them, and the points in between would only
-    // linger as stray handles. It also sets the angle to 0, all in one sealed transact, so it is one undo step.
-    // A switch away from elbow keeps the two endpoints, since there is nothing to restore.
+    // An elbow's route is derived from its two endpoints, so a switch to elbow drops the points in between, which would
+    // only linger as stray handles.
     const applyShape = (next: ArrowShape) => {
         const base = arrowShapeFields(next);
         onChangeEach((el) => {
@@ -86,37 +83,32 @@ export function ArrowPanelSection({ elements, scene, slideWidth, onChange, onCha
             {/* Titled for the kind, not "Shape". The panel's own Shape section sits below Stroke, and a kind's
                 section renders above it, so a section of the same title would move between selections. */}
             <PropertySection title="Arrow">
-                <PropertyRow label="Type">
-                    <MergedSelect value={shape} onChange={applyShape} options={ARROW_SHAPE_OPTIONS} />
-                </PropertyRow>
+                <MergedSelect label="Type" value={shape} onChange={applyShape} options={ARROW_SHAPE_OPTIONS} />
                 {/* An elbow's shaft is always made of straight segments at right angles, so its Edges row sets
                     the corners, sharp bends or round arcs. For a sharp or curved arrow, Type already says it. */}
                 {allElbow && (
-                    <PropertyRow label="Edges">
-                        <MergedSelect
-                            value={roundness}
-                            onChange={(v) => onChange({ roundness: v })}
-                            options={EDGES_OPTIONS}
-                        />
-                    </PropertyRow>
+                    <MergedSelect
+                        label="Edges"
+                        value={roundness}
+                        onChange={(v) => onChange({ roundness: v })}
+                        options={EDGES_OPTIONS}
+                    />
                 )}
             </PropertySection>
 
             <PropertySection title="Arrowheads">
-                <PropertyRow label="Start">
-                    <MergedSelect
-                        value={startArrowhead}
-                        onChange={(v) => onChange({ startArrowhead: v })}
-                        options={ARROWHEAD_OPTIONS}
-                    />
-                </PropertyRow>
-                <PropertyRow label="End">
-                    <MergedSelect
-                        value={endArrowhead}
-                        onChange={(v) => onChange({ endArrowhead: v })}
-                        options={ARROWHEAD_OPTIONS}
-                    />
-                </PropertyRow>
+                <MergedSelect
+                    label="Start"
+                    value={startArrowhead}
+                    onChange={(v) => onChange({ startArrowhead: v })}
+                    options={ARROWHEAD_OPTIONS}
+                />
+                <MergedSelect
+                    label="End"
+                    value={endArrowhead}
+                    onChange={(v) => onChange({ endArrowhead: v })}
+                    options={ARROWHEAD_OPTIONS}
+                />
             </PropertySection>
         </>
     );

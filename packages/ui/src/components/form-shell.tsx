@@ -29,7 +29,7 @@ export function useFormSubmitted(): boolean {
 export function FormShell({ onSubmit, autoFocus = false, className, children }: FormShellProps) {
     const formRef = useRef<HTMLFormElement>(null);
     const [submitted, setSubmitted] = useState(false);
-    // Counts refused submits, so the focus moves once the form has rendered the messages it set.
+    // Counts refused submits, so the focus moves once the form has rendered the messages about them.
     const [refusals, setRefusals] = useState(0);
 
     useEffect(() => {
@@ -37,9 +37,17 @@ export function FormShell({ onSubmit, autoFocus = false, className, children }: 
     }, [autoFocus]);
 
     useEffect(() => {
-        const form = formRef.current;
-        if (refusals === 0 || !form?.isConnected || form.closest(HIDDEN)) return;
-        form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+        const focusRefused = () => {
+            const form = formRef.current;
+            if (!form?.isConnected || form.closest(HIDDEN)) return;
+            const field = form.querySelector<HTMLElement>('[aria-invalid="true"]');
+            field?.focus();
+            return field;
+        };
+        if (refusals === 0 || focusRefused()) return;
+        // A field refused by the server reads its mutation's error, which TanStack Query renders a task later.
+        const timer = setTimeout(focusRefused);
+        return () => clearTimeout(timer);
     }, [refusals]);
 
     const submit = async () => {
