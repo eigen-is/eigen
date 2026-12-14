@@ -2,7 +2,7 @@
 // a contact with no name is pointed at, Save shows that it is busy, and leaving with a change asks. A new contact's
 // button says Create, an edited one's Save. A card a phone saved with an international address saves here too. In the
 // lists, Add puts the cursor in the new row, a row taken out leaves the others as typed, and a wrong address reads
-// under its own row until it is right.
+// under its own row until it is right. A name typed while a picture uploads stays once the picture is in.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { emptyContact } from '@workspace/lib/constants/contact';
 import type { Contact, CreateContactInput } from '@workspace/lib/types/contact';
@@ -10,6 +10,7 @@ import { expectFormContract, expectFormProbe, field, type } from '@workspace/ui/
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
+import type { ReactNode } from 'react';
 
 installHappyDom();
 
@@ -24,13 +25,19 @@ const labels = {
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realContacts = { ...(await import('@workspace/lib/contacts')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
-mock.module('@workspace/lib/contacts', () => ({ ...realContacts, useLabels: () => labels }));
+// An upload runs until the test hands back its picture's address.
+let finishUpload = (_url: string) => {};
+mock.module('@workspace/lib/contacts', () => ({
+    ...realContacts,
+    useLabels: () => labels,
+    useUploadContactAvatar: () => ({ mutateAsync: () => new Promise((resolve) => (finishUpload = resolve)) }),
+}));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/contacts', () => realContacts);
 });
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
 const router = await import('@tanstack/react-router');
 const { UploadProvider } = await import('@workspace/ui/components/upload-provider');
 const { ContactEdit } = await import('../../../components/contacts/contact-edit');
@@ -92,11 +99,21 @@ test('a contact with an address on an international domain saves', async () => {
     });
 });
 
-async function open(fields: Partial<Contact>) {
-    const root = router.createRootRoute({ component: page({ ...ada, ...fields }, false) });
+const open = (fields: Partial<Contact>) => openRoute(page({ ...ada, ...fields }, false));
+
+async function openRoute(component: () => ReactNode) {
+    const root = router.createRootRoute({ component });
     const memory = router.createRouter({ routeTree: root, history: router.createMemoryHistory() });
     await memory.load();
     ({ unmount } = await renderInDocument(createElement(router.RouterProvider, { router: memory })));
+}
+
+// The card as a sync changes it under the open form.
+let syncContact = (_contact: Contact) => {};
+function SyncedPage() {
+    const [contact, setContact] = useState(ada);
+    syncContact = setContact;
+    return page(contact, false)();
 }
 
 const rows = (label: string) =>
@@ -164,4 +181,17 @@ test('a label picked from the list is added, and one the contact has can not be 
     expect(field('Labels').textContent).toBe('Add label');
     await act(async () => pressEnter(field('First name')));
     expect(save.mock.calls[0]?.[0].labels).toEqual(['l1', 'l2']);
+});
+
+test('a name typed back after a sync stays when an upload from before it finishes', async () => {
+    await openRoute(SyncedPage);
+    const files = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!files) throw new Error('the form has no avatar upload');
+    Object.defineProperty(files, 'files', { value: [new File(['x'], 'ada.png')] });
+    await act(async () => files.dispatchEvent(new Event('change', { bubbles: true })));
+    await act(async () => syncContact({ ...ada, firstName: 'Augusta', etag: 'v2' }));
+    await type('First name', 'Ada');
+    await act(async () => finishUpload('/avatars/ada.png'));
+    await act(async () => pressEnter(field('First name')));
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ firstName: 'Ada', avatar: '/avatars/ada.png' });
 });

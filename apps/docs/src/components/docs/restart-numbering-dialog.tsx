@@ -24,7 +24,6 @@ export function RestartNumberingDialog({ editor, open, onOpenChange, onCloseAuto
     );
 }
 
-// Mounted with the dialog, so each opening starts at 1.
 function RestartNumberingForm({ editor }: { editor: Editor }) {
     const [startAt, setStartAt] = useState('1');
     const start = Number(startAt);

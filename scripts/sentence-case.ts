@@ -50,7 +50,7 @@ export const PROPER_NOUNS = new Set([
 ]);
 
 const LABEL_PROPS = 'label|title|placeholder|tooltipText|submitLabel|dialogTitle|confirmTitle|confirmText|cancelText';
-const LABEL_ELEMENTS = /<(?:DialogTitle|Label|FormLabel|FieldLabel)\b/g;
+const LABEL_ELEMENTS = /<(?:DialogTitle|Label|FieldLabel)\b/g;
 // A literal in `code` (a `const title = …` is a variable, not a prop): stripNoise left the quotes and blanked what sat between them.
 const PROP_LITERAL = new RegExp(
     `(?<!\\b(?:const|let|var)\\s)\\b(?:${LABEL_PROPS})\\s*[=:]\\s*\\{?\\s*(['"\`])[ \\n]*\\1`,

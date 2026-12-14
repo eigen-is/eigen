@@ -36,7 +36,6 @@ export function LinkDialog({ open, onOpenChange, onCloseAutoFocus, ...target }: 
     );
 }
 
-// Mounted with the dialog, so each opening starts from its target.
 function LinkForm({ editor, from, to, href }: LinkDialogTarget) {
     const atCaret = from === to;
     const [initialText] = useState(() => editor.state.doc.textBetween(from, to, ' '));

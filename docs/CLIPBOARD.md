@@ -104,7 +104,7 @@ A copy leaves out any image whose media path does not resolve yet, such as a pen
 
 ## A canvas paste that places nothing leaves the event alone
 
-A payload can be valid and place nothing: every item dropped as forged, or only images with no `media/` folder. `pasteEigenItems` reports whether it placed anything, and the handler calls `preventDefault` only when it did, so the lower rungs still get their turn. The SVG rung likewise falls through without a `media/` folder. If nothing places and a payload was there, the canvas toasts, because a silent ⌘V looks like a broken key.
+A payload can be valid and place nothing: every item dropped as forged, or only images with no `media/` folder. ⌘V and the menu's Paste share one ladder, `placePaste` (`use-canvas-clipboard.ts`), which says whether a rung placed something. Only ⌘V claims its event, and only then, so the lower rungs still get their turn, and it leaves OS files to the container's paste target. The SVG rung likewise falls through without a `media/` folder. If nothing places and a payload was there, the canvas toasts, because a silent ⌘V looks like a broken key.
 
 ## The SVG flavor is skipped for text-only, chart-only and big selections
 

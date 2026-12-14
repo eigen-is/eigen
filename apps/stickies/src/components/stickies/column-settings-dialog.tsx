@@ -99,7 +99,6 @@ export function ColumnSettingsDialog({
     );
 }
 
-// Mounted with the dialog, so each opening starts from the column's title.
 function ColumnSettingsForm({
     columnId,
     columnTitle,

@@ -8,6 +8,7 @@ import { formatDateTime } from '@workspace/lib/date';
 import { useIsEffectiveOwner } from '@workspace/lib/drive';
 import { formatFileSize } from '@workspace/lib/format';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { Snapshot } from '@workspace/lib/types/versioning';
 import { useDeleteVersions, useRestoreVersion, useSaveVersion, useVersions } from '@workspace/lib/versioning';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
@@ -146,9 +147,11 @@ export function DeleteHistoryDialog({
             onOpenChange={onOpenChange}
             title="Delete version history?"
             description={
-                `Frees ${formatFileSize(size)}. Earlier versions of this document and its comments can't be ` +
-                `restored after this. Images and comments you deleted are removed now, except those added or ` +
-                `replied to in the last ${SWEEP_GRACE_DAYS} days.`
+                <>
+                    Delete the earlier versions of <strong>{stripEigenExtension(path.name)}</strong> and its comments?
+                    This frees {formatFileSize(size)}. Images and comments you deleted are removed now, except those
+                    added or replied to in the last {SWEEP_GRACE_DAYS} days. This cannot be undone.
+                </>
             }
             onConfirm={() => deleteVersions.mutateAsync()}
             confirmText="Delete history"

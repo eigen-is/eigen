@@ -20,7 +20,6 @@ export function AddColumnDialog({ open, onOpenChange, onAddColumn }: AddColumnDi
     );
 }
 
-// Mounted with the dialog, so each opening starts with an empty title.
 function AddColumnForm({ onAddColumn }: Pick<AddColumnDialogProps, 'onAddColumn'>) {
     const [title, setTitle] = useState('');
     const problem = !title.trim() && FIELD_MESSAGES.titleMissing;
@@ -32,13 +31,7 @@ function AddColumnForm({ onAddColumn }: Pick<AddColumnDialogProps, 'onAddColumn'
 
     return (
         <FormDialogForm changed={title !== ''} submitLabel="Add column" onSubmit={handleSubmit}>
-            <TextField
-                label="Title"
-                value={title}
-                onChange={setTitle}
-                placeholder="Enter column title"
-                problem={problem}
-            />
+            <TextField label="Title" value={title} onChange={setTitle} problem={problem} />
         </FormDialogForm>
     );
 }

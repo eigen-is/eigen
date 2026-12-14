@@ -494,6 +494,7 @@ export const FilterMenu: React.FC = () => {
                     </div>
                     <Input
                         onKeyDown={(e) => e.stopPropagation()}
+                        aria-label="Filter by values"
                         placeholder="Filter by values"
                         className="h-7 mb-1.5"
                         value={searchText}

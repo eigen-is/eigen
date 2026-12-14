@@ -29,9 +29,9 @@ import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog
 import { LoadingState } from '@workspace/ui/components/layout/app';
 import { useState } from 'react';
 import { AttendeeEditor, useGuestInput } from './attendee-editor';
-import { buildEventTimes, calendarKey } from './calendar-utils';
-import type { EventFieldTexts, EventFieldTimes } from './event-form-fields';
-import { EventFormFields, timesDiffer } from './event-form-fields';
+import { calendarKey } from './calendar-utils';
+import type { EventFieldDetails, EventFieldTimes } from './event-form-fields';
+import { buildEventTimes, EventFormFields, timesDiffer } from './event-form-fields';
 import type { EventSave } from './hooks/use-event-detail-state';
 import { RecurringActionDialog } from './recurring-action-dialog';
 import { toTimeString } from './time-select';
@@ -46,7 +46,7 @@ type EditEventDialogProps = {
 };
 
 // What the user changed, and nothing else.
-type TypedFields = Partial<EventFieldTexts> & { times?: EventFieldTimes; attendees?: Attendee[] };
+type TypedFields = Partial<EventFieldDetails> & { times?: EventFieldTimes; attendees?: Attendee[] };
 
 export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }: EditEventDialogProps) {
     const { user } = useAuth();
@@ -238,8 +238,8 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                         )}
 
                         <EventFormFields
-                            texts={{ title, description, location, calendarKey: selectedCalKey }}
-                            onTextsChange={edit}
+                            details={{ title, description, location, calendarKey: selectedCalKey }}
+                            onDetailsChange={edit}
                             times={times}
                             onTimesChange={(change) => edit({ times: { ...times, ...change } })}
                             calendarOptions={calendarOptions}

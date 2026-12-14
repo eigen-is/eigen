@@ -37,8 +37,8 @@ export function CustomSpacingDialog({
     );
 }
 
-// Mounted with the dialog, so each opening starts from what the selection's first paragraph draws. A list, a quote and a
-// table cell own the space around what they hold, so there only the line spacing is the paragraph's.
+// A list, a quote and a table cell own the space around what they hold, so there only the line spacing is the
+// paragraph's.
 function CustomSpacingForm({ editor, normal }: CustomSpacingFormProps) {
     const [{ drawn: initial, spacing }] = useState(() => selectionParagraphFormat(editor.state, editor.view, normal));
     const [text, setText] = useState<Record<SpacingKey, string>>(() => ({

@@ -82,7 +82,6 @@ test('New folder shows a labelled name field and the folder it goes in', async (
     expect(dialog()?.querySelector('h2')?.textContent).toBe('New folder');
     const label = document.querySelector(`label[for="${nameField().id}"]`);
     expect(label?.textContent).toBe('Folder name');
-    expect(nameField().placeholder).toBe('Enter folder name');
     expect(nameField().value).toBe('');
     expect(dialog()?.textContent).toContain('LocationDrive > Projects');
 });

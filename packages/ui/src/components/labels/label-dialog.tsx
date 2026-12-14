@@ -1,4 +1,4 @@
-// The dialog that adds or edits a label: its name and color, and deleting it after a confirmation. A name of only
+// The dialog that creates or edits a label: its name and color, and deleting it after a confirmation. A name of only
 // spaces is refused under the field, and the name is saved trimmed. Contacts opens it from its label list.
 
 import { EIGEN_ACCENT_COLORS_SHUFFLED, LABEL_NAME_MAX_LENGTH } from '@workspace/lib/constants';
@@ -34,7 +34,7 @@ export function LabelDialog({
 
     return (
         <>
-            <FormDialog open={open} onOpenChange={onOpenChange} title={selectedLabel ? 'Edit label' : 'Add label'}>
+            <FormDialog open={open} onOpenChange={onOpenChange} title={selectedLabel ? 'Edit label' : 'New label'}>
                 <LabelForm
                     selectedLabel={selectedLabel}
                     labelCount={labelCount}
@@ -95,7 +95,6 @@ function LabelForm({
         >
             <TextField
                 label="Label name"
-                placeholder="Enter label name"
                 maxLength={LABEL_NAME_MAX_LENGTH}
                 value={name}
                 onChange={setName}

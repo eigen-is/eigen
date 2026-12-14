@@ -9,7 +9,7 @@ import { EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants/colors';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
 import type { Contact, ContactSuggestion } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
-import { expectFormContract, type } from '@workspace/ui/test/form-contract';
+import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { testRef } from '@workspace/ui/test/reference';
@@ -150,8 +150,8 @@ const button = (dialog: Element | undefined, label: string) =>
         (b) => (b.textContent || b.getAttribute('aria-label')) === label,
     );
 const nameField = () => {
-    const input = document.querySelector<HTMLInputElement>('input[placeholder="Enter calendar name"]');
-    if (!input) throw new Error('the dialog has no name field');
+    const input = field('Calendar name');
+    if (!(input instanceof HTMLInputElement)) throw new Error('the dialog has no name field');
     return input;
 };
 const click = (target: HTMLButtonElement | undefined) =>
@@ -319,14 +319,11 @@ test("a phone's footer shows only the icon of Share with team, and a screen read
     expect(label?.classList.contains('max-sm:sr-only')).toBe(true);
 });
 
-test('the color swatch sits inside the name field, which its label names', async () => {
+test('the color swatch sits inside the name field', async () => {
     await open(calendar({}));
     expect(
         nameField().closest('[data-slot="input-group"]')?.querySelector('button[aria-label="Color"]'),
     ).not.toBeNull();
-    expect(document.querySelector<HTMLLabelElement>(`label[for="${nameField().id}"]`)?.textContent).toBe(
-        'Calendar name',
-    );
 });
 
 test('a calendar shared with a former member shows her as deleted, and a rename sends her share back as stored', async () => {
@@ -339,6 +336,7 @@ test('a calendar shared with a former member shows her as deleted, and a rename 
     const text = dialogTitled('Edit calendar')?.textContent;
     expect(text).toContain('Ada Lovelace');
     expect(text).toContain('Anna Jansen (deleted)');
+    expect(field('Anna Jansen (deleted)').getAttribute('role')).toBe('combobox');
     await type(nameField(), 'Office');
     await click(button(dialogTitled('Edit calendar'), 'Save'));
     await settle();

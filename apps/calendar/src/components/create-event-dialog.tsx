@@ -19,9 +19,9 @@ import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog
 import { LoadingState } from '@workspace/ui/components/layout/app';
 import { useState } from 'react';
 import { AttendeeEditor, useGuestInput } from './attendee-editor';
-import { buildEventTimes, calendarKey } from './calendar-utils';
-import type { EventFieldTexts, EventFieldTimes } from './event-form-fields';
-import { EventFormFields, timesDiffer } from './event-form-fields';
+import { calendarKey } from './calendar-utils';
+import type { EventFieldDetails, EventFieldTimes } from './event-form-fields';
+import { buildEventTimes, EventFormFields, timesDiffer } from './event-form-fields';
 import { roundToNext15Minutes, toTimeString } from './time-select';
 
 // The form's start and end fields: an all-day event's end is its last day, as the end date field shows it.
@@ -42,7 +42,6 @@ export function CreateEventDialog({ open, onOpenChange, defaultDate, initial }: 
     );
 }
 
-// Mounted with the dialog, so each opening starts empty at its own times.
 function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 'open' | 'onOpenChange'>) {
     const { user } = useAuth();
     const ownerId = user?.id ?? '';
@@ -68,7 +67,12 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
             endTime: toTimeString(end),
         };
     });
-    const [texts, setTexts] = useState<EventFieldTexts>({ title: '', description: '', location: '', calendarKey: '' });
+    const [details, setDetails] = useState<EventFieldDetails>({
+        title: '',
+        description: '',
+        location: '',
+        calendarKey: '',
+    });
     const [times, setTimes] = useState(seed);
     const [attendees, setAttendees] = useState<Attendee[]>([]);
     const guestInput = useGuestInput({ attendees, onChange: setAttendees });
@@ -76,14 +80,14 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
     // Until the user picks one, the default calendar follows the list.
     const defaultCal = calendarOptions.find((c) => c.id === defaultCalendar(calendars ?? [])?.id);
     const defaultCalKey = defaultCal ? calendarKey(defaultCal) : '';
-    const selectedCalKey = texts.calendarKey || defaultCalKey;
+    const selectedCalKey = details.calendarKey || defaultCalKey;
     const selectedCal = calendarOptions.find((c) => calendarKey(c) === selectedCalKey);
     const createEvent = useCreateEvent(selectedCal?.ownerId ?? ownerId);
 
     if (!calendars) return <LoadingState />;
 
     const changed =
-        [texts.title, texts.description, texts.location].some((text) => text !== '') ||
+        [details.title, details.description, details.location].some((text) => text !== '') ||
         selectedCalKey !== defaultCalKey ||
         timesDiffer(times, seed) ||
         attendees.length > 0 ||
@@ -96,16 +100,16 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
             onSubmit={async () => {
                 const guests = guestInput.commitGuests() ?? attendees;
                 // A calendar picked here that a refetch dropped shows the picker's placeholder.
-                if (!texts.title.trim() || guests === false || !selectedCal) return false;
+                if (!details.title.trim() || guests === false || !selectedCal) return false;
                 const { start, end } = buildEventTimes(times);
                 await createEvent.mutateAsync({
                     calendarId: selectedCal.id,
-                    title: texts.title.trim(),
+                    title: details.title.trim(),
                     startTime: start,
                     endTime: end,
                     allDay: times.allDay,
-                    description: texts.description.trim() || null,
-                    location: texts.location.trim() || null,
+                    description: details.description.trim() || null,
+                    location: details.location.trim() || null,
                     rrule: times.rrule,
                     timezone: times.allDay ? null : viewerTimeZone(),
                     data: guests.length > 0 ? { attendees: guests } : undefined,
@@ -113,8 +117,8 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
             }}
         >
             <EventFormFields
-                texts={{ ...texts, calendarKey: selectedCalKey }}
-                onTextsChange={(change) => setTexts({ ...texts, ...change })}
+                details={{ ...details, calendarKey: selectedCalKey }}
+                onDetailsChange={(change) => setDetails({ ...details, ...change })}
                 times={times}
                 onTimesChange={(change) => setTimes({ ...times, ...change })}
                 calendarOptions={calendarOptions}

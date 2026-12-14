@@ -12,7 +12,10 @@ export function useFollowedFields<Fields extends Record<string, unknown>>(
     return {
         fields: { ...record, ...typed },
         edit: (change) =>
-            setTyped((current) => omitBy({ ...current, ...change }, (value, name) => isEqual(value, record[name]))),
+            // An upload that finishes late brings the record of its own render, so only what it changes is compared.
+            setTyped((current) =>
+                omitBy({ ...current, ...change }, (value, name) => name in change && isEqual(value, record[name])),
+            ),
         typing: Object.keys(typed).length > 0,
     };
 }

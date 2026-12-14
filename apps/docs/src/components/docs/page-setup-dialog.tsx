@@ -68,8 +68,7 @@ export function PageSetupDialog({ open, onOpenChange, onCloseAutoFocus, ...form 
 const PAGES = 'pages';
 const PAGELESS = 'pageless';
 
-// Mounted with the dialog, so each opening starts from the doc's page as it was then. A viewer can't change the doc's
-// format, but on a page-less doc still picks their own text width, which Apply saves.
+// A viewer can't change the doc's format, but on a page-less doc still picks their own text width, which Apply saves.
 function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthChange }: PageSetupFormProps) {
     const [initial] = useState(setup);
     const [pageless, setPageless] = useState(initial.pageless);
@@ -265,7 +264,6 @@ export function HeadersAndFootersDialog({
     );
 }
 
-// Mounted with the dialog, as the page setup form is.
 function HeadersAndFootersForm({ setup, onSetupChange }: HeadersAndFootersFormProps) {
     const [initial] = useState(setup);
     const [text, setText] = useState({

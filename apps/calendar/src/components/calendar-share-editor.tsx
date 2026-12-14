@@ -32,7 +32,7 @@ import {
 } from '@workspace/ui/components/select';
 import { UserItem } from '@workspace/ui/components/user';
 import { Users } from 'lucide-react';
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
 
 type CalendarShareEditorProps = {
     shares: CalendarShare[] | null;
@@ -79,6 +79,7 @@ export function useShareInput({ shares, onChange }: CalendarShareEditorProps): S
 export function CalendarShareEditor({ shares, onChange, input }: CalendarShareEditorProps & { input: ShareInput }) {
     const currentShares = shares ?? [];
     const myRef = useMyReference();
+    const id = useId();
     const excludeIds = currentShares.map((s) => s.targetId);
     if (myRef) excludeIds.push(myRef);
 
@@ -110,12 +111,12 @@ export function CalendarShareEditor({ shares, onChange, input }: CalendarShareEd
                     <h4 className="text-sm font-medium text-muted-foreground">People with access</h4>
                     {currentShares.map((share) => (
                         <div key={share.targetId} className="flex items-center justify-between">
-                            <UserItem reference={share.targetId} />
+                            <UserItem id={`${id}-${share.targetId}`} reference={share.targetId} />
                             <Select
                                 defaultValue={share.permission}
                                 onValueChange={(value) => handlePermissionChange(share.targetId, value)}
                             >
-                                <SelectTrigger className="h-7 w-32">
+                                <SelectTrigger aria-labelledby={`${id}-${share.targetId}`} className="h-7 w-32">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>

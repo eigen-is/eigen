@@ -252,6 +252,23 @@ describe("⌘V of another app's items", () => {
     });
 });
 
+test("⌘V claims the text it places and leaves a file to the container's paste target", async () => {
+    const insertImageFiles = mock(async (_files: File[], _anchor: Point) => {});
+    const { added } = await renderClipboard({ mediaFolderId: 'media', insertImageFiles });
+    const pasted = (fill: (data: DataTransfer) => void) => {
+        const clipboardData = new DataTransfer();
+        fill(clipboardData);
+        const event = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true });
+        document.dispatchEvent(event);
+        return event.defaultPrevented;
+    };
+    const picture = new window.File(['pixels'], 'ada.png', { type: 'image/png' });
+    expect(pasted((data) => data.items.add(picture))).toBe(false);
+    expect(insertImageFiles).not.toHaveBeenCalled();
+    expect(pasted((data) => data.setData('text/plain', 'a note'))).toBe(true);
+    expect(added).toHaveLength(1);
+});
+
 describe('Paste from a canvas menu', () => {
     // happy-dom's clipboard takes only its own files.
     const bunFile = globalThis.File;

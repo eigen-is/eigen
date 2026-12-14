@@ -162,12 +162,13 @@ test.each([
         { name: 'between', values: ['1', '9'] },
         { 'Value 1': '1', 'Value 2': '9' },
     ],
-])('the condition select and its value boxes have names: %j', async (condition, boxes) => {
+])('the condition select, its value boxes and the search box have names: %j', async (condition, boxes) => {
     await openFilterMenu({
         ...FRUIT,
         records: { ...FRUIT.records, filterColumn: { k: { filter: 'f', column: 0, rows: [], condition } } },
     });
     expect(field('Condition').getAttribute('role')).toBe('combobox');
+    expect(field('Filter by values')).toBeInstanceOf(HTMLInputElement);
     const shown = [...document.querySelectorAll('input[placeholder="Enter filter value"]')].map((box) =>
         box instanceof HTMLInputElement ? [box.getAttribute('aria-label'), box.value] : [],
     );

@@ -67,12 +67,8 @@ import { StylePicker } from './style-picker';
 import { ShowOutlineItem, ToolsMenu, WORD_COUNT_HOTKEY, WordCountItem } from './tools-menu';
 import { WordCountDialog } from './word-count-dialog';
 
-// After a pick or Esc, a closing menu hands the focus to the editor the caret is in. Its trigger would swallow the next
-// keystrokes. A pick's own command focuses the editor a frame later. Whatever took the focus as the menu closed keeps
-// it: an input a press outside landed on, a dialog the pick opened, or the next menu, which would close at once without
-// it. A viewer's menu gives the focus back to the trigger, as the editor can't take it. Radix hands the focus back a
-// tick after the menu unmounts. By then Tiptap may have destroyed the editors of a document that closed with the menu,
-// and those still read as editable.
+// A closing menu's trigger would swallow the next keystrokes, so the focus goes to the editor the caret is in, unless a
+// dialog or an input took it. Radix asks a tick late, when a closed document's editors may be destroyed.
 export const keepEditorFocus = (editor: Editor) => (e: Event) => {
     if (editor.isDestroyed || !editor.isEditable) return;
     e.preventDefault();
@@ -168,9 +164,8 @@ export const EditorToolbar = ({
     // A range of mixed alignments checks no Align item, and its trigger draws Left's icon.
     const AlignmentIcon = ALIGNMENT_LOOK[active.alignment ?? 'left'].icon;
     const { exportPath, isExporting } = useDocumentExport();
-    // The icon row folds from its right end, as Google's does, so its order is its priority order. All it folds
-    // stays in Format and Insert. Each breakpoint is where a part of the row fits beside the menus at its widest,
-    // with a link in a JetBrains Mono "Normal text". The row stays centered in the bar.
+    // What folds away, from the right end, stays in Format and Insert. Each breakpoint is where a part fits beside the
+    // menus at its widest, with a link in a JetBrains Mono "Normal text".
     const showsRow = useMediaQuery('(min-width: 1090px)');
     const showsMiddle = useMediaQuery('(min-width: 1270px)');
     const showsAll = useMediaQuery('(min-width: 1490px)');

@@ -13,7 +13,7 @@ import { TextField } from '@workspace/ui/components/text-field';
 import type { RefObject } from 'react';
 import { useRef, useState } from 'react';
 
-// The word the title, the label and the placeholder use for the item.
+// The word the title and the label use for the item.
 type ItemType = 'Folder' | 'File';
 
 type DriveItemNameDialogProps = {
@@ -105,7 +105,6 @@ function ItemNameForm({
             <TextField
                 ref={fieldRef}
                 label={`${type} name`}
-                placeholder={`Enter ${type.toLowerCase()} name`}
                 value={itemName}
                 onChange={(name) => {
                     setItemName(name);

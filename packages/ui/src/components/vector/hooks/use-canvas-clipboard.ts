@@ -234,16 +234,28 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
         [pasteEigenItems],
     );
 
-    const pasteNonEigenText = useCallback(
-        (html: string, plain: string): boolean => {
-            const content = plain || htmlToPlainText(html);
-            if (!content.trim()) return false;
-            const textAlign = (html && readDominantTextAlign(html)) || 'left';
-            commitPaste(planTextPaste(content, textAlign, viewportCenterScene(), styleDefaults));
+    // Places the first flavor that can be, and returns whether one was. ⌘V leaves OS files to the container's own paste
+    // target, which a menu's Paste never reaches.
+    const placePaste = (clipboardData: DataTransfer, fromMenu: boolean): boolean => {
+        const paste = classifyPaste(clipboardData);
+        if (paste.eigen && pasteEigenItems(paste.eigen.items)) return true;
+        if (paste.svg && pasteSvgText(paste.svg.svg)) return true;
+        const images = paste.svg ? [svgToImageFile(paste.svg.svg)] : fromMenu ? paste.imageFiles : [];
+        // An image needs a media folder to upload into; without one the text gets its turn.
+        if (images.length > 0 && mediaFolderId) {
+            void insertImageFiles(images, viewportCenterScene());
             return true;
-        },
-        [commitPaste, viewportCenterScene, styleDefaults],
-    );
+        }
+        if (!fromMenu && paste.files.length > 0) return false;
+        const text = paste.text || htmlToPlainText(paste.html);
+        if (text.trim()) {
+            const textAlign = (paste.html && readDominantTextAlign(paste.html)) || 'left';
+            commitPaste(planTextPaste(text, textAlign, viewportCenterScene(), styleDefaults));
+            return true;
+        }
+        if (paste.eigen) toast.info('Nothing in this paste could be placed on the canvas');
+        return false;
+    };
 
     // The document's listeners bind once and read the scene and writers through this ref, so a canvas render, such as
     // a drag preview, never rebinds them.
@@ -252,12 +264,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
         selectedIds,
         buildData,
         plainText,
-        pasteEigenItems,
-        pasteSvgText,
-        pasteNonEigenText,
-        insertImageFiles,
-        mediaFolderId,
-        viewportCenterScene,
+        placePaste,
         deleteElements,
         setSelectedIds,
         undoManager,
@@ -294,39 +301,10 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
             warnPartialCut(pendingImages);
         };
         const onPasteEvent = (e: ClipboardEvent) => {
-            const { pasteEigenItems, pasteSvgText, pasteNonEigenText } = live.current;
-            const { insertImageFiles, mediaFolderId, viewportCenterScene } = live.current;
-            if (blocked()) return;
-            const cd = e.clipboardData;
-            if (!cd) return;
-            const paste = classifyPaste(cd);
-            const claim = () => {
-                e.preventDefault();
-                e.stopPropagation();
-            };
-            if (paste.eigen && pasteEigenItems(paste.eigen.items)) {
-                claim();
-                return;
-            }
-            if (paste.svg) {
-                if (pasteSvgText(paste.svg.svg)) {
-                    claim();
-                    return;
-                }
-                // An image needs a media folder to upload into; without one the text below gets its turn.
-                if (mediaFolderId) {
-                    claim();
-                    void insertImageFiles([svgToImageFile(paste.svg.svg)], viewportCenterScene());
-                    return;
-                }
-            }
-            // The container's own paste target takes OS files.
-            if (paste.files.length > 0) return;
-            if (pasteNonEigenText(paste.html, paste.text)) {
-                claim();
-                return;
-            }
-            if (paste.eigen) toast.info('Nothing in this paste could be placed on the canvas');
+            if (blocked() || !e.clipboardData) return;
+            if (!live.current.placePaste(e.clipboardData, false)) return;
+            e.preventDefault();
+            e.stopPropagation();
         };
         document.addEventListener('copy', onCopyEvent);
         document.addEventListener('cut', onCutEvent);
@@ -363,18 +341,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
     };
     const onMenuPaste = () => {
         if (!canEdit) return;
-        void pasteFromClipboard((clipboardData) => {
-            const paste = classifyPaste(clipboardData);
-            if (paste.eigen && pasteEigenItems(paste.eigen.items)) return;
-            if (paste.svg && pasteSvgText(paste.svg.svg)) return;
-            const images = paste.svg ? [svgToImageFile(paste.svg.svg)] : paste.imageFiles;
-            if (images.length > 0 && mediaFolderId) {
-                void insertImageFiles(images, viewportCenterScene());
-                return;
-            }
-            if (pasteNonEigenText(paste.html, paste.text)) return;
-            if (paste.eigen) toast.info('Nothing in this paste could be placed on the canvas');
-        });
+        void pasteFromClipboard((clipboardData) => placePaste(clipboardData, true));
     };
 
     const downloadImage = useCallback(

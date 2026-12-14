@@ -109,9 +109,8 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                             }
                         />
 
-                        {/* View, Insert, Format and Data only change the workbook, so a viewer doesn't see them, as
-                            with FormatToolbar. Edit stays, as Copy and Find check each row. A viewer still reads
-                            comments through the Comments panel. */}
+                        {/* These only change the workbook, so a viewer doesn't see them. Edit stays, as Copy and Find
+                            check each row. */}
                         {context.allowEdit && (
                             <>
                                 <AppBarMenu
