@@ -65,7 +65,7 @@ type UseDraftOptions = {
     onDraftIdAssigned?: (id: string) => void;
 };
 
-// What a send mails: the draft as the server has it, and the parts of it the composer shows.
+// What a send mails: the draft as the server has it, and the parts the composer showed when Send was pressed.
 export type DraftToSend = { draft: NewDraft } & Pick<DraftUpdateOptions, 'keepAttachments'>;
 
 type Draft = {
@@ -81,6 +81,7 @@ type Draft = {
     disableSaves: () => void;
     enableSaves: () => void;
     flushAndGetDraft: () => Promise<DraftToSend>;
+    refreshAttachments: () => Promise<void>;
 };
 
 export function useDraft({
@@ -103,12 +104,12 @@ export function useDraft({
     const latestRef = useRef({ state, onSave, onDraftIdAssigned });
     latestRef.current = { state, onSave, onDraftIdAssigned };
 
-    const runSave = async (): Promise<void> => {
+    const runSave = async (force = false): Promise<void> => {
         // One save at a time, because each needs the answer before it: the draft's id and the uploads it embedded.
         while (inFlightRef.current) await inFlightRef.current.catch(() => {});
         if (disabledRef.current) return;
         const { state: s, onSave: cb } = latestRef.current;
-        if (!hasUnsavedEdit(s)) return;
+        if (!force && !hasUnsavedEdit(s)) return;
         const promise = cb(fieldsToDraft(s.fields, account), buildSaveOptions(s.fields));
         inFlightRef.current = promise;
         try {
@@ -177,10 +178,16 @@ export function useDraft({
 
         // Saves stay enabled: the caller disables them only once it commits to sending.
         flushAndGetDraft: async (): Promise<DraftToSend> => {
+            // Read before the save, whose answer drops the chip of a part that is gone: the send must still name that
+            // part, or the server mails without it.
+            const shown = latestRef.current.state.fields.attachments.map(({ filename, size }) => ({ filename, size }));
             await runSave();
             const { fields } = latestRef.current.state;
-            return { draft: fieldsToDraft(fields, account), keepAttachments: partsToKeep(fields) };
+            return { draft: fieldsToDraft(fields, account), keepAttachments: fields.id ? shown : undefined };
         },
+
+        // A save's answer lists the parts the server has, so this takes off the chips of those that are gone.
+        refreshAttachments: () => runSave(true),
     };
 }
 
@@ -329,16 +336,12 @@ function fieldsToDraft(f: DraftFields, account: MailAccount): NewDraft {
 
 function buildSaveOptions(fields: DraftFields): DraftUpdateOptions {
     const tempIds = fields.attachments.map((a) => a.tempId).filter((id): id is string => !!id);
+    const kept = fields.attachments.filter((a) => !a.tempId).map(({ filename, size }) => ({ filename, size }));
     return {
         tempAttachmentIds: tempIds.length ? tempIds : undefined,
-        keepAttachments: partsToKeep(fields),
+        // An empty list is the user removing every part, so a draft with an id always sends one.
+        keepAttachments: fields.id ? kept : undefined,
     };
-}
-
-// An empty list is the user removing every part, so a draft with an id always sends one.
-function partsToKeep(fields: DraftFields): DraftUpdateOptions['keepAttachments'] {
-    if (!fields.id) return undefined;
-    return fields.attachments.filter((a) => !a.tempId).map(({ filename, size }) => ({ filename, size }));
 }
 
 // Edits made while the save was in flight: `serverActual` is what the server has now, with local keys kept so chips don't

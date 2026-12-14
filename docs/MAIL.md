@@ -84,11 +84,13 @@ The composer saves 2.5 s after the last edit and once more when it closes. A clo
 
 The file also keeps what never goes out. The Bcc stays, as in any client's Sent copy. `X-Eigen-Replied-To` names the message a reply answers, because the index has no Message-ID to find it from `In-Reply-To`. Linked Drive documents sit in the HTML between `<!--eigen-refs:…-->` markers, so the composer can turn them back into chips ([MEDIA-REFERENCES.md](MEDIA-REFERENCES.md)). A mail client can write that block too, so `cutDraftReferences` (`reference-links.ts`) reads it as untrusted input: no regex, every field checked, every id passed through `isSafePathSegment`. Anything wrong leaves the HTML as plain links.
 
-A save to a message that is no longer a draft answers 409, under the same lock as the write. So a stale tab can't pull a sent message back into Drafts, and a send replayed after it finished can't mail twice. The client picks the draft's id, which names a file, so an id `isSafePathSegment` refuses is a 400. It is never mapped to a safe name, since two mapped ids could land on one file.
+A save to a message that is no longer a draft answers 409, under the same lock as the write. So a stale tab can't pull a sent message back into Drafts, and a send replayed after it finished can't mail twice, unless a colleague saved the draft while it went out. The client picks the draft's id, which names a file, so an id `isSafePathSegment` refuses is a 400. It is never mapped to a safe name, since two mapped ids could land on one file.
 
 When a mail client edits a draft, it saves a new message and deletes the old one. A composer that started that draft, such as a reply still open, writes the old id again on its next save, so there are two drafts and no text is lost (`mail-draft-file.test.ts`).
 
 Accepted: two tabs on one draft, or two members in one draft of a team mailbox, overwrite each other, and two sends of one draft at the same moment both mail. Reopen if people lose draft text this way.
+
+Accepted: a colleague who saves a draft while it is being sent keeps their newer version in Drafts, where it can be sent as a second mail, since moving it to Sent would lose what they typed. Reopen if a customer gets two answers this way.
 
 ## The composer is seeded in TipTap's own form
 
@@ -111,6 +113,8 @@ Accepted: when the message goes out to others, a recipient the server refuses fo
 `lib/mailer/` also holds the HTML shell and the system emails: shares, invites, sign-in. Auth, Drive and Calendar send through it, so it imports only config and `core`; one import of `mail`, `drive` or `home` would close an import loop. A system email to a stored person mails a member at their address today. A former member gets nothing, since their old address may belong to someone else now ([ACL.md](ACL.md)).
 
 **Only what the composer shows goes out.** The send names the attachments on screen, so a file a colleague, or another tab, added to the same draft meanwhile is not mailed by someone who never saw it. Sent holds the message as it was sent.
+
+**Everything the composer shows goes out, or nothing does.** A colleague can also take a file off the draft, or delete the draft. A send that names a part the server no longer has answers 412 with the file's name, before anything is written, shared or mailed. The composer stays open with its text and saves the draft once, whose answer takes the lost file's chip off, so the sender can attach it again or press Send to go without. The send names the files as they were when Send was pressed, since its own save first can be what finds one gone. A draft save skips a missing part without a word, because its answer updates the chips.
 
 **Send waits for a file that is still on its way.** An upload, a copy from Drive and a forwarded part get their chip only once the server has staged them, so Send is disabled until then, with "Attaching..." beside the chips, and a failed one frees it. So a mail's files are settled when Send is pressed, and the composer ignores a file pasted or dropped on a question it asks before the send.
 

@@ -406,8 +406,8 @@ export class Mail {
     }
 
     // The request is the whole draft: a field it leaves out is cleared. Only the attachments live on the server alone,
-    // so it names the parts to keep.
-    private async writeDraft(email: NewDraft, options: DraftUpdateOptions): Promise<SavedDraft> {
+    // so it names the parts to keep. A save skips one that is gone, and its answer tells the composer. A send can't.
+    private async writeDraft(email: NewDraft, options: DraftUpdateOptions, sending = false): Promise<SavedDraft> {
         const address = this.home.mailAddress;
         // A blank id counts as none, or the file would carry a `Message-ID: <@domain>`. Folded to NFC, so one spelling
         // reaches the filesystem.
@@ -415,10 +415,10 @@ export class Mail {
         if (existingId && !isSafePathSegment(existingId)) throw new ApiError(400, `Invalid draft id: ${existingId}`);
 
         const attachments: EmlAttachment[] = [];
+        const keep = options.keepAttachments && [...options.keepAttachments];
         // No row means an IMAP client replaced this draft under another id. This save writes the old id again, and the
         // user sees two drafts with neither lost.
         if (existingId && this.store.getSummary(existingId)) {
-            const keep = options.keepAttachments && [...options.keepAttachments];
             for (const a of await this.store.getAttachments(existingId)) {
                 const filename = mailAttachmentName(a, a.index);
                 if (keep) {
@@ -428,6 +428,13 @@ export class Mail {
                 }
                 attachments.push({ filename, content: Buffer.from(a.content), contentType: a.contentType });
             }
+        }
+        if (sending && keep?.length) {
+            const names = keep.map((k) => k.filename).join(', ');
+            throw new ApiError(
+                412,
+                `Nothing was sent: this draft no longer has ${names}. Attach what is missing, or press Send to go without.`,
+            );
         }
         for (const tempId of options.tempAttachmentIds ?? []) {
             const temp = await this.store.readDraftTempFile(tempId);
@@ -534,7 +541,7 @@ export class Mail {
         options: SendDraftOptions = {},
     ): Promise<SentMailResult> {
         // The save hands back the parts' bytes for SMTP, and From pinned to the account.
-        const saved = await this.writeDraft(mailToSend, { keepAttachments: options.keepAttachments });
+        const saved = await this.writeDraft(mailToSend, { keepAttachments: options.keepAttachments }, true);
         const mail = saved.draft;
         const message = draftToOutboundMail(mail, this.home.mailAddress);
         const allRecipients = [...message.to, ...(message.cc ?? []), ...(message.bcc ?? [])];

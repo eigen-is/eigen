@@ -10,6 +10,7 @@ type DraftAttachmentsProps = {
     attachments: AttachmentMeta[];
     driveReferences: AttachmentReference[];
     isAttaching: boolean;
+    isSending: boolean;
     onRemove: (index: number) => void;
     onRemoveReference: (id: string) => void;
 };
@@ -18,12 +19,13 @@ export function DraftAttachments({
     attachments,
     driveReferences,
     isAttaching,
+    isSending,
     onRemove,
     onRemoveReference,
 }: DraftAttachmentsProps) {
     if (attachments.length === 0 && driveReferences.length === 0 && !isAttaching) return null;
     return (
-        <AttachmentStrip className="app-gutter-x pb-2">
+        <AttachmentStrip className="app-gutter-x pb-2" inert={isSending}>
             {attachments.map((att, i) => (
                 <SimpleAttachmentChip
                     key={att.key}

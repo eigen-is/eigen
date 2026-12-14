@@ -4,7 +4,7 @@
 // field. At send time it offers to share the Drive documents the mail links with recipients who cannot open them yet.
 
 import { useHotkey } from '@tanstack/react-hotkeys';
-import { rethrowUntoasted } from '@workspace/lib/api-error';
+import { isStaleWrite, rethrowUntoasted } from '@workspace/lib/api-error';
 import { useAuth } from '@workspace/lib/auth';
 import { MAX_SEND_REFERENCES } from '@workspace/lib/constants/mail';
 import { checkPathAccess } from '@workspace/lib/drive';
@@ -158,6 +158,7 @@ export function EmailDraft({
         removeDriveReference,
         isSendable,
         flushAndGetDraft,
+        refreshAttachments,
         disableSaves,
         enableSaves,
         markEditorReady,
@@ -317,8 +318,14 @@ export function EmailDraft({
     // the send is rejected.
     const dispatchSend = async ({ draft, keepAttachments }: DraftToSend, grantAccessRefIds?: string[]) => {
         disableSaves();
-        await sendDraft(draft, { keepAttachments, grantAccessRefIds }).catch((error) => {
+        await sendDraft(draft, { keepAttachments, grantAccessRefIds }).catch(async (error) => {
             enableSaves();
+            // The draft lost a file its chip still shows, say to a colleague. The sender sees what is left and sends again.
+            if (isStaleWrite(error)) {
+                await refreshAttachments().catch(rethrowUntoasted);
+                setConfirmNoSubject(false);
+                setShareState(null);
+            }
             throw error;
         });
     };
@@ -512,6 +519,7 @@ export function EmailDraft({
                     attachments={state.attachments}
                     driveReferences={state.driveReferences}
                     isAttaching={isAttaching}
+                    isSending={isSending}
                     onRemove={removeAttachment}
                     onRemoveReference={removeDriveReference}
                 />

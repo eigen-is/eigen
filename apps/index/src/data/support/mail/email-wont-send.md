@@ -6,7 +6,7 @@ category: Troubleshooting
 tags: [mail, sending, attachments, errors, troubleshooting]
 related: [mail/compose-and-send, mail/attach-files]
 order: 200
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 When a message doesn't go, Mail tells you why, under a field or in a short message at the bottom of the window. A message that fails to send stays in your **Drafts** folder, so you can fix the problem and try again.
@@ -24,6 +24,10 @@ When a message doesn't go, Mail tells you why, under a field or in a short messa
 **The server turned the message down.** If it refused every recipient, the message at the bottom names them, such as **Delivery to alice@example.com failed**. An address on your own domain that doesn't exist, often a typo, is refused the moment you send. Check the addresses and send again from **Drafts**.
 
 If you see **Failed to send email**, the server couldn't take the message at all. If that keeps happening for everyone you write to, contact whoever runs your Eigen server.
+
+## "This draft no longer has…"
+
+**A file was removed from the draft while you had it open**, for example by a colleague in a [team mailbox](/support/mail/team-mailbox), or in another tab or mail app. Nothing was sent. Attach the file again, or click **Send** again to send the email without it.
 
 ## It reached some people but not others
 

@@ -2,10 +2,12 @@
 // opens on the saved draft already holds them, so it fetches none of them again. The route drops them from
 // history state only once a saved draft holds them all. A send with no recipient, or with neither a subject nor a
 // message, says so under To or Subject and focuses it. Cmd+Enter sends, except while a dialog is open over the draft, and
-// a running send keeps Send's label beside a spinner. Send waits for a file still on its way to the draft. A linked document's share question names a recipient on this
-// server with no account, unless they can read it already.
+// a running send keeps Send's label beside a spinner. Send waits for a file still on its way to the draft. A send refused
+// because the draft lost a file leaves the composer open without that chip, and the next one goes. A linked document's
+// share question names a recipient on this server with no account, unless they can read it already.
 import { afterEach, describe, expect, jest, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
+import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
 import type { EmailDraft as EmailDraftType, NewDraft, SendDraftOptions } from '@workspace/lib/types/mail';
 import { drivePath } from '@workspace/ui/test/drive-path';
@@ -17,6 +19,7 @@ import type { ComponentProps, ReactElement } from 'react';
 installHappyDom();
 
 const { act, createElement } = await import('react');
+const { AppError, onMutationError } = await import('@workspace/lib/api-error');
 const { AuthProvider } = await import('@workspace/lib/auth');
 const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { EmailDraft, EmailDraftToolbar } = await import('../../../components/mail/email-draft');
@@ -234,6 +237,16 @@ test('Cmd+Enter sends, and does nothing while a dialog or an alert dialog is ope
     expect(sendDraft).toHaveBeenCalledTimes(1);
 });
 
+const planReference: AttachmentReference = {
+    type: 'reference',
+    ownerId: 'u1',
+    mountId: 'default',
+    id: 'plan',
+    name: 'Plan.eigendoc',
+    driveType: 'doc',
+    mimeType: 'application/eigendoc',
+};
+
 // A draft that links a plan to the recipients, whose access check answers each as given. Resolves once Send was pressed.
 async function sendPlanTo(
     recipients: readonly { email: string; ref: string | null; hasReadAccess: boolean }[],
@@ -258,17 +271,7 @@ async function sendPlanTo(
                     subject: 'Plan',
                     html: '<p>See the plan</p>',
                     text: 'See the plan',
-                    driveReferences: [
-                        {
-                            type: 'reference',
-                            ownerId: 'u1',
-                            mountId: 'default',
-                            id: 'plan',
-                            name: 'Plan.eigendoc',
-                            driveType: 'doc',
-                            mimeType: 'application/eigendoc',
-                        },
-                    ],
+                    driveReferences: [planReference],
                 },
                 sendDraft,
                 onAutoSave,
@@ -418,6 +421,85 @@ describe('a file still on its way to the draft', () => {
         await act(async () => transfer.resolve(new Response('Upload too large', { status: 413 })));
         await settled();
         expect(sendDraft).toHaveBeenCalledTimes(1);
+    });
+});
+
+// The server refuses such a send, as a colleague can take a file off a team's draft while it is open here.
+describe('a draft that lost a file its composer shows', () => {
+    const plan = { email: 'jan@other.org', ref: 'jan@other.org', hasReadAccess: false };
+
+    async function openDraft(driveReferences: EmailDraftType['driveReferences'] = []) {
+        const sends: SendDraftOptions['keepAttachments'][] = [];
+        const saves: NewDraft[] = [];
+        await renderUnderRoute(
+            createElement(EmailDraft, {
+                email: {
+                    ...savedForward,
+                    to: { value: [], text: driveReferences.length > 0 ? plan.email : 'bob@test.eigen.is' },
+                    driveReferences,
+                },
+                sendDraft: async (_draft, options) => {
+                    sends.push(options.keepAttachments);
+                    if (!options.keepAttachments?.length) return;
+                    const error = new AppError({
+                        status: 412,
+                        error: { status: 412, value: 'No longer has menu.pdf' },
+                    });
+                    onMutationError(error);
+                    throw error;
+                },
+                onAutoSave: async (draft) => {
+                    saves.push(draft);
+                    return { ...savedForward, attachments: [] };
+                },
+                isSending: false,
+                onPreparingSendChange: () => {},
+                onAttachingChange: () => {},
+                filePickerOpen: false,
+                onFilePickerOpenChange: () => {},
+            }),
+        );
+        return { sends, saves };
+    }
+    const menu = [{ filename: 'menu.pdf', size: 10 }];
+    const showsMenu = () => document.body.textContent?.includes('menu.pdf') === true;
+
+    test('keeps the composer and its text, takes the chip off, and the next Send goes', async () => {
+        const { sends, saves } = await openDraft();
+        expect(showsMenu()).toBe(true);
+        await send();
+        expect(sends).toEqual([menu]);
+        expect(showsMenu()).toBe(false);
+        expect(input('subject').value).toBe('FW: Lunch');
+        expect(saves.map((draft) => draft.text)).toEqual(['quoted']);
+        await send();
+        expect(sends).toEqual([menu, []]);
+    });
+
+    test("is refused too when the send's own save is what takes the chip off", async () => {
+        const { sends } = await openDraft();
+        await type(input('subject'), 'Edited');
+        await send();
+        expect(sends).toEqual([menu]);
+        expect(input('subject').value).toBe('Edited');
+        await send();
+        expect(sends).toEqual([menu, []]);
+    });
+
+    test('closes the share question, so the sender sees what is left', async () => {
+        network = async () =>
+            Response.json({
+                name: 'Plan.eigendoc',
+                canShare: true,
+                recipients: [{ ...plan, needsGuestAdmission: true }],
+            });
+        const { sends } = await openDraft([planReference]);
+        await send();
+        const share = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Share & send');
+        await act(async () => share?.click());
+        expect(sends).toEqual([menu]);
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        expect(showsMenu()).toBe(false);
     });
 });
 

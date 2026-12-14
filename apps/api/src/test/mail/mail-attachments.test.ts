@@ -675,6 +675,40 @@ describe('Mail — Draft Attachments', () => {
             });
         });
 
+        test('a file a colleague took off, or a draft they deleted, stops the send before anything is written', async () => {
+            const tempAttachmentIds = [await stage('contract.txt', 'signed'), await stage('terms.txt', 'all')];
+            const draft = await save({ tempAttachmentIds });
+            const body = {
+                mail: { ...mail, id: draft.id, text: 'my text' },
+                keepAttachments: named(draft.attachments),
+            };
+            const path = `/mail/${ctx.alice.user.id}/message`;
+            const refused = async (names: string) => {
+                const sent = await call(ctx.alice.user, 'POST', `${path}/send`, body);
+                expect(sent.status).toBe(412);
+                expect(await sent.text()).toContain(`this draft no longer has ${names}.`);
+            };
+            const smtp = spyOn(mailer, 'trySendMail').mockResolvedValue({ sent: true, refused: [] });
+            try {
+                await save({ keepAttachments: named(draft.attachments.slice(1)) }, draft.id);
+                await refused('contract.txt');
+                const left = await assertJson<Email>(await call(ctx.alice.user, 'GET', `${path}/${draft.id}`));
+                expect(left).toMatchObject({ mailbox: 'Drafts', text: 'x' });
+
+                await assertJson(await call(ctx.alice.user, 'POST', `${path}/delete`, { ids: [draft.id] }));
+                await refused('contract.txt, terms.txt');
+                expect((await call(ctx.alice.user, 'GET', `${path}/${draft.id}`)).status).toBe(404);
+                expect(smtp).not.toHaveBeenCalled();
+
+                // The composer's save answers what is left, and the send that follows it goes.
+                const again = await save({ keepAttachments: body.keepAttachments }, draft.id);
+                expect(again.attachments).toEqual([]);
+            } finally {
+                smtp.mockRestore();
+            }
+            expect(await send(draft.id, [])).toEqual({ mailed: [[]], sent: [] });
+        });
+
         test('two files of one name and size both go out', async () => {
             const tempAttachmentIds = [await stage('same.txt', 'one'), await stage('same.txt', 'two')];
             const draft = await save({ tempAttachmentIds });
