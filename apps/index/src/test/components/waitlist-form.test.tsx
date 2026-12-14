@@ -1,6 +1,6 @@
 // Join the waitlist keeps the page contract: the email has the focus, Enter and Cmd+Enter join once, an address that
 // is none says so under the field instead of a browser bubble, the button shows that it is busy, and leaving with a
-// typed address asks. A join sends the address as people read it with the note, which stops at the length the route
+// typed address asks. A join sends the address as typed, trimmed, with the note, which stops at the length the route
 // takes, and closes the card.
 import { afterAll, expect, mock, test } from 'bun:test';
 import { WAITLIST_NOTES_MAX_LENGTH } from '@workspace/lib/constants/public';
@@ -57,9 +57,8 @@ test('Join the waitlist keeps the page contract', async () => {
 // Chrome's own email field refuses zoë@example.com and rewrites münchen.de, which happy-dom does not imitate, so the
 // field is a text field with the email keyboard.
 test.each([
-    [' ada@example.com ', 'ada@example.com'],
+    [' Ada@example.com ', 'Ada@example.com'],
     ['zoë@example.com', 'zoë@example.com'],
-    ['Zoe@XN--mnchen-3ya.de', 'zoe@münchen.de'],
 ])('the note stops at its limit, and a join as %p sends %p with it and closes the card', async (typed, sentAs) => {
     join.mockClear();
     close.mockClear();

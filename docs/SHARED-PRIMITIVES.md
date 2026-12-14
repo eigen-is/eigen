@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2679 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2680 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1281,7 +1281,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1434)
+## Utilities & constants (1435)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2659,6 +2659,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `buildDocSearchQuery` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 | `searchFlashKey` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 | `nextSortDir` | `@workspace/ui/components/sort-header` | packages/ui/src/components/sort-header.tsx |
+| `EMAIL_INPUT` | `@workspace/ui/components/text-field` | packages/ui/src/components/text-field.tsx |
 | `NO_AUTOFILL` | `@workspace/ui/components/text-field` | packages/ui/src/components/text-field.tsx |
 | `toggleVariants` | `@workspace/ui/components/toggle` | packages/ui/src/components/toggle.tsx |
 | `USER_ITEM_AVATAR_SIZE` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-item.tsx |

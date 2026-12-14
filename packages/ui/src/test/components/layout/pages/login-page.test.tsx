@@ -1,9 +1,9 @@
 // The sign-in page keeps the page rules on its four forms: username and password, an SSO work email, a guest's email
 // and the code the guest was sent. Pinned beside the contract: a click on a tab goes on into its first field, a refusal
 // reads under its field while a rate limit, a server error or no connection is a toast, a failed SSO sign-in's fixed
-// words show above the form until the next try, and each form still sends exactly what it sent before. An address goes as people
-// read it, and a work email in the form its account has. A config read
-// that fails says so in the card, with a way to read it again.
+// words show above the form until the next try, and each form still sends exactly what it sent before. A guest's address goes
+// as typed, trimmed, and a work email in the form its account has. A config read that fails says so in the card, with a
+// way to read it again.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ReactElement } from 'react';
@@ -408,14 +408,18 @@ test('a password manager knows each field by its autocomplete and its name', asy
 });
 
 // Chrome's own email field refuses zoë@example.com and rewrites münchen.de, which happy-dom does not imitate.
-test('an address field is a text field with the email keyboard', async () => {
+// A corrected name would send the code to another person.
+test('an address field is a text field with the email keyboard, which corrects nothing', async () => {
     ssoDomains = ['acme.example', 'tuimel.example'];
-    const kind = (label: string) => ['type', 'inputmode'].map((name) => field(label).getAttribute(name));
+    const kind = (label: string) =>
+        ['type', 'inputmode', 'autocapitalize', 'autocorrect', 'spellcheck'].map((name) =>
+            field(label).getAttribute(name),
+        );
     await renderPage(<LoginPage />);
     await act(async () => button(SSO_BUTTON).click());
-    expect(kind('Work email')).toEqual(['text', 'email']);
+    expect(kind('Work email')).toEqual(['text', 'email', 'none', 'off', 'false']);
     await clickTab('Guest');
-    expect(kind('Email')).toEqual(['text', 'email']);
+    expect(kind('Email')).toEqual(['text', 'email', 'none', 'off', 'false']);
 });
 
 // Bun fails a test on an unhandled rejection, as the browser raises a page error on one.
@@ -473,8 +477,7 @@ test("a guest's code goes to the address it was sent to, and each refusal reads 
 
 test.each([
     ['zoë@example.com', 'zoë@example.com'],
-    ['zoe@münchen.de', 'zoe@münchen.de'],
-    [' Zoe@XN--mnchen-3ya.de ', 'zoe@münchen.de'],
+    [' Zoe@münchen.de ', 'Zoe@münchen.de'],
 ])('a guest who types %p gets and enters the code as %p', async (typed, sentAs) => {
     await renderPage(<LoginPage />);
     await clickTab('Guest');

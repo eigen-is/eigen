@@ -22,13 +22,7 @@ import {
 } from '@workspace/lib/auth';
 import { SIGN_IN_CODE_LENGTH } from '@workspace/lib/constants/auth';
 import { useDemoMode, usePublicConfig } from '@workspace/lib/public';
-import {
-    cleanAddress,
-    EMAIL_MAX_LENGTH,
-    FIELD_MESSAGES,
-    memberAddress,
-    validateEmailAddress,
-} from '@workspace/lib/validation';
+import { FIELD_MESSAGES, memberAddress, validateEmailAddress } from '@workspace/lib/validation';
 import type { MouseEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import type { DialogAction } from '../../../hooks/use-dialog-pending';
@@ -42,7 +36,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import { FormShell } from '../../form-shell';
 import { Separator } from '../../separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../tabs';
-import { TextField } from '../../text-field';
+import { EMAIL_INPUT, TextField } from '../../text-field';
 import { ErrorState } from '../app/error-state';
 import { useApp } from '../app/layout-context';
 
@@ -211,10 +205,7 @@ function WorkEmailForm({ onBack }: { onBack: () => void }) {
                 <TextField
                     label="Work email"
                     name="email"
-                    type="text"
-                    inputMode="email"
-                    autoComplete="email"
-                    maxLength={EMAIL_MAX_LENGTH}
+                    {...EMAIL_INPUT}
                     placeholder="you@company.com"
                     autoFocus
                     value={email}
@@ -343,12 +334,12 @@ function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; 
     const onSubmit = async () => {
         if (problem) return false;
         try {
-            await requestCode.mutateAsync(cleanAddress(email));
+            await requestCode.mutateAsync(email.trim());
         } catch (error) {
             if (isRefusedAddress(error)) return false;
             throw error;
         }
-        onSent(cleanAddress(email));
+        onSent(email.trim());
     };
 
     return (
@@ -356,10 +347,7 @@ function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; 
             <TextField
                 label="Email"
                 name="email"
-                type="text"
-                inputMode="email"
-                autoComplete="email"
-                maxLength={EMAIL_MAX_LENGTH}
+                {...EMAIL_INPUT}
                 placeholder="you@example.com"
                 autoFocus
                 value={email}

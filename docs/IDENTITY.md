@@ -82,9 +82,9 @@ Text is checked as it was written and cleaned after, because folding a domain ca
 
 Accepted: letters that only look alike make another person, such as a Cyrillic `а` in `acme.com`. They never make a member, and Eigen shows them with no warning, as it does in received mail. Reopen if someone is fooled by one.
 
-Accepted: an address that 0.5.1 or older stored in another spelling, such as a share with `zoe@xn--mnchen-3ya.de`, stays a person of its own whom nobody can sign in as, so people share again. Rewriting every stored reference costs more than the few such shares. Reopen if servers with many of them turn up.
+Accepted: an address stored in another spelling, such as a share with `zoe@xn--mnchen-3ya.de`, is a person of its own whom nobody can sign in as, so people share again. Rewriting every stored reference costs more than the few such shares. Reopen if servers with many of them turn up.
 
-Accepted: on a server whose own mail domain is international, members see their address in the `xn--` form, as the account holds it. Every comparison there works. Reopen when such a server turns up; [KNOWN-ISSUES.md](KNOWN-ISSUES.md#sharing-teams-and-accounts) says where to start.
+On a server whose own mail domain is international, members see their own address in the `xn--` form ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#sharing-teams-and-accounts)).
 
 ## An address cannot change
 
