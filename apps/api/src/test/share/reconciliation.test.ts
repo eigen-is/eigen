@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
-import { createGuestUser, requestOtp, signInWithScopedPassword, verifyOtpAndSignIn } from '../../lib/auth/guest-auth';
+import { createGuestUser, requestOtp, verifyOtpAndSignIn } from '../../lib/auth/guest-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import * as getHomeModule from '../../lib/home/get-home';
 import { evictHome, getHome } from '../../lib/home/get-home';
@@ -28,6 +28,7 @@ import {
     findOrFail,
     firstMountId,
     getTestContext,
+    guestSessionToken,
 } from '../setup';
 
 describe('share reconciliation', () => {
@@ -228,16 +229,14 @@ describe('share reconciliation', () => {
     async function guestSignsIn(email: string): Promise<{ user: User; sessionToken: string }> {
         const guest = await createGuestUser(email);
         await reconcileShares(guest);
-        const signIn = await signInWithScopedPassword('guest', guest.id, email);
-        return { user: guest, sessionToken: extractSessionToken(signIn.headers) };
+        return { user: guest, sessionToken: await guestSessionToken(guest.id) };
     }
 
     // Only a guest is shared with by address, so only a guest's address is in the registry.
     async function newcomer(label: string): Promise<{ user: User; sessionToken: string }> {
         const email = `recon-${label}-${crypto.randomUUID()}@external.com`;
         const guest = await createGuestUser(email);
-        const signIn = await signInWithScopedPassword('guest', guest.id, email);
-        return { user: guest, sessionToken: extractSessionToken(signIn.headers) };
+        return { user: guest, sessionToken: await guestSessionToken(guest.id) };
     }
 
     test('a path the home refuses does not stop the rest of what that owner shares', async () => {

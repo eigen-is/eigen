@@ -3,15 +3,15 @@
 
 import { Elysia } from 'elysia';
 import { clientIpKey } from '../lib/auth/access';
+import { auth } from '../lib/auth/auth';
 import { getDemoPersonaPool } from '../lib/auth/demo-persona-pool';
-import { signInWithScopedPassword } from '../lib/auth/guest-auth';
 import { isDemo } from '../lib/config/env';
 import { getServerConfig } from '../lib/config/server-config';
 import { ApiError } from '../lib/core/errors';
 import { WindowLimiter } from '../lib/core/window-limiter';
 
-// Each entry runs two scrypt ops, so the loose global limiter isn't tight enough: 10 a minute per
-// client IP, which Caddy sets in X-Real-IP, so the key isn't spoofable.
+// Anyone can enter and each entry writes a session, so the API's own limit is too loose here: 10 a minute per client
+// IP.
 const entryLimiter = new WindowLimiter(60 * 1000, 10);
 
 // The /p/ prefix is the public API, so this route takes no session. Every server registers it, and
@@ -30,7 +30,7 @@ export const demoRouter = new Elysia({ name: 'demo' }).get('/p/demo/enter', asyn
     if (pool.length === 0) throw new ApiError(503, 'Demo not available');
 
     const persona = pool[Math.floor(Math.random() * pool.length)];
-    const response = await signInWithScopedPassword('demo', persona.id, persona.email);
+    const response = await auth.api.signInWithoutPassword({ body: { userId: persona.id }, asResponse: true });
 
     // getSetCookie keeps each Set-Cookie header apart, where get() would join them with commas.
     const cookies = response.headers.getSetCookie();

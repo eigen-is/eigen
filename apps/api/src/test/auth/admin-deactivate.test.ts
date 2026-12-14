@@ -5,6 +5,7 @@ import { apikey, session } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { requestOtp, verifyOtpAndSignIn } from '../../lib/auth/guest-auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
+import { updateServerConfig } from '../../lib/config/server-config';
 import * as mailer from '../../lib/mailer/mailer';
 import { getUserById } from '../../lib/user';
 import type { TestContext, TestUser } from '../setup';
@@ -183,7 +184,10 @@ describe('PUT /settings/user/:userId/active', () => {
     });
 
     test('Reactivate forgets the refusals a mail app piled up meanwhile, so the password works at once', async () => {
-        const kim = await createTestUser(address('kim'), PASSWORD, 'Kim');
+        // The account has the `xn--` form of its domain, and the refusals count under the readable one.
+        await updateServerConfig({ memberDomains: { 'xn--mnchen-3ya.de': true } });
+        const email = `kim-${crypto.randomUUID()}@xn--mnchen-3ya.de`;
+        const kim = await createTestUser(email, PASSWORD, 'Kim');
         expect((await setActiveAs(admin.sessionToken, kim.id, false)).status).toBe(200);
         for (let i = 0; i < 10; i++) expect(await opensImap(kim.email, PASSWORD)).toBe(false);
         await expect(verifyProtocolAuth(kim.email, PASSWORD, 'mail')).rejects.toThrow('Too many failed');
