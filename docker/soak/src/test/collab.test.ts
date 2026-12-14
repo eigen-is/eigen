@@ -92,7 +92,7 @@ test('a frame that is no sync message reads as null', () => {
 
 // A stand-in for the collab route over a real socket. It speaks first, as the route does, with the epoch, a heartbeat
 // and its own step 1. Path `late` applies an update after it has answered the step 1 behind it, `closer` hangs up on
-// an update, `revoked` drops an update and closes as access lost a moment later, as its keepalive does after a revoke,
+// an update, `revoked` drops an update and closes as access lost a moment later, as the route does after a revoke,
 // `refused` closes at once, `busy` closes as a store that is down does and `denied` as access lost does.
 const docs = new Map<string, Y.Doc>();
 const REFUSALS: Record<string, { code: number; reason: string } | undefined> = {

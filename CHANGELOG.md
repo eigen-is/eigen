@@ -62,6 +62,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Documents on a relative data folder** — with `EIGEN_DATA_ROOT` set to a relative path, a document no longer hangs at "Storage is responding slowly" when it opens
 - **Damaged documents** — a document in Docs, Sheets, Slides, Stickies or Vector with part of its saved data unreadable no longer opens without that part, which its next save deleted. It offers its versions instead, and a restore keeps the damaged state as a version
 - **Edits that stopped saving** — when the server fails to handle an edit, the tab reconnects and sends it again, where that edit and every later one from the tab went unsaved. An edit the server failed to store is kept when the document closes
+- **Losing edit access to an open document** — the first edit the server refuses reloads the tab, which then shows what was saved, where the tab kept showing edits that were never saved
 - **Changing access to a folder** — a new role on a shared folder takes effect at once in the files and chats below it that people have open, where they kept the old role for up to five minutes
 - **Repeated notifications** — a repeat of a notification you already read shows as unread in the bell at once, where it stayed read until the bell refreshed
 - **Storage used** — the storage figure updates every 5 seconds during a long upload or mail sync, where it waited until that stopped
