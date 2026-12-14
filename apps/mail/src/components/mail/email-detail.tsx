@@ -1,5 +1,5 @@
 // One open message: its toolbar of actions, the headers, the body and its attachments. The mail route shows it
-// beside the list.
+// beside the list. Opening an unread message marks it read.
 
 import { canReportSpam, MAILBOX_ARCHIVE, MAILBOX_JUNK, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
@@ -113,25 +113,23 @@ export function EmailDetail({
     remoteImagesLoaded,
     onLoadRemoteImages,
 }: EmailDetailProps) {
-    const hasMarkedAsRead = useRef<string | null>(null);
+    const openedId = useRef<string | null>(null);
 
-    // Marks the message read when it changes, and only then. The Effect Event reads the latest toggleMailRead, which is
-    // a new function on every render.
+    // toggleMailRead is a new function on every render, so the Effect Event reads the latest.
     const markRead = useEffectEvent((mail: Email) => {
         toggleMailRead(mail, true);
     });
 
+    // On opening only: a team's message another member marks unread while it is open here stays unread.
     useEffect(() => {
-        if (!email.isRead && hasMarkedAsRead.current !== email.id) {
-            hasMarkedAsRead.current = email.id;
-            markRead(email);
-        }
+        if (openedId.current === email.id) return;
+        openedId.current = email.id;
+        if (!email.isRead) markRead(email);
     }, [email]);
 
     return (
         <div className="flex flex-col h-full bg-background">
-            {/* y-scroll (not auto): the body's scale-to-fit reacts to pane width, so a scrollbar
-                that comes and goes with the scaled height would oscillate on classic scrollbars. */}
+            {/* Always a scrollbar: the body scales to the pane's width, so one that came and went would oscillate. */}
             <div className="app-gutter flex-1 overflow-y-scroll" data-document="email-detail">
                 <MessageView
                     subject={email.subject}
