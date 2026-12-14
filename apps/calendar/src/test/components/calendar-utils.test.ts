@@ -7,20 +7,29 @@ import { cn } from '@workspace/ui/lib/utils';
 import { buildEventTimes, eventSurfaceClasses } from '../../components/calendar-utils';
 
 describe('buildEventTimes', () => {
+    const allDay = { allDay: true, rrule: null, startTime: '09:00', endTime: '09:30' };
+
     test('a one-day all-day event runs from its midnight UTC to the next', () => {
-        const { start, end } = buildEventTimes(true, '2026-10-27', '2026-10-27', '09:00', '09:30');
+        const { start, end } = buildEventTimes({ ...allDay, startDate: '2026-10-27', endDate: '2026-10-27' });
         expect(start.toISOString()).toBe('2026-10-27T00:00:00.000Z');
         expect(end.toISOString()).toBe('2026-10-28T00:00:00.000Z');
     });
 
     test('a multi-day all-day event ends the midnight after its last day, across a month end', () => {
-        const { start, end } = buildEventTimes(true, '2026-10-30', '2026-10-31', '09:00', '09:30');
+        const { start, end } = buildEventTimes({ ...allDay, startDate: '2026-10-30', endDate: '2026-10-31' });
         expect(start.toISOString()).toBe('2026-10-30T00:00:00.000Z');
         expect(end.toISOString()).toBe('2026-11-01T00:00:00.000Z');
     });
 
     test('a timed event keeps its dates and times as the viewer picked them', () => {
-        const { start, end } = buildEventTimes(false, '2026-10-27', '2026-10-28', '23:30', '00:15');
+        const { start, end } = buildEventTimes({
+            allDay: false,
+            rrule: null,
+            startDate: '2026-10-27',
+            startTime: '23:30',
+            endDate: '2026-10-28',
+            endTime: '00:15',
+        });
         expect(start).toEqual(new Date(2026, 9, 27, 23, 30));
         expect(end).toEqual(new Date(2026, 9, 28, 0, 15));
     });

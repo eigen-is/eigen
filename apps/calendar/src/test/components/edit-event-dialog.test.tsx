@@ -6,12 +6,12 @@
 // first, and each closes Edit event once its save is done. A move retried after a failed delete copies again.
 // "This event" saves the date's whole guest list, and "All events" from a date with its own list saves the series' own
 // list with only the guests added or removed there. Copying an invitation's guests saves nothing. A save hands back
-// what the server stored and where the occurrence starts now.
+// what the server stored and where the occurrence starts now. An emptied date keeps the form and its old date.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { CalendarEventOccurrence, CalendarItem, UpdateEventInput } from '@workspace/lib/types/calendar';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
-import { expectFormContract, type } from '@workspace/ui/test/form-contract';
+import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { testRef } from '@workspace/ui/test/reference';
@@ -256,6 +256,58 @@ test('an emptied title says "Add a title" under the field and saves nothing', as
     await save();
     expect(document.querySelector('[role="dialog"] [data-slot="field-error"]')?.textContent).toBe('Add a title');
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+});
+
+// When the last Save of an event without a series starts and ends.
+const savedTimes = () => {
+    const saved = updateEvent.mutateAsync.mock.calls.at(-1)?.[0];
+    return [saved?.startTime, saved?.endTime];
+};
+
+test('an emptied start date or all-day end date keeps the form, and Save keeps the date', async () => {
+    await open();
+    await type('Start date', '');
+    await save();
+    await settle();
+    expect(savedTimes()).toEqual([dentist.startTime, dentist.endTime]);
+    await unmount();
+
+    const startTime = new Date(Date.UTC(2026, 9, 9));
+    const endTime = new Date(Date.UTC(2026, 9, 11));
+    await open({ ...dentist, allDay: true, startTime, endTime });
+    await type('End date', '');
+    await save();
+    await settle();
+    expect(savedTimes()).toEqual([startTime, endTime]);
+});
+
+test.each([
+    { name: 'overnight', start: [22, 0], days: 1, end: [2, 0] },
+    { name: 'over three days', start: [10, 0], days: 2, end: [16, 0] },
+])('an event $name keeps its length when its start date changes', async ({ start, days, end }) => {
+    const from = (day: number) => [
+        new Date(2026, 9, day, start[0], start[1]),
+        new Date(2026, 9, day + days, end[0], end[1]),
+    ];
+    const [startTime, endTime] = from(9);
+    await open({ ...dentist, startTime, endTime });
+    // A year typed by hand passes through the years 2, 20 and 202.
+    for (const date of ['0002-10-30', '0020-10-30', '0202-10-30', '2026-10-30']) await type('Start date', date);
+    await save();
+    await settle();
+    expect(savedTimes()).toEqual(from(30));
+});
+
+test('passing through the end time keeps the length of an event over several days', async () => {
+    const startTime = new Date(2026, 9, 9, 10);
+    const endTime = new Date(2026, 9, 11, 16);
+    await open({ ...dentist, startTime, endTime });
+    await type('Title', 'Festival');
+    await act(async () => field('End time').focus());
+    await act(async () => field('End time').blur());
+    await save();
+    await settle();
+    expect(savedTimes()).toEqual([startTime, endTime]);
 });
 
 test('a guest typed but not added is saved with the event', async () => {

@@ -10,6 +10,7 @@ import type {
     SharedCalendar,
 } from '@workspace/lib/types/calendar';
 import { cn } from '@workspace/ui/lib/utils';
+import type { EventFieldTimes } from './event-form-fields';
 
 type EventPillVariant = 'block' | 'dot';
 
@@ -94,13 +95,10 @@ export function cellAt(start: number, size: number, pointer: number, count: numb
 }
 
 // All-day bounds are midnight UTC with an exclusive end, so the last day counts one past it.
-export function buildEventTimes(
-    allDay: boolean,
-    startDate: string,
-    endDate: string,
-    startTime: string,
-    endTime: string,
-): { start: Date; end: Date } {
+export function buildEventTimes({ allDay, startDate, startTime, endDate, endTime }: EventFieldTimes): {
+    start: Date;
+    end: Date;
+} {
     if (allDay) {
         const start = new Date(`${startDate}T00:00:00Z`);
         const end = new Date(`${endDate}T00:00:00Z`);

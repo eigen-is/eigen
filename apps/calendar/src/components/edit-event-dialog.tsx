@@ -27,11 +27,10 @@ import { AttendeeList } from '@workspace/ui/components/calendar';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { LoadingState } from '@workspace/ui/components/layout/app';
-import { UsersRound } from 'lucide-react';
 import { useState } from 'react';
 import { AttendeeEditor, useGuestInput } from './attendee-editor';
 import { buildEventTimes, calendarKey } from './calendar-utils';
-import type { EventFieldTimes } from './event-form-fields';
+import type { EventFieldTexts, EventFieldTimes } from './event-form-fields';
 import { EventFormFields, timesDiffer } from './event-form-fields';
 import type { EventSave } from './hooks/use-event-detail-state';
 import { RecurringActionDialog } from './recurring-action-dialog';
@@ -47,14 +46,7 @@ type EditEventDialogProps = {
 };
 
 // What the user changed, and nothing else.
-type TypedFields = {
-    title?: string;
-    description?: string;
-    location?: string;
-    times?: EventFieldTimes;
-    attendees?: Attendee[];
-    calendarKey?: string;
-};
+type TypedFields = Partial<EventFieldTexts> & { times?: EventFieldTimes; attendees?: Attendee[] };
 
 export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }: EditEventDialogProps) {
     const { user } = useAuth();
@@ -80,10 +72,6 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
 
     const times = typed.times ?? fieldTimes(event);
     const edit = (change: TypedFields) => setTyped((current) => ({ ...current, ...change }));
-    // One user action can set several of these in a row, so each builds on the last.
-    const editTimes = (change: Partial<EventFieldTimes>) => {
-        setTyped((current) => ({ ...current, times: { ...(current.times ?? times), ...change } }));
-    };
 
     const currentCal =
         calendarOptions.find((c) => c.id === event.calendarId && c.ownerId === ownerId) ?? calendarOptions[0];
@@ -107,7 +95,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const title = typed.title ?? event.title;
     const description = typed.description ?? event.description ?? '';
     const location = typed.location ?? event.location ?? '';
-    const { allDay, startDate, startTime, endDate, endTime, rrule: rruleString } = times;
+    const { allDay, rrule } = times;
     // Each guest goes out as the server's stored line for them, with its reply and stamp: a pick found by its stamp, a
     // typed address by the address.
     const serverAttendees = event.data?.attendees ?? [];
@@ -141,7 +129,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
 
     // A guest the Save just added is in `typedGuests` before a render puts them in `typed`.
     const write = async (scope: RecurrenceScope, typedGuests: readonly Attendee[] | undefined) => {
-        const { start, end } = buildEventTimes(allDay, startDate, endDate, startTime, endTime);
+        const { start, end } = buildEventTimes(times);
         const savedGuests = withReplies(typedGuests);
 
         const seriesGuests = (own: readonly Attendee[]) => {
@@ -157,7 +145,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
             allDay,
             startTime: start,
             endTime: end,
-            rrule: rruleString,
+            rrule,
             timezone: allDay ? null : (event.timezone ?? viewerTimeZone()),
             data: { ...event.data, attendees: savedGuests },
         };
@@ -187,7 +175,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
             saved = await createEvent.mutateAsync({
                 calendarId: selectedCal.id,
                 ...edited,
-                rrule: event.parentEventId ? undefined : rruleString,
+                rrule: event.parentEventId ? undefined : rrule,
             });
             await deleteEventOnSource.mutateAsync({
                 id: targetId,
@@ -250,51 +238,24 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                         )}
 
                         <EventFormFields
-                            title={title}
-                            setTitle={(value) => edit({ title: value })}
-                            allDay={allDay}
-                            setAllDay={(value) => editTimes({ allDay: value })}
-                            startDate={startDate}
-                            setStartDate={(value) => editTimes({ startDate: value })}
-                            endDate={endDate}
-                            setEndDate={(value) => editTimes({ endDate: value })}
-                            startTime={startTime}
-                            setStartTime={(value) => editTimes({ startTime: value })}
-                            endTime={endTime}
-                            setEndTime={(value) => editTimes({ endTime: value })}
-                            location={location}
-                            setLocation={(value) => edit({ location: value })}
-                            description={description}
-                            setDescription={(value) => edit({ description: value })}
-                            rruleString={rruleString}
-                            setRruleString={(value) => editTimes({ rrule: value })}
-                            selectedCalKey={selectedCalKey}
-                            setSelectedCalKey={(value) => edit({ calendarKey: value })}
+                            texts={{ title, description, location, calendarKey: selectedCalKey }}
+                            onTextsChange={edit}
+                            times={times}
+                            onTimesChange={(change) => edit({ times: { ...times, ...change } })}
                             calendarOptions={calendarOptions}
-                            recurrenceStartDate={new Date(`${startDate}T00:00:00`)}
                             timezone={event.timezone || viewerTimeZone()}
                             detailsDisabled={event.invitation}
-                            attendeesSection={
+                            guests={
                                 event.invitation ? (
-                                    attendees.length ? (
-                                        <div className="flex items-start gap-3">
-                                            <UsersRound className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
-                                            <div className="flex-1">
-                                                <AttendeeList attendees={attendees} organizer={event.data?.organizer} />
-                                            </div>
-                                        </div>
-                                    ) : null
+                                    attendees.length > 0 && (
+                                        <AttendeeList attendees={attendees} organizer={event.data?.organizer} />
+                                    )
                                 ) : (
-                                    <div className="flex items-start gap-3">
-                                        <UsersRound className="h-4 w-4 mt-2.5 text-muted-foreground shrink-0" />
-                                        <div className="flex-1">
-                                            <AttendeeEditor
-                                                attendees={attendees}
-                                                onChange={(value) => edit({ attendees: value })}
-                                                input={guestInput}
-                                            />
-                                        </div>
-                                    </div>
+                                    <AttendeeEditor
+                                        attendees={attendees}
+                                        onChange={(value) => edit({ attendees: value })}
+                                        input={guestInput}
+                                    />
                                 )
                             }
                         />
