@@ -56,7 +56,7 @@ export function DetailColumn({ width, title, onBack, actions, onClose, fill, chi
                 width={width}
                 className={cn(
                     'bg-background',
-                    !isMobile && 'border-l transition-[width] duration-200 ease-out motion-reduce:transition-none',
+                    !isMobile && 'transition-[width] duration-200 ease-out motion-reduce:transition-none',
                 )}
                 toolbar={
                     <>
