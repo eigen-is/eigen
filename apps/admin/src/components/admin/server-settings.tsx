@@ -31,12 +31,17 @@ import {
     wholeNumberProblem,
 } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
-import { Field, FieldLabel } from '@workspace/ui/components/field';
-import { Input } from '@workspace/ui/components/input';
-import { LoadingState, PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
+import {
+    LoadingState,
+    PageForm,
+    SettingRow,
+    SettingsRows,
+    SettingsSection,
+    SwitchRow,
+} from '@workspace/ui/components/layout/app';
 import { NumberField } from '@workspace/ui/components/number-field';
 import { TextField } from '@workspace/ui/components/text-field';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
 import { ServerSettingsLoaded } from './server-settings-loaded';
 import { ServerStatusSection } from './server-status-section';
@@ -74,7 +79,6 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
         reset,
     } = usePageDraft(editable(settings), withDraft);
     const [orgNameDraft, setOrgNameDraft] = useState<string | null>(null);
-    const fieldId = useId();
 
     const orgName = orgNameDraft ?? config.orgName;
     const updateQuota = (key: keyof ServerSettings['quotas'], value: number) =>
@@ -142,35 +146,24 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
     return (
         <PageForm changed={orgNameChanged || settingsChanged} onSubmit={handleSave} onReset={handleReset}>
             <SettingsSection title="General">
-                <TextField
-                    label="Organization name"
-                    maxLength={ORG_NAME_MAX_LENGTH}
-                    value={orgName}
-                    onChange={setOrgNameDraft}
-                    problem={problems.orgName}
-                />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <Field>
-                        <FieldLabel htmlFor={`${fieldId}-domain`}>Web address</FieldLabel>
-                        <Input id={`${fieldId}-domain`} value={config.domain} disabled />
-                    </Field>
-                    <Field>
-                        <FieldLabel htmlFor={`${fieldId}-mail-domain`}>Mail domain</FieldLabel>
-                        <Input id={`${fieldId}-mail-domain`} value={config.mailDomain} disabled />
-                    </Field>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                    The web address and mail domain are set at first setup; changing them would lock every user out.
-                </p>
+                <SettingsRows>
+                    <TextField
+                        label="Organization name"
+                        maxLength={ORG_NAME_MAX_LENGTH}
+                        value={orgName}
+                        onChange={setOrgNameDraft}
+                        problem={problems.orgName}
+                    />
+                </SettingsRows>
             </SettingsSection>
 
-            <ServerStatusSection />
+            <ServerStatusSection domain={config.domain} mailDomain={config.mailDomain} />
 
             <SettingsSection
                 title="Mail"
                 description="The sender of the notifications, codes and invitations this server sends. Leave a field empty for the default shown."
             >
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <SettingsRows>
                     <TextField
                         label="Sender name"
                         maxLength={SENDER_NAME_MAX_LENGTH}
@@ -187,39 +180,41 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                         onChange={(address) => updateMail({ senderAddress: address.trim() })}
                         error={problems.senderAddress}
                     />
-                </div>
-                {relayHost && (
-                    <SwitchRow
-                        label="Relay sends as users"
-                        description={`Your relay allows sending from any address at ${config.mailDomain}. Off, mail on a user's behalf goes out as 'Name via ${orgName}' from the sender address.`}
-                        checked={current.mail.relaySendsAsUsers}
-                        onChange={(relaySendsAsUsers) => updateMail({ relaySendsAsUsers })}
-                    />
-                )}
-                {mailOff ? (
+                    {relayHost && (
+                        <SwitchRow
+                            label="Relay sends as users"
+                            description={`Your relay allows sending from any address at ${config.mailDomain}. Off, mail on a user's behalf goes out as 'Name via ${orgName}' from the sender address.`}
+                            checked={current.mail.relaySendsAsUsers}
+                            onChange={(relaySendsAsUsers) => updateMail({ relaySendsAsUsers })}
+                        />
+                    )}
+                    {!mailOff && (
+                        <SettingRow
+                            label="Test mail"
+                            description={
+                                senderChanged ? 'Save first: the test uses the saved sender.' : 'Sends one mail to you.'
+                            }
+                        >
+                            <Button
+                                variant="outline"
+                                onClick={() => sendTestMail.mutate()}
+                                pending={sendTestMail.isPending}
+                                disabled={senderChanged}
+                            >
+                                Send test mail
+                            </Button>
+                        </SettingRow>
+                    )}
+                </SettingsRows>
+                {mailOff && (
                     <p className="text-sm text-muted-foreground">
                         Mail is off: this server hosts no mailboxes and has no relay, so it sends no email.
                     </p>
-                ) : (
-                    <div className="flex items-center gap-3">
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => sendTestMail.mutate()}
-                            pending={sendTestMail.isPending}
-                            disabled={senderChanged}
-                        >
-                            Send test mail
-                        </Button>
-                        <p className="text-sm text-muted-foreground">
-                            {senderChanged ? 'Save first: the test uses the saved sender.' : 'Sends one mail to you.'}
-                        </p>
-                    </div>
                 )}
             </SettingsSection>
 
             <SettingsSection title="Storage quotas">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <SettingsRows>
                     <NumberField
                         label={`${homeDataLabel} (MB)`}
                         min={QUOTA_MIN_MB}
@@ -251,7 +246,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                         description="0 keeps deleted files until the Trash is emptied."
                         problem={problems.trash}
                     />
-                </div>
+                </SettingsRows>
             </SettingsSection>
 
             <SettingsSection
@@ -282,21 +277,23 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                 title="Security log"
                 description="Eigen keeps today and this many whole days before it, and deletes older days at the next daily sweep. Backups keep their own copy. Keep at least 90 days to look back at an incident."
             >
-                <NumberField
-                    label="Days to keep the security log"
-                    min={SECURITY_LOG_DAYS_MIN}
-                    max={SECURITY_LOG_DAYS_MAX}
-                    value={logDays}
-                    onChange={(value) => setDraft((prev) => ({ ...prev, security: { logDays: value } }))}
-                    problem={problems.logDays}
-                />
+                <SettingsRows>
+                    <NumberField
+                        label="Days to keep the security log"
+                        min={SECURITY_LOG_DAYS_MIN}
+                        max={SECURITY_LOG_DAYS_MAX}
+                        value={logDays}
+                        onChange={(value) => setDraft((prev) => ({ ...prev, security: { logDays: value } }))}
+                        problem={problems.logDays}
+                    />
+                </SettingsRows>
             </SettingsSection>
 
             <SettingsSection
                 title="Email notifications"
                 description="Send email when a notification fires. Anyone with an account gets the in-app notification either way."
             >
-                <div className="space-y-3">
+                <SettingsRows>
                     <SwitchRow
                         label="Email guests when added to share"
                         description="A guest rarely has Eigen open, and one who never signed in has no bell, so email is how they find out."
@@ -333,7 +330,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                         checked={current.notifications.email.ownerOnAccessRequest}
                         onChange={(v) => updateEmailFlag('ownerOnAccessRequest', v)}
                     />
-                </div>
+                </SettingsRows>
             </SettingsSection>
         </PageForm>
     );

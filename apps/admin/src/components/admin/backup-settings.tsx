@@ -12,14 +12,13 @@ import type { ServerSettings, ServerSettingsSaved, ServerSettingsView } from '@w
 import type { DeepPartial } from '@workspace/lib/types/util';
 import { wholeNumberProblem } from '@workspace/lib/validation';
 import { Alert, AlertDescription } from '@workspace/ui/components/alert';
-import { Field, FieldLabel } from '@workspace/ui/components/field';
-import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
+import { PageForm, SettingsRows, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { S3ConfigCard } from '@workspace/ui/components/mount';
 import { NumberField } from '@workspace/ui/components/number-field';
-import { OptionSelect } from '@workspace/ui/components/option-select';
+import { SelectField } from '@workspace/ui/components/select-field';
 import { AlertTriangle, X } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
 import { ServerArchivesSection } from './server-archives-section';
 import { ServerSettingsLoaded } from './server-settings-loaded';
@@ -45,7 +44,6 @@ function BackupSettingsForm({ backups }: { backups: ServerSettingsView['backups'
     const { data: archives } = useServerArchives();
     const { draft, setDraft, current, changed, reset } = usePageDraft(editable(backups), withDraft);
     const [notice, setNotice] = useState<Pick<ServerSettingsSaved, 'notice' | 'warning'> | null>(null);
-    const fieldId = useId();
 
     // The draft keeps only the half the owner changed. The server checks the bucket only when a save carries the
     // upload half, so a change to the schedule alone skips that check.
@@ -83,59 +81,51 @@ function BackupSettingsForm({ backups }: { backups: ServerSettingsView['backups'
     return (
         <PageForm changed={changed} onSubmit={handleSave} onReset={reset}>
             <SettingsSection title="Schedule">
-                <SwitchRow
-                    label="Back up every night"
-                    description="A Full backup once a day at the time below. Turned on after that time, the first one starts within a few minutes."
-                    checked={schedule.enabled}
-                    onChange={(enabled) => updateSchedule({ enabled })}
-                />
-                {schedule.enabled && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <Field>
-                            <FieldLabel htmlFor={`${fieldId}-time`}>Time</FieldLabel>
-                            <OptionSelect
-                                id={`${fieldId}-time`}
+                <SettingsRows>
+                    <SwitchRow
+                        label="Back up every night"
+                        description="A Full backup once a day at the time below. Turned on after that time, the first one starts within a few minutes."
+                        checked={schedule.enabled}
+                        onChange={(enabled) => updateSchedule({ enabled })}
+                    />
+                    {schedule.enabled && (
+                        <>
+                            <SelectField
+                                label="Time"
                                 value={schedule.hourUtc}
                                 onChange={(hourUtc) => updateSchedule({ hourUtc })}
                                 options={scheduleHours()}
-                                className="w-full"
                             />
-                        </Field>
-                        <NumberField
-                            label="Nightly backups to keep"
-                            min={1}
-                            max={BACKUP_KEEP_MAX}
-                            value={schedule.keep}
-                            onChange={(keep) => updateSchedule({ keep })}
-                            problem={problems.scheduleKeep}
+                            <NumberField
+                                label="Nightly backups to keep"
+                                min={1}
+                                max={BACKUP_KEEP_MAX}
+                                value={schedule.keep}
+                                onChange={(keep) => updateSchedule({ keep })}
+                                problem={problems.scheduleKeep}
+                            />
+                        </>
+                    )}
+                    {schedule.enabled && archives?.hasS3Mounts && (
+                        <SwitchRow
+                            label="Include files in S3 buckets"
+                            description="Copies every file of each S3 mount. Off, the backup holds their file list and the bucket keeps the files."
+                            checked={schedule.withS3}
+                            onChange={(withS3) => updateSchedule({ withS3 })}
                         />
-                    </div>
-                )}
-                {schedule.enabled && archives?.hasS3Mounts && (
-                    <SwitchRow
-                        label="Include files in S3 buckets"
-                        description="Copies every file of each S3 mount. Off, the backup holds their file list and the bucket keeps the files."
-                        checked={schedule.withS3}
-                        onChange={(withS3) => updateSchedule({ withS3 })}
-                    />
-                )}
+                    )}
+                </SettingsRows>
             </SettingsSection>
 
             <SettingsSection title="Backup bucket">
-                <SwitchRow
-                    label="Upload to a backup bucket"
-                    description="Each backup that verifies goes to a private S3 bucket that holds nothing else of Eigen. Backups made before an update stay on this server."
-                    checked={upload.enabled}
-                    onChange={(enabled) => updateUpload({ enabled })}
-                />
-                {upload.enabled && (
-                    <>
-                        <S3ConfigCard
-                            value={upload.s3}
-                            onChange={(s3) => updateUpload({ s3 })}
-                            onCheck={(config) => checkDestination.mutateAsync(config)}
-                            saved={backups.upload.s3}
-                        />
+                <SettingsRows>
+                    <SwitchRow
+                        label="Upload to a backup bucket"
+                        description="Each backup that verifies goes to a private S3 bucket that holds nothing else of Eigen. Backups made before an update stay on this server."
+                        checked={upload.enabled}
+                        onChange={(enabled) => updateUpload({ enabled })}
+                    />
+                    {upload.enabled && (
                         <NumberField
                             label="Backups to keep in the bucket"
                             min={1}
@@ -144,7 +134,15 @@ function BackupSettingsForm({ backups }: { backups: ServerSettingsView['backups'
                             onChange={(keep) => updateUpload({ keep })}
                             problem={problems.uploadKeep}
                         />
-                    </>
+                    )}
+                </SettingsRows>
+                {upload.enabled && (
+                    <S3ConfigCard
+                        value={upload.s3}
+                        onChange={(s3) => updateUpload({ s3 })}
+                        onCheck={(config) => checkDestination.mutateAsync(config)}
+                        saved={backups.upload.s3}
+                    />
                 )}
                 {notice && (
                     <Alert variant="warning">

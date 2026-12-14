@@ -22,7 +22,7 @@ import { useId, useState } from 'react';
 import { AllowSsoDialog } from './allow-sso-dialog';
 import { BackupSection } from './backup-section';
 import { DeactivateDialog } from './deactivate-dialog';
-import { DetailRow } from './detail-row';
+import { DetailRow, DetailRows } from './detail-row';
 import { MakeAdminDialog } from './make-admin-dialog';
 import { RemoveTwoFactorDialog } from './remove-two-factor-dialog';
 import { ResetPasswordDialog } from './reset-password-dialog';
@@ -254,7 +254,7 @@ type AccountRowsProps = {
 function AccountRows({ user, guest, edit }: AccountRowsProps) {
     const roleId = useId();
     return (
-        <div className="space-y-4">
+        <DetailRows>
             {!guest && (
                 <DetailRow label="Role" htmlFor={edit?.role && roleId}>
                     {edit?.role ? (
@@ -295,7 +295,7 @@ function AccountRows({ user, guest, edit }: AccountRowsProps) {
             )}
             <DetailRow label="Last active">{user.lastActiveAt ? formatTimeAgo(user.lastActiveAt) : '—'}</DetailRow>
             <DetailRow label="Joined">{formatDate(user.createdAt)}</DetailRow>
-        </div>
+        </DetailRows>
     );
 }
 

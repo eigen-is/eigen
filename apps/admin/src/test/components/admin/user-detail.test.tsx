@@ -188,7 +188,7 @@ test('Save sends one role write once and spins while it saves', async () => {
 
 // The value beside "Single sign-on", or null when the row is not there.
 const ssoRow = (detail: HTMLElement) => {
-    const label = [...detail.querySelectorAll('span')].find((span) => span.textContent === 'Single sign-on');
+    const label = [...detail.querySelectorAll('dt')].find((dt) => dt.textContent === 'Single sign-on');
     return label ? (label.nextElementSibling?.textContent ?? '') : null;
 };
 
@@ -225,9 +225,9 @@ test('Role reads the role as text in the view', async () => {
 });
 
 const ROW_LABELS = ['Role', 'Single sign-on', 'Two-factor', 'Deactivated', 'Last active', 'Joined'];
-// The account's row labels in the order they show; the form labels its role select.
+// The account's row labels in the order they show.
 const rowLabels = (detail: HTMLElement) =>
-    [...detail.querySelectorAll('span, label')].filter((l) => ROW_LABELS.includes(l.textContent ?? ''));
+    [...detail.querySelectorAll('dt')].filter((l) => ROW_LABELS.includes(l.textContent ?? ''));
 // The row a label names, or undefined when the detail has none.
 const detailRow = (detail: HTMLElement, label: string) =>
     rowLabels(detail).find((l) => l.textContent === label)?.parentElement ?? undefined;
@@ -235,7 +235,7 @@ const detailRow = (detail: HTMLElement, label: string) =>
 const rowState = (detail: HTMLElement, label: string) => {
     const row = detailRow(detail, label);
     if (!row) return null;
-    const state = row.lastElementChild;
+    const state = row.querySelector('dd > div');
     return (state?.firstElementChild ?? state)?.textContent ?? '';
 };
 const twoFactorRow = (detail: HTMLElement) => rowState(detail, 'Two-factor');

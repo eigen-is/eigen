@@ -11,7 +11,7 @@ import { useUpdateServerSettings } from '@workspace/lib/settings';
 import type { LandingLink, ServerSettings } from '@workspace/lib/types/settings';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
-import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
+import { PageForm, SettingsRows, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { TextField } from '@workspace/ui/components/text-field';
 import { Plus, Trash2 } from 'lucide-react';
@@ -46,13 +46,15 @@ function LandingPageSettingsForm({ landing }: { landing: ServerSettings['landing
 
     return (
         <PageForm changed={changed} onSubmit={handleSave} onReset={reset}>
-            <SettingsSection title="Install section">
-                <SwitchRow
-                    label="Show install section"
-                    description="Adds the install instructions to the public landing page."
-                    checked={current.showInstall}
-                    onChange={(showInstall) => setDraft((prev) => ({ ...prev, showInstall }))}
-                />
+            <SettingsSection>
+                <SettingsRows>
+                    <SwitchRow
+                        label="Show install section"
+                        description="Adds the install instructions to the public landing page."
+                        checked={current.showInstall}
+                        onChange={(showInstall) => setDraft((prev) => ({ ...prev, showInstall }))}
+                    />
+                </SettingsRows>
             </SettingsSection>
 
             <SettingsSection

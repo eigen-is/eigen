@@ -8,7 +8,7 @@ import { GUEST_INACTIVITY_DAYS_MAX, GUEST_INACTIVITY_DAYS_MIN } from '@workspace
 import { useUpdateServerSettings } from '@workspace/lib/settings';
 import type { ServerSettings } from '@workspace/lib/types/settings';
 import { wholeNumberProblem } from '@workspace/lib/validation';
-import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
+import { PageForm, SettingsRows, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { NumberField } from '@workspace/ui/components/number-field';
 import { usePageDraft } from './hooks/use-page-draft';
 import { ServerSettingsLoaded } from './server-settings-loaded';
@@ -43,36 +43,30 @@ function GuestSettingsForm(loaded: GuestAccessSettings) {
 
     return (
         <PageForm changed={changed} onSubmit={handleSave} onReset={reset}>
-            <SettingsSection title="Open signup">
-                <SwitchRow
-                    label="Allow open guest signup"
-                    description="On, anyone can ask for a sign-in code with their email address, even before anything is shared with them. Off, only someone who has something shared with them gets a code."
-                    checked={current.guests.openSignup}
-                    onChange={(openSignup) => update({ openSignup })}
-                />
-            </SettingsSection>
-
-            <SettingsSection title="Public links">
-                <SwitchRow
-                    label="Allow public links"
-                    description="Members can share a file, folder or document with anyone who has its link. No account needed."
-                    checked={current.sharing.publicLinks}
-                    onChange={(publicLinks) => setDraft((prev) => ({ ...prev, sharing: { publicLinks } }))}
-                />
-            </SettingsSection>
-
-            <SettingsSection
-                title="Inactivity cleanup"
-                description="Once a day, guest accounts that have not been active for this many days are deleted, unless they are deactivated. What was shared with them stays, so a guest who signs in again gets it back."
-            >
-                <NumberField
-                    label="Days of inactivity before deletion"
-                    min={GUEST_INACTIVITY_DAYS_MIN}
-                    max={GUEST_INACTIVITY_DAYS_MAX}
-                    value={days}
-                    onChange={(inactivityDays) => update({ inactivityDays })}
-                    problem={daysProblem}
-                />
+            <SettingsSection>
+                <SettingsRows>
+                    <SwitchRow
+                        label="Allow open guest signup"
+                        description="On, anyone can ask for a sign-in code with their email address, even before anything is shared with them. Off, only someone who has something shared with them gets a code."
+                        checked={current.guests.openSignup}
+                        onChange={(openSignup) => update({ openSignup })}
+                    />
+                    <SwitchRow
+                        label="Allow public links"
+                        description="Members can share a file, folder or document with anyone who has its link. No account needed."
+                        checked={current.sharing.publicLinks}
+                        onChange={(publicLinks) => setDraft((prev) => ({ ...prev, sharing: { publicLinks } }))}
+                    />
+                    <NumberField
+                        label="Days of inactivity before deletion"
+                        description="Once a day, guest accounts that have not been active for this many days are deleted, unless they are deactivated. What was shared with them stays, so a guest who signs in again gets it back."
+                        min={GUEST_INACTIVITY_DAYS_MIN}
+                        max={GUEST_INACTIVITY_DAYS_MAX}
+                        value={days}
+                        onChange={(inactivityDays) => update({ inactivityDays })}
+                        problem={daysProblem}
+                    />
+                </SettingsRows>
             </SettingsSection>
         </PageForm>
     );

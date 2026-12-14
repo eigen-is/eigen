@@ -28,7 +28,7 @@ import { SelectField } from '@workspace/ui/components/select-field';
 import { TextField } from '@workspace/ui/components/text-field';
 import { UserDetailHero } from '@workspace/ui/components/user';
 import { useState } from 'react';
-import { DetailRow } from './detail-row';
+import { DetailRow, DetailRows } from './detail-row';
 import type { TeamAddressDraft } from './team-address-fields';
 import {
     NO_MEMBERS_NOTE,
@@ -126,25 +126,27 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                     </Button>
                 }
             >
-                <DetailRow label="Calendar">
-                    {calendarEnabled ? `Enabled (${CALENDAR_PERMISSION_LABELS[calendarPermission]})` : 'Disabled'}
-                </DetailRow>
-                {mailDomain && (
-                    <DetailRow
-                        label="Team mail"
-                        note={
-                            mail === 'copies' && settings?.noMemberMailbox
-                                ? "No member has a mailbox on this server, so mail to this address goes to the organization's admins."
-                                : mail === 'mailbox' && noMembers && NO_MEMBERS_NOTE
-                        }
-                    >
-                        {settings?.address
-                            ? `${settings.address} (${TEAM_MAIL_LABELS[mail]}${settings.internalOnly ? ', internal only' : ''})`
-                            : 'None'}
+                <DetailRows>
+                    <DetailRow label="Calendar">
+                        {calendarEnabled ? `Enabled (${CALENDAR_PERMISSION_LABELS[calendarPermission]})` : 'Disabled'}
                     </DetailRow>
-                )}
-                <DetailRow label="Notify members">{notifyMembers ? 'Enabled' : 'Disabled'}</DetailRow>
-                {overridesText && <DetailRow label="Quota overrides">{overridesText}</DetailRow>}
+                    {mailDomain && (
+                        <DetailRow
+                            label="Team mail"
+                            note={
+                                mail === 'copies' && settings?.noMemberMailbox
+                                    ? "No member has a mailbox on this server, so mail to this address goes to the organization's admins."
+                                    : mail === 'mailbox' && noMembers && NO_MEMBERS_NOTE
+                            }
+                        >
+                            {settings?.address
+                                ? `${settings.address} (${TEAM_MAIL_LABELS[mail]}${settings.internalOnly ? ', internal only' : ''})`
+                                : 'None'}
+                        </DetailRow>
+                    )}
+                    <DetailRow label="Notify members">{notifyMembers ? 'Enabled' : 'Disabled'}</DetailRow>
+                    {overridesText && <DetailRow label="Quota overrides">{overridesText}</DetailRow>}
+                </DetailRows>
             </SettingsSection>
         </>
     );

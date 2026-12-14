@@ -89,7 +89,8 @@ test('the days field can be emptied and retyped, and days outside 1 to 365 are r
     expect(days.value).toBe('0');
     await act(async () => pressEnter(days));
     expect(saveSettings).not.toHaveBeenCalled();
-    const message = document.getElementById(days.getAttribute('aria-describedby') ?? '');
+    // The field's hint is read out first, then what is wrong.
+    const message = document.getElementById(days.getAttribute('aria-describedby')?.split(' ').at(-1) ?? '');
     expect(message?.textContent).toBe('Use a whole number from 1 to 365');
 
     await type(DAYS, '365');
