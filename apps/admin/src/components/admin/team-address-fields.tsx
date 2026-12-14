@@ -4,7 +4,7 @@
 // and one note at the foot says before Save what the change costs the team, its mail or its guests.
 
 import type { TeamAddress } from '@workspace/lib/types/settings';
-import { memberAddress, validateTeamLocalPart } from '@workspace/lib/validation';
+import { addressLocalPart, memberAddress, validateTeamLocalPart } from '@workspace/lib/validation';
 import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import { Field, FieldContent, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
@@ -146,6 +146,16 @@ export function teamAddressProblem(draft: TeamAddressDraft): string | undefined 
     const localPart = draft.address.trim().toLowerCase();
     if (!localPart) return 'Add an address';
     return validateTeamLocalPart(localPart) ?? undefined;
+}
+
+// The form's choice for an address as it is saved, undefined while the team loads.
+export function teamAddressDraft(saved: TeamAddress | undefined): TeamAddressDraft {
+    if (!saved?.address) return { mail: 'off', address: '', internalOnly: false };
+    return {
+        mail: saved.mailbox ? 'mailbox' : 'copies',
+        address: addressLocalPart(saved.address),
+        internalOnly: saved.internalOnly,
+    };
 }
 
 // What the address write sends, or undefined while the address is as saved. An address switched off goes as none,
