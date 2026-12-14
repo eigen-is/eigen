@@ -13,9 +13,8 @@ import { getAuthDrizzleDb } from '../auth/auth';
 import { getMailDomain, getServerConfig, isMemberDomainAddress } from '../config/server-config';
 import { getTeamExists } from '../team/team';
 
-// The better-auth session user with its plugin and Eigen's own columns, such as twoFactorEnabled and the guest marker
-// role. It is inferred from the configured `auth`, so it follows the plugins and matches what getSession hands the
-// route handlers.
+// Inferred from the configured `auth`, so it has the columns of the plugins and Eigen's own, such as the guest marker
+// role, and matches what getSession hands the route handlers.
 export type User = typeof auth.$Infer.Session.user;
 
 // The name to show for whoever did something: their name, else the part of their address before the @.

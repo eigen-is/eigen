@@ -27,9 +27,8 @@ type ChatSections = {
     teams: { id: string; name: string; chats: DrivePath[] }[];
 };
 
-// One aggregate request for the personal and team chats, split into sidebar sections that keep its newest-first
-// order. A caller that shows them only now and then, such as the New chat wizard in team mode, passes `enabled` false
-// until it does.
+// One request for the personal and team chats, split into sidebar sections that keep its newest-first order. A caller
+// that shows them only now and then, such as the New chat wizard, passes `enabled` false until it does.
 export function useChatSections(enabled: boolean = true): ChatSections & { isLoading: boolean } {
     const { data: chats, isLoading } = useAggregateMimeContent(CHAT_MIME_SLUG, STALE_TIME.ONE_MINUTE, enabled);
     const { data: myTeams, isLoading: teamsLoading } = useMyTeams();

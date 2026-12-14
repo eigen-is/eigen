@@ -136,9 +136,8 @@ export async function importCards(contacts: Contacts, bytes: Uint8Array): Promis
 // The lines a later export of the same card writes differently: the app that wrote it, when, and in which version.
 const NOT_CONTENT = new Set(['PRODID', 'REV', 'VERSION']);
 
-// A card with no UID, such as every card macOS Contacts exports, gets one made from its content, so importing the same
-// file again finds it by UID and skips it. A card with no email has nothing else to match on. Only an identical card
-// matches, so two people are never taken for one, and a card changed since imports as a new card.
+// A card with no UID, such as every one macOS Contacts exports, gets one made from its content, so a second import of
+// the file skips it. Only an identical card matches, so two people are never taken for one.
 function withMintedUid(parsed: ParsedCard): string {
     const content = parsed.lines
         .filter((line) => !NOT_CONTENT.has(line.name))

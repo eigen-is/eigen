@@ -44,9 +44,8 @@ export type UpdateContactInput = CreateContactInput & {
     etag: string;
 };
 
-// One entry of the address suggestions: personal contacts and team members merged without duplicates. A team member
-// carries its team, so the command palette can open the member's page in that team, and its reference, so a picker
-// that shares hands on the person and not the address. A personal contact may carry its card's photo.
+// A team member carries its team, so the command palette can open the member's page there, and its reference, so a
+// picker that shares hands on the person and not the address.
 export type ContactSuggestion = { id: string; displayName: string; email: string; avatar?: string } & (
     | { kind: 'team'; teamId: string; ref: Reference }
     | { kind: 'personal'; ref?: Reference }
