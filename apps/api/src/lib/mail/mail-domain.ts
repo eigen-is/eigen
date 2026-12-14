@@ -71,6 +71,9 @@ function blankAttachmentBytes<T extends Pick<Email, 'attachments'>>(email: T): T
     return email;
 }
 
+// A draft as a save left it: the file it wrote, and what is in that file.
+type SavedDraft = { draft: EmailDraft; filename: string; bytes: Buffer };
+
 // A send nobody took: a server that refused every recipient names a typo the user can fix, anything else is ours.
 function unsentError(refused: readonly string[]): ApiError {
     return refused.length
@@ -395,12 +398,13 @@ export class Mail {
     // -- Draft & Send --
 
     public async messageHandleDraft(email: NewDraft, options: DraftUpdateOptions = {}): Promise<EmailDraft> {
-        return blankAttachmentBytes(await this.writeDraft(email, options));
+        const { draft } = await this.writeDraft(email, options);
+        return blankAttachmentBytes(draft);
     }
 
     // The request is the whole draft: a field it leaves out is cleared. Only the attachments live on the server alone,
     // so it names the parts to keep.
-    private async writeDraft(email: NewDraft, options: DraftUpdateOptions): Promise<EmailDraft> {
+    private async writeDraft(email: NewDraft, options: DraftUpdateOptions): Promise<SavedDraft> {
         const address = this.home.mailAddress;
         // A blank id counts as none, or the file would carry a `Message-ID: <@domain>`. Folded to NFC, so one spelling
         // reaches the filesystem.
@@ -431,7 +435,7 @@ export class Mail {
         const newId = existingId ?? createUniqueMessageId();
         const cleanHtml = email.html ?? '';
         const driveReferences = email.driveReferences ?? [];
-        const emlContent = await createEmlContent({
+        const bytes = await createEmlContent({
             id: newId,
             subject: email.subject ?? '',
             from: { value: [{ address, name: this.home.user.name }], text: address },
@@ -450,23 +454,23 @@ export class Mail {
 
         // Persist under the id baked into the EML header: a minted id leaves the wire Message-ID out of sync with the
         // Sent EML.
-        const saved = await this.store.saveDraft(emlContent, newId);
+        const { email: draft, filename } = await this.store.saveDraft(bytes, newId);
         // saveDraft always writes the D flag. The guard carries that rule into the type.
-        if (!isEmailDraft(saved)) throw new Error(`Draft '${saved.id}' was saved without the draft flag`);
+        if (!isEmailDraft(draft)) throw new Error(`Draft '${draft.id}' was saved without the draft flag`);
 
         for (const tempId of options.tempAttachmentIds ?? []) {
             await this.store.cleanupDraftTemp(tempId);
         }
 
         // A sync may drop the row of a draft an IMAP client replaced since, and then there is nothing to show.
-        const row = this.store.getSummary(saved.id);
+        const row = this.store.getSummary(draft.id);
         if (row) this.broadcast([buildMailEvent(SSEventType.MAIL_DRAFT_UPDATED, this.home.user.id, row)]);
 
         // What the composer sent, not the file's copy of it: the file's holds the pills, which a send draws afresh.
-        saved.html = cleanHtml;
-        saved.text = email.text ?? '';
-        saved.driveReferences = driveReferences;
-        return saved;
+        draft.html = cleanHtml;
+        draft.text = email.text ?? '';
+        draft.driveReferences = driveReferences;
+        return { draft, filename, bytes };
     }
 
     public async uploadDraftAttachment(request: Request, maxSize: number): Promise<DraftAttachmentUpload> {
@@ -527,7 +531,8 @@ export class Mail {
         options: SendDraftOptions = {},
     ): Promise<SentMailResult> {
         // The save hands back the parts' bytes for SMTP, and From pinned to the account.
-        const mail = await this.writeDraft(mailToSend, { keepAttachments: options.keepAttachments });
+        const saved = await this.writeDraft(mailToSend, { keepAttachments: options.keepAttachments });
+        const mail = saved.draft;
         const message = draftToOutboundMail(mail, this.home.mailAddress);
         const allRecipients = [...message.to, ...(message.cc ?? []), ...(message.bcc ?? [])];
 
@@ -609,17 +614,7 @@ export class Mail {
 
         // From here the mail is out, and an error would make the user send it twice. So a failure to file it in Sent or
         // to mark the message it answers is only logged.
-        const filed = await this.store.move([mail.id], MAILBOX_SENT, { draft: false }).catch((err: unknown) => {
-            console.error('mail: filing a sent message in Sent failed', err);
-            return undefined;
-        });
-        // A draft another tab or an IMAP client deleted while the mail was on its way leaves nothing to file.
-        for (const { email } of filed?.changed ?? []) {
-            this.broadcast([
-                buildMailEvent(SSEventType.MAIL_MOVED, this.home.user.id, email),
-                buildMailEvent(SSEventType.MAIL_SENT, this.home.user.id, email),
-            ]);
-        }
+        await this.fileSent(saved).catch((err) => console.error('mail: filing a sent message in Sent failed', err));
         if (mail.repliedToId) {
             await this.messageSetReplied(mail.repliedToId).catch((err) =>
                 console.error('mail: marking the answered message failed', err),
@@ -628,5 +623,19 @@ export class Mail {
 
         blankAttachmentBytes(mail);
         return failedRecipients.length ? { ...mail, failedRecipients } : mail;
+    }
+
+    // A draft that a colleague saved again or deleted while the mail was on its way is theirs to keep or lose, so what
+    // went out becomes a message of its own in Sent.
+    private async fileSent({ draft, filename, bytes }: SavedDraft): Promise<void> {
+        const { changed, failed } = await this.store.moveToSent(draft.id, filename);
+        for (const { email } of changed) {
+            this.broadcast([
+                buildMailEvent(SSEventType.MAIL_MOVED, this.home.user.id, email),
+                buildMailEvent(SSEventType.MAIL_SENT, this.home.user.id, email),
+            ]);
+        }
+        if (changed.length + failed.length > 0) return;
+        await this.store.append(MAILBOX_SENT, bytes, parseMail(bytes), { isRead: true });
     }
 }

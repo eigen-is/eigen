@@ -10,6 +10,7 @@ import {
     MAILBOX_DRAFTS,
     MAILBOX_INBOX,
     MAILBOX_JUNK,
+    MAILBOX_SENT,
     mailboxListFlags,
     STANDARD_MAILBOXES,
 } from '@workspace/lib/constants/mailboxes';
@@ -347,11 +348,11 @@ export class MaildirStore {
         mailbox: string,
         message: Buffer,
         parsed: ParsedMail | undefined,
-        opts?: { arrival?: boolean; receivedAt?: Date },
+        opts?: { arrival?: boolean; receivedAt?: Date; isRead?: boolean },
     ): Promise<string> {
         if (!this.opened) throw new ApiError(503, 'This mailbox is not open yet. Try again in a moment.');
         const uniqueId = createUniqueMessageId();
-        const filename = buildMaildirFilename(uniqueId, {}, message.byteLength);
+        const filename = buildMaildirFilename(uniqueId, { seen: opts?.isRead }, message.byteLength);
         const receivedAt = opts?.receivedAt ?? new Date();
         const row = parsed && {
             ...indexedEmailOf(uniqueId, mailbox, parsed, message.byteLength),
@@ -370,7 +371,7 @@ export class MaildirStore {
         return uniqueId;
     }
 
-    public async saveDraft(bytes: Buffer, messageId: string): Promise<Email> {
+    public async saveDraft(bytes: Buffer, messageId: string): Promise<{ email: Email; filename: string }> {
         // Parsed off the lock: these bytes are exactly what parseEml would read back from the delivered file.
         const parsed = parseEmlBytes(messageId, MAILBOX_DRAFTS, bytes);
 
@@ -392,15 +393,28 @@ export class MaildirStore {
             const receivedAt = new Date();
             await this.deliver(MAILBOX_DRAFTS, filename, bytes, receivedAt);
 
-            const saved: Email = { ...parsed, receivedAt, ...emailFlagsOf(filename) };
-            this.db.insertEmails([{ ...saved, filename }]);
-            this.indexBytes += saved.size - (replaced?.size ?? 0);
+            const email: Email = { ...parsed, receivedAt, ...emailFlagsOf(filename) };
+            this.db.insertEmails([{ ...email, filename }]);
+            this.indexBytes += email.size - (replaced?.size ?? 0);
             // The old file goes last, so a crash leaves the draft twice and never not at all. A sync keeps the newer.
             if (replaced) {
                 await this.storage.unlinkDurable(path.join(this.curOf(replaced.mailbox), replaced.filename));
             }
-            return saved;
+            return { email, filename };
         });
+    }
+
+    // Moves a draft that went out to Sent, unless its file is no longer the one saved for the send. The draft flag goes
+    // in the same rename, so a save queued on the lock never finds a sent message that is still a draft.
+    public async moveToSent(messageId: string, savedAs: string): Promise<FileChanges<RenamedMessage>> {
+        const [stem] = savedAs.split(':');
+        return this.storeLock.run(() =>
+            this.renameFiles([messageId], (_email, filename) =>
+                filename.split(':')[0] === stem
+                    ? { mailbox: MAILBOX_SENT, filename: filenameWithFlags(filename, { draft: false }) }
+                    : undefined,
+            ),
+        );
     }
 
     public async delete(messageIds: readonly string[]): Promise<FileChanges<EmailSummary>> {
@@ -417,21 +431,14 @@ export class MaildirStore {
         );
     }
 
-    // Flags change in the same rename, so a save queued on the lock never finds a sent message that is still a draft. A
-    // message already in the target stays where it is.
-    public async move(
-        messageIds: readonly string[],
-        targetMailbox: string,
-        flags: Partial<Record<MailFlag, boolean>> = {},
-    ): Promise<FileChanges<RenamedMessage>> {
+    // A message already in the target stays where it is.
+    public async move(messageIds: readonly string[], targetMailbox: string): Promise<FileChanges<RenamedMessage>> {
         return this.storeLock.run(async () => {
             if (!(await this.mailboxExists(targetMailbox))) {
                 throw new ApiError(404, `Target mailbox '${targetMailbox}' not found`);
             }
             return this.renameFiles(messageIds, (email, filename) =>
-                email.mailbox === targetMailbox
-                    ? undefined
-                    : { mailbox: targetMailbox, filename: filenameWithFlags(filename, flags) },
+                email.mailbox === targetMailbox ? undefined : { mailbox: targetMailbox, filename },
             );
         });
     }
