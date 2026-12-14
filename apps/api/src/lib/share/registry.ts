@@ -36,7 +36,7 @@ export async function removeEntriesFromSource(fromUserId: string): Promise<void>
     db.delete(shareRegistry).where(eq(shareRegistry.fromUserId, fromUserId)).run();
 }
 
-// An address is kept in lower case, and a team id in its own case, as lowercasing it would name no team.
+// An address is kept in its one spelling, and a team id in its own case, as lowercasing it would name no team.
 export function storedTarget(target: string): string {
     return emailReference(target) ?? target;
 }

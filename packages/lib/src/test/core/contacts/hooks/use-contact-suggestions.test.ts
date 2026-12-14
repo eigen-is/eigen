@@ -1,5 +1,6 @@
 // The internal-only list, such as chat's /invite, holds every team member, whatever their address's domain, and a
-// contact card only on the mail domain or on a domain whose members sign in by SSO.
+// contact card only on the mail domain or on a domain whose members sign in by SSO. A card keeps an address as a phone
+// wrote it, and the list offers it in the letters people read.
 import { afterAll, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { installHappyDom } from '../../../happy-dom';
@@ -40,7 +41,7 @@ mock.module('../../../../core/contacts/hooks/use-contacts', () => ({
         data: [
             card('Mail', 'kim.mail@example.org'),
             card('Sso', 'kim.sso@acme.com'),
-            card('Outside', 'kim@elsewhere.net'),
+            card('Outside', 'Kim@xn--mnchen-3ya.de'),
         ],
         isLoading: false,
     }),
@@ -69,6 +70,6 @@ test('an internal-only list keeps a teammate on an SSO domain and a card on the 
         'kim@acme.com',
         'kim.mail@example.org',
         'kim.sso@acme.com',
-        'kim@elsewhere.net',
+        'kim@münchen.de',
     ]);
 });

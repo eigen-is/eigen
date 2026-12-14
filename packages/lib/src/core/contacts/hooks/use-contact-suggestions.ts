@@ -82,22 +82,21 @@ export function useContactSuggestions(
 
                 if (!nameMatch && !emailMatch) continue;
 
-                const bestEmail = emailMatch || contactAddress(contact, domain);
-                const emailDomain = addressDomain(bestEmail);
+                const email = cleanAddress(emailMatch || contactAddress(contact, domain));
+                const emailDomain = addressDomain(email);
                 const internal = emailDomain === domain || !!ssoDomains?.includes(emailDomain);
                 if (onlyInternalMails && !internal) continue;
-                const emailKey = cleanAddress(bestEmail);
-                const ref = refOf(emailKey);
-                if (excluded.has(emailKey) || (ref && excluded.has(ref))) continue;
-                if (query.includes(bestEmail)) continue;
-                if (seenEmails.has(emailKey)) continue;
+                const ref = refOf(email);
+                if (excluded.has(email) || (ref && excluded.has(ref))) continue;
+                if (query.includes(email)) continue;
+                if (seenEmails.has(email)) continue;
 
-                seenEmails.add(emailKey);
+                seenEmails.add(email);
                 results.push({
                     kind: 'personal',
                     id: contact.id,
                     displayName: fullName,
-                    email: bestEmail,
+                    email,
                     avatar: contact.avatar,
                 });
             }

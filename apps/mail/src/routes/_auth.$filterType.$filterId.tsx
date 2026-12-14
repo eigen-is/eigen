@@ -11,6 +11,7 @@ import { useSpaceSettings } from '@workspace/lib/space';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import { isEmailDraft } from '@workspace/lib/types/mail';
+import { cleanAddress } from '@workspace/lib/validation';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { EmptyState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
@@ -40,7 +41,7 @@ export const Route = createFileRoute('/_auth/$filterType/$filterId')({
         mailId: typeof search.mailId === 'string' ? search.mailId : undefined,
         // mode stays 'compose' once auto-save gives a new draft its mailId, so the composer keeps its session.
         mode: typeof search.mode === 'string' ? search.mode : undefined,
-        to: typeof search.to === 'string' ? search.to.toLowerCase() : undefined,
+        to: typeof search.to === 'string' ? cleanAddress(search.to) : undefined,
         attach: typeof search.attach === 'string' ? search.attach : undefined,
         q: typeof search.q === 'string' ? search.q : undefined,
     }),
