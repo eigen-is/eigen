@@ -14,6 +14,7 @@ import {
     useDeleteAppPassword,
     useSsoSignIn,
 } from '@workspace/lib/auth';
+import { APP_PASSWORD_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { formatDate } from '@workspace/lib/date';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Alert, AlertDescription } from '@workspace/ui/components/alert';
@@ -110,6 +111,7 @@ export function AppPasswords({ email }: { email: string }) {
                         value={name}
                         onChange={setName}
                         message={FIELD_MESSAGES.nameMissing}
+                        maxLength={APP_PASSWORD_NAME_MAX_LENGTH}
                         className="flex-1 gap-1"
                     />
                     <Button type="submit" className="mt-6" pending={pending}>

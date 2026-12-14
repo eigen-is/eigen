@@ -6,6 +6,7 @@
 // still loading or that would not load shows only Close, with a retry for the one that failed. Making, filling and
 // deleting a new calendar is the hook's, pinned in packages/lib's use-transfer test.
 import { expect, mock, test } from 'bun:test';
+import { CALENDAR_NAME_MAX_LENGTH } from '@workspace/lib/constants/calendar';
 import { importSourceOf, subjectFromMailAttachment } from '@workspace/lib/file-subject';
 import { expectFormContract, field, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
@@ -111,7 +112,7 @@ const { act, createElement, useState } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { ImportToCalendarPicker } = await import('../../../components/calendar/import-to-calendar-picker');
 
-const subject = subjectFromMailAttachment('owner-1', 'message-1', 0, {
+let subject = subjectFromMailAttachment('owner-1', 'message-1', 0, {
     contentType: 'text/calendar; method=REQUEST',
     filename: 'Autumn market.ics',
     size: 2048,
@@ -282,6 +283,21 @@ test('New calendar asks for one named after the file, in the viewer’s own home
     expect(handed).toEqual([{ kind: 'new', name: 'Autumn market', color: expect.any(String) }]);
     expect(closed.count).toBe(1);
     await cleanup();
+});
+
+test('a new calendar named after a file with a longer name is cut to what a calendar takes', async () => {
+    const short = subject;
+    subject = subjectFromMailAttachment('owner-1', 'message-1', 0, {
+        contentType: 'text/calendar',
+        filename: `${'m'.repeat(CALENDAR_NAME_MAX_LENGTH + 20)}.ics`,
+        size: 2048,
+    });
+    const { chooseCalendar, cleanup, nameInput } = await open();
+    await chooseCalendar('New calendar');
+    expect(nameInput().value).toBe('m'.repeat(CALENDAR_NAME_MAX_LENGTH));
+    expect(nameInput().getAttribute('maxlength')).toBe(String(CALENDAR_NAME_MAX_LENGTH));
+    await cleanup();
+    subject = short;
 });
 
 test('Enter in the new calendar’s name imports into a calendar of that name, trimmed', async () => {
