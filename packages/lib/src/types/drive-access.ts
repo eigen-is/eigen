@@ -81,7 +81,7 @@ export type DriveAccessItem =
     | (InheritedAccessItem & { owner?: never; inherited: true });
 
 // A mail recipient as the border reads it: `ref` is null for an address on this server's domain that no member or
-// team holds, and for one whose domain ends in a dot.
+// team holds.
 export type DriveAccessRecipient = {
     email: string;
     ref: Reference | null;

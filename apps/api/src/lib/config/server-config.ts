@@ -6,7 +6,7 @@
 import { randomBytes } from 'node:crypto';
 import type { PublicConfig } from '@workspace/lib/types/public';
 import type { DeepPartial } from '@workspace/lib/types/util';
-import { addressDomain, addressLocalPart, ROLE_MAILBOX_LOCAL_PARTS } from '@workspace/lib/validation';
+import { addressDomain, addressLocalPart, isOnMailDomain, ROLE_MAILBOX_LOCAL_PARTS } from '@workspace/lib/validation';
 import pkg from '../../../../../package.json' with { type: 'json' };
 import { JsonStore } from '../core/json-store';
 import { LocalFilesystem } from '../core/local-filesystem';
@@ -102,10 +102,9 @@ export function assertMailDomainUnchanged(): void {
     console.warn(mismatch);
 }
 
-// Whether the address is on this server's mail domain, on the `@domain` boundary and in any case. A server that sends
-// through a relay may hold no mailbox for it.
+// Whether the address is on this server's mail domain. A server that sends through a relay may hold no mailbox for it.
 export function isInternalAddress(address: string): boolean {
-    return address.toLowerCase().endsWith(`@${getMailDomain().toLowerCase()}`);
+    return isOnMailDomain(address, getMailDomain());
 }
 
 // Whether this server keeps the address's mailbox itself. With hosted mail on, Postfix keeps the mail domain local even
@@ -114,15 +113,10 @@ export function isHostedAddress(address: string): boolean {
     return isMailAppEnabled() && isInternalAddress(address);
 }
 
-// Whether the address can only be a member's, never a guest's, its domain matched exactly. Whether it has a mailbox
-// here is isInternalAddress's question, since a member domain can have none.
+// Whether the address can only be a member's, never a guest's: on the mail domain or on a proven sign-in provider's.
+// Whether it has a mailbox here is isInternalAddress's question, since a member domain can have none.
 export function isMemberDomainAddress(address: string): boolean {
-    return isInternalAddress(address) || isMemberDomain(addressDomain(address));
-}
-
-// Whether a proven sign-in provider's domain made this one a member domain, in lower case as stored.
-function isMemberDomain(domain: string): boolean {
-    return Object.hasOwn(store.get().memberDomains, domain);
+    return isInternalAddress(address) || Object.hasOwn(store.get().memberDomains, addressDomain(address));
 }
 
 // RFC 2142 role mailboxes on this server's mail domain: no user may claim them, mail to them goes to the admins.

@@ -9,7 +9,7 @@ import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { contactFullName, findContactByEmail } from '@workspace/lib/types/contact';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { ParsedContactInput } from '@workspace/lib/validation';
-import { FIELD_MESSAGES, hasRootDot, parseContactInput } from '@workspace/lib/validation';
+import { FIELD_MESSAGES, parseContactInput } from '@workspace/lib/validation';
 import { useState } from 'react';
 
 // A typed person is only an address. A picked one also has a reference when the list it came from knows it, such as a
@@ -89,12 +89,6 @@ export function useContactInput({
         value,
         handleChange,
         pick: ({ email, displayName, ref }) => {
-            // A contact's address is free text, and the server refuses one whose domain ends in a dot as typed.
-            if (!ref && hasRootDot(email)) {
-                setValue(email);
-                refused(FIELD_MESSAGES.invalidEmail);
-                return;
-            }
             take({ email: email.toLowerCase(), displayName, ref });
         },
         submit: () => {

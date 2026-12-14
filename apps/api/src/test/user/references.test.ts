@@ -52,6 +52,15 @@ describe('references', () => {
             expect<string>(await acceptReference(ctx.bob.user.email.toUpperCase(), ['person'])).toBe(ctx.bob.user.id);
         });
 
+        test("gives a member's id for any spelling of the mail domain, and a mail's recipient reads the same", async () => {
+            const [name] = ctx.bob.user.email.split('@');
+            for (const domain of ['test.eigen.is.', `test${String.fromCharCode(0x3002)}eigen.is`]) {
+                const typed = `${name}@${domain}`;
+                expect<string>(await acceptReference(typed, ['person'])).toBe(ctx.bob.user.id);
+                expect<string | null>(await referenceForAddress(typed)).toBe(ctx.bob.user.id);
+            }
+        });
+
         test('refuses an own-domain address with no member, and says what to do', async () => {
             const error = await rejectionOf(acceptReference(`nobody-${crypto.randomUUID()}@test.eigen.is`, ['person']));
             expect(error instanceof ApiError && error.status).toBe(400);
@@ -79,21 +88,6 @@ describe('references', () => {
         test('gives an outside address in lower case', async () => {
             expect<string>(await acceptReference(' Jan@Other.ORG ', ['email'])).toBe('jan@other.org');
         });
-
-        // `bob@acme.com.` names the same mailbox as `bob@acme.com` but compares as another domain, past the member check.
-        test("refuses an address whose domain ends in a dot, a member's or an outside one", async () => {
-            for (const value of [`${ctx.bob.user.email}.`, 'jan@other.org.']) {
-                const error = await rejectionOf(acceptReference(value, ['person', 'email']));
-                expect({ value, status: error instanceof ApiError && error.status }).toEqual({ value, status: 400 });
-                expect(error.message).toBe('Enter a valid email address');
-            }
-        });
-    });
-
-    test('referenceForAddress makes nobody of an address whose domain ends in a dot', async () => {
-        expect(await referenceForAddress(`${ctx.bob.user.email}.`)).toBeNull();
-        expect(await referenceForAddress('jan@other.org.')).toBeNull();
-        expect<string | null>(await referenceForAddress('jan@other.org')).toBe('jan@other.org');
     });
 
     describe('acceptReference', () => {

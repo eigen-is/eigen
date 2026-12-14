@@ -4,11 +4,16 @@
 // so one address is never both a team's and an account's.
 
 import type { TeamAddress } from '@workspace/lib/types/settings';
-import { addressLocalPart, validateEmailAddress, validateTeamLocalPart } from '@workspace/lib/validation';
+import {
+    addressLocalPart,
+    memberAddress,
+    validateEmailAddress,
+    validateTeamLocalPart,
+} from '@workspace/lib/validation';
 import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../auth/auth';
-import { isInternalAddress } from '../config/server-config';
+import { getMailDomain, isInternalAddress } from '../config/server-config';
 import { ApiError } from '../core/errors';
 import { addressOwner } from '../user/address-owner';
 import { getTeamMembers } from './team';
@@ -31,7 +36,7 @@ export async function setTeamAddress(teamId: string, wanted: TeamAddress): Promi
         db.delete(mailAddress).where(eq(mailAddress.teamId, teamId)).run();
         return NO_ADDRESS;
     }
-    const address = wanted.address.trim().toLowerCase();
+    const address = memberAddress(wanted.address, getMailDomain());
     if (!validateEmailAddress(address) || !isInternalAddress(address)) {
         throw new ApiError(400, "A team's address must be on this server's mail domain");
     }

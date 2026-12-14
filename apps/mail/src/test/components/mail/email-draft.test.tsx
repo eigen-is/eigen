@@ -288,18 +288,6 @@ test('a recipient on this server with no account is named in the share question 
     expect(dialog).not.toContain('Give new@test.eigen.is');
 });
 
-test('a recipient whose domain ends in a dot is told so and gets no access', async () => {
-    await sendPlanTo([
-        { email: 'jan@other.org', ref: 'jan@other.org', hasReadAccess: false },
-        { email: 'kim@other.org.', ref: null, hasReadAccess: false },
-    ]);
-    const dialog = document.querySelector('[role="dialog"]')?.textContent ?? '';
-    expect(dialog).toContain(
-        'kim@other.org. ends in a dot, so it gets no access. Without the dot it can be shared with',
-    );
-    expect(dialog).not.toContain('No account with kim@other.org.');
-});
-
 // As the server answers for a document anyone with its link reads.
 test('a recipient with no account who can read already sends without a question', async () => {
     const sendDraft = await sendPlanTo([{ email: 'new@test.eigen.is', ref: null, hasReadAccess: true }]);

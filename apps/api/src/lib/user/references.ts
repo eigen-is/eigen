@@ -14,7 +14,7 @@ import {
     teamOwnerId,
 } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
-import { PERSON_REFUSALS, validateEnteredEmailAddress } from '@workspace/lib/validation';
+import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { isHostedAddress, isMemberDomainAddress } from '../config/server-config';
 import { ApiError } from '../core';
 import { getTeam, getTeamExists, getTeamMemberIds, getTeamMembers } from '../team/team';
@@ -138,17 +138,12 @@ export async function lookUpReference(value: string): Promise<Person> {
 // The border where an address can't be refused, such as a mail recipient: a team's address is the team, and an
 // own-domain address no member holds is nobody, as is a value that is no address.
 export async function referenceForAddress(address: string): Promise<Reference | null> {
-    const email = enteredReference(address);
+    const email = emailReference(address);
     if (!email) return null;
     if (!isMemberDomainAddress(email)) return email;
     const owner = await addressOwner(email);
     if (owner.kind === 'team') return teamOwnerId(owner.teamId);
     return owner.kind === 'user' && !isGuest(owner.user) ? referenceOfUser(owner.user) : null;
-}
-
-// An address as it crosses the border, in lower case, and none for a value the stricter entry check refuses.
-function enteredReference(value: string): Reference | undefined {
-    return validateEnteredEmailAddress(value) ? emailReference(value) : undefined;
 }
 
 // An account as an event line names it: by its stamp, and by its address on a line with none.
@@ -198,7 +193,7 @@ export async function acceptStamp(value: string, address: string): Promise<Refer
 // border: a member's becomes their id and an outside one stays an address. A guest's account id is never stored.
 export async function acceptReference(value: string, allowed: readonly ReferenceKind[]): Promise<Reference> {
     if (value.includes('@')) {
-        const email = enteredReference(value);
+        const email = emailReference(value);
         if (!email) throw new ApiError(400, PERSON_REFUSALS.invalidAddress);
         const owner = await addressOwner(email);
         if (owner.kind === 'role') throw new ApiError(400, PERSON_REFUSALS.roleAddress);

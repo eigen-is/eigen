@@ -6,12 +6,12 @@
 
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import type { AssignableRole, OrgRole } from '@workspace/lib/types/admin';
-import { addressDomain, isSsoAddress, validateEmailAddress } from '@workspace/lib/validation';
+import { addressDomain, isSsoAddress, memberAddress, validateEmailAddress } from '@workspace/lib/validation';
 import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { account, member, user as userTable } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../auth/auth';
 import { provenSsoDomains } from '../auth/sso';
-import { getServerConfig } from '../config/server-config';
+import { getMailDomain, getServerConfig } from '../config/server-config';
 import { ApiError } from '../core/errors';
 import { checkPasswordLength, resetUserPassword } from './reset-password';
 import type { User } from './user';
@@ -23,7 +23,7 @@ const SSO_MEMBERS_ONLY =
     'SSO is only for a member, not an admin, whose address is on a proven SSO domain and uses only letters, digits, dots, hyphens and underscores';
 
 // A member without a password signs in only by SSO, which takes a plain address alone, and the mark lets their first
-// sign-in open the account. The address is checked as typed, before lower-casing.
+// sign-in open the account. The address is checked as typed, before it gets the one spelling an account has.
 export async function createMember({
     name,
     email,
@@ -36,8 +36,8 @@ export async function createMember({
     role?: AssignableRole;
 }): Promise<User> {
     const typed = email.trim();
-    const address = typed.toLowerCase();
-    if (!validateEmailAddress(address)) throw new ApiError(400, `${address} is not a valid email address`);
+    if (!validateEmailAddress(typed)) throw new ApiError(400, `${typed} is not a valid email address`);
+    const address = memberAddress(typed, getMailDomain());
     if (password !== undefined) await checkPasswordLength(password);
     else if (!canUseSso(role, typed, new Set(provenSsoDomains()))) throw new ApiError(400, SSO_MEMBERS_ONLY);
     const { user } = await auth.api.createMember({ body: { name, email: address, password } });

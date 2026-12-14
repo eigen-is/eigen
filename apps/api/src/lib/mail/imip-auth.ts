@@ -2,7 +2,7 @@
 // (OpenDKIM) record a DKIM pass whose signing domain is aligned with the sender's `From:` domain?
 // Mail calls it before inbound iMIP acts on an invitation, such as one just delivered.
 
-import { domainToASCII } from 'node:url';
+import { addressDomain } from '@workspace/lib/validation';
 
 // Postfix strips every Authentication-Results a sender wrote and OpenDKIM adds one only to signed mail, so on
 // delivered mail the topmost is ours or there is none.
@@ -28,10 +28,11 @@ export function verifyImipSender(
 }
 
 // DMARC-style relaxed alignment: equal, or one is a subdomain of the other. A full organizational-domain
-// (public-suffix) comparison would need the PSL; subdomain-suffix matching covers the real cases without it.
+// (public-suffix) comparison would need the PSL; subdomain-suffix matching covers the real cases without it. The mail
+// parser decodes a From domain to Unicode while OpenDKIM writes ASCII, and addressDomain reads both as one.
 export function domainsAligned(a: string, b: string): boolean {
-    const x = normalizeDomain(a);
-    const y = normalizeDomain(b);
+    const x = addressDomain(a);
+    const y = addressDomain(b);
     if (!x || !y) return false;
     return x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`);
 }
@@ -52,16 +53,7 @@ function dkimResults(value: string): { result: string; domain: string | null }[]
         if (!result) continue;
         const d = /\bheader\.d\s*=\s*([^\s;()]+)/i.exec(segment);
         const i = /\bheader\.i\s*=\s*([^\s;()]+)/i.exec(segment);
-        let domain = (d?.[1] ?? i?.[1] ?? null)?.toLowerCase() ?? null;
-        if (domain) domain = domain.slice(domain.lastIndexOf('@') + 1);
-        out.push({ result: result[1].toLowerCase(), domain });
+        out.push({ result: result[1].toLowerCase(), domain: d?.[1] ?? i?.[1] ?? null });
     }
     return out;
-}
-
-// Fold a domain to lowercase punycode. The mail parser decodes From domains to unicode
-// (`domainToUnicode`) while OpenDKIM writes `header.d` in ASCII, so both sides normalize here first.
-function normalizeDomain(domain: string): string {
-    const trimmed = domain.toLowerCase().replace(/\.$/, '');
-    return domainToASCII(trimmed) || trimmed;
 }

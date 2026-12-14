@@ -18,7 +18,6 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_CHAT, isContainerType, stripEigenExtension } from '@workspace/lib/types/drive';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
 import type { DraftUpdateOptions, EmailDraft as EmailDraftType, NewDraft } from '@workspace/lib/types/mail';
-import { hasRootDot } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { ContactAutosuggest } from '@workspace/ui/components/contacts';
@@ -324,15 +323,11 @@ export function EmailDraft({
             for (const check of checks) {
                 if (!check) continue;
                 const { ref, result } = check;
-                // An address on this server that no member holds is nobody, and so is one whose domain ends in a dot,
-                // so the send grants it nothing. One that reads already, such as through a public link, needs no word.
+                // An address on this server that no member holds is nobody, so the send grants it nothing. One that
+                // reads already, such as through a public link, needs no word.
                 for (const r of result.recipients) {
-                    if (r.ref !== null || r.hasReadAccess) continue;
-                    notes.push(
-                        hasRootDot(r.email)
-                            ? `${r.email} ends in a dot, so it gets no access. Without the dot it can be shared with`
-                            : `No account with ${r.email} yet, so it gets no access`,
-                    );
+                    if (r.ref === null && !r.hasReadAccess)
+                        notes.push(`No account with ${r.email} yet, so it gets no access`);
                 }
                 const needing = result.recipients.filter(
                     (r) => r.ref !== null && (!r.hasReadAccess || r.needsGuestAdmission),

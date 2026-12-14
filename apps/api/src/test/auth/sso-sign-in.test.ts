@@ -303,7 +303,8 @@ describe('signing in through a login system', () => {
 
     test("a member made with a password on a provider's domain keeps it and is not marked", async () => {
         const email = `mia-${crypto.randomUUID()}@${domain}`;
-        const body = { name: 'Mia', email, password: 'testpassword123', role: 'member' };
+        // Typed with the DNS root's dot, which the account's address never has.
+        const body = { name: 'Mia', email: `${email}.`, password: 'testpassword123', role: 'member' };
         const { id } = await assertJson<{ id: string }>(await createMember(body));
         expect(loginsOf(id).map((login) => login.providerId)).toEqual(['credential']);
         expect((await getUserByEmail(email))?.emailVerified).toBe(false);

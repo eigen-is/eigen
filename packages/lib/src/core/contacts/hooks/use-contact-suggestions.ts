@@ -7,10 +7,10 @@ import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useMyTeams } from '@workspace/lib/home';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
-import { contactAddress, contactFullName, isOnMailDomain } from '@workspace/lib/types/contact';
+import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
 import { emailReference } from '@workspace/lib/types/owner';
 import type { MyTeamMember } from '@workspace/lib/types/settings';
-import { addressDomain } from '@workspace/lib/validation';
+import { addressDomain, isOnMailDomain } from '@workspace/lib/validation';
 import { useMemo } from 'react';
 import { useContacts } from './use-contacts';
 

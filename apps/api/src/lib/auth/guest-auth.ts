@@ -6,7 +6,7 @@
 
 import { generateId } from '@better-auth/core/utils/id';
 import type { SecurityLogClient } from '@workspace/lib/types/security-log';
-import { addressLocalPart, validateEnteredEmailAddress } from '@workspace/lib/validation';
+import { addressLocalPart, validateEmailAddress } from '@workspace/lib/validation';
 import { and, eq, like, lt } from 'drizzle-orm';
 import { user as userTable, verification } from '../../../auth-schema';
 import { getDomain, getOrgName, isMemberDomainAddress } from '../config/server-config';
@@ -30,19 +30,14 @@ const OTP_EXPIRY_MS = 15 * 60 * 1000;
 const MEMBER_ADDRESS = 'This address signs in on the Sign in tab.';
 
 export async function requestOtp(email: string, ip: string): Promise<void> {
-    if (!validateEnteredEmailAddress(email)) throw new ApiError(400, 'Not a valid email address');
+    if (!validateEmailAddress(email)) throw new ApiError(400, 'Not a valid email address');
     checkOtpRateLimit(email, ip);
 
-    const existingUser = await getUserByEmail(email);
-    if (existingUser) {
-        if (!isGuest(existingUser)) throw new ApiError(400, MEMBER_ADDRESS);
-    } else {
-        // A guest is made by a direct insert, past the auth hook that keeps member domains for members.
-        if (isMemberDomainAddress(email)) throw new ApiError(400, MEMBER_ADDRESS);
-        if (!getServerSettings().guests.openSignup) {
-            const entries = await getEntriesForTarget(email);
-            if (entries.length === 0) throw new ApiError(400, 'No shared resources found for this email');
-        }
+    // Every member's address is on a member domain, so this refuses them all.
+    if (isMemberDomainAddress(email)) throw new ApiError(400, MEMBER_ADDRESS);
+    if (!getServerSettings().guests.openSignup && !(await getUserByEmail(email))) {
+        const entries = await getEntriesForTarget(email);
+        if (entries.length === 0) throw new ApiError(400, 'No shared resources found for this email');
     }
 
     const db = getAuthDrizzleDb();

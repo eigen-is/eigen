@@ -65,10 +65,10 @@ describe("A team's mail address", () => {
         expect(await addressOwner(address)).toEqual({ kind: 'team', teamId, internalOnly: true });
     });
 
-    test('an address is stored in lower case', async () => {
+    test('an address is stored in one spelling, in lower case and without a dot at the end', async () => {
         const address = fresh('mixed');
         const saved = await assertJson<TeamAddress>(
-            await putAddress(teamId, { address: ` ${address.toUpperCase()} `, internalOnly: false }),
+            await putAddress(teamId, { address: ` ${address.toUpperCase()}. `, internalOnly: false }),
         );
         expect(saved).toEqual({ address, internalOnly: false });
         expect(rowsOf(teamId).map((row) => row.address)).toEqual([address]);

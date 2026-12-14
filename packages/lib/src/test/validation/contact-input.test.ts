@@ -11,6 +11,6 @@ test.each([
     expect(parseContactInput(value)).toEqual(contact);
 });
 
-test.each(['', 'bob', 'Bob <bob>', 'Bob <>', 'bob@x.org.', 'Bob <bob@x.org.>'])('%p is nobody', (value) => {
+test.each(['', 'bob', 'Bob <bob>', 'Bob <>'])('%p is nobody', (value) => {
     expect(parseContactInput(value)).toBeNull();
 });

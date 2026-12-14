@@ -6,7 +6,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { publicApi } from '@workspace/lib/api';
 import { apps, isMailApp } from '@workspace/lib/apps';
 import { useAuth } from '@workspace/lib/auth';
-import { isOnMailDomain } from '@workspace/lib/types/contact';
+import { isOnMailDomain } from '@workspace/lib/validation';
 import { toast } from 'sonner';
 import { AppError, onMutationError } from '../../api-error';
 import { publicKeys } from './keys';
