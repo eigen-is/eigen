@@ -6,11 +6,11 @@
 import { defaultSenderAddress } from '@workspace/lib/constants/mail';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
 import {
-    ORG_NAME_MAX,
+    ORG_NAME_MAX_LENGTH,
     QUOTA_MIN_MB,
     SECURITY_LOG_DAYS_MAX,
     SECURITY_LOG_DAYS_MIN,
-    SENDER_NAME_MAX,
+    SENDER_NAME_MAX_LENGTH,
 } from '@workspace/lib/constants/settings';
 import { useHomeDataLabel, useMailEnabled, usePublicConfig } from '@workspace/lib/public';
 import {
@@ -24,7 +24,7 @@ import {
 import { EMPTY_S3, isS3ConfigValid, toS3Draft } from '@workspace/lib/types/mount';
 import type { ServerSettings, ServerSettingsView } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
-import { FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
+import { EMAIL_MAX_LENGTH, FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { FieldError } from '@workspace/ui/components/field';
 import { Input } from '@workspace/ui/components/input';
@@ -146,7 +146,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
             <SettingsSection title="General">
                 <RequiredTextField
                     label="Organization name"
-                    maxLength={ORG_NAME_MAX}
+                    maxLength={ORG_NAME_MAX_LENGTH}
                     value={orgName}
                     onChange={setOrgNameDraft}
                     message={FIELD_MESSAGES.nameMissing}
@@ -179,7 +179,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                         <Label htmlFor={`${fieldId}-sender-name`}>Sender name</Label>
                         <Input
                             id={`${fieldId}-sender-name`}
-                            maxLength={SENDER_NAME_MAX}
+                            maxLength={SENDER_NAME_MAX_LENGTH}
                             placeholder={orgName}
                             value={current.mail.senderName}
                             onChange={(e) => updateMail({ senderName: e.target.value })}
@@ -190,6 +190,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                         <Input
                             id={`${fieldId}-sender-address`}
                             type="email"
+                            maxLength={EMAIL_MAX_LENGTH}
                             placeholder={defaultSenderAddress(config.mailDomain)}
                             value={current.mail.senderAddress}
                             onChange={(e) => updateMail({ senderAddress: e.target.value.trim() })}

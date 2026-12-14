@@ -23,7 +23,7 @@ import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
 import { LoadingState } from '@workspace/ui/components/layout/app';
 import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
+import { MemberNameField } from '@workspace/ui/components/member-name-field';
 import { useId, useState } from 'react';
 import { generatePassword, NewPasswordField } from './new-password-field';
 import { RoleSelect } from './role-select';
@@ -150,12 +150,7 @@ function CreateUserFields({
 
     return (
         <>
-            <RequiredTextField
-                label="Name"
-                value={user.name}
-                onChange={(name) => onChange({ name })}
-                message={FIELD_MESSAGES.nameMissing}
-            />
+            <MemberNameField value={user.name} onChange={(name) => onChange({ name })} />
 
             <Field>
                 <FieldLabel htmlFor={`${id}-username`}>

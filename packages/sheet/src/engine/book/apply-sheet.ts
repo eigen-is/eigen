@@ -10,6 +10,7 @@ import type { InputOp, SheetContent, SheetOp } from '@workspace/lib/sheets/ops';
 import { sheetAddOp } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { MAX_SHEET_NAME_LENGTH } from '@workspace/lib/sheets/sheet-name';
+import { truncateText } from '@workspace/lib/validation';
 import { mapChartRefs } from '../chart-data';
 import { lostInputs } from './apply-input';
 import { keyThrough, namesSheet } from './record-lines';
@@ -41,7 +42,7 @@ export function applySheet(book: Workbook, op: SheetOp, checked: boolean): (Shee
         let name = base;
         for (let n = 2; (copy && n === 2) || taken.has(sheetNameKey(name)); n += 1) {
             const suffix = ` (${n})`;
-            name = `${base.slice(0, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
+            name = `${truncateText(base, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
         }
         taken.add(sheetNameKey(name));
         sheets.push({ ...sheet, fields: { ...sheet.fields, name } });

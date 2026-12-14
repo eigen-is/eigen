@@ -64,7 +64,7 @@ Once a domain is verified, its addresses belong to members. If there are guests 
 To share files with someone before their first sign-in, an admin creates their account ahead of time.
 
 1. On the [**Users**](/admin/users) page, click the **+** button in the toolbar.
-2. Fill in **Name**. In **Username or email**, type the person's whole address on the verified domain, such as `anna@acme.com`.
+2. Fill in **Name**, up to 100 characters. In **Username or email**, type the person's whole address on the verified domain, such as `anna@acme.com`.
 3. Leave **Role** at **Member**, and leave **Signs in with SSO only** on.
 4. Click **Create**.
 

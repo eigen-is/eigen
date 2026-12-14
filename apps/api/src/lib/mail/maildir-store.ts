@@ -66,7 +66,7 @@ export async function readMailTotalSize(homeFs: LocalFilesystem): Promise<number
 
 // Dovecot spells non-ASCII folder names in modified UTF-7 (`Ärger` is `.&AMQ-rger`), so the rule bans path breakage,
 // not characters.
-const MAILBOX_SEGMENT_MAX_CHARS = 200;
+const MAILBOX_SEGMENT_MAX_LENGTH = 200;
 const CONTROL_CHARACTER = /\p{Cc}/u;
 
 function isValidMailboxPath(mailbox: string): boolean {
@@ -75,7 +75,7 @@ function isValidMailboxPath(mailbox: string): boolean {
         .every(
             (segment) =>
                 segment.length > 0 &&
-                segment.length <= MAILBOX_SEGMENT_MAX_CHARS &&
+                segment.length <= MAILBOX_SEGMENT_MAX_LENGTH &&
                 !CONTROL_CHARACTER.test(segment) &&
                 segment.trim() === segment,
         );

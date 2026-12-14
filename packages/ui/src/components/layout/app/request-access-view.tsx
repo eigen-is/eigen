@@ -5,6 +5,7 @@
 
 import { useRouter } from '@tanstack/react-router';
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
+import { SHARE_MESSAGE_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import { useRequestAccess } from '@workspace/lib/drive';
 import { usePerson } from '@workspace/lib/public';
 import { parseReference } from '@workspace/lib/types/owner';
@@ -79,6 +80,7 @@ export function RequestAccessView({ ownerId, mountId, pathId }: RequestAccessVie
                             placeholder="Add a message (optional)"
                             value={message}
                             onChange={(e) => setMessage(e.target.value)}
+                            maxLength={SHARE_MESSAGE_MAX_LENGTH}
                             rows={3}
                             className="w-full"
                             autoFocus

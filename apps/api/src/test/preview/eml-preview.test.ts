@@ -7,7 +7,7 @@ import {
     buildEmlPreviewPayload,
     EML_PREVIEW_MAX_ATTACHMENTS,
     EML_PREVIEW_MAX_HTML_BYTES,
-    EML_PREVIEW_MAX_TEXT_CHARS,
+    EML_PREVIEW_TEXT_MAX_LENGTH,
 } from '../../lib/preview/eml-preview';
 
 // The payload the quick look reads. Every value in it came from a file a stranger wrote, and its html is
@@ -333,11 +333,11 @@ describe('buildEmlPreviewPayload', () => {
                 'Subject: Long',
                 'Content-Type: text/plain; charset=utf-8',
                 '',
-                'x'.repeat(EML_PREVIEW_MAX_TEXT_CHARS + 5000),
+                'x'.repeat(EML_PREVIEW_TEXT_MAX_LENGTH + 5000),
             ]),
         );
 
-        expect(payload.text?.length).toBe(EML_PREVIEW_MAX_TEXT_CHARS);
+        expect(payload.text?.length).toBe(EML_PREVIEW_TEXT_MAX_LENGTH);
     });
 
     test('the parts a message carries are listed by name, type and size, and the rest are counted', () => {

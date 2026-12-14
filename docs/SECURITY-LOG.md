@@ -24,7 +24,7 @@ Accepted: a full disk can leave half a line at the end of a day file, and the ne
 
 ## Every string is cut, and a reason is a code
 
-The writer serializes each line with one `JSON.stringify` whose replacer cuts every string to `FIELD_MAX` code points with `…` and removes every control character, line and paragraph separator and bidi control, so a crafted User-Agent cannot grow a line, break it, send escape codes to a terminal or show it reversed.
+The writer serializes each line with one `JSON.stringify` whose replacer cuts every string to `FIELD_MAX_LENGTH` characters with `…` and removes every control character, line and paragraph separator and bidi control, so a crafted User-Agent cannot grow a line, break it, send escape codes to a terminal or show it reversed.
 
 A reason is a code, never free text. A reason the better-auth hook writes must be a code-shaped word, letters, digits, `_`, `-` and spaces, at most 64 (`REASON` in `security-log-hooks.ts`), else it becomes `other`. That keeps better-auth's codes and the OAuth codes an SSO callback brings back, and no address fits, so a typed one never reaches the log. The reasons of mail and DAV (`ProtocolRefusal`) and of guest codes are fixed in Eigen's code.
 

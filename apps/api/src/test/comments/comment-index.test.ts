@@ -153,7 +153,7 @@ describe('Comment Index', () => {
             expect(after.messageCount).toBe(before.messageCount + 1);
         });
 
-        // The search text stays on the server. No client reads it, and it can be RECENT_TEXT_CAP characters a thread.
+        // The search text stays on the server. No client reads it, and it can be RECENT_TEXT_MAX_LENGTH characters a thread.
         test('the list ships the panel fields only', async () => {
             const comments = await listOf(docId);
             expect(Object.keys(comments[0]).sort()).toEqual([

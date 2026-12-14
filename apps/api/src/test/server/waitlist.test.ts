@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import type { ServerSettings } from '@workspace/lib/types/settings';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 // `setup` must run before any module that touches server-config — it sets EIGEN_DATA_ROOT
@@ -209,6 +210,21 @@ describe('Waitlist', () => {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name: 'Test', username: 'waitlistuser', password: 'short' }),
+            }),
+        );
+        expect(res.status).toBe(422);
+    });
+
+    test("register refuses a name longer than a member's may be", async () => {
+        const res = await ctx.app.handle(
+            new Request(`http://localhost/p/invite/${inviteToken}/register`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: 'W'.repeat(MEMBER_NAME_MAX_LENGTH + 1),
+                    username: 'waitlistuser',
+                    password: 'testpassword123',
+                }),
             }),
         );
         expect(res.status).toBe(422);

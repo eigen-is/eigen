@@ -28,6 +28,7 @@ import {
     CHART_TYPES,
     LEGEND_POSITIONS,
 } from '../types/chart';
+import { truncateText } from '../validation/text';
 import { bool, color, fontFamily, oneOf, str } from '../vector/kinds/read-fields';
 import { prop } from '../vector/types';
 import { chartFamily, DEFAULT_CHART_SERIES_STYLE, defaultChartSpec } from './defaults';
@@ -78,7 +79,7 @@ export function chartSearchText(spec: ChartSpec | null): string {
 // Every chart label, stored or read from a cell, reaches SVG <text>, so what XML cannot hold is
 // dropped. Truncated, not rejected: an imported file's overlong label should not cost the whole chart.
 export function chartLabel(value: string): string {
-    return Array.from(stripNonXmlChars(value)).slice(0, MAX_CHART_LABEL_LENGTH).join('');
+    return truncateText(stripNonXmlChars(value), MAX_CHART_LABEL_LENGTH);
 }
 
 // Whether a value has the shape of a CellRangeRef, so a writer can find a ref under any key. It checks the sheet id and

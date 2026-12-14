@@ -47,7 +47,13 @@ import {
     VCARD_FORMAT,
 } from '../lib/preview/preview-cache';
 import { betterAuth } from './auth';
-import { attachmentReferenceSchema, bulkIdsSchema, importFromDriveSchema, integerParam } from './shared-schemas';
+import {
+    attachmentReferenceSchema,
+    bulkIdsSchema,
+    idSchema,
+    importFromDriveSchema,
+    integerParam,
+} from './shared-schemas';
 
 const EmailAddressSchema = t.Object({
     address: t.Optional(t.String()),
@@ -92,9 +98,6 @@ const AttachmentParamsSchema = t.Object({
 
 // The preview routes address the same part, without that decoration.
 const AttachmentPreviewParamsSchema = t.Omit(AttachmentParamsSchema, ['fileName']);
-
-// A mailbox names a folder, whose name a file system caps at 255 bytes.
-const MailboxNameSchema = t.String({ maxLength: 255 });
 
 export const mailRouter = new Elysia({ name: 'mail' })
     .use(betterAuth)
@@ -166,7 +169,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
         },
         {
             auth: true,
-            body: t.Object({ ids: bulkIdsSchema, mailbox: MailboxNameSchema }),
+            body: t.Object({ ids: bulkIdsSchema, mailbox: idSchema }),
         },
     )
     // For good: a delete into Trash is a move.

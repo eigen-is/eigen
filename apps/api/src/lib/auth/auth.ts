@@ -9,10 +9,20 @@ import { apiKey } from '@better-auth/api-key';
 import { BASE_ERROR_CODES } from '@better-auth/core/error';
 import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import { sso } from '@better-auth/sso';
-import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
+import {
+    APP_PASSWORD_NAME_MAX_LENGTH,
+    CREDENTIAL_PROVIDER_ID,
+    MEMBER_NAME_MAX_LENGTH,
+} from '@workspace/lib/constants/auth';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
-import { addressLocalPart, isSsoAddress, MIN_PASSWORD_LENGTH, reservedLocalPart } from '@workspace/lib/validation';
+import {
+    addressLocalPart,
+    isSsoAddress,
+    MIN_PASSWORD_LENGTH,
+    reservedLocalPart,
+    truncateText,
+} from '@workspace/lib/validation';
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -194,9 +204,9 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressReserved,
                         });
                     }
-                    // An identity provider may send no name. A member starts without the SSO mark, whatever the
-                    // provider says of the address.
-                    const name = user.name.trim() === '' ? addressLocalPart(user.email) : user.name;
+                    // An identity provider may send no name, or one longer than a form takes. A member starts without
+                    // the SSO mark, whatever the provider says of the address.
+                    const name = truncateText(user.name.trim(), MEMBER_NAME_MAX_LENGTH) || addressLocalPart(user.email);
                     return { data: { name, emailVerified: false } };
                 },
                 // The row is committed, so a failure here must not turn a created account into a 500. No share waits
@@ -349,6 +359,7 @@ export const auth = betterAuth({
         }),
         apiKey({
             defaultKeyLength: APP_PASSWORD_LENGTH,
+            maximumNameLength: APP_PASSWORD_NAME_MAX_LENGTH,
             rateLimit: { enabled: false },
         }),
         sso({

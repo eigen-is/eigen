@@ -27,7 +27,7 @@ UNSTAGE='cli_as 0 rm -rf data/.restoring'
 LOG=.eigen/last-step.log
 # POSIX sleep only takes whole seconds; the spinner falls back to 1 where 0.2 fails.
 TICK=0.2
-# The longest --in wait and message the restart notice takes: MAX_RESTART_WAIT_SECONDS and MAX_RESTART_MESSAGE_LENGTH.
+# The longest --in wait and message the restart notice takes: MAX_RESTART_WAIT_SECONDS and RESTART_MESSAGE_MAX_LENGTH.
 MAX_WAIT=3600
 MAX_MESSAGE=200
 

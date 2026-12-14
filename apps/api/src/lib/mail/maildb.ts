@@ -4,7 +4,7 @@
 
 import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
-import { MAIL_PREVIEW_CHARS } from '@workspace/lib/constants/mail';
+import { MAIL_PREVIEW_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import { MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { EmailFlags, EmailSummary } from '@workspace/lib/types/mail';
 import type { SQL } from 'drizzle-orm';
@@ -60,7 +60,7 @@ const {
     updatedAt: _updatedAt,
     ...summaryColumns
 } = getTableColumns(schema.emails);
-const SUMMARY = { ...summaryColumns, textShort: sql<string>`substr(${textShort}, 1, ${MAIL_PREVIEW_CHARS})` };
+const SUMMARY = { ...summaryColumns, textShort: sql<string>`substr(${textShort}, 1, ${MAIL_PREVIEW_MAX_LENGTH})` };
 const FILE_ROW = { ...SUMMARY, filename: schema.emails.filename };
 
 export class MailDB {

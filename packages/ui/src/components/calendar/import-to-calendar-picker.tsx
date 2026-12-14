@@ -11,12 +11,13 @@ import {
     useImportToCalendar,
     useSharedCalendars,
 } from '@workspace/lib/calendar';
+import { CALENDAR_NAME_MAX_LENGTH } from '@workspace/lib/constants/calendar';
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants/colors';
 import { importSourceOf, subjectInfo } from '@workspace/lib/file-subject';
 import { parseOwnerId } from '@workspace/lib/types';
 import type { CalendarOption } from '@workspace/lib/types/calendar';
 import type { FileImportSource, FileSubject } from '@workspace/lib/types/file-subject';
-import { FIELD_MESSAGES } from '@workspace/lib/validation';
+import { FIELD_MESSAGES, truncateText } from '@workspace/lib/validation';
 import { useState } from 'react';
 import { Button } from '../button';
 import { Field, FieldError, FieldLabel } from '../field';
@@ -80,7 +81,9 @@ function ImportToCalendarForm({ source, fileName }: { source: FileImportSource; 
     const chosen = options.find((option) => targetValue(option) === picked);
     const isNew = picked === NEW_CALENDAR;
     const target = chosen || isNew ? picked : '';
-    const [defaultName] = useState(fileName.replace(/\.ics$/i, '') || 'Imported calendar');
+    const [defaultName] = useState(
+        truncateText(fileName.replace(/\.ics$/i, ''), CALENDAR_NAME_MAX_LENGTH) || 'Imported calendar',
+    );
     const [name, setName] = useState(defaultName);
 
     const handleSubmit = async () => {
@@ -182,6 +185,7 @@ function TargetFields({
                     value={name}
                     onChange={onNameChange}
                     message={FIELD_MESSAGES.nameMissing}
+                    maxLength={CALENDAR_NAME_MAX_LENGTH}
                 />
             )}
         </>

@@ -17,7 +17,6 @@ import type {
     TeamSettingsRead,
     TeamSettingsView,
 } from '@workspace/lib/types/settings';
-import { MAX_EMAIL_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { requireMailEnabled, requireTeamAccess, requireTeamAdmin } from '../lib/auth/access';
 import { enforceMaxUploadSize } from '../lib/config/enforcement';
@@ -31,7 +30,7 @@ import { getTeamAddress, setTeamAddress, teamMailboxes } from '../lib/team/team-
 import { writeTeamAvatar } from '../lib/user/profile';
 import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
-import { optionalEnum, s3ConfigBody, s3HardenBody, toS3Config } from './shared-schemas';
+import { emailSchema, optionalEnum, s3ConfigBody, s3HardenBody, toS3Config } from './shared-schemas';
 
 function teamId(ownerId: string): string {
     const parsed = parseOwnerId(ownerId);
@@ -141,7 +140,7 @@ export const teamRouter = new Elysia({ name: 'team' })
         },
         {
             body: t.Object({
-                address: t.Nullable(t.String({ maxLength: MAX_EMAIL_LENGTH })),
+                address: t.Nullable(emailSchema),
                 internalOnly: t.Boolean(),
             }),
             auth: true,

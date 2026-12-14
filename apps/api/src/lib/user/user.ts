@@ -1,10 +1,11 @@
 // The User type and the lookups in the server-wide users database, such as a user by email or id, their org and
 // team memberships and their org role. Routes, homes and the auth hooks read users through here.
 
+import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import type { OrgRole } from '@workspace/lib/types/admin';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, referenceOf } from '@workspace/lib/types/owner';
-import { addressLocalPart } from '@workspace/lib/validation';
+import { addressLocalPart, truncateText } from '@workspace/lib/validation';
 import { and, desc, eq, gt, inArray, or } from 'drizzle-orm';
 import { formerMember, member, session, teamMember, user } from '../../../auth-schema';
 import type { auth } from '../auth/auth';
@@ -92,9 +93,13 @@ export async function getOwnerExists(ownerId: string): Promise<boolean> {
     return owner.type === 'org';
 }
 
+// The name comes from the person's own contact card, which takes one of any length, or none, which keeps the old one.
 export async function updateUser(userId: string, name: string, image: string): Promise<void> {
     const db = getAuthDrizzleDb();
-    await db.update(user).set({ name, image }).where(eq(user.id, userId));
+    await db
+        .update(user)
+        .set({ name: truncateText(name, MEMBER_NAME_MAX_LENGTH) || undefined, image })
+        .where(eq(user.id, userId));
 }
 
 // An org or team home holds resources but never signs in, so it gets a synthetic User. Only the id, the name

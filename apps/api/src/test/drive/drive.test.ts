@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { SHARE_MESSAGE_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import type { DrivePath, MountInfo, OrgTeam } from '@workspace/lib/types';
 import {
     DRIVE_TYPE_DOC,
@@ -3420,7 +3421,8 @@ describe('Drive', () => {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         subject: 'Custom subject',
-                        message: '<p>Take a look</p>',
+                        // As long as the form lets a message be, in paragraphs of ten characters.
+                        message: `<p>Take a look</p>${'<p>0123456789</p>'.repeat(SHARE_MESSAGE_MAX_LENGTH / 10 - 2)}`,
                         sendCopyToSelf: false,
                     }),
                 },
