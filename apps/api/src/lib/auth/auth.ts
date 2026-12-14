@@ -129,7 +129,6 @@ const eigenMembers = {
                 return ctx.json({ user });
             },
         ),
-        // For a guest whose emailed code was right, and a demo visitor. Its caller has checked who asks.
         signInWithoutPassword: createAuthEndpoint.serverOnly(
             { method: 'POST', body: z.object({ userId: z.string() }) },
             async (ctx) => {
@@ -477,9 +476,8 @@ export async function deleteSignIns(userId: string): Promise<void> {
     forgetTrustedDevices(userId);
 }
 
-// Deactivate keeps the app passwords and trusted browsers for a Reactivate to give back. The column goes first, so
-// a sign-in between the steps is refused, and a repeat keeps the first date. Reactivate stamps updatedAt, so the
-// guest sweep counts it as activity.
+// Deactivate keeps the app passwords and trusted browsers for a Reactivate. The column goes first, so a sign-in between
+// the steps is refused. Reactivate stamps updatedAt, so the guest sweep counts it as activity.
 export async function setUserActive(userId: string, active: boolean): Promise<void> {
     const db = getAuthDrizzleDb();
     if (active) {

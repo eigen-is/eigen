@@ -2284,6 +2284,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `parseBackupSidecar` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `parseBackupStamp` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `parseContactInput` | `@workspace/lib/validation` | packages/lib/src/validation/contact-input.ts |
+| `parseEmailAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `parseHomeMountSettings` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `parseJson` | `@workspace/lib/validation` | packages/lib/src/validation/json.ts |
 | `parseServerArchiveManifest` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
@@ -2294,7 +2295,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PERSON_REFUSALS` | `@workspace/lib/validation` | packages/lib/src/validation/person-refusals.ts |
 | `PRE_RESTORE_SUFFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `quotaProblem` | `@workspace/lib/validation` | packages/lib/src/validation/number.ts |
-| `readableDomain` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `readMention` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `reservedLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `resolveWebLink` | `@workspace/lib/validation` | packages/lib/src/validation/web-link.ts |
@@ -2314,6 +2314,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `validateUsername` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `webLinkHref` | `@workspace/lib/validation` | packages/lib/src/validation/web-link.ts |
 | `wholeNumberProblem` | `@workspace/lib/validation` | packages/lib/src/validation/number.ts |
+| `wireAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `activeCommentCardIds` | `@workspace/lib/vector` | packages/lib/src/vector/comments.ts |
 | `advanceOf` | `@workspace/lib/vector` | packages/lib/src/vector/text-width.ts |
 | `anchorToScene` | `@workspace/lib/vector` | packages/lib/src/vector/binding.ts |

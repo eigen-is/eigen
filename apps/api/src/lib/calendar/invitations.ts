@@ -16,10 +16,9 @@ import type {
 import type { Reference } from '@workspace/lib/types/owner';
 import { referenceKind } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { cleanAddress, memberAddress } from '@workspace/lib/validation';
+import { cleanAddress, wireAddress } from '@workspace/lib/validation';
 import { and, eq, isNull } from 'drizzle-orm';
 import type ICAL from 'ical.js';
-import { getMailDomain } from '../config/server-config';
 import { ApiError } from '../core';
 import {
     applyEdits,
@@ -285,8 +284,7 @@ async function decideInboundRequest(
         if (!master) return { kind: 'dropped', reason: 'an occurrence of a series nobody organizes here yet' };
         claim = {
             userId: link.organizerUserId,
-            // A line this writes is a URI, so its domain is in the `xn--` form.
-            email: memberAddress(link.organizerEmail, getMailDomain()),
+            email: wireAddress(link.organizerEmail),
             name: master.data?.organizer?.name,
             ref: named.ref,
         };

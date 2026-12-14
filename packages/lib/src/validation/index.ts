@@ -39,8 +39,9 @@ export {
     EMAIL_MAX_LENGTH,
     isSsoAddress,
     memberAddress,
-    readableDomain,
+    parseEmailAddress,
     validateEmailAddress,
+    wireAddress,
 } from './email';
 export { FIELD_MESSAGES } from './field-messages';
 export { isStringList, parseJson, parseStringRecord } from './json';

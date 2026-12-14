@@ -150,8 +150,7 @@ function lookup<V>(map: ReadonlyMap<string, V>, key: string): V {
 }
 
 // A raw message from the MIME composer the app's outbound mail uses, called directly so the seed sets the threading
-// headers (Message-ID, In-Reply-To, References) itself, and any a receiving MTA would add. With html it is
-// multipart/alternative.
+// headers itself, such as In-Reply-To, and any a receiving MTA would add.
 async function buildRfc822(mail: {
     from: string;
     to: string;
