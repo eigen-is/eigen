@@ -1,7 +1,7 @@
 // The Sharing part of Edit calendar: add a person by email or pick a member, set each one's access or remove them, and
 // the footer's Share with team. Each change only edits the dialog's list of shares, which Save sends with the name and
 // color, a stored share as it came, so a former member's goes back unchanged. A picked member goes by reference and a
-// typed address as typed, for the server to resolve. The dialog owns the field's text through useShareInput, so its
+// typed person by address, for the server to resolve. The dialog owns the field's text through useShareInput, so its
 // Save counts typed text as a change and adds it first.
 
 import { useAuth, useMyReference } from '@workspace/lib/auth';
@@ -12,7 +12,7 @@ import type { CalendarShare } from '@workspace/lib/types/calendar';
 import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
-import { FIELD_MESSAGES } from '@workspace/lib/validation';
+import { cleanAddress, FIELD_MESSAGES } from '@workspace/lib/validation';
 import type { AddedPerson } from '@workspace/ui/components/contacts';
 import { ContactAddRow, useContactInput } from '@workspace/ui/components/contacts';
 import {
@@ -59,7 +59,7 @@ export function useShareInput({ shares, onChange }: CalendarShareEditorProps): S
             ...listedRefs.flatMap((ref) => (people[ref]?.kind === 'member' ? [people[ref].resolvedEmail] : [])),
         ],
         onAdd: (person) => {
-            if (person.email === user?.email.toLowerCase()) return 'You cannot share a calendar with yourself';
+            if (person.email === cleanAddress(user?.email ?? '')) return 'You cannot share a calendar with yourself';
             const targetId = targetOf(person);
             if (!targetId) return FIELD_MESSAGES.invalidEmail;
             onChange(withShare(targetId));
