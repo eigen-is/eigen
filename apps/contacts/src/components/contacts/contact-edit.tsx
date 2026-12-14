@@ -18,7 +18,7 @@ import { Label } from '@workspace/ui/components/label';
 import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { Toolbar, ToolbarTitle } from '@workspace/ui/components/layout/toolbar';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar/tooltip-button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Separator } from '@workspace/ui/components/separator';
 import { TextField } from '@workspace/ui/components/text-field';
 import { Textarea } from '@workspace/ui/components/textarea';
@@ -147,25 +147,18 @@ export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditPro
                                                 </Badge>
                                             );
                                         })}
-                                        <Select
-                                            value=""
-                                            onValueChange={(labelId) => edit({ labels: [...fields.labels, labelId] })}
-                                        >
-                                            <SelectTrigger id={`${id}-labels`} size="xs">
-                                                <SelectValue placeholder="Add label" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {labels.map((label) => (
-                                                    <SelectItem
-                                                        key={label.id}
-                                                        value={label.id}
-                                                        disabled={fields.labels.includes(label.id)}
-                                                    >
-                                                        {label.name}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
+                                        <OptionSelect
+                                            id={`${id}-labels`}
+                                            size="xs"
+                                            placeholder="Add label"
+                                            value={undefined}
+                                            onChange={(labelId) => edit({ labels: [...fields.labels, labelId] })}
+                                            options={labels.map((label) => ({
+                                                value: label.id,
+                                                label: label.name,
+                                                disabled: fields.labels.includes(label.id),
+                                            }))}
+                                        />
                                     </div>
                                     {labelsError && <FieldError>Labels could not be loaded</FieldError>}
                                 </Field>
@@ -280,7 +273,7 @@ function RepeatableField({ label, onAdd, className, children }: RepeatableFieldP
         <div>
             <div className="flex items-center justify-between">
                 <Label>{label}</Label>
-                <Button type="button" variant="outline" size="sm" className="h-7 gap-1" onClick={add}>
+                <Button variant="outline" size="sm" className="h-7 gap-1" onClick={add}>
                     <Plus className="h-3.5 w-3.5" />
                     <span className="text-xs">Add</span>
                 </Button>
@@ -361,13 +354,5 @@ function AddressRow({ title, address, onChange, onRemove }: AddressRowProps) {
 }
 
 function RemoveRowButton({ onClick, className }: { onClick: () => void; className?: string }) {
-    return (
-        <TooltipButton
-            icon={Trash2}
-            tooltipText="Remove"
-            type="button"
-            className={cn('h-7 w-7', className)}
-            onClick={onClick}
-        />
-    );
+    return <TooltipButton icon={Trash2} tooltipText="Remove" className={cn('h-7 w-7', className)} onClick={onClick} />;
 }
