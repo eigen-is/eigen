@@ -64,7 +64,7 @@ export function AppPasswords({ email }: { email: string }) {
 
     return (
         <SettingsSection title="Sign-in">
-            <SettingsRows>
+            <SettingsRows wideControls>
                 <CopyInput label="Username" value={email} />
                 <FormShell onSubmit={() => run(handleCreate)}>
                     <TextField

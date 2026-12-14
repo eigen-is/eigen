@@ -44,7 +44,7 @@ function ServicesComponent() {
                     title="Calendar (CalDAV)"
                     description="An app that takes one calendar at a time uses that calendar's own address."
                 >
-                    <SettingsRows>
+                    <SettingsRows wideControls>
                         <CopyInput label="Server URL" value={`${DAV_HOST}/`} />
                         <CopyInput label="Server URL (Thunderbird)" value={`${DAV_HOST}/calendars/${user.id}/`} />
                         {calendars?.map((calendar) => (
@@ -58,7 +58,7 @@ function ServicesComponent() {
                 </SettingsSection>
 
                 <SettingsSection title="Contacts (CardDAV)">
-                    <SettingsRows>
+                    <SettingsRows wideControls>
                         <CopyInput label="Server URL" value={`${DAV_HOST}/`} />
                         <CopyInput label="Server URL (address book)" value={`${DAV_HOST}/addressbooks/${user.id}/`} />
                     </SettingsRows>
@@ -72,7 +72,7 @@ function ServicesComponent() {
                             "A team's mailbox takes the team's address as its username, with your own app password."
                         }
                     >
-                        <SettingsRows>
+                        <SettingsRows wideControls>
                             <CopyInput label="IMAP server" description="Port 993, SSL/TLS." value={SERVER_HOSTNAME} />
                             <CopyInput label="SMTP server" description="Port 465, SSL/TLS." value={SERVER_HOSTNAME} />
                             {teamMailboxes.map((account) => (
@@ -87,7 +87,7 @@ function ServicesComponent() {
                 )}
 
                 <SettingsSection title="Drive (WebDAV)" description="Each drive has its own address.">
-                    <SettingsRows>
+                    <SettingsRows wideControls>
                         {personalMounts?.map((mount) => (
                             <CopyInput
                                 key={mount.id}

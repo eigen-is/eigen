@@ -4,12 +4,19 @@
 // them draws, such as a picture or a button, sits in a SettingRow, at
 // the right edge as a switch is.
 
+import { cn } from '@workspace/ui/lib/utils';
 import type { ReactNode } from 'react';
 import { useId } from 'react';
 import { Field, FieldDescription, FieldTitle } from '../../field';
 
-export function SettingsRows({ children }: { children: ReactNode }) {
-    return <div className="eigen-settings-rows">{children}</div>;
+type SettingsRowsProps = {
+    // Gives the controls most of the row, for long values such as the addresses on Space's Integrations page.
+    wideControls?: boolean;
+    children: ReactNode;
+};
+
+export function SettingsRows({ wideControls, children }: SettingsRowsProps) {
+    return <div className={cn('eigen-settings-rows', wideControls && 'eigen-settings-rows-wide')}>{children}</div>;
 }
 
 type SettingRowProps = {

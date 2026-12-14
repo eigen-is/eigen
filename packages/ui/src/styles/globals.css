@@ -806,7 +806,12 @@
    under them where the page is narrow. The page's own width decides, not the screen's, since the sidebar takes
    its share. Out of any layer, so it wins over the stacked look a Field has everywhere else. */
 .eigen-settings-rows {
+    --settings-row-columns: minmax(0, 1fr) 20rem;
     container-type: inline-size;
+}
+
+.eigen-settings-rows-wide {
+    --settings-row-columns: 12rem minmax(0, 1fr);
 }
 
 .eigen-settings-rows > * {
@@ -827,7 +832,7 @@
     /* The last row takes what a long hint needs beyond its control, so the control and an error under it stay together. */
     .eigen-settings-rows [data-slot="field"] {
         display: grid;
-        grid-template: auto auto auto auto 1fr / minmax(0, 1fr) 20rem;
+        grid-template: auto auto auto auto 1fr / var(--settings-row-columns);
         gap: 0 1.5rem;
         align-items: start;
     }
@@ -844,6 +849,11 @@
 
     .eigen-settings-rows [data-slot="field"]:has(> [data-slot="field-description"]) > [data-slot="field-label"] {
         padding-top: 0;
+    }
+
+    /* A CopyInput is one line of text high. */
+    .eigen-settings-rows [data-slot="field"]:has(> [data-slot="copy-input"]) > [data-slot="field-label"] {
+        padding-top: 0.125rem;
     }
 
     .eigen-settings-rows [data-slot="field"] > [data-slot="field-description"] {

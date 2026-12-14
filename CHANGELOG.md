@@ -38,7 +38,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Settings in Space** — each setting is one row, its name and a hint at the left and its control at the right, on every page. A thick line starts each group. **Personal info** says who sees your name and picture. On a phone the control sits under its name
 - **Pages with a form** — a page in Space's and Admin's settings, and a contact's, has its title above the form and the width of a help article. **Personal info** has the same top as a contact: your picture, then your first and last name side by side
 - **Titles** — the same kind of title has the same size in every app, in dialogs and on the website
-- **Integrations in Space** — your username and app passwords come first, once for every app, and the server addresses for calendar, contacts, mail and files follow
+- **Integrations in Space** — your username and app passwords come first, once for every app, and the server addresses for calendar, contacts, mail and files follow, each on one line with more room
 - **Settings in Admin** — a thick line and a clear title above each group, each setting on one row as in Space, every switch at the right and plain sentences instead of colored boxes, also in a contact's edit form. **Reset** and **Save** are always there. **Guest access** and **Onboarding** have fewer groups, and the web address and mail domain are under **Server**
 - **Recovery codes** — the sign-in page calls them that too, where it said backup codes
 - **Mail, calendar and file apps** — a mail app's sign-in and each request of a calendar, contacts or WebDAV app no longer check the password from scratch, so each answers about 50 ms sooner

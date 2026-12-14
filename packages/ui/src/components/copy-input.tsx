@@ -1,5 +1,6 @@
 // A read-only field with a button that copies its value, for a value someone pastes elsewhere, such as an address or a
-// generated password. With a label it is laid out as TextField is.
+// generated password. It is a line of text on a grey fill, without a border, so it doesn't look like a field to fill
+// in. With a label it is laid out as TextField is.
 
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import { Copy } from 'lucide-react';
@@ -19,19 +20,20 @@ type CopyInputProps = {
 export function CopyInput({ value, label, description, successMessage }: CopyInputProps) {
     const id = useId();
     const row = (
-        <div className="flex items-center gap-2">
+        <div data-slot="copy-input" className="flex items-center gap-2">
             <Input
                 id={id}
                 readOnly
                 value={value}
                 aria-describedby={description ? `${id}-description` : undefined}
-                className="font-mono text-sm text-ellipsis"
+                className="h-6 border-0 bg-muted px-2 py-0 font-mono text-sm text-ellipsis shadow-none dark:bg-muted"
                 onClick={(e) => e.currentTarget.select()}
             />
             <TooltipButton
                 icon={Copy}
                 tooltipText="Copy to clipboard"
-                className="shrink-0"
+                // Taller than the line it stands beside, it would push the rows apart.
+                className="-my-1 shrink-0"
                 onClick={() => copyToClipboard(value, successMessage)}
             />
         </div>
