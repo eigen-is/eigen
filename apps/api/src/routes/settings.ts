@@ -29,6 +29,7 @@ import type {
     ServerSettingsView,
 } from '@workspace/lib/types/settings';
 import { SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
+import { cleanAddress } from '@workspace/lib/validation';
 import type { Static } from 'elysia';
 import { Elysia, t } from 'elysia';
 import { requireAdmin, requireOwner } from '../lib/auth/access';
@@ -495,7 +496,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                 throw new ApiError(400, "The owner's account can't be deactivated");
             }
             await setUserActive(target.id, body.active);
-            if (body.active) clearProtocolAuthFailures(target.email);
+            if (body.active) clearProtocolAuthFailures(cleanAddress(target.email));
             else await kickImap(target);
             const action = body.active ? 'user.reactivated' : 'user.deactivated';
             logAdmin(user, { action, target: referenceOfUser(target) });

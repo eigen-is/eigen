@@ -8,6 +8,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { ProtocolRefusal } from '@workspace/lib/types/security-log';
+import { cleanAddress } from '@workspace/lib/validation';
 import { ApiError } from '../core/errors';
 import { writeSecurityLog } from '../security-log/security-log';
 import type { User } from '../user';
@@ -60,11 +61,13 @@ function decodeCredentials(base64: string): string {
 // `ip` is the client's address, not the caller's, such as the one Dovecot forwards for a mail login. Dovecot's own
 // sessions have none, and then only the email's failure count fills.
 export async function verifyProtocolAuth(
-    email: string,
+    address: string,
     password: string,
     via: 'mail' | 'dav',
     ip?: string,
 ): Promise<User> {
+    // Cleaned for the failure count too, or every spelling of one address would get guesses of its own.
+    const email = cleanAddress(address);
     const found = await getUserByEmail(email);
     // A guest signs in only with an emailed code, and a deactivated account nowhere, so here either is refused like an
     // unknown address.

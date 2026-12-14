@@ -435,6 +435,21 @@ describe('Protocol Auth', () => {
             await expect(verifyProtocolAuth(email, 'wrongpassword', 'mail')).rejects.toThrow('Too many failed');
         });
 
+        test('two spellings of one address share one count', async () => {
+            const { email } = await freshMember();
+            const spellings = [email, `${email.toUpperCase()}.`];
+            for (let i = 0; i < 10; i++) {
+                await expect(verifyProtocolAuth(spellings[i % 2], 'wrongpassword', 'mail')).rejects.toThrow(
+                    'Unauthorized',
+                );
+            }
+            for (const spelling of spellings) {
+                await expect(verifyProtocolAuth(spelling, 'testpassword123', 'mail')).rejects.toThrow(
+                    'Too many failed',
+                );
+            }
+        });
+
         test('a successful auth clears the failure counter', async () => {
             const { email } = await freshMember();
             // Nine failures — one short of the per-email threshold.
