@@ -285,7 +285,7 @@ A row's state is a class in `globals.css`, painted in the current app's color:
 
 | Class | State | Paint |
 |---|---|---|
-| `eigen-list-item` | every row, at rest and under the pointer | on hover the sidebar's grey (`--muted`), with no stripe and no app color, so it never reads as the open row |
+| `eigen-list-item` | every row, at rest and under the pointer | on hover the sidebar's grey (`--muted`), with no stripe and no app color, so it never reads as the open row; no transition, since a fade makes a moving pointer feel slow |
 | `eigen-list-item-active` | the open row | stripe and wash |
 | `eigen-list-item-cursor` | the keyboard cursor on another row | stripe only, so it reads apart from the open row |
 | `eigen-list-item-selected` | multi-selected | wash |
