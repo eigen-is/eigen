@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2679 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2672 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (343)
+## Components (336)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -173,13 +173,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FieldTitle` | `@workspace/ui/components/field` | packages/ui/src/components/field.tsx |
 | `FileActionMenuItems` | `@workspace/ui/components/file-actions` | packages/ui/src/components/file-actions/file-action-menu-items.tsx |
 | `FileDropOverlay` | `@workspace/ui/components/file-drop-overlay` | packages/ui/src/components/file-drop-overlay.tsx |
-| `Form` | `@workspace/ui/components/form` | packages/ui/src/components/form.tsx |
-| `FormControl` | `@workspace/ui/components/form` | packages/ui/src/components/form.tsx |
-| `FormDescription` | `@workspace/ui/components/form` | packages/ui/src/components/form.tsx |
-| `FormField` | `@workspace/ui/components/form` | packages/ui/src/components/form.tsx |
-| `FormItem` | `@workspace/ui/components/form` | packages/ui/src/components/form.tsx |
-| `FormLabel` | `@workspace/ui/components/form` | packages/ui/src/components/form.tsx |
-| `FormMessage` | `@workspace/ui/components/form` | packages/ui/src/components/form.tsx |
 | `FooterTool` | `@workspace/ui/components/form-dialog` | packages/ui/src/components/form-dialog.tsx |
 | `FormDialog` | `@workspace/ui/components/form-dialog` | packages/ui/src/components/form-dialog.tsx |
 | `FormDialogForm` | `@workspace/ui/components/form-dialog` | packages/ui/src/components/form-dialog.tsx |
