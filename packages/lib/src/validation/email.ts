@@ -30,6 +30,7 @@ export function cleanAddress(address: string): string {
 // that stands for no domain, or for one with another `xn--` form, stays.
 export function readableDomain(address: string): string {
     const domain = addressDomain(address);
+    if (!domain.includes('xn--')) return domain;
     const readable = domain.split('.').map(decodeLabel).join('.');
     return addressDomain(readable) === domain ? readable : domain;
 }
