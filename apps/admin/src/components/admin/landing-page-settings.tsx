@@ -9,10 +9,11 @@ import {
 } from '@workspace/lib/constants/settings';
 import { useServerSettings, useUpdateServerSettings } from '@workspace/lib/settings';
 import type { LandingLink, ServerSettings } from '@workspace/lib/types/settings';
+import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
-import { Input } from '@workspace/ui/components/input';
 import { LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { Separator } from '@workspace/ui/components/separator';
 import { Plus, Trash2 } from 'lucide-react';
 import { usePageDraft } from './hooks/use-page-draft';
@@ -40,7 +41,9 @@ function LandingPageSettingsForm({ landing }: { landing: ServerSettings['landing
         updateLinks(current.links.map((link, i) => (i === index ? { ...link, ...patch } : link)));
 
     const handleSave = async () => {
-        await updateSettings.mutateAsync({ landing: { ...draft, links: draft.links && normalizeLinks(draft.links) } });
+        const links = draft.links?.map(normalizeLink);
+        if (links?.some((link) => !link.title || !link.url)) return false;
+        await updateSettings.mutateAsync({ landing: { ...draft, links } });
         reset();
     };
 
@@ -63,22 +66,29 @@ function LandingPageSettingsForm({ landing }: { landing: ServerSettings['landing
             >
                 <div className="space-y-3">
                     {current.links.map((link, i) => (
-                        <div key={i} className="flex items-center gap-2">
-                            <Input
+                        <div key={i} className="flex items-start gap-2">
+                            <RequiredTextField
+                                label="Title"
+                                labelClassName="sr-only"
                                 placeholder="Title"
                                 maxLength={LANDING_LINK_TITLE_MAX_LENGTH}
                                 value={link.title}
-                                onChange={(e) => patchLink(i, { title: e.target.value })}
+                                onChange={(title) => patchLink(i, { title })}
+                                message={FIELD_MESSAGES.titleMissing}
                             />
-                            <Input
+                            <RequiredTextField
+                                label="Web address"
+                                labelClassName="sr-only"
                                 placeholder="https://..."
                                 maxLength={LANDING_LINK_URL_MAX_LENGTH}
                                 value={link.url}
-                                onChange={(e) => patchLink(i, { url: e.target.value })}
+                                onChange={(url) => patchLink(i, { url })}
+                                message="Add a web address"
                             />
                             <TooltipButton
                                 icon={Trash2}
                                 tooltipText={`Remove ${link.title.trim() || link.url.trim() || 'empty link'}`}
+                                className="mt-0.5"
                                 onClick={() => updateLinks(current.links.filter((_, j) => j !== i))}
                             />
                         </div>
@@ -99,15 +109,11 @@ function LandingPageSettingsForm({ landing }: { landing: ServerSettings['landing
     );
 }
 
-// The server refuses an empty title or URL and a URL without http:// or https://, so a save mends what it can first.
-function normalizeLinks(links: readonly LandingLink[]): LandingLink[] {
-    return links
-        .map((link) => ({ title: link.title.trim(), url: link.url.trim() }))
-        .filter((link) => link.title !== '' && link.url !== '')
-        .map((link) => {
-            const scheme = link.url.match(/^https?:\/\//i)?.[0];
-            return scheme
-                ? { ...link, url: scheme.toLowerCase() + link.url.slice(scheme.length) }
-                : { ...link, url: `https://${link.url}` };
-        });
+// The server refuses a URL without http:// or https:// in lower case, so a save mends that first.
+function normalizeLink(link: LandingLink): LandingLink {
+    const title = link.title.trim();
+    const url = link.url.trim();
+    if (!url) return { title, url };
+    const scheme = url.match(/^https?:\/\//i)?.[0];
+    return { title, url: scheme ? scheme.toLowerCase() + url.slice(scheme.length) : `https://${url}` };
 }
