@@ -233,16 +233,19 @@ export function projectReminders(vevent: ICAL.Component): Reminder[] {
 }
 
 export function readUserStamp(prop: ICAL.Property): Reference | undefined {
-    const value = prop.getFirstParameter(EIGEN.user);
-    const parsed = typeof value === 'string' ? parseReference(value) : null;
-    return parsed?.kind === 'person' ? parsed.ref : undefined;
+    const stamp = parseUserStamp(prop);
+    return stamp?.kind === 'person' ? stamp.ref : undefined;
 }
 
 // A team with a mailbox organizes its calendar's events, so this line may name a team as well as a person.
 function readOrganizerStamp(prop: ICAL.Property): Reference | undefined {
+    const stamp = parseUserStamp(prop);
+    return stamp?.kind === 'team' || stamp?.kind === 'person' ? stamp.ref : undefined;
+}
+
+function parseUserStamp(prop: ICAL.Property): ReturnType<typeof parseReference> {
     const value = prop.getFirstParameter(EIGEN.user);
-    const parsed = typeof value === 'string' ? parseReference(value) : null;
-    return parsed?.kind === 'team' || parsed?.kind === 'person' ? parsed.ref : undefined;
+    return typeof value === 'string' ? parseReference(value) : null;
 }
 
 export function readStamp(vevent: ICAL.Component, name: EigenName): string | null {
