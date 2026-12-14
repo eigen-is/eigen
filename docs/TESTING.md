@@ -2,7 +2,7 @@
 
 > **TLDR:** Every workspace keeps its tests in `<workspace>/src/test/`. API tests drive the real Elysia app in process through `app.handle()` and Eden Treaty, with no HTTP server, and each API test file boots its own server in its own temp data dir, so CI and `bun run check` run the suite on parallel workers. `bun run test` runs the tests, `bun run check` everything CI checks, and the Docker harnesses in `docker/` prove the install, update and release path.
 
-Read this before your first test in an area, a CI change or a release tag. A test passes or fails because of the code, never because of timing or what ran before it. The surprises: one API test file runs from `apps/api` with the preload ([§ One API test file](#one-api-test-file-runs-from-appsapi-with-the-preload)), a module mock outlives its test ([§ A module mock](#a-module-mock-lasts-for-the-rest-of-its-file)), storage faults are parked, not slept through ([§ Storage faults](#storage-faults-are-parked-and-driven-never-slept-through)), a cost is never bounded in milliseconds ([§ A cost is bounded](#a-cost-is-bounded-by-its-output-a-count-or-a-ratio-never-by-milliseconds)), and a release publishes only images the Docker harnesses installed and upgraded ([§ A release publishes](#a-release-publishes-only-the-images-its-gates-tested)).
+Read this before your first test in an area, a CI change or a release tag. What a test is for, which kind to write and the steps are in the [write-tests skill](../.claude/skills/write-tests/SKILL.md); this doc holds the rules and the reasons. A test passes or fails because of the code, never because of timing or what ran before it. The surprises: [a module mock outlives its test](#a-module-mock-lasts-for-the-rest-of-its-file), and [a release publishes only images its gates tested](#a-release-publishes-only-the-images-its-gates-tested).
 
 Two gates are read only when they apply: before a change to the xlsx, docx or pptx writer, [EXPORT.md § Each Office writer has a corpus round-trip gate](EXPORT.md#each-office-writer-has-a-corpus-round-trip-gate); before you run a script in `docker/` or change the launcher, `apps/api/src/cli/configure.ts`, a Compose file or a Caddyfile, [TESTING-DOCKER.md](TESTING-DOCKER.md).
 
@@ -13,8 +13,6 @@ A module's test mirrors its path (`packages/lib/src/vector/snap.ts` → `package
 `bun scripts/check-test-layout.ts` fails on a test file outside `<workspace>/src/test/` and on a workspace with tests but no `test` script, which `bun --filter '*' test` silently skips. Add the script with the first test, not before: `bun test` exits 1 when it finds no test files.
 
 A fix or feature in an app ships with a test in that app, at the contract level: what the user clicks and what the app then shows or sends. An app without a runner gets a `test` script and `happy-dom` in its devDependencies, its tests calling `installHappyDom()` from `@workspace/ui/test/happy-dom` as `apps/docs` does. This `happy-dom` is approved for every app; any other new package still needs the owner's yes.
-
-`apps/api/src/test/transform-benchmark.ts` is the document-transform benchmark ([DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md#the-runner-logs-one-line-per-job-overload-included)), not a test.
 
 ## One API test file runs from `apps/api` with the preload
 
@@ -30,17 +28,17 @@ Without the preload, a file that imports `../lib` before `../setup` opens the ch
 
 ## Every API test meets a seven-point checklist
 
-The checklist holds every test in `apps/api/src/test/` to one bar and links the sections that say how. It never costs a test: one that matters but cannot meet a point stays, with a named exception such as the slow gate or a probed platform skip. A test is deleted only as a duplicate or because it cannot fail.
+The checklist never costs a test: one that matters but cannot meet a point stays, with a named exception such as the slow gate or a probed platform skip. A test is deleted only as a duplicate or because it cannot fail.
 
-1. **Stable.** It waits for the work, never the clock: `eventually`, an SSE event or a held gate ([§ Each API test file boots its own server](#each-api-test-file-boots-its-own-server)), or a parked fault ([§ Storage faults](#storage-faults-are-parked-and-driven-never-slept-through)). A platform difference is probed, as `foldsBeyondLowerCase` in `mount-unique-name.test.ts` does, never read from `process.platform`. It passes alone, in a fresh process and in any order ([§ Each API test file boots its own server](#each-api-test-file-boots-its-own-server)).
+1. **Stable.** It waits for the work, never the clock: `eventually`, an SSE event or a held gate ([§ Each API test file boots its own server](#each-api-test-file-boots-its-own-server)), or a parked fault ([§ Storage faults](#storage-faults-are-parked-and-driven-never-slept-through)). A platform difference is probed, as `foldsBeyondLowerCase` in `mount-unique-name.test.ts` does, never read from `process.platform`. It passes alone, in a fresh process and in any order.
 2. **Can't time out.** It fits bun's 5 s default and takes no timeout argument. One that still cannot, after its fixture is shrunk and its setup shared, moves behind `CI || EIGEN_SLOW_TESTS` with a one-line reason ([§ Slow and Linux-only suites](#slow-and-linux-only-suites-run-on-ci)). A helper's deadline (`eventually`, `waitForListen`, `waitForExit`) sits under 30 s, so a stuck wait fails with its own message.
 3. **Proves something.** A mutation of the code it covers turns it red: no `toBeDefined()` or `toBeTruthy()` where the value can be compared, no assertion on its own setup or a mock's answer, and a late rejection read with `rejectionOf` ([§ Storage faults](#storage-faults-are-parked-and-driven-never-slept-through)).
 4. **Not a duplicate.** One behaviour is pinned once, at the level its contract lives; near-identical tests become one `test.each`.
 5. **Covers its domain.** Every route has a test that calls it, permission check included, and every branch of a risk seam (an ACL check, a lock, a stored format, a cross-home call, a parser of untrusted bytes) has a test that a hand-written mutant turns red.
-6. **Looks like its siblings.** Shared helpers, no casts or `!`, one `describe` per contract, plain-English names. A suite that sets `process.env` calls `restoreEnvAfterEach`, and assertions count only the test's own data ([§ Each API test file boots its own server](#each-api-test-file-boots-its-own-server)).
+6. **Looks like its siblings.** Shared helpers, no casts or `!`, one `describe` per contract, plain-English names. A suite that sets `process.env` calls `restoreEnvAfterEach`, and assertions count only the test's own data.
 7. **Cheap.** It boots its file's server, lazily, only when it needs routes, and seeds only what it asserts on. A cost is bounded by a count, never milliseconds ([§ A cost is bounded](#a-cost-is-bounded-by-its-output-a-count-or-a-ratio-never-by-milliseconds)).
 
-The API's local `test` script passes no `--timeout`, so bun's 5 s default and the `test-timeout-arg` ratchet enforce point 2 where a test is written; CI keeps `--timeout 30000` because its runners are much slower ([§ CI](#ci)). The `test-wait` ratchet holds point 1 the same way: both count each file's sleeps or timeout arguments, which may only go down ([CODE-EXAMPLES.md § Standards Gates](CODE-EXAMPLES.md#standards-gates)).
+Two ratchets enforce points 1 and 2: a file's sleeps and timeout arguments may only go down ([CODE-EXAMPLES.md § Standards Gates](CODE-EXAMPLES.md#standards-gates)). A file run by hand keeps bun's 5 s, so a slow test is caught where it is written; CI and `bun run check` pass `--timeout 30000` because their cores are busy.
 
 ## `bun test` runs in UTC
 
@@ -56,7 +54,7 @@ Setup is lazy: the setup wizard runs once per file, when a test first awaits `en
 - `await collectSSE(userId)` resolves once the Home is open and the listener attached. Never sleep before the action you observe.
 - Background work (a fan-out, a preview regenerated while a stale one is served) is awaited with `eventually(read, what, timeoutMs, diagnostics?)` (`setup.ts`; `diagnostics` returns text, such as a child's log, appended to the timeout error), never a `for … Bun.sleep` loop. A test that asserts what callers see while the work runs holds it first: a `spyOn` on the step it calls awaits a `Promise.withResolvers` gate, released after the assertions. A fast job, such as a text preview, otherwise lands between two requests' cache checks, and the test fails on a loaded CI runner.
 - A suite that sets `process.env` keys calls `restoreEnvAfterEach(keys)` (`env-test-helpers.ts`): `process.env` survives into the worker's next file.
-- Each test makes its own folders and names, unique to the run, so a rerun or a sibling that ran first never meets its data: `crypto.randomUUID()` in new code, a timestamp where the format needs one, such as a maildir file id. Check a file with `bun test --randomize --seed <n>` and with repeated fresh runs. `--rerun-each` suits a small file only: the app's rate limit allows 1,000 requests a minute per client address, every test request comes from loopback, and a large file trips it on its second pass.
+- Each test makes its own folders and names, unique to the run, so a rerun or a sibling that ran first never meets its data: `crypto.randomUUID()` in new code, a timestamp where the format needs one, such as a maildir file id. Repeat a file in fresh processes: `--rerun-each` trips the app's rate limit of 1,000 requests a minute on a large one.
 - Assertions count only what the test created: a Home has data before the test writes any (the user's own card and default labels, from `Contacts.init`), and other tests add users, so `users.length === 3` breaks.
 
 `getTestContext()` seeds Alice (the admin and org owner), Bob and Charlie, each with a session token and a typed Eden Treaty client.
@@ -141,7 +139,6 @@ The drive resilience suites run on doubles at the `src/test/` root, each listing
 
 `bun dedupe --check` fails when `bun.lock` holds two versions of a package one version could satisfy: two copies of `@codemirror/language` or of Radix's dismissable layer break at runtime without an error. Run `bun dedupe` and commit the lockfile.
 
-- The 30 s per-test timeout is for CI and the check, with busy cores; a file run by hand keeps bun's 5 s, so a slow test is caught where it is written.
 - `SQLITE_IOERR_VNODE` in a sandboxed run is the sandbox: rerun outside before calling it a failure. A loaded or sleeping machine fakes timeouts: check `uptime`, run no second suite beside the check, and use `caffeinate -ims bun run check` on a Mac.
 - Under `GITHUB_ACTIONS` the preload prints each worker's RSS after every file. Exit code 143 is an out-of-memory kill; `bun --filter` buffers output, so the last test in the log is not the culprit.
 
