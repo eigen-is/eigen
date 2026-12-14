@@ -3,7 +3,7 @@
 // message: a member's id, a team's `team_<id>` or a guest's address. parseReference reads one with the same
 // grammar, so the server and the browser accept the same references.
 
-import { validateEmailAddress } from '../validation';
+import { cleanAddress, validateEmailAddress } from '../validation';
 
 type OwnerType = 'user' | 'team' | 'org' | 'invalid';
 
@@ -49,9 +49,10 @@ export function parseReference(value: string): ParsedReference | null {
     return isParsedReference(parsed) ? parsed : null;
 }
 
-// A written address, such as a mail header's or a card's, as the reference of that address: never anyone's id.
+// A written address, such as a mail header's or a card's, as the one reference every spelling of it has: never
+// anyone's id.
 export function emailReference(address: string): Reference | undefined {
-    const parsed = parseReference(address.trim().toLowerCase());
+    const parsed = parseReference(cleanAddress(address));
     return parsed?.kind === 'email' ? parsed.ref : undefined;
 }
 

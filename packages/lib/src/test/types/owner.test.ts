@@ -78,6 +78,15 @@ describe('emailReference', () => {
         expect(emailReference(' Jan@Other.org ')).toBe(parseReference('jan@other.org')?.ref);
     });
 
+    test('every spelling of one domain is one person, and a look-alike is another', () => {
+        const zoe = emailReference('zoe@münchen.de');
+        expect(zoe).toBe(parseReference('zoe@münchen.de')?.ref);
+        for (const spelling of ['zoe@xn--mnchen-3ya.de', 'Zoe@MÜNCHEN.DE', 'zoe@münchen.de.']) {
+            expect(emailReference(spelling)).toBe(zoe);
+        }
+        expect(emailReference('zoe@munchen.de')).not.toBe(zoe);
+    });
+
     test("what is no address is no reference, an id's shape included", () => {
         expect(emailReference('')).toBeUndefined();
         expect(emailReference('a'.repeat(32))).toBeUndefined();

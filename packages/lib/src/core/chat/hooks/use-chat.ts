@@ -12,6 +12,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { EIGEN_DOC_TYPE_INFO, withEigenExtension } from '@workspace/lib/types/drive';
 import type { Reference } from '@workspace/lib/types/owner';
 import { teamOwnerId } from '@workspace/lib/types/owner';
+import { cleanAddress } from '@workspace/lib/validation';
 import { useMemo } from 'react';
 import { AppError, onMutationError } from '../../api-error';
 import { driveKeys, invalidateItemCreated } from '../../drive/hooks/keys';
@@ -189,10 +190,10 @@ export function useStartChatWith(): (email: string) => Promise<'opened' | { emai
     const queryClient = useQueryClient();
     const { user } = useAuth();
     const ownerId = user?.id || '';
-    const myEmail = (user?.email ?? '').toLowerCase();
+    const myEmail = cleanAddress(user?.email ?? '');
 
     return async (address) => {
-        const email = address.toLowerCase();
+        const email = cleanAddress(address);
         // The user is never their own counterpart, and a target of only themselves would match every unshared chat.
         if (!ownerId || !email || email === myEmail) return { email };
         // A failed lookup, such as an own-domain address no member holds, falls through to opening the wizard.

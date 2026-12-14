@@ -1,6 +1,8 @@
 // Everything Eigen asks of a mail address: whether a typed value is one, whether it may sign in by SSO, its local part,
-// its domain, and the address a member is known by. The server's identity checks and the browser's forms both ask here,
-// such as a share's people field or a guest's sign-in, so they never disagree on one.
+// its domain, the one spelling an address is kept in, and the address a member is known by. The server's identity checks
+// and the browser's forms both ask here, such as a share's people field or a guest's sign-in, so they never disagree.
+
+import { decodeLabel } from './punycode';
 
 // A loose shape, which the reference grammar reads stored addresses with too: whether anyone receives mail there is the
 // mail server's to say. A domain holds none of the characters an address is punctuated with (RFC 5322 § 3.2.3) and no
@@ -16,7 +18,19 @@ export function validateEmailAddress(value: string): boolean {
     return address.length <= EMAIL_MAX_LENGTH && EMAIL_REGEX.test(address);
 }
 
-// A username goes on the mail domain and a whole address on its own, in the one spelling an account has.
+// The one spelling Eigen keeps and compares an address in: lower case, with the domain people read. Every spelling that
+// reaches one mailbox comes out the same, and text that is no address only loses its capitals.
+export function cleanAddress(address: string): string {
+    const typed = address.trim();
+    if (!typed.includes('@')) return typed.toLowerCase();
+    const domain = addressDomain(typed);
+    const readable = domain.split('.').map(decodeLabel).join('.');
+    // An `xn--` label can stand for text that is no domain, or for one that has another `xn--` form.
+    return `${addressLocalPart(typed).toLowerCase()}@${addressDomain(readable) === domain ? readable : domain}`;
+}
+
+// A username goes on the mail domain and a whole address on its own, in the one spelling a member's account has.
+// Its domain stays in the `xn--` form, the only one better-auth's password sign-in takes.
 export function memberAddress(typed: string, mailDomain: string): string {
     const value = typed.trim();
     const address = value.includes('@') ? value : `${value}@${mailDomain}`;

@@ -13,6 +13,7 @@ import type {
     SharedCalendar,
 } from '../../types/calendar';
 import { RECURRENCE_SCOPES } from '../../types/calendar';
+import { cleanAddress } from '../../validation';
 import { dateFormatter, formatDayMonth, formatTime } from '../date';
 import { WINDOWS_ZONES } from './windows-zones';
 
@@ -183,7 +184,7 @@ export function writableShares(sharedCalendars: readonly SharedCalendar[]): Shar
 // A stamped line is its stamp's person alone, never whoever holds its address now. A line with no stamp is a mailbox.
 export function isAttendee(attendee: Attendee, who: CalendarPerson): boolean {
     if (attendee.ref) return attendee.ref === who.ref;
-    return !!who.email && attendee.email.toLowerCase() === who.email.toLowerCase();
+    return !!who.email && cleanAddress(attendee.email) === cleanAddress(who.email);
 }
 
 export function getInviteStatus(event: CalendarEventOccurrence, me: CalendarPerson): 'pending' | 'declined' | null {

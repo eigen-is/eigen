@@ -6,6 +6,7 @@ test.each([
     ['  Bob@X.org ', { email: 'bob@x.org' }],
     ['Bob <Bob@X.org>', { email: 'bob@x.org', displayName: 'Bob' }],
     ['Bob < bob@x.org >', { email: 'bob@x.org', displayName: 'Bob' }],
+    ['Zoe <zoe@xn--mnchen-3ya.de>', { email: 'zoe@münchen.de', displayName: 'Zoe' }],
     ['<bob@x.org>', { email: 'bob@x.org', displayName: undefined }],
 ])('%p is %p', (value, contact) => {
     expect(parseContactInput(value)).toEqual(contact);

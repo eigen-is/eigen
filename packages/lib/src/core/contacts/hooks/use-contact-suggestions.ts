@@ -10,7 +10,7 @@ import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
 import { emailReference } from '@workspace/lib/types/owner';
 import type { MyTeamMember } from '@workspace/lib/types/settings';
-import { addressDomain } from '@workspace/lib/validation';
+import { addressDomain, cleanAddress } from '@workspace/lib/validation';
 import { useMemo } from 'react';
 import { useContacts } from './use-contacts';
 
@@ -19,10 +19,10 @@ type TeamMemberSuggestion = MyTeamMember & { teamId: string };
 export function useContactSuggestions(
     query: string,
     onlyInternalMails: boolean = false,
-    // What a list holds already: addresses in any case, or references, such as a share list's member ids.
+    // What a list holds already: addresses in any spelling, or references, such as a share list's member ids.
     excludeIds: readonly string[] = [],
 ): { suggestions: readonly ContactSuggestion[]; isLoading: boolean } {
-    const myEmail = useAuth().user?.email.toLowerCase();
+    const myEmail = cleanAddress(useAuth().user?.email ?? '');
     const myRef = useMyReference();
     const { data: contacts, isLoading: contactsLoading } = useContacts();
     const { data: myTeams } = useMyTeams();
@@ -36,7 +36,7 @@ export function useContactSuggestions(
         const members = new Map<string, TeamMemberSuggestion>();
         for (const team of myTeams ?? []) {
             for (const member of team.members) {
-                const key = member.email.toLowerCase();
+                const key = cleanAddress(member.email);
                 if (members.has(key)) continue;
                 members.set(key, { ...member, teamId: team.id });
             }
@@ -86,7 +86,7 @@ export function useContactSuggestions(
                 const emailDomain = addressDomain(bestEmail);
                 const internal = emailDomain === domain || !!ssoDomains?.includes(emailDomain);
                 if (onlyInternalMails && !internal) continue;
-                const emailKey = bestEmail.toLowerCase();
+                const emailKey = cleanAddress(bestEmail);
                 const ref = refOf(emailKey);
                 if (excluded.has(emailKey) || (ref && excluded.has(ref))) continue;
                 if (query.includes(bestEmail)) continue;
