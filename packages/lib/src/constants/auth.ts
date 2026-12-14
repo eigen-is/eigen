@@ -7,3 +7,6 @@ export const CREDENTIAL_PROVIDER_ID = 'credential';
 // A person's name on their account.
 export const MEMBER_NAME_MAX_LENGTH = 100;
 export const APP_PASSWORD_NAME_MAX_LENGTH = 32;
+
+// The digits of a code from an authenticator app or a guest's email.
+export const SIGN_IN_CODE_LENGTH = 6;

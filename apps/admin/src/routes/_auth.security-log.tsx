@@ -30,7 +30,7 @@ import {
     useLayout,
 } from '@workspace/ui/components/layout/app';
 import { KebabTrigger, Toolbar, ToolbarTitle, TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo } from 'react';
@@ -154,18 +154,13 @@ function SecurityLogRoute() {
                     ) : (
                         <>
                             <div className="hidden @max-[400px]:flex">{viewMenu}</div>
-                            <Select value={kind ?? 'all'} onValueChange={showKind}>
-                                <SelectTrigger className="w-36 h-8 @max-[400px]:hidden">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {FILTER_OPTIONS.map(({ value, label }) => (
-                                        <SelectItem key={value} value={value}>
-                                            {label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            <OptionSelect
+                                aria-label="Filter"
+                                value={kind ?? 'all'}
+                                onChange={showKind}
+                                options={FILTER_OPTIONS}
+                                className="w-36 h-8 @max-[400px]:hidden"
+                            />
                         </>
                     )}
                 </div>

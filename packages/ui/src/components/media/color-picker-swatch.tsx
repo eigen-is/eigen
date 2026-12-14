@@ -11,9 +11,15 @@ type ColorPickerSwatchProps = {
     value: string;
     onChange: (color: string) => void;
     className?: string;
+    'aria-label'?: string;
 };
 
-export function ColorPickerSwatch({ value, onChange, className }: ColorPickerSwatchProps) {
+export function ColorPickerSwatch({
+    value,
+    onChange,
+    className,
+    'aria-label': label = 'Color',
+}: ColorPickerSwatchProps) {
     const [open, setOpen] = useState(false);
 
     return (
@@ -21,7 +27,7 @@ export function ColorPickerSwatch({ value, onChange, className }: ColorPickerSwa
             <PopoverTrigger asChild>
                 <button
                     type="button"
-                    aria-label="Color"
+                    aria-label={label}
                     className={cn('size-9 shrink-0 rounded-md border border-input', className)}
                     style={{ backgroundColor: value }}
                 />

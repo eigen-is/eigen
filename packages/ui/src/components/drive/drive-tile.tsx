@@ -63,7 +63,7 @@ export function DriveTile({
             {...drag.getDragProps(item)}
             {...getDropProps(item)}
             className={cn(
-                'group relative flex flex-col rounded-lg border overflow-hidden cursor-pointer transition-colors',
+                'group relative flex flex-col rounded-lg border overflow-hidden cursor-pointer',
                 'eigen-tile',
                 isActive && 'eigen-tile-active',
                 isCursor && 'eigen-tile-cursor',

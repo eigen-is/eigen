@@ -9,7 +9,7 @@
 // current time only while today is in view. Google's keys switch the view on the same day, go to today and open New
 // event, and do nothing while a dialog is open. The sidebar's mini month sits under the calendar lists at full width,
 // marks the view's days, browses months on its own, and opens a clicked day in the current view. With an event open, a
-// click on empty grid only closes it and a drag still creates, a save that re-keys it moves the URL with it or closes
+// click on it opens Edit event, one on empty grid only closes it and a drag still creates, a save that re-keys it moves the URL with it or closes
 // it when nothing is left, every view navigation keeps it, and the view keys stand down while the focus is in its
 // column.
 import { afterAll, afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
@@ -1141,6 +1141,22 @@ test('while a menu or the view select is open the keys do nothing', async () => 
 // The week of 12 October with Review open in the column, from a deep link, so a close replaces at once.
 const REVIEW_OPEN = '/view/week/2026-10-14?eventId=Review';
 const review = () => event({ title: 'Review', startTime: at(13, 14) });
+
+test('a click on the open event opens Edit event, and one on an event the viewer may not change opens nothing', async () => {
+    ownEvents.data = [review()];
+    const { container } = await open('/view/week/2026-10-14');
+    await click(pill(container, 'Review'));
+    expect(detailTitle()).toBe('Review');
+    expect(dialogTitle()).toBeUndefined();
+    await click(pill(container, 'Review'));
+    expect(dialogTitle()).toBe('Edit event');
+
+    await click(button('Cancel'));
+    await click(pill(container, 'Team sync'));
+    await click(pill(container, 'Team sync'));
+    expect(detailTitle()).toBe('Team sync');
+    expect(dialogTitle()).toBeUndefined();
+});
 
 test('with an event open, a click on an empty slot only closes it and creates nothing', async () => {
     ownEvents.data = [review()];

@@ -39,11 +39,11 @@ for (const [title, changingRetention, submitLabel] of [
             kind: 'dialog',
             render: () => createElement(Retention, { changingRetention }),
             submitLabel,
-            firstField: 'Expire old versions after days',
+            firstField: 'Expire old versions after (days)',
             onSubmit: harden,
-            makeChanged: () => type('Expire old versions after days', '60'),
-            makeInvalid: () => type('Expire old versions after days', '0'),
-            invalidField: 'Expire old versions after days',
+            makeChanged: () => type('Expire old versions after (days)', '60'),
+            makeInvalid: () => type('Expire old versions after (days)', '0'),
+            invalidField: 'Expire old versions after (days)',
         });
     });
 }
@@ -60,15 +60,13 @@ test('days the rule cannot take are refused under the field, and whole days in r
     const enable = () =>
         act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Enable')?.click());
     for (const days of ['', '0', '7.5', String(S3_NONCURRENT_DAYS_MAX + 1)]) {
-        await type('Expire old versions after days', days);
+        await type('Expire old versions after (days)', days);
         await enable();
         expect(daysField().getAttribute('aria-invalid')).toBe('true');
     }
     expect(harden).not.toHaveBeenCalled();
-    expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe(
-        'Use a whole number of days from 1 to 3,650',
-    );
-    await type('Expire old versions after days', String(S3_NONCURRENT_DAYS_MAX));
+    expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe('Use a whole number from 1 to 3,650');
+    await type('Expire old versions after (days)', String(S3_NONCURRENT_DAYS_MAX));
     await enable();
     expect(harden.mock.calls).toEqual([[S3_NONCURRENT_DAYS_MAX]]);
     await unmount();

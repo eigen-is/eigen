@@ -26,9 +26,7 @@ export function RemoveTwoFactorDialog({ open, onOpenChange, user }: RemoveTwoFac
                     their mail, calendar and file apps accept that password too. We email them that it was removed.
                 </>
             }
-            onConfirm={async () => {
-                await removeTwoFactor.mutateAsync(user.id);
-            }}
+            onConfirm={() => removeTwoFactor.mutateAsync(user.id)}
             confirmText="Remove 2FA"
             destructive
         />

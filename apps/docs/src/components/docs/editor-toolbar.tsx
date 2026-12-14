@@ -1,7 +1,7 @@
 // The docs editor's toolbar: the menus on the left, the formatting icon row in the middle and the share cluster on the
 // right. It acts on the editor the caret is in, the body's, a band's or the open story's, and owns the dialogs its
-// menus open, such as Page setup and Word count. The editor hands it what it shares with the page, such as the panels'
-// and the outline's toggles, and the link dialog, which a link's right-click menu opens too.
+// menus open, such as Word count. The editor hands it what it shares with the page, such as the panels' and the outline's
+// toggles, and the dialogs another menu opens too, such as Page setup and a link's.
 
 import { formatForDisplay, useHotkey } from '@tanstack/react-hotkeys';
 import type { Editor } from '@tiptap/react';
@@ -11,7 +11,6 @@ import { usePrintPdf } from '@workspace/lib/drive';
 import { useIsMobile, useMediaQuery } from '@workspace/lib/media';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isImageMime } from '@workspace/lib/types/file-kinds';
-import type { DocsTextWidth } from '@workspace/lib/types/settings';
 import { TEXT_ALIGNS } from '@workspace/lib/vector';
 import { Button } from '@workspace/ui/components/button';
 import { ClipboardMenuItems } from '@workspace/ui/components/context-menu';
@@ -56,25 +55,20 @@ import {
     Underline,
 } from 'lucide-react';
 import { useState } from 'react';
-import { pasteFromClipboard, runClipboardCommand } from './clipboard';
+import { pasteFromMenu, runClipboardCommand } from './clipboard';
 import { CustomSpacingDialog } from './custom-spacing-dialog';
 import { ALIGNMENT_LOOK, FORMAT_HOTKEYS, FormatMenu, lookOption } from './format-menu';
 import { useToolbarState } from './hooks/use-toolbar-state';
 import { IndentationOptionsDialog } from './indentation-options-dialog';
 import { InsertMenu } from './insert-menu';
 import type { PageNumberPreset } from './page-numbers';
-import { PageSetupDialog } from './page-setup-dialog';
 import { RestartNumberingDialog } from './restart-numbering-dialog';
 import { StylePicker } from './style-picker';
 import { ShowOutlineItem, ToolsMenu, WORD_COUNT_HOTKEY, WordCountItem } from './tools-menu';
 import { WordCountDialog } from './word-count-dialog';
 
-// After a pick or Esc, a closing menu hands the focus to the editor the caret is in. Its trigger would swallow the next
-// keystrokes. A pick's own command focuses the editor a frame later. Whatever took the focus as the menu closed keeps
-// it: an input a press outside landed on, a dialog the pick opened, or the next menu, which would close at once without
-// it. A viewer's menu gives the focus back to the trigger, as the editor can't take it. Radix hands the focus back a
-// tick after the menu unmounts. By then Tiptap may have destroyed the editors of a document that closed with the menu,
-// and those still read as editable.
+// A closing menu's trigger would swallow the next keystrokes, so the focus goes to the editor the caret is in, unless a
+// dialog or an input took it. Radix asks a tick late, when a closed document's editors may be destroyed.
 export const keepEditorFocus = (editor: Editor) => (e: Event) => {
     if (editor.isDestroyed || !editor.isEditable) return;
     e.preventDefault();
@@ -95,9 +89,7 @@ type EditorToolbarProps = {
     canRedo: boolean;
     pageSetup: PageSetup;
     onPageSetupChange: (from: PageSetup, to: PageSetup) => void;
-    // The reader's own column on a page-less doc, which Page setup shows beside the doc's format.
-    textWidth: DocsTextWidth;
-    onTextWidthChange: (width: DocsTextWidth) => void;
+    onPageSetup: () => void;
     // Update 'Normal text' to match, the body's only.
     onUpdateNormalStyle?: () => void;
     onAccessDialogOpen: () => void;
@@ -139,8 +131,7 @@ export const EditorToolbar = ({
     canRedo,
     pageSetup,
     onPageSetupChange,
-    textWidth,
-    onTextWidthChange,
+    onPageSetup,
     onUpdateNormalStyle,
     onAccessDialogOpen,
     onToggleComments,
@@ -163,7 +154,6 @@ export const EditorToolbar = ({
     outlineShown,
     onToggleOutline,
 }: EditorToolbarProps) => {
-    const [pageSetupOpen, setPageSetupOpen] = useState(false);
     const [imagePickerOpen, setImagePickerOpen] = useState(false);
     const [importPickerOpen, setImportPickerOpen] = useState(false);
     const [wordCountOpen, setWordCountOpen] = useState(false);
@@ -174,9 +164,8 @@ export const EditorToolbar = ({
     // A range of mixed alignments checks no Align item, and its trigger draws Left's icon.
     const AlignmentIcon = ALIGNMENT_LOOK[active.alignment ?? 'left'].icon;
     const { exportPath, isExporting } = useDocumentExport();
-    // The icon row folds from its right end, as Google's does, so its order is its priority order. All it folds
-    // stays in Format and Insert. Each breakpoint is where a part of the row fits beside the menus at its widest,
-    // with a link in a JetBrains Mono "Normal text". The row stays centered in the bar.
+    // What folds away, from the right end, stays in Format and Insert. Each breakpoint is where a part fits beside the
+    // menus at its widest, with a link in a JetBrains Mono "Normal text".
     const showsRow = useMediaQuery('(min-width: 1090px)');
     const showsMiddle = useMediaQuery('(min-width: 1270px)');
     const showsAll = useMediaQuery('(min-width: 1490px)');
@@ -247,7 +236,7 @@ export const EditorToolbar = ({
                             createType="doc"
                             onCloseAutoFocus={keepActiveEditorFocus}
                         >
-                            <DropdownMenuItem onClick={() => setPageSetupOpen(true)}>
+                            <DropdownMenuItem onClick={onPageSetup}>
                                 <FileSliders className="h-4 w-4" /> Page setup…
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={print}>
@@ -267,9 +256,7 @@ export const EditorToolbar = ({
                                 <ClipboardMenuItems
                                     onCut={canWrite ? () => runClipboardCommand(editor, 'cut') : undefined}
                                     onCopy={() => runClipboardCommand(editor, 'copy')}
-                                    onPaste={
-                                        canWrite ? () => void pasteFromClipboard(editor).catch(() => {}) : undefined
-                                    }
+                                    onPaste={canWrite ? () => void pasteFromMenu(editor) : undefined}
                                     onSelectAll={() => editor.chain().focus().selectAll().run()}
                                     onDelete={
                                         canWrite ? () => editor.chain().focus().deleteSelection().run() : undefined
@@ -310,7 +297,7 @@ export const EditorToolbar = ({
                                     onCustomSpacing={() => setCustomSpacingOpen(true)}
                                     onUpdateNormalStyle={onUpdateNormalStyle}
                                     onIndentationOptions={() => setIndentationOpen(true)}
-                                    onPageSetup={() => setPageSetupOpen(true)}
+                                    onPageSetup={onPageSetup}
                                     onReplaceImage={onReplaceImage}
                                     onEnterBand={onEnterBand}
                                     onPageNumbers={onPageNumbers}
@@ -354,6 +341,7 @@ export const EditorToolbar = ({
                                 value={active.fontSize}
                                 onChange={(size) => editor.chain().focus().applyFontSize(size).run()}
                                 onStep={(by) => editor.chain().focus().stepFontSize(by).run()}
+                                returnFocus={keepActiveEditorFocus}
                             />
 
                             <ToolbarSeparator />
@@ -538,18 +526,6 @@ export const EditorToolbar = ({
                     accept="image/*"
                 />
             )}
-
-            <PageSetupDialog
-                open={pageSetupOpen}
-                onOpenChange={setPageSetupOpen}
-                onCloseAutoFocus={keepActiveEditorFocus}
-                setup={pageSetup}
-                canWrite={canWrite}
-                onSetupChange={onPageSetupChange}
-                // A phone's column is its screen.
-                textWidth={isMobile ? undefined : textWidth}
-                onTextWidthChange={isMobile ? undefined : onTextWidthChange}
-            />
 
             <WordCountDialog
                 editor={body}

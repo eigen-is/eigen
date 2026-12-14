@@ -35,6 +35,8 @@ export function installHappyDom(): Window {
     borrow('Node', window.Node);
     // The page-break test presses keys with a KeyboardEvent of this window.
     borrow('KeyboardEvent', window.KeyboardEvent);
+    // A menu's Paste fills one of these, which Bun lacks.
+    borrow('DataTransfer', window.DataTransfer);
     borrow('IS_REACT_ACT_ENVIRONMENT', true);
     // A query the hook fires fails here instead of reaching whatever listens on the origin, such as a
     // dev server answering with its SPA page. A test may stub fetch over this; afterAll restores it.

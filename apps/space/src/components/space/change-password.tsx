@@ -2,143 +2,99 @@
 // choice to sign out all other browsers. Space's password page shows it. useChangePassword sends the change, and a done
 // change returns to Space's start page.
 
-import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate } from '@tanstack/react-router';
-import { useChangePassword } from '@workspace/lib/auth';
+import { isWrongPassword, useChangePassword } from '@workspace/lib/auth';
 import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH, validatePasswordStrength } from '@workspace/lib/validation';
 import { Checkbox } from '@workspace/ui/components/checkbox';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@workspace/ui/components/form';
-import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
 import { PageForm } from '@workspace/ui/components/layout/app';
 import { Progress } from '@workspace/ui/components/progress';
-import { InfoIcon } from 'lucide-react';
-import { useForm, useFormState } from 'react-hook-form';
-import { z } from 'zod';
-
-const formSchema = z
-    .object({
-        currentPassword: z.string().min(1, 'Current password is required'),
-        newPassword: z.string().min(MIN_PASSWORD_LENGTH, FIELD_MESSAGES.passwordTooShort),
-        confirmPassword: z.string().min(MIN_PASSWORD_LENGTH, FIELD_MESSAGES.passwordTooShort),
-        revokeOtherSessions: z.boolean(),
-    })
-    .refine((data) => data.newPassword === data.confirmPassword, {
-        message: FIELD_MESSAGES.passwordsDiffer,
-        path: ['confirmPassword'],
-    });
+import { TextField } from '@workspace/ui/components/text-field';
+import { useState } from 'react';
 
 export function ChangePassword() {
     const navigate = useNavigate();
     const changePassword = useChangePassword();
+    const [currentPassword, setCurrentPassword] = useState('');
+    const [newPassword, setNewPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
+    const [revokeOtherSessions, setRevokeOtherSessions] = useState(true);
 
-    const form = useForm<z.infer<typeof formSchema>>({
-        resolver: zodResolver(formSchema),
-        defaultValues: {
-            currentPassword: '',
-            newPassword: '',
-            confirmPassword: '',
-            revokeOtherSessions: true,
-        },
-    });
+    const problems = {
+        currentPassword: !currentPassword && 'Current password is required',
+        newPassword: newPassword.length < MIN_PASSWORD_LENGTH && FIELD_MESSAGES.passwordTooShort,
+        confirmPassword: confirmPassword !== newPassword && FIELD_MESSAGES.passwordsDiffer,
+    };
 
-    // A hook's state, which the React Compiler reads afresh, where formState is mutated in place.
-    const { isDirty } = useFormState({ control: form.control });
-
-    const onSubmit = form.handleSubmit(async ({ currentPassword, newPassword, revokeOtherSessions }) => {
-        await changePassword.mutateAsync({ currentPassword, newPassword, revokeOtherSessions });
+    const onSubmit = async () => {
+        if (Object.values(problems).some(Boolean)) return false;
+        try {
+            await changePassword.mutateAsync({ currentPassword, newPassword, revokeOtherSessions });
+        } catch (error) {
+            if (isWrongPassword(error)) return false;
+            throw error;
+        }
         await navigate({ to: '/', ignoreBlocker: true });
-    });
+    };
 
     return (
-        <Form {...form}>
-            <PageForm changed={isDirty} onSubmit={onSubmit} submitLabel="Change password">
-                <FormField
-                    control={form.control}
-                    name="currentPassword"
-                    render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Current password</FormLabel>
-                            <FormControl>
-                                <Input
-                                    type="password"
-                                    placeholder="Enter current password"
-                                    autoComplete="current-password"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage />
-                        </FormItem>
-                    )}
-                />
+        <PageForm
+            changed={!!(currentPassword || newPassword || confirmPassword) || !revokeOtherSessions}
+            onSubmit={onSubmit}
+            submitLabel="Change password"
+        >
+            <TextField
+                label="Current password"
+                name="currentPassword"
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(value) => {
+                    setCurrentPassword(value);
+                    if (changePassword.error) changePassword.reset();
+                }}
+                problem={problems.currentPassword}
+                error={isWrongPassword(changePassword.error) && changePassword.error.message}
+            />
 
-                <FormField
-                    control={form.control}
+            <div>
+                <TextField
+                    label="New password"
                     name="newPassword"
-                    render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>New password</FormLabel>
-                            <FormControl>
-                                <Input
-                                    type="password"
-                                    placeholder="Enter new password"
-                                    autoComplete="new-password"
-                                    {...field}
-                                />
-                            </FormControl>
-                            {field.value.length > 0 && (
-                                <PasswordStrength strength={validatePasswordStrength(field.value)} />
-                            )}
-                            <FormMessage />
-                        </FormItem>
-                    )}
+                    type="password"
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={setNewPassword}
+                    problem={problems.newPassword}
                 />
+                {newPassword && <PasswordStrength strength={validatePasswordStrength(newPassword)} />}
+            </div>
 
-                <FormField
-                    control={form.control}
-                    name="confirmPassword"
-                    render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Confirm new password</FormLabel>
-                            <FormControl>
-                                <Input
-                                    autoComplete="new-password"
-                                    type="password"
-                                    placeholder="Confirm new password"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage />
-                        </FormItem>
-                    )}
+            <TextField
+                label="Confirm new password"
+                name="confirmPassword"
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={setConfirmPassword}
+                problem={problems.confirmPassword}
+            />
+
+            <div className="flex items-center gap-2">
+                <Checkbox
+                    id="revokeOtherSessions"
+                    checked={revokeOtherSessions}
+                    onCheckedChange={(checked) => setRevokeOtherSessions(checked === true)}
                 />
+                <Label htmlFor="revokeOtherSessions" className="cursor-pointer">
+                    Sign out all other browsers
+                </Label>
+            </div>
 
-                <FormField
-                    control={form.control}
-                    name="revokeOtherSessions"
-                    render={({ field }) => (
-                        <FormItem className="flex items-center">
-                            <FormControl>
-                                <Checkbox
-                                    id="revokeOtherSessions"
-                                    checked={field.value}
-                                    onCheckedChange={field.onChange}
-                                />
-                            </FormControl>
-                            <Label htmlFor="revokeOtherSessions" className="cursor-pointer">
-                                Sign out all other browsers
-                            </Label>
-                            <FormMessage />
-                        </FormItem>
-                    )}
-                />
-
-                <div className="flex items-start gap-2 text-sm text-muted-foreground">
-                    <InfoIcon className="h-4 w-4 mt-0.5 shrink-0" />
-                    <p>Choose a strong password and don't reuse it for other accounts.</p>
-                </div>
-            </PageForm>
-        </Form>
+            <p className="text-sm text-muted-foreground">
+                Choose a strong password and don't reuse it for other accounts.
+            </p>
+        </PageForm>
     );
 }
 

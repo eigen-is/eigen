@@ -61,6 +61,12 @@ In an editor the bar that spans the screen is the editor bar. The detail takes t
 
 Every properties panel, in Vector, Slides, Docs and Sheets, writes its sections in one order: geometry (Transform, Layout), content (Text, Spacing, Image), paint (Fill, Color, Background, Stroke, Border, Shape, Arrowheads, Sketch), appearance, actions (Arrange, Align), then Delete. It is a convention, not a sort: a panel's titles are literals and its guards only filter, so the written order is the drawn order, and the tab order follows what the eye sees. A new section slots into its group, and a group a panel lacks is absent.
 
+## A settings page is sections under small capitals
+
+A page of settings in Admin or Space, Team settings and a contact's edit form are `SettingsSection`s (`packages/ui/src/components/layout/app/settings-section.tsx`) with a `Separator` between them: a small heading in grey capitals, at most one sentence on the whole section, and its fields. One on/off setting is a `SwitchRow` beside it, with its label and one sentence on what it does at the left and the switch at the right. Every hint under a field or a switch is 14px grey.
+
+A remark for the reader is a plain grey sentence, never a colored box. An `Alert` is for something the reader loses if they miss it, such as recovery codes that show once. A field's placeholder never repeats its label.
+
 ## Every horizontal inset is the one gutter
 
 **Every list, toolbar, header and pane takes its horizontal inset from `--app-gutter-x`**, through the `app-gutter-x` or `app-gutter` class (`packages/ui/src/styles/globals.css`). So a row, its header and the toolbar above it share one left edge. The gutter widens from the `sm` breakpoint. The navigation sidebar beside the content narrows it with `app-gutter-sidebar`, because its items are padded pills, and the topbar's left block takes the same class so it shares the sidebar's edge. It keeps it on a page without a sidebar, such as an editor or Mail, so the logo stands in one place on every page. A dialog pads with its own `p-6` instead.
@@ -85,7 +91,7 @@ A sidebar row is selected by its path alone (`includeSearch: false` in `SidebarI
 
 ## A dialog is wide unless it is small and has nothing to type in
 
-**`DialogContent` takes `size="lg"` (672px, the default) or `size="sm"` (448px), and nothing in between.** Every dialog with a box you type in is `lg`: a text, number or email input, a chip or search box, or a rich-text field, such as Rename, Add label or Data validation. So is every dialog with a lot to read or pick from, whatever it holds: a list (Manage rules, Keyboard shortcuts), a picker (file, location, import, the palette, New chat) or a card with its thread. Only a small dialog with nothing to type in is `sm`: a confirm, Custom sort, Slides' Page setup or the calendar's "This event / following / all" choice. The Sheets range picker is `sm` because it floats over the grid it picks from, and About and the upload progress box are `sm` status boxes. `ConfirmDialog` passes `sm` itself, and `lg` when its caller passes `size="lg"` for a text that would run past three lines in the narrow box, such as Admin's Deactivate or Delete user; and `FormDialog` is `lg` unless its caller passes `size="sm"`. A middle width makes every new dialog a judgment call, so a form that feels cramped gets a two-column layout inside, not a third size.
+**`DialogContent` takes `size="lg"` (672px, the default) or `size="sm"` (448px), and nothing in between.** Every dialog with a box you type in is `lg`: a text, number or email input, a chip or search box, or a rich-text field, such as Rename, New label or Data validation. So is every dialog with a lot to read or pick from, whatever it holds: a list (Manage rules, Keyboard shortcuts), a picker (file, location, import, the palette, New chat) or a card with its thread. Only a small dialog with nothing to type in is `sm`: a confirm, Custom sort, Slides' Page setup or the calendar's "This event / following / all" choice. The Sheets range picker is `sm` because it floats over the grid it picks from, and About and the upload progress box are `sm` status boxes. `ConfirmDialog` passes `sm` itself, and `lg` when its caller passes `size="lg"` for a text that would run past three lines in the narrow box, such as Admin's Deactivate or Delete user; and `FormDialog` is `lg` unless its caller passes `size="sm"`. A middle width makes every new dialog a judgment call, so a form that feels cramped gets a two-column layout inside, not a third size.
 
 **A wide dialog's footer has a line above it and stays in view.** `DialogFooter` in an `lg` dialog runs edge to edge under a top border and sticks to the bottom of the box while the body scrolls; the header has no line under it. A narrow dialog has no lines. The content box says its width as `data-size`, and the footer reads it through the `group/dialog` variant, so no caller passes a class for it. A wide box that holds a footer drops its bottom padding, and the footer's own padding takes its place. The footer has no negative bottom margin: a sticky box is kept inside its parent, so one that hangs 24px below a form's bottom is pushed 24px back up, over the last field. Content that should run edge to edge too, such as a picker's browser, takes `-mx-6` against the box's padding. On a phone the file picker's browser keeps the padding, as the location field's does, so the drive select above its folders doesn't touch the sides.
 
@@ -97,7 +103,7 @@ A sidebar row is selected by its path alone (`includeSearch: false` in `SidebarI
 
 ## Every yes or no is one `ConfirmDialog`
 
-A question with only a yes and a no, such as Delete calendar, Move to trash or Discard changes, is `ConfirmDialog`, with no wrapper per kind. Its caller writes the whole description as sentences, the item's name in bold where it reads naturally (`<>Delete <strong>{name}</strong>? All events in it will be lost.</>`), and names its own button. The dialog adds nothing to the text, so a sentence never ends in a stray name or a doubled question mark. `destructive` makes the yes red where it loses work or access: delete, trash, empty trash, remove, delete history, leave a share, and a restore that replaces an account's live data. A restore of a document version saves the current state as a version first, so it stays plain.
+A question with only a yes and a no, such as Delete calendar, Move to trash or Discard changes, is `ConfirmDialog`, with no wrapper per kind. Its caller writes the whole description as sentences and names its own button; the dialog adds nothing to the text. A delete has one wording: "Delete **name**? This cannot be undone.", with one sentence between the two where something else goes or stays (`<>Delete <strong>{name}</strong>? All events in it are deleted too. This cannot be undone.</>`). The last sentence is left out where undo or a version restore brings it back, as for a comment, and a board's column says how long undo can. No "Are you sure" in front: the question and the red button say that. `destructive` makes the yes red where it loses work or access: delete, trash, empty trash, remove, delete history, leave a share, and a restore that replaces an account's live data. A restore of a document version saves the current state as a version first, so it stays plain.
 
 ## A closing dialog gives the focus back
 
@@ -118,6 +124,8 @@ The returned focus shows a ring only when its target had one as it left (`:focus
 ## A dialog opened by a value keeps it while it closes
 
 A dialog that shows a value, such as the items to delete, still draws its text while it fades out, so its owner never clears that value on close. `useDialogValue<T>()` (`packages/ui/src/hooks/use-dialog-value.ts`) holds the open flag and the last value: `openDialog(value)` sets both, `setOpen` is the dialog's `onOpenChange`, and the owner mounts the dialog once `value` is set. An `open` derived from `value !== null` is the bug, because the close then blanks the text or counts "0 items", and unmounting the dialog on close skips its fade-out.
+
+Accepted: a dialog opened again while it still fades out, within about 200 ms, shows its new title over its old fields, because Radix keeps the content mounted. Every form dialog would need a key and its own focus for it. Reopen if someone meets it in use.
 
 A test reads a closing dialog with `holdClosingDialogs` (`packages/ui/src/test/closing-dialog.ts`). It goes in before the dialog mounts, because Radix reads the content's animation as it mounts.
 
@@ -277,13 +285,15 @@ A row's state is a class in `globals.css`, painted in the current app's color:
 
 | Class | State | Paint |
 |---|---|---|
+| `eigen-list-item` | every row, at rest and under the pointer | on hover the sidebar's grey (`--muted`), with no stripe and no app color, so it never reads as the open row; no transition, since a fade makes a moving pointer feel slow |
 | `eigen-list-item-active` | the open row | stripe and wash |
 | `eigen-list-item-cursor` | the keyboard cursor on another row | stripe only, so it reads apart from the open row |
 | `eigen-list-item-selected` | multi-selected | wash |
 | `eigen-tile-active`, `eigen-tile-selected` | the open or a multi-selected grid tile | a full border, because the wash would cover only a tile's label strip |
+| `eigen-tile` | every grid tile | on hover a fainter app-color border |
 | `eigen-tile-cursor` | the keyboard cursor on a grid tile | the row cursor's stripe on the tile's left edge, drawn over the thumbnail |
 
-A row or tile takes every class that holds, so a selected tile under the cursor shows the border and the stripe. A right-click or ⋮ selects its row without opening it, so the open row keeps its look.
+A row or tile takes every class that holds, so a selected tile under the cursor shows the border and the stripe, and an open or selected one keeps its look under the pointer. A right-click or ⋮ selects its row without opening it, so the open row keeps its look.
 
 One context menu serves the whole list, so a list never draws a `DropdownMenu` per row. A row's button opens it from the button's own rect, because a click made with Enter reports 0,0. `ContextMenuAnchor` portals its trigger to `document.body`, because a transformed ancestor, such as a dialog's centering translate, would otherwise move the menu.
 

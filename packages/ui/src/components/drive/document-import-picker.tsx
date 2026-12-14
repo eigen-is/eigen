@@ -100,7 +100,6 @@ export function DocumentImportPicker({ path, open, onOpenChange, target, afterFr
     );
 }
 
-// Mounted with the dialog, so each pick starts on the default.
 function ImportModeForm({
     target,
     onImport,

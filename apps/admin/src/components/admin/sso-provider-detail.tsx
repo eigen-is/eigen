@@ -160,14 +160,13 @@ function DnsStep({ provider, step: { record, guests } }: { provider: SsoProvider
                     <>
                         Check the record and delete{' '}
                         {guests.length === 1 ? 'this guest' : `these ${guests.length} guests`},{' '}
-                        <strong>{new Intl.ListFormat('en').format(guests.map((guest) => guest.name))}</strong>?
+                        <strong>{new Intl.ListFormat('en').format(guests.map((guest) => guest.name))}</strong>? This
+                        cannot be undone.
                     </>
                 }
                 confirmText="Delete"
                 destructive
-                onConfirm={async () => {
-                    await check.mutateAsync();
-                }}
+                onConfirm={() => check.mutateAsync()}
             />
         </div>
     );

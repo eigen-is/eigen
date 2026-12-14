@@ -30,6 +30,7 @@ import {
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
 import { FooterTool, FormDialogForm } from '@workspace/ui/components/form-dialog';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import {
     Select,
     SelectContent,
@@ -47,7 +48,14 @@ import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { UserItem } from '../user/user-item';
 import { GENERAL_ACCESS, GeneralAccess } from './drive-access-list';
 
-const GENERAL_ACCESS_CHOICES: readonly DriveVisibility[] = ['private', 'public-read', 'link'];
+const GENERAL_ACCESS_CHOICES = (['private', 'public-read', 'link'] as const).map((value) => ({
+    value,
+    label: GENERAL_ACCESS[value].label,
+}));
+const LINK_PERMISSIONS = [
+    { value: 'public-write', label: 'Can edit' },
+    { value: 'public-read', label: 'Can view' },
+] as const;
 
 const PUBLIC_LINK_NOTE = 'Anyone on the internet with the link can view';
 const PUBLIC_LINKS_OFF_NOTE = 'Public links are turned off on this server, so this link opens nothing.';
@@ -97,12 +105,11 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         [members, people, myTeams],
     );
 
-    const contactFieldId = useId();
-    const generalAccessId = useId();
+    const formId = useId();
 
     const { data: publicConfig } = usePublicConfig();
     const offersLink = path.visibility === 'link' || (publicConfig?.publicLinks === true && canHaveLink(path.type));
-    const choices = GENERAL_ACCESS_CHOICES.filter((choice) => choice !== 'link' || offersLink);
+    const choices = GENERAL_ACCESS_CHOICES.filter(({ value }) => value !== 'link' || offersLink);
     const linkNote = publicConfig?.publicLinks === false ? PUBLIC_LINKS_OFF_NOTE : PUBLIC_LINK_NOTE;
 
     // A pick's reference, else the one a known address names, else the address typed, which the server turns into a
@@ -252,12 +259,12 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 )
             }
         >
-            <label htmlFor={contactFieldId} className="sr-only">
+            <label htmlFor={formId} className="sr-only">
                 Add people
             </label>
             {/* Enter here adds the person typed, and never submits. */}
             <ContactAddRow
-                id={contactFieldId}
+                id={formId}
                 value={contactInput.value}
                 onChange={contactInput.handleChange}
                 onSubmit={contactInput.submit}
@@ -307,7 +314,11 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
 
                 {directList.map((access) => (
                     <div key={access.id} className="flex items-center justify-between">
-                        <UserItem reference={access.id} popover={referenceKind(access.id) === 'team'} />
+                        <UserItem
+                            id={`${formId}-${access.id}`}
+                            reference={access.id}
+                            popover={referenceKind(access.id) === 'team'}
+                        />
                         {access.owner ? (
                             <span className="text-xs text-muted-foreground w-28 text-right">Owner</span>
                         ) : (
@@ -315,7 +326,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                                 value={access.read ? (access.write ? 'editor' : 'viewer') : 'remove'}
                                 onValueChange={(value) => handlePermissionChange(access.id, value)}
                             >
-                                <SelectTrigger className="h-7 w-28">
+                                <SelectTrigger aria-labelledby={`${formId}-${access.id}`} className="h-7 w-28">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -348,52 +359,29 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
             <Separator />
 
             <div>
-                <h4 id={generalAccessId} className="text-sm font-medium mb-2">
-                    General access
-                </h4>
+                <h4 className="text-sm font-medium mb-2">General access</h4>
                 <GeneralAccess
                     visibility={visibility}
                     choice={
-                        <Select
+                        <OptionSelect
+                            aria-label="General access"
                             // A signed-in link that lets people edit is the same choice; the picker on the right says.
                             value={visibility === 'public-write' ? 'public-read' : visibility}
-                            onValueChange={(value) => {
-                                const choice = choices.find((c) => c === value);
-                                if (choice) handleVisibilityChange(choice);
-                            }}
-                        >
-                            <SelectTrigger
-                                aria-labelledby={generalAccessId}
-                                className="-ml-2 h-7 border-transparent px-2 font-medium shadow-none hover:bg-accent"
-                            >
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {choices.map((choice) => (
-                                    <SelectItem key={choice} value={choice}>
-                                        {GENERAL_ACCESS[choice].label}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                            onChange={handleVisibilityChange}
+                            options={choices}
+                            className="-ml-2 h-7 border-transparent px-2 font-medium shadow-none hover:bg-accent"
+                        />
                     }
                     description={visibility === 'link' ? linkNote : undefined}
                 >
                     {(visibility === 'public-read' || visibility === 'public-write') && (
-                        <Select
-                            value={visibility === 'public-write' ? 'editor' : 'viewer'}
-                            onValueChange={(v) =>
-                                handleVisibilityChange(v === 'editor' ? 'public-write' : 'public-read')
-                            }
-                        >
-                            <SelectTrigger className="h-7 w-28">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="editor">Can edit</SelectItem>
-                                <SelectItem value="viewer">Can view</SelectItem>
-                            </SelectContent>
-                        </Select>
+                        <OptionSelect
+                            aria-label="Link permission"
+                            value={visibility}
+                            onChange={handleVisibilityChange}
+                            options={LINK_PERMISSIONS}
+                            className="h-7 w-28"
+                        />
                     )}
                 </GeneralAccess>
 

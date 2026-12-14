@@ -3,10 +3,10 @@
 // why under the field as it is typed, and an empty one once Apply is pressed.
 
 import { MAX_LINE_SIZE } from '@workspace/lib/sheets/limits';
-import { Field, FieldError } from '@workspace/ui/components/field';
+import { wholeNumberProblem } from '@workspace/lib/validation';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { Input } from '@workspace/ui/components/input';
-import { useContext, useId, useState } from 'react';
+import { NumberField } from '@workspace/ui/components/number-field';
+import { useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
 import { resizeLines } from '../../state/writers/layout';
@@ -16,7 +16,7 @@ export function ResizeDialog({ mode }: { mode: 'row' | 'column' }) {
     const dialogProps = useDialogProps();
     const isRow = mode === 'row';
 
-    // The size every selected row or column shares, else empty.
+    // The size every selected row or column shares, else NaN, an empty field.
     const [opened] = useState(() => {
         const sheet = context.book.sheet(context.currentSheetId);
         const fallback = isRow ? context.defaultrowlen : context.defaultcollen;
@@ -27,49 +27,27 @@ export function ResizeDialog({ mode }: { mode: 'row' | 'column' }) {
                 sizes.add((isRow ? sheet?.row(i) : sheet?.column(i))?.size ?? fallback);
         }
         const [size] = sizes;
-        return sizes.size === 1 ? String(size) : '';
+        return sizes.size === 1 ? size : Number.NaN;
     });
-    const [value, setValue] = useState(opened);
-    // An empty size says why only once Apply was pressed, until the next edit.
-    const [refused, setRefused] = useState(false);
-    const reasonId = useId();
-
-    const size = Number(value);
-    const rangeMessage = `Enter a value between 1 and ${MAX_LINE_SIZE[mode]}.`;
-    const outOfRange = value !== '' && !(Number.isInteger(size) && size >= 1 && size <= MAX_LINE_SIZE[mode]);
-    const reason = outOfRange || refused ? rangeMessage : undefined;
+    const [size, setSize] = useState(opened);
+    const problem = wholeNumberProblem(size, 1, MAX_LINE_SIZE[mode]);
 
     const apply = () => {
-        if (value === '' || outOfRange) {
-            setRefused(true);
-            return false;
-        }
+        if (problem) return false;
         setContext((draftCtx, apply) => resizeLines(draftCtx, apply, isRow, size));
     };
 
     return (
         <FormDialog {...dialogProps} title={isRow ? 'Row height' : 'Column width'}>
-            <FormDialogForm submitLabel="Apply" changed={value !== opened} onSubmit={apply}>
-                <Field>
-                    <div className="flex items-center gap-2">
-                        <Input
-                            type="number"
-                            min={1}
-                            max={MAX_LINE_SIZE[mode]}
-                            value={value}
-                            className="w-24"
-                            aria-label={isRow ? 'Row height in pixels' : 'Column width in pixels'}
-                            aria-invalid={reason !== undefined}
-                            aria-describedby={reason ? reasonId : undefined}
-                            onChange={(e) => {
-                                setValue(e.target.value);
-                                setRefused(false);
-                            }}
-                        />
-                        <span className="text-sm text-muted-foreground">px</span>
-                    </div>
-                    {reason && <FieldError id={reasonId}>{reason}</FieldError>}
-                </Field>
+            <FormDialogForm submitLabel="Apply" changed={!Object.is(size, opened)} onSubmit={apply}>
+                <NumberField
+                    label={isRow ? 'Row height in pixels' : 'Column width in pixels'}
+                    min={1}
+                    max={MAX_LINE_SIZE[mode]}
+                    value={size}
+                    onChange={setSize}
+                    problem={problem}
+                />
             </FormDialogForm>
         </FormDialog>
     );

@@ -1,9 +1,10 @@
 // The two-factor page's forms keep the page rules: the password that turns it on, the code that checks the app, and
-// the password that turns it off. Pinned beside the contract: each sends its hook what it sent before, a wrong code
-// reads under its field with no toast, a copy of the recovery codes the browser refuses is a toast, and leaving the
+// the password that turns it off. Pinned beside the contract: each sends its hook what it sent before, a wrong
+// password or code reads under its field with no toast, a copy of the recovery codes the browser refuses is a toast, and leaving the
 // recovery codes asks first, while "I've saved my recovery codes" leaves without asking. Below its saved button the
 // codes step points to Signed-in browsers, since browsers signed in before stay signed in.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
@@ -24,9 +25,9 @@ const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realSonner = { ...(await import('sonner')) };
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useInitialize2FA: () => initialize2FA,
-    useVerifyTotp: () => verifyTotp,
-    useDisable2FA: () => disable2FA,
+    useInitialize2FA: () => useMutation({ mutationFn: (password: string) => initialize2FA.mutateAsync(password) }),
+    useVerifyTotp: () => useMutation({ mutationFn: (input: { code: string }) => verifyTotp.mutateAsync(input) }),
+    useDisable2FA: () => useMutation({ mutationFn: (password: string) => disable2FA.mutateAsync(password) }),
 }));
 mock.module('sonner', () => ({
     ...realSonner,
@@ -45,11 +46,11 @@ afterEach(() => {
 });
 
 const { act, createElement, useEffect } = await import('react');
+const { useMutation } = await import('@tanstack/react-query');
 const router = await import('@tanstack/react-router');
 const { AppError } = await import('@workspace/lib/api-error');
-const { TwoFactorCodesStep, TwoFactorDisable, TwoFactorPasswordStep, TwoFactorVerifyStep } = await import(
-    '../../../components/space/fa2'
-);
+const { TwoFactorCodesStep, TwoFactorDisable, TwoFactorPasswordStep, TwoFactorQrStep, TwoFactorVerifyStep } =
+    await import('../../../components/space/fa2');
 
 test('the password that turns two-factor on keeps the page rules', async () => {
     await expectFormContract({
@@ -129,10 +130,74 @@ test('a wrong code reads under its field, with no toast, and the step stays', as
     await renderAt(createElement(TwoFactorVerifyStep, { onBack: () => {}, onVerified: verified }));
     await type('Verification code', '123456');
     await act(async () => pressEnter(field('Verification code')));
+    await waitUntil(
+        () => document.activeElement === field('Verification code') && messageUnder('Verification code') !== undefined,
+        'the refusal and the focus',
+    );
     expect(messageUnder('Verification code')).toBe('Invalid code');
-    expect(document.activeElement).toBe(field('Verification code'));
     expect(toasts).toEqual([]);
     expect(verified).not.toHaveBeenCalled();
+});
+
+test.each([
+    ['Current password', () => createElement(TwoFactorPasswordStep, { onEnabled: () => {} }), initialize2FA],
+    ['Confirm your password', () => createElement(DisableOpen), disable2FA],
+] as const)('%s: a wrong password reads under its field until it is typed again', async (label, form, hook) => {
+    hook.mutateAsync.mockImplementationOnce(async () => {
+        const value = { message: 'Invalid password', code: 'INVALID_PASSWORD' };
+        throw new AppError({ status: 400, error: { status: 400, value } });
+    });
+    await renderAt(form());
+    await type(label, 'wrong');
+    field(label).blur();
+    await act(async () => pressEnter(field(label)));
+    await waitUntil(() => document.activeElement === field(label), 'the focus on the refused field');
+    expect(messageUnder(label)).toBe('Invalid password');
+    expect(toasts).toEqual([]);
+
+    await type(label, 'another');
+    await waitUntil(() => messageUnder(label) === undefined, 'the refusal to go');
+});
+
+test('turning two-factor off starts clean after a refused password and Cancel', async () => {
+    disable2FA.mutateAsync.mockImplementationOnce(async () => {
+        const value = { message: 'Invalid password', code: 'INVALID_PASSWORD' };
+        throw new AppError({ status: 400, error: { status: 400, value } });
+    });
+    await renderAt(createElement(DisableOpen));
+    await type('Confirm your password', 'wrong');
+    await act(async () => pressEnter(field('Confirm your password')));
+    await waitUntil(() => messageUnder('Confirm your password') !== undefined, 'the refusal');
+
+    await act(async () => button('Cancel').click());
+    await act(async () => button('Disable two-factor authentication').click());
+    expect(messageUnder('Confirm your password')).toBeUndefined();
+});
+
+test('a password manager knows each field, and the setup key has a name', async () => {
+    await renderAt(createElement(TwoFactorPasswordStep, { onEnabled: () => {} }));
+    expect(field('Current password').autocomplete).toBe('current-password');
+
+    await renderAt(createElement(TwoFactorQrStep, { ...SECRET, onBack: () => {}, onContinue: () => {} }));
+    expect(field('Setup key').value).toBe('ABC');
+
+    await renderAt(createElement(TwoFactorVerifyStep, { onBack: () => {}, onVerified: () => {} }));
+    expect(field('Verification code').autocomplete).toBe('one-time-code');
+
+    await renderAt(createElement(DisableOpen));
+    expect(field('Confirm your password').autocomplete).toBe('current-password');
+});
+
+test('Back to the QR code lands on Continue, and Cancel on the button that opened the form', async () => {
+    await renderAt(createElement(TwoFactorQrStep, { ...SECRET, onBack: () => {}, onContinue: () => {} }));
+    expect(document.activeElement).toBe(button('Continue'));
+
+    await renderAt(createElement(TwoFactorDisable));
+    const disable = () => button('Disable two-factor authentication');
+    expect(document.activeElement).not.toBe(disable());
+    await act(async () => disable().click());
+    await act(async () => button('Cancel').click());
+    expect(document.activeElement).toBe(disable());
 });
 
 test('leaving the recovery codes asks first, and the saved button leaves without asking', async () => {
@@ -203,7 +268,7 @@ function field(label: string): HTMLInputElement {
 function messageUnder(label: string): string | undefined {
     const id = field(label).getAttribute('aria-describedby')?.split(' ').at(-1);
     const message = id ? document.getElementById(id) : null;
-    return message?.dataset.slot === 'form-message' ? (message.textContent ?? undefined) : undefined;
+    return message?.dataset.slot === 'field-error' ? (message.textContent ?? undefined) : undefined;
 }
 
 // React reads the value off its own tracker, so the native setter is what a keystroke looks like.

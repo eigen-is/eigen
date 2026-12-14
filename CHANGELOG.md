@@ -21,6 +21,12 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **A user's and a team's page in Admin** — a user's details read as plain text, and **Edit** changes the role, removes 2FA, allows SSO or reactivates. **Reset password** and **Sign out everywhere** are buttons under Sign-in, and **Deactivate**, **Delete user** and **Delete team** sit in a Danger zone at the bottom, where the toolbar had small icons
 - **Large mailboxes** — marking mail read, moving, deleting and receiving it no longer hold up the server for everyone. A mail app marking 10,000 messages read is done at once, where it took about 4 seconds
 - **Mail to an unknown address** — another server sending to an address on your mail domain that nobody holds is refused at once, instead of the mail bouncing later. While Eigen restarts or updates, other servers are told to try again later. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **The row under the pointer** — in every list it turns grey, and at once, where it looked the same as the open row. In Drive's grid a hovered file gets a fainter border than the open one
+- **Delete questions** — they read the same in every app: what is deleted, what else goes with it, and that it cannot be undone when that is so
+- **Edit an event with a second click** — with an event open at the right, click it again in the calendar and **Edit event** opens
+- **Colors of a conditional format in Sheets** — the color grid closes once you pick one
+- **Settings pages** — Space's and Admin's settings and the edit form of a contact look the same: small headings, every switch at the right and plain sentences instead of colored boxes. **Reset** and **Save** are always there in Admin
+- **Recovery codes** — the sign-in page calls them that too, where it said backup codes
 - **Mail, calendar and file apps** — a mail app's sign-in and each request of a calendar, contacts or WebDAV app no longer check the password from scratch, so each answers about 50 ms sooner
 - **Large drives** — lists such as All docs or All images, search, sorting a big folder by name and moving or trashing a big folder are several times faster on a drive with many files
 - **Deleting on S3 storage** — deleting a big folder for good removes its files a thousand at a time, instead of one request per file
@@ -47,6 +53,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
+- **Back to a page you left without saving** — in Space, Admin and Contacts the text you chose to drop was still there after Back from another app, as if it had been saved
 - **Odd spellings of a member's address** — sharing with `jan@acme.com.`, with a dot at the end, reaches Jan, where it made a guest beside them. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Contacts with an international address** — a contact with an address such as `jan@münchen.de` can be edited and saved
 - **Long names** — Create user, first-run setup and the sign-up from an invitation stop a person's name at 100 characters, and a longer one from a sign-in provider or a contact card is cut to that. Thanks to [Tobias Sattler](https://github.com/seitsu)
@@ -56,8 +63,11 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Your name in Personal info** — a first name of only spaces is refused, where without a last name it left your account nameless
 - **Folders deleted in a mail app** — once you open Mail, the messages of a folder you deleted in another mail app no longer show in search, where they failed to open, or count toward your storage. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Refused recipients in Mail** — when the mail server turns down some of a message's recipients, or all of them for good, Mail names them, instead of counting the message as sent to everyone or saying only that sending failed. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Share & send in Mail** — the button you pressed shows a spinner while the mail goes out, where all buttons only turned grey
 - **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again
 - **Invitations in Mail** — an invitation that doesn't list you, such as a forwarded one, stays an email and no longer lands on your calendar. A cancellation that names only other guests leaves your event in place
+- **Dates of an event in Calendar** — clearing the start date no longer replaces the page with an error and loses what you typed. A new start date moves the end along, so an event past midnight or over several days keeps its length
+- **End time of an event in Calendar** — clicking into the end time of an event over several days and out again no longer ends it on its first day
 - **Calendar before 1970** — a day, week or month before 1970 shows its events, where Calendar showed none
 - **Documents on a relative data folder** — with `EIGEN_DATA_ROOT` set to a relative path, a document no longer hangs at "Storage is responding slowly" when it opens
 - **Damaged documents** — a document in Docs, Sheets, Slides, Stickies or Vector with part of its saved data unreadable no longer opens without that part, which its next save deleted. It offers its versions instead, and a restore keeps the damaged state as a version
@@ -73,15 +83,29 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Mail apps after a sign-out** — a password reset or change, a deleted app password or turning on 2FA disconnects connected mail apps, so one that lost its way in can't keep reading. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Trusted browsers after a password reset** — every browser ticked **Trust this device** asks for the 2FA code again. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Connected mail apps on a restore** — restoring an account from a backup disconnects its mail apps, so they reconnect to the restored mailbox
+- **Paste from a menu** — in Docs, Slides and Vector it says to press ⌘V or Ctrl+V when the browser blocks it, where nothing happened. In Slides and Vector it also pastes a copied picture
+- **Numbers in a side panel** — after Enter or Esc a field in Slides, Vector or a chart's panel shows the value that is stored, where a 0 typed as a width stayed 0
+- **Font size in Docs** — after Esc in the toolbar's size box, or Enter with the same size, you type on in the text, where the keys went nowhere until you clicked
+- **Page setup in Docs** — opened from a header or footer it offers the **Page-less** tab's text width too
+- **Split text in Sheets** — typing a separator beside **Other** ticks it, where the preview ignored what you typed
 - **Find in Sheets** — a find on a big sheet where most cells match no longer crashes, and matches past the first 200, the current one included, are highlighted too
 - **Memory in Sheets** — the tab's memory no longer grows without end while you edit a large sheet full of text formulas
 - **Google Sheets files in Sheets** — an Excel file downloaded from Google Sheets opens with its columns as wide as Google shows them, where they came in about an eighth narrower
 - **Dates written as text in Sheets** — a formula reads a date written the way Google Sheets accepts it, such as "2026JANUARY1" or "January 1 2026", so a calendar made in Google Sheets no longer shows errors
 - **New chat** — **Next** adds a person you typed, where it stayed grey until you added them yourself. Cmd+Enter or Ctrl+Enter in the first step no longer creates the chat before you named it, and a large group's suggested name is short enough to save
+- **Labels in Contacts** — the pencil beside a label opens only its settings, where it also opened the label's page
+- **Start chat and Send email in Contacts** — they no longer show for a contact whose email field holds no address, where they could only fail
 - **Older messages in Chat** — scrolling to the top of a chat keeps loading older messages, where it stopped after one batch
 - **Reply counts on comments** — deleting a reply that another open tab already deleted no longer lowers the comment's reply count a second time
 - **Drive links ending in /root** — the link opens the drive of the owner and mount the address names, where it always opened your own
 - **Default storage in Admin** — S3 details you typed under **Server settings** › **Defaults** stay when you switch the storage type away and back
+- **Landing page buttons in Admin** — a button with only a title or only an address says what is missing, where Save dropped it without a word
+- **Limits in Admin** — you can empty a storage limit or the number of backups to keep and type a new one, where the old number came back or the new one jumped
+- **Settings that fail to load** — Admin's settings pages and Space's **Mail** and **Preferences** say so, where Admin kept loading and Space showed the defaults as your choices
+- **A wrong password or a taken username** — Space's **Change password** and **Two-factor authentication** and the sign-up from an invitation say so in red under the field, where it was only a notice at the edge of the screen
+- **Restoring a backup in Admin** — the question names the person or team, not their internal id
+- **Keyboard shortcuts in Space** — a click on the words turns them on too, where only the switch itself worked
+- **Screen readers** — switches, menus and copy fields that had no name, such as a team drive's switch and Calendar's view choice, say what they are
 - **Tall text in Sheets** — text taller than its row shows its first lines on screen, as in Google Sheets, where a short row cut off its top
 
 ### Security

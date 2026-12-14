@@ -3,30 +3,28 @@
 // saves them together.
 
 import { useMailEnabled } from '@workspace/lib/public';
-import { useServerSettings, useUpdateServerSettings } from '@workspace/lib/settings';
+import { useUpdateServerSettings } from '@workspace/lib/settings';
 import type { ServerSettings } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
 import { LightEditor } from '@workspace/ui/components/editor';
-import { Input } from '@workspace/ui/components/input';
-import { Label } from '@workspace/ui/components/label';
-import { LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
+import { Field, FieldDescription, FieldLabel } from '@workspace/ui/components/field';
+import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { Separator } from '@workspace/ui/components/separator';
-import { Switch } from '@workspace/ui/components/switch';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useId, useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
+import { ServerSettingsLoaded } from './server-settings-loaded';
 
 type OnboardingDraft = DeepPartial<ServerSettings['onboarding']>;
 
 export function OnboardingSettingsPage() {
-    const { data: settings, isLoading } = useServerSettings();
-
-    if (isLoading || !settings) {
-        return <LoadingState />;
-    }
-    return <OnboardingSettingsForm onboarding={settings.onboarding} />;
+    return (
+        <ServerSettingsLoaded>
+            {(settings) => <OnboardingSettingsForm onboarding={settings.onboarding} />}
+        </ServerSettingsLoaded>
+    );
 }
 
-// Mounted once the settings have loaded, so the draft starts from them.
 function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['onboarding'] }) {
     const updateSettings = useUpdateServerSettings();
     const mailEnabled = useMailEnabled();
@@ -58,67 +56,57 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
 
     return (
         <PageForm changed={changed} onSubmit={handleSave} onReset={handleReset}>
-            <SettingsSection
-                title="Waitlist"
-                description='When enabled, the landing page shows a "Join waitlist" form.'
-            >
-                <div className="flex items-center gap-3">
-                    <Switch
-                        id={`${fieldId}-waitlist`}
-                        checked={current.waitlist.enabled}
-                        onCheckedChange={(enabled) => update({ waitlist: { enabled } })}
-                    />
-                    <Label htmlFor={`${fieldId}-waitlist`}>Enable waitlist</Label>
-                </div>
+            <SettingsSection title="Waitlist">
+                <SwitchRow
+                    label="Enable waitlist"
+                    description='The landing page shows a "Join waitlist" form.'
+                    checked={current.waitlist.enabled}
+                    onChange={(enabled) => update({ waitlist: { enabled } })}
+                />
             </SettingsSection>
 
             {current.waitlist.enabled && (
-                <SettingsSection
-                    title="Invite email"
-                    description="Email sent to waitlist members when their application is accepted."
-                >
-                    <div className="space-y-1.5">
-                        <Label htmlFor={`${fieldId}-invite-subject`}>Subject</Label>
-                        <Input
-                            id={`${fieldId}-invite-subject`}
+                <>
+                    <Separator />
+                    <SettingsSection
+                        title="Invite email"
+                        description="Email sent to waitlist members when their application is accepted."
+                    >
+                        <TextField
+                            label="Subject"
                             value={current.inviteEmail.subject}
-                            onChange={(e) => update({ inviteEmail: { subject: e.target.value } })}
+                            onChange={(subject) => update({ inviteEmail: { subject } })}
                         />
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label id={`${fieldId}-invite-body`}>Body</Label>
-                        <div className="border rounded-md p-3 min-h-[160px] bg-background">
-                            <LightEditor
-                                key={`invite-${editorKey}`}
-                                labelledBy={`${fieldId}-invite-body`}
-                                content={current.inviteEmail.body}
-                                onChange={(body) => update({ inviteEmail: { body } })}
-                                submitOnModEnter
-                                toolbar="floating"
-                                containerClassName="relative flex flex-col"
-                            />
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                            Available placeholders: {'{email}'}, {'{orgName}'}, {'{domain}'}, {'{inviteLink}'}
-                        </p>
-                    </div>
-                </SettingsSection>
+                        <Field>
+                            <FieldLabel id={`${fieldId}-invite-body`}>Body</FieldLabel>
+                            <div className="border rounded-md p-3 min-h-[160px] bg-background">
+                                <LightEditor
+                                    key={`invite-${editorKey}`}
+                                    labelledBy={`${fieldId}-invite-body`}
+                                    content={current.inviteEmail.body}
+                                    onChange={(body) => update({ inviteEmail: { body } })}
+                                    submitOnModEnter
+                                    toolbar="floating"
+                                    containerClassName="relative flex flex-col"
+                                />
+                            </div>
+                            <FieldDescription>
+                                Available placeholders: {'{email}'}, {'{orgName}'}, {'{domain}'}, {'{inviteLink}'}
+                            </FieldDescription>
+                        </Field>
+                    </SettingsSection>
+                </>
             )}
 
             <Separator />
 
-            <SettingsSection
-                title="Auto-add admin contact"
-                description="Automatically add the organization owner as a contact for new users."
-            >
-                <div className="flex items-center gap-3">
-                    <Switch
-                        id={`${fieldId}-owner-contact`}
-                        checked={current.autoAddOwnerContact}
-                        onCheckedChange={(autoAddOwnerContact) => update({ autoAddOwnerContact })}
-                    />
-                    <Label htmlFor={`${fieldId}-owner-contact`}>Add owner to new user contacts</Label>
-                </div>
+            <SettingsSection title="Auto-add admin contact">
+                <SwitchRow
+                    label="Add owner to new user contacts"
+                    description="Every new user starts with the organization owner as a contact."
+                    checked={current.autoAddOwnerContact}
+                    onChange={(autoAddOwnerContact) => update({ autoAddOwnerContact })}
+                />
             </SettingsSection>
 
             {/* Never sent without hosted mail, so there is nothing to set. */}
@@ -126,31 +114,23 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
                 <>
                     <Separator />
 
-                    <SettingsSection
-                        title="Welcome mail"
-                        description="Send a welcome email to new users when their account is created."
-                    >
-                        <div className="flex items-center gap-3">
-                            <Switch
-                                id={`${fieldId}-welcome`}
-                                checked={current.welcomeMail.enabled}
-                                onCheckedChange={(enabled) => update({ welcomeMail: { enabled } })}
-                            />
-                            <Label htmlFor={`${fieldId}-welcome`}>Send welcome email</Label>
-                        </div>
+                    <SettingsSection title="Welcome mail">
+                        <SwitchRow
+                            label="Send welcome email"
+                            description="Every new user gets it when their account is created."
+                            checked={current.welcomeMail.enabled}
+                            onChange={(enabled) => update({ welcomeMail: { enabled } })}
+                        />
 
                         {current.welcomeMail.enabled && (
                             <>
-                                <div className="space-y-1.5">
-                                    <Label htmlFor={`${fieldId}-welcome-subject`}>Subject</Label>
-                                    <Input
-                                        id={`${fieldId}-welcome-subject`}
-                                        value={current.welcomeMail.subject}
-                                        onChange={(e) => update({ welcomeMail: { subject: e.target.value } })}
-                                    />
-                                </div>
-                                <div className="space-y-1.5">
-                                    <Label id={`${fieldId}-welcome-body`}>Body</Label>
+                                <TextField
+                                    label="Subject"
+                                    value={current.welcomeMail.subject}
+                                    onChange={(subject) => update({ welcomeMail: { subject } })}
+                                />
+                                <Field>
+                                    <FieldLabel id={`${fieldId}-welcome-body`}>Body</FieldLabel>
                                     <div className="border rounded-md p-3 min-h-[160px] bg-background">
                                         <LightEditor
                                             key={`welcome-${editorKey}`}
@@ -162,10 +142,10 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
                                             containerClassName="relative flex flex-col"
                                         />
                                     </div>
-                                    <p className="text-xs text-muted-foreground">
+                                    <FieldDescription>
                                         Available placeholders: {'{name}'}, {'{orgName}'}, {'{domain}'}
-                                    </p>
-                                </div>
+                                    </FieldDescription>
+                                </Field>
                             </>
                         )}
                     </SettingsSection>

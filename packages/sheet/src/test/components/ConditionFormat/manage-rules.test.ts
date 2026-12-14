@@ -2,6 +2,7 @@
 // delete button that asks first, then removes that rule. It is a list with no submit, so its footer has only Close.
 
 import { expect, test } from 'bun:test';
+import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { bookOf } from '../../state/factories/old-book';
 import { formatList, formatsOf } from '../../state/factories/validations';
@@ -66,6 +67,18 @@ test('Cancel on the question keeps the rule', async () => {
     await dialog.click('Cancel');
     expect(formatList(dialog.context().sheets[0]?.conditionalFormats)).toEqual([GREATER_THAN]);
     expect(dialog.dialogs()).toHaveLength(1);
+});
+
+test('the question keeps its sentence while it fades out', async () => {
+    const dialog = await openManageRules([GREATER_THAN]);
+    const release = holdClosingDialogs();
+    try {
+        await act(async () => deleteButtons()[0]?.click());
+        await dialog.click('Cancel');
+        expect(closingDialog()?.textContent).toContain('Delete Greater than 3 on A1:A4?');
+    } finally {
+        release();
+    }
 });
 
 test('a formula rule, such as one whose value reads a cell, shows its key as typed at its first cell', async () => {

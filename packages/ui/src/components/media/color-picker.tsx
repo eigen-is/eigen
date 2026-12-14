@@ -54,7 +54,7 @@ export function ColorPicker({
             {showReset && (
                 <button
                     type="button"
-                    className="flex items-center gap-2 px-2 py-1.5 -mx-1 rounded-md text-sm hover:bg-accent transition-colors"
+                    className="flex items-center gap-2 px-2 py-1.5 -mx-1 rounded-md text-sm hover:bg-accent"
                     title={resetLabel}
                     onClick={(e) => handleClick('', e)}
                     onMouseDown={stopFocus}

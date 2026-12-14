@@ -41,13 +41,7 @@ export function SupportSearch() {
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverAnchor asChild>
                 <div ref={anchorRef} onFocus={() => query.trim() && setOpen(true)}>
-                    <SearchBar
-                        value={query}
-                        onChange={setQuery}
-                        placeholder="Search help articles…"
-                        maxWidth="full"
-                        debounceMs={150}
-                    />
+                    <SearchBar value={query} onChange={setQuery} placeholder="Search help articles…" debounceMs={150} />
                 </div>
             </PopoverAnchor>
             <PopoverContent

@@ -19,22 +19,24 @@ import type { OrgTeam } from '@workspace/lib/types/admin';
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
 import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import { addressLocalPart, FIELD_MESSAGES } from '@workspace/lib/validation';
+import { addressLocalPart, FIELD_MESSAGES, quotaProblem } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { Button } from '@workspace/ui/components/button';
-import { FieldError } from '@workspace/ui/components/field';
-import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
-import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Separator } from '@workspace/ui/components/separator';
+import { TextField } from '@workspace/ui/components/text-field';
 import { UserAvatar } from '@workspace/ui/components/user';
 import { Pencil } from 'lucide-react';
 import { useId, useState } from 'react';
-import { SwitchRow } from './switch-row';
 import type { TeamAddressDraft } from './team-address-fields';
 import { TeamAddressFields, teamAddressChange, teamAddressProblem } from './team-address-fields';
+
+const CALENDAR_PERMISSION_OPTIONS = CALENDAR_SHARE_PERMISSIONS.map((value) => ({
+    value,
+    label: CALENDAR_PERMISSION_LABELS[value],
+}));
 
 type TeamSettingsSectionProps = {
     team: OrgTeam;
@@ -170,7 +172,6 @@ type TeamSettingsFormProps = {
     onDone: () => void;
 };
 
-// Mounted with Edit, so each opening starts from the team as it is saved.
 function TeamSettingsForm({
     team,
     organizationId,
@@ -194,8 +195,12 @@ function TeamSettingsForm({
 
     const update = (patch: Partial<TeamSettingsDraft>) => setDraft((prev) => ({ ...prev, ...patch }));
     const name = draft.name.trim();
-    const homeDataTooSmall = draft.homeDataMaxMB !== '' && Number(draft.homeDataMaxMB) < QUOTA_MIN_MB;
-    const mountTooSmall = draft.mountMaxMB !== '' && Number(draft.mountMaxMB) < QUOTA_MIN_MB;
+    const problems = {
+        name: !name && FIELD_MESSAGES.nameMissing,
+        homeData: draft.homeDataMaxMB !== '' && quotaProblem(Number(draft.homeDataMaxMB)),
+        mount: draft.mountMaxMB !== '' && quotaProblem(Number(draft.mountMaxMB)),
+        address: mailDomain && teamAddressProblem(draft),
+    };
 
     const changed = JSON.stringify(draft) !== JSON.stringify(initial);
 
@@ -204,7 +209,7 @@ function TeamSettingsForm({
             onDone();
             return;
         }
-        if (!name || homeDataTooSmall || mountTooSmall || (mailDomain && teamAddressProblem(draft))) return false;
+        if (Object.values(problems).some(Boolean)) return false;
         const existingShares = (defaultCalendar?.shares ?? []).filter((s) => s.targetId !== ownerId);
         // Members read their team's calendar without a share row, so Can view drops the team's row.
         const shares =
@@ -239,7 +244,7 @@ function TeamSettingsForm({
     return (
         <div className="border rounded-lg p-4">
             <PageForm changed={changed} onSubmit={handleSave} onCancel={onDone} submitLabel="Save">
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                     <Label>Avatar</Label>
                     <AvatarEditor
                         className="h-24 w-24"
@@ -250,11 +255,11 @@ function TeamSettingsForm({
                     />
                 </div>
 
-                <RequiredTextField
+                <TextField
                     label="Team name"
                     value={draft.name}
                     onChange={(name) => update({ name })}
-                    message={FIELD_MESSAGES.nameMissing}
+                    problem={problems.name}
                 />
 
                 <Separator />
@@ -270,31 +275,17 @@ function TeamSettingsForm({
                         <div className="flex items-start justify-between gap-4">
                             <div className="space-y-0.5">
                                 <Label htmlFor={`${id}-member-access`}>Member access</Label>
-                                <p className="text-xs text-muted-foreground">
+                                <p className="text-sm text-muted-foreground">
                                     What members can do in the team calendar.
                                 </p>
                             </div>
-                            <Select
+                            <OptionSelect
+                                id={`${id}-member-access`}
                                 value={draft.calendarPermission}
-                                onValueChange={(value) =>
-                                    update({
-                                        calendarPermission:
-                                            CALENDAR_SHARE_PERMISSIONS.find((permission) => permission === value) ??
-                                            'read',
-                                    })
-                                }
-                            >
-                                <SelectTrigger id={`${id}-member-access`} className="w-32">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {Object.entries(CALENDAR_PERMISSION_LABELS).map(([permission, label]) => (
-                                        <SelectItem key={permission} value={permission}>
-                                            {label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                                onChange={(calendarPermission) => update({ calendarPermission })}
+                                options={CALENDAR_PERMISSION_OPTIONS}
+                                className="w-32"
+                            />
                         </div>
                     )}
                 </div>
@@ -327,38 +318,24 @@ function TeamSettingsForm({
                     description="Override server defaults for members of this team. Leave empty to inherit."
                 >
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="space-y-1.5">
-                            <Label htmlFor={`${id}-home-data`}>{homeDataLabel} (MB)</Label>
-                            <Input
-                                id={`${id}-home-data`}
-                                type="number"
-                                min={QUOTA_MIN_MB}
-                                placeholder="Inherit"
-                                value={draft.homeDataMaxMB}
-                                onChange={(e) => update({ homeDataMaxMB: e.target.value })}
-                                aria-invalid={homeDataTooSmall || undefined}
-                                aria-describedby={homeDataTooSmall ? `${id}-home-data-error` : undefined}
-                            />
-                            {homeDataTooSmall && (
-                                <FieldError id={`${id}-home-data-error`}>At least {QUOTA_MIN_MB} MB</FieldError>
-                            )}
-                        </div>
-                        <div className="space-y-1.5">
-                            <Label htmlFor={`${id}-mount`}>Default mount (MB)</Label>
-                            <Input
-                                id={`${id}-mount`}
-                                type="number"
-                                min={QUOTA_MIN_MB}
-                                placeholder="Inherit"
-                                value={draft.mountMaxMB}
-                                onChange={(e) => update({ mountMaxMB: e.target.value })}
-                                aria-invalid={mountTooSmall || undefined}
-                                aria-describedby={mountTooSmall ? `${id}-mount-error` : undefined}
-                            />
-                            {mountTooSmall && (
-                                <FieldError id={`${id}-mount-error`}>At least {QUOTA_MIN_MB} MB</FieldError>
-                            )}
-                        </div>
+                        <TextField
+                            label={`${homeDataLabel} (MB)`}
+                            type="number"
+                            min={QUOTA_MIN_MB}
+                            placeholder="Inherit"
+                            value={draft.homeDataMaxMB}
+                            onChange={(homeDataMaxMB) => update({ homeDataMaxMB })}
+                            error={problems.homeData}
+                        />
+                        <TextField
+                            label="Default mount (MB)"
+                            type="number"
+                            min={QUOTA_MIN_MB}
+                            placeholder="Inherit"
+                            value={draft.mountMaxMB}
+                            onChange={(mountMaxMB) => update({ mountMaxMB })}
+                            error={problems.mount}
+                        />
                     </div>
                 </SettingsSection>
             </PageForm>

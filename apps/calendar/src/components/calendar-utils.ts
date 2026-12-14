@@ -93,23 +93,6 @@ export function cellAt(start: number, size: number, pointer: number, count: numb
     return Math.min(count - 1, Math.max(0, Math.floor(((pointer - start) / size) * count)));
 }
 
-// All-day bounds are midnight UTC with an exclusive end, so the last day counts one past it.
-export function buildEventTimes(
-    allDay: boolean,
-    startDate: string,
-    endDate: string,
-    startTime: string,
-    endTime: string,
-): { start: Date; end: Date } {
-    if (allDay) {
-        const start = new Date(`${startDate}T00:00:00Z`);
-        const end = new Date(`${endDate}T00:00:00Z`);
-        end.setUTCDate(end.getUTCDate() + 1);
-        return { start, end };
-    }
-    return { start: new Date(`${startDate}T${startTime}`), end: new Date(`${endDate}T${endTime}`) };
-}
-
 // A calendar's id is only unique within its owner's home, so a picker that lists several homes keys by both.
 export function calendarKey(calendar: CalendarOption): string {
     return `${calendar.ownerId}:${calendar.id}`;

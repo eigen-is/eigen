@@ -44,7 +44,6 @@ export function EmailListToolbar({ searchQuery, onSearchChange, inputRef, onShow
                 placeholder="Search emails..."
                 value={searchQuery}
                 onChange={onSearchChange}
-                maxWidth="full"
                 inputClassName="h-8 bg-background"
                 inputRef={inputRef}
             />
@@ -150,20 +149,16 @@ export function EmailList({
 
     const drag = useListDrag({ selection, getId: (e) => e.id, dragType: 'email' });
 
-    // A right-click, a touch long-press and the menu key select the row, then open the one menu. The rows are drawn
-    // inline, with no row component to call a hook in, so one useLongPress for the list carries the pressed row
-    // through bind(email).
+    // The rows are drawn inline, with no component to call a hook in, so one useLongPress serves them all, and
+    // bind(email) carries the pressed row.
     const { contextMenu, handleContextMenu, openAt, openBelow } = useSelectableContextMenu({
         selection,
         getId: (e) => e.id,
     });
     const longPress = useLongPress(openAt);
 
-    // The shared keyboard model, with the cursor lifted: the mail route owns it, tracked by id and shared with the
-    // shortcuts layer, and the virtualizer scrolls. The hook also owns the list's focus. It takes the focus on mount and
-    // takes it back from <body>, which keeps the shortcuts alive after a click on something that takes no focus. It
-    // stands down while composing, so a reply keeps its keystrokes. There is no onDelete: Delete and Backspace live in
-    // useMailShortcuts, which also covers an open conversation, and the list only swallows the key.
+    // There is no onDelete: Delete and Backspace live in useMailShortcuts, which also covers an open conversation, and
+    // the list only swallows the key.
     const { handleKeyDown } = useKeyboardListNavigation({
         items: orderedEmails,
         getId: (e) => e.id,
@@ -251,9 +246,7 @@ export function EmailList({
                                             </span>
                                         )}
                                         <div className="flex-1 min-w-0">
-                                            {/* items-center, not items-baseline: the star is no text, and under
-                                                baseline alignment it shifts the date up. Centered, the date stays put
-                                                whether or not the row is starred. */}
+                                            {/* Not items-baseline: the star is no text and would shift the date up. */}
                                             <div className="flex justify-between items-center">
                                                 <div
                                                     className={cn(

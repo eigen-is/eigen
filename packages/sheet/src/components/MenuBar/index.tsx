@@ -3,6 +3,7 @@
 // the other editors' bars, and Edit is the shared EditMenu with the workbook's clipboard and delete rows. While a cell
 // is open, every menu hands the focus back to the cell editor as it closes.
 
+import { pasteFromClipboard } from '@workspace/lib/clipboard';
 import { ClipboardMenuItems } from '@workspace/ui/components/context-menu';
 import {
     DropdownMenuItem,
@@ -19,15 +20,7 @@ import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useEditorSelectionStyle } from '../../hooks/useEditorSelectionStyle';
-import {
-    copyActiveObject,
-    flushPendingCopy,
-    handleCopy,
-    handleCut,
-    handleFormatPainter,
-    pasteFromClipboard,
-    selectAll,
-} from '../../state';
+import { copyActiveObject, flushPendingCopy, handleCopy, handleCut, handleFormatPainter, selectAll } from '../../state';
 import { clearCells } from '../../state/writers/cells';
 import { deleteLines } from '../../state/writers/lines';
 import { DataMenu } from './data-menu';
@@ -116,9 +109,8 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                             }
                         />
 
-                        {/* View, Insert, Format and Data only change the workbook, so a viewer doesn't see them, as
-                            with FormatToolbar. Edit stays, as Copy and Find check each row. A viewer still reads
-                            comments through the Comments panel. */}
+                        {/* These only change the workbook, so a viewer doesn't see them. Edit stays, as Copy and Find
+                            check each row. */}
                         {context.allowEdit && (
                             <>
                                 <AppBarMenu

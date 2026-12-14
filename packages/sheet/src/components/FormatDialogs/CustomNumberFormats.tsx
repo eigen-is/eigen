@@ -24,7 +24,7 @@ export function CustomNumberFormats() {
             pattern={pattern}
             changed={pattern !== opened}
             error={preview.ok ? undefined : preview.error}
-            missing={pattern ? undefined : 'Enter a number format'}
+            missing={pattern ? undefined : 'Add a number format'}
         >
             {(problem) => (
                 <>

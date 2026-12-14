@@ -26,10 +26,6 @@ type TransformSectionProps = {
     height: MergedValue<number>;
     angle: MergedValue<number>;
     onChange: (fields: TransformFields) => void;
-    // Disables W and H for a selection whose size another value decides, such as Vector text, whose size follows
-    // its font size. The aspect checkbox hides with them, as a lock means nothing when neither side can be edited,
-    // and it must never override the forced 'aspect' mode of text.
-    sizeDisabled?: boolean;
     // Disables the angle field alone, such as for an elbow arrow, whose angle is always 0.
     angleDisabled?: boolean;
     // Disables every field, for a read-only viewer, who still sees the values.
@@ -46,14 +42,12 @@ export function TransformSection({
     height,
     angle,
     onChange,
-    sizeDisabled = false,
     angleDisabled = false,
     disabled = false,
     aspectLocked = false,
     onAspectLockChange,
 }: TransformSectionProps) {
-    const sizeOff = disabled || sizeDisabled;
-    const showAspect = !sizeOff && onAspectLockChange !== undefined;
+    const showAspect = !disabled && onAspectLockChange !== undefined;
 
     const { changeWidth, changeHeight } = useCoupledSize(width, height, showAspect && aspectLocked, onChange);
 
@@ -67,10 +61,10 @@ export function TransformSection({
                     <MergedNumberInput value={y} onChange={(v) => onChange({ y: v })} step={1} disabled={disabled} />
                 </PropertyRow>
                 <PropertyRow label="W" compact>
-                    <MergedNumberInput value={width} onChange={changeWidth} step={1} min={1} disabled={sizeOff} />
+                    <MergedNumberInput value={width} onChange={changeWidth} step={1} min={1} disabled={disabled} />
                 </PropertyRow>
                 <PropertyRow label="H" compact>
-                    <MergedNumberInput value={height} onChange={changeHeight} step={1} min={1} disabled={sizeOff} />
+                    <MergedNumberInput value={height} onChange={changeHeight} step={1} min={1} disabled={disabled} />
                 </PropertyRow>
             </div>
             {showAspect && (

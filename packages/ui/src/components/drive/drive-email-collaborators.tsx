@@ -48,7 +48,6 @@ function EmailCollaboratorsBody({ path }: { path: DrivePath }) {
     return <EmailCollaboratorsForm path={path} signature={spaceSettings?.email?.signatures?.[0]?.html ?? ''} />;
 }
 
-// Mounted with the dialog, so each opening starts from the file's name and the signature.
 function EmailCollaboratorsForm({ path, signature }: { path: DrivePath; signature: string }) {
     // A file's name may be longer than a subject, and maxLength doesn't cut a value the field starts with.
     const defaultSubject = truncateText(stripEigenExtension(path.name), SHARE_SUBJECT_MAX_LENGTH);

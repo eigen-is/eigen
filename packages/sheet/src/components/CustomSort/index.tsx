@@ -10,8 +10,8 @@ import { Field, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Label } from '@workspace/ui/components/label';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { RadioGroup, RadioGroupItem } from '@workspace/ui/components/radio-group';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { Plus, X } from 'lucide-react';
 import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
@@ -42,12 +42,12 @@ export function CustomSort({ selection }: { selection: Selection }) {
     } = range;
 
     const sheet = context.book.sheet(context.currentSheetId);
-    const columns: { offset: number; label: string }[] = [];
+    const columns: { value: number; label: string }[] = [];
     for (let c = columnStart; c <= columnEnd; c += 1) {
         const letter = columnIndexToLabel(c);
         // A format that shows nothing, such as ;;;, leaves the header its value.
         const header = hasHeaderRow && sheet && (sheet.display(rowStart, c) || scalarText(sheet, rowStart, c));
-        columns.push({ offset: c - columnStart, label: hasHeaderRow ? header || `Column ${letter}` : letter });
+        columns.push({ value: c - columnStart, label: hasHeaderRow ? header || `Column ${letter}` : letter });
     }
 
     return (
@@ -85,18 +85,13 @@ export function CustomSort({ selection }: { selection: Selection }) {
                             <FieldLabel htmlFor={`${id}-column-${at}`} className="shrink-0">
                                 {at === 0 ? 'Sort by' : 'Then by'}
                             </FieldLabel>
-                            <Select value={String(column)} onValueChange={(v) => setKey(at, { column: Number(v) })}>
-                                <SelectTrigger id={`${id}-column-${at}`} className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {columns.map(({ offset, label }) => (
-                                        <SelectItem value={String(offset)} key={offset}>
-                                            {label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            <OptionSelect
+                                id={`${id}-column-${at}`}
+                                value={column}
+                                onChange={(value) => setKey(at, { column: value })}
+                                options={columns}
+                                className="w-full"
+                            />
                         </div>
                         <RadioGroup
                             value={ascending ? 'asc' : 'desc'}

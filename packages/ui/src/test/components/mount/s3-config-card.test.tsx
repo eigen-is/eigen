@@ -102,7 +102,7 @@ test('Make this bucket safe starts from the default days and enables with the da
     expect(dialog()?.textContent).toContain('Turns on bucket versioning');
     expect(daysField().value).toBe('30');
     expect(findButton(dialog(), 'Cancel')).toBeDefined();
-    await type('Expire old versions after days', '60');
+    await type('Expire old versions after (days)', '60');
     await click(findButton(dialog(), 'Enable'));
     await settle();
     expect(onHarden.mock.calls).toEqual([[bucket, 60]]);
@@ -114,7 +114,7 @@ test('Make this bucket safe starts from the default days and enables with the da
 test('Enter in the days field hardens the bucket, and never submits the form around the card', async () => {
     await checkBucket(unsafe);
     await openSafeDefaults();
-    await type('Expire old versions after days', '14');
+    await type('Expire old versions after (days)', '14');
     await act(async () => pressEnter(daysField()));
     await settle();
     expect(onHarden.mock.calls).toEqual([[bucket, 14]]);
@@ -125,7 +125,7 @@ test('Enter in the days field hardens the bucket, and never submits the form aro
 test('Cancel throws the edited days away, and the next opening starts from the old ones', async () => {
     await checkBucket(unsafe);
     await openSafeDefaults();
-    await type('Expire old versions after days', '90');
+    await type('Expire old versions after (days)', '90');
     await click(findButton(dialog(), 'Cancel'));
     expect(dialog()).toBeNull();
     await openSafeDefaults();
@@ -140,7 +140,7 @@ test("a safe bucket's Change opens Change retention on its own days, and Save sa
     expect(title()).toBe('Change retention');
     expect(dialog()?.textContent).not.toContain('Turns on bucket versioning');
     expect(daysField().value).toBe('45');
-    await type('Expire old versions after days', '120');
+    await type('Expire old versions after (days)', '120');
     await click(findButton(dialog(), 'Save'));
     await settle();
     expect(onHarden.mock.calls).toEqual([[bucket, 120]]);
@@ -158,7 +158,7 @@ test('a refused harden closes the dialog, shows its message, and the manual step
     }));
     await checkBucket(unsafe);
     await openSafeDefaults();
-    await type('Expire old versions after days', '21');
+    await type('Expire old versions after (days)', '21');
     await click(findButton(dialog(), 'Enable'));
     await settle();
     expect(onHarden.mock.calls).toEqual([[bucket, 21]]);

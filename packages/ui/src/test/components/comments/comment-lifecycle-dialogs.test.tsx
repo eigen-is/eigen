@@ -126,7 +126,7 @@ test('a delete asks first, then runs the delete and drops the open thread from t
     await act(async () => handle.requestDelete?.('card-1'));
     expect(onDelete).not.toHaveBeenCalled();
     expect(confirmDialog()?.querySelector('h2')?.textContent).toBe('Delete card');
-    expect(confirmDialog()?.querySelector('p')?.textContent).toBe('This deletes the card and its replies.');
+    expect(confirmDialog()?.querySelector('p')?.textContent).toBe('Delete this card and its replies?');
     expect(dialogButton('Delete').getAttribute('data-variant')).toBe('destructive');
 
     await act(async () => dialogButton('Delete').click());

@@ -126,6 +126,7 @@ export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
                                 onClick={() => editDialog.openDialog({ id, mount })}
                             />
                             <Switch
+                                aria-label={`Enable ${mount.name || id}`}
                                 checked={mount.enabled}
                                 onCheckedChange={(enabled) => updateMount.mutate({ mountId: id, enabled })}
                             />

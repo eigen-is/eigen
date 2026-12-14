@@ -31,7 +31,6 @@ export function RecurringActionDialog({ open, onOpenChange, title, onConfirm, op
     );
 }
 
-// Mounted with the dialog, so each opening starts at the first option.
 function RecurringActionForm({
     title,
     onConfirm,

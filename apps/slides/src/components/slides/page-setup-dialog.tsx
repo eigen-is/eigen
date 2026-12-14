@@ -32,8 +32,8 @@ export function PageSetupDialog({ open, onOpenChange, slideSize, canWrite, onSli
     );
 }
 
-// Mounted with the dialog, so each opening starts unpicked. Until the user picks, it shows the deck's size as it is
-// now, a peer's change included, and Apply writes only a pick that differs from it.
+// Until the user picks, it shows the deck's size as it is now, a peer's change included, and Apply writes only a pick
+// that differs from it.
 function PageSetupForm({
     slideSize,
     canWrite,
@@ -52,7 +52,7 @@ function PageSetupForm({
             }}
         >
             <FieldSet>
-                <FieldLegend variant="label">Slide size</FieldLegend>
+                <FieldLegend>Slide size</FieldLegend>
                 <RadioGroup
                     value={size}
                     onValueChange={(value) => setPicked(oneOf(value, SLIDE_SIZE_KEYS, size))}

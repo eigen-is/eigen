@@ -4,8 +4,8 @@
 
 import type { ConfirmDialogProps } from '@workspace/ui/components/confirm-dialog';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
+import type { DialogProps } from '@workspace/ui/components/form-dialog';
 import { useCallback, useContext } from 'react';
-import type { DialogProps } from '../context/modal';
 import { DialogPropsContext, ModalContext } from '../context/modal';
 
 type ConfirmOptions = Omit<ConfirmDialogProps, keyof DialogProps>;
