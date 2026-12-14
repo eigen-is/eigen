@@ -1,11 +1,12 @@
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
-import { getMailDomain } from '../../lib/config/server-config';
+import { getMailDomain, updateServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import * as mailer from '../../lib/mailer/mailer';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail } from '../setup';
 
@@ -147,6 +148,17 @@ describe('mail from an international domain', () => {
         expect((await eventsOf(event.uid))[0].data?.attendees?.map((a) => a.status)).toEqual(['pending']);
     });
 
+    test('from another spelling of the user is their own, and files no copy', async () => {
+        const uid = crypto.randomUUID();
+        const self = `${olivia.email}.`;
+        await deliver('REQUEST', self, getMailDomain(), invitation(uid, self));
+        expect(await eventsOf(uid)).toEqual([]);
+
+        // A colleague's mail, signed alike, files one, so it was the sender that stopped it.
+        await deliver('REQUEST', mira.email, getMailDomain(), invitation(uid, mira.email));
+        expect(await eventsOf(uid)).toHaveLength(1);
+    });
+
     test('that invites a look-alike of the user is not for the user', async () => {
         const uid = crypto.randomUUID();
         // The second letter of the domain is a Cyrillic one.
@@ -154,6 +166,44 @@ describe('mail from an international domain', () => {
         const ics = vevent(uid, 'SUMMARY:Mailed', `ORGANIZER:mailto:${ENCODED}`, `ATTENDEE:mailto:${lookAlike}`);
         await fromZoe('REQUEST', ics);
         expect(await eventsOf(uid)).toEqual([]);
+    });
+});
+
+describe('a member on an international domain', () => {
+    const DOMAIN = 'xn--mnchen-3ya.de';
+    let mia: TestUser;
+    let spellings: string[];
+
+    beforeAll(async () => {
+        await updateServerConfig({ memberDomains: { [DOMAIN]: true } });
+        const local = `mia-${crypto.randomUUID()}`;
+        mia = await createTestUser(`${local}@${DOMAIN}`, 'testpassword123', 'Mia');
+        spellings = [mia.email, `${local}@münchen.de`];
+    });
+
+    test('is invited and answers in either spelling', async () => {
+        for (const spelling of spellings) {
+            const { uid, data } = await createEvent('Intl', [guest(spelling)]);
+            expect(data?.attendees?.map(({ email, ref }) => [email, ref])).toEqual([[mia.email, testRef(mia.id)]]);
+            const [copy] = await eventually(async () => {
+                const rows = await (await getHome(mia.id)).calendar.getEventsByUid(uid);
+                return rows.length ? rows : undefined;
+            }, "the invitation to reach Mia's calendar");
+            const statusHeld = async () => (await eventsOf(uid))[0].data?.attendees?.map((a) => a.status).join();
+
+            const rsvp = `/calendar/${mia.id}/calendars/${copy.calendarId}/events/${copy.id}/rsvp`;
+            const answered = await authedRequest(mia.sessionToken, rsvp, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: 'accepted' }),
+            });
+            expect(answered.status).toBe(200);
+            await eventually(async () => (await statusHeld()) === 'accepted' || undefined, 'the answer to arrive');
+
+            const reply = vevent(uid, `ATTENDEE;PARTSTAT=DECLINED:mailto:${spelling}`);
+            await deliver('REPLY', mia.email, DOMAIN, reply);
+            expect(await statusHeld()).toBe('declined');
+        }
     });
 });
 
