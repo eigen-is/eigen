@@ -18,15 +18,20 @@ export function validateEmailAddress(value: string): boolean {
     return address.length <= EMAIL_MAX_LENGTH && EMAIL_REGEX.test(address);
 }
 
-// The one spelling Eigen keeps and compares an address in: lower case, with the domain people read. Every spelling that
-// reaches one mailbox comes out the same, and text that is no address only loses its capitals.
+// The one spelling Eigen keeps and compares an address in: lower case, with the domain people read. Text that is no
+// address only loses its capitals and the space around it.
 export function cleanAddress(address: string): string {
     const typed = address.trim();
     if (!typed.includes('@')) return typed.toLowerCase();
-    const domain = addressDomain(typed);
+    return `${addressLocalPart(typed).toLowerCase()}@${readableDomain(typed)}`;
+}
+
+// The domain of an address in the letters people read, such as `münchen.de` for `xn--mnchen-3ya.de`. An `xn--` label
+// that stands for no domain, or for one with another `xn--` form, stays.
+export function readableDomain(address: string): string {
+    const domain = addressDomain(address);
     const readable = domain.split('.').map(decodeLabel).join('.');
-    // An `xn--` label can stand for text that is no domain, or for one that has another `xn--` form.
-    return `${addressLocalPart(typed).toLowerCase()}@${addressDomain(readable) === domain ? readable : domain}`;
+    return addressDomain(readable) === domain ? readable : domain;
 }
 
 // A username goes on the mail domain and a whole address on its own, in the one spelling a member's account has.
@@ -44,11 +49,12 @@ export function addressLocalPart(address: string): string {
 
 // The domain of an address, or a bare domain, as the mailer reads it, so every spelling that reaches one mailbox is one
 // domain. URL folds a host as the mailer does (UTS #46), in the browser too, but would cut text at a path or a port,
-// which the mailer sends on as it is.
+// which the mailer sends on as it is. It takes seconds on a hostile sender's 100 KB, which no address can hold.
 export function addressDomain(address: string): string {
     let domain = address.slice(address.lastIndexOf('@') + 1).toLowerCase();
     const url = `http://${domain}`;
-    if (!/[/\\?#%:]/.test(domain) && URL.canParse(url)) domain = new URL(url).hostname;
+    if (domain.length <= EMAIL_MAX_LENGTH && !/[/\\?#%:]/.test(domain) && URL.canParse(url))
+        domain = new URL(url).hostname;
     while (domain.endsWith('.')) domain = domain.slice(0, -1);
     return domain;
 }

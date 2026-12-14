@@ -91,6 +91,8 @@ describe('emailReference', () => {
         expect(emailReference('')).toBeUndefined();
         expect(emailReference('a'.repeat(32))).toBeUndefined();
         expect(emailReference('team_lead')).toBeUndefined();
+        expect(emailReference('jan@other.org .')).toBeUndefined();
+        expect(emailReference('jan@oth\ter.org')).toBeUndefined();
     });
 });
 

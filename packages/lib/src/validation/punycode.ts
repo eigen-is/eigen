@@ -6,7 +6,7 @@ const FIRST_CODE_POINT = 128;
 const LAST_CODE_POINT = 0x10ffff;
 const FIRST_BIAS = 72;
 
-// DNS allows a label of 63 characters. A longer one is no name, and decoding is slow on a hostile sender's 100 KB.
+// DNS allows a label of 63 characters, so a longer one is no name.
 const LABEL_MAX_LENGTH = 63;
 
 // A label that stands for no letters comes back as it is.

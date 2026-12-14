@@ -8,6 +8,8 @@ export type ParsedContactInput = { email: string; displayName?: string } | null;
 
 export function parseContactInput(value: string): ParsedContactInput {
     const named = value.match(/^([^<]*)<(.+)>/);
-    const email = cleanAddress(named?.[2] ?? value);
-    return validateEmailAddress(email) ? { email, displayName: named?.[1].trim() || undefined } : null;
+    const typed = named?.[2] ?? value;
+    return validateEmailAddress(typed)
+        ? { email: cleanAddress(typed), displayName: named?.[1].trim() || undefined }
+        : null;
 }

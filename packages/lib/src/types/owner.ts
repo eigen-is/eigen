@@ -52,6 +52,8 @@ export function parseReference(value: string): ParsedReference | null {
 // A written address, such as a mail header's or a card's, as the one reference every spelling of it has: never
 // anyone's id.
 export function emailReference(address: string): Reference | undefined {
+    // Asked of the text as written, since folding a domain can drop what makes it none, such as a tab.
+    if (!validateEmailAddress(address)) return undefined;
     const parsed = parseReference(cleanAddress(address));
     return parsed?.kind === 'email' ? parsed.ref : undefined;
 }
