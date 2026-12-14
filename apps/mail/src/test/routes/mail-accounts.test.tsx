@@ -375,6 +375,28 @@ test('a send that ends after a switch leaves the account on screen alone', async
     expect(page.href()).toBe(`/${SALES}/inbox`);
 });
 
+test.each(['Reply', 'Reply all', 'Forward'])('a %s whose message loads after a switch opens nothing', async (label) => {
+    const page = await open(`/${ME}/inbox`);
+    await showing('My plans');
+    hold(`/mail/${ME}/message/mine`);
+    await act(async () => {
+        document
+            .querySelector('.eigen-list-item')
+            ?.dispatchEvent(
+                new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+            );
+    });
+    const item = () => [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === label);
+    await waitUntil(() => item() !== undefined, `the menu to offer ${label}`);
+    await click(item());
+    await waitUntil(() => server.asked.includes(`GET /mail/${ME}/message/mine`), 'the message to be asked for');
+    await page.goTo(SALES);
+    await showing('A quote');
+    await release(`/mail/${ME}/message/mine`);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(page.href()).toBe(`/${SALES}/inbox`);
+});
+
 // The auto-save waits 2.5 seconds, longer than waitUntil does.
 async function waitUntilSlow(holds: () => boolean, what: string): Promise<void> {
     await act(() => new Promise((resolve) => setTimeout(resolve, 2_600)));

@@ -194,8 +194,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     };
 
     const handleSendEmail = async (mail: NewDraft, grantAccessRefIds?: string[]) => {
-        // As the mutation's callback, so a send that outlives its account's page closes nothing in the next one.
-        await sendDraftMutation.mutateAsync({ draft: mail, grantAccessRefIds }, { onSuccess: detail.close });
+        await sendDraftMutation.mutateAsync({ draft: mail, grantAccessRefIds });
+        detail.close();
     };
 
     // Adds ?mailId=... so a reload lands on the same draft. Mode and history state stay, or the EmailDraft remount key
@@ -225,7 +225,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         if (mail.mailbox === MAILBOX_TRASH) {
             return { needsConfirmation: true, emails: [mail] };
         }
-        await moveMails.mutateAsync({ ids: [mail.id], mailbox: MAILBOX_TRASH }, { onSuccess: detail.close });
+        await moveMails.mutateAsync({ ids: [mail.id], mailbox: MAILBOX_TRASH });
+        detail.close();
         return { needsConfirmation: false };
     };
 
@@ -308,15 +309,9 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         handleDeleteEmail,
         confirmDeleteEmails: async (pendingEmails) => {
             const ids = pendingEmails.map((e) => e.id);
-            await deleteMails.mutateAsync(
-                { ids },
-                {
-                    onSuccess: ({ failed }) => {
-                        const kept = new Set(failed.map((f) => f.id));
-                        closeIfAmong(ids.filter((id) => !kept.has(id)));
-                    },
-                },
-            );
+            const { failed } = await deleteMails.mutateAsync({ ids });
+            const kept = new Set(failed.map((f) => f.id));
+            closeIfAmong(ids.filter((id) => !kept.has(id)));
         },
         handleDeleteEmailsByIds,
         handleMoveEmailsToFolderByIds: (emailIds, folderId) => {
