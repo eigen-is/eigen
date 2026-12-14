@@ -220,10 +220,10 @@ export const auth = betterAuth({
                 },
             },
             update: {
-                // The hook gets the changed fields, not the row, so an address no account holds is a new one. An
-                // update that only changes the name or the image has no email.
+                // The hook gets the changed fields, not the row, so an address no account holds in that very spelling is
+                // a new one. An update that only changes the name or the image has no email.
                 before: async (user, ctx) => {
-                    if (user.email !== undefined && !(await getUserByEmail(user.email))) {
+                    if (user.email !== undefined && (await getUserByEmail(user.email))?.email !== user.email) {
                         throw new APIError('BAD_REQUEST', { message: "An account's address can't be changed" });
                     }
                     // A Trust this device row can outlive 2FA being off, and would skip the code of the 2FA set up
