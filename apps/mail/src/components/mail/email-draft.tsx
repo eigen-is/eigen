@@ -4,7 +4,7 @@
 // field. At send time it offers to share the Drive documents the mail links with recipients who cannot open them yet.
 
 import { useHotkey } from '@tanstack/react-hotkeys';
-import { isStaleWrite, rethrowUntoasted } from '@workspace/lib/api-error';
+import { AppError, isStaleWrite, rethrowUntoasted } from '@workspace/lib/api-error';
 import { useAuth } from '@workspace/lib/auth';
 import { MAX_SEND_REFERENCES } from '@workspace/lib/constants/mail';
 import { checkPathAccess } from '@workspace/lib/drive';
@@ -358,18 +358,26 @@ export function EmailDraft({
                 return;
             }
 
-            // A failed check (stale 404, network) leaves that reference out of the dialog, so the mail sends with
-            // whatever access already exists.
+            const grants: ShareGrant[] = [];
+            const notes: string[] = [];
+            // A document the sender can't open, such as a colleague's in a team's draft, gets a note. Any other failed
+            // check (stale 404, network) leaves its reference out, so the mail sends with whatever access exists.
             const checks = await Promise.all(
                 refs.map((ref) =>
                     checkPathAccess(ref.ownerId, ref.mountId, ref.id, emails)
                         .then((result) => ({ ref, result }))
-                        .catch(() => null),
+                        .catch((error) => {
+                            if (error instanceof AppError && error.status === 403) {
+                                const name = stripEigenExtension(ref.name);
+                                notes.push(
+                                    `You can't open ${name}, so you can't share it. Recipients can request access.`,
+                                );
+                            }
+                            return null;
+                        }),
                 ),
             );
 
-            const grants: ShareGrant[] = [];
-            const notes: string[] = [];
             let hasShareableBcc = false;
             for (const check of checks) {
                 if (!check) continue;

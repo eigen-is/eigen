@@ -250,12 +250,13 @@ const planReference: AttachmentReference = {
 // A draft that links a plan to the recipients, whose access check answers each as given. Resolves once Send was pressed.
 async function sendPlanTo(
     recipients: readonly { email: string; ref: string | null; hasReadAccess: boolean }[],
-    { name = 'Plan.eigendoc', canShare = true } = {},
+    { name = 'Plan.eigendoc', canShare = true, status = 200 } = {},
     onAutoSave: ComponentProps<typeof EmailDraft>['onAutoSave'] = async () => savedForward,
 ) {
     const sendDraft = mock(async () => {});
     network = async (url) => {
         if (!url.includes('/access-check')) throw new TypeError(`no route for ${url}`);
+        if (status !== 200) return new Response('', { status });
         return Response.json({
             name,
             canShare,
@@ -311,6 +312,23 @@ test("the share question names a linked document as the server does, not as the 
         expect(dialog).not.toContain('Plan');
         await unmount();
     }
+});
+
+// Such as a colleague's private document, linked in a draft of their team's mailbox.
+test('a linked document the sender cannot open is named before the mail goes out', async () => {
+    const outsider = [{ email: 'jan@other.org', ref: 'jan@other.org', hasReadAccess: false }];
+    const sendDraft = await sendPlanTo(outsider, { status: 403 });
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+        "You can't open Plan, so you can't share it. Recipients can request access.",
+    );
+    expect(sendDraft).not.toHaveBeenCalled();
+});
+
+test('a linked document that is gone holds no mail back', async () => {
+    const outsider = [{ email: 'jan@other.org', ref: 'jan@other.org', hasReadAccess: false }];
+    const sendDraft = await sendPlanTo(outsider, { status: 404 });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(sendDraft).toHaveBeenCalledTimes(1);
 });
 
 // As the server answers for a document anyone with its link reads.
