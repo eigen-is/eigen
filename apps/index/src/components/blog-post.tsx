@@ -24,7 +24,7 @@ export function BlogPost({ post, body, older, newer }: BlogPostProps) {
         <SitePage toolbar={<ArticleBreadcrumb trail={[{ label: 'Blog', to: '/blog' }]} page={post.title} />}>
             <ReadingLayout aside={<ArticleToc toc={post.toc} />}>
                 <article>
-                    <h1 className="site-title">{post.title}</h1>
+                    <h1 className="eigen-page-title">{post.title}</h1>
                     {post.date && <p className="mt-2 text-sm text-muted-foreground">{formatDateOnly(post.date)}</p>}
                     {post.cover && <BlogCover src={post.cover} className="mt-7" />}
                     <ArticleContent body={body} className="mt-8" />

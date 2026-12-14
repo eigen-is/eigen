@@ -10,36 +10,21 @@ import { contactFullName } from '@workspace/lib/types/contact';
 import { useFollowedFields } from '@workspace/lib/use-followed-fields';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
-import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { Label } from '@workspace/ui/components/label';
 import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
-import { Toolbar, ToolbarTitle } from '@workspace/ui/components/layout/toolbar';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar/tooltip-button';
 import { OptionSelect } from '@workspace/ui/components/option-select';
-import { Separator } from '@workspace/ui/components/separator';
 import { TextField } from '@workspace/ui/components/text-field';
 import { Textarea } from '@workspace/ui/components/textarea';
-import { useContactAvatarUpload } from '@workspace/ui/components/use-contact-avatar-upload';
+import { PersonSection } from '@workspace/ui/components/user';
 import { cn } from '@workspace/ui/lib/utils';
 import { Plus, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useId, useRef } from 'react';
 import { flushSync } from 'react-dom';
-
-type ContactEditToolbarProps = {
-    isNew: boolean;
-};
-
-export function ContactEditToolbar({ isNew }: ContactEditToolbarProps) {
-    return (
-        <Toolbar>
-            <ToolbarTitle>{isNew ? 'Create contact' : 'Edit contact'}</ToolbarTitle>
-        </Toolbar>
-    );
-}
 
 type ContactEditProps = {
     contact: Contact;
@@ -52,7 +37,6 @@ export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditPro
     const { data: labels = [], error: labelsError } = useLabels();
     const { fields, edit, typing } = useFollowedFields(contactFields(contact));
     const { heldEtag, saveHeld } = useHeldEtag(contact.etag, typing);
-    const uploadAvatar = useContactAvatarUpload((avatar) => edit({ avatar }));
     const id = useId();
 
     const problems = {
@@ -70,171 +54,126 @@ export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditPro
     };
 
     return (
-        <div className="h-full flex flex-col overflow-hidden">
-            <div className="flex-1 overflow-y-auto app-gutter">
-                <div className="pb-20">
-                    <PageForm
-                        changed={typing}
-                        onSubmit={handleSubmit}
-                        onCancel={onCancel}
-                        submitLabel={isNew ? 'Create' : 'Save'}
-                    >
-                        <div className="flex justify-center mb-8">
-                            <AvatarEditor
-                                name={contactFullName(contact)}
-                                avatar={fields.avatar}
-                                onRemove={fields.avatar ? () => edit({ avatar: '' }) : undefined}
-                                onUpload={uploadAvatar}
-                            />
-                        </div>
-
-                        <SettingsSection title="Basic information">
-                            <div className="grid gap-4">
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    <TextField
-                                        label="First name"
-                                        value={fields.firstName}
-                                        onChange={(firstName) => edit({ firstName })}
-                                        problem={problems.firstName}
-                                    />
-                                    <TextField
-                                        label="Last name"
-                                        value={fields.lastName}
-                                        onChange={(lastName) => edit({ lastName })}
-                                    />
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    <TextField
-                                        label="Company"
-                                        value={fields.company}
-                                        onChange={(company) => edit({ company })}
-                                    />
-                                    <TextField
-                                        label="Job title"
-                                        value={fields.jobTitle}
-                                        onChange={(jobTitle) => edit({ jobTitle })}
-                                    />
-                                </div>
-
-                                <Field>
-                                    <FieldLabel htmlFor={`${id}-labels`}>Labels</FieldLabel>
-                                    <div className="flex flex-wrap gap-2">
-                                        {fields.labels.map((labelId) => {
-                                            const label = labels.find((l) => l.id === labelId);
-                                            return (
-                                                <Badge
-                                                    key={labelId}
-                                                    className="px-3 py-1"
-                                                    style={
-                                                        label && {
-                                                            backgroundColor: label.color,
-                                                            color: readableTextColor(label.color),
-                                                        }
-                                                    }
-                                                >
-                                                    {label?.name}
-                                                    <button
-                                                        type="button"
-                                                        aria-label="Remove label"
-                                                        className="ml-1 hover:text-destructive"
-                                                        onClick={() =>
-                                                            edit({ labels: fields.labels.filter((l) => l !== labelId) })
-                                                        }
-                                                    >
-                                                        <Trash2 className="h-3 w-3" />
-                                                    </button>
-                                                </Badge>
-                                            );
-                                        })}
-                                        <OptionSelect
-                                            id={`${id}-labels`}
-                                            size="xs"
-                                            placeholder="Add label"
-                                            value={undefined}
-                                            onChange={(labelId) => edit({ labels: [...fields.labels, labelId] })}
-                                            options={labels.map((label) => ({
-                                                value: label.id,
-                                                label: label.name,
-                                                disabled: fields.labels.includes(label.id),
-                                            }))}
-                                        />
-                                    </div>
-                                    {labelsError && <FieldError>Labels could not be loaded</FieldError>}
-                                </Field>
-                            </div>
-                        </SettingsSection>
-
-                        <Separator />
-
-                        <SettingsSection title="Contact information">
-                            <div className="grid gap-6">
-                                <ValueRows
-                                    label="Email addresses"
-                                    rowLabel="Email address"
-                                    values={fields.email}
-                                    onChange={(email) => edit({ email })}
-                                    problems={problems.email}
-                                />
-                                <ValueRows
-                                    label="Phone numbers"
-                                    rowLabel="Phone number"
-                                    values={fields.phone}
-                                    onChange={(phone) => edit({ phone })}
-                                />
-
-                                <RepeatableField
-                                    label="Addresses"
-                                    onAdd={() => edit({ address: [...fields.address, {}] })}
-                                    className="gap-4"
-                                >
-                                    {fields.address.map((address, index) => (
-                                        <AddressRow
-                                            key={index}
-                                            title={`Address ${index + 1}`}
-                                            address={address}
-                                            onChange={(change) =>
-                                                edit({
-                                                    address: fields.address.with(index, { ...address, ...change }),
-                                                })
-                                            }
-                                            onRemove={
-                                                fields.address.length > 1
-                                                    ? () => edit({ address: fields.address.toSpliced(index, 1) })
-                                                    : undefined
-                                            }
-                                        />
-                                    ))}
-                                </RepeatableField>
-                            </div>
-                        </SettingsSection>
-
-                        <Separator />
-
-                        <SettingsSection title="Additional information">
-                            <div className="grid gap-4">
-                                <TextField
-                                    label="Birthday"
-                                    type="date"
-                                    value={fields.birthday}
-                                    onChange={(birthday) => edit({ birthday })}
-                                />
-
-                                <Field>
-                                    <FieldLabel htmlFor={`${id}-notes`}>Notes</FieldLabel>
-                                    <Textarea
-                                        id={`${id}-notes`}
-                                        rows={4}
-                                        value={fields.notes}
-                                        onChange={(e) => edit({ notes: e.target.value })}
-                                    />
-                                </Field>
-                            </div>
-                        </SettingsSection>
-                    </PageForm>
+        <PageForm changed={typing} onSubmit={handleSubmit} onCancel={onCancel} submitLabel={isNew ? 'Create' : 'Save'}>
+            <PersonSection
+                name={contactFullName(contact)}
+                fields={fields}
+                onChange={edit}
+                firstNameProblem={problems.firstName}
+            >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <TextField label="Company" value={fields.company} onChange={(company) => edit({ company })} />
+                    <TextField label="Job title" value={fields.jobTitle} onChange={(jobTitle) => edit({ jobTitle })} />
                 </div>
-            </div>
-        </div>
+
+                <Field>
+                    <FieldLabel htmlFor={`${id}-labels`}>Labels</FieldLabel>
+                    <div className="flex flex-wrap gap-2">
+                        {fields.labels.map((labelId) => {
+                            const label = labels.find((l) => l.id === labelId);
+                            return (
+                                <Badge
+                                    key={labelId}
+                                    className="px-3 py-1"
+                                    style={
+                                        label && {
+                                            backgroundColor: label.color,
+                                            color: readableTextColor(label.color),
+                                        }
+                                    }
+                                >
+                                    {label?.name}
+                                    <button
+                                        type="button"
+                                        aria-label="Remove label"
+                                        className="ml-1 hover:text-destructive"
+                                        onClick={() => edit({ labels: fields.labels.filter((l) => l !== labelId) })}
+                                    >
+                                        <Trash2 className="h-3 w-3" />
+                                    </button>
+                                </Badge>
+                            );
+                        })}
+                        <OptionSelect
+                            id={`${id}-labels`}
+                            size="xs"
+                            placeholder="Add label"
+                            value={undefined}
+                            onChange={(labelId) => edit({ labels: [...fields.labels, labelId] })}
+                            options={labels.map((label) => ({
+                                value: label.id,
+                                label: label.name,
+                                disabled: fields.labels.includes(label.id),
+                            }))}
+                        />
+                    </div>
+                    {labelsError && <FieldError>Labels could not be loaded</FieldError>}
+                </Field>
+            </PersonSection>
+
+            <SettingsSection title="Contact information">
+                <div className="grid gap-6">
+                    <ValueRows
+                        label="Email addresses"
+                        rowLabel="Email address"
+                        values={fields.email}
+                        onChange={(email) => edit({ email })}
+                        problems={problems.email}
+                    />
+                    <ValueRows
+                        label="Phone numbers"
+                        rowLabel="Phone number"
+                        values={fields.phone}
+                        onChange={(phone) => edit({ phone })}
+                    />
+
+                    <RepeatableField
+                        label="Addresses"
+                        onAdd={() => edit({ address: [...fields.address, {}] })}
+                        className="gap-4"
+                    >
+                        {fields.address.map((address, index) => (
+                            <AddressRow
+                                key={index}
+                                title={`Address ${index + 1}`}
+                                address={address}
+                                onChange={(change) =>
+                                    edit({
+                                        address: fields.address.with(index, { ...address, ...change }),
+                                    })
+                                }
+                                onRemove={
+                                    fields.address.length > 1
+                                        ? () => edit({ address: fields.address.toSpliced(index, 1) })
+                                        : undefined
+                                }
+                            />
+                        ))}
+                    </RepeatableField>
+                </div>
+            </SettingsSection>
+
+            <SettingsSection title="Additional information">
+                <div className="grid gap-4">
+                    <TextField
+                        label="Birthday"
+                        type="date"
+                        value={fields.birthday}
+                        onChange={(birthday) => edit({ birthday })}
+                    />
+
+                    <Field>
+                        <FieldLabel htmlFor={`${id}-notes`}>Notes</FieldLabel>
+                        <Textarea
+                            id={`${id}-notes`}
+                            rows={4}
+                            value={fields.notes}
+                            onChange={(e) => edit({ notes: e.target.value })}
+                        />
+                    </Field>
+                </div>
+            </SettingsSection>
+        </PageForm>
     );
 }
 

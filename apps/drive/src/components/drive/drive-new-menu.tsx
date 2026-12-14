@@ -17,7 +17,6 @@ import {
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
 import { SidebarPrimaryButton } from '@workspace/ui/components/layout/sidebar/sidebar-primary-button';
-import { Plus } from 'lucide-react';
 import { useState } from 'react';
 
 type DriveNewMenuProps = {
@@ -74,7 +73,7 @@ export function DriveNewMenu({ rootPath, condensed = false }: DriveNewMenuProps)
         <>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <SidebarPrimaryButton icon={Plus} label="New" condensed={condensed} disabled={!canCreate} />
+                    <SidebarPrimaryButton label="New" condensed={condensed} disabled={!canCreate} />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align={condensed ? 'center' : 'start'}>
                     {createItems.map(({ kind, icon: Icon, label, onSelect }) => (

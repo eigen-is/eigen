@@ -14,7 +14,7 @@ import { SidebarPrimaryButton } from '@workspace/ui/components/layout/sidebar/si
 import { UnreadDot } from '@workspace/ui/components/unread-dot';
 import { UserAvatar } from '@workspace/ui/components/user';
 import { cn } from '@workspace/ui/lib/utils';
-import { MessageSquare, Plus } from 'lucide-react';
+import { MessageSquare } from 'lucide-react';
 import { useState } from 'react';
 
 const MAX_AVATARS = 4;
@@ -38,7 +38,6 @@ export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
             <SidebarBody>
                 {!isGuest && (
                     <SidebarPrimaryButton
-                        icon={Plus}
                         label="New chat"
                         condensed={condensed}
                         onClick={() => setCreateChatOpen(true)}

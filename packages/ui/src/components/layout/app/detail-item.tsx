@@ -28,7 +28,7 @@ export function DetailItemBlock({ title, color, onClick, children }: DetailItemB
             style={surface?.style}
             onClick={onClick}
         >
-            <h2 className="text-xl leading-snug font-medium break-words">{title}</h2>
+            <h2 className="eigen-title break-words">{title}</h2>
             {children && <div className="mt-1 text-sm">{children}</div>}
         </div>
     );

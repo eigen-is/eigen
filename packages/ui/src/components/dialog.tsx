@@ -160,7 +160,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
         <DialogPrimitive.Title
             data-slot="dialog-title"
             // The right padding keeps a long title clear of the corner X.
-            className={cn('text-lg leading-none font-medium pr-8 break-words', className)}
+            className={cn('eigen-title leading-none pr-8 break-words', className)}
             {...props}
         />
     );

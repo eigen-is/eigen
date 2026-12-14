@@ -1,22 +1,26 @@
-// A settings page, such as Space's Personal info or Admin's Server settings: one column with the page's title in its
-// toolbar and its sections below, scrolling inside a readable width. On a phone its back arrow opens the sidebar. An
-// app's settings routes render their page inside it.
+// A page of settings or of one form, such as Space's Personal info, Admin's Server settings or a contact's edit: its
+// title and the sections under it, as wide as the website's articles. On a phone a bar above it holds the back arrow,
+// which opens the sidebar unless the page goes back to something else, such as the contact.
 
 import type { ReactNode } from 'react';
-import { ToolbarTitle } from '../toolbar/toolbar-title';
 import { Column, ColumnLayout, PAGE_SCROLL_ID } from './column-layout';
 
 type SettingsPageProps = {
     title: string;
+    onBack?: () => void;
     children: ReactNode;
 };
 
-export function SettingsPage({ title, children }: SettingsPageProps) {
+export function SettingsPage({ title, onBack, children }: SettingsPageProps) {
     return (
         <ColumnLayout>
-            <Column id="detail" width="flex" onBack="sidebar" toolbar={<ToolbarTitle>{title}</ToolbarTitle>}>
+            <Column id="detail" width="flex" onBack={onBack ?? 'sidebar'}>
                 <div data-scroll-restoration-id={PAGE_SCROLL_ID} className="h-full overflow-y-auto">
-                    <div className="w-full max-w-3xl app-gutter">{children}</div>
+                    <div className="w-full max-w-[calc(var(--reading-col)+2*var(--app-gutter-x))] app-gutter-x pt-4 pb-12 sm:pt-8">
+                        <h1 className="eigen-heading mb-6">{title}</h1>
+                        {/* In a box of its own, so the first section is a first child and adds no space under the title. */}
+                        <div>{children}</div>
+                    </div>
                 </div>
             </Column>
         </ColumnLayout>

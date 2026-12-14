@@ -1,7 +1,6 @@
-// The detail of one team on the Admin app's teams page: its name, avatar and settings, then its mounts, backups and
-// members as sections, and a danger zone at the foot that deletes the team. The organization's default team, which
-// every user joins, can't be deleted, so it has no danger zone and its detail says so there. A user's detail has the
-// same section layout, so the two read as one design.
+// The detail of one team on the Admin app's teams page: its name, picture and settings, then its mounts, backups and
+// members, and a danger zone at the foot that deletes the team. The organization's default team, which every user joins,
+// can't be deleted, so it has no danger zone. A user's detail has the same groups, so the two read as one design.
 
 import { useNavigate } from '@tanstack/react-router';
 import { useRemoveTeam } from '@workspace/lib/admin';
@@ -10,7 +9,6 @@ import type { OrgTeam } from '@workspace/lib/types/admin';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DangerZone, DangerZoneRow } from '@workspace/ui/components/delete/danger-zone';
-import { Separator } from '@workspace/ui/components/separator';
 import { useState } from 'react';
 import { BackupSection } from './backup-section';
 import { TeamMembersSection } from './team-members-section';
@@ -37,27 +35,12 @@ export function TeamDetail({ team, organizationId }: TeamDetailProps) {
     return (
         <div className="space-y-6">
             <TeamSettingsSection team={team} organizationId={organizationId} />
-
-            <Separator />
-
             <TeamMountsSection teamId={team.id} />
-
-            <Separator />
-
             <BackupSection ownerId={teamOwnerId(team.id)} ownerName={team.name} />
-
-            <Separator />
-
             <TeamMembersSection team={team} />
 
-            {team.id === config?.defaultTeamId ? (
-                <>
-                    <Separator />
-                    <p className="text-xs text-muted-foreground">
-                        This is the organization's default team, which every user joins. It can't be deleted.
-                    </p>
-                </>
-            ) : (
+            {/* The server refuses to delete the team every user joins; its Members say so. */}
+            {team.id !== config?.defaultTeamId && (
                 <>
                     <DangerZone>
                         <DangerZoneRow

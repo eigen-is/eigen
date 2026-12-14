@@ -51,7 +51,7 @@ export function CalendarToolbar({ mode, focus, onCreateEvent }: CalendarToolbarP
                         Today
                     </Button>
                 )}
-                <ToolbarTitle className="text-lg">{viewTitle(mode, focus)}</ToolbarTitle>
+                <ToolbarTitle>{viewTitle(mode, focus)}</ToolbarTitle>
             </div>
 
             <div className="flex items-center gap-2">

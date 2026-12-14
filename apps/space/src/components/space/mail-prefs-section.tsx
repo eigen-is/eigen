@@ -3,9 +3,14 @@
 
 import { useSpaceSettings, useUpdateSpaceSettings } from '@workspace/lib/space';
 import type { EmailSettings } from '@workspace/lib/types/settings';
-import { Label } from '@workspace/ui/components/label';
-import { ErrorState, LoadingState, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
-import { OptionSelect } from '@workspace/ui/components/option-select';
+import {
+    ErrorState,
+    LoadingState,
+    SettingsRows,
+    SettingsSection,
+    SwitchRow,
+} from '@workspace/ui/components/layout/app';
+import { SelectField } from '@workspace/ui/components/select-field';
 
 const AUTO_ADVANCE_OPTIONS = [
     { value: 'older', label: 'Go to the mail below (older)' },
@@ -21,23 +26,20 @@ export function MailPrefsSection() {
 
     return (
         <SettingsSection title="Keyboard and navigation">
-            <SwitchRow
-                label="Keyboard shortcuts"
-                description="Gmail-style single-key shortcuts in Mail: j/k navigate, e archives, and more. Press ? in Mail for the full list."
-                checked={data.email?.keyboardShortcuts ?? false}
-                onChange={(keyboardShortcuts) => update.mutate({ email: { keyboardShortcuts } })}
-            />
-
-            <div className="space-y-2">
-                <Label htmlFor="auto-advance">After archiving, deleting, or reporting spam</Label>
-                <OptionSelect
-                    id="auto-advance"
+            <SettingsRows>
+                <SwitchRow
+                    label="Keyboard shortcuts"
+                    description="Gmail-style single-key shortcuts in Mail: j/k navigate, e archives, and more. Press ? in Mail for the full list."
+                    checked={data.email?.keyboardShortcuts ?? false}
+                    onChange={(keyboardShortcuts) => update.mutate({ email: { keyboardShortcuts } })}
+                />
+                <SelectField
+                    label="After archiving, deleting, or reporting spam"
                     value={data.email?.autoAdvance ?? 'older'}
                     onChange={(autoAdvance) => update.mutate({ email: { autoAdvance } })}
                     options={AUTO_ADVANCE_OPTIONS}
-                    className="w-full sm:w-96"
                 />
-            </div>
+            </SettingsRows>
         </SettingsSection>
     );
 }

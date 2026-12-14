@@ -1,5 +1,5 @@
 // The Mail signature keeps the page rules: Cmd+Enter in the editor saves once, its Save spins while the save runs, and
-// leaving with an unsaved change asks. It opens on the saved signature with the focus in it, a Save
+// leaving with an unsaved change asks. It opens on the saved signature without the focus, a Save
 // with nothing changed sends nothing, and a save sends the signature under the id it already had. A first signature
 // keeps what was typed while it saved. A failed load shows an error instead of an empty editor, whose Save would wipe
 // the saved signature.
@@ -54,6 +54,7 @@ test('the signature keeps the page rules', async () => {
         render: () => createElement(SignatureSection),
         submitLabel: 'Save',
         firstField: 'Signature',
+        except: { focus: 'the mail preferences stand above it, so a focus would scroll the page past them' },
         onSubmit: saveSignature.mutateAsync,
         makeChanged: () => typeSignature(' Lovelace'),
     });
@@ -62,7 +63,7 @@ test('the signature keeps the page rules', async () => {
 test('opens on the saved signature, a clean Save sends nothing, and it saves under its id', async () => {
     await renderPage();
     expect(editor().getHTML()).toBe('<p>Ada</p>');
-    expect(document.activeElement).toBe(editor().view.dom);
+    expect(document.activeElement).toBe(document.body);
     await act(async () => saveButton().click());
     expect(saveSignature.mutateAsync).not.toHaveBeenCalled();
 

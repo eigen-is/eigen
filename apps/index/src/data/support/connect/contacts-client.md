@@ -7,7 +7,7 @@ tags: [contacts, carddav, sync, integrations, app-passwords, davx5, apple-contac
 related: [connect/app-passwords, connect/overview]
 crossSections: [contacts]
 order: 45
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Keep your Eigen contacts in step with Apple Contacts on a Mac or iPhone, or with DAVx5 on Android. Changes go both ways, photos and labels included, within a minute or two.
@@ -18,7 +18,7 @@ You need your Eigen web address and an app password.
 
 **Your web address** is the one you open Eigen with in the browser, such as `https://your-domain`. Contacts apps find your address book from it.
 
-**Make an [app password](/support/connect/app-passwords).** Open the [**Integrations** page](/space/services) in Space, type a name under **App passwords**, such as `My phone`, and click **Generate**. Copy the password now: it's shown only once.
+**Make an [app password](/support/connect/app-passwords).** Open the [**Integrations** page](/space/services) in Space, type a name in **New app password**, such as `My phone`, and click **Generate**. Copy the password now: it's shown only once.
 
 You sign in with your Eigen **email address** as the username and the app password as the password.
 

@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, waitlist, onboarding, invitations]
 related: [admin/get-started, admin/manage-members]
 order: 110
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 With the waitlist on, your landing page has a sign-up form where people leave their email address and a short note. You review each request and invite them or reject it. Only the server owner sees the waitlist.
@@ -40,6 +40,6 @@ If an invite expired or never arrived, select the entry in **Invited** and click
 
 ## Customize the invitation email
 
-1. Open **Onboarding** in the sidebar. With **Enable waitlist** on, the **Invite email** section shows.
-2. Edit the **Subject** and **Body**. You can use `{email}`, `{orgName}`, `{domain}`, and `{inviteLink}` in both.
+1. Open **Onboarding** in the sidebar. With **Enable waitlist** on, the invitation's fields show below it.
+2. Edit the **Invite email subject** and **Invite email body**. You can use `{email}`, `{orgName}`, `{domain}`, and `{inviteLink}` in both.
 3. Click **Save**.

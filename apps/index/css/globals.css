@@ -6,11 +6,10 @@
 
     /* The one grid of the public site: a reading column between two gutters, and the wide container the landing
        blocks and the Support grid sit in. Both pad with the shell's gutter, so the content shares the top bar's
-       edge. Below 76rem (the wide container plus that padding) the gutters go and the column stands alone. */
-    --site-col: 44rem;
+       edge. Below 77rem (the wide container plus that padding) the gutters go and the column stands alone. */
     --site-gutter: 12rem;
     --site-gap: 2.5rem;
-    --site-wide: calc(var(--site-col) + 2 * var(--site-gutter) + 2 * var(--site-gap));
+    --site-wide: calc(var(--reading-col) + 2 * var(--site-gutter) + 2 * var(--site-gap));
 }
 
 .bg-app {
@@ -19,12 +18,6 @@
 
 .text-app {
     color: var(--app-space-color);
-}
-
-/* The title of every page on the site, one size everywhere. The landing page is the exception: its h1 is the pitch
-   under the wordmark. */
-.site-title {
-    @apply text-4xl font-medium tracking-tight;
 }
 
 /* The muted panel of the site, such as a landing block or the table of contents beside an article. */
@@ -41,7 +34,7 @@
 
 .site-reading {
     display: grid;
-    grid-template-columns: minmax(0, var(--site-col));
+    grid-template-columns: minmax(0, var(--reading-col));
     justify-content: center;
     padding-inline: var(--app-gutter-x);
 }
@@ -50,9 +43,9 @@
     display: none;
 }
 
-@media (min-width: 76rem) {
+@media (min-width: 77rem) {
     .site-reading {
-        grid-template-columns: var(--site-gutter) minmax(0, var(--site-col)) var(--site-gutter);
+        grid-template-columns: var(--site-gutter) minmax(0, var(--reading-col)) var(--site-gutter);
         column-gap: var(--site-gap);
     }
 
@@ -96,11 +89,12 @@
     }
 
     h2 {
+        @apply eigen-heading;
         margin-top: 2.75rem;
-        font-size: 1.5rem;
     }
 
     h3 {
+        @apply eigen-title;
         margin-top: 2rem;
     }
 
@@ -242,10 +236,10 @@
     }
 
     /* A carousel's strip starts at the column's left edge and runs to the right edge of the page, the size container
-       inside the scroll area, so the next slide peeks in. The column's width follows the site grid: --site-col at most,
+       inside the scroll area, so the next slide peeks in. The column's width follows the site grid: --reading-col at most,
        less the gutters on a narrow page. */
     .media-carousel {
-        --carousel-column: min(var(--site-col), 100cqw - 2 * var(--app-gutter-x));
+        --carousel-column: min(var(--reading-col), 100cqw - 2 * var(--app-gutter-x));
         --carousel-bleed: calc((100cqw - var(--carousel-column)) / 2);
     }
 

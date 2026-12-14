@@ -23,7 +23,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Changed
 
 - **Admin's sidebar** — pages are grouped under People, Security and Server, and **Backups** and **Landing page** have pages of their own under Server instead of sections in **Settings**. A new page opens at its top
-- **A user's and a team's page in Admin** — a user's details read as plain text, and **Edit** changes the role, removes 2FA, allows SSO or reactivates. **Reset password** and **Sign out everywhere** are buttons under Sign-in, and **Deactivate**, **Delete user** and **Delete team** sit in a Danger zone at the bottom, where the toolbar had small icons
+- **A user's and a team's page in Admin** — a user's details read as plain text, and **Edit** changes the role, removes 2FA, allows SSO or reactivates. **Reset password** and **Sign out everywhere** are buttons under Sign-in, and **Deactivate**, **Delete user** and **Delete team** sit in a Danger zone at the bottom, where the toolbar had small icons. The groups look like those in **Settings**
+- **Backups in Admin** — the backups of the server, a user and a team look and work the same: make one at the top, with every backup below it. **Restore** is a button on each, where you had to hover for a small icon, and for the server it shows the commands with that backup's name in them
 - **Large mailboxes** — marking mail read, moving, deleting and receiving it no longer hold up the server for everyone. A mail app marking 10,000 messages read is done at once, where it took about 4 seconds
 - **Mail to an unknown address** — another server sending to an address on your mail domain that nobody holds is refused at once, instead of the mail bouncing later. While Eigen restarts or updates, other servers are told to try again later. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Connected mail apps** — the mail server takes up to 100 connections to one mailbox from one internet address, where it took 10, and more than 100 in all
@@ -31,7 +32,14 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Delete questions** — they read the same in every app: what is deleted, what else goes with it, and that it cannot be undone when that is so
 - **Edit an event with a second click** — with an event open at the right, click it again in the calendar and **Edit event** opens
 - **Colors of a conditional format in Sheets** — the color grid closes once you pick one
-- **Settings pages** — Space's and Admin's settings and the edit form of a contact look the same: small headings, every switch at the right and plain sentences instead of colored boxes. **Reset** and **Save** are always there in Admin
+- **Cards, comments and events** — in light mode each has a soft stripe of its color at the left, as it had in dark mode
+- **The column at the right** — an open event, mail or file, and a document's comments, no longer have a line at their left
+- **The top of every app** — the button that makes something new has the same plus everywhere and lines up with the bar beside it, and the title in that bar is a little bigger
+- **Settings in Space** — each setting is one row, its name and a hint at the left and its control at the right, on every page. A thick line starts each group. **Personal info** says who sees your name and picture. On a phone the control sits under its name
+- **Pages with a form** — a page in Space's and Admin's settings, and a contact's, has its title above the form and the width of a help article. **Personal info** has the same top as a contact: your picture, then your first and last name side by side
+- **Titles** — the same kind of title has the same size in every app, in dialogs and on the website
+- **Integrations in Space** — your username and app passwords come first, once for every app, and the server addresses for calendar, contacts, mail and files follow, each on one line with more room
+- **Settings in Admin** — a thick line and a clear title above each group, each setting on one row as in Space, every switch at the right and plain sentences instead of colored boxes, also in a contact's edit form. **Reset** and **Save** are always there. **Guest access** and **Onboarding** have fewer groups, and the web address and mail domain are under **Server**
 - **Recovery codes** — the sign-in page calls them that too, where it said backup codes
 - **Mail, calendar and file apps** — a mail app's sign-in and each request of a calendar, contacts or WebDAV app no longer check the password from scratch, so each answers about 50 ms sooner
 - **Large drives** — lists such as All docs or All images, search, sorting a big folder by name and moving or trashing a big folder are several times faster on a drive with many files

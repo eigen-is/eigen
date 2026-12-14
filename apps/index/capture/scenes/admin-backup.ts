@@ -21,14 +21,14 @@ export const adminBackup = {
         await page.goto(`${stack.appUrl('admin')}/users`);
         await page.getByText(personaByKey('saar').name).first().dispatchEvent('click');
         await page.getByText('No backups yet.').waitFor();
-        // Scrolled as far down as the panel goes, so the warning, the job's line and the archive fit under Backup.
+        // Scrolled as far down as the panel goes, so the warning, the job's line and the archive fit under Backups.
         await page.getByRole('heading', { name: 'Storage' }).evaluate((heading) => heading.scrollIntoView());
         await Bun.sleep(2500);
         await cursor.moveTo(REST, { duration: 1 });
     },
     run: async ({ pages: [page], cursors: [cursor] }) => {
         await Bun.sleep(1000);
-        await cursor.click(await pointOn(page.getByRole('button', { name: 'Create backup' })));
+        await cursor.click(await pointOn(page.getByRole('button', { name: 'Back up now' })));
         await page.getByText('Backup created').waitFor({ timeout: 60_000 });
         await page.getByText('Verified').waitFor();
         // The archive lists below the fold, so he scrolls the panel down to it.
@@ -37,9 +37,14 @@ export const adminBackup = {
         await Bun.sleep(1700);
         await cursor.moveTo(await pointOn(page.getByText('Verified')), { duration: 700 });
         await Bun.sleep(600);
-        await cursor.click(await pointOn(page.getByRole('button', { name: 'Delete' })));
+        // The archive's own menu, the only one on the panel: the Danger zone under it has a Delete user.
+        await cursor.click(await pointOn(page.getByRole('button', { name: 'More actions' })));
+        await Bun.sleep(600);
+        await cursor.click(await pointOn(page.getByRole('menuitem', { name: 'Delete', exact: true })));
         await Bun.sleep(1200);
-        await cursor.click(await pointOn(page.getByRole('dialog').getByRole('button', { name: 'Delete' })));
+        await cursor.click(
+            await pointOn(page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true })),
+        );
         await page.getByText('No backups yet.').waitFor();
         await Bun.sleep(1000);
         await cursor.click(await pointOn(page.getByRole('button', { name: 'Dismiss' })));

@@ -14,7 +14,7 @@ import { Button } from '@workspace/ui/components/button';
 import { Card, CardContent } from '@workspace/ui/components/card';
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import { FormShell } from '@workspace/ui/components/form-shell';
-import { LeaveGuard, SettingsSection } from '@workspace/ui/components/layout/app';
+import { LeaveGuard, PageFooter, SettingRow, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { Copy } from 'lucide-react';
@@ -41,30 +41,29 @@ export function TwoFactorPasswordStep({ onEnabled }: { onEnabled: (secret: TwoFa
 
     return (
         <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
-            <p className="text-sm text-muted-foreground">
-                Two-factor authentication adds an extra layer of security to your account. Once enabled, you'll need
-                both your password and a verification code from your authenticator app to sign in.
-            </p>
+            <SettingsSection description="Two-factor authentication adds an extra layer of security to your account. Once enabled, you'll need both your password and a verification code from your authenticator app to sign in.">
+                <SettingsRows>
+                    <TextField
+                        label="Current password"
+                        name="password"
+                        type="password"
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(value) => {
+                            setPassword(value);
+                            if (initialize2FA.error) initialize2FA.reset();
+                        }}
+                        problem={problem}
+                        error={isWrongPassword(initialize2FA.error) && initialize2FA.error.message}
+                    />
+                </SettingsRows>
+            </SettingsSection>
 
-            <TextField
-                label="Current password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(value) => {
-                    setPassword(value);
-                    if (initialize2FA.error) initialize2FA.reset();
-                }}
-                problem={problem}
-                error={isWrongPassword(initialize2FA.error) && initialize2FA.error.message}
-            />
-
-            <div className="flex justify-end gap-3">
+            <PageFooter>
                 <Button type="submit" pending={pending}>
                     Enable two-factor authentication
                 </Button>
-            </div>
+            </PageFooter>
         </FormShell>
     );
 }
@@ -79,7 +78,7 @@ export function TwoFactorQrStep({
     onContinue: () => void;
 }) {
     return (
-        <div className="space-y-6">
+        <div className="space-y-8">
             <SettingsSection
                 title="Scan the QR code"
                 description="Use an authenticator app, such as Google Authenticator, Authy or Microsoft Authenticator."
@@ -94,21 +93,23 @@ export function TwoFactorQrStep({
             </SettingsSection>
 
             <SettingsSection title="Or enter the setup key" description="For an app that can't scan the QR code.">
-                <CopyInput
-                    label="Setup key"
-                    value={new URL(totpURI).searchParams.get('secret') ?? ''}
-                    successMessage="Setup key copied to clipboard"
-                />
+                <SettingsRows>
+                    <CopyInput
+                        label="Setup key"
+                        value={new URL(totpURI).searchParams.get('secret') ?? ''}
+                        successMessage="Setup key copied to clipboard"
+                    />
+                </SettingsRows>
             </SettingsSection>
 
-            <div className="flex justify-between">
+            <PageFooter>
                 <Button variant="outline" onClick={onBack}>
                     Back
                 </Button>
                 <Button autoFocus onClick={onContinue}>
                     Continue
                 </Button>
-            </div>
+            </PageFooter>
         </div>
     );
 }
@@ -132,30 +133,34 @@ export function TwoFactorVerifyStep({ onBack, onVerified }: { onBack: () => void
 
     return (
         <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
-            <TextField
-                label="Verification code"
-                name="verificationCode"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={SIGN_IN_CODE_LENGTH}
-                value={code}
-                onChange={(value) => {
-                    setCode(value);
-                    if (verifyTotp.error) verifyTotp.reset();
-                }}
-                description="Enter the 6-digit code from your authenticator app"
-                problem={problem}
-                error={isWrongCode(verifyTotp.error) && verifyTotp.error.message}
-            />
+            <SettingsSection>
+                <SettingsRows>
+                    <TextField
+                        label="Verification code"
+                        name="verificationCode"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={SIGN_IN_CODE_LENGTH}
+                        value={code}
+                        onChange={(value) => {
+                            setCode(value);
+                            if (verifyTotp.error) verifyTotp.reset();
+                        }}
+                        description={`The ${SIGN_IN_CODE_LENGTH}-digit code from your authenticator app.`}
+                        problem={problem}
+                        error={isWrongCode(verifyTotp.error) && verifyTotp.error.message}
+                    />
+                </SettingsRows>
+            </SettingsSection>
 
-            <div className="flex justify-between gap-3">
+            <PageFooter>
                 <Button variant="outline" onClick={onBack} disabled={pending}>
                     Back
                 </Button>
                 <Button type="submit" pending={pending}>
                     Verify and enable
                 </Button>
-            </div>
+            </PageFooter>
         </FormShell>
     );
 }
@@ -165,45 +170,45 @@ export function TwoFactorCodesStep({ backupCodes }: { backupCodes: readonly stri
 
     return (
         <div className="space-y-6">
-            <Alert>
-                <AlertDescription>
-                    Save these recovery codes somewhere safe, such as a password manager. You won't be able to see them
-                    again. If you lose your authenticator app, each code signs you in once.
-                </AlertDescription>
-            </Alert>
+            <SettingsSection>
+                <Alert>
+                    <AlertDescription>
+                        Save these recovery codes somewhere safe, such as a password manager. You won't be able to see
+                        them again. If you lose your authenticator app, each code signs you in once.
+                    </AlertDescription>
+                </Alert>
 
-            <Card>
-                <CardContent className="p-4">
-                    <div className="grid grid-cols-2 gap-2 font-mono text-sm">
-                        {backupCodes.map((code) => (
-                            <div key={code} className="px-3 py-2 bg-muted rounded-md text-center">
-                                {code}
-                            </div>
-                        ))}
-                    </div>
-                </CardContent>
-            </Card>
+                <Card>
+                    <CardContent className="p-4">
+                        <div className="grid grid-cols-2 gap-2 font-mono text-sm">
+                            {backupCodes.map((code) => (
+                                <div key={code} className="px-3 py-2 bg-muted rounded-md text-center">
+                                    {code}
+                                </div>
+                            ))}
+                        </div>
+                    </CardContent>
+                </Card>
 
-            <Button
-                variant="outline"
-                className="w-full"
-                onClick={() => copyToClipboard(backupCodes.join('\n'), 'Recovery codes copied to clipboard')}
-            >
-                <Copy className="h-4 w-4 mr-2" />
-                Copy all codes
-            </Button>
+                <p className="text-sm text-muted-foreground">
+                    Browsers signed in before stay signed in.{' '}
+                    <Link to="/security/browsers" className="text-link hover:underline">
+                        Sign out your other browsers
+                    </Link>
+                    .
+                </p>
+            </SettingsSection>
 
-            <Button className="w-full" onClick={() => navigate({ to: '/', ignoreBlocker: true })}>
-                I've saved my recovery codes
-            </Button>
-
-            <p className="text-sm text-muted-foreground text-center">
-                Browsers signed in before stay signed in.{' '}
-                <Link to="/security/browsers" className="text-link hover:underline">
-                    Sign out your other browsers
-                </Link>
-                .
-            </p>
+            <PageFooter>
+                <Button
+                    variant="outline"
+                    onClick={() => copyToClipboard(backupCodes.join('\n'), 'Recovery codes copied to clipboard')}
+                >
+                    <Copy />
+                    Copy all codes
+                </Button>
+                <Button onClick={() => navigate({ to: '/', ignoreBlocker: true })}>I've saved my recovery codes</Button>
+            </PageFooter>
 
             <LeaveGuard active question={LEAVE_CODES_QUESTION} />
         </div>
@@ -217,7 +222,7 @@ const LEAVE_CODES_QUESTION = {
     confirmText: 'Leave',
 };
 
-// The form behind "Disable two-factor authentication", which asks for the password first.
+// The state once two-factor is on, with "Disable two-factor authentication" beside it, which asks for the password first.
 export function TwoFactorDisable() {
     const disable2FA = useDisable2FA();
     const { pending, run } = useDialogPending();
@@ -245,37 +250,49 @@ export function TwoFactorDisable() {
 
     if (!open) {
         return (
-            <div className="flex justify-end">
-                <Button autoFocus={open === false} variant="destructive" onClick={() => setOpen(true)}>
-                    Disable two-factor authentication
-                </Button>
-            </div>
+            <SettingsSection>
+                <SettingsRows>
+                    <SettingRow
+                        label="Two-factor authentication is on"
+                        description="Signing in takes your password and a code from your authenticator app."
+                    >
+                        <Button autoFocus={open === false} variant="destructive" onClick={() => setOpen(true)}>
+                            Disable two-factor authentication
+                        </Button>
+                    </SettingRow>
+                </SettingsRows>
+            </SettingsSection>
         );
     }
 
     return (
         <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
-            <TextField
-                label="Confirm your password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(value) => {
-                    setPassword(value);
-                    if (disable2FA.error) disable2FA.reset();
-                }}
-                problem={problem}
-                error={isWrongPassword(disable2FA.error) && disable2FA.error.message}
-            />
-            <div className="flex justify-end gap-3">
+            <SettingsSection>
+                <SettingsRows>
+                    <TextField
+                        label="Confirm your password"
+                        description="Turns two-factor authentication off."
+                        name="password"
+                        type="password"
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(value) => {
+                            setPassword(value);
+                            if (disable2FA.error) disable2FA.reset();
+                        }}
+                        problem={problem}
+                        error={isWrongPassword(disable2FA.error) && disable2FA.error.message}
+                    />
+                </SettingsRows>
+            </SettingsSection>
+            <PageFooter>
                 <Button variant="outline" onClick={close} disabled={pending}>
                     Cancel
                 </Button>
                 <Button type="submit" variant="destructive" pending={pending}>
                     Disable
                 </Button>
-            </div>
+            </PageFooter>
         </FormShell>
     );
 }

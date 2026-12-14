@@ -21,7 +21,7 @@ export function SignupForm({ token, mailDomain }: { token: string; mailDomain: s
 
     const problems = {
         name: !name.trim() && FIELD_MESSAGES.nameMissing,
-        username: validateUsername(username.toLowerCase()),
+        username: username ? validateUsername(username.toLowerCase()) : FIELD_MESSAGES.usernameMissing,
         password: password.length < MIN_PASSWORD_LENGTH && FIELD_MESSAGES.passwordTooShort,
         confirmPassword: confirmPassword !== password && FIELD_MESSAGES.passwordsDiffer,
     };

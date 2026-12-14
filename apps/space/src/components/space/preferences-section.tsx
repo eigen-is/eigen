@@ -4,9 +4,14 @@
 
 import { useSpaceSettings, useTheme, useUpdateSpaceSettings } from '@workspace/lib/space';
 import { celebrationsOn, THEMES } from '@workspace/lib/types/settings';
-import { Label } from '@workspace/ui/components/label';
-import { ErrorState, LoadingState, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
-import { OptionSelect } from '@workspace/ui/components/option-select';
+import {
+    ErrorState,
+    LoadingState,
+    SettingsRows,
+    SettingsSection,
+    SwitchRow,
+} from '@workspace/ui/components/layout/app';
+import { SelectField } from '@workspace/ui/components/select-field';
 
 export function PreferencesSection() {
     const { data, isError } = useSpaceSettings();
@@ -16,25 +21,22 @@ export function PreferencesSection() {
     if (!data) return isError ? <ErrorState message="Failed to load your preferences." /> : <LoadingState />;
 
     return (
-        <SettingsSection title="Appearance">
-            <div className="space-y-2">
-                <Label htmlFor="theme">Theme</Label>
-                <OptionSelect
-                    id="theme"
+        <SettingsSection>
+            <SettingsRows>
+                <SelectField
+                    label="Theme"
+                    description="System follows your computer's light or dark setting."
                     value={theme}
                     onChange={setTheme}
                     options={THEMES}
-                    className="w-full sm:w-96"
                 />
-                <p className="text-sm text-muted-foreground">System follows your computer's light or dark setting.</p>
-            </div>
-
-            <SwitchRow
-                label="Celebrations"
-                description="A small surprise now and then when you finish something."
-                checked={celebrationsOn(data)}
-                onChange={(celebrations) => update.mutate({ celebrations })}
-            />
+                <SwitchRow
+                    label="Celebrations"
+                    description="A small surprise now and then when you finish something."
+                    checked={celebrationsOn(data)}
+                    onChange={(celebrations) => update.mutate({ celebrations })}
+                />
+            </SettingsRows>
         </SettingsSection>
     );
 }

@@ -5,10 +5,10 @@ import { STORAGE_TYPE_HINTS, STORAGE_TYPE_LABELS } from '@workspace/lib/constant
 import type { S3Config, S3ConfigView } from '@workspace/lib/types/mount';
 import type { S3CheckResult, S3HardenResult, ServerStorageType } from '@workspace/lib/types/settings';
 import { mapStorageType, SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
-import { Label } from '@workspace/ui/components/label';
+import { SettingsRows } from '@workspace/ui/components/layout/app';
 import { S3ConfigCard } from '@workspace/ui/components/mount';
-import { OptionSelect } from '@workspace/ui/components/option-select';
-import { useEffect, useId, useState } from 'react';
+import { SelectField } from '@workspace/ui/components/select-field';
+import { useEffect, useState } from 'react';
 
 const STORAGE_TYPE_OPTIONS = SERVER_STORAGE_TYPES.map((value) => ({
     value,
@@ -37,7 +37,6 @@ export function StorageTypePicker({
     savedS3,
 }: StorageTypePickerProps) {
     const [s3CheckResult, setS3CheckResult] = useState<S3CheckResult | null>(null);
-    const storageTypeId = useId();
 
     const isS3 = storageType === 's3';
 
@@ -52,17 +51,15 @@ export function StorageTypePicker({
 
     return (
         <div className="space-y-4">
-            <div className="space-y-2">
-                <Label htmlFor={storageTypeId}>Storage type</Label>
-                <OptionSelect
-                    id={storageTypeId}
+            <SettingsRows>
+                <SelectField
+                    label="Storage type"
+                    description={STORAGE_TYPE_HINTS[mapStorageType(storageType)]}
                     value={storageType}
                     onChange={handleStorageTypeChange}
                     options={STORAGE_TYPE_OPTIONS}
-                    className="w-48"
                 />
-                <p className="text-sm text-muted-foreground">{STORAGE_TYPE_HINTS[mapStorageType(storageType)]}</p>
-            </div>
+            </SettingsRows>
 
             {isS3 && (
                 <S3ConfigCard

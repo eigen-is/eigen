@@ -15,7 +15,7 @@ When an app shows a sign-in error or won't connect, the cause is almost always t
 
 A `401 Unauthorized` error means Eigen got your username and password but couldn't confirm them.
 
-**The password was mis-copied.** App passwords are long and easy to get wrong. On the [**Integrations**](/space/services) page, delete the password from the **App passwords** list with the trash icon, click **Generate** for a fresh one, and copy it straight from the box.
+**The password was mis-copied.** App passwords are long and easy to get wrong. On the [**Integrations**](/space/services) page, delete the password from the list under **Sign-in** with the trash icon, type a name in **New app password** and click **Generate** for a fresh one, and copy it straight from the box.
 
 **You used your main password.** With two-factor authentication on, apps need an [app password](/support/connect/app-passwords). Create one on the [**Integrations**](/space/services) page and enter it in the app.
 

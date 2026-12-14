@@ -155,6 +155,6 @@ test.each([
 
 test('Personal info, titled as its nav link, holds the profile without Celebrations', async () => {
     const text = await open('/user');
-    expect(document.querySelector('.eigen-toolbar-title')?.textContent).toBe('Personal info');
+    expect(document.querySelector('h1')?.textContent).toBe('Personal info');
     expect(text()).not.toContain('Celebrations');
 });

@@ -14,13 +14,14 @@ import {
 import type { MountSettingsView } from '@workspace/lib/types/settings';
 import { mapStorageType } from '@workspace/lib/types/settings';
 import { Button } from '@workspace/ui/components/button';
-import { DetailSection, EmptyState } from '@workspace/ui/components/layout/app';
+import { SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import type { MountFormValues } from '@workspace/ui/components/mount';
 import { Switch } from '@workspace/ui/components/switch';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { HardDrive, Settings } from 'lucide-react';
 import { useState } from 'react';
+import { DetailList } from './detail-list';
 import { MountDialog } from './mount-dialog';
 
 type TeamMountsSectionProps = {
@@ -59,11 +60,10 @@ export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
     };
 
     return (
-        <DetailSection
-            label={`Mounts (${entries.length})`}
+        <SettingsSection
+            title={`Mounts (${entries.length})`}
             action={
-                <Button variant="ghost" size="sm" onClick={() => setShowAddMount(true)}>
-                    <HardDrive className="h-4 w-4 mr-1" />
+                <Button variant="outline" size="sm" onClick={() => setShowAddMount(true)}>
                     Add
                 </Button>
             }
@@ -103,18 +103,14 @@ export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
             )}
 
             {entries.length === 0 ? (
-                <EmptyState
-                    icon={<HardDrive className="h-6 w-6" />}
-                    message="No mounts yet"
-                    hint="Add one to give this team a drive."
-                />
+                <p className="text-sm text-muted-foreground">No mounts yet. Add one to give this team a drive.</p>
             ) : (
-                <div className="space-y-2">
+                <DetailList>
                     {entries.map(([id, mount]) => (
-                        <div key={id} className="flex items-center gap-3 p-3 border rounded-lg">
+                        <div key={id} className="flex items-center gap-3 py-2">
                             <HardDrive className="h-4 w-4 text-muted-foreground shrink-0" />
                             <div className="flex-1 min-w-0">
-                                <div className="text-sm font-medium truncate">{mount.name || id}</div>
+                                <div className="text-sm truncate">{mount.name || id}</div>
                                 <div className="text-xs text-muted-foreground">
                                     {STORAGE_TYPE_LABELS[mount.storageType]} · {mount.maxSizeMB ?? '∞'} MB
                                 </div>
@@ -132,8 +128,8 @@ export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
                             />
                         </div>
                     ))}
-                </div>
+                </DetailList>
             )}
-        </DetailSection>
+        </SettingsSection>
     );
 }

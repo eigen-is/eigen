@@ -7,15 +7,15 @@ tags: [mail, signature, settings, compose]
 related: [mail/get-started]
 crossSections: [account]
 order: 120
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 A signature is a short block at the bottom of your emails, such as your name, role, and contact details. Set it up once, and Mail adds it to the messages you write.
 
 ## Write your signature
 
-1. Open [**Mail**](/space/email) in Space. You land on the **Signature** section.
-2. Type your signature in the box. To format it, select some text and use the toolbar that appears.
+1. Open [**Mail**](/space/email) in Space.
+2. Type your signature in the box under **Signature**. To format it, select some text and use the toolbar that appears.
 3. Click **Save**.
 
 ## Where your signature appears

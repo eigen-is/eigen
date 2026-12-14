@@ -1,7 +1,8 @@
 // A labeled text field of a form, such as a name, a title, a secret or a sign-in code. The form says what is wrong
 // with the value, and the field shows it and marks itself invalid once Save was pressed, so the shell focuses it,
 // unless the user may not change it; an error shows at once, such as a number typed out of its range. An addon, such as
-// a color swatch, sits before the text, and an end addon, such as a mail domain or a copy button, after it. Password
+// a color swatch, sits before the text, and an end addon, such as a mail domain or a copy button, after it. An action,
+// such as Generate, is a button beside the box, and a status, such as a password's strength, a line under it. Password
 // managers stay out, unless the caller names its autocomplete, as a sign-in field does.
 
 import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
@@ -21,6 +22,8 @@ type TextFieldProps = {
     addon?: ReactNode;
     // False draws nothing but keeps the box, so the input keeps its focus when the addon comes and goes as one types.
     endAddon?: ReactNode;
+    action?: ReactNode;
+    status?: ReactNode;
     description?: ReactNode;
     className?: string;
     labelClassName?: string;
@@ -71,6 +74,8 @@ export function TextField({
     error,
     addon,
     endAddon,
+    action,
+    status,
     description,
     className,
     labelClassName,
@@ -94,20 +99,30 @@ export function TextField({
         'aria-invalid': !!shown || undefined,
         'aria-describedby': [description && descriptionId, shown && errorId].filter(Boolean).join(' ') || undefined,
     };
+    const box =
+        addon === undefined && endAddon === undefined ? (
+            <Input {...props} />
+        ) : (
+            <InputGroup>
+                {addon && <InputGroupAddon>{addon}</InputGroupAddon>}
+                <InputGroupInput {...props} />
+                {endAddon && <InputGroupAddon align="inline-end">{endAddon}</InputGroupAddon>}
+            </InputGroup>
+        );
     return (
         <Field className={className}>
             <FieldLabel htmlFor={fieldId} className={labelClassName}>
                 {label}
             </FieldLabel>
-            {addon === undefined && endAddon === undefined ? (
-                <Input {...props} />
+            {action ? (
+                <div className="flex items-center gap-2">
+                    {box}
+                    {action}
+                </div>
             ) : (
-                <InputGroup>
-                    {addon && <InputGroupAddon>{addon}</InputGroupAddon>}
-                    <InputGroupInput {...props} />
-                    {endAddon && <InputGroupAddon align="inline-end">{endAddon}</InputGroupAddon>}
-                </InputGroup>
+                box
             )}
+            {status && <div data-slot="field-status">{status}</div>}
             {description && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
             {shown && <FieldError id={errorId}>{shown}</FieldError>}
         </Field>

@@ -112,7 +112,7 @@ export function LoginPage({ email: initialEmail, sso = true }: { email?: string;
         <div className="flex w-full h-[calc(100vh-64px)] items-center justify-center">
             <Card className="w-full max-w-md">
                 <CardHeader className="text-center">
-                    <CardTitle className="text-2xl">
+                    <CardTitle className="eigen-heading">
                         <span className="font-medium">eigen</span>
                         <span className="font-normal text-app">
                             <Bar />

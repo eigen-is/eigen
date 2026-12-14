@@ -28,15 +28,13 @@ type PlacedEventProps = EventSurfaceProps & {
     style?: CSSProperties;
 };
 
-// Dark mode draws a 2px color stripe at the left edge, so the text starts further in.
-export const STRIPE_INSET = 'dark:pl-2';
-
 export const MORE_BUTTON =
     'mx-0.5 truncate px-1.5 text-left text-xs font-medium leading-5 text-muted-foreground hover:bg-accent';
 
-const BAR = cn('truncate px-1.5 py-0.5 font-medium', STRIPE_INSET);
+// The text starts clear of the color stripe at the left edge.
+const BAR = 'truncate py-0.5 pr-1.5 pl-2 font-medium';
 
-// Tailwind draws a ring as a shadow of its own, which adds to the block's, so the open event keeps its shadow.
+// Tailwind draws a ring as a shadow of its own, which adds to the block's, so the open event keeps its stripe.
 export function openRing(key: string, openKey: string | undefined): string | false {
     return key === openKey && 'ring-2 ring-(--surface-indicator)';
 }

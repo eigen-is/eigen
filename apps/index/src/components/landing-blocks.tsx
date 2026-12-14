@@ -64,7 +64,7 @@ export function PrincipleBlocks({ className }: { className?: string }) {
         <div className={cn('grid grid-cols-1 gap-6 md:grid-cols-3 md:gap-10', className)}>
             {BLOCKS.map((block) => (
                 <div key={block.principle} className="site-panel flex flex-col">
-                    <h2 className="text-lg font-medium">{block.principle}</h2>
+                    <h2 className="eigen-title">{block.principle}</h2>
                     <p className="mt-2 text-sm text-pretty text-muted-foreground">{block.text}</p>
                     <div className="mt-auto flex flex-wrap gap-1.5 pt-3">
                         {principleTags(block.principle, block.apps).map((tag) => (

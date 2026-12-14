@@ -10,13 +10,15 @@ import type { DialogAction } from '../../../hooks/use-dialog-pending';
 import { useDialogPending } from '../../../hooks/use-dialog-pending';
 import { Button } from '../../button';
 import { FormShell } from '../../form-shell';
-import { Separator } from '../../separator';
 import { LeaveGuard } from './leave-guard';
+import { PageFooter } from './page-footer';
 
 type PageFormProps = {
     // Returns or resolves false when its check refused, such as a field marked invalid, which then gets the focus.
     onSubmit: DialogAction;
     changed: boolean;
+    // False for a form that ends a page of other settings, where a focus would scroll past them.
+    autoFocus?: boolean;
     children: ReactNode;
 } & (
     | {
@@ -33,7 +35,15 @@ type PageFormProps = {
       }
 );
 
-export function PageForm({ onSubmit, changed, onReset, onCancel, submitLabel = 'Save', children }: PageFormProps) {
+export function PageForm({
+    onSubmit,
+    changed,
+    autoFocus = true,
+    onReset,
+    onCancel,
+    submitLabel = 'Save',
+    children,
+}: PageFormProps) {
     const { pending, run } = useDialogPending();
     const back = onReset ?? onCancel;
 
@@ -50,10 +60,13 @@ export function PageForm({ onSubmit, changed, onReset, onCancel, submitLabel = '
     }, [broughtBack]);
 
     return (
-        <FormShell className="space-y-6" onSubmit={() => (changed || !onReset ? run(onSubmit) : undefined)} autoFocus>
+        <FormShell
+            className="space-y-6"
+            onSubmit={() => (changed || !onReset ? run(onSubmit) : undefined)}
+            autoFocus={autoFocus}
+        >
             {children}
-            <Separator />
-            <div className="flex items-center justify-end gap-2">
+            <PageFooter>
                 {back && (
                     <Button variant="outline" onClick={back} disabled={pending}>
                         {onReset ? 'Reset' : 'Cancel'}
@@ -62,7 +75,7 @@ export function PageForm({ onSubmit, changed, onReset, onCancel, submitLabel = '
                 <Button type="submit" pending={pending}>
                     {submitLabel}
                 </Button>
-            </div>
+            </PageFooter>
             <LeaveGuard active={changed && !broughtBack} />
         </FormShell>
     );

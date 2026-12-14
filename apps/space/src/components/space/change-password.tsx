@@ -5,9 +5,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import { isWrongPassword, useChangePassword } from '@workspace/lib/auth';
 import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH, validatePasswordStrength } from '@workspace/lib/validation';
-import { Checkbox } from '@workspace/ui/components/checkbox';
-import { Label } from '@workspace/ui/components/label';
-import { PageForm } from '@workspace/ui/components/layout/app';
+import { PageForm, SettingsRows, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { Progress } from '@workspace/ui/components/progress';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useState } from 'react';
@@ -43,57 +41,49 @@ export function ChangePassword() {
             onSubmit={onSubmit}
             submitLabel="Change password"
         >
-            <TextField
-                label="Current password"
-                name="currentPassword"
-                type="password"
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={(value) => {
-                    setCurrentPassword(value);
-                    if (changePassword.error) changePassword.reset();
-                }}
-                problem={problems.currentPassword}
-                error={isWrongPassword(changePassword.error) && changePassword.error.message}
-            />
-
-            <div>
-                <TextField
-                    label="New password"
-                    name="newPassword"
-                    type="password"
-                    autoComplete="new-password"
-                    value={newPassword}
-                    onChange={setNewPassword}
-                    problem={problems.newPassword}
-                />
-                {newPassword && <PasswordStrength strength={validatePasswordStrength(newPassword)} />}
-            </div>
-
-            <TextField
-                label="Confirm new password"
-                name="confirmPassword"
-                type="password"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={setConfirmPassword}
-                problem={problems.confirmPassword}
-            />
-
-            <div className="flex items-center gap-2">
-                <Checkbox
-                    id="revokeOtherSessions"
-                    checked={revokeOtherSessions}
-                    onCheckedChange={(checked) => setRevokeOtherSessions(checked === true)}
-                />
-                <Label htmlFor="revokeOtherSessions" className="cursor-pointer">
-                    Sign out all other browsers
-                </Label>
-            </div>
-
-            <p className="text-sm text-muted-foreground">
-                Choose a strong password and don't reuse it for other accounts.
-            </p>
+            <SettingsSection>
+                <SettingsRows>
+                    <TextField
+                        label="Current password"
+                        name="currentPassword"
+                        type="password"
+                        autoComplete="current-password"
+                        value={currentPassword}
+                        onChange={(value) => {
+                            setCurrentPassword(value);
+                            if (changePassword.error) changePassword.reset();
+                        }}
+                        problem={problems.currentPassword}
+                        error={isWrongPassword(changePassword.error) && changePassword.error.message}
+                    />
+                    <TextField
+                        label="New password"
+                        description={`At least ${MIN_PASSWORD_LENGTH} characters. Don't reuse it for other accounts.`}
+                        name="newPassword"
+                        type="password"
+                        autoComplete="new-password"
+                        value={newPassword}
+                        onChange={setNewPassword}
+                        problem={problems.newPassword}
+                        status={newPassword && <PasswordStrength strength={validatePasswordStrength(newPassword)} />}
+                    />
+                    <TextField
+                        label="Confirm new password"
+                        name="confirmPassword"
+                        type="password"
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        onChange={setConfirmPassword}
+                        problem={problems.confirmPassword}
+                    />
+                    <SwitchRow
+                        label="Sign out all other browsers"
+                        description="Apps that use an app password stay signed in."
+                        checked={revokeOtherSessions}
+                        onChange={setRevokeOtherSessions}
+                    />
+                </SettingsRows>
+            </SettingsSection>
         </PageForm>
     );
 }
@@ -102,18 +92,18 @@ export function ChangePassword() {
 function PasswordStrength({ strength }: { strength: number }) {
     const [label, color] = strength < 0.4 ? STRENGTHS[0] : strength < 0.7 ? STRENGTHS[1] : STRENGTHS[2];
     return (
-        <div className="mt-2 space-y-2">
-            <div className="flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">Password strength:</span>
-                <span className="text-xs font-medium">{label}</span>
-            </div>
+        <div className="space-y-1.5">
             <Progress value={strength * 100} className="h-1.5" indicatorClassName={color} />
+            <div className="flex justify-between text-xs text-muted-foreground">
+                <span>Password strength</span>
+                <span>{label}</span>
+            </div>
         </div>
     );
 }
 
 const STRENGTHS = [
     ['Weak', 'bg-destructive'],
-    ['Good', 'bg-chart-4'],
-    ['Strong', 'bg-chart-2'],
+    ['Good', 'bg-warning'],
+    ['Strong', 'bg-success'],
 ] as const;

@@ -14,11 +14,11 @@ Read and send your Eigen email in Thunderbird, Apple Mail, or any other IMAP and
 
 ## Before you start
 
-You sign in with an [app password](/support/connect/app-passwords), not your main password. Open the [**Integrations**](/space/services) page in Space, type a name under **App passwords**, such as `Thunderbird`, and click **Generate**. Copy the password now: it's shown only once.
+You sign in with an [app password](/support/connect/app-passwords), not your main password. Open the [**Integrations**](/space/services) page in Space, type a name in **New app password**, such as `Thunderbird`, and click **Generate**. Copy the password now: it's shown only once.
 
 ## Connection settings
 
-The same page shows these values under **IMAP (Email sync)**:
+The same page shows your username under **Sign-in** and the servers under **Mail (IMAP)**, each with its port below its name:
 
 | Setting | Value |
 |---|---|
@@ -48,7 +48,7 @@ The same page shows these values under **IMAP (Email sync)**:
 
 ## Add a team mailbox
 
-Add a [team mailbox](/support/mail/team-mailbox) to your mail app as an account of its own, next to yours. On the [**Integrations**](/space/services) page, copy the team's address from the **Username** field that has the team's name in it.
+Add a [team mailbox](/support/mail/team-mailbox) to your mail app as an account of its own, next to yours. On the [**Integrations**](/space/services) page, copy the team's address under **Mail (IMAP)**, from the **Username** field that has the team's name in it.
 
 1. Generate an app password of your own, as for your own mail.
 2. In your mail app, add another account with the same servers and ports.

@@ -84,7 +84,7 @@ export function MessageView({
     return (
         <div className="space-y-4 mb-6">
             <div>
-                <h1 className="text-xl font-medium mb-4">{subject || NO_SUBJECT}</h1>
+                <h1 className="eigen-title mb-4">{subject || NO_SUBJECT}</h1>
 
                 <MailHeader header={header} senderRef={isSent ? undefined : senderRef} isSent={isSent} />
             </div>

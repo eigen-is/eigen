@@ -8,8 +8,7 @@ import type { ServerSettings } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
 import { LightEditor } from '@workspace/ui/components/editor';
 import { Field, FieldDescription, FieldLabel } from '@workspace/ui/components/field';
-import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
-import { Separator } from '@workspace/ui/components/separator';
+import { PageForm, SettingsRows, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useId, useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
@@ -30,9 +29,8 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
     const mailEnabled = useMailEnabled();
 
     const { draft, setDraft, current, changed, reset } = usePageDraft(onboarding, withDraft);
-    // LightEditor reads `content` once, as it mounts, so Reset bumps this key to remount both editors on what was saved.
+    // LightEditor reads `content` once, as it mounts, so Reset bumps this key to remount both emails on what was saved.
     const [editorKey, setEditorKey] = useState(0);
-    const fieldId = useId();
 
     const update = (patch: OnboardingDraft) => {
         setDraft((prev) => ({
@@ -57,101 +55,96 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
     return (
         <PageForm changed={changed} onSubmit={handleSave} onReset={handleReset}>
             <SettingsSection title="Waitlist">
-                <SwitchRow
-                    label="Enable waitlist"
-                    description='The landing page shows a "Join waitlist" form.'
-                    checked={current.waitlist.enabled}
-                    onChange={(enabled) => update({ waitlist: { enabled } })}
-                />
+                <SettingsRows>
+                    <SwitchRow
+                        label="Enable waitlist"
+                        description='The landing page shows a "Join waitlist" form.'
+                        checked={current.waitlist.enabled}
+                        onChange={(enabled) => update({ waitlist: { enabled } })}
+                    />
+                </SettingsRows>
+                {current.waitlist.enabled && (
+                    <EmailFields
+                        key={`invite-${editorKey}`}
+                        name="Invite email"
+                        description="Sent to someone on the waitlist when you accept them."
+                        placeholders="{email}, {orgName}, {domain}, {inviteLink}"
+                        email={current.inviteEmail}
+                        onChange={(inviteEmail) => update({ inviteEmail })}
+                    />
+                )}
             </SettingsSection>
 
-            {current.waitlist.enabled && (
-                <>
-                    <Separator />
-                    <SettingsSection
-                        title="Invite email"
-                        description="Email sent to waitlist members when their application is accepted."
-                    >
-                        <TextField
-                            label="Subject"
-                            value={current.inviteEmail.subject}
-                            onChange={(subject) => update({ inviteEmail: { subject } })}
-                        />
-                        <Field>
-                            <FieldLabel id={`${fieldId}-invite-body`}>Body</FieldLabel>
-                            <div className="border rounded-md p-3 min-h-[160px] bg-background">
-                                <LightEditor
-                                    key={`invite-${editorKey}`}
-                                    labelledBy={`${fieldId}-invite-body`}
-                                    content={current.inviteEmail.body}
-                                    onChange={(body) => update({ inviteEmail: { body } })}
-                                    submitOnModEnter
-                                    toolbar="floating"
-                                    containerClassName="relative flex flex-col"
-                                />
-                            </div>
-                            <FieldDescription>
-                                Available placeholders: {'{email}'}, {'{orgName}'}, {'{domain}'}, {'{inviteLink}'}
-                            </FieldDescription>
-                        </Field>
-                    </SettingsSection>
-                </>
-            )}
-
-            <Separator />
-
-            <SettingsSection title="Auto-add admin contact">
-                <SwitchRow
-                    label="Add owner to new user contacts"
-                    description="Every new user starts with the organization owner as a contact."
-                    checked={current.autoAddOwnerContact}
-                    onChange={(autoAddOwnerContact) => update({ autoAddOwnerContact })}
-                />
-            </SettingsSection>
-
-            {/* Never sent without hosted mail, so there is nothing to set. */}
-            {mailEnabled && (
-                <>
-                    <Separator />
-
-                    <SettingsSection title="Welcome mail">
+            <SettingsSection title="New users">
+                <SettingsRows>
+                    <SwitchRow
+                        label="Add owner to new user contacts"
+                        description="Every new user starts with the organization owner as a contact."
+                        checked={current.autoAddOwnerContact}
+                        onChange={(autoAddOwnerContact) => update({ autoAddOwnerContact })}
+                    />
+                    {/* Never sent without hosted mail, so there is nothing to set. */}
+                    {mailEnabled && (
                         <SwitchRow
                             label="Send welcome email"
                             description="Every new user gets it when their account is created."
                             checked={current.welcomeMail.enabled}
                             onChange={(enabled) => update({ welcomeMail: { enabled } })}
                         />
-
-                        {current.welcomeMail.enabled && (
-                            <>
-                                <TextField
-                                    label="Subject"
-                                    value={current.welcomeMail.subject}
-                                    onChange={(subject) => update({ welcomeMail: { subject } })}
-                                />
-                                <Field>
-                                    <FieldLabel id={`${fieldId}-welcome-body`}>Body</FieldLabel>
-                                    <div className="border rounded-md p-3 min-h-[160px] bg-background">
-                                        <LightEditor
-                                            key={`welcome-${editorKey}`}
-                                            labelledBy={`${fieldId}-welcome-body`}
-                                            content={current.welcomeMail.body}
-                                            onChange={(body) => update({ welcomeMail: { body } })}
-                                            submitOnModEnter
-                                            toolbar="floating"
-                                            containerClassName="relative flex flex-col"
-                                        />
-                                    </div>
-                                    <FieldDescription>
-                                        Available placeholders: {'{name}'}, {'{orgName}'}, {'{domain}'}
-                                    </FieldDescription>
-                                </Field>
-                            </>
-                        )}
-                    </SettingsSection>
-                </>
-            )}
+                    )}
+                </SettingsRows>
+                {mailEnabled && current.welcomeMail.enabled && (
+                    <EmailFields
+                        key={`welcome-${editorKey}`}
+                        name="Welcome email"
+                        placeholders="{name}, {orgName}, {domain}"
+                        email={current.welcomeMail}
+                        onChange={(welcomeMail) => update({ welcomeMail })}
+                    />
+                )}
+            </SettingsSection>
         </PageForm>
+    );
+}
+
+type EmailText = { subject: string; body: string };
+
+type EmailFieldsProps = {
+    name: string;
+    description?: string;
+    placeholders: string;
+    email: EmailText;
+    onChange: (change: Partial<EmailText>) => void;
+};
+
+// The subject and body of an email this server sends by itself. The body takes the whole width, as a mail does.
+function EmailFields({ name, description, placeholders, email, onChange }: EmailFieldsProps) {
+    const bodyId = useId();
+    return (
+        <>
+            <SettingsRows>
+                <TextField
+                    label={`${name} subject`}
+                    description={description}
+                    value={email.subject}
+                    onChange={(subject) => onChange({ subject })}
+                />
+            </SettingsRows>
+            <Field>
+                <FieldLabel id={bodyId}>{`${name} body`}</FieldLabel>
+                <div className="border rounded-md p-3 min-h-[160px] bg-background">
+                    <LightEditor
+                        labelledBy={bodyId}
+                        content={email.body}
+                        onChange={(body) => onChange({ body })}
+                        submitOnModEnter
+                        toolbar="floating"
+                        containerClassName="relative flex flex-col"
+                    />
+                </div>
+                <FieldDescription>Available placeholders: {placeholders}</FieldDescription>
+            </Field>
+        </>
     );
 }
 

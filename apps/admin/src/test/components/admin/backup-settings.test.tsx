@@ -7,7 +7,7 @@ import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import type { ServerSettingsView } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { renderInDocument } from '@workspace/ui/test/render-in-document';
+import { renderInDocument, unmountAllRoots } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
@@ -26,10 +26,12 @@ const WITH_SAVED_SECRET: ServerSettingsView['backups'] = {
     upload: { enabled: true, s3: { ...destination, secretSaved: true }, keep: 30 },
 };
 let backups = BACKUPS;
+let hasS3Mounts = false;
 const mutation = { mutate: () => {}, mutateAsync: async () => {}, isPending: false };
 const save = mock(async (_body: object): Promise<{ notice?: string; warning?: string }> => ({}));
 afterEach(() => {
     backups = BACKUPS;
+    hasS3Mounts = false;
     save.mockClear();
 });
 
@@ -44,7 +46,7 @@ mock.module('@workspace/lib/settings', () => ({
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
-    useServerArchives: () => ({ data: { archives: [], hasS3Mounts: false }, isLoading: false, isError: false }),
+    useServerArchives: () => ({ data: { archives: [], hasS3Mounts }, isLoading: false, isError: false }),
     useServerBackupJobs: () => ({ data: [], isError: false }),
     useStartServerBackup: () => mutation,
     useUploadServerArchive: () => mutation,
@@ -171,7 +173,11 @@ test('a notice the save brings shows until dismissed', async () => {
     expect(document.body.textContent).not.toContain('Write the keys down.');
 });
 
-test('the choice of what to back up has a name', async () => {
+test('what to back up is a choice only while a mount keeps its files in a bucket', async () => {
+    await openPage();
+    expect(() => field('What to back up')).toThrow();
+    await unmountAllRoots();
+    hasS3Mounts = true;
     await openPage();
     expect(field('What to back up').getAttribute('role')).toBe('combobox');
 });

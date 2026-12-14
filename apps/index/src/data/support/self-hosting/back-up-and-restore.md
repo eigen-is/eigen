@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, backup, restore, s3, cron]
 related: [self-hosting/move-to-another-server, self-hosting/update, admin/server-settings, admin/back-up-home, admin/backup-contents]
 order: 90
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Eigen backs up the whole server while it runs: every account's mail, files, contacts, and calendars, the settings, `.env.production`, and the key that signs your mail. Nobody is signed out and nothing stops. Set up a nightly backup, keep a copy off the server, and you can [put a backup back](#put-a-backup-back) with one command.
@@ -49,7 +49,7 @@ Each backup goes to `<prefix>/<your web address>/` in the bucket as soon as it i
 
 ## Back up now
 
-In **Backups**, under **Server backups**, pick **Full**, or **Full + S3** when a drive is in an S3 bucket, and click **Back up now**. Or, on the server, run this in the install folder:
+In **Backups**, under **Server backups**, click **Back up now**. When a drive is in an S3 bucket, pick **Full** or **Full + S3** first. Or, on the server, run this in the install folder:
 
 ```bash
 ./eigen backup
@@ -68,7 +68,7 @@ Backups land in `backups/` in the install folder, named `server-<why>-<level>-<d
 
 `./eigen backup` needs Eigen running. With Eigen stopped, a copy of `data/` and `.env.production` is a backup too.
 
-The list under **Server backups** shows each backup with its date, its level, and why it was made: **Scheduled**, **Manual**, or **Before an update**. It shows the size, and whether the backup verified and reached the bucket, and under **Not in this backup** any user or team that failed. Hover over a row for **Upload to the bucket**, which sends a good backup again even if the bucket has it, and **Delete**. There is no download: a backup leaves the server by the bucket, or by a copy you make on the server, like `scp`.
+The list under **Server backups** shows each backup with its date, its level, and why it was made: **Scheduled**, **Manual**, or **Before an update**. It shows the size, and whether the backup verified and reached the bucket. Click **Not in this backup** on a row for any user or team that failed, or **Warnings** for files that were gone. **Restore** shows the commands for that backup, ready to copy. The **⋮** menu has **Upload to the bucket**, which sends a good backup again even if the bucket has it, and **Delete**. There is no download: a backup leaves the server by the bucket, or by a copy you make with `scp`.
 
 ::: grid columns="1"
 ![Backups: the nightly backup turned on, and a backup of the whole server made by hand, verified](/data/about/media/admin-still-backups.webp)
@@ -152,7 +152,7 @@ sudo sh -c 'tar -xOf backups/server-scheduled-full-<date>-<time>.tar homes/home-
 sudo chown 1000:1000 backups/home-<id>-<date>-<time>.tar.zst
 ```
 
-It shows up under **Backup** on that user's or team's page, as **Not verified**, and offers **Restore** once an admin clicks **Verify**. See [Restore a user or team](/support/admin/restore-home).
+It shows up under **Backups** on that user's or team's page, as **Not verified**, and offers **Restore** once an admin clicks **Verify**. See [Restore a user or team](/support/admin/restore-home).
 
 ## Back up one user or team
 

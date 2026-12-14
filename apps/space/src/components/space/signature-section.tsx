@@ -1,7 +1,7 @@
 // The Signature section of Space's Mail settings: a rich-text editor for the user's email signature and its Save
 // button, on PageForm, which asks before an unsaved change is left. Mail adds the signature to new emails and above the
-// quote in replies and forwards. The editor opens on the saved signature once it has loaded, with the focus in it as the
-// first field on the page. A failed load shows an error, since an empty editor would save over the signature.
+// quote in replies and forwards. The editor opens on the saved signature once it has loaded. It takes no
+// focus, since the page's other settings stand above it. A failed load shows an error, since an empty editor would save over the signature.
 
 import { useSaveSignature, useSpaceSettings } from '@workspace/lib/space';
 import type { EmailSignature } from '@workspace/lib/types/settings';
@@ -36,7 +36,7 @@ function SignatureForm({ id, existing }: { id: string; existing?: EmailSignature
     };
 
     return (
-        <PageForm changed={isDirty} onSubmit={handleSave} submitLabel="Save">
+        <PageForm changed={isDirty} onSubmit={handleSave} submitLabel="Save" autoFocus={false}>
             <SettingsSection
                 title="Signature"
                 titleId={headingId}

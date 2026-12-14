@@ -1,4 +1,5 @@
-// A copy box's label names its field, so a click on the label focuses it and a screen reader reads it.
+// A copy box's label names its field and its hint describes it, so a click on the label focuses it and a screen reader
+// reads both.
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '../happy-dom';
 import { renderInDocument } from '../render-in-document';
@@ -14,5 +15,14 @@ test('the label names the field', async () => {
         createElement(CopyInput, { label: 'Server URL', value: 'https://eigen.test/' }),
     );
     expect(field('Server URL') === container.querySelector('input')).toBe(true);
+    await unmount();
+});
+
+test('the hint is read out with the field', async () => {
+    const { unmount } = await renderInDocument(
+        createElement(CopyInput, { label: 'IMAP server', value: 'eigen.test', description: 'Port 993, SSL/TLS.' }),
+    );
+    const hint = document.getElementById(field('IMAP server').getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toBe('Port 993, SSL/TLS.');
     await unmount();
 });

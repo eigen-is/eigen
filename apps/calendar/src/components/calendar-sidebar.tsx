@@ -35,7 +35,6 @@ import type { LucideIcon } from 'lucide-react';
 import {
     Calendar1,
     CalendarDays,
-    CalendarPlus,
     CalendarRange,
     Check,
     Columns3,
@@ -126,7 +125,6 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
         <>
             <SidebarBody>
                 <SidebarPrimaryButton
-                    icon={CalendarPlus}
                     label="Create event"
                     condensed={condensed}
                     onClick={() => setCreateEventOpen(true)}

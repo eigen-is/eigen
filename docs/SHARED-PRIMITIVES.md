@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2693 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2698 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (338)
+## Components (343)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -216,10 +216,13 @@ rather than inlining `queryClient.invalidateQueries`.
 | `LeaveGuard` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/leave-guard.tsx |
 | `ListDetailLayout` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/list-detail-layout.tsx |
 | `LoadingState` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/loading-state.tsx |
+| `PageFooter` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/page-footer.tsx |
 | `PageForm` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/page-form.tsx |
 | `PhoneDetail` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/phone-detail.tsx |
 | `RequestAccessView` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/request-access-view.tsx |
+| `SettingRow` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/settings-rows.tsx |
 | `SettingsPage` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/settings-page.tsx |
+| `SettingsRows` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/settings-rows.tsx |
 | `SettingsSection` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/settings-section.tsx |
 | `SwitchRow` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/switch-row.tsx |
 | `Topbar` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/topbar.tsx |
@@ -311,6 +314,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SelectSeparator` | `@workspace/ui/components/select` | packages/ui/src/components/select.tsx |
 | `SelectTrigger` | `@workspace/ui/components/select` | packages/ui/src/components/select.tsx |
 | `SelectValue` | `@workspace/ui/components/select` | packages/ui/src/components/select.tsx |
+| `SelectField` | `@workspace/ui/components/select-field` | packages/ui/src/components/select-field.tsx |
 | `Separator` | `@workspace/ui/components/separator` | packages/ui/src/components/separator.tsx |
 | `ShadowContent` | `@workspace/ui/components/shadow-content` | packages/ui/src/components/shadow-content.tsx |
 | `Slider` | `@workspace/ui/components/slider` | packages/ui/src/components/slider.tsx |
@@ -343,6 +347,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ContactDetailCard` | `@workspace/ui/components/user` | packages/ui/src/components/user/contact-detail-card.tsx |
 | `OwnerInfoPopover` | `@workspace/ui/components/user` | packages/ui/src/components/user/owner-info-popover.tsx |
 | `PersonList` | `@workspace/ui/components/user` | packages/ui/src/components/user/person-list.tsx |
+| `PersonSection` | `@workspace/ui/components/user` | packages/ui/src/components/user/person-section.tsx |
 | `UserAvatar` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-avatar.tsx |
 | `UserDetailHero` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-detail-hero.tsx |
 | `UserItem` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-item.tsx |
@@ -394,7 +399,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (358)
+## Hooks (357)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -722,7 +727,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useOptionalDocSearchBar` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |
 | `useProseMirrorSearchController` | `@workspace/ui/components/search/prosemirror-search-controller` | packages/ui/src/components/search/prosemirror-search-controller.ts |
 | `useUpload` | `@workspace/ui/components/upload-provider` | packages/ui/src/components/upload-provider/upload-provider.tsx |
-| `useContactAvatarUpload` | `@workspace/ui/components/use-contact-avatar-upload` | packages/ui/src/components/use-contact-avatar-upload.ts |
 | `useActiveFrame` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/hooks/use-active-frame.ts |
 | `useCanvasCommentHost` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/hooks/use-canvas-comment-host.ts |
 | `useCanvasDoc` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/hooks/use-canvas-doc.ts |
@@ -757,7 +761,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (528)
+## Types (529)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1264,6 +1268,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ColorPickerProps` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker.tsx |
 | `ColorPickerSwatchProps` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-swatch.tsx |
 | `MountFormValues` | `@workspace/ui/components/mount` | packages/ui/src/components/mount/mount-form.tsx |
+| `OptionSelectProps` | `@workspace/ui/components/option-select` | packages/ui/src/components/option-select.tsx |
 | `CoupledSize` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/use-coupled-size.ts |
 | `MergedValue` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/merged-value.ts |
 | `PropertyHistory` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |

@@ -98,7 +98,7 @@ function SetupForm({ status, setupToken }: { status: SetupStatus; setupToken: st
                 <Card className="w-full max-w-md">
                     <CardHeader className="text-center">
                         <CheckCircle2 className="mx-auto h-16 w-16 text-success mb-4" />
-                        <CardTitle className="text-2xl">Setup complete!</CardTitle>
+                        <CardTitle className="eigen-heading">Setup complete!</CardTitle>
                         <CardDescription>
                             Eigen has been configured successfully. You can now log in with your admin account.
                         </CardDescription>
@@ -120,13 +120,13 @@ function SetupForm({ status, setupToken }: { status: SetupStatus; setupToken: st
                     <div className="mx-auto mb-4">
                         <EigenLoader className="h-12 w-auto" />
                     </div>
-                    <CardTitle className="text-2xl">Welcome to Eigen</CardTitle>
+                    <CardTitle className="eigen-heading">Welcome to Eigen</CardTitle>
                     <CardDescription>Let's configure your instance</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <FormShell className="space-y-6" onSubmit={() => run(handleSubmit)} autoFocus>
                         <div className="space-y-4">
-                            <h3 className="font-medium text-lg">Server configuration</h3>
+                            <h3 className="eigen-title">Server configuration</h3>
                             <TextField
                                 label="Organization name"
                                 placeholder={ORG_NAME_PLACEHOLDER}
@@ -167,7 +167,7 @@ function SetupForm({ status, setupToken }: { status: SetupStatus; setupToken: st
                         </div>
 
                         <div className="space-y-4 pt-6 border-t">
-                            <h3 className="font-medium text-lg">Admin account</h3>
+                            <h3 className="eigen-title">Admin account</h3>
                             <TextField
                                 label="Name"
                                 autoComplete="name"

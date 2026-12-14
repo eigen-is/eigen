@@ -14,8 +14,8 @@ An app password is a separate password you give to another app, such as Thunderb
 
 ## Create an app password
 
-1. Open the [**Integrations**](/space/services) page in Space and scroll to **App passwords**.
-2. In the **Name** field, type what it's for, such as `Thunderbird` or `My laptop`.
+1. Open the [**Integrations**](/space/services) page in Space.
+2. In **New app password**, type what it's for, such as `Thunderbird` or `My laptop`.
 3. Click **Generate**.
 4. Copy the password now. **You will not be able to see it again.**
 5. Paste it into the app, with your Eigen **email address** as the username. For a [team mailbox](/support/connect/mail-client#add-a-team-mailbox), use the team's address.
@@ -32,7 +32,7 @@ When you sign in with [SSO](/support/account/sign-in-with-sso), an app password 
 
 ## Revoke an app password
 
-1. Open the [**Integrations**](/space/services) page and scroll to **App passwords**. The list shows when each password was created and last used.
+1. Open the [**Integrations**](/space/services) page. Under **Sign-in**, the list shows when each password was created and last used.
 2. Click the trash icon in the row of the password, then click **Delete** to confirm.
 
 The password stops working straight away, and the app using it asks you to sign in again.
