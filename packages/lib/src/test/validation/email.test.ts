@@ -7,6 +7,7 @@
 // name stays as it is.
 import { expect, test } from 'bun:test';
 import { domainToUnicode } from 'node:url';
+import { emailReference } from '../../types/owner';
 import {
     addressDomain,
     addressLocalPart,
@@ -134,8 +135,6 @@ test.each([
 
 const FASS = `fa${String.fromCharCode(0xdf)}.de`;
 const CYRILLIC_A = String.fromCharCode(0x430);
-const JAPANESE = `${String.fromCharCode(0x4f8b, 0x3048)}.jp`;
-const PARTY = `${String.fromCodePoint(0x1f389)}.example`;
 const RUSSIAN = 'xn--e1afmkfd.xn--p1ai';
 
 test.each([
@@ -148,8 +147,6 @@ test.each([
     [`zoe@${FULLWIDTH}.com`, 'zoe@acme.com'],
     [`zoe@${FASS}`, `zoe@${FASS}`],
     ['zoe@fass.de', 'zoe@fass.de'],
-    [`zoe@${JAPANESE}`, `zoe@${JAPANESE}`],
-    [`zoe@${PARTY}`, `zoe@${PARTY}`],
     [`zoe@${CYRILLIC_A}cme.com`, `zoe@${CYRILLIC_A}cme.com`],
     [`zoe@${RUSSIAN}`, `zoe@${domainToUnicode(RUSSIAN)}`],
     ['zoe@acme.com/x.y', 'zoe@acme.com/x.y'],
@@ -184,14 +181,18 @@ test.each(['xn--a', 'xn--zzzzzz', 'xn--acme-', 'xn--99999999', 'xn--', `xn--${'a
     },
 );
 
-// Node's own decoder is the reference, which a browser doesn't have.
-test('a domain in any script reads as Node reads it', () => {
-    const scripts = [0xe0, 0x3b1, 0x430, 0x5d0, 0x915, 0x3042, 0x4e00, 0xac00, 0x1f600];
+// Node's own decoder is the reference, which a browser doesn't have. It gives Cherokee in capitals, which no reference
+// holds, so somebody there could neither sign in nor be shared with.
+test('a domain in any script reads as Node reads it, in lower case, and makes a reference', () => {
+    const scripts = [0xe0, 0x3b1, 0x430, 0x5d0, 0x915, 0x13a0, 0x3042, 0x4e00, 0xac00, 0x1f600];
     for (const first of scripts) {
         for (let size = 1; size <= 12; size++) {
             const letters = Array.from({ length: size }, (_, at) => String.fromCodePoint(first + ((at * 7) % 20)));
-            const domain = addressDomain(`${letters.join('')}a-1${letters[0]}.example`);
-            expect(cleanAddress(`zoe@${domain}`)).toBe(`zoe@${domainToUnicode(domain) || domain}`);
+            const typed = `${letters.join('')}a-1${letters[0]}.example`;
+            const domain = addressDomain(typed);
+            const clean = `zoe@${(domainToUnicode(domain) || domain).toLowerCase()}`;
+            expect(cleanAddress(`zoe@${domain}`)).toBe(clean);
+            expect<string | undefined>(emailReference(`Zoe@${typed}`)).toBe(clean);
         }
     }
 });

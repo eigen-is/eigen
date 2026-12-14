@@ -31,7 +31,7 @@ export function cleanAddress(address: string): string {
 export function readableDomain(address: string): string {
     const domain = addressDomain(address);
     if (!domain.includes('xn--')) return domain;
-    const readable = domain.split('.').map(decodeLabel).join('.');
+    const readable = domain.split('.').map(decodeLabel).join('.').toLowerCase();
     return addressDomain(readable) === domain ? readable : domain;
 }
 
