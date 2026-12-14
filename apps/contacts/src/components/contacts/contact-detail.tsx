@@ -9,10 +9,10 @@ import { PersonDetailToolbar } from './person-detail-toolbar';
 
 type ContactDetailToolbarProps = {
     contact: Contact;
-    filterType?: string;
-    filterId?: string;
-    labels?: Label[];
-    onToggleLabel?: (contacts: Contact[], labelId: string) => void;
+    filterType: string;
+    filterId: string;
+    labels: Label[];
+    onToggleLabel: (contacts: readonly Contact[], labelId: string) => void;
     onDeleteClick: () => void;
 };
 
@@ -27,7 +27,7 @@ export function ContactDetailToolbar({
     return (
         <PersonDetailToolbar
             contact={contact}
-            editSearch={{ filterType: filterType || 'filter', filterId: filterId || 'all', contactId: contact.id }}
+            editSearch={{ filterType, filterId, contactId: contact.id }}
             labels={labels}
             onToggleLabel={onToggleLabel}
             onDeleteClick={onDeleteClick}

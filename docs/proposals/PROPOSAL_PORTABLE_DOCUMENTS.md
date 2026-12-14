@@ -126,7 +126,7 @@ The server stores documents in a layout it can migrate whenever it likes. A pack
 - **A newer package is always refused**, before and after 1.0: "This Eigen document was made by a newer version of Eigen."
 - **The help center says so.** Until 1.0, a package is for moving a document, not for keeping one. A home backup is for keeping.
 
-The ROADMAP's Frozen-format column flags this row for the same reason.
+The ROADMAP row says so too.
 
 ### Download
 

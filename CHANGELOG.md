@@ -6,16 +6,18 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Added
 
-- **Security log** — the server writes sign-ins with their IP and browser, failed mail, calendar, contacts and file sign-ins, changes to passwords, 2FA and app passwords, and admin and `./eigen` actions to a file a day in `data/server/security-log/`, kept 90 days and in every backup
+- **Security log** — Eigen logs sign-ins with their IP and browser, refused mail, calendar and file app sign-ins, password and 2FA changes, and admin actions. Admins read it a day at a time under **Security log** in Admin, and the owner keeps it 30 to 365 days in **Settings**. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Team mail addresses** — an admin gives a team an address under **Email address** in its settings, and each member with a mailbox on the server gets one copy of its mail. **Internal only** refuses mail from other servers. A document you link in a mail to it and share with **Share & send** opens for every member. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Remove 2FA in Admin** — a 2FA column in Users shows who has it on, and **Remove 2FA** turns it off for a member who lost their authenticator and codes, never an admin or the owner, and emails them. A locked-out admin or owner uses `./eigen reset-2fa`. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Sign out everywhere in Admin** — ends a person's browser sessions and app passwords, makes trusted browsers ask for the 2FA code again, and closes their open mail connections, without a new password. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Deactivate a user in Admin** — locks a person out of the browser, SSO and their mail, calendar and file apps at once, and keeps their files and incoming mail. **Reactivate** lets them back in as before. A rollback to an older version lets them in again, so deactivate them again after updating. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Signed-in browsers in Space** — see each browser signed in to your account, where and on which day it signed in, and the day it was last used. Sign out one or all the others. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Area charts** — pick **Area** as a chart's **Type** in Docs, Sheets, Slides and Vector, plain, stacked or 100%. Area charts in Excel, Word and PowerPoint files come in, and export, as area charts
+- **Team members in Contacts** — right-click another member in a team's list, or click **⋮**, to send them an email or start a chat. Select several members to reach them at once
 
 ### Changed
 
+- **Admin's sidebar** — pages are grouped under People, Security and Server, and **Backups** and **Landing page** have pages of their own under Server instead of sections in **Settings**. A new page opens at its top
 - **A user's and a team's page in Admin** — a user's details read as plain text, and **Edit** changes the role, removes 2FA, allows SSO or reactivates. **Reset password** and **Sign out everywhere** are buttons under Sign-in, and **Deactivate**, **Delete user** and **Delete team** sit in a Danger zone at the bottom, where the toolbar had small icons
 - **Large mailboxes** — marking mail read, moving, deleting and receiving it no longer hold up the server for everyone. A mail app marking 10,000 messages read is done at once, where it took about 4 seconds
 - **Mail to an unknown address** — another server sending to an address on your mail domain that nobody holds is refused at once, instead of the mail bouncing later. While Eigen restarts or updates, other servers are told to try again later. Thanks to [Tobias Sattler](https://github.com/seitsu)
@@ -44,6 +46,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
+- **Folders deleted in a mail app** — once you open Mail, the messages of a folder you deleted in another mail app no longer show in search, where they failed to open, or count toward your storage. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Refused recipients in Mail** — when the mail server turns down some of a message's recipients, or all of them for good, Mail names them, instead of counting the message as sent to everyone or saying only that sending failed. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again
 - **Invitations in Mail** — an invitation that doesn't list you, such as a forwarded one, stays an email and no longer lands on your calendar. A cancellation that names only other guests leaves your event in place
@@ -65,6 +68,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Memory in Sheets** — the tab's memory no longer grows without end while you edit a large sheet full of text formulas
 - **Google Sheets files in Sheets** — an Excel file downloaded from Google Sheets opens with its columns as wide as Google shows them, where they came in about an eighth narrower
 - **Dates written as text in Sheets** — a formula reads a date written the way Google Sheets accepts it, such as "2026JANUARY1" or "January 1 2026", so a calendar made in Google Sheets no longer shows errors
+- **New chat** — **Next** adds a person you typed, where it stayed grey until you added them yourself. Cmd+Enter or Ctrl+Enter in the first step no longer creates the chat before you named it, and a large group's suggested name is short enough to save
 - **Older messages in Chat** — scrolling to the top of a chat keeps loading older messages, where it stopped after one batch
 - **Reply counts on comments** — deleting a reply that another open tab already deleted no longer lowers the comment's reply count a second time
 - **Drive links ending in /root** — the link opens the drive of the owner and mount the address names, where it always opened your own

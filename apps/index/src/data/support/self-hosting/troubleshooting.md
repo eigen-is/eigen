@@ -45,7 +45,7 @@ sudo chgrp <your user name> /opt/eigen
 sudo chown 1000:1000 <backup>
 ```
 
-**"A full backup needs up to …; the backups folder has … free".** Free space on the disk of `backups/`, or delete backups you no longer need in **Settings → Backups**, then try again. A restore that says "Staging <backup> needs up to …" needs the same on the disk of `data/`.
+**"A full backup needs up to …; the backups folder has … free".** Free space on the disk of `backups/`, or delete backups you no longer need in **Backups** in Admin, then try again. A restore that says "Staging <backup> needs up to …" needs the same on the disk of `data/`.
 
 **"The swap of <backup> stopped halfway and cannot go on".** `.eigen/restore-swap` lists every move the restore made, and the message names where the old data went aside. Put `data/` right by hand from those two, then delete `.eigen/restore-swap`.
 

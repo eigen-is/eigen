@@ -1,7 +1,8 @@
 // A field that suggests contacts as you type, with a + button beside it, for adding people one at a time, such as a
 // share list or an event's guests. Enter in the field and the + both hand the typed person to the caller, and a
-// caller may take a picked suggestion as it is. Neither submits a form the row sits in. A person the caller couldn't
-// take shows the reason under the field, as every form's field error does.
+// caller may take a picked suggestion as it is. Neither submits a form the row sits in, unless the caller lets an
+// Enter in the empty field do that. A person the caller couldn't take shows the reason under the field, as every
+// form's field error does.
 
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { Plus } from 'lucide-react';
@@ -18,7 +19,7 @@ type ContactAddRowProps = {
     error: string | undefined;
     excludeIds?: readonly string[];
     placeholder?: string;
-    onEmptyEnter?: () => void;
+    emptySubmitsForm?: boolean;
     id?: string;
     className?: string;
 };
@@ -31,7 +32,7 @@ export function ContactAddRow({
     error,
     excludeIds,
     placeholder = 'Enter email addresses',
-    onEmptyEnter,
+    emptySubmitsForm,
     id,
     className,
 }: ContactAddRowProps) {
@@ -48,7 +49,7 @@ export function ContactAddRow({
                         excludeIds={excludeIds}
                         placeholder={placeholder}
                         onSubmit={onSubmit}
-                        onEmptyEnter={onEmptyEnter}
+                        emptySubmitsForm={emptySubmitsForm}
                         aria-invalid={!!error}
                         aria-describedby={error ? errorId : undefined}
                     />

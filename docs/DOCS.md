@@ -32,7 +32,7 @@ The code block exists only when the caller passes `lowlight`, the syntax highlig
 
 ## A tab older than the schema deletes the nodes it does not know
 
-The Yjs binding (`createNodeFromYElement` in `@tiptap/y-tiptap`) deletes any fragment element the tab's schema cannot build, and the delete syncs to everyone. So a tab left open across a deploy that adds a node deletes every instance of that node it receives, which is accepted before 1.0 under [ROADMAP.md](ROADMAP.md)'s no-backward-compatibility rule. A tab from before text boxes deletes every box it receives, its text with it. The binding also removes, when it rewrites an element, every attribute its schema lacks: such a tab strips a note's story `id` when it rewrites that note, which only brings back the close of an open note whose element a peer's change replaced ([§ An open story forwards its edits by diff](#an-open-story-forwards-its-edits-by-diff-found-by-its-yjs-element-or-its-id)).
+The Yjs binding (`createNodeFromYElement` in `@tiptap/y-tiptap`) deletes any fragment element the tab's schema cannot build, and the delete syncs to everyone. So a tab left open across a deploy that adds a node deletes every instance of that node it receives, which is accepted before 1.0. A tab from before text boxes deletes every box it receives, its text with it. The binding also removes, when it rewrites an element, every attribute its schema lacks: such a tab strips a note's story `id` when it rewrites that note, which only brings back the close of an open note whose element a peer's change replaced ([§ An open story forwards its edits by diff](#an-open-story-forwards-its-edits-by-diff-found-by-its-yjs-element-or-its-id)).
 
 ## Undo is the Yjs binding's and reverts only this tab's edits
 

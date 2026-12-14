@@ -12,7 +12,7 @@ The backlog for Drive: its routes, the mount layer under them and the Drive app.
 
 ## Speed
 
-- **A bulk action in Drive sends one live event per item** ([SSE.md](SSE.md#a-burst-of-drive-events-refetches-an-open-listing-once)) (M): A 10,000-item move sends 10,000 `drive:*` events to every tab of every member, and each tab refetches its open listings at most every `BURST_MAX_WAIT_MS` (5 s) while the burst lasts (`handleDriveSSEvent` in `packages/lib/src/core/drive/sse-handlers.ts`). Mail now sends the changed row in its event, and its lists patch from it ([MAIL.md](MAIL.md#the-list-pages-by-keyset-and-patches-every-change)). Owner (8 Dec 2026): Drive follows Mail's event design once Mail's is on `develop`, in its own unit: events carry the changed row and the client patches its listings. Mail has the same row for its chunks ([ROADMAP.md](ROADMAP.md), "A Mail bulk action sends one live event per chunk, not per message"), so design one batched event shape for both. Copy Mail's lesson from the start: every cache patch goes through one helper that keeps a pending invalidation (`patchCached` in `packages/lib/src/core/bulk.ts`).
+- **A bulk action in Drive sends one live event per item** ([SSE.md](SSE.md#a-burst-of-drive-events-refetches-an-open-listing-once)) (M): A 10,000-item move sends 10,000 `drive:*` events to every tab of every member, and each tab refetches its open listings at most every `BURST_MAX_WAIT_MS` (5 s) while the burst lasts (`handleDriveSSEvent` in `packages/lib/src/core/drive/sse-handlers.ts`). Mail now sends the changed row in its event, and its lists patch from it ([MAIL.md](MAIL.md#the-list-pages-by-keyset-and-patches-every-change)). Owner (8 Dec 2026): Drive follows Mail's event design once Mail's is on `develop`, in its own unit: events carry the changed row and the client patches its listings. Mail has the same row for its chunks ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#mail), "A bulk action sends one live event per message"), so design one batched event shape for both. Copy Mail's lesson from the start: every cache patch goes through one helper that keeps a pending invalidation (`patchCached` in `packages/lib/src/core/bulk.ts`).
 
 - **An upload of many files holds the event loop for seconds** (M): Drive's Upload sends every chosen file in one multipart POST (`uploadFiles` in `packages/lib/src/core/drive/upload.ts`). On a Docker install (8 Dec 2026), uploads of 200 small files per request, four at a time, kept `/health` waiting up to 6.9 s (19 s before the bulk branch). The cause is not attributed yet: measure the multipart parse and the per-file write in `Drive.uploadFiles` with `countLoopTurns` (`apps/api/src/test/setup.ts`) first.
 
@@ -23,6 +23,14 @@ The backlog for Drive: its routes, the mount layer under them and the Drive app.
 ## Bugs and small fixes
 
 - **Two quick Mod+S saves in a Drive text file can answer a conflict** (S): `doSave` (`apps/drive/src/components/editor/use-editor-save.ts`) sends the etag it loaded; a Mod+S after a keystroke while the first save is in flight sends the same etag, so the server answers a conflict and the user sees "File conflict" against their own save. Chain a save onto the one in flight, as Mail's `useDraft` does with its `inFlightRef`, so it sends the etag the first save got back.
+
+- **The markdown editor loads remote images** (S): Opening a shared `.md` tells the image's server who opened it and when, which the preview prevents. `MarkdownEditor` (`apps/drive/src/components/editor/markdown-editor.tsx`) uses TipTap's plain `Image`. Show a placeholder until the reader asks, as Mail does, and keep the address in the file. Take this one first.
+
+- **A child of a public folder reads Restricted in its own dialog** (S): General access (`DriveAccessListEdit`, `packages/ui/src/components/drive/drive-access-list-edit.tsx`) shows only the item's own setting, though anyone with the folder's link can open it. Show what it inherits and from which folder, as the dialog does for people.
+
+- **Search lets a recent body hit outrank an exact name match** (S): The index ranks names first (`apps/api/src/lib/mount/search-index.ts`), then `Drive.search` and `aggregate.ts` sort by date again. Merge by rank, and by date only inside one; the rank has to travel with each result through the relay for ⌘K.
+
+- **The file picker opens any folder the arrow keys land on after a pick** (S): With a file picked, every arrow move counts as a select (`useDriveItemController`), and `DriveBrowser.handleItemClick` opens a folder on select. A key should select a folder, and only Enter or a click open it.
 
 ## Clean-up
 

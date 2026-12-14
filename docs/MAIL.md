@@ -181,6 +181,8 @@ Accepted: a team whose expansion passes Postfix's default limit of 1000 addresse
 
 Accepted: when one member's copy fails for good, the bounce to the outside sender names that member's address. It needs a malformed message or a member deleted mid-delivery, and a direct address bounces the same way. Reopen if members ask to stay unnamed.
 
+Accepted: an invitation sent to a team's address stays a message for each member and files nothing in a calendar, since it lists the team and not the member. A team answering as one attendee would need one answer for many people, and Google and Microsoft 365 don't offer it either. Reopen if organizers ask to invite a team as one.
+
 ## While the API is down, new mail waits at RCPT
 
 Postfix looks up every recipient of every new message in `alias`, outbound ones included, so while the API is down, restarting or still in an update pass, every new message gets 451 4.3.0 at RCPT and its sender tries again. Submission and the web app need the API anyway, to sign in and to send. On shutdown the API answers lookups until the requests still running are done, since a Send among them asks for each recipient, and closes the listener after them.

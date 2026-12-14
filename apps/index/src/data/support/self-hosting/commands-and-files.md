@@ -54,7 +54,7 @@ When a step of `./eigen` fails, it shows the last lines of its output. The full 
 
 ## Security log
 
-Eigen writes the sign-ins, the refused sign-ins of apps, and the changes to passwords, two-factor, app passwords, accounts, teams, settings, and backups to one file per day in `data/server/security-log/`. A day runs from midnight to midnight UTC, and each line is one JSON object. Eigen keeps the last 90 days.
+Eigen writes the sign-ins, the refused sign-ins of apps, and the changes to passwords, two-factor, app passwords, accounts, teams, settings, and backups to one file per day in `data/server/security-log/`. A day runs from midnight to midnight UTC, and each line is one JSON object. Admins read it a day at a time under **Security log** in Admin ([Read the security log](/support/admin/security-log)). Eigen keeps today and the 90 days before it, or as many days as the owner sets in Settings, and deletes older days once a day.
 
 To follow today's file:
 

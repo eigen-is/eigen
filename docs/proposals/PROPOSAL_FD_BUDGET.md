@@ -117,8 +117,7 @@ notification would re-fire on every boot with no in-app action to take. Log only
   are folded into that doc as of 2026-08-04. Nothing left to do here.
 
 `MaildirStore.watch` swallows every `fs.watch` error, which hides `EMFILE` under fd pressure:
-the [ROADMAP.md](../ROADMAP.md#cheap-wins-broken-window-fixes) cheap win "A Maildir watcher
-that fails to attach says nothing".
+phase 1 logs every failure that is not a missing folder.
 
 ## Phase 2 — LRU cap on resident Homes (M, optional, gated on need)
 

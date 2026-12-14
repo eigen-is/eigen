@@ -135,7 +135,6 @@ A `--font-*` token in `globals.css` is needed only when the font fills a new cat
 ## What we could add next
 
 - Japanese and Traditional Chinese text could draw in its own regional forms, once a user asks for Japanese. Kana for Japanese and Bopomofo for Traditional Chinese, found in the text at the document's root and never stored, would put that region's face first in the stack `getFontFamily` builds, for the DOM, the canvas and every export alike. It needs Noto Sans JP and TC as `cjk` entries in `FALLBACK_FONTS`, cut by the vendoring script like SC, and the owner's yes to the larger committed slices.
-- An export could embed only the italic slices its italic runs draw ([ROADMAP.md](ROADMAP.md)).
 
 ## See also
 

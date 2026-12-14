@@ -99,6 +99,19 @@ The dialog fixes the problems the CHARTS-TODO probe found before anything else: 
 
 The inline grid stays for one case: a chart past its limits or holding data this build can't read opens read-only, as today. Every other chart edits its numbers in its sheet, so the 12-series and 200-category limits of the grid go away; the chart's own limits stay.
 
+### A version of the document holds its sheets
+
+A version is a copy of the document's `data.db` only (`takeSnapshot`, `apps/api/src/lib/versioning/snapshot.ts`), so a restore would leave a chart's sheet at today's numbers. So a version becomes a set (owner, 2026-11-04), chosen over keeping the sheet's content in the document's own Y.Doc, which would change the Workbook's roots and its compaction. It is about 2.5 days of phase 1.
+
+- **The format.** A version stays `versions/<iso-ts>.db`, and a folder `versions/<iso-ts>/` beside it holds one `data.db` copy per sheet, as `sheets/<name>.db`. No folder means no sheets, so every older version is already a valid set. `listVersions` and `selectSnapshotsToPrune` read only names that match `SNAPSHOT_NAME_FORMAT`, so they never see the folder; the prune removes it with its `.db`.
+- **Saving.** `takeSnapshot` copies each sheet's `data.db` under the same container lock. A sheet keeps no `versions/` of its own: its `onSnapshot` (`buildDocumentDb`, `apps/api/src/lib/mount/document-db.ts`) takes the document's set, so a session that edits only a chart's sheet still makes versions. The version list and restore routes refuse a sheet inside a document, since restoring it alone breaks the set.
+- **Restoring.** A restore saves a whole set first, then applies the old state to the document and to each sheet in the set, open or not, as `restoreContainer` does. A sheet deleted since comes back from its copy. One the set lacks is left alone, and the sweep removes it once no kept version names it. A restore never rewinds conversation, and nothing cleans up on its own (owner, 2026-11-05).
+- **The sweep.** `documentReferences` (`apps/api/src/lib/document/references.ts`) gains the list of sheets and returns none for a sheet itself, so nesting stops at one level. The sweep also runs inside a sheet, as it does inside a thread.
+
+Accepted: a restore is not atomic across the documents of a set. A failure halfway leaves the document restored, the set saved before it is the way back, and the error says the restore did not finish.
+
+Tests: a restore brings a chart's sheet back to the version, a sheet deleted since comes back, one added since goes after the sweep, and an image in a sheet stays while a set's copy names it. Phase 1 also updates STORAGE.md, MEDIA-REFERENCES.md, COLLAB.md and the help articles on versions.
+
 ### Paste
 
 A chart item on the clipboard carries the chart's parts as stored, `workbook` included, and its cache as the numbers. A paste into Docs, Slides or Vector stores the parts as it does today. The chart draws its cache at once, and its first Edit data gives it its own sheet by the table above: a copy of the source's sheet when it was copied within the document, else a sheet filled with the numbers it carries. So a chart copied from another tab, another document, Sheets or another Eigen app ends with a sheet of its own holding its numbers. Creating the sheet at the first Edit data rather than at paste keeps a paste synchronous and offline, an undone paste leaves no sheet behind, and a chart nobody edits never costs a container. A copy within the document keeps the source's formulas even when the source chart is deleted first: its sheet still resolves, and since no chart names it any more, the copy's first Edit data opens it.
@@ -123,7 +136,7 @@ Phase 1 ends with the domain docs: CHARTS.md's Edit data sections rewritten, MED
 
 ## Risks
 
-- **The cache and the sheet can disagree.** A crashed tab or an edit by an older build that can only read leaves the cache behind its sheet until the next Edit data opens. A version restore does not: the document's version holds the sheet's state too ([ROADMAP.md](../ROADMAP.md#p1-high-value-per-effort-start-next), "A version of a document holds the documents it embeds"). The chart draws the cache meanwhile, which is the number it showed last, never a wrong one it computed.
+- **The cache and the sheet can disagree.** A crashed tab or an edit by an older build that can only read leaves the cache behind its sheet until the next Edit data opens. A version restore does not: the document's version holds the sheet's state too ([A version of the document holds its sheets](#a-version-of-the-document-holds-its-sheets)). The chart draws the cache meanwhile, which is the number it showed last, never a wrong one it computed.
 - **A deleted chart leaves its sheet.** As a comment thread stays when its anchor goes, so an undo or a version restore brings the chart back with its sheet. The media sweep of [MEDIA-REFERENCES.md](../MEDIA-REFERENCES.md#a-file-stays-until-delete-history-or-a-copy-and-then-only-while-the-state-names-it) removes a sheet once neither the document nor any retained version names it.
 - **The Workbook in a dialog is the hard part.** The probe's focus, clipboard and Escape problems are known and the root cause of the first isn't. Phase 1 starts there, so a dead end is found before the rest is built.
 - **Bundle size.** Docs, Slides and Vector load the sheet package only when a dialog opens; a first open waits for it.
@@ -133,7 +146,7 @@ Phase 1 ends with the domain docs: CHARTS.md's Edit data sections rewritten, MED
 
 - **One sheet per chart** (owner, 2026-10-29). A chart and its numbers copy, paste and delete together, as an Office chart and its embedded workbook do. A sheet shared by charts is not offered.
 - **The `sheets/` folder and a chart naming its sheet** (owner, 2026-10-29): a new seam beside `media/` and `chat/`, approved as designed here. A route change for open question 1 still needs its own yes.
-- **A chart's sheet goes back with a version of its document** (owner, 2026-11-04): the document's version is a set that holds the sheet's `data.db` too, and the sheet keeps no versions of its own ([ROADMAP.md](../ROADMAP.md#p1-high-value-per-effort-start-next), "A version of a document holds the documents it embeds"). Phase 1 builds the set.
+- **A chart's sheet goes back with a version of its document** (owner, 2026-11-04): the document's version is a set that holds the sheet's `data.db` too, and the sheet keeps no versions of its own ([A version of the document holds its sheets](#a-version-of-the-document-holds-its-sheets)). Phase 1 builds the set.
 
 ## Open questions
 

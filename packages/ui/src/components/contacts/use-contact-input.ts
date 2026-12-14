@@ -10,7 +10,7 @@ import { contactFullName, findContactByEmail } from '@workspace/lib/types/contac
 import type { Reference } from '@workspace/lib/types/owner';
 import type { ParsedContactInput } from '@workspace/lib/validation';
 import { FIELD_MESSAGES, parseContactInput } from '@workspace/lib/validation';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 
 // A typed person is only an address. A picked one also has a reference when the list it came from knows it, such as a
 // member of the user's teams.
@@ -21,7 +21,6 @@ type Committed = { added?: AddedPerson } | { refused: string };
 
 type ContactInput = {
     value: string;
-    setValue: (value: string) => void;
     handleChange: (input: string) => void;
     pick: (suggestion: ContactSuggestion) => void;
     submit: () => void;
@@ -47,8 +46,8 @@ export function useContactInput({
 }): ContactInput {
     const { data: contacts } = useContacts();
     const [value, setValue] = useState('');
-    // A reason holds until the text changes, so an edit or the caller's reset clears it, and retyping the same text
-    // brings no old reason back before it is submitted again.
+    // A reason holds until the text changes, so retyping the same text brings no old reason back before it is submitted
+    // again.
     const [refusal, setRefusal] = useState<string>();
 
     const refused = (reason: string): Committed => {
@@ -80,12 +79,6 @@ export function useContactInput({
 
     const commitTyped = (): Committed => (value.trim() ? add(value) : {});
 
-    // Stable, since callers reset the field from an effect that lists it.
-    const reset = useCallback((next: string) => {
-        setRefusal(undefined);
-        setValue(next);
-    }, []);
-
     const handleChange = (input: string) => {
         setRefusal(undefined);
         if (input.includes('<') && input.includes('>') && 'added' in add(input)) return;
@@ -94,10 +87,9 @@ export function useContactInput({
 
     return {
         value,
-        setValue: reset,
         handleChange,
-        pick: (suggestion) => {
-            take({ email: suggestion.email.toLowerCase(), displayName: suggestion.displayName, ref: suggestion.ref });
+        pick: ({ email, displayName, ref }) => {
+            take({ email: email.toLowerCase(), displayName, ref });
         },
         submit: () => {
             commitTyped();

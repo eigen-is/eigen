@@ -15,11 +15,11 @@ Eigen backs up the whole server while it runs: every account's mail, files, cont
 
 The owner turns this on in Eigen itself:
 
-1. Sign in as the owner, open [Admin](/admin), and click **Settings**.
-2. In the **Backups** section, turn on **Back up every night**.
+1. Sign in as the owner, open [Admin](/admin), and click **Backups** under **Server**.
+2. Under **Schedule**, turn on **Back up every night**.
 3. Pick the **Time**. The list shows your own time with UTC beside it.
 4. Set **Nightly backups to keep**. The default is 7.
-5. Click **Save** at the bottom of the page.
+5. Click **Save** under **Backup bucket**.
 
 Each night Eigen makes a Full backup, checks it, and deletes the oldest nightly ones past the number you keep. A night that failed never pushes out the last complete backup.
 
@@ -31,7 +31,7 @@ When a backup fails, has warnings, or does not reach the bucket, the owner gets 
 
 A backup on the same disk does not survive the loss of that disk. Send every backup to an S3 bucket:
 
-1. In **Settings → Backups**, turn on **Upload to a backup bucket**.
+1. In **Backups**, under **Backup bucket**, turn on **Upload to a backup bucket**.
 2. Fill in the **Endpoint**, **Bucket**, **Access key ID**, and **Secret access key** of a bucket you made for this alone. **Prefix** and **Region** are optional.
 3. Click **Test connection**.
 4. Set **Backups to keep in the bucket**. The default is 30.
@@ -49,7 +49,7 @@ Each backup goes to `<prefix>/<your web address>/` in the bucket as soon as it i
 
 ## Back up now
 
-In **Settings → Backups**, pick **Full**, or **Full + S3**, and click **Back up now**. Or, on the server, run this in the install folder:
+In **Backups**, under **Server backups**, pick **Full**, or **Full + S3** when a drive is in an S3 bucket, and click **Back up now**. Or, on the server, run this in the install folder:
 
 ```bash
 ./eigen backup
@@ -64,12 +64,14 @@ It prints each step, then the name and size of the backup.
 
 For a backup every night, use [Back up every night](#back-up-every-night) rather than cron: Eigen deletes old nightly backups, but keeps every one `./eigen backup` makes. `./eigen backup --help` lists its exit codes, for a script.
 
-Backups land in `backups/` in the install folder, named `server-<why>-<level>-<date>-<time>.tar`, where `<why>` is `scheduled`, `manual`, or `pre-update`. Delete the ones you make by hand in **Settings → Backups** when you no longer need them. Treat a backup like `.env.production`: it holds everything.
+Backups land in `backups/` in the install folder, named `server-<why>-<level>-<date>-<time>.tar`, where `<why>` is `scheduled`, `manual`, or `pre-update`. Delete the ones you make by hand in **Backups** when you no longer need them. Treat a backup like `.env.production`: it holds everything.
 
 `./eigen backup` needs Eigen running. With Eigen stopped, a copy of `data/` and `.env.production` is a backup too.
 
+The list under **Server backups** shows each backup with its date, its level, and why it was made: **Scheduled**, **Manual**, or **Before an update**. It shows the size, and whether the backup verified and reached the bucket, and under **Not in this backup** any user or team that failed. Hover over a row for **Upload to the bucket**, which sends a good backup again even if the bucket has it, and **Delete**. There is no download: a backup leaves the server by the bucket, or by a copy you make on the server, like `scp`.
+
 ::: grid columns="1"
-![Settings, Backups: the nightly backup turned on, and a backup of the whole server made by hand, verified](/data/about/media/admin-still-backups.webp)
+![Backups: the nightly backup turned on, and a backup of the whole server made by hand, verified](/data/about/media/admin-still-backups.webp)
 :::
 
 ## What a backup leaves out

@@ -1,5 +1,5 @@
 // A list of people under letter headers, such as a contact book or a team's members, with the shared keyboard
-// navigation and opt-in selection, drag and a context menu. It draws only the rows near the view, so a book of
+// navigation and selection, and opt-in drag and a context menu. It draws only the rows near the view, so a book of
 // thousands opens fast. The page renders each row's content and owns the chrome around it, such as toolbars, loading
 // states and the detail beside the list.
 
@@ -31,11 +31,12 @@ type PersonListProps<T> = {
     onRowClick: (id: string) => void;
     renderPerson: (item: T) => ReactNode;
     emptyState: ReactNode;
-    selectable?: boolean;
     dragType?: string;
     // With menu items, a right-click, a long press, a row's ⋮ button or the menu key opens one shared menu. The pressed
     // row joins the selection first, and the menu acts on the whole selection.
     renderMenuItems?: (items: T[], close: () => void) => ReactNode;
+    // Leaves the menu off a row it has nothing for.
+    hasMenu?: (item: T) => boolean;
     // The Delete and Backspace keys call this, as the menu's delete entry does.
     onDelete?: (items: T[]) => void;
 };
@@ -50,9 +51,9 @@ export function PersonList<T>({
     onRowClick,
     renderPerson,
     emptyState,
-    selectable,
     dragType,
     renderMenuItems,
+    hasMenu = () => true,
     onDelete,
 }: PersonListProps<T>) {
     const listRef = useRef<HTMLDivElement>(null);
@@ -100,12 +101,16 @@ export function PersonList<T>({
         onSelect: onRowClick,
         containerRef: listRef,
         scrollToIndex: virtualizer.scrollToIndex,
-        selection: selectable ? selection : undefined,
+        selection,
         // With several rows selected, the keys delete them all and not just the cursor's row, as the menu does.
         onDelete: onDelete
             ? (item) => onDelete(selection.selectedCount > 1 ? selection.selectedItems : [item])
             : undefined,
-        onMenu: renderMenuItems ? (item, _index, anchor) => openBelow(anchor, item) : undefined,
+        onMenu: renderMenuItems
+            ? (item, _index, anchor) => {
+                  if (hasMenu(item)) openBelow(anchor, item);
+              }
+            : undefined,
     });
 
     // The pressed row as the list holds it now, so a change the menu made, such as a label it toggled, shows in it.
@@ -122,6 +127,7 @@ export function PersonList<T>({
                     {rows.map((row) => {
                         const item = visible[row.index];
                         const id = getId(item);
+                        const showsMenu = !!renderMenuItems && hasMenu(item);
                         return (
                             <div key={id} {...rowProps(row)}>
                                 {startsLetter(row.index) && (
@@ -144,26 +150,24 @@ export function PersonList<T>({
                                 <div
                                     className={cn(
                                         'flex items-center gap-3 app-gutter-x py-3 eigen-list-item',
-                                        renderMenuItems && 'group',
+                                        showsMenu && 'group',
                                         // As in Mail: the open row gets the stripe and the wash, the cursor on another
                                         // row the stripe only.
                                         activeId === id && 'eigen-list-item-active',
                                         activeId !== id && selectedIndex === row.index && 'eigen-list-item-cursor',
-                                        selectable && selection.isSelected(id) && 'eigen-list-item-selected',
+                                        selection.isSelected(id) && 'eigen-list-item-selected',
                                     )}
                                     onClick={(e) => {
-                                        if (selectable) {
-                                            selection.handleItemClick(id, e);
-                                            if (e.shiftKey || e.metaKey || e.ctrlKey) return;
-                                        }
+                                        selection.handleItemClick(id, e);
+                                        if (e.shiftKey || e.metaKey || e.ctrlKey) return;
                                         onRowClick(id);
                                     }}
-                                    onContextMenu={renderMenuItems ? (e) => handleContextMenu(e, item) : undefined}
+                                    onContextMenu={showsMenu ? (e) => handleContextMenu(e, item) : undefined}
                                     {...(dragType ? drag.getDragProps(item) : undefined)}
-                                    {...(renderMenuItems ? longPress.bind(item) : undefined)}
+                                    {...(showsMenu ? longPress.bind(item) : undefined)}
                                 >
                                     {renderPerson(item)}
-                                    {renderMenuItems && (
+                                    {showsMenu && (
                                         <ContextMenuButton
                                             onOpen={(button) => openBelow(button, item)}
                                             className={cn(HOVER_REVEAL_CLASS, 'h-7 w-7 shrink-0')}

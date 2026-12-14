@@ -4,6 +4,7 @@
 // server-settings hooks, once the days are a whole number in the range the server takes. The Guest access route
 // shows it.
 
+import { GUEST_INACTIVITY_DAYS_MAX, GUEST_INACTIVITY_DAYS_MIN } from '@workspace/lib/constants/settings';
 import { useServerSettings, useUpdateServerSettings } from '@workspace/lib/settings';
 import type { ServerSettings } from '@workspace/lib/types/settings';
 import { FieldError } from '@workspace/ui/components/field';
@@ -14,10 +15,6 @@ import { Separator } from '@workspace/ui/components/separator';
 import { Switch } from '@workspace/ui/components/switch';
 import { useId } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
-
-// What the server takes.
-const MIN_DAYS = 1;
-const MAX_DAYS = 365;
 
 export function GuestSettingsPage() {
     const { data: settings, isLoading } = useServerSettings();
@@ -43,7 +40,8 @@ function GuestSettingsForm(loaded: GuestAccessSettings) {
         setDraft((prev) => ({ ...prev, guests: { ...prev.guests, ...patch } }));
     const days = current.guests.inactivityDays;
     // An emptied field reads as NaN, which is no whole number either.
-    const daysOutOfRange = !Number.isInteger(days) || days < MIN_DAYS || days > MAX_DAYS;
+    const daysOutOfRange =
+        !Number.isInteger(days) || days < GUEST_INACTIVITY_DAYS_MIN || days > GUEST_INACTIVITY_DAYS_MAX;
 
     const handleSave = async () => {
         if (daysOutOfRange) return false;
@@ -94,8 +92,8 @@ function GuestSettingsForm(loaded: GuestAccessSettings) {
                     <Input
                         id={`${fieldId}-days`}
                         type="number"
-                        min={MIN_DAYS}
-                        max={MAX_DAYS}
+                        min={GUEST_INACTIVITY_DAYS_MIN}
+                        max={GUEST_INACTIVITY_DAYS_MAX}
                         value={Number.isNaN(days) ? '' : days}
                         onChange={(e) => update({ inactivityDays: e.target.valueAsNumber })}
                         aria-invalid={daysOutOfRange || undefined}
@@ -103,7 +101,7 @@ function GuestSettingsForm(loaded: GuestAccessSettings) {
                     />
                     {daysOutOfRange && (
                         <FieldError id={`${fieldId}-days-error`}>
-                            A whole number of days, from {MIN_DAYS} to {MAX_DAYS}
+                            A whole number of days, from {GUEST_INACTIVITY_DAYS_MIN} to {GUEST_INACTIVITY_DAYS_MAX}
                         </FieldError>
                     )}
                 </div>

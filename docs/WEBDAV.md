@@ -92,7 +92,7 @@ GET honors `If-Match` before `If-None-Match` (RFC 7232 §6), through the same `m
 
 ## Properties are derived and dead ones persist
 
-PROPFIND serves Depth 0 and 1. Depth infinity, which is also what a missing `Depth` header means, is a 403 with `propfind-finite-depth`. Every row carries a fixed set of properties, whatever the body asks for ([ROADMAP.md](ROADMAP.md)). `getlastmodified` is always UTC, which Apple's `webdavfs` assumes. The requested folder also carries the mount's `quota-used-bytes` and `quota-available-bytes`, and its children don't.
+PROPFIND serves Depth 0 and 1. Depth infinity, which is also what a missing `Depth` header means, is a 403 with `propfind-finite-depth`. Every row carries a fixed set of properties, whatever the body asks for ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#webdav)). `getlastmodified` is always UTC, which Apple's `webdavfs` assumes. The requested folder also carries the mount's `quota-used-bytes` and `quota-available-bytes`, and its children don't.
 
 PROPPATCH answers a 207. A live property (`getetag`, `getcontentlength`, `displayname` and the rest) is a 403 in its propstat, since a stored copy would shadow the real value. So is a `set` of a property in no namespace with a live property's name, which a client reading names alone would take for the live one; its `remove` runs, so such a stored row can still go. So is a `set` of a property in the `xml` namespace, which is reserved to the `xml` prefix and not a client's to store props in; a row stored before is listed under `xml:` and its `remove` runs. A PROPPATCH is all or nothing (RFC 4918 §9.2), so one 403 saves none of the request and answers every other op 424. Any other property persists in `DrivePath.details.webdavProps`, such as Finder's tags or Office's `Win32CreationTime`. One path stores at most 64 KB of them, the same cap as a request body. A PROPPATCH that would pass it is a 507 and saves nothing. A property name that is not an XML name makes the body malformed, so it is a 400 before anything persists.
 
@@ -114,7 +114,7 @@ Names are stored in NFC. Lookups normalize to NFC too, so a Finder path in NFD f
 
 ## The multistatus builders are WebDAV's own
 
-WebDAV shares a few pieces with CalDAV and CardDAV from `apps/api/src/lib/dav/`: `XML_CONTENT_TYPE`, `davError`, and `parsePropfind`, which WebDAV runs only to check the body, since every row carries the same props. The multistatus builders stay its own in `webdav/xml.ts`. The dav ones declare the CalDAV and CardDAV namespaces and emit no newlines, and switching changes every multistatus, which needs a round of real clients first ([ROADMAP.md](ROADMAP.md)).
+WebDAV shares a few pieces with CalDAV and CardDAV from `apps/api/src/lib/dav/`: `XML_CONTENT_TYPE`, `davError`, and `parsePropfind`, which WebDAV runs only to check the body, since every row carries the same props. The multistatus builders stay its own in `webdav/xml.ts`. The dav ones declare the CalDAV and CardDAV namespaces and emit no newlines, and switching changes every multistatus, which needs a round of real clients first ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#webdav)).
 
 ## Real clients set the bar
 

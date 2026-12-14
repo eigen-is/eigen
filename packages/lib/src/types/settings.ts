@@ -211,6 +211,10 @@ export type ServerSettings = {
         // Whether a path may be opened by anyone with its link.
         publicLinks: boolean;
     };
+    security: {
+        // How many whole days before today the security log keeps.
+        logDays: number;
+    };
 };
 
 type ServerBackups = ServerSettings['backups'];

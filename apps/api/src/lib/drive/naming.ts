@@ -3,8 +3,9 @@
 // once, so the name a running create picked counts as taken until that create ends. The API is one
 // process, which holds the data dir's instance lock, so this one map sees every create.
 
+import { fitName } from '@workspace/lib/validation';
 import type { Mount } from '../mount';
-import { foldName, MAX_NAME_BYTES } from '../mount/names';
+import { foldName } from '../mount/names';
 
 // The folder a create puts its item in, and whether a live child there has a name. The read is synchronous and
 // takes one row, so no other create lands between it and the reservation that follows, and a big folder stays quick.
@@ -77,12 +78,4 @@ export function getUniqueFileName(name: string, isTaken: (candidate: string) => 
     } while (counter < 10000);
 
     return fitName(base, ` (${Date.now()})${ext}`);
-}
-
-// Trims the stem so the suffixed name still passes validateName: a name already at the byte limit
-// would otherwise dedup to one the mount refuses. Whole code points, so a trim never splits a pair.
-function fitName(base: string, suffix: string): string {
-    const stem = Array.from(base);
-    while (stem.length > 0 && Buffer.byteLength(stem.join('') + suffix, 'utf8') > MAX_NAME_BYTES) stem.pop();
-    return `${stem.join('')}${suffix}`;
 }

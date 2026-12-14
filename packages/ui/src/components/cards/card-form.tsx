@@ -5,7 +5,7 @@
 // offer Delete, which the host confirms.
 
 import { useMyReference } from '@workspace/lib/auth';
-import { EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
+import { DEFAULT_CARD_COLOR, EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
 import type { ChatAttachment } from '@workspace/lib/types/chat';
 import type { CardAttachmentDraft, CardFormPatch } from '@workspace/lib/types/comments';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
@@ -64,7 +64,7 @@ export function CardForm({
     mode = 'create',
     initialTitle = '',
     initialDescription = '',
-    initialColor = EIGEN_STICKIES_COLORS[0][1].value,
+    initialColor = DEFAULT_CARD_COLOR,
     allowAttachments = false,
     initialAttachments = [],
     members,

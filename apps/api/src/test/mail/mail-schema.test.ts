@@ -190,7 +190,7 @@ describe('mail.db schema', () => {
     });
 });
 
-// A column added to either read leaves its index and scans every row's body again, so the plans are pinned.
+// A read that leaves its index scans every row's body again, so the plans are pinned.
 describe('mail.db query plans', () => {
     function planOf(dbPath: string, query: string): string {
         const raw = openRaw(dbPath);
@@ -236,6 +236,20 @@ describe('mail.db query plans', () => {
         expect(reads).toHaveLength(1);
         expect(planOf(join(home.homeDir, PATHS.MAIL.DB), reads[0])).toBe(
             'SEARCH emails USING COVERING INDEX idx_emails_reconcile (mailbox=?)',
+        );
+    });
+
+    test('the indexed folders come from a mailbox index alone', async () => {
+        const user = await createTestUser(`mail-plan-boxes-${Date.now()}@test.eigen.is`, 'testpassword123', 'Plan');
+        const home = await getHome(user.id);
+        const mailDb = new MailDB(home);
+        await mailDb.init();
+
+        const reads = queriesOf('prepare', () => mailDb.indexedMailboxes());
+
+        expect(reads).toHaveLength(1);
+        expect(planOf(join(home.homeDir, PATHS.MAIL.DB), reads[0])).toMatch(
+            /^SCAN emails USING COVERING INDEX idx_emails_mailbox_\w+$/,
         );
     });
 });

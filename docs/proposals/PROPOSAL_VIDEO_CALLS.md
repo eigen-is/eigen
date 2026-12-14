@@ -1,18 +1,19 @@
 # Proposal: Calls in Eigen
 
-How Eigen gets its own calls: talk while you work in a document, start a call from a document, a chat, a comment thread, a person or a meeting, and decide who may join with the access check chat already has. Every part a person sees is Eigen. A media server runs underneath as a Docker service, the way Postfix runs under mail.
+How Eigen gets its own calls: send someone a link and talk, call the people in a chat, or put a call on a calendar event. Every part a person sees is Eigen. A media server runs underneath as an optional Docker service, the way Postfix runs under mail.
 
-**Status:** proposal. Nothing built. It changes the calendar-pack row "A video meeting link on an event" in [ROADMAP.md](../ROADMAP.md), which says Eigen hosts no video, and the "Connect, don't build" line for video in [FTM-CHECKLIST.md](../FTM-CHECKLIST.md).
+**Status:** proposal. Nothing built.
 
 ## In short
 
-1. **A call is a chat room's live mode.** Every call happens in a chat room: a room in the chat app, a comment thread, a meeting's room. The room is the call's file. Its people are the call's people, its messages are the call's chat, and posting a document in it is how you share a document in the call.
-2. **Who may join is chat's own check.** Whoever may read the room joins the call; whoever may post in it speaks. Inviting someone is sharing the room. Unsharing removes them within 15 seconds. No call list, no host, no lobby.
-3. **A call stays open while everyone works in a document.** Each app switch in Eigen loads a new page, which would end a call on that page. So the call lives in its own small window. Someone posts a document in the room, everyone clicks Open, and they edit together while the call keeps going.
-4. **Calls start everywhere.** A document's Call button opens the chat with the document's people, found or made as **Start chat** does, and calls there. A comment thread is already a room. Calling a person goes through your chat with them. A calendar meeting gets its own room, shared with its guests. Outsiders join as Eigen guests, with an emailed sign-in code.
-5. **The media layer is not ours to write.** LiveKit, an open-source media server (Apache-2.0), moves the audio and video. Eigen owns everything else: the button, the window, the people, the rules. Writing our own media server is the path MiroTalk shows the cost of ([below](#what-mirotalk-teaches)).
+1. **A call is a link to a small row.** Each user and team has a `calls.db` with one row per call. The link names the owner and the call. There is no file in Drive, and deleting a chat or an event never breaks a link.
+2. **Colleagues join, everyone else knocks.** Anyone with an account on the server who has the link joins directly. Someone outside types their name and waits until a colleague in the call lets them in. They need no account.
+3. **A call can be closed.** Then only its owner, the people on its list and the guests of its calendar event join directly, and other colleagues knock too.
+4. **An event's guests are read live.** An event names its call, and the check reads the guest list at that moment, so there is no second list to keep in step.
+5. **A call has its own small window,** so it keeps going while you move between Eigen's apps.
+6. **The media layer is not ours to write.** LiveKit, an open-source media server (Apache-2.0), moves the audio and video, under a `calls` Compose profile that setup asks about. Without it no Call button shows.
 
-**Recommendation:** build it after 1.0, as a ROADMAP-POST-1 row with this proposal as its spec, once the network setup has been tried on a real small-office network.
+**Recommendation:** build it after 1.0, as a ROADMAP-POST-1 row with this proposal as its spec, once the network setup has been tried on a real small-office network. The first version is points 1, 2, 5 and 6 ([Size and order](#size-and-order)).
 
 ## Words used here
 
@@ -21,12 +22,14 @@ How Eigen gets its own calls: talk while you work in a document, start a call fr
 - **Mesh:** every browser sends to every other browser, with no media server. Fine for two people, falls over at four to six.
 - **TURN:** a relay for people whose network blocks a direct connection, common on company networks.
 - **UDP:** the kind of network traffic live media uses. A web server's reverse proxy doesn't carry it, so a media server needs its own open ports.
+- **Colleague:** anyone with an account on this server that is not a guest account.
+- **Guest account:** an outside person who signed in with an emailed code ([GUEST-ACCESS.md](../GUEST-ACCESS.md)).
 
 ## Contents
 
-- [Why a call needs its own window](#why-a-call-needs-its-own-window)
-- [A call is a chat room's live mode](#a-call-is-a-chat-rooms-live-mode)
 - [What the user sees](#what-the-user-sees)
+- [Who gets in](#who-gets-in)
+- [Why a call needs its own window](#why-a-call-needs-its-own-window)
 - [How it works](#how-it-works)
 - [Meetings in the calendar](#meetings-in-the-calendar)
 - [What changes in what exists](#what-changes-in-what-exists)
@@ -35,10 +38,59 @@ How Eigen gets its own calls: talk while you work in a document, start a call fr
 - [What MiroTalk teaches](#what-mirotalk-teaches)
 - [How others added calls](#how-others-added-calls)
 - [Is it a good idea?](#is-it-a-good-idea)
+- [Size and order](#size-and-order)
 - [What needs the owner's yes](#what-needs-the-owners-yes)
 - [Open questions](#open-questions)
 - [Appendix: MiroTalk commits](#appendix-mirotalk-commits)
 - [Sources](#sources)
+
+## What the user sees
+
+| Start a call from | What happens |
+|---|---|
+| **New call**, in the Calls app | The call window opens, with a link to send |
+| A chat | The same, and the link is posted in the chat as a message with a Join button |
+| A colleague or a team, in the contacts menu | The same, and they get a notification with Join |
+| A calendar event | **Add call** puts the link in the event ([below](#meetings-in-the-calendar)) |
+
+- **The Calls app is one page:** a New call button and your calls, newest first, fifty at a time, each with Copy link, Rename, People, Closed and Delete.
+- **A small call window.** It opens on a short check of microphone and camera, then joins. It shows the people in the call, and a text chat beside them. On Chrome, Edge and Firefox a Float button turns it into an always-on-top mini window with the faces and the mute button. On Safari it stays a small window.
+- **Knocking.** Someone outside sees the organization's name, a name field and **Ask to join**. Every colleague in the call sees "Jan asks to join" with Let in and Refuse, and can turn knocking off for the rest of the call. While no colleague is in the call, the page reads "The call hasn't started yet" and keeps looking for an hour.
+- **You can see who is really who.** A colleague shows with their name and photo. A guest account shows its name, and its address to colleagues. Someone who isn't signed in shows the name they typed with "Not signed in" beside it, always, so nobody passes for a colleague.
+- **The call's chat is for the call.** It is plain text with links, someone who joins later sees what was written before, and it is gone when the call ends. A call that began in a chat has that chat for what should stay.
+- **Sharing a document is pasting its link.** Everyone opens it in their own tab and edits together while the call goes on. The document's own sharing decides who can open it.
+- **A call rings once,** when you start it from a chat, a person or a team. In a chat this replaces the notification of the message that carries the link. An event's call rings nobody, since the guests have the event.
+- **One call at a time in a browser.** Joining a second call asks "Leave your other call and join this one?". Opening the same call in another window moves it there, and the old window says "This call moved to another window".
+- **Audio first,** then screen sharing, then camera. Desktop browsers. At most 25 people. No recording, no end-to-end encryption, no phone dial-in, no AI.
+- **Phones** can join as a tab, nothing more: iPhone Safari mutes the microphone and camera while the tab is hidden, so "talk while editing" can't work there.
+
+## Who gets in
+
+One function answers **join** or **knock** for every call, from the call's row and who is asking:
+
+1. The call's owner, or a member of the team that owns it: join.
+2. A colleague: join, unless the call is closed.
+3. Someone the call's list names, as a person or through a team: join.
+4. A guest of the event that names the call: join.
+5. Anyone else: knock.
+
+Rules 3 and 4 compare with `isReference` (`packages/lib/src/types/drive-access.ts`), the one match that Drive and Calendar sharing use: a colleague by account id, a guest account by address, a team by membership. So an outside person on the list or the event joins directly once they prove their address by signing in with an emailed code. Most will type their name and knock, which is why the page offers that first. On a server with closed guest signup, a code goes only to an address somebody shared with before, and the others knock.
+
+**A link alone never lets an outsider in.** It lets them knock, and only a call that is going on can hear it.
+
+**A call runs while a colleague is in it.** Outside people who may join directly wait until then, and get in by themselves the moment a colleague joins. When the last colleague leaves, the others get a minute, in case a connection dropped, and then the call ends. So nobody outside ever holds a call on your server by themselves.
+
+**What a person may do in the call follows from who they are:**
+
+| | Let people in, refuse, turn off knocking | Remove someone who was let in | Remove someone who may join directly |
+|---|---|---|---|
+| The owner, or a member of the owning team | Yes | Yes | Yes |
+| Any other colleague in the call | Yes | Yes | No |
+| Someone outside, however they got in | No | No | No |
+
+There is no host to wait for and no role to hand over. Someone removed must knock, whoever they are, until the call is over. The owner can't be removed.
+
+**This is Google Meet's model.** In a Trusted meeting colleagues join directly, and in a Restricted one only invited people do; the rest ask. Meet has a third type, Open, where nobody asks, which Eigen leaves out.
 
 ## Why a call needs its own window
 
@@ -50,109 +102,111 @@ What survives is **another window**. A window opened from a click keeps running 
 
 Chrome, Edge and desktop Firefox (from version 151) can also float a small always-on-top window (Document Picture-in-Picture). Opened from the call window, it stays over every app and every other program. That is how Google Meet does it. Safari and phones don't have it: there the call window is a small window or a tab, as Meet is in a separate tab, and closing it hangs up.
 
-## A call is a chat room's live mode
-
-A chat room in Eigen is a file in Drive: a container named like `Project.eigenchat`, with its messages in its own database ([CHAT.md](../CHAT.md)). Drive's sharing decides who is in it. Teams, guests, folders above it, trash and public links all come from Drive, and the room adds no access model of its own. That is already the answer to "who is in this call". So calls add no access model either:
-
-> **Every call happens in a chat room. Whoever may read the room may join its call. Whoever may post in it may speak.**
-
-The two halves are the checks the chat routes run today: reading a room goes through `SharedDrive.getChat`, which needs read and refuses a room in the trash; posting needs write (`drive.canWrite` in `apps/api/src/routes/chat.ts`). A call grants nothing a room's messages don't already give. Someone who may read the room's history may hear its call; someone who may post in it may speak in it. A room readable by link follows the same rule for the call as for its messages, so the room's own sharing is the one place to decide.
-
-What this gives for free:
-
-- **No call list to keep.** Inviting someone is sharing the room, or `/invite` in it. Removing someone is unsharing them.
-- **No host, no lobby, no roles of its own.** Readers and posters, as in the room. A lobby exists to keep strangers out of a link anyone may hold. An Eigen call link only names a room, and the room's sharing decides.
-- **Guests for free.** A room shared with an outside address is open to that guest, who signs in with an emailed code ([GUEST-ACCESS.md](../GUEST-ACCESS.md)).
-- **A chat beside every call.** The links someone posts, "you're muted", the notes afterwards. The call's chat is the room, and it stays when the call ends.
-
-Where a call starts:
-
-| Start a call from | The room | Its people |
-|---|---|---|
-| A chat room | The room itself | The room's members |
-| A comment thread | The thread, which is a room inside its document | The document's people |
-| A document, sheet, deck, drawing or board | The chat with the document's people, found or made as **Start chat** does, with the document posted in it | The people you pick, starting from the document's |
-| A person (the contacts menu, a profile card) | Your chat with them, as **Start chat** does | The two of you, or whoever that chat holds |
-| A team | A chat of the team, as **Start chat** does | The team |
-| A calendar meeting | The meeting's own room ([below](#meetings-in-the-calendar)) | The meeting's guests |
-
-A document's Call button opens the new-chat wizard (`ChatCreateWizard`) with the document's people filled in. Its open-don't-duplicate rule applies: when a chat with exactly those people exists, the primary button opens it and calls there. Otherwise it makes the room, named after the document, posts the document in it and calls. So a quick call about a document is one click most of the time, and two people can still have a private call about a document thirty people share.
-
-## What the user sees
-
-- **A Call button** in every chat room's header, every comment thread, every document's toolbar, the contacts menu and the event detail. On a room with a running call, it shows the faces of the people in it and says Join. The chat app's room list shows which rooms have a call running.
-- **A small call window.** It opens on a short check of microphone and camera, then joins. It shows the people in the call and, beside them, the room's messages. On Chrome, Edge and Firefox a Float button turns it into an always-on-top mini window with the faces and the mute button. On Safari it stays a small window.
-- **The people in a call are Eigen people**: names, photos and colours come from `usePerson`, as in chat and the collab cursors.
-- **Share a document by posting it.** In the call window's chat, attach a document as in any room. Everyone sees the card and clicks Open; it opens in a new tab, and they edit together while the call carries on. The card checks access as chat's cards do, so someone without access sees Request access. People who join later see the card too. Nobody's tab is moved for them, so a half-written mail is never lost.
-- **A call rings.** Starting a call in a room notifies its members: "Reinder started a call in Project", with Join. When the call ends, the same notification becomes "Call in Project ended" or "Missed call from Reinder".
-- **One call at a time.** Joining a second call asks "Leave your other call and join this one?". Opening the same call in another window moves it there, and the old window says "This call moved to another window".
-- **Readers listen.** Someone who may read the room but not post in it joins with a microphone they can't turn on, as they read a room they can't post in.
-- **Audio first,** then screen sharing, then camera. Desktop browsers. Up to about 25 people. No recording, no end-to-end encryption, no phone dial-in, no AI.
-- **Phones** can join as a call tab, nothing more: iPhone Safari mutes the microphone and camera while the tab is hidden, so "talk while editing" can't work there.
-
 ## How it works
+
+### `calls.db`, a part of a Home like calendar and contacts
+
+A `Calls` class in `apps/api/src/lib/call/` joins the parts of a `UserHome` and a `TeamHome`, over `eigen.calls/calls.db`. The database opens on first use, so a Home that never called has no file and no open handle. A guest account has no such part and makes no calls. One table:
+
+| Column | What it holds |
+|---|---|
+| `id` | `crypto.randomUUID()`, 122 random bits, as a Drive path's id |
+| `title` | What the maker typed, the event's title when it was made, or empty |
+| `createdBy` | Who made it, which matters in a team's Home |
+| `createdAt` | When |
+| `closed` | Whether a colleague with the link must knock |
+| `people` | The list, at most 100 references, each a member's id, a guest's address or a `team_` id ([IDENTITY.md](../IDENTITY.md)) |
+
+The link is `https://<domain>/call/<ownerId>/<callId>`. The owner in it names the Home to open, as in every other Eigen URL. A row is a few hundred bytes, so nothing sweeps old ones, and a link works until someone deletes the call, or the account or team that owns it goes.
+
+The owner, or any member of the team, makes, changes and deletes a call. A call that an event names is changed only through that event ([below](#meetings-in-the-calendar)). A person added to the list goes through `acceptReference`, as a share does, so a typed own-domain address becomes a member's id or is refused.
+
+### One socket per call window
+
+The collab socket already solves "keep checking that this person may still be here" (`apps/api/src/routes/collab.ts`): it opens the Home its URL names, checks the session and the access when it opens and every 15 seconds after, holds the Home while it is open, and closes with a code that says why. A call uses the same shape, `/ws/call/:ownerId/:callId`, with one difference: it also takes someone without a login, through the `optionalAuth` macro that `linkAuth` builds on (`apps/api/src/routes/auth.ts`).
+
+The server keeps one live call per call that is going on, in memory, because it is what the process is doing now, as an open document is: who is here, who waits, who was let in or removed, and the chat's last 200 messages. Each person is in one of these states:
+
+| State | How they get there | What they receive | How it ends |
+|---|---|---|---|
+| **Not started** | Someone outside, while no colleague is in the call | Only that | The socket closes; the page asks again every 15 seconds, for an hour |
+| **Waiting** | They knock while the call runs | Nothing about the call | Let in, refused, or they leave |
+| **In the call** | They may join directly, or were let in | The title, the people, the chat and a media token | They leave, are removed, lose their access, or the call ends |
+| **Reconnecting** | Their last socket dropped | Their audio runs on, since LiveKit has its own connection | Back within 30 seconds, or removed |
+
+- **Waiting gives no token,** so there is nothing to hear. That is the rule MiroTalk's waiting room missed ([below](#what-mirotalk-teaches)).
+- **Every 15 seconds** the server checks everyone in the call again. For every signed-in person it reads the session, so Sign out everywhere and Deactivate end a call as they end a document. For someone who joined directly it also asks who may join, so a guest taken off the event is out within 15 seconds.
+- **Closing a call that is going on** counts everyone in it as let in, so it removes nobody and decides only about who comes next.
+- **A dropped connection doesn't mean knocking again.** Someone without a login who was let in gets a random pass, which brings them back into this call. Removing them cancels it.
+
+Accepted: a restart of the API forgets the live call, and so does an admin who switches one of the team's drives on or off or gives it other storage, since that closes the team's Home. Whoever may join directly is back by themselves and their audio runs on, people who were let in knock again, the chat starts over, and someone removed may knock or join again.
 
 ### LiveKit as a Docker service, Eigen as the app
 
-LiveKit is one Go binary, Apache-2.0, with reconnect, quality layers and TURN built in. It runs under a `calls` compose profile, chosen in `./eigen setup` as the `spam` profile is for rspamd and Valkey. It is to calls what Postfix is to mail: it moves the bytes, and knows nothing about people, rooms or rules. The browser talks to it through `livekit-client`, its protocol library. Every screen is built from `packages/ui`; LiveKit's ready-made React components are not used.
+LiveKit is one Go binary, Apache-2.0, with reconnect, quality layers and TURN built in. It is to calls what Postfix is to mail: it moves the bytes, and knows nothing about people or rules. The browser talks to it through `livekit-client`, its protocol library. Every screen is built from `packages/ui`; LiveKit's ready-made React components are not used.
 
-A LiveKit room's name is derived from the chat room's key, `{ownerId, mountId, chatId}`, the triple every chat route already uses. Nothing about a call is stored in Eigen, so there is no migration.
+- **The token** is a standard signed JWT, a few lines of code; the API needs no JWT library. It is valid for ten minutes, for one room, and lets the person change nothing about themselves (`canUpdateOwnMetadata: false`). LiveKit renews it while they stay.
+- **LiveKit shows everyone in a room each person's identity,** so a name, an address or a session id must never be in it. A signed-in person's identity is a hash of the call and their reference, keyed with a server secret: it tells nobody anything, and it is the same after a restart. Someone without a login gets a random one. Names travel over our socket, which decides what each viewer may see.
+- **Two windows of one person** have the same identity, so LiveKit drops the older one as a duplicate and that window says the call moved. The person is still here, since the newer window's socket is. A window for a different call checks a browser lock (`navigator.locks.request('eigen-call', { ifAvailable: true }, …)`), asks, and takes it over with `steal: true`; the old window's lock fails and it leaves its call.
+- **Removing someone is immediate and final.** The server takes them out of the live call and calls `RemoveParticipant`. With `token_revocation` on, which needs LiveKit 1.14 or newer, that also refuses every token they hold, so they can't come back with one.
+- **One sweep keeps LiveKit and the live calls the same.** Every 15 seconds the API asks LiveKit who is in which room, and removes anyone who has had no socket in that call for 30 seconds. A socket that closes removes nobody by itself, or a short drop would end working audio. After a start of the API the sweep waits a minute, so people can reconnect.
+- **The API makes and ends the rooms.** `auto_create` is off, so a token opens nothing once the call has ended.
+- **LiveKit's admin API stays inside.** It shares a port with the browser's connection, so Caddy forwards only `/livekit/rtc*`. The API reaches the rest on the internal Docker network, as plain JSON over HTTP.
 
-### One socket per call window, built like collab's
+### What a stranger can reach
 
-The collab socket already solves "keep checking that this person may still be here" (`apps/api/src/routes/collab.ts`): it lives in the Home its URL names, checks the session and the access when it opens and every 15 seconds after, holds the Home while it is open, and closes with its own code when access is gone. A call uses the same shape:
+This is the first socket Eigen opens to someone without a login, so it stays small. They can open it, send a name of at most 50 characters, and wait. They reach no other route, and learn neither the call's title nor who is in it.
 
-- **`WS /call/:ownerId/:mountId/:chatId`.** The call window opens it. The route opens the Home its URL names, runs chat's checks (read to join, write to speak) and answers with a LiveKit join token for that one room. There is no separate token route.
-- **The token** is a standard signed JWT, a few lines of code; the API needs no JWT library. It names the person as `referenceOfUser(user)` and nothing else about them, because LiveKit shows a person's attributes to everyone in the room; a session id there would be the broadcast-token hole MiroTalk had. It grants subscribe, publish only to someone who may post, and nothing more. The person can't change their own name or attributes (`canUpdateOwnMetadata: false`). It is short-lived, since it only has to get the person in; LiveKit renews it while they stay.
-- **Every 15 seconds** the socket checks the session and the room's access again, as collab's does. When either is gone, the Home removes the person from LiveKit (`RemoveParticipant` on LiveKit's admin API) and closes the socket. Signing out ends the call. Losing write mutes them (`UpdateParticipant`).
-- **The socket is the presence.** The Home keeps, per room, the people with an open socket. A person whose socket closes is removed from LiveKit, unless another window of theirs still holds one. While a room has sockets, the same 15-second tick asks LiveKit who is in the room and removes anyone without a socket, so a reused token, or a client that skipped the socket, is out within 15 seconds.
-- **A restart drops the sockets, not the call.** Media keeps flowing through LiveKit while the API restarts; the call windows reconnect their sockets, as collab's reconnect.
+- **A knock opens no Home.** A call that is going on is in the memory of a loaded Home (`loadedHome`), so the server looks there and nowhere else. A call that doesn't exist, was deleted or hasn't started gives the same answer.
+- **Waiting is bounded.** A call takes 20 waiting people and at most 5 sockets from one address (`clientIpKey`). A `WindowLimiter` caps how often an address may try. Someone refused can't knock on that call again from that browser for ten minutes, and turning knocking off stops everyone.
+- **The server's public links switch covers it** (`arePublicLinksEnabled`). An organization that turns that off wants nobody without a login inside, so the page asks them to sign in with a code instead. In demo mode there are no calls at all.
 
-The Home holds itself open while a call's socket is open (`drive.holdHome`, as collab does). Everything runs in the Home that owns the room, so nothing reaches another owner's data outside `home-relay.ts`. LiveKit's admin API is plain JSON over HTTP on the internal Docker network, with short-lived admin tokens per room, signed the same way.
+The other bounds: 25 people in a call (`max_participants`), and chat messages of at most 2,000 characters with a limit on how fast one person sends them.
 
-### Who is in a call, and ringing, travel like chat messages
+### The Calls app
 
-When a room's set of people changes, the Home sends a `call:` event over SSE to the room's members (`getEffectiveMembers`, then `broadcastToOwnerAndMembers`), the way a chat post reaches them ([SSE.md](../SSE.md)). A page that opens reads the current faces from `GET /call/:ownerId/:mountId/:chatId`, behind the same read check, answered from the Home's set. One hook, `useCall(room)` in `packages/lib/src/core/call/hooks/`, does both, and every Call button and the room list use it. The faces are exact, since they are the open sockets.
+`apps/call` is a small app of its own, served at `/call/`: the page with New call and your calls behind `_auth`, and the call window at `/$ownerId/$callId` outside it, since strangers open that one. A path of its own also lets only these pages use the camera and microphone. An app is a folder plus a line in each list of apps, such as `APP_URLS`, `vite.shared.config.ts` and `docker/caddy/site.Caddyfile`, and it ships inside the frontend image that exists.
 
-Ringing comes from the same place. When the first person who may post opens a socket on an empty room, the Home sends one notification to the room's members through `pushToHomes`, as chat's notifications go, tagged with the room. When the last socket closes, a notification with the same tag replaces it, since a repeat of a tag always replaces the older one (`notification-center.ts`). A reader can't ring a room.
+A Call button opens the window as a popup with a size (`window.open(url, '_blank', 'popup,width=…,height=…')`); a link in a mail or a calendar opens it as a normal tab, which works the same. Its first screen exists because the microphone, sound and the floating window need a click inside this window. A failed join names its cause from LiveKit's error, such as "Can't reach the call server: your network or the server's firewall blocks it". What a component library would have given, we write: a device picker (`Room.getLocalDevices`, `switchActiveDevice`), the "click to hear sound" button (`room.startAudio()`), the speaking ring (`ActiveSpeakersChanged`) and the tiles (`track.attach`).
 
-### The call window is a page of the chat app
+### A call from a chat is an ordinary call
 
-The call window is a route of the chat app, `/chat/call/:ownerId/:mountId/:chatId`: the tiles and the room's messages, without the sidebar. A Call button opens it as a popup with a size (`window.open(url, '_blank', 'popup,width=…,height=…')`); a link in a mail or a calendar opens it as a normal tab, which works the same. It is a page in an app that exists, so there is no new build, image or release step for it.
+The Call button in a chat makes a call in your own Home, posts the link, and notifies the chat's readers (`getEffectiveMembers`, `readerRefs`) through `pushToHomes`. The call keeps no list of them. Only the chat's members see the link, every call in a chat is a new one, and a guest in the chat knocks. Someone who wants it tighter closes the call.
 
-Its first screen exists because the microphone, screen sharing, sound and the floating window all need a click inside this window. It checks the microphone and camera locally. A failed join names its cause from LiveKit's error, such as "Your network blocks calls; ask your administrator", instead of a generic failure. Permission errors arrive sorted by cause (`MediaDeviceFailure`), so only their wording is ours. What a component library would have given, we write in `packages/ui`: a device picker (`Room.getLocalDevices`, `switchActiveDevice`), the "click to hear sound" button (`room.startAudio()`), the speaking ring (`ActiveSpeakersChanged`) and the tiles (`track.attach`).
-
-### One call per person, without tabs talking to each other
-
-Two windows in the same call share an identity, so LiveKit drops the older one with the reason `DUPLICATE_IDENTITY`, and that window shows "This call moved to another window" instead of reconnecting. That is Meet's "Bring the call here", for free. A window for a different call checks a browser lock (`navigator.locks.request('eigen-call', { ifAvailable: true }, …)`). If another call window holds it, it asks before taking it over (`steal: true`). The old window's lock request then fails, and on that it leaves its call. Locks are shared by every window of one site, popups included, and every call window lives under `/chat/call/`, so this also works in dev, where each app has its own port.
+Accepted: a colleague who was in the chat and kept the link can still join that one call. They are visible when they do.
 
 ## Meetings in the calendar
 
-**A meeting has its own room.** **Add call** on an event makes a chat room named after it in the organiser's `chats` folder, one per event or per repeating series, and shares it with the guests through the share route that exists: a member by account, an outside address as a guest. The organiser owns the room, so they hold the right to share it. The event points at the room, and from then on the meeting's call is that room's call, with every rule above. The room is never an existing chat or document: then everyone in it is there for this meeting, and nobody needs write on an agenda to speak.
+**An event names its call, and a call has at most one event.** **Add call** in the event form makes a call in the Home that owns the calendar, and the event's stored text gets one line of Eigen's own, `X-EIGEN-CALL`, with the call's id. It is projected to an indexed `callId` column on `resources` in `calendar.db`. To check a guest, the server finds the event in this Home that names the call and reads its guests. It is one lookup in one Home, and skipped for a team whose calendar is off.
 
-**Guest changes ask; nothing syncs in the background.** When the organiser saves new guests from the web, Eigen asks "Share the call with these 2 guests?"; a removed guest, "Also remove Anna from the call?". The room is the meeting's own, so the answer is never ambiguous. A guest added another way, such as from Apple Calendar or Thunderbird, meets the room's Request access when they try to join, which reaches the organiser. A guest list and a room's sharing are different kinds of list (guests per date of a series, replies from other servers, edits from clients Eigen hears nothing from), so they are kept apart on purpose, with the organiser as the bridge.
+- **A repeating event** is one resource, so one call serves the whole series, and whoever is invited to the series or to one of its dates may join.
+- **"This and following"** makes a second event (`useSaveOccurrence`), and that one gets a call of its own, with the new link in its text. Someone dropped from that date on keeps the old call and can't walk into the new one.
+- **A guest added or removed on a phone** counts as soon as the phone syncs. A CalDAV save loses every `X-EIGEN-*` line, and `restampResource` puts the stored ones back, as it does for the color.
+- **A move to another calendar of the same owner** keeps the line.
+- **An event that loses its line** still carries the link as text. That happens when it moves to another owner, when a phone splits a series, or when the event is deleted. The link works on, only the guest list is gone: people outside knock, and for a closed call colleagues do too.
 
-**Outside guests are Eigen guests.** Sharing the room with an address makes them a guest, as sharing a document does. They open the Join link, sign in with an emailed code, and they are in. On a server with closed guest signup, an admin admits them first (`needsGuestAdmission` in `apps/api/src/lib/drive/sharing.ts`); an organisation that forbids outside sharing gets no outside guests in its calls either. Meet and Teams ask nothing of an invitee; Eigen asks for one code. That is the price of no anonymous door, and it is the door guests already use.
+**Whoever may write the event decides about its call.** Someone with write access to your calendar can add a call, close it and remove it, though they own neither. The form has **Add call**, **Remove call** and a switch, "Only guests join without asking", which closes the call. Remove call deletes the call and takes the line and the link out of the event, so nothing points at a dead call. It is also the cure for a leaked link: remove the call and add a new one. The Calls app shows an event's call with a link to the event, and no Delete or Closed of its own.
 
-**The link is a standard property.** The call is the event's `CONFERENCE` property (RFC 7986): `https://<domain>/chat/call/<ownerId>/<mountId>/<chatId>`. It only names the room; the room's sharing decides who gets in, so an editor who points it elsewhere gains nothing. Almost no other calendar reads `CONFERENCE`: Google writes `X-GOOGLE-CONFERENCE`, Outlook `X-MICROSOFT-*`, and both repeat the link in the description. So every write of an event with a call puts the link in three places, from the one `CONFERENCE` line:
+**The server makes the call, in the same request as the save.** A save may ask for a new call, keep the event's own or remove it, and nothing else, so no save can point an event at somebody else's call. The call's row is written first. When the event's save is then refused, the server deletes the row again; a crash in between leaves one unused call in the list.
 
-1. `CONFERENCE;VALUE=URI;FEATURE=AUDIO,VIDEO;LABEL=Join call:<url>`, for clients that follow the standard.
-2. `DESCRIPTION`: a first line `Join: <url>`. Every client shows it.
-3. `LOCATION`: the link, when the organiser typed no place. Phones show it on the lock screen.
+**Nobody can write themselves in.** `X-EIGEN-CALL` follows the rules of every line of Eigen's own ([CALENDAR.md](../CALENDAR.md#eigens-own-facts-ride-as-x-eigen--lines-no-client-can-write)): an invitation from a stranger, an imported file and a phone can't set it. Someone with write access to your calendar can add themselves as a guest, and so join, which is what write access means.
 
-Three writers need it: the stored event (`apps/api/src/lib/ical/ical-component.ts`, which writes `URL` today), the mailed invitation, which is built fresh from rows (`serializeEventForImip`, `apps/api/src/lib/calendar/imip.ts`), and members' in-app copies, whose data today carries only the organiser and the guest list (`requestedEvent`, `invite-propagation.ts`). Google, Apple and Outlook show their own Join button only for domains they know, so for them it stays a plain link.
+**The link is text everyone can read.** The save puts it in Location, or on the first line of the description when Location is taken. Every calendar app, every mailed invitation and every member's copy already carries those two, so nothing new is written for Google, Apple or Outlook. The standard property for this, `CONFERENCE` (RFC 7986), is read by almost no calendar, and Google and Outlook repeat the link in the text as well.
 
-**Reading other people's invitations.** A Join button for the Meet or Teams link an invitation from Google or Outlook carries needs no calls: it is reading what others send, like opening a `.docx`. It is in the calendar pack, in [ROADMAP.md](../ROADMAP.md#calendar-pack)'s row "A video meeting link on an event", together with making links in events clickable.
+**Join is one reader of links.** The event card shows a Join button when Location or the description holds a link to a call on this server, a Meet link or a Teams link. The last two need no calls at all, so that part could be built now.
+
+**A team's event** has its call in the team's Home, and there every member of the team may join, closed or not.
 
 ## What changes in what exists
 
-- `docker/caddy/site.Caddyfile`: `Permissions-Policy` blocks camera and microphone on every page today. Pages under `/chat/call/*` allow them for the site itself; every other page keeps the block. This limits damage but is not a wall: once a person allowed the microphone, a script on any page of the site could open a call window.
-- Caddy forwards `/livekit/*` to the container. The LiveKit client builds its address from that base and talks only there, so the content security policy stays `connect-src 'self'`. Media is not covered by that policy. The access log for `/livekit/*` drops the query string, because the client sends its token there. Operators on the `static` profiles, who run their own web server, add the same forward, and setup says so.
+- `docker/caddy/site.Caddyfile`: `Permissions-Policy` blocks camera and microphone on every page today. Pages under `/call/*` allow them for the site itself; every other page keeps the block. This limits damage but is not a wall: once a person allowed the microphone, a script on any page of the site could open a call window.
+- Caddy forwards `/livekit/rtc*` to the container, and nothing else of it. The LiveKit client builds its address from the `/livekit` base and talks only there, so the content security policy stays `connect-src 'self'`. Media is not covered by that policy. The access log for it drops the query string, because the client sends its token there. Operators on the `static` profile, who run their own web server, need no change, since `eigen-static` serves the same site file and their server already forwards everything to it, WebSockets included.
 - `docker/livekit/`: Eigen builds every image it ships (`ghcr.io/eigen-is/eigen/<name>`), so an eighth image means a Dockerfile, `IMAGE_NAMES` in `apps/api/src/lib/config/release.ts`, `IMAGES` and `ADDED_IMAGES` in `eigen`, the publish workflow and the release gate.
-- `docker-compose.yml`: the `livekit` service under the `calls` profile, with 7881/tcp and one UDP port (7882) published from the container. Its public address is `rtc.node_ip`, which must be an IP address.
+- `docker-compose.yml`: the `livekit` service under the `calls` profile, beside `edge`, `static`, `mail` and `spam`, with 7881/tcp and one UDP port (7882) published from the container. Its public address is `rtc.node_ip`, which must be an IP address.
 - `./eigen setup`: one question, "Offer calls?". It adds the profile, generates LiveKit's key and secret into `.env.production` as it does `RSPAMD_PASSWORD`, looks up `DOMAIN`, shows the IP and asks the operator to confirm it, since a domain behind Cloudflare points at Cloudflare. An operator on a changing IP chooses "look it up at every start" instead, which asks a public STUN server. Changing `COMPOSE_PROFILES` recreates Postfix ([SELF-HOSTING.md § Compose profiles](../SELF-HOSTING.md#compose-profiles)), which is known and harmless.
-- `PublicConfig` gets `callsEnabled`, next to `mailEnabled`. Without the profile no Call button shows, and an event's Add call is hidden.
-- Chat: the room list and the room header read `useCall`. The wizard learns a "call" intent: filled with a document's people, and with Call as its primary action.
+- `PublicConfig` gets `callsEnabled`, next to `mailEnabled`. Without the profile the Calls app, every Call button and Add call are hidden, and a call link says that this server offers no calls.
+- Backup: `calls.db` joins `HOME_DATABASES` (`apps/api/src/lib/backup/archive-layout.ts`). A restored Home has the calls it had at the backup, so a link made after it is gone.
+- A change to a call sends one `call:` event to the owner's open tabs, or to the team's members as a team's Drive events go, so the Calls page stays current ([SSE.md](../SSE.md)).
 
 ## What the operator pays
 
@@ -170,23 +224,23 @@ An operator who says no to "Offer calls?" pays nothing, and their users see no C
 
 ## Shapes we rejected
 
-- **Calls on any Drive path** (a document, a folder, a team drive). Then a document's call holds everyone the document is shared with, so there is no private call about a shared document; it needs its own ringing rule, its own presence for thirty people and a second way to chat beside it. A room is the call's natural home, and a document's Call button reaches one.
-- **A `.eigencall` file per call, temporary or kept.** A call stores nothing, so the file would be an empty container carrying only its sharing: a chat room without messages. It costs a new Eigen file type (a frozen extension and MIME type, Drive menus, copy and move rules, search, WebDAV), and "temporary" needs a cleanup job and breaks links mailed days before a meeting. A sharing list copied from a document drifts, and inside the document it can only add people, never narrow them, since access in Drive is additive. The chat room already is the call's file.
-- **A call rule of its own,** such as "only those it is shared with by name". It would be a third rule beside chat's and collab's, and a link member of a room would see a call they can't join.
-- **"Readers listen" on a document.** A client you share a deck with read-only could never speak. In a room the mapping holds, because posting is speaking.
-- **A call list, hosts or a lobby.** A second access model beside the ACL, with its own invites, its own revocation and its own bugs. That is where most of MiroTalk's holes were.
-- **A meeting whose access follows the guest list, or a meeting pointing at an existing chat or document.** A guest list changes from places Eigen never hears from, an ACL entry doesn't record who added it, and an existing room has people who aren't there for the meeting. The meeting's own room, with the organiser asked on each change, has none of these.
-- **A loop that polls LiveKit and checks every person through the home relay.** It asks each owner's Home a different question, keeps Homes awake by polling them, drops a slow Home's answer without saying whether that means kick or keep, and only knows the faces 15 seconds late. The socket in the room's Home knows exactly, at once.
-- **Sharing a document over LiveKit's data channel.** People who join later never see it, and it duplicates what a chat post with a document card already does.
-- **A separate call app.** A new build, image and release step, and a chat to rebuild beside the tiles. The chat app's room page in call mode has both.
-- **Linking out to Jitsi, Zoom or BigBlueButton as Eigen's calls.** Another product's screens, and no say over who is in the call. An organiser can still paste any meeting link into an event; it shows as a link.
-- **Our own media server inside the API**, on mediasoup or a TypeScript WebRTC library. Media in the same process as every request, and signalling, rooms and reconnect to write ourselves: the code where MiroTalk's bugs lived. mediasoup also needs a Node process beside Bun.
+- **Every call in a chat room.** It would give calls chat's access for free, but a quick call to send someone leaves a chat in Drive, an outsider needs an emailed code before they can say hello, and a meeting's room must be kept in step with the event's guest list by hand.
+- **A file per call in Drive,** hidden or not, such as a `.temp` folder that is swept. A file brings copy, move, trash, search and WebDAV, none of which a call has, and a sweep breaks the link of a meeting planned for next month.
+- **A link with nothing stored.** The random id alone would do for a quick call. But then a call has no name, can't be closed to all but people you chose beforehand, and can't be ended when its link leaks.
+- **The calls in `calendar.db`.** One transaction for an event and its call, and one database fewer. But most calls have no event, and a team's calls would hang on a calendar that is off by default.
+- **A copy of the event's guests on the call's list.** Two lists of one fact, which drift apart with the first guest added on a phone.
+- **The call's row naming its event.** Everything that moves, splits or deletes an event would have to find and change a row in another database. The event's own line goes where the event goes.
+- **A chat's members on the list of a call started there.** A copy that nobody removes people from, for a link only they can see.
+- **Letting anyone with the link in without asking,** Meet's Open. One forwarded mail and a stranger is in the meeting.
+- **Hosts and co-hosts.** A role to hand over, and a call that waits for one person.
+- **Our own media server inside the API,** on mediasoup or a TypeScript WebRTC library. Media in the same process as every request, and signalling, rooms and reconnect to write ourselves: the code where MiroTalk's bugs lived. mediasoup also needs a Node process beside Bun.
+- **Mesh with no media server.** Free only until the fourth camera, and it still needs TURN, which is a server anyway.
 - **LiveKit's ready-made React components.** Their look, their device pickers, their CSS, and a JWT library in the bundle. The parts we'd take are a few dozen lines each on `livekit-client`.
+- **Linking out to Jitsi, Zoom or BigBlueButton as Eigen's calls.** Another product's screens, and no say over who is in the call. An organizer can still paste any meeting link into an event.
 - **The call in a side panel of the document,** as in Google Docs. It dies on the first click into another app and then needs a pop-out that reconnects. Two mechanisms for one feature.
 - **Rejoining on every page load.** About a second of silence and a fresh microphone each time you switch apps.
 - **One outer page with every app in a frame.** It survives navigation, but frames every app: history, focus, clipboard, fullscreen and permissions all get a second path.
 - **A named call window** (`window.open(url, 'eigen-call')`). Opening a URL into an existing named window reloads it, which drops the call.
-- **Mesh with no media server.** Free only until the fourth camera, and it still needs TURN, which is a server anyway.
 
 ## What MiroTalk teaches
 
@@ -209,10 +263,10 @@ Both keep every room in memory, so a restart drops every call. Both keep adding 
 | What went wrong | What it cost | What Eigen does |
 |---|---|---|
 | The server believed whatever the browser said: which room, who is speaking, who is the host. Typing a host's name made you host. | Holes open for years. One "fix" for faked chat senders compared two fields that both came from the attacker; the real fix came 3.5 years later. | Eigen's server decides who someone is and which room they may enter, and the media server enforces it. No message from a browser can claim a name, room or role. |
-| Logins guarded the web pages, not the connection behind them. Access was checked separately in each of 93 handlers, and some were missed. | People waiting in the lobby could still see and hear the call. | One socket checks before anything else, and keeps checking. |
-| "Private" chat was sent to everyone and hidden on arrival by name. | Anyone with the browser's developer tools reads every private message. Still true today. | The call's chat is the room, whose whispers the server routes. |
+| Logins guarded the web pages, not the connection behind them. Access was checked separately in each of 93 handlers, and some were missed. | People waiting in the lobby could still see and hear the call. | One socket checks before anything else, and keeps checking. Someone who waits has no media token, so there is nothing to hear. |
+| "Private" chat was sent to everyone and hidden on arrival by name. | Anyone with the browser's developer tools reads every private message. Still true today. | A call has no private messages. The server passes each message on and says who wrote it. |
 | Web pages were built from strings that contained people's names and messages. | About twenty cross-site scripting holes from 2022 to 2026. | React shows text as text. |
-| Default secrets, a TLS key in the repository, a login token broadcast to the whole room. | Anyone could make themselves host on a default install. | The media server's secret is generated at setup and read only by the API and the media server. Nothing about a person but their reference reaches the room. |
+| Default secrets, a TLS key in the repository, a login token broadcast to the whole room. | Anyone could make themselves host on a default install. | The media server's secret is generated at setup and read only by the API and the media server. The media server sees an id per person that names nobody. |
 | Features that fetch a URL on the server (streaming out, whiteboard images). | Five rounds of fixes for one of them. | A call does audio, video and screen sharing. Nothing else. |
 | One malformed message crashed the whole server. | Every call on the server dropped. | The media server runs in its own container, apart from the API. |
 | No way to recover a dropped connection. | Switching from Wi-Fi to 4G means leaving and rejoining. | LiveKit's client reconnects by itself. |
@@ -231,49 +285,65 @@ Both keep every room in memory, so a restart drops every call. Both keep adding 
 | Proton Meet | End-to-end encrypted calls | Built the encryption and the product; the web app runs on LiveKit. |
 | La Suite Meet (French state) | Django and React | On LiveKit. |
 | Microsoft Teams | A meeting is a chat | Every scheduled meeting gets its own chat, whose members are the invitees. |
+| Google Meet | A meeting is a link. Colleagues and calendar guests join directly, others ask to join; a Restricted meeting lets in only the calendar guests without asking | The model this proposal follows |
 | Google Docs | A Meet panel inside the document | Multi-page like Eigen: the call lives in one tab at a time, and "Bring the call here" moves it. |
 
-The small teams that built media moved off it. The ones that kept it are funded teams whose product it is. The newest suites (Element, Proton, La Suite) run their own product, with their own access rules, on LiveKit. Slack and Teams both tie a call to a conversation, as this proposal does.
+The small teams that built media moved off it. The ones that kept it are funded teams whose product it is. The newest suites (Element, Proton, La Suite) run their own product, with their own access rules, on LiveKit. Slack and Teams tie a call to a conversation. Google Meet ties it to a link, as this proposal does.
 
 ## Is it a good idea?
 
 **Our own media server or a MiroTalk clone: no.** The media layer is a product of its own. The small teams that tried to own it moved off it, and MiroTalk shows what it costs one person who stays: two products, about 58,000 lines of browser code, 6,500 commits, and a 2026 spent closing old holes.
 
-**Eigen calls in chat rooms, on LiveKit: yes.** The part that makes calls good is the part only Eigen can do: a call that belongs to a conversation about the work, whose people are that conversation's people, with no second access model. The code we own stays small and reuses what is tested: chat's checks, collab's socket shape, chat's notifications and document cards, SSE, guests and identity. New are one socket route, one read, one hook, one button, one page in the chat app, and the calendar's Add call.
+**Eigen calls on LiveKit: yes.** Starting a call and sending someone the link works as it does in Meet. The access check is one function over facts Eigen already has: accounts, teams, guests and an event's guest list. New are a small database, a socket with a waiting room, a small app, the Call button in chat and contacts, and Add call in the calendar.
 
 What it costs, honestly:
 
 - Open UDP and a public IP rule out some installs, and strict company networks can't join in v1. Calls are an option, not part of every Eigen.
+- The waiting room is access code of our own, and the first socket open to strangers. It is where MiroTalk had its worst hole, so it gets a cold security review of its own.
+- Media shares the machine with everything else Eigen does, so a busy call can slow a small server down.
 - Safari gets no floating window, and phones get no "talk while editing".
 - Every call problem becomes a support question for one maintainer.
-- LiveKit's company is venture-funded (a $100M round in January 2026) and moving toward voice AI. The hedge is the Apache-2.0 server that Element, BigBlueButton, Proton and La Suite all depend on: a fork would have a community. LiveKit sees only room keys and references, so replacing it would touch the call page and the socket, not the access model.
-- It covers about eight of the eighteen video rows of the checklist (158, 162 to 164, 166, 173, 175, plus chat's row 196), more with guests in meetings. Recording, transcription, dial-in and webinars stay out.
+- LiveKit's company is venture-funded (a $100M round in January 2026) and moving toward voice AI. The hedge is the Apache-2.0 server that Element, BigBlueButton, Proton and La Suite all depend on: a fork would have a community. LiveKit sees no names or accounts, so replacing it would touch the call window and the socket, not the access check.
+- It covers part of the eighteen video rows of the [checklist](../FTM-CHECKLIST.md#video-meetings), to be scored again when it is built. Recording, transcription, dial-in and webinars stay out.
+
+## Size and order
+
+| Step | What | Size |
+|---|---|---|
+| 0 | A trial, thrown away: LiveKit in Docker with one published UDP port on a real server, joined from an office network, a home network, 4G, and the network the server itself stands in, where a router may not send traffic for its own public address back inside. Rootless Docker too. It decides whether the rest is worth building | S |
+| 1 | The `calls` profile, setup's question and the image; `calls.db`, the socket with knocking, and the rule that colleagues join and everyone else knocks; the Calls app and the call window, with audio and the call's chat | L |
+| 2 | The Call button in chat and the contacts menu, and the notification that rings | S–M |
+| 3 | The calendar: Add call, the live guest check and Join. Closed calls and the list of people come with it, as two columns in `calls.db` | M |
+| 4 | Screen sharing, the camera, and the floating window | M |
+
+Step 1 is a useful release by itself: New call, a link, and people who knock. Step 3 is the only one that needs rules 3 and 4 of the check, so it can wait until people ask for it.
 
 ## What needs the owner's yes
 
 Product choices:
 
-- Every call happens in a chat room, with chat's checks: read to join, post to speak.
-- A document's Call button opens the chat with the document's people.
-- A meeting gets its own room, shared with its guests on the organiser's yes.
+- Colleagues join any call with the link, unless it is closed. Everyone else knocks.
+- Someone outside needs no account and no code, only a name and a colleague who lets them in.
+- Only colleagues let people in and remove them, and a call runs only while a colleague is in it.
+- The call's chat is gone when the call ends.
+- The public links switch also decides whether someone without a login may knock.
 
 Each of these as its own question right before it is built (AGENTS.md Critical Rules):
 
-- **The ROADMAP change:** the calendar-pack row drops "Eigen hosts no video" and keeps clickable links and Join buttons for incoming Meet and Teams invitations. A new ROADMAP-POST-1 row for calls, with this proposal as its spec. The checklist's "Connect, don't build" line for video changes with it.
-- **A new image:** LiveKit server, built as `docker/livekit/` under an optional `calls` profile. Go, Apache-2.0.
-- **A new package:** `livekit-client` (about 611 kB minified, 159 kB gzipped, 11 dependencies, to be measured again at the time), loaded only by the call page.
+- **A new database,** `calls.db` in a user's or team's Home, and in step 3 its two extra columns and **a migration of `calendar.db`:** the `callId` column on `resources`, with its index.
+- **New routes:** make, list, change and delete a call, and the call socket, which also takes someone without a login.
+- **A new image:** LiveKit server 1.14 or newer, built as `docker/livekit/` under an optional `calls` profile. Go, Apache-2.0.
+- **A new package:** `livekit-client` (about 611 kB minified, 159 kB gzipped, 11 dependencies, to be measured again at the time), loaded only by the call window.
 - **A LiveKit binary for dev and CI tests,** so the socket and its removals can be tested against the real thing.
-- **Two new routes:** the call socket and the read of who is in a call.
-- **Outward-facing changes:** Eigen's first published UDP port, the `/livekit/*` forward in Caddy, and camera and microphone allowed under `/chat/call/*`.
-
-No migration: a call is a room's live mode, nothing about it is stored, and a meeting's call is a `CONFERENCE` line in the event Eigen already stores.
+- **Outward-facing changes:** Eigen's first published UDP port, the `/livekit/rtc*` forward in Caddy, and camera and microphone allowed under `/call/*`.
+- **The ROADMAP change:** the calendar-pack row "A video meeting link on an event" in [ROADMAP.md](../ROADMAP.md#calendar-pack) drops the outside video server an admin sets, and keeps clickable links and Join buttons for incoming Meet and Teams invitations. A new ROADMAP-POST-1 row for calls, with this proposal as its spec. The "Connect, don't build" line for video in [FTM-CHECKLIST.md](../FTM-CHECKLIST.md) changes with it.
 
 ## Open questions
 
 1. Is a separate call window good enough on a laptop with Safari, where there is no floating mini window? Google lives with the same gap.
-2. A small mute and leave control in every Eigen page's top bar, kept in step with the call window over `BroadcastChannel`. It works in production, where every app is one site, but not in dev, where each app has its own port. Worth it, or is the floating window enough?
-3. Should a meeting's room stay after the meeting, as in Teams, or go to the trash with the event? Keeping it keeps the notes and links people posted.
-4. Should a room's call ring the members' phones when no Eigen tab is open? That is the planned web-push service worker, not a new mechanism.
+2. Should someone who knocks while nobody is in the call reach the owner with a notification? It helps an early guest, and it lets anyone with the link ring you. The proposal says no.
+3. Does a document get a Call button, with the people it is shared with to pick from? It is the same call as from a chat, and can come after step 2.
+4. Should a call ring the members' phones when no Eigen tab is open? That is the planned web-push service worker, not a new mechanism.
 
 ## Appendix: MiroTalk commits
 
@@ -292,11 +362,12 @@ Hashes are in github.com/miroslavpejic85/mirotalk (P2P, HEAD `62468dff`) unless 
 
 ## Sources
 
-- LiveKit self-hosting, ports and Docker networking: docs.livekit.io/transport/self-hosting/deployment/, /ports-firewall/, /vm/, /benchmark/. In github.com/livekit/client-sdk-js: `appendUrlPath` in `src/api/utils.ts` (address under a path), `RTCEngine.ts` (`DUPLICATE_IDENTITY`). In github.com/livekit/livekit: `tokenRefreshInterval` in `pkg/service/roommanager.go`, admin grants in `pkg/service/roomservice.go`, `node_ip` and `use_external_ip` in `config-sample.yaml`.
+- LiveKit self-hosting, ports and Docker networking: docs.livekit.io/transport/self-hosting/deployment/, /ports-firewall/, /vm/, /benchmark/. In github.com/livekit/client-sdk-js: `appendUrlPath` in `src/api/utils.ts` (address under a path), `RTCEngine.ts` (a leave the server asked for closes the client). In github.com/livekit/livekit: `tokenRefreshInterval`, `tokenDefaultTTL`, `RemoveParticipant` and the duplicate identity in `pkg/service/roommanager.go`, admin grants in `pkg/service/roomservice.go`, `node_ip`, `use_external_ip`, `auto_create`, `max_participants` and `token_revocation` in `config-sample.yaml` at v1.14.0.
 - mediasoup on Bun: mediasoup.discourse.group/t/running-mediasoup-on-server-with-bun/5558 and /t/is-bun-compatible-with-mediasoup/6818.
 - Nextcloud Talk: nextcloud-talk.readthedocs.io/en/latest/scalability/. Mattermost: github.com/mattermost/mattermost-webrtc (archived) and docs.mattermost.com/deployment-guide/calls/calls-deployment-guide.html.
 - Element: element.io/blog/element-call-beta-3/. Proton: proton.me/blog/meet-security-model and `applications/meet/package.json` in github.com/ProtonMail/WebClients. La Suite Meet: github.com/suitenumerique/meet.
 - Slack huddles: slack.com/help/articles/4402059015315 and engineering.salesforce.com/iterating-towards-perfection-designing-slack-huddles-new-video-experience/. Google Meet in Docs: support.google.com/docs/answer/10540294.
 - Browsers: w3c.github.io/webrtc-pc/ (calls only in windows); html.spec.whatwg.org/multipage/nav-history-apis.html (popup window features); wicg.github.io/document-picture-in-picture/ and developer.mozilla.org/en-US/docs/Mozilla/Firefox/Releases/151; w3c.github.io/web-locks/; iPhone capture in hidden tabs: WebKit bugs 172200 and 198307 and `InterruptAudioOnPageVisibilityChangeEnabled` in WebKit's `UnifiedWebPreferences.yaml`.
 - Calendar: rfc-editor.org/rfc/rfc7986.html; icscalendar.com/no-one-wants-to-adhere-to-a-standard/; workspaceupdates.googleblog.com/2025/09/meet-link-visible-other-calendar-apps-outlook.html.
-- Eigen: `apps/api/src/routes/chat.ts` (read and post checks), `apps/api/src/lib/drive/shared-drive.ts` (`getChat`), `apps/api/src/routes/collab.ts` (`checkAccess`, `holdHome`), `apps/api/src/lib/chat/chat.ts` (who a post notifies), `apps/api/src/lib/drive/drive.ts` (`getEffectiveMembers`), `apps/api/src/lib/drive/sse-events.ts` (`broadcastToOwnerAndMembers`), `apps/api/src/lib/notification-center/notification-center.ts` (a tag replaces), `apps/api/src/lib/drive/sharing.ts` (`needsGuestAdmission`), `apps/api/src/lib/ical/ical-component.ts`, `apps/api/src/lib/calendar/imip.ts`, `apps/api/src/lib/calendar/invite-propagation.ts`, `apps/api/src/lib/config/release.ts`, `docker/caddy/site.Caddyfile`, `packages/ui/src/components/chat/chat-create-wizard.tsx`, `packages/lib/src/types/public.ts`, [CHAT.md](../CHAT.md), [ACL.md](../ACL.md), [COLLAB.md](../COLLAB.md), [COMMENTS.md](../COMMENTS.md), [CALENDAR.md](../CALENDAR.md), [GUEST-ACCESS.md](../GUEST-ACCESS.md), [IDENTITY.md](../IDENTITY.md), [SSE.md](../SSE.md), [STORAGE.md](../STORAGE.md), [SELF-HOSTING.md](../SELF-HOSTING.md).
+- Google Meet's access types and knocking: support.google.com/meet/answer/9302870, support.google.com/a/users/answer/12172260, workspaceupdates.googleblog.com/2023/06/simplified-access-controls-for-google-meet.html.
+- Eigen: `apps/api/src/routes/collab.ts` (`checkAccess`, `holdHome`), `apps/api/src/routes/auth.ts` (`optionalAuth`, `linkAuth`), `apps/api/src/lib/home/home.ts`, `apps/api/src/lib/home/get-home.ts` (`loadedHome`), `apps/api/src/lib/home/home-relay.ts` (`pushToHomes`), `packages/lib/src/types/drive-access.ts` (`isReference`, `readerRefs`), `apps/api/src/lib/user/references.ts` (`acceptReference`), `apps/api/src/lib/drive/drive.ts` (`getEffectiveMembers`), `apps/api/src/lib/core/window-limiter.ts`, `apps/api/src/lib/auth/access.ts` (`clientIpKey`), `apps/api/src/lib/config/server-settings.ts` (`arePublicLinksEnabled`), `apps/api/src/lib/calendar/schema.ts`, `apps/api/src/lib/calendar/events.ts`, `apps/api/src/lib/ical/ical-component.ts` (`restampResource`), `packages/lib/src/core/calendar/hooks/use-save-occurrence.ts`, `apps/api/src/lib/backup/archive-layout.ts`, `apps/api/src/lib/config/release.ts`, `docker/caddy/site.Caddyfile`, `packages/lib/src/types/public.ts`, [ACL.md](../ACL.md), [CALENDAR.md](../CALENDAR.md), [CHAT.md](../CHAT.md), [COLLAB.md](../COLLAB.md), [GUEST-ACCESS.md](../GUEST-ACCESS.md), [IDENTITY.md](../IDENTITY.md), [SELF-HOSTING.md](../SELF-HOSTING.md).

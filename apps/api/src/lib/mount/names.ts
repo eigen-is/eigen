@@ -2,7 +2,7 @@
 // backend derives from a name. Mount checks every new row with them, and a backup restore reads archived
 // paths tables with them while the API runs, so no import here opens anything.
 
-import { isSafeFileName } from '@workspace/lib/validation';
+import { isSafeFileName, MAX_NAME_BYTES } from '@workspace/lib/validation';
 import { ApiError } from '../core/errors';
 
 // On a `local` mount the trash is the folder `.trash`, so every name the disk folds onto it would be that folder. The
@@ -20,9 +20,6 @@ export function foldName(name: string): string {
         .join('ı')
         .normalize('NFC');
 }
-
-// Filesystem ENAMETOOLONG is a byte limit, not a character limit.
-export const MAX_NAME_BYTES = 255;
 
 // The most levels a row sits below its mount's root. Verify and restore walk every row's ancestors on the
 // event loop, so a deeper tree would hold the API.

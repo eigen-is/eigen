@@ -43,8 +43,7 @@ import {
 
 // The Maildir spec's own age: a `tmp/` file older than this is a crash leftover, never an in-flight write.
 const STALE_MAILDIR_TEMP_MAX_AGE_MS = 36 * 60 * 60 * 1000;
-// Every mail SSE event re-lists the mailboxes, so a non-standard folder's listing-kicked reconcile is throttled to
-// this.
+// Every burst of mail SSE events re-lists the mailboxes, so a listing syncs an unwatched folder at most this often.
 const BACKGROUND_RECONCILE_INTERVAL_MS = 60 * 1000;
 // Sibling of the Maildir tree (not inside it) so Dovecot IMAP doesn't see it as a folder.
 const DRAFT_ATTACHMENTS_DIR = 'draft-attachments';
@@ -244,22 +243,17 @@ export class MaildirStore {
     // -- Mailbox operations --
 
     public async mailboxesList(): Promise<MaildirMailbox[]> {
-        const mailboxes: MaildirMailbox[] = [];
         // Also gives a standard folder that was recreated since its watcher back.
         await this.watch();
         const paths = await this.listMailboxPaths();
-        for (const name of paths) {
-            // Counts come from the index. A folder outside the standard six has no watcher, because each one
-            // spends the per-user inotify limit that every home shares. It reconciles here instead.
+        // A folder only the index still names was deleted, and its sync drops its rows. It comes after those on disk,
+        // so a folder an IMAP client renamed takes its rows along first.
+        for (const name of new Set([...paths, ...this.db.indexedMailboxes()])) {
             const lastSync = this.lastReconcileStartedAt.get(name) ?? 0;
-            if (!isStandardMailbox(name) && Date.now() - lastSync >= BACKGROUND_RECONCILE_INTERVAL_MS) {
-                this.reconcileMailbox(name).catch((err) =>
-                    console.error('maildir: background mailbox sync failed', err),
-                );
-            }
-            mailboxes.push(this.getMailboxInfo(name, paths));
+            if (this.isWatched(name) || Date.now() - lastSync < BACKGROUND_RECONCILE_INTERVAL_MS) continue;
+            this.reconcileMailbox(name).catch((err) => console.error('maildir: background mailbox sync failed', err));
         }
-        return mailboxes;
+        return paths.map((name) => this.getMailboxInfo(name, paths));
     }
 
     public async listMessages(
@@ -357,9 +351,8 @@ export class MaildirStore {
             // A stale tab or a replayed send names a message that has left Drafts: saving it would take it out of Sent.
             if (replaced && !replaced.isDraft) throw new ApiError(409, 'This message is no longer a draft');
 
-            // Straight into cur/: Eigen placed it there itself, with the flags already in the name. Dovecot keys a UID
-            // on the name before the `:`, so the stamp makes every save a new message to IMAP, even one that keeps the
-            // byte size.
+            // Dovecot keys a UID on the name before the `:`, so the stamp makes every save a new message to IMAP, even
+            // one that keeps the byte size.
             const filename = buildMaildirFilename(
                 `${messageId},M=${crypto.randomUUID()}`,
                 { draft: true, seen: true },
@@ -452,9 +445,8 @@ export class MaildirStore {
         return { changed: changed.map(({ email, from }) => ({ email, from })), failed };
     }
 
-    // The caller holds the lock. Each chunk fsyncs the folders of the files it changed before it writes their rows, so
-    // at every yield the rows name the files on disk. A file an IMAP client renamed is found by its id. `change` gets
-    // the file's name as found and as the index has it.
+    // The caller holds the lock. Each chunk fsyncs its folders before it writes their rows, so at every yield the rows
+    // name the files on disk. `change` gets the file's name as found and as the index has it.
     private async changeFiles<Row>(
         messageIds: readonly string[],
         change: (
@@ -471,11 +463,7 @@ export class MaildirStore {
             const cur = this.curOf(email.mailbox);
             let names = onDisk.get(cur);
             if (!names) {
-                const found = await this.storage.readdir(cur).catch((e: unknown) => {
-                    if (isEnoent(e)) return [];
-                    throw e;
-                });
-                names = new Map(found.map((name) => [getMailIDfromFileName(name), name]));
+                names = new Map((await this.readCur(email.mailbox)).map((name) => [getMailIDfromFileName(name), name]));
                 onDisk.set(cur, names);
             }
             return names.get(email.id);
@@ -597,9 +585,7 @@ export class MaildirStore {
         await this.moveNewToCur(mailbox);
 
         const diskFiles = new Map<string, string>();
-        const curPath = this.curOf(mailbox);
-        const curFiles = (await this.storage.dirExists(curPath)) ? await this.storage.readdir(curPath) : [];
-        for (const fileName of curFiles) {
+        for (const fileName of await this.readCur(mailbox)) {
             if (fileName.startsWith('.')) continue;
             const id = getMailIDfromFileName(fileName);
             const sameId = diskFiles.get(id);
@@ -824,7 +810,7 @@ export class MaildirStore {
             await this.storage.write(path.join(mailboxPath, 'maildirfolder'), '');
         }
         await this.storage.syncDir(mailboxPath);
-        // A crash that loses the root's entry for the folder strands the index rows of a folder no enumeration reaches.
+        // A crash that loses the root's entry for the folder would lose the mail filed in it since.
         if (!isInbox) await this.storage.syncDir(this.basePath);
     }
 
@@ -866,6 +852,16 @@ export class MaildirStore {
 
     public getMessageFile(mailbox: string, filename: string): BunFile {
         return this.storage.file(path.join(this.curOf(mailbox), filename));
+    }
+
+    // Only a folder known gone is empty: on any other error, such as EACCES, a sync would drop every row.
+    private async readCur(mailbox: string): Promise<string[]> {
+        try {
+            return await this.storage.readdir(this.curOf(mailbox));
+        } catch (e: unknown) {
+            if (isEnoent(e)) return [];
+            throw e;
+        }
     }
 
     private curOf(mailbox: string): string {

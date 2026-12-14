@@ -78,6 +78,8 @@ An `.eml` is not searchable under any of its mimes. Its raw body is headers, bou
 
 A producer calls the queue's `kick()` after the write that sets the bit, since a drain kicked before it could find no dirty row.
 
+Accepted: a document in a format that can never decode stays dirty, so every drain tries it again in a transform process. A failed extract is usually a passing one, so the queue can't tell the two apart. Reopen if such documents show up on real servers: index one as nothing, as a vCard the decoder refuses.
+
 ## The queue extracts a path at most once per two minutes
 
 `ContentReindexQueue` (`apps/api/src/lib/mount/content-reindex-queue.ts`) is the read-side twin of the S3 `UploadQueue`: one drain loop per mount, batches of 100, and a timer set for when the earliest capped row comes due, with no process-wide poll. A path re-extracts at most once per `CONTENT_REINDEX_CAP_SECONDS` (120 s). The cap stops a long edit session or a busy chat from re-extracting a big body on every 30-second sync. Every kick reads the dirty rows that are due and, after the drain, the earliest one still waiting, and a bulk copy or upload kicks once per searchable file. Both reads go through a partial index of the untrashed dirty rows (`idx_paths_content_dirty`, `metadata.db` v13), so they cost what is queued, not the size of the mount, where a scan of `paths` made a bulk copy quadratic.
