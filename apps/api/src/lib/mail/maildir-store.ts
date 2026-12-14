@@ -297,32 +297,48 @@ export class MaildirStore {
         return this.db.hasEmails({ mailbox, unread: true });
     }
 
-    // null means "no summary row" only: a parse, read or DB fault propagates rather than masking as a missing message.
+    // null means the message is gone: a parse, read or DB fault propagates rather than masking as a missing message.
     public async getMessage(messageId: string): Promise<Email | null> {
-        const row = this.db.getFileRows([messageId]).at(0);
-        if (!row) return null;
+        const message = await this.readMessage(messageId);
+        if (!message) return null;
 
-        const { filename, ...summary } = row;
-        const parsed = await parseEmlForReader(
-            messageId,
-            row.mailbox,
-            this.getMessageFile(row.mailbox, filename),
-            row.isDraft,
-        );
+        const { filename: _filename, ...summary } = message.row;
+        const parsed = parseEmlForReader(messageId, summary.mailbox, Buffer.from(message.bytes), summary.isDraft);
         return { ...parsed, ...summary };
     }
 
     public async getRawMessage(messageId: string): Promise<ArrayBuffer> {
-        const email = this.db.getFileRows([messageId]).at(0);
-        if (!email) throw new ApiError(404, `Email '${messageId}' not found`);
-        return this.getMessageFile(email.mailbox, email.filename).arrayBuffer();
+        const message = await this.readMessage(messageId);
+        if (!message) throw new ApiError(404, `Message '${messageId}' not found`);
+        return message.bytes;
     }
 
     public async getAttachments(messageId: string): Promise<Attachment[]> {
-        const email = this.db.getFileRows([messageId]).at(0);
-        if (!email) throw new ApiError(404, `Message '${messageId}' not found`);
-        return (await parseEml(messageId, email.mailbox, this.getMessageFile(email.mailbox, email.filename)))
-            .attachments;
+        const message = await this.readMessage(messageId);
+        if (!message) throw new ApiError(404, `Message '${messageId}' not found`);
+        return parseEmlBytes(messageId, message.row.mailbox, Buffer.from(message.bytes)).attachments;
+    }
+
+    // Another program renames a file before a sync looks, and a batch of ours before it writes the rows. So a file not
+    // where its row says is looked up by its id, and the row answered is the one the name found would give.
+    private async readMessage(messageId: string): Promise<{ row: EmailFileRow; bytes: ArrayBuffer } | null> {
+        const row = this.db.getFileRows([messageId]).at(0);
+        if (!row) return null;
+        try {
+            return { row, bytes: await this.getMessageFile(row.mailbox, row.filename).arrayBuffer() };
+        } catch (e: unknown) {
+            if (!isEnoent(e)) throw e;
+        }
+        for (const mailbox of new Set([row.mailbox, ...(await this.listMailboxPaths())])) {
+            // An unread message an IMAP client moved waits in new/ for the next sync of its folder.
+            for (const subdir of [PATHS.MAIL.CUR, PATHS.MAIL.NEW]) {
+                const filename = (await this.namesById(mailbox, subdir)).get(messageId);
+                if (!filename) continue;
+                const bytes = await this.getMessageFile(mailbox, filename, subdir).arrayBuffer();
+                return { row: { ...row, mailbox, filename, ...emailFlagsOf(filename) }, bytes };
+            }
+        }
+        return null;
     }
 
     // Files any message but a draft into cur/ with its row, as a draft save does; bytes with no parse get no row and
@@ -477,7 +493,7 @@ export class MaildirStore {
             const cur = this.curOf(email.mailbox);
             let names = onDisk.get(cur);
             if (!names) {
-                names = new Map((await this.readCur(email.mailbox)).map((name) => [getMailIDfromFileName(name), name]));
+                names = await this.namesById(email.mailbox);
                 onDisk.set(cur, names);
             }
             return names.get(email.id);
@@ -599,7 +615,7 @@ export class MaildirStore {
         await this.moveNewToCur(mailbox);
 
         const diskFiles = new Map<string, string>();
-        for (const fileName of await this.readCur(mailbox)) {
+        for (const fileName of await this.namesIn(mailbox)) {
             if (fileName.startsWith('.')) continue;
             const id = getMailIDfromFileName(fileName);
             const sameId = diskFiles.get(id);
@@ -853,14 +869,18 @@ export class MaildirStore {
         if (moved) await this.storage.syncDir(curPath);
     }
 
-    public getMessageFile(mailbox: string, filename: string): BunFile {
-        return this.storage.file(path.join(this.curOf(mailbox), filename));
+    public getMessageFile(mailbox: string, filename: string, subdir: string = PATHS.MAIL.CUR): BunFile {
+        return this.storage.file(path.join(this.mailboxDir(mailbox), subdir, filename));
+    }
+
+    private async namesById(mailbox: string, subdir?: string): Promise<Map<string, string>> {
+        return new Map((await this.namesIn(mailbox, subdir)).map((name) => [getMailIDfromFileName(name), name]));
     }
 
     // Only a folder known gone is empty: on any other error, such as EACCES, a sync would drop every row.
-    private async readCur(mailbox: string): Promise<string[]> {
+    private async namesIn(mailbox: string, subdir: string = PATHS.MAIL.CUR): Promise<string[]> {
         try {
-            return await this.storage.readdir(this.curOf(mailbox));
+            return await this.storage.readdir(path.join(this.mailboxDir(mailbox), subdir));
         } catch (e: unknown) {
             if (isEnoent(e)) return [];
             throw e;
