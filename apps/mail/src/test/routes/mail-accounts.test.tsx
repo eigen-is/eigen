@@ -29,7 +29,14 @@ const ME = 'a1b2'.repeat(8);
 const SALES_ID = '5a1e'.repeat(8);
 const SALES = `team_${SALES_ID}`;
 const OTHER = `team_${'0000'.repeat(8)}`;
-const SALES_TEAM = { id: SALES_ID, name: 'Sales', mailAddress: 'sales@example.org', members: [], mounts: [] };
+const SALES_TEAM = {
+    id: SALES_ID,
+    name: 'Sales',
+    mailAddress: 'sales@example.org',
+    mailAliases: [],
+    members: [],
+    mounts: [],
+};
 
 const session = { isAuthenticated: true, user: { id: ME, email: 'jan@example.org', name: 'Jan' } };
 const realAuth = { ...(await import('@workspace/lib/auth')) };

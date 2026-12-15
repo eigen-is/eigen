@@ -33,9 +33,11 @@ export function useMailAccounts(): MailAccounts {
 
     const accounts = useMemo(() => {
         if (!user || !mailEnabled) return [];
-        const own = { ownerId: user.id, name: user.name, address: user.email };
-        const ofTeams = (teams ?? []).flatMap(({ id, name, mailAddress }) =>
-            mailAddress === null ? [] : [{ ownerId: teamOwnerId(id), name, address: mailAddress }],
+        const own = { ownerId: user.id, name: user.name, address: user.email, aliases: [] };
+        const ofTeams = (teams ?? []).flatMap(({ id, name, mailAddress, mailAliases }) =>
+            mailAddress === null
+                ? []
+                : [{ ownerId: teamOwnerId(id), name, address: mailAddress, aliases: mailAliases }],
         );
         return hasMailbox ? [own, ...ofTeams] : ofTeams;
     }, [user, mailEnabled, hasMailbox, teams]);
