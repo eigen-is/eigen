@@ -4,7 +4,7 @@
 
 import { memberAddress } from '@workspace/lib/validation';
 import { and, eq } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias as aliasedTable } from 'drizzle-orm/sqlite-core';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../auth/auth';
 import { getMailDomain, isInternalAddress, isRoleAddress } from '../config/server-config';
@@ -22,7 +22,7 @@ export type AddressOwner =
 // the mail domain no row is a team's, so a changed domain frees the old addresses.
 export async function addressOwner(address: string): Promise<AddressOwner> {
     const stored = memberAddress(address, getMailDomain());
-    const main = alias(mailAddress, 'main');
+    const main = aliasedTable(mailAddress, 'main');
     // The address's row joined to its team's main row, which alone holds where the team's mail goes.
     const row = isInternalAddress(stored)
         ? getAuthDrizzleDb()
