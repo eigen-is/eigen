@@ -68,7 +68,8 @@ type ValueRowsProps = {
     problems?: readonly (string | false | null)[];
     // The server's word about a row, shown at once.
     errors?: readonly (string | undefined)[];
-    endAddon?: ReactNode;
+    // A row's addon from its text, such as a domain only a row without one shows.
+    endAddon?: (value: string) => ReactNode;
     maxLength?: number;
     // Without it the last row stays, and only its text can be cleared.
     allowNone?: boolean;
@@ -103,7 +104,7 @@ export function ValueRows({
                         onChange={(next) => onChange(values.with(index, next))}
                         problem={problems?.[index]}
                         error={errors?.[index]}
-                        endAddon={endAddon}
+                        endAddon={endAddon?.(value)}
                         maxLength={maxLength}
                     />
                     {(allowNone || values.length > 1) && (

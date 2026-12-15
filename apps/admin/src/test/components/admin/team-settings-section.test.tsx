@@ -6,8 +6,9 @@
 // the address only when something changed and warns before Save of what a switch costs. A taken address is refused
 // under its field. Extra addresses sit under the address while the team has one: rows added and removed are saved as
 // what changed, a bad row or one the server finds taken is refused under that row, a retry after a later write failed
-// diffs against what the address write saved, Add stops at the cap, and Off warns that they go too. The view names the
-// address, its kind, its extra addresses and whether its mail reaches anyone.
+// diffs against what the address write saved, one on a former mail domain shows whole and can be removed, Add stops at
+// the cap, and Off warns that they go too. The view names the address, its kind, its extra addresses and whether its
+// mail reaches anyone.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { AppError, onMutationError } from '@workspace/lib/api-error';
 import { QUOTA_MIN_MB, TEAM_ALIASES_MAX } from '@workspace/lib/constants/settings';
@@ -478,6 +479,24 @@ test('a row added, saved by the address write before a later write failed, and r
     await click('Save');
     expect(save.mock.calls[1]?.[0]).toMatchObject({
         address: { address: 'sales@test.eigen.is', mailbox: true, internalOnly: false, aliases: { remove: [press] } },
+    });
+});
+
+test('an extra address on a mail domain the server had before shows whole, keeps a save open and is removed', async () => {
+    const old = 'contact@old.example';
+    teamSettings = { ...SALES_MAILBOX, aliases: [old, 'press@test.eigen.is'] };
+    await openForm();
+    expect(extraRows().map((input) => input.value)).toEqual([old, 'press']);
+    expect(extraRow(0).parentElement?.textContent).not.toContain('@test.eigen.is');
+    expect(extraRow(1).parentElement?.textContent).toContain('@test.eigen.is');
+    await type('Team name', 'Studio');
+    await click('Save');
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ address: undefined, name: 'Studio' });
+    await click('Edit');
+    await act(async () => removeButtons()[0]?.click());
+    await click('Save');
+    expect(save.mock.calls[1]?.[0]).toMatchObject({
+        address: { address: 'sales@test.eigen.is', mailbox: true, internalOnly: false, aliases: { remove: [old] } },
     });
 });
 

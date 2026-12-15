@@ -80,7 +80,7 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
     const { data: calendars = [], isLoading: calendarsLoading } = useCalendars(ownerId, !!settings && calendarEnabled);
     const homeDataLabel = useHomeDataLabel();
 
-    const savedAddress = teamAddressDraft(settings);
+    const savedAddress = teamAddressDraft(settings, mailDomain);
     const { mail } = savedAddress;
     // The list stays cached after the calendar is turned off.
     const defaultCal = calendarEnabled ? calendars.find((c) => c.isDefault) : undefined;
@@ -193,7 +193,7 @@ function TeamSettingsForm({
     const [taken, setTaken] = useState<TeamAddressTaken>();
     // A later write can fail after the address saved, and a retry must diff the extra addresses against what it saved.
     const save = useSaveTeamSettings(team.id, organizationId, (mail) =>
-        setInitial((prev) => ({ ...prev, ...teamAddressDraft(mail) })),
+        setInitial((prev) => ({ ...prev, ...teamAddressDraft(mail, mailDomain) })),
     );
     const uploadAvatar = useUploadTeamAvatar(team.id);
     const removeAvatar = useRemoveTeamAvatar(team.id);
@@ -206,7 +206,7 @@ function TeamSettingsForm({
         homeData: draft.homeDataMaxMB !== '' && quotaProblem(Number(draft.homeDataMaxMB)),
         mount: draft.mountMaxMB !== '' && quotaProblem(Number(draft.mountMaxMB)),
         address: mailDomain && teamAddressProblem(draft),
-        aliases: mailDomain ? teamAliasProblems(draft) : [],
+        aliases: mailDomain ? teamAliasProblems(draft, initial) : [],
     };
 
     const changed = JSON.stringify(draft) !== JSON.stringify(initial);

@@ -113,9 +113,9 @@ export function TeamAddressFields({
                         addLabel="Add address"
                         values={draft.aliases}
                         onChange={(aliases) => onChange({ aliases })}
-                        problems={teamAliasProblems(draft)}
+                        problems={teamAliasProblems(draft, saved)}
                         errors={draft.aliases.map((alias) => takenAs('alias', alias))}
-                        endAddon={`@${mailDomain}`}
+                        endAddon={(alias) => !alias.includes('@') && `@${mailDomain}`}
                         maxLength={ALIAS_LOCAL_PART_MAX_LENGTH}
                         allowNone
                         limit={{
@@ -155,30 +155,33 @@ export function teamAddressProblem(draft: TeamAddressDraft): string | null | und
     return validateTeamLocalPart(localPart);
 }
 
-// One problem per extra address, as teamAddressProblem's for the main one. An empty row is left out of the save.
-export function teamAliasProblems(draft: TeamAddressDraft): (string | null)[] {
+// One problem per extra address, as teamAddressProblem's for the main one. An empty row is left out of the save, and a
+// row kept as saved needs no check, though it may be on a mail domain the server had before.
+export function teamAliasProblems(draft: TeamAddressDraft, saved: TeamAddressDraft): (string | null)[] {
     if (draft.mail === 'off') return [];
     const localParts = draft.aliases.map((alias) => alias.trim().toLowerCase());
-    return localParts.map((localPart, index) => {
+    return draft.aliases.map((alias, index) => {
+        const localPart = alias.trim().toLowerCase();
         if (!localPart) return null;
-        return (
-            validateAliasLocalPart(localPart) ??
-            (localParts.indexOf(localPart) < index
-                ? 'Already in the list'
-                : localPart === draft.address.trim().toLowerCase()
-                  ? "This is the team's address"
-                  : null)
-        );
+        if (localParts.indexOf(localPart) < index) return 'Already in the list';
+        if (localPart === draft.address.trim().toLowerCase()) return "This is the team's address";
+        if (saved.aliases.includes(alias)) return null;
+        return validateAliasLocalPart(localPart);
     });
 }
 
-// The form's choice for an address as it is saved, undefined while the team loads.
-export function teamAddressDraft(saved: TeamMail | undefined): TeamAddressDraft {
+// The form's choice for an address as it is saved, undefined while the team loads. An extra address off the mail domain,
+// as after the domain changed, stays whole, so it shows as it is and its removal names it.
+export function teamAddressDraft(saved: TeamMail | undefined, mailDomain: string | undefined): TeamAddressDraft {
     if (!saved?.address) return { mail: 'off', address: '', aliases: [], internalOnly: false };
+    const asTyped = (alias: string) => {
+        const localPart = addressLocalPart(alias);
+        return mailDomain && memberAddress(localPart, mailDomain) !== alias ? alias : localPart;
+    };
     return {
         mail: saved.mailbox ? 'mailbox' : 'copies',
         address: addressLocalPart(saved.address),
-        aliases: saved.aliases.map(addressLocalPart),
+        aliases: saved.aliases.map(asTyped),
         internalOnly: saved.internalOnly,
     };
 }
