@@ -106,7 +106,7 @@ Accepted: an account that does end up beside a team's main address, while the te
 
 Accepted: while hosted mail is off, Admin hides a team's addresses, so addresses saved before can be cleared only through `PUT /team/:ownerId/address`: all of them with `address: null`, one extra with `remove`. Turning hosted mail off on a running server is rare. Reopen if an admin gets stuck on it.
 
-Accepted: when a save of the team's settings fails after its address was written, and the admin then puts the address choice back in the same open form, the form sees no change and the written address stays. The team's page shows what is stored, and no stored mail is lost. It takes a failed save and a change of mind in one form. Reopen if an admin meets it.
+Accepted: when a save of the team's settings fails after its address was written, and the admin then puts the address choice back in the same open form, the form sees no change and what was written stays: the new address, or after a save to Off no address at all, with the extra ones gone and mail refused. The team's page shows what is stored, and no stored mail is lost. It takes a failed save and a change of mind in one form. Reopen if an admin meets it.
 
 ## A team's extra addresses are marked rows of the same table
 
