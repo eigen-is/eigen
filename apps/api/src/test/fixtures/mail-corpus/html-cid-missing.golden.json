@@ -21,6 +21,5 @@
   },
   "text": "Broken image:",
   "html": "<p>Broken image: <img src=\"cid:missing@x\"></p>\n",
-  "textAsHtml": "<p>Broken image:</p>",
   "attachments": []
 }

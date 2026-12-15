@@ -13,6 +13,7 @@ import { Building, Calendar, Mail, MapPin, Phone } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge } from '../badge';
 import { DetailSection } from '../layout/app/detail-item';
+import { LinkedText } from '../linked-text';
 import { MailComposeLink } from './mail-compose-link';
 import { UserDetailHero } from './user-detail-hero';
 
@@ -56,7 +57,7 @@ export function ContactDetailCard({ contact, labels, mailOwnerId, className }: C
                 }
             />
 
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
                 <DetailSection label="Contact information">
                     <div className="space-y-4">
                         {contact.email.length > 0 && (
@@ -114,7 +115,9 @@ export function ContactDetailCard({ contact, labels, mailOwnerId, className }: C
 
                 {contact.notes && (
                     <DetailSection label="Notes">
-                        <div className="whitespace-pre-wrap">{contact.notes}</div>
+                        <div className="whitespace-pre-wrap">
+                            <LinkedText text={contact.notes} truncate />
+                        </div>
                     </DetailSection>
                 )}
             </div>

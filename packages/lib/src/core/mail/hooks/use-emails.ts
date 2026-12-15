@@ -4,14 +4,21 @@
 // the change failed or a list fetch may have read before it.
 
 import type { InfiniteData, QueryClient, UseInfiniteQueryResult } from '@tanstack/react-query';
-import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+    CancelledError,
+    skipToken,
+    useInfiniteQuery,
+    useMutation,
+    useQuery,
+    useQueryClient,
+} from '@tanstack/react-query';
 import { getMailComposeUrl, mailApi } from '@workspace/lib/api';
 import { cancelLoaded, inTurns, reportFailed } from '@workspace/lib/bulk';
 import { MAIL_PAGE_SIZE } from '@workspace/lib/constants/mail';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { Email, EmailFlags, EmailSummary, MailboxPage, MailPageCursor } from '@workspace/lib/types/mail';
 import { useCallback, useMemo } from 'react';
-import { AppError, onMutationError } from '../../api-error';
+import { AppError, isRefusal, onMutationError } from '../../api-error';
 import { searchKeys } from '../../search';
 import { useMailAccount } from '../mail-account';
 import type { EmailPatch } from './keys';
@@ -54,14 +61,16 @@ export function useEmail(messageId: string | undefined) {
 
     return useQuery({
         queryKey: emailKeys.detail(ownerId, messageId ?? ''),
-        queryFn: messageId ? () => fetchEmail(ownerId, messageId) : skipToken,
+        // The signal ends the server's work on a message its reader left.
+        queryFn: messageId ? ({ signal }) => fetchEmail(ownerId, messageId, signal) : skipToken,
         enabled: !!ownerId,
         staleTime: Infinity,
-        retry: 1,
+        retry: (failures, error) => failures < 1 && !isRefusal(error),
     });
 }
 
-// For reply and forward, which need the body. A message that fails to load reads as none.
+// For reply and forward, which need the body. A message that fails to load is toasted and reads as none. It shares the
+// open message's fetch, which a reader who leaves cancels: that reads as none too, and is no error.
 export function useEmailById(): (messageId: string) => Promise<Email | null> {
     const queryClient = useQueryClient();
     const { ownerId } = useMailAccount();
@@ -74,7 +83,8 @@ export function useEmailById(): (messageId: string) => Promise<Email | null> {
                 queryFn: () => fetchEmail(ownerId, messageId),
                 staleTime: Infinity,
             });
-        } catch {
+        } catch (error) {
+            if (!(error instanceof CancelledError)) onMutationError(error);
             return null;
         }
     };
@@ -162,8 +172,8 @@ export function useOpenWriteEmailTo(): (addresses: string | readonly string[]) =
     };
 }
 
-async function fetchEmail(ownerId: string, messageId: string): Promise<Email> {
-    const response = await mailApi({ ownerId }).message({ id: messageId }).get();
+async function fetchEmail(ownerId: string, messageId: string, signal?: AbortSignal): Promise<Email> {
+    const response = await mailApi({ ownerId }).message({ id: messageId }).get({ fetch: { signal } });
     if (response.error) throw new AppError(response);
     return response.data;
 }

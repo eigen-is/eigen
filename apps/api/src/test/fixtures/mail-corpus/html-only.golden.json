@@ -21,6 +21,5 @@
   },
   "text": "Hello World",
   "html": "<html><body><p>Hello <b>World</b></p></body></html>\n",
-  "textAsHtml": "<p>Hello World</p>",
   "attachments": []
 }

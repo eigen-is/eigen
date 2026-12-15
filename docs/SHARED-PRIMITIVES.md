@@ -11,7 +11,7 @@ Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's que
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (343)
+## Components (344)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -249,6 +249,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `TooltipButton` | `@workspace/ui/components/layout/toolbar` | packages/ui/src/components/layout/toolbar/tooltip-button.tsx |
 | `LinkAddressField` | `@workspace/ui/components/link-fields` | packages/ui/src/components/link-fields.tsx |
 | `LinkTextField` | `@workspace/ui/components/link-fields` | packages/ui/src/components/link-fields.tsx |
+| `LinkedText` | `@workspace/ui/components/linked-text` | packages/ui/src/components/linked-text.tsx |
 | `MailOffState` | `@workspace/ui/components/mail` | packages/ui/src/components/mail/mail-off-state.tsx |
 | `MessageView` | `@workspace/ui/components/mail` | packages/ui/src/components/mail/message-view.tsx |
 | `ColorPicker` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker.tsx |
@@ -2279,7 +2280,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EMAIL_MAX_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `FAILED_RESTORE_SUFFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `FIELD_MESSAGES` | `@workspace/lib/validation` | packages/lib/src/validation/field-messages.ts |
+| `findLinks` | `@workspace/lib/validation` | packages/lib/src/validation/find-links.ts |
 | `findMentions` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
+| `findWebLinks` | `@workspace/lib/validation` | packages/lib/src/validation/find-links.ts |
 | `fitName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `formatMention` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `incompleteReason` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |

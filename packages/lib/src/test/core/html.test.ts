@@ -48,6 +48,7 @@ describe('stripTagsServer', () => {
         stripTagsServer('<'.repeat(64 * 1024));
         expect(performance.now() - start).toBeLessThan(100);
         expect(stripTagsServer('a < b <p>c</p>')).toBe('a < b c');
+        expect(stripTagsServer('<p>a < b and c > d</p><p>1 <2> 3</p>')).toBe('a < b and c > d\n\n1 <2> 3');
     });
 
     // A raw-text element's content is code or a fallback no page shows, never text: drop it whole.
@@ -63,7 +64,20 @@ describe('stripTagsServer', () => {
         const start = performance.now();
         stripTagsServer('<style> </style'.repeat(4 * 1024));
         stripTagsServer('<p><script>'.repeat(4 * 1024));
+        stripTagsServer(`<style>${'</style '.repeat(64 * 1024)}`);
+        stripTagsServer('<!--'.repeat(64 * 1024));
         expect(performance.now() - start).toBeLessThan(100);
+    });
+
+    test('a <br> breaks the line whatever attributes it has', () => {
+        expect(stripTagsServer('a<br>b<br/>c<br clear="all">d<brx>e')).toBe('a\nb\nc\nde');
+    });
+
+    test('drops a comment whole, whichever of a comment and a raw-text element opens first', () => {
+        expect(stripTagsServer('a<!-- <b>x</b> > y -->b<!---->c<!-->d')).toBe('abcd');
+        expect(stripTagsServer('<!-- <style> -->a<style><!-- p{} </style>b')).toBe('ab');
+        expect(stripTagsServer('a<!--[if mso]><p>x</p><![endif]--><![if !mso]>b<![endif]>')).toBe('ab');
+        expect(stripTagsServer('a<!-- b')).toBe('a');
     });
 
     test('handles empty input', () => {

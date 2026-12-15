@@ -65,4 +65,4 @@ You can add a signature that's included on the messages you write. See [Create a
 
 ## Calendar invites
 
-When a message contains a calendar invite, Mail shows it as a card inside the message, with the event name, time, and location. Click **View in Calendar** to open it in Calendar.
+When a message contains a calendar invite, Mail shows it as a card inside the message, with the event name, time, and location. Click **View in Calendar** to open it in Calendar. If the card says the sender could not be verified, the event is not in your calendar. If you trust the message, add it yourself: see [Import events from a calendar file](/support/calendar/import-events).

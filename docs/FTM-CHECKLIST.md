@@ -201,7 +201,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 87 | Repeating events: daily, weekly, monthly, every other week | Partly | Daily, weekly, monthly, yearly and weekdays. "Every other week" can't be made in the web app | [Calendar pack](ROADMAP.md#calendar-pack) |
 | 88 | Accept or decline invitations in the calendar | Yes | Accept, Maybe or Decline, for one date or the series | |
 | 89 | Reminders | Partly | The API and CalDAV keep reminders, so a phone's calendar shows them, but the web form has no reminder field | [Calendar pack](ROADMAP.md#calendar-pack) |
-| 90 | A video meeting link on an event | No | A link can be typed into Location or Description, and shows as text, not as a link | [Calendar pack](ROADMAP.md#calendar-pack) |
+| 90 | A video meeting link on an event | No | A link typed into Location or Description opens with a click, but Eigen adds none itself | [Calendar pack](ROADMAP.md#calendar-pack) |
 | 91 | Pick a meeting room | No | Location is free text; no rooms or resources | None |
 | 92 | Search events by address and title | No | Calendars are not searchable | ROADMAP.md "Search: calendar events"; [Calendar pack](ROADMAP.md#calendar-pack) |
 | 93 | Choose the date and time format and the first day of the week | No | Fixed: every time reads on a 24-hour clock, by the owner's ruling, and weeks start on Monday | [Calendar pack](ROADMAP.md#calendar-pack) |
@@ -297,7 +297,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 
 ## Video meetings
 
-Eigen has no video meetings and no code toward them: no WebRTC, no screen sharing, and no tie to Jitsi, BigBlueButton or similar. A calendar event can't even carry a meeting link as a link (row 90). The [Calendar pack](ROADMAP.md#calendar-pack) gives events a video link to a Jitsi or BigBlueButton server the admin names, which answers rows 158, 159 and 174 in part; nothing plans video in Eigen itself.
+Eigen has no video meetings and no code toward them: no WebRTC, no screen sharing, and no tie to Jitsi, BigBlueButton or similar. The [Calendar pack](ROADMAP.md#calendar-pack) gives events a video link to a Jitsi or BigBlueButton server the admin names, which answers rows 158, 159 and 174 in part; nothing plans video in Eigen itself.
 
 | # | Requirement | Eigen |
 |---|---|---|

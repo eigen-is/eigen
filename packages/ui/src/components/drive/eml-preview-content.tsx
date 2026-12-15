@@ -51,6 +51,7 @@ function EmlMessage({
                         date={data.date}
                         html={data.html}
                         text={data.text}
+                        htmlOmitted={data.htmlOmitted}
                         attachments={<PreviewAttachments data={data} />}
                     />
                 </div>

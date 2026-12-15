@@ -1,24 +1,17 @@
 // Turns a message's `.eml` bytes into the Email the mail store hands out. The index and the sync take the body-less
-// parse, and only the reader's parse hands out a body: sanitized, and for a draft with its references read back out.
-// A second, stricter sanitize is the `.eml` preview's own.
+// parse, and only the reader's parse hands out a body: sanitized in a child process, and for a draft with its references
+// read back out. The `.eml` preview parses and sanitizes on its own.
 
 import type { Email, ParsedMail } from '@workspace/lib/types/mail';
 import { isListedFile } from '@workspace/lib/types/mail';
 import type { BunFile } from 'bun';
-import DOMPurify from 'isomorphic-dompurify';
-import { timeSync } from '../../utils/timing';
-import { parseMail } from './mail-parser';
+import { ApiError } from '../core/errors';
+import { runMailBody } from '../document/transform/run-transform';
+import { inlineCidImages, isOversizeHtml, parseMail } from './mail-parser';
 import { buildRecipientSummary } from './mailutils';
 import { cutDraftReferences } from './reference-links';
 
-// The rule for every surface that renders a message: `target` keeps an attachment pill out of the mail view, and a
-// <form> DOMPurify would keep by default can post the reader's input anywhere.
-export const READER_SANITIZE_CONFIG = { FORCE_BODY: true, ADD_ATTR: ['target'], FORBID_TAGS: ['form'] };
-
-// Every surface that renders a message sanitizes here, a stricter one with its own config.
-export function sanitizeMailHtml(html: string, config: typeof READER_SANITIZE_CONFIG = READER_SANITIZE_CONFIG): string {
-    return timeSync('sanitize mail', () => DOMPurify.sanitize(html, config));
-}
+const UNREADABLE_DRAFT = 'This draft is too large or too complex to open here. It is kept as it is.';
 
 // A parse knows the bytes, not the file, so the received time is the store's to add.
 type ParsedEmail = Omit<Email, 'receivedAt'>;
@@ -41,17 +34,29 @@ export function indexedEmailOf(messageId: string, mailbox: string, parsedMail: P
     return { ...toEmail(messageId, mailbox, parsedMail, size), html: null };
 }
 
-// The one entry that hands out a body, sanitized: every surface that renders a message reads its result. A draft's
-// references come out first, because the sanitize drops the comment they sit in.
-export function parseEmlForReader(messageId: string, mailbox: string, bytes: Buffer, isDraft: boolean): ParsedEmail {
+// The one entry that hands out a body, sanitized: every surface that renders a message reads its result. A body that
+// can't be sanitized is null, and the reader shows the text. A draft's references come out first, because the sanitize
+// drops the comment they sit in, and the images go in last, so their bytes never cross to the child.
+export async function parseEmlForReader(
+    messageId: string,
+    mailbox: string,
+    bytes: Buffer,
+    isDraft: boolean,
+    signal?: AbortSignal,
+): Promise<ParsedEmail> {
     const parsedMail = parseMail(bytes);
     const draft = isDraft ? cutDraftReferences(parsedMail.html ?? '') : undefined;
     if (draft) parsedMail.html = draft.html;
+    let htmlOmitted = false;
     if (parsedMail.html) {
-        const html = parsedMail.html;
-        parsedMail.html = sanitizeMailHtml(html).replace(/\s+/g, ' ').trim();
+        const html = isOversizeHtml(parsedMail.html) ? null : await runMailBody(parsedMail.html, signal);
+        // The composer would save the text over the draft's HTML, so it never gets the one without the other.
+        if (html === null && isDraft) throw new ApiError(422, UNREADABLE_DRAFT);
+        htmlOmitted = html === null;
+        parsedMail.html = html && inlineCidImages(html, parsedMail.attachments);
     }
-    return { ...toEmail(messageId, mailbox, parsedMail, bytes.length), driveReferences: draft?.driveReferences };
+    const email = toEmail(messageId, mailbox, parsedMail, bytes.length);
+    return { ...email, htmlOmitted, driveReferences: draft?.driveReferences };
 }
 
 function toEmail(messageId: string, mailbox: string, parsedMail: ParsedMail, size: number): ParsedEmail {

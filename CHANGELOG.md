@@ -11,6 +11,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Team mailboxes in Mail** — members read a team's mail in one shared mailbox and answer from the team's address. Switch between your own mail and your teams' at the top of the sidebar
 - **Team mailboxes in mail apps** — add one to Thunderbird, Apple Mail or a phone with the team's address and an app password of your own. A member who leaves the team is signed out of it
 - **Mark as unread in Mail** — right-click a message or a selection, or open a message's **⋮** menu, for **Mark as unread** or **Mark as read**
+- **Links in events, invitations and contacts** — a web address in an event's description or location, an invitation's location or a contact's notes opens with a click. In an event or invitation a long one is cut to one line, and copying it gives the whole address
 - **Linked documents in mail to a team** — a document you link and share with **Share & send** opens for every member. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Outside guests on a team's event** — a team with a mailbox invites them from its own address, and their answers show on the event. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Remove 2FA in Admin** — a 2FA column in Users shows who has it on, and **Remove 2FA** turns it off for a member who lost their authenticator and codes, never an admin or the owner, and emails them. A locked-out admin or owner uses `./eigen reset-2fa`. Thanks to [Tobias Sattler](https://github.com/seitsu)
@@ -26,6 +27,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **A user's and a team's page in Admin** — a user's details read as plain text, and **Edit** changes the role, removes 2FA, allows SSO or reactivates. **Reset password** and **Sign out everywhere** are buttons under Sign-in, and **Deactivate**, **Delete user** and **Delete team** sit in a Danger zone at the bottom, where the toolbar had small icons. The groups look like those in **Settings**
 - **Backups in Admin** — the backups of the server, a user and a team look and work the same: make one at the top, with every backup below it. **Restore** is a button on each, where you had to hover for a small icon, and for the server it shows the commands with that backup's name in them
 - **Large mailboxes** — marking mail read, moving, deleting and receiving it no longer hold up the server for everyone. A mail app marking 10,000 messages read is done at once, where it took about 4 seconds
+- **Links in Mail** — a link in a mail opens in a new tab, where it took the place of Mail, and a web address written as plain text in a formatted mail can be clicked too
+- **Plain-text mail** — it shows with the blank lines, indents and spaces its sender typed
+- **Very heavy mails** — a mail with over 2 MB of formatting, or one that takes over 5 seconds to prepare, shows as plain text, with **Download original** above it. A draft that heavy is not opened, so its formatting is never lost
+- **Memory for Mail** — with Mail on, the server keeps a process ready that prepares mail for reading, which takes about 120 MB
 - **Mail to an unknown address** — another server sending to an address on your mail domain that nobody holds is refused at once, instead of the mail bouncing later. While Eigen restarts or updates, other servers are told to try again later. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Connected mail apps** — the mail server takes up to 100 connections to one mailbox from one internet address, where it took 10, and more than 100 in all
 - **The row under the pointer** — in every list it turns grey, and at once, where it looked the same as the open row. In Drive's grid a hovered file gets a fainter border than the open one
@@ -34,7 +39,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Today in Calendar** — the day has a light grey background in the month, week and 3-day views, and the weekend no longer has one
 - **Colors of a conditional format in Sheets** — the color grid closes once you pick one
 - **Cards, comments and events** — in light mode each has a soft stripe of its color at the left, as it had in dark mode
-- **People and teams without a photo** — their picture is in one of Eigen's accent colors, and a member's has the color of their cursor in a shared document. Contacts outside Eigen each have a color, where all had the same red circle
+- **People and teams without a photo** — their picture is in one of Eigen's accent colors, a person's a little lighter at the top, and a member's has the color of their cursor in a shared document. Contacts outside Eigen each have a color, where all had the same red circle
 - **The column at the right** — an open event, mail or file no longer has a line at its left
 - **The top of every app** — the button that makes something new has the same plus everywhere and lines up with the bar beside it, and the title in that bar is a little bigger
 - **Settings in Space** — each setting is one row, its name and a hint at the left and its control at the right, on every page. A thick line starts each group. **Personal info** says who sees your name and picture. On a phone the control sits under its name
@@ -64,6 +69,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Avatars and the command palette** — a page that shows only the avatars of members and teams, and the closed command palette, no longer download your whole address book
 - **Deleting a folder for good in Drive** — a file you trashed from inside it earlier stays in the Trash, and its restore puts it at the top of the drive
 - **Vertical alignment in Sheets** — a cell without its own vertical alignment sits at the bottom, as in Excel and Google Sheets, on screen, in downloads and for tick boxes. Such cells in existing spreadsheets move down
+- **Presenting in Slides** — the images of the next slide load ahead, so it shows at once
 - **Shares with an `xn--` address** — a share made to `zoe@xn--mnchen-3ya.de` no longer reaches that guest, because Eigen now keeps the address as `zoe@münchen.de`. Share again
 - **Addresses on a contact** — a contact's page shows email addresses in small letters, and an international domain as people read it. The contact keeps what you typed
 - **Bar charts** — a bar chart saved before this update in Docs, Sheets, Slides or Vector shows "This chart can't be shown" and must be made again
@@ -90,10 +96,15 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Refused recipients in Mail** — when the mail server turns down some of a message's recipients, or all of them for good, Mail names them, instead of counting the message as sent to everyone or saying only that sending failed. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Share & send in Mail** — the button you pressed shows a spinner while the mail goes out, where all buttons only turned grey
 - **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again
+- **Mails that don't open** — Mail says why and offers **Try again**, where it said "Email not found"
+- **Search in Mail** — a new mail with only formatted text and an attachment turns up in search and shows its first words in the list
+- **Pictures in mail** — pictures inside a mail that stayed empty because of how the mail names them show
+- **Email addresses in plain-text mail** — an address such as `sean.o'brien@example.com` links whole, where a click wrote to `brien@example.com`, and a name such as `@John` is no longer a dead link
 - **Sending while a file uploads** — **Send** in Mail waits until every attachment is in, where a quick send went out without the file
 - **Reloading while you write an email** — Mail opens the saved draft with its text and attachments, where it opened an empty email and typing on made a second draft
 - **Your own copy of a team's event** — when you change a team's event you are a guest of, the event in your own calendar changes too
-- **Invitations in Mail** — an invitation that doesn't list you, such as a forwarded one, stays an email and no longer lands on your calendar. A cancellation that names only other guests leaves your event in place
+- **Invitations in Mail** — an invitation that doesn't list you, such as a forwarded one, stays an email and no longer lands on your calendar. A cancellation that names only other guests leaves your event in place.
+- **Invitations from a sender Eigen can't verify** — Mail says that the event is not in your calendar, where **View in Calendar** opened on nothing
 - **Dates of an event in Calendar** — clearing the start date no longer replaces the page with an error and loses what you typed. A new start date moves the end along, so an event past midnight or over several days keeps its length
 - **End time of an event in Calendar** — clicking into the end time of an event over several days and out again no longer ends it on its first day
 - **Calendar before 1970** — a day, week or month before 1970 shows its events, where Calendar showed none
@@ -124,6 +135,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Labels in Contacts** — the pencil beside a label opens only its settings, where it also opened the label's page
 - **Start chat and Send email in Contacts** — they no longer show for a contact whose email field holds no address, where they could only fail
 - **Older messages in Chat** — scrolling to the top of a chat keeps loading older messages, where it stopped after one batch
+- **Links in Chat** — a web address with brackets in it, such as many on Wikipedia, links whole
 - **Reply counts on comments** — deleting a reply that another open tab already deleted no longer lowers the comment's reply count a second time
 - **Drive links ending in /root** — the link opens the drive of the owner and mount the address names, where it always opened your own
 - **Default storage in Admin** — S3 details you typed under **Server settings** › **Defaults** stay when you switch the storage type away and back
@@ -134,6 +146,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Restoring a backup in Admin** — the question names the person or team, not their internal id
 - **Keyboard shortcuts in Space** — a click on the words turns them on too, where only the switch itself worked
 - **Screen readers** — switches, menus and copy fields that had no name, such as a team drive's switch and Calendar's view choice, say what they are
+- **Clicking in a text box** — a click anywhere in the email signature, the onboarding text in Admin or a card's description starts typing, where only a click on its first lines did
 - **Tall text in Sheets** — text taller than its row shows its first lines on screen, as in Google Sheets, where a short row cut off its top
 - **About page** — scrolling stops at the footer, where it went on into empty space below it
 
@@ -141,6 +154,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 - **Team mounts** — team members can no longer read a team mount's S3 secret in the team's settings, which the fix in 0.3.3 missed. Only the owner backs up or downloads a team, whose backup holds that secret
 - **S3 secrets** — a saved S3 secret is never shown again, in **Settings** or in a team's **Edit mount**. Leave the field empty to keep it while the bucket and prefix stay the same. A new team mount asks for its secret
+- **Crafted mails** — a mail written to overload the server can no longer hold it up for everyone, when it arrives or when someone opens it
 
 ## [0.5.1] - 2026-12-09
 
