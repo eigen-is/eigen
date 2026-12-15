@@ -518,6 +518,15 @@ describe('a download and the Home it holds', () => {
         expect(downloads.open).toBe(0);
     });
 
+    test('a HEAD reads no message and holds nothing', async () => {
+        const seen = onFirstMessage(['big.0', 'big.5'], async () => {});
+        const res = await authedRequest(user.sessionToken, `/mail/${user.id}/export`, { method: 'HEAD' });
+        expect(res.status).toBe(405);
+        expect(res.headers.get('allow')).toBe('GET');
+        expect(seen.read).toEqual([]);
+        expect(downloads.taken).toBe(0);
+    });
+
     test('a close of the Home ends the paused download at once', async () => {
         const body = present((await download(user)).body, 'a body').getReader();
         await body.read();
