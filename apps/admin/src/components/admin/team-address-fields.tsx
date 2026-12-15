@@ -40,8 +40,8 @@ const TEAM_MAIL_HINTS: Record<TeamMailChoice, string> = {
 
 export const NO_MEMBERS_NOTE = 'This team has no members, so nobody can read its mailbox.';
 
-// The addresses as the admin types them: their local parts, which the fields show before the mail domain. They and
-// internalOnly keep their values under a choice that doesn't show them, so switching back finds them again.
+// The addresses as the admin types them, local parts before the mail domain but for an extra address saved off it. They
+// and internalOnly keep their values under a choice that doesn't show them, so switching back finds them again.
 export type TeamAddressDraft = { mail: TeamMailChoice; address: string; aliases: string[]; internalOnly: boolean };
 
 // The server's word that an address is taken, with the field and the text it was about, so other text drops it.
