@@ -128,7 +128,6 @@ export function PresentMode({ frame, nextFrame, elements, onNext, onPrev, onExit
     );
 }
 
-// The pictures a slide draws: its image elements and its background.
 function imageUrls(frame: VectorFrame, elements: readonly VectorElement[], resolveMedia: MediaResolver): string[] {
     const names = elementsInFrame(elements, frame.id).flatMap((el) => (el.type === 'image' ? [el.mediaName] : []));
     const background = parseBackgroundFill(frame.background);
