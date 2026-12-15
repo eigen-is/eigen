@@ -20,7 +20,7 @@ const { MailAccountProvider } = await import('@workspace/lib/mail');
 const { PreviewProvider } = await import('@workspace/ui/components/preview-provider');
 const { EmailDetail } = await import('../../../components/mail/email-detail');
 
-const SALES = { ownerId: `team_${'5a1e'.repeat(8)}`, name: 'Sales', address: 'sales@example.org' };
+const SALES = { ownerId: `team_${'5a1e'.repeat(8)}`, name: 'Sales', address: 'sales@example.org', aliases: [] };
 
 const email = (id: string, isRead: boolean): Email => ({
     id,
