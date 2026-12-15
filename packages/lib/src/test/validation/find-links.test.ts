@@ -160,6 +160,16 @@ describe('findWebLinks', () => {
             'Join <https://teams.example/l/1>',
             ['https://teams.example/l/1'],
         ],
+        [
+            'an address right behind other text',
+            '@https://a.example/1 _https://a.example_ 123https://a.example',
+            ['https://a.example/1', 'https://a.example_', 'https://a.example'],
+        ],
+        [
+            'an address inside another, which stays one link',
+            'www.b.example/?u=https://a.example https://b.example/?u=https://a.example',
+            ['https://a.example', 'https://b.example/?u=https://a.example'],
+        ],
         ['an address between line breaks', 'one\nhttps://example.com/a\r\ntwo', ['https://example.com/a']],
     ])('%s', (_name, text, expected) => {
         const links = findWebLinks(text);

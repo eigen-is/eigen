@@ -28,6 +28,7 @@ const LINK_RE = new RegExp(
     'giu',
 );
 
+const WEB_SCHEME_RE = /https?:\/\//gi;
 const URL_END = /[\s<>"']/;
 const CLOSER_OF = new Map([
     ['(', ')'],
@@ -57,9 +58,17 @@ export function findLinks(text: string): TextLink[] {
     return links;
 }
 
-// Only what is written with http:// or https:// and an address behind it, so the text of each link is its href.
+// Only what is written with http:// or https://, whatever stands before it, so the text of each link is its href.
 export function findWebLinks(text: string): TextLink[] {
-    return findLinks(text).filter(({ start, end }) => /^https?:\/\/./i.test(text.slice(start, end)));
+    const links: TextLink[] = [];
+    let end = 0;
+    for (const { index: start, 0: scheme } of text.matchAll(WEB_SCHEME_RE)) {
+        if (start < end) continue; // inside the link before it
+        const from = start + scheme.length;
+        end = urlEnd(text, from);
+        if (end > from) links.push({ start, end, href: text.slice(start, end) });
+    }
+    return links;
 }
 
 // A URL ends before a closing bracket it did not open, and sentence punctuation at its end is not part of it.
