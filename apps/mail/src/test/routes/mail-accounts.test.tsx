@@ -232,6 +232,8 @@ async function open(url: string, state?: HistoryState) {
 
 const shows = (text: string) => document.body.textContent?.includes(text) === true;
 const showing = (text: string) => waitUntil(() => shows(text), `"${text}" on screen`);
+// The message's text is in a closed shadow root, so its pane stands for it.
+const isReading = () => document.querySelector('[data-document="email-detail"]') !== null;
 const mailAskedOf = (ownerId: string) => server.asked.filter((request) => request.includes(`/mail/${ownerId}/`));
 const release = (path: string) =>
     act(async () => {
@@ -268,7 +270,7 @@ function field(id: string): HTMLInputElement {
 test('the start page opens the inbox of the own account and keeps its search', async () => {
     const page = await open('/?mailId=mine&q=plans');
     await waitUntil(() => page.href() === `/${ME}/inbox?mailId=mine&q=plans`, 'the own inbox');
-    await showing('Hello');
+    await waitUntil(isReading, 'the open message');
 });
 
 test.each([
@@ -292,7 +294,7 @@ test("someone with only a team's mailbox opens on it", async () => {
 test("an address in a team's message opens the team's composer, also for someone with only that mailbox", async () => {
     session.user = { ...session.user, email: 'jan@elsewhere.example' };
     await open(`/${SALES}/inbox?mailId=ours`);
-    await showing('Hello');
+    await waitUntil(isReading, 'the open message');
     await click([...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('To: ')));
     const from = document.querySelector('[data-slot="popover-content"] a');
     expect(from?.getAttribute('href')).toEndWith(`/${SALES}/inbox?mode=compose&to=ada%40example.com`);
@@ -417,7 +419,7 @@ test("the composer writes from the team's name and address", async () => {
 
 test("reply all leaves out the team's address and keeps the person's", async () => {
     await open(`/${SALES}/inbox?mailId=ours`);
-    await showing('Hello');
+    await waitUntil(isReading, 'the open message');
     await click(button('Reply all'));
     await waitUntil(() => document.getElementById('to') !== null, 'the composer');
     expect(field('to').value).toBe('Ada <ada@example.com>, Jan <jan@example.org>');
@@ -562,7 +564,7 @@ test('the search, the selection, the open message and the undo stay behind in th
     await showing('My plans');
     const row = () => document.querySelector('.eigen-list-item');
     await click(row());
-    await showing('Hello');
+    await waitUntil(isReading, 'the open message');
     await click(button('Archive'));
     await waitUntil(() => server.asked.includes(`PUT /mail/${ME}/message/move`), 'the move');
     const search = document.querySelector('input[placeholder="Search emails..."]');
@@ -574,7 +576,7 @@ test('the search, the selection, the open message and the undo stay behind in th
     await showing('A quote');
     expect(document.querySelector<HTMLInputElement>('input[placeholder="Search emails..."]')?.value).toBe('');
     expect(shows('Found')).toBe(false);
-    expect(shows('Hello')).toBe(false);
+    expect(isReading()).toBe(false);
     expect(document.querySelector('[aria-selected="true"]')).toBeNull();
     expect(server.asked.some((request) => request.includes(`/search/${SALES}`))).toBe(false);
 
