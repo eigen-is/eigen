@@ -1,6 +1,6 @@
 # ooxml
 
-ooxml is the Office Open XML core that Eigen's docx, xlsx and pptx readers and writers run on. It opens a zip from an untrusted upload, reads it as an OPC package and parses its parts under one budget. It knows the vocabulary the three formats share: namespaces, markup compatibility, units, DrawingML colors and themes, and charts. It also writes: a zip that is the same bytes for the same input, a package with its content types and relationships, a plain theme and a chart part. Each format's own vocabulary has a module here too, so a format's reader and writer share one source of truth without importing each other. The format readers and writers live outside this folder and build on it.
+ooxml is the Office Open XML core that Eigen's docx, xlsx and pptx readers and writers run on. It opens a zip from an untrusted upload, reads it as an OPC package and parses its parts under one budget. It knows the vocabulary the three formats share: namespaces, markup compatibility, units, DrawingML colors and themes, and charts. It also writes: a zip that is the same bytes for the same input, a package with its content types and relationships, a plain theme and a chart part. Each format's own vocabulary has a module here too, so a format's reader and writer share one source of truth without importing each other. The zip code itself is in `../core/zip.ts`, as it serves more than Office files. The format readers and writers live outside this folder and build on it.
 
 ## What it reads and writes
 
