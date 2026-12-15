@@ -1,5 +1,5 @@
 // The Drive actions a viewer is offered. A visitor, who opened a public link without a login, only reads, so of every
-// row the catalog would approve only Open stays; a signed-in reader of the same items keeps the rows reading allows,
+// row the catalog would approve only Open and Download stay; a signed-in reader of the same items keeps the rows reading allows,
 // and a guest loses only the rows a guest is denied.
 import { afterAll, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
@@ -66,17 +66,17 @@ async function idsFor(items: DrivePath[]): Promise<string[]> {
     return latest(items).map((action) => action.id);
 }
 
-test('a visitor is offered Open alone, on anything that opens', async () => {
+test('a visitor is offered Open on anything that opens, and Download on a folder', async () => {
     session.user = null;
-    expect(await idsFor([folder])).toEqual(['open']);
+    expect(await idsFor([folder])).toEqual(['open', 'download']);
     expect(await idsFor([note])).toEqual(['open']);
     expect(await idsFor([doc])).toEqual(['open']);
 });
 
-test('a visitor is offered nothing on a file that does not open, or on a multi-selection', async () => {
+test('a visitor is offered nothing on a file that does not open, and only Download on a multi-selection', async () => {
     session.user = null;
     expect(await idsFor([photo])).toEqual([]);
-    expect(await idsFor([note, photo])).toEqual([]);
+    expect(await idsFor([note, photo])).toEqual(['download']);
 });
 
 test('a signed-in user keeps every row the view allows', async () => {

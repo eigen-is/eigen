@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { MAX_BULK_IDS } from '../../../constants/bulk';
 import { DELETE_HOTKEY } from '../../../constants/hotkeys';
 import { driveActionsFor } from '../../../core/drive/drive-actions';
 import type { DrivePath } from '../../../types/drive';
@@ -149,13 +150,14 @@ describe('driveActionsFor on a multi-selection', () => {
     const items = [doc, pdf];
 
     test('offers only the rows that act on a set', () => {
-        expect(idsFor({ items })).toEqual(['duplicate', 'move-to', 'copy-to', 'mail-to', 'trash']);
+        expect(idsFor({ items })).toEqual(['duplicate', 'move-to', 'copy-to', 'download', 'mail-to', 'trash']);
     });
 
     test('a set shared with the viewer is removed', () => {
         expect(idsFor({ items, isSharedWithMe: () => true })).toEqual([
             'move-to',
             'copy-to',
+            'download',
             'mail-to',
             'remove-shared',
         ]);
@@ -172,7 +174,7 @@ describe('driveActionsFor on a multi-selection', () => {
     });
 
     test('read-only copies out and mails', () => {
-        expect(idsFor({ items, capabilities: readOnly })).toEqual(['copy-to', 'mail-to']);
+        expect(idsFor({ items, capabilities: readOnly })).toEqual(['copy-to', 'download', 'mail-to']);
     });
 
     test('every row a set gets has a plural label with its count', () => {
@@ -184,6 +186,29 @@ describe('driveActionsFor on a multi-selection', () => {
         })) {
             expect(action.pluralLabel).toContain('{n}');
         }
+    });
+});
+
+describe('Download as a zip', () => {
+    const elsewhere = path({ name: 'Away.pdf', mountId: 'mount-2' });
+    const othersFile = path({ name: 'Theirs.pdf', ownerId: 'owner-2' });
+    const files = (count: number) => Array.from({ length: count }, (_, i) => path({ name: `${i}.txt`, id: `${i}` }));
+
+    test.each<[string, DrivePath[], boolean]>([
+        ['one folder', [folder], true],
+        ['one file, which has its own Download', [pdf], false],
+        ['one document, which downloads as a format', [doc], false],
+        ['two files', files(2), true],
+        ['a file and a document', [pdf, doc], true],
+        ['a folder and a document', [folder, doc], true],
+        ['only documents', [doc, sharedDoc], false],
+        ['items on two mounts', [pdf, elsewhere], false],
+        ['items of two owners', [pdf, othersFile], false],
+        ['as many items as one request takes', files(MAX_BULK_IDS), true],
+        ['one item more', files(MAX_BULK_IDS + 1), false],
+    ])('%s', (_name, items, offered) => {
+        expect(idsFor({ items }).includes('download')).toBe(offered);
+        expect(idsFor({ items, capabilities: readOnly }).includes('download')).toBe(offered);
     });
 });
 

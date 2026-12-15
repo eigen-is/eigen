@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2695 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2698 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -399,7 +399,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (356)
+## Hooks (357)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -564,6 +564,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useCreateDriveItem` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/writes.ts |
 | `useCreateFolder` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/writes.ts |
 | `useDeletePaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/writes.ts |
+| `useDownloadPaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/use-download-paths.ts |
 | `useDriveAccess` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/use-drive-access.ts |
 | `useDriveActionsFor` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/use-drive-actions.ts |
 | `useDriveViewPreferences` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/use-drive-view-preferences.ts |
@@ -1291,7 +1292,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1440)
+## Utilities & constants (1442)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1409,6 +1410,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getDrivePreviewUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getDriveShareUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getDriveThumbnailUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
+| `getDriveZipUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getIndexAppUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getLicensesUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getMailAppUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
@@ -1959,6 +1961,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `unwrapRenderedMath` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/equation-paste.ts |
 | `downloadBlob` | `@workspace/lib/download` | packages/lib/src/core/download.ts |
 | `downloadDriveFile` | `@workspace/lib/download` | packages/lib/src/core/download.ts |
+| `submitDownload` | `@workspace/lib/download` | packages/lib/src/core/download.ts |
 | `triggerDownload` | `@workspace/lib/download` | packages/lib/src/core/download.ts |
 | `checkPathAccess` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/sharing.ts |
 | `driveActionsFor` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-actions.ts |
