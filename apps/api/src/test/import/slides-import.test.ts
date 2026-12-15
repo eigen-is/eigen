@@ -5,13 +5,13 @@ import type { DocumentImportOptions, ImportResult } from '@workspace/lib/types/d
 import type { VectorScene } from '@workspace/lib/vector';
 import { readVectorFromDoc, SLIDES_STYLE_DEFAULTS, writeElementInDoc, writeFrameInDoc } from '@workspace/lib/vector';
 import { ApiError } from '../../lib/core';
+import { MAX_DECOMPRESSED_BYTES } from '../../lib/core/zip';
 import { toTransferableBuffer } from '../../lib/document/transform/protocol';
 import { documentTransformRunner } from '../../lib/document/transform/runner';
 import type { Drive } from '../../lib/drive/drive';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { convertToDocument, importIntoDocument } from '../../lib/import/import-document';
-import { MAX_DECOMPRESSED_BYTES } from '../../lib/ooxml/zip';
 import { getUserById } from '../../lib/user';
 import { box, buildPptx, graphicFrame, PIXEL_PNG, para, pic, rel, solid, sp, xfrm } from '../fixtures/pptx';
 import type { TestContext } from '../setup';

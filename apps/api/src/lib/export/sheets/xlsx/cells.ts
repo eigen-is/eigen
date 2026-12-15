@@ -12,10 +12,10 @@ import type { CellAttrs, CellContent, LineAttrs, Rect } from '@workspace/lib/she
 import { escapeXml } from '@workspace/lib/xml';
 import type { Literal, Sheet } from '@workspace/sheet/engine';
 import { unquoteSheetName, wrapsText } from '@workspace/sheet/engine';
+import { MAX_ZIP_BYTES, zipNeedsZip64 } from '../../../core/zip';
 import type { Lost } from '../../../document/transform/protocol';
 import { SML_NS } from '../../../ooxml/ooxml';
 import { DEFAULT_FONT_SIZE_PT, MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';
-import { MAX_ZIP_BYTES, zipNeedsZip64 } from '../../../ooxml/zip';
 import { firstAtOrPast, trackLength } from '../cell-style';
 import type { LookColumns, LookRows } from './looks';
 import { lookLayout } from './looks';

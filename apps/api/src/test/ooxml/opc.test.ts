@@ -2,6 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { ApiError } from '../../lib/core/errors';
 import * as xml from '../../lib/core/xml';
 import { XmlError } from '../../lib/core/xml';
+import { openZip, writeZip, ZipError, ZipReader } from '../../lib/core/zip';
 import { CONTENT_TYPES_NS, PACKAGE_RELATIONSHIPS_NS, parseOoxml } from '../../lib/ooxml/ooxml';
 import {
     isEncryptedPackage,
@@ -16,7 +17,6 @@ import {
     relTarget,
     writePackage,
 } from '../../lib/ooxml/opc';
-import { openZip, writeZip, ZipError, ZipReader } from '../../lib/ooxml/zip';
 import { build, deflated } from '../fixtures/raw-zip';
 
 const MESSAGES = { passwordProtected: 'Locked', tooLarge: 'Too large' };

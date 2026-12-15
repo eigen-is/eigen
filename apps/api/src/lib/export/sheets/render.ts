@@ -22,9 +22,9 @@ import type {
     Sheet,
 } from '@workspace/sheet/engine';
 import { evaluateConditionalFormat } from '@workspace/sheet/engine';
+import { MAX_DECOMPRESSED_BYTES } from '../../core/zip';
 import { FONT_STACK_SANS, SANS_FONT_NAME } from '../../document/font-stacks';
 import type { HtmlExportMode, LossCounter } from '../../document/transform/protocol';
-import { MAX_DECOMPRESSED_BYTES } from '../../ooxml/zip';
 import { exportHtmlDocument } from '../html-document';
 import { MAX_PDF_PAGE_PX } from '../weasyprint';
 import type { CssClasses } from './cell-html';

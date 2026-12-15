@@ -388,7 +388,7 @@ async function pptxRoundtripChild(
     const { readVectorFromDoc } = await import('@workspace/lib/vector');
     const { importPptxToSlidesUpdate } = await import('../lib/import/slides/transform');
     const { sanitizeSceneHtml } = await import('../lib/export/sanitize');
-    const { MAX_DECOMPRESSED_BYTES } = await import('../lib/ooxml/zip');
+    const { MAX_DECOMPRESSED_BYTES } = await import('../lib/core/zip');
     const module: unknown = await import(options.writer);
     const write = typeof module === 'object' && module !== null && 'writePptx' in module && module.writePptx;
     if (!isWriter(write)) throw new Error(`${options.writer} exports no writePptx`);

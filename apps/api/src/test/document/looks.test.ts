@@ -10,6 +10,7 @@ import {
 } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../lib/core/xml';
 import { parseXml, xmlAttr, xmlChild, xmlChildren, xmlElements } from '../../lib/core/xml';
+import { openZip } from '../../lib/core/zip';
 import {
     BODY,
     CAPTION_LOOK,
@@ -30,7 +31,6 @@ import { PROSE_CSS, proseValue } from '../../lib/document/prose-css';
 import { writeDocx } from '../../lib/export/doc/docx/to-docx';
 import { W_NS } from '../../lib/ooxml/ooxml';
 import { codeBlockStyle, headingStyleName, STYLE_NAMES, tocStyleName } from '../../lib/ooxml/wordml';
-import { openZip } from '../../lib/ooxml/zip';
 import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../fixtures/golden-documents';
 
 const zip = openZip(

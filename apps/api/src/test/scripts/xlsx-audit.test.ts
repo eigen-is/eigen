@@ -31,7 +31,7 @@ afterAll(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
 const READER = fileURLToPath(new URL('../../lib/import/sheets/from-xlsx.ts', import.meta.url));
 const WRITER = fileURLToPath(new URL('../../lib/export/sheets/xlsx/to-xlsx.ts', import.meta.url));
-const ZIP = fileURLToPath(new URL('../../lib/ooxml/zip.ts', import.meta.url));
+const ZIP = fileURLToPath(new URL('../../lib/core/zip.ts', import.meta.url));
 
 // Every feature the source side counts, once or a known number of times.
 const DATA = [

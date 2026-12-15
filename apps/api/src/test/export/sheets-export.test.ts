@@ -12,13 +12,13 @@ import type * as Y from 'yjs';
 import { ApiError } from '../../lib/core/errors';
 import type { XmlElement } from '../../lib/core/xml';
 import { xmlChildren, xmlElements, xmlText } from '../../lib/core/xml';
+import { openZip } from '../../lib/core/zip';
 import { readBook } from '../../lib/document/sheets';
 import type { TransformWarning } from '../../lib/document/transform/protocol';
 import { exportDocument } from '../../lib/export/export-document';
 import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
 import { getHome } from '../../lib/home/get-home';
 import { parseOoxml, SML_NS } from '../../lib/ooxml/ooxml';
-import { openZip } from '../../lib/ooxml/zip';
 import { cpuClock } from '../cpu-time';
 import { seedDocumentMedia } from '../fixtures/golden-documents';
 import {

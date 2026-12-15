@@ -13,6 +13,7 @@ import { countCalls } from '@workspace/lib/test/count-calls';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
 import type { EngineBook } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
+import { MAX_DECOMPRESSED_BYTES } from '../../lib/core/zip';
 import { sanitizeExportHtml } from '../../lib/export/sanitize';
 import type { Axis } from '../../lib/export/sheets/cell-style';
 import { trackAt } from '../../lib/export/sheets/cell-style';
@@ -27,7 +28,6 @@ import {
 } from '../../lib/export/sheets/render';
 import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
 import { MAX_PDF_PAGE_PX } from '../../lib/export/weasyprint';
-import { MAX_DECOMPRESSED_BYTES } from '../../lib/ooxml/zip';
 import type { SheetSpec } from '../fixtures/sheets-book';
 import { bookOf, sheetsDocOf } from '../fixtures/sheets-book';
 import { NO_MEDIA } from '../setup';
