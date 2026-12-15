@@ -7,7 +7,7 @@ import { isListedFile } from '@workspace/lib/types/mail';
 import type { BunFile } from 'bun';
 import DOMPurify from 'isomorphic-dompurify';
 import { timeSync } from '../../utils/timing';
-import { parseMail } from './mail-parser';
+import { inlineCidImages, parseMail } from './mail-parser';
 import { buildRecipientSummary } from './mailutils';
 import { cutDraftReferences } from './reference-links';
 
@@ -48,7 +48,7 @@ export function parseEmlForReader(messageId: string, mailbox: string, bytes: Buf
     const draft = isDraft ? cutDraftReferences(parsedMail.html ?? '') : undefined;
     if (draft) parsedMail.html = draft.html;
     if (parsedMail.html) {
-        const html = parsedMail.html;
+        const html = inlineCidImages(parsedMail.html, parsedMail.attachments);
         parsedMail.html = sanitizeMailHtml(html).replace(/\s+/g, ' ').trim();
     }
     return { ...toEmail(messageId, mailbox, parsedMail, bytes.length), driveReferences: draft?.driveReferences };

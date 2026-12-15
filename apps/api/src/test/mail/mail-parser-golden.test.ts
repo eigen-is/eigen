@@ -6,7 +6,7 @@ import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ParsedMail } from '@workspace/lib/types/mail';
-import { parseMail } from '../../lib/mail/mail-parser';
+import { inlineCidImages, parseMail } from '../../lib/mail/mail-parser';
 
 const CORPUS_DIR = join(import.meta.dir, '../fixtures/mail-corpus');
 const UPDATE = process.env['UPDATE_GOLDEN'] === '1';
@@ -38,7 +38,7 @@ function project(mail: ParsedMail): unknown {
         inReplyTo: mail.inReplyTo,
         references: mail.references,
         text: mail.text,
-        html: mail.html,
+        html: mail.html && inlineCidImages(mail.html, mail.attachments),
         textAsHtml: mail.textAsHtml,
         attachments: mail.attachments.map(projectAttachment),
     };

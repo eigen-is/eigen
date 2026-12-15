@@ -10,8 +10,7 @@ import { isCalendarPart } from '@workspace/lib/types/mail';
 import libmime from 'libmime';
 import { timeSync } from '../../../utils/timing';
 import { decodeText, decodeTransfer } from './decode';
-import type { CidImage } from './html';
-import { addressesHtml, htmlToText, inlineCidImages, textToHtml } from './html';
+import { addressesHtml, htmlToText, textToHtml } from './html';
 import type { MimePart } from './split';
 import { splitMime } from './split';
 
@@ -28,7 +27,6 @@ export function parseMail(bytes: Buffer): ParsedMail {
 function parseBytes(bytes: Buffer): ParsedMail {
     const root = splitMime(bytes);
     const attachments: Attachment[] = [];
-    const cidImages: CidImage[] = [];
     const calendarBodies: Attachment[] = [];
     const bodies = new Map<MimePart, string>();
     let hasText = false;
@@ -60,6 +58,7 @@ function parseBytes(bytes: Buffer): ParsedMail {
                     index: attachments.length,
                     content,
                     size: content.length,
+                    contentId: headers.contentId?.replace(/^<|>$/g, '').trim(),
                     ...(charset && CHARSET_TOKEN.test(charset) && { charset }),
                 };
                 if (isCalendarPart(attachment)) {
@@ -69,13 +68,6 @@ function parseBytes(bytes: Buffer): ParsedMail {
                     if (declared !== 'attachment') calendarBodies.push(attachment);
                 }
                 attachments.push(attachment);
-                if (headers.contentId) {
-                    cidImages.push({
-                        cid: headers.contentId.replace(/^<|>$/g, '').trim(),
-                        contentType: attachment.contentType,
-                        content,
-                    });
-                }
             }
         }
         for (const child of part.children) collect(child);
@@ -146,7 +138,7 @@ function parseBytes(bytes: Buffer): ParsedMail {
     const { headers } = root;
     return {
         attachments,
-        html: html.length ? inlineCidImages(html.join('<br/>\n'), cidImages) : null,
+        html: html.length ? html.join('<br/>\n') : null,
         text: text.length ? text.join('\n') : undefined,
         textAsHtml: text.length ? text.map(textToHtml).join('<br/>\n') : undefined,
         subject: headers.subject,

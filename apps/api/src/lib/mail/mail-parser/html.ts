@@ -2,7 +2,7 @@
 // links from a plain-text one, inline images put in place of their `cid:` links, and address lists as HTML.
 
 import { escapeHtml } from '@workspace/lib/html';
-import type { EmailAddress } from '@workspace/lib/types/mail';
+import type { Attachment, EmailAddress } from '@workspace/lib/types/mail';
 import { truncateText } from '@workspace/lib/validation';
 import { convert } from 'html-to-text';
 import { findLinks } from './linkify';
@@ -10,7 +10,8 @@ import { findLinks } from './linkify';
 // Either conversion runs on the event loop at every delivery and every open, so a longer body is cut off first.
 const MAX_LENGTH = 2 * 1024 * 1024;
 
-export type CidImage = { cid: string; contentType: string; content: Buffer };
+// How far an HTML body may grow past one copy of each of its inline images, counted in characters.
+const REPEATED_IMAGES_MAX_LENGTH = 8 * 1024 * 1024;
 
 // The words alone, for the snippet and the search index. A quote's or list's prefix on every line at every level would
 // also let nested ones outgrow the mail.
@@ -58,11 +59,21 @@ function linkifyText(str: string): string {
     return parts.join('');
 }
 
-// Rewrites `cid:` references to the matching inline image into data URIs.
-export function inlineCidImages(html: string, images: CidImage[]): string {
-    return html.replace(/\bcid:([^'"\s]{1,256})/g, (match, cid: string) => {
-        const image = images.find((img) => img.cid === cid && /^image\/[\w]+$/i.test(img.contentType));
-        return image ? `data:${image.contentType};base64,${image.content.toString('base64')}` : match;
+// Puts an inline image in place of each `cid:` reference to it. A reference past the budget stays as it is.
+export function inlineCidImages(html: string, attachments: Attachment[]): string {
+    const images = new Map<string, string>();
+    let budget = REPEATED_IMAGES_MAX_LENGTH;
+    for (const { contentId, contentType, content } of attachments) {
+        if (!contentId || images.has(contentId) || !/^image\/\w+$/i.test(contentType)) continue;
+        const image = `data:${contentType};base64,${Buffer.from(content).toString('base64')}`;
+        images.set(contentId, image);
+        budget += image.length;
+    }
+    return html.replace(/\bcid:([^'"\s]{1,256})/g, (reference, contentId: string) => {
+        const image = images.get(contentId);
+        if (!image || image.length > budget) return reference;
+        budget -= image.length;
+        return image;
     });
 }
 

@@ -43,6 +43,8 @@ export type Attachment = {
     size: number;
     // The charset the part declares, kept for text parts: the bytes are not UTF-8 unless they say so.
     charset?: string;
+    // What a `cid:` reference in the HTML body names the part by.
+    contentId?: string | undefined;
     calendarMethod?: ImipMethod;
     // The invitation sent as the body, which a calendar file in the same message repeats.
     invitationBody?: boolean;
