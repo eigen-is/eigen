@@ -390,9 +390,10 @@ export class MaildirStore {
             const stat = await unlessGone(this.storage.stat(folder));
             if (!stat) continue;
             yield { dir, modified: stat.mtime };
-            // A rename keeps a file's inode, so a message Dovecot moved to cur/ or a flag change renamed goes in once,
-            // and one gone by its read is looked for again under its new name when the folder is done.
-            const sent = new Set<number>();
+            // A rename keeps a file's inode and id, so a message Dovecot moved to cur/ or a flag change renamed goes in
+            // once, while a hard-linked copy or a reused inode has another id. One gone by its read is looked for again
+            // under its new name when the folder is done.
+            const sent = new Set<string>();
             let missed = false;
             const message = (file: string) =>
                 this.exportMessage(dir, file, sent, () => {
@@ -404,19 +405,21 @@ export class MaildirStore {
     }
 
     // The bytes are read only when asked for, so whoever walks can check its access between two messages.
-    private exportMessage(dir: string, file: string, sent: Set<number>, gone: () => void): MailExportMessage {
+    private exportMessage(dir: string, file: string, sent: Set<string>, gone: () => void): MailExportMessage {
+        const id = getMailIDfromFileName(path.basename(file));
         return {
             dir,
-            id: getMailIDfromFileName(path.basename(file)),
+            id,
             read: async () => {
                 const stat = await unlessGone(this.storage.stat(file));
-                if (stat && sent.has(stat.ino)) return null;
+                const key = stat && `${stat.ino}:${id}`;
+                if (key && sent.has(key)) return null;
                 const bytes = stat && (await unlessGone(this.storage.file(file).bytes()));
-                if (!stat || !bytes) {
+                if (!key || !stat || !bytes) {
                     gone();
                     return null;
                 }
-                sent.add(stat.ino);
+                sent.add(key);
                 return { modified: stat.mtime, bytes };
             },
         };

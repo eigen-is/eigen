@@ -409,6 +409,18 @@ describe('what goes in', () => {
         expect(names.filter((name) => name.includes('twice.1'))).toEqual(['Sent/twice.1 (2).eml', 'Sent/twice.1.eml']);
     });
 
+    test('a copy Dovecot made as a hard link, so one inode under two ids, goes in twice', async () => {
+        const user = await mailUser('Linked');
+        const eml = makeEml('Linked');
+        const original = seedMaildirFile(user.id, 'Sent', 'linked.1', eml, { flags: 'S' });
+        linkSync(original, join(boxDir(user.id, 'Sent'), 'cur', `linked.2,S=${Buffer.byteLength(eml)}:2,S`));
+        const names = await namesOf(user);
+        expect(names.filter((name) => name.startsWith('Sent/linked.'))).toEqual([
+            'Sent/linked.1.eml',
+            'Sent/linked.2.eml',
+        ]);
+    });
+
     // The order a folder lists in decides which file the walk reads second, so both orders are pinned.
     test.each([1, -1])('of two files with one id, one renamed before its read goes in (order %i)', async (order) => {
         const user = await mailUser('Renamed');
