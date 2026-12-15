@@ -8,6 +8,7 @@ import { calendarEventLink, formatEventWhen, viewerTimeZone } from '@workspace/l
 import type { CalendarInvite } from '@workspace/lib/types/mail';
 import { cleanAddress } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
+import { LinkedText } from '@workspace/ui/components/linked-text';
 import { cn } from '@workspace/ui/lib/utils';
 import { Calendar } from 'lucide-react';
 
@@ -60,7 +61,11 @@ export function CalendarInviteWidget({ invite, held }: CalendarInviteWidgetProps
                         viewerTimeZone(),
                     )}
                 </p>
-                {invite.location && <p className="text-xs text-muted-foreground">{invite.location}</p>}
+                {invite.location && (
+                    <p className="text-xs text-muted-foreground">
+                        <LinkedText text={invite.location} truncate />
+                    </p>
+                )}
                 {organizer && <p className="text-xs text-muted-foreground">Organizer: {organizer}</p>}
                 {heldInSpam && (
                     <p className="text-xs text-muted-foreground">In Spam. Not spam adds it to your calendar.</p>

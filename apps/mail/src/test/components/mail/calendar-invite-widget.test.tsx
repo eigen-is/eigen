@@ -56,6 +56,13 @@ test('an invitation that is not for the reader offers neither, held or not', asy
     }
 });
 
+test('a meeting address in the location is a link', async () => {
+    const container = await card(true, { location: 'Room 4, https://meet.example.com/a' });
+    const link = container.querySelector('a');
+    expect(link?.getAttribute('href')).toBe('https://meet.example.com/a');
+    expect(link?.parentElement?.textContent).toBe('Room 4, https://meet.example.com/a');
+});
+
 test.each([
     [{ email: 'zoe@xn--mnchen-3ya.de' }, 'Organizer: zoe@münchen.de'],
     [{ email: 'zoe@xn--mnchen-3ya.de', name: 'Zoe' }, 'Organizer: Zoe <zoe@münchen.de>'],
