@@ -38,9 +38,9 @@ The sanitizing itself runs in a child process, with a deadline and a memory limi
 
 The app shows the server's reason when a message doesn't open, with a Try again unless another try can't help. It retries a busy server once by itself, and a reader who leaves cancels the request.
 
-The parser leaves a body's `cid:` references as written, and only those two put the images in (`inlineCidImages`). The reader does so after the sanitizing, so an image's bytes never cross to the child. Every reference is a full copy of its image, so a body may hold each image once plus `REPEATED_IMAGES_MAX_LENGTH` of repeats, and any reference past that stays a `cid:`, which shows as a missing image.
+The parser leaves a body's `cid:` references as written, and only those two put the images in (`inlineCidImages`). The reader does so after the sanitizing, so an image's bytes never cross to the child. Every reference is a full copy of its image, so a body may hold each image once plus `REPEATED_IMAGES_MAX_LENGTH` of repeats. The first copy of an image is always placed, and a repeat past the limit stays a `cid:`, which shows as a missing image.
 
-The text of an HTML mail is its words in lines and paragraphs, with no `>`, bullets, list numbers or ruled lines. `htmlToText` makes it at every delivery, on the event loop, so it builds no tree: it is a few passes over the HTML on `stripTagsServer`, each in linear time. It feeds the list's snippet, the search and the reader that has no HTML to show, and a prefix on every line at every level would let nested quotes outgrow the mail many times over.
+The text of an HTML mail is its words in lines and paragraphs, with no `>`, bullets, list numbers or ruled lines. `htmlToText` makes it at every delivery, on the event loop, so it builds no tree: it is a few passes over the HTML on `stripTagsServer`, each in linear time. It feeds the list's snippet, the search, the `text` of an `.eml` preview (`EmlPreview`), the composer's plain text (`bodyText` in `initFields`, `use-draft.ts`) when a draft is HTML only, and the reader that has no HTML to show. A prefix on every line at every level would let nested quotes outgrow the mail many times over.
 
 ## The reader holds back what a message would fetch until Load images
 
