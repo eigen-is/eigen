@@ -4,7 +4,7 @@
 import { escapeHtml } from '@workspace/lib/html';
 import type { Attachment, EmailAddress } from '@workspace/lib/types/mail';
 import { truncateText } from '@workspace/lib/validation';
-import { convert } from 'html-to-text';
+import { compile } from 'html-to-text';
 import { findLinks } from './linkify';
 
 // Either conversion runs on the event loop at every delivery and every open, so a longer body is cut off first.
@@ -15,7 +15,7 @@ const REPEATED_IMAGES_MAX_LENGTH = 8 * 1024 * 1024;
 
 // The words alone, for the snippet and the search index. A quote's or list's prefix on every line at every level would
 // also let nested ones outgrow the mail.
-const HTML_TO_TEXT_OPTIONS = {
+const wordsOf = compile({
     selectors: [
         { selector: 'img', format: 'skip' },
         { selector: 'a', options: { ignoreHref: true } },
@@ -28,10 +28,10 @@ const HTML_TO_TEXT_OPTIONS = {
     ],
     // The converter recurses per element, and text nested deeper than any real mail would overflow the stack.
     limits: { maxDepth: 500, ellipsis: '' },
-};
+});
 
 export function htmlToText(html: string): string {
-    return convert(truncateText(html, MAX_LENGTH), HTML_TO_TEXT_OPTIONS);
+    return wordsOf(truncateText(html, MAX_LENGTH));
 }
 
 export function textToHtml(str: string): string {
@@ -80,9 +80,9 @@ export function inlineCidImages(html: string, attachments: Attachment[]): string
     });
 }
 
-// A `cid:` URL writes its id percent-encoded (RFC 2392), and an attribute writes an & in it as `&amp;`.
+// A `cid:` URL writes its id percent-encoded (RFC 2392), and an attribute may write any character of it as an entity.
 function decodeReference(written: string): string {
-    const url = written.replaceAll('&amp;', '&');
+    const url = wordsOf(written);
     try {
         return decodeURIComponent(url);
     } catch {

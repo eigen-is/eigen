@@ -84,6 +84,10 @@ describe("a body's inline images", () => {
         ['a&b', 'a%26b'],
         ['logo%40x.com', 'logo%40x.com'],
         ['50%&up', '50%&amp;up'],
+        ['logo@x.com', 'logo&#64;x.com'],
+        ['logo@x.com', 'logo&#x40;x.com'],
+        ['logo@x.com', 'logo&commat;x.com'],
+        ['a&b', 'a&#38;b'],
     ])('the image <%s> shows where the body writes cid:%s', (contentId, written) => {
         expect(read(emlWithImages(`<img src="cid:${written}">`, { [contentId]: 'PNG' }))).toBe(
             '<img src="data:image/png;base64,UE5H">',

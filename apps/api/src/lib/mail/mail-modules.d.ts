@@ -16,7 +16,7 @@ declare module 'libqp' {
 }
 
 declare module 'html-to-text' {
-    function convert(html: string, options?: Record<string, unknown>): string;
+    function compile(options: Record<string, unknown>): (html: string) => string;
 
-    export { convert };
+    export { compile };
 }
