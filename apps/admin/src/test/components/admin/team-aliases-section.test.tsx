@@ -1,0 +1,106 @@
+// A team's Extra addresses section lists its extra mail addresses, each with a remove button named after it that asks
+// first. It says where their mail goes, and for a team mailbox where answers come from. Add stops at the cap and the
+// section says why. There is no section while the team has no address or this server hosts no mail.
+import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { TEAM_ALIASES_MAX } from '@workspace/lib/constants/settings';
+import type { TeamSettingsRead } from '@workspace/lib/types/settings';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { renderInDocument } from '@workspace/ui/test/render-in-document';
+
+installHappyDom();
+
+const COPIES: TeamSettingsRead = {
+    address: 'sales@test.eigen.is',
+    mailbox: false,
+    internalOnly: false,
+    aliases: ['contact@test.eigen.is', 'press@test.eigen.is'],
+    noMemberMailbox: false,
+};
+let settings = COPIES;
+let mailEnabled = true;
+const remove = mock(async (_address: string) => {});
+// Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
+const realPublic = { ...(await import('@workspace/lib/public')) };
+const realTeam = { ...(await import('@workspace/lib/team')) };
+mock.module('@workspace/lib/public', () => ({
+    ...realPublic,
+    usePublicConfig: () => ({ data: { mailEnabled, mailDomain: 'test.eigen.is' } }),
+}));
+mock.module('@workspace/lib/team', () => ({
+    ...realTeam,
+    useTeamSettings: () => ({ data: settings }),
+    useRemoveTeamAlias: () => ({ mutateAsync: remove }),
+}));
+afterAll(() => {
+    mock.module('@workspace/lib/public', () => realPublic);
+    mock.module('@workspace/lib/team', () => realTeam);
+});
+
+const { act, createElement } = await import('react');
+const { TeamAliasesSection } = await import('../../../components/admin/team-aliases-section');
+
+let unmount = async () => {};
+afterEach(() => unmount());
+beforeEach(() => {
+    remove.mockClear();
+    settings = COPIES;
+    mailEnabled = true;
+});
+
+async function render(): Promise<HTMLElement> {
+    let container: HTMLElement;
+    ({ container, unmount } = await renderInDocument(createElement(TeamAliasesSection, { teamId: 't1' })));
+    return container;
+}
+
+const button = (root: Element | null, text: string) =>
+    [...(root?.querySelectorAll('button') ?? [])].find((b) => b.textContent === text);
+
+test('counts and lists the addresses, and says where their mail goes', async () => {
+    const section = await render();
+    expect(section.textContent).toContain('Extra addresses (2)');
+    expect(section.textContent).toContain("Mail to these goes wherever the team's mail goes.");
+    expect(section.textContent).not.toContain('Answers go out from');
+    for (const alias of COPIES.aliases) expect(section.textContent).toContain(alias);
+});
+
+test('of a team mailbox says which address answers go out from', async () => {
+    settings = { ...COPIES, mailbox: true };
+    expect((await render()).textContent).toContain('Answers go out from sales@test.eigen.is.');
+});
+
+test('with none says so, and Add opens the dialog', async () => {
+    settings = { ...COPIES, aliases: [] };
+    const section = await render();
+    expect(section.textContent).toContain('No extra addresses yet.');
+    await act(async () => button(section, 'Add')?.click());
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Add extra address');
+});
+
+test(`Add stops at ${TEAM_ALIASES_MAX}, and the section says why`, async () => {
+    settings = { ...COPIES, aliases: Array.from({ length: TEAM_ALIASES_MAX }, (_, i) => `desk${i}@test.eigen.is`) };
+    const section = await render();
+    expect(button(section, 'Add')?.disabled).toBe(true);
+    expect(section.textContent).toContain(`A team can have up to ${TEAM_ALIASES_MAX}.`);
+});
+
+test('the remove button is named after the address and asks first', async () => {
+    const section = await render();
+    await act(async () =>
+        section.querySelector<HTMLElement>('button[aria-label="Remove press@test.eigen.is"]')?.click(),
+    );
+    const question = document.querySelector('[role="dialog"]');
+    expect(question?.textContent).toContain('Remove press@test.eigen.is?');
+    expect(remove).not.toHaveBeenCalled();
+    await act(async () => button(question, 'Remove')?.click());
+    expect(remove.mock.calls).toEqual([['press@test.eigen.is']]);
+});
+
+test.each([
+    ['the team has no address', { ...COPIES, address: null, aliases: [] }, true],
+    ['this server hosts no mail', COPIES, false],
+])('is not there while %s', async (_, read, enabled) => {
+    settings = read;
+    mailEnabled = enabled;
+    expect((await render()).textContent).toBe('');
+});

@@ -108,6 +108,7 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                 }}
                 mailDomain={mailDomain}
                 noMembers={noMembers}
+                hasAliases={!!settings?.aliases.length}
                 defaultCalendar={defaultCal}
                 avatarUrl={avatarUrl}
                 onAvatarChange={() => setAvatarUrl(freshAvatarUrl())}
@@ -165,6 +166,7 @@ type TeamSettingsFormProps = {
     saved: TeamSettingsDraft;
     mailDomain: string | undefined;
     noMembers: boolean;
+    hasAliases: boolean;
     defaultCalendar: CalendarItem | undefined;
     avatarUrl: string;
     onAvatarChange: () => void;
@@ -177,6 +179,7 @@ function TeamSettingsForm({
     saved,
     mailDomain,
     noMembers,
+    hasAliases,
     defaultCalendar,
     avatarUrl,
     onAvatarChange,
@@ -285,6 +288,7 @@ function TeamSettingsForm({
                             onChange={update}
                             mailDomain={mailDomain}
                             noMembers={noMembers}
+                            hasAliases={hasAliases}
                             taken={taken?.address === draft.address ? taken.message : undefined}
                         />
                     )}

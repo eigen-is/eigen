@@ -361,8 +361,9 @@ test('with hosted mail off there is no Team mail choice', async () => {
 
 const CLOSED_WARNING =
     "The mailbox's mail stays on this server out of sight, and comes back when the mailbox is turned on again. Until then members can't open it, and the team's events stop sending updates to guests outside this server.";
-const RENAMED_WARNING =
-    "The old address is freed at once: mail to it is refused, and so is a guest's answer to an invitation already sent. Members must sign in again with the new address in their mail apps.";
+const RENAMED_WARNING = 'The old address stays as an extra address, so its mail still arrives.';
+const SIGN_IN_WARNING = 'Members must sign in again with the new address in their mail apps.';
+const EXTRAS_WARNING = 'The extra addresses are removed for good, and mail to them is refused.';
 const OPENED_WARNING = 'Internal only turns off, so people outside this server can write to the team.';
 const NO_MEMBERS_NOTE = 'This team has no members, so nobody can read its mailbox.';
 
@@ -380,12 +381,27 @@ for (const choice of ['Copy to every member', 'Off']) {
     });
 }
 
-test("a mailbox's new address warns about the old one, until the old one is typed back", async () => {
-    teamSettings = SALES_MAILBOX;
+for (const [kind, settings, expected] of [
+    ['a mailbox', SALES_MAILBOX, [RENAMED_WARNING, SIGN_IN_WARNING]],
+    ['copies', SALES, [RENAMED_WARNING]],
+] as const) {
+    test(`the new address of ${kind} says what happens to the old one, until the old one is typed back`, async () => {
+        teamSettings = settings;
+        await openForm();
+        await type('Address', 'desk');
+        expect(warnings()).toEqual([...expected]);
+        await type('Address', ' Sales ');
+        expect(warnings()).toEqual([]);
+    });
+}
+
+test('a team with extra addresses switched Off warns that they go, until it is switched back', async () => {
+    teamSettings = { ...SALES, aliases: ['press@test.eigen.is'] };
     await openForm();
-    await type('Address', 'desk');
-    expect(warnings()).toEqual([RENAMED_WARNING]);
-    await type('Address', ' Sales ');
+    expect(warnings()).toEqual([]);
+    await choose('Off');
+    expect(warnings()).toEqual([EXTRAS_WARNING]);
+    await choose('Copy to every member');
     expect(warnings()).toEqual([]);
 });
 
@@ -417,10 +433,9 @@ test('two warnings at once share one block', async () => {
     expect(warnings()).toEqual([OPENED_WARNING, NO_MEMBERS_NOTE]);
 });
 
-test('copies turned on, changed or turned off, and a mailbox for a team with members, warn of nothing', async () => {
+test('copies changed or turned off, and a mailbox for a team with members, warn of nothing', async () => {
     teamSettings = SALES;
     await openForm();
-    await type('Address', 'desk');
     await toggle('Internal only');
     expect(warnings()).toEqual([]);
     await choose('Team mailbox');

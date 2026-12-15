@@ -32,6 +32,7 @@ mock.module('@workspace/lib/admin', () => ({
 }));
 const sections = {
     '../../../components/admin/team-settings-section': 'TeamSettingsSection',
+    '../../../components/admin/team-aliases-section': 'TeamAliasesSection',
     '../../../components/admin/team-mounts-section': 'TeamMountsSection',
     '../../../components/admin/backup-section': 'BackupSection',
     '../../../components/admin/team-members-section': 'TeamMembersSection',

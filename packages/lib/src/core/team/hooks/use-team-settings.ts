@@ -1,6 +1,7 @@
 // A team's own settings, such as whether it has a calendar, whether access requests notify its members and the quota
-// overrides it gives them. The admin's team page reads them here, with the team's mail address and whether it reaches
-// a member's mailbox, and saves them, with the address, the team's name and calendar access, through one Save.
+// overrides it gives them. The admin's team page reads them here, with the team's mail addresses and whether mail to
+// them reaches a member, and saves them, with the main address, the team's name and calendar access, through one Save.
+// An extra address is added or removed on its own.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { calendarApi, teamApi } from '@workspace/lib/api';
@@ -67,11 +68,39 @@ export function useSaveTeamSettings(teamId: string, organizationId: string) {
             invalidateTeamSettings(queryClient, teamId);
         },
         onSuccess: () => toast.success('Team settings saved'),
-        // The form shows a taken address under its field, so a toast would say it twice.
-        onError: (error) => {
-            if (!isTeamAddressTaken(error)) onMutationError(error);
-        },
+        onError: toastUnlessTaken,
     });
+}
+
+export function useAddTeamAlias(teamId: string) {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async (address: string) => {
+            const res = await teamApi({ ownerId: teamOwnerId(teamId) }).address.put({ add: address });
+            if (res.error) throw res.status === 409 ? new TeamAddressTakenError(res) : new AppError(res);
+        },
+        onSuccess: () => invalidateTeamSettings(queryClient, teamId),
+        onError: toastUnlessTaken,
+    });
+}
+
+export function useRemoveTeamAlias(teamId: string) {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async (address: string) => {
+            const res = await teamApi({ ownerId: teamOwnerId(teamId) }).address.put({ remove: address });
+            if (res.error) throw new AppError(res);
+        },
+        onSuccess: () => invalidateTeamSettings(queryClient, teamId),
+        onError: onMutationError,
+    });
+}
+
+// The form shows a taken address under its field, so a toast would say it twice.
+function toastUnlessTaken(error: Error): void {
+    if (!isTeamAddressTaken(error)) onMutationError(error);
 }
 
 // A conflict on the address write alone: another write's 409 is a toast like any other failure.
