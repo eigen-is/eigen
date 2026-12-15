@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Stack } from '../client';
 import { ipOf, makeClient } from '../client';
-import type { OpRow, Run, User } from '../harness';
+import type { OpRow, Run, User, Window } from '../harness';
 import { isTolerated, lines, readKnobs, sha256, tools } from '../harness';
 import { makeMail } from '../mail';
 import type { Found, Mailbox } from '../mail-beliefs';
@@ -39,8 +39,8 @@ test('a send puts the marker in the sender Sent and in each recipient INBOX, unr
     expect(b[0].marks['soak-u0-1']).toEqual({ folder: 'Sent', read: true, flagged: false });
     expect(b[1].marks['soak-u0-1']).toEqual({ folder: 'INBOX', read: false, flagged: false });
     expect(b[2].marks['soak-u0-1'].folder).toBe('INBOX');
-    expect(compareMail(b[1], [found('soak-u0-1', 'INBOX')])).toEqual([]);
-    expect(compareMail(b[0], [found('soak-u0-1', 'Sent')])).toEqual([]);
+    expect(compareMail(b[1], [found('soak-u0-1', 'INBOX')], [])).toEqual([]);
+    expect(compareMail(b[0], [found('soak-u0-1', 'Sent')], [])).toEqual([]);
 });
 
 test('moves, flags and deletes change what they name', () => {
@@ -50,24 +50,28 @@ test('moves, flags and deletes change what they name', () => {
     moved(b[1], ['m1'], 'Archive');
     flagged(b[1], ['m1'], { flagged: true });
     flagged(b[1], ['m2'], { read: true });
-    expect(compareMail(b[1], [found('m1', 'Archive', false, true), found('m2', 'INBOX', true, false)])).toEqual([]);
+    expect(compareMail(b[1], [found('m1', 'Archive', false, true), found('m2', 'INBOX', true, false)], [])).toEqual([]);
     moved(b[1], ['m1'], 'Trash');
     moved(b[1], ['m1'], 'gone');
-    expect(compareMail(b[1], [found('m2', 'INBOX', true)])).toEqual([]);
+    expect(compareMail(b[1], [found('m2', 'INBOX', true)], [])).toEqual([]);
 });
 
 test('compare names a missing marker, one in the wrong folder, in two folders, of wrong flags, unknown or not gone', () => {
     const b = boxes();
     for (const m of ['a', 'b', 'c', 'd', 'e']) sent(b, 0, [1], m);
     moved(b[1], ['e'], 'gone');
-    const problems = compareMail(b[1], [
-        found('b', 'Trash'),
-        found('c', 'INBOX'),
-        found('c', 'Archive'),
-        found('d', 'INBOX', true),
-        found('e', 'Trash'),
-        found('zz', 'INBOX'),
-    ]);
+    const problems = compareMail(
+        b[1],
+        [
+            found('b', 'Trash'),
+            found('c', 'INBOX'),
+            found('c', 'Archive'),
+            found('d', 'INBOX', true),
+            found('e', 'Trash'),
+            found('zz', 'INBOX'),
+        ],
+        [],
+    );
     expect(problems.map((p) => [p.what, p.detail])).toEqual([
         ['mail markers', 'u1 a believed in INBOX, missing'],
         ['mail markers', 'u1 b in Trash, believed in INBOX'],
@@ -81,7 +85,7 @@ test('compare names a missing marker, one in the wrong folder, in two folders, o
 test('Sent is compared by presence alone', () => {
     const b = boxes();
     sent(b, 0, [1], 'a');
-    expect(compareMail(b[0], [found('a', 'Sent', false, true)])).toEqual([]);
+    expect(compareMail(b[0], [found('a', 'Sent', false, true)], [])).toEqual([]);
 });
 
 test('an uncertain marker may be in any one folder, but never in two', () => {
@@ -89,7 +93,7 @@ test('an uncertain marker may be in any one folder, but never in two', () => {
     sent(b, 0, [1], 'a');
     sent(b, 0, [1], 'b');
     unsureMarks(b[1], ['a', 'b']);
-    const problems = compareMail(b[1], [found('a', 'Drafts'), found('b', 'INBOX'), found('b', 'Trash')]);
+    const problems = compareMail(b[1], [found('a', 'Drafts'), found('b', 'INBOX'), found('b', 'Trash')], []);
     expect(problems.map((p) => p.what)).toEqual(['uncertain', 'mail markers', 'uncertain']);
 });
 
@@ -99,7 +103,7 @@ test('only an uncertain send or delete for good may leave a marker nowhere', () 
     sent(b, 0, [1], 'b');
     unsureMarks(b[1], ['a']);
     unsureMarks(b[1], ['b'], true);
-    const problems = compareMail(b[1], []);
+    const problems = compareMail(b[1], [], []);
     expect(problems.map((p) => p.what)).toEqual(['uncertain', 'mail markers', 'uncertain']);
 });
 
@@ -107,13 +111,17 @@ test('a message an IMAP move raced with a flag change may sit in either folder, 
     const b = boxes();
     for (const m of ['a', 'b', 'c']) sent(b, null, [1], m);
     raced(b[1], ['a', 'b']);
-    const problems = compareMail(b[1], [
-        found('a', 'Archive', false, true),
-        found('b', 'INBOX'),
-        found('b', 'Archive'),
-        found('c', 'INBOX'),
-        found('c', 'Archive'),
-    ]);
+    const problems = compareMail(
+        b[1],
+        [
+            found('a', 'Archive', false, true),
+            found('b', 'INBOX'),
+            found('b', 'Archive'),
+            found('c', 'INBOX'),
+            found('c', 'Archive'),
+        ],
+        [],
+    );
     expect(problems.map((p) => [p.what, p.detail])).toEqual([
         ['uncertain', 'u1 mail a'],
         ['DOVECOT_TWO_FOLDERS', 'u1 b in two folders: INBOX, Archive'],
@@ -127,12 +135,11 @@ test('a raced message may sit in INBOX and Archive, the move it raced, but in no
     const b = boxes();
     for (const m of ['a', 'b']) sent(b, null, [1], m);
     raced(b[1], ['a', 'b']);
-    const problems = compareMail(b[1], [
-        found('a', 'Archive'),
-        found('a', 'INBOX'),
-        found('b', 'INBOX'),
-        found('b', 'Trash'),
-    ]);
+    const problems = compareMail(
+        b[1],
+        [found('a', 'Archive'), found('a', 'INBOX'), found('b', 'INBOX'), found('b', 'Trash')],
+        [],
+    );
     expect(problems.filter((p) => p.what !== 'uncertain').map((p) => [p.what, p.detail])).toEqual([
         ['DOVECOT_TWO_FOLDERS', 'u1 a in two folders: Archive, INBOX'],
         ['mail markers', 'u1 b in two folders: INBOX, Trash'],
@@ -143,10 +150,29 @@ test('a raced message still has to be somewhere', () => {
     const b = boxes();
     sent(b, null, [1], 'a');
     raced(b[1], ['a']);
-    expect(compareMail(b[1], []).map((p) => p.detail)).toEqual([
+    expect(compareMail(b[1], [], []).map((p) => p.detail)).toEqual([
         'u1 mail a',
         'u1 a uncertain but not gone for good, missing',
     ]);
+});
+
+test('a copy whose hand-off from Postfix may have run into a kill may come twice, but only then', () => {
+    const kill: Window = { kind: 'kill', start: 80_000, back: 85_000, end: 90_000 };
+    const b = boxes();
+    for (const m of ['a', 'b']) sent(b, 0, [1], m, kill.start - 1000);
+    for (const m of ['c', 'd']) sent(b, 0, [1], m, kill.back + 1000);
+    moved(b[1], ['a', 'c'], 'gone');
+    const twice = [found('a', 'INBOX'), found('b', 'Trash'), found('b', 'INBOX'), found('c', 'INBOX')];
+    const problems = compareMail(b[1], [...twice, found('d', 'INBOX'), found('d', 'INBOX')], [kill]);
+    expect(problems.map((p) => [p.what, p.detail])).toEqual([
+        ['REDELIVERED', 'u1 a believed deleted for good, in INBOX'],
+        ['REDELIVERED', 'u1 b in two folders: Trash, INBOX'],
+        ['mail markers', 'u1 c believed deleted for good, in INBOX'],
+        ['mail markers', 'u1 d in two folders: INBOX, INBOX'],
+    ]);
+    expect(problems.filter(isTolerated).map((p) => p.what)).toEqual(['REDELIVERED', 'REDELIVERED']);
+    const sender = compareMail(b[0], [found('a', 'Sent'), found('a', 'Sent')], [kill]);
+    expect(sender.find((p) => p.detail.startsWith('u0 a '))?.what).toBe('mail markers');
 });
 
 // An imap-move against a fake Eigen and a fake Dovecot, whose certificate the client does not check.
@@ -319,8 +345,8 @@ test('a draft sits in Drafts, read and unflagged, and an unclear one may be miss
     drafted(b[0], 'b');
     expect(b[0].marks.a).toEqual({ folder: 'Drafts', read: true, flagged: false });
     unsureMarks(b[0], ['b'], true);
-    expect(compareMail(b[0], [found('a', 'Drafts', true)]).map((p) => p.what)).toEqual(['uncertain']);
-    expect(compareMail(b[0], [found('a', 'Drafts')]).map((p) => p.detail)).toEqual([
+    expect(compareMail(b[0], [found('a', 'Drafts', true)], []).map((p) => p.what)).toEqual(['uncertain']);
+    expect(compareMail(b[0], [found('a', 'Drafts')], []).map((p) => p.detail)).toEqual([
         'u0 a in Drafts read false flagged false, believed read true flagged false',
         'u0 mail b',
     ]);
@@ -349,7 +375,12 @@ test('a draft with an attachment is re-saved by its id, then sent once and never
     const [sender, recipient] = fake.saved();
     expect(sender.drafts).toEqual({});
     expect(sender.marks[marker].folder).toBe('Sent');
-    expect(recipient.marks[marker]).toEqual({ folder: 'INBOX', read: false, flagged: false });
+    expect(recipient.marks[marker]).toEqual({
+        folder: 'INBOX',
+        read: false,
+        flagged: false,
+        sentAt: expect.any(Number),
+    });
     expect(recipient.attachments[marker]).toEqual({ name: `${marker}.bin`, sha: draft.attachment?.sha ?? '' });
     await fake.op('redraft', 0);
     fake.stop();

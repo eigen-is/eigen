@@ -226,10 +226,17 @@ export type Problem = { what: string; detail: string };
 export const UNCERTAIN = 'uncertain';
 export const RELAY_LOST = 'RELAY_LOST';
 export const DOVECOT_TWO_FOLDERS = 'DOVECOT_TWO_FOLDERS';
+export const REDELIVERED = 'REDELIVERED';
 
-const TOLERATED = new Set([UNCERTAIN, RELAY_LOST, DOVECOT_TWO_FOLDERS]);
+const TOLERATED = new Set([UNCERTAIN, RELAY_LOST, DOVECOT_TWO_FOLDERS, REDELIVERED]);
 
 export const isTolerated = (problem: Problem): boolean => TOLERATED.has(problem.what);
+
+// Whether work that follows an answer at `at` for up to `slackMs`, such as the home relay's push or Postfix's hand-off
+// to the API, may have run into a kill's outage. A graceful restart lets running requests finish, so only a kill counts.
+export function killedNear(at: number, slackMs: number, windows: readonly Window[]): boolean {
+    return windows.some((w) => w.kind === 'kill' && at <= w.back && at + slackMs >= w.start);
+}
 
 export type CanaryToken = {
     token: string;
