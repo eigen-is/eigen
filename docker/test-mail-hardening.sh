@@ -15,12 +15,15 @@
 # Then a folder deleted over IMAP leaves search and the storage count. Last, a team mailbox: its mail lands in the team's
 # Maildir alone, a member's app password opens it and sends as the team, more clients than Dovecot's default limit stay
 # open on it, two IMAP clients and the API write it at once without losing a message, and whatever ends a member's
-# access, or the mailbox, cuts off the open clients.
+# access, or the mailbox, cuts off the open clients. Then a team's extra addresses: mail to one goes where the team's
+# address sends it, once, an internal-only team refuses outside mail there too, none of them logs in, and one removed
+# is refused at RCPT.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
 #   PROBES=2,3,4 ./docker/test-mail-hardening.sh   # subset
 #   PROBES=36,37,38,39,40,41 ...                   # the team mailbox alone
+#   PROBES=42,43,44,45,46 ...                      # a team's extra addresses alone
 #   HARNESS_KEEP=1 ...                             # leave the scratch install up
 #
 # Needs:  docker, openssl, nc, curl, git. The install is fresh, so the script creates the admin
@@ -1554,7 +1557,7 @@ addressed_team() {
 
 # The people and teams the team address probes share, made once a run, so any PROBES subset has them: Sales (Bob and
 # Carol) and Support (Bob) are open, Billing (Carol) is internal only; Alice was in Sales and left. TEAMS is ready once
-# all of it took.
+# all of it took, with the teams' IDs in SALES_ID, SUPPORT_ID and BILLING_ID.
 BOB_EMAIL="bob@$MAIL_DOMAIN"
 CAROL_EMAIL="carol@$MAIL_DOMAIN"
 BOB_JAR="$SCRATCH/session-bob"
@@ -1564,18 +1567,17 @@ SUPPORT="support-$RUN@$MAIL_DOMAIN"
 BILLING="billing-$RUN@$MAIL_DOMAIN"
 TEAMS=''
 team_people() {
-    local sales support billing
     if [ -n "$TEAMS" ]; then return 0; fi
     ORG_ID=$(curl -sk "$BASE/p/config" | grep -o '"orgId":"[^"]*"' | cut -d'"' -f4 || true)
     BOB_ID=$(person Bob "$BOB_EMAIL" "$BOB_JAR")
     CAROL_ID=$(person Carol "$CAROL_EMAIL" "$CAROL_JAR")
-    sales=$(addressed_team Sales "$SALES" copy "$BOB_ID" "$CAROL_ID" "$ADMIN_ID")
+    SALES_ID=$(addressed_team Sales "$SALES" copy "$BOB_ID" "$CAROL_ID" "$ADMIN_ID")
     api POST /auth/organization/remove-team-member \
-        "{\"teamId\":\"$sales\",\"userId\":\"$ADMIN_ID\",\"organizationId\":\"$ORG_ID\"}" >/dev/null
-    support=$(addressed_team Support "$SUPPORT" copy "$BOB_ID")
-    billing=$(addressed_team Billing "$BILLING" internal "$CAROL_ID")
+        "{\"teamId\":\"$SALES_ID\",\"userId\":\"$ADMIN_ID\",\"organizationId\":\"$ORG_ID\"}" >/dev/null
+    SUPPORT_ID=$(addressed_team Support "$SUPPORT" copy "$BOB_ID")
+    BILLING_ID=$(addressed_team Billing "$BILLING" internal "$CAROL_ID")
     TEAMS=failed
-    if [ -n "$BOB_ID" ] && [ -n "$CAROL_ID" ] && [ -n "$sales" ] && [ -n "$support" ] && [ -n "$billing" ]; then
+    if [ -n "$BOB_ID" ] && [ -n "$CAROL_ID" ] && [ -n "$SALES_ID" ] && [ -n "$SUPPORT_ID" ] && [ -n "$BILLING_ID" ]; then
         TEAMS=ready
     fi
 }
@@ -2322,6 +2324,170 @@ if should_run 41; then
     fi
 else
     skip "probe 41 not selected"
+fi
+
+# team_extra <team ID> <its address> <copy|internal|mailbox> <add|remove> <extra address>: Alice adds that extra address
+# to the team or removes it, keeping the team's address as it is; prints the team's extra addresses after the save.
+team_extra() {
+    local body
+    body=$(address_body "$2" "$3")
+    api PUT "/team/team_$1/address" "${body%\}},\"aliases\":{\"$4\":[\"$5\"]}}" | grep -o '"aliases":\[[^]]*\]' || true
+}
+
+##############################################################################
+header "Probe 42 — mail to an extra address of a team mailbox lands once, in the team's Maildir"
+##############################################################################
+# The alias map rewrites the extra address to Desk's own, so a message To Desk and Cc the extra is one recipient after
+# the rewrite, and cleanup keeps one copy.
+if should_run 42; then
+    deliver_mail
+    team_mailbox
+    desk_extra="desk-extra-$RUN@$MAIL_DOMAIN"
+    extras=$(team_extra "$DESK_ID" "$DESK" mailbox add "$desk_extra")
+    extra_subject="extra-mailbox-probe-$RUN"
+    both_subject="extra-and-main-mailbox-probe-$RUN"
+    extra_sent=$(outside_dialog "$extra_subject" "$desk_extra")
+    both_sent=$(outside_dialog "$both_subject" "$DESK" "$desk_extra")
+    left_queue "$extra_subject" || true
+    left_queue "$both_subject" || true
+    extra=$(mail_owners "$extra_subject")
+    both=$(mail_owners "$both_subject")
+    if [ "$MAILBOX" != ready ]; then
+        no_mailbox
+    elif ! printf '%s' "$extras" | grep -qF "\"$desk_extra\""; then
+        fail "Desk did not get the extra address <$desk_extra>: $(oneline "$extras")"
+    elif [ "$extra" != "team/$DESK_ID " ]; then
+        fail "expected the mail to <$desk_extra> once in team/$DESK_ID, found it in '$extra': $(oneline "$extra_sent")"
+    elif [ "$both" != "team/$DESK_ID " ]; then
+        fail "expected the mail to <$DESK> and <$desk_extra> once in team/$DESK_ID, found it in '$both': $(oneline "$both_sent")"
+    else
+        ok "mail to <$desk_extra>, and to it and <$DESK> at once, is one file in the team's Maildir"
+    fi
+else
+    skip "probe 42 not selected"
+fi
+
+##############################################################################
+header "Probe 43 — an extra address of a copy team reaches each member once"
+##############################################################################
+# Counted on disk, since probe 41 deactivates Carol, which ends her session.
+if should_run 43; then
+    deliver_mail
+    team_people
+    sales_extra="sales-extra-$RUN@$MAIL_DOMAIN"
+    extras=$(team_extra "$SALES_ID" "$SALES" copy add "$sales_extra")
+    extra_subject="extra-copy-probe-$RUN"
+    both_subject="extra-and-main-copy-probe-$RUN"
+    sent=$(
+        outside_dialog "$extra_subject" "$sales_extra"
+        outside_dialog "$both_subject" "$SALES" "$sales_extra"
+    )
+    expected=$(printf '%s\n' "home/$BOB_ID" "home/$CAROL_ID" | sort | tr '\n' ' ')
+    wrong=''
+    for subject in "$extra_subject" "$both_subject"; do
+        left_queue "$subject" || true
+        found=$(mail_owners "$subject")
+        if [ "$found" != "$expected" ]; then wrong+="$subject in '$found'; "; fi
+    done
+    if [ "$TEAMS" != ready ]; then
+        fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
+    elif ! printf '%s' "$extras" | grep -qF "\"$sales_extra\""; then
+        fail "Sales did not get the extra address <$sales_extra>: $(oneline "$extras")"
+    elif [ "$(printf '%s\n' "$sent" | grep -c '^250 2\.1\.5' || true)" != 3 ]; then
+        fail "another server's three recipients were not all taken: $(oneline "$sent")"
+    elif [ -n "$wrong" ]; then
+        fail "expected one copy each in '$expected', found ${wrong%; }"
+    else
+        ok "mail to <$sales_extra>, and to it and <$SALES> at once, reached Bob and Carol once each"
+    fi
+else
+    skip "probe 43 not selected"
+fi
+
+##############################################################################
+header "Probe 44 — an internal-only team's extra address refuses outside mail with 5.7.1, as its address does"
+##############################################################################
+if should_run 44; then
+    team_people
+    billing_extra="billing-extra-$RUN@$MAIL_DOMAIN"
+    extras=$(team_extra "$BILLING_ID" "$BILLING" internal add "$billing_extra")
+    outside=$(outside_dialog '' "$billing_extra" "$BILLING" "$ALICE_EMAIL")
+    if [ "$TEAMS" != ready ]; then
+        fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
+    elif ! printf '%s' "$extras" | grep -qF "\"$billing_extra\""; then
+        fail "Billing did not get the extra address <$billing_extra>: $(oneline "$extras")"
+    elif ! printf '%s\n' "$outside" | grep -q "^550 5\.7\.1 <$billing_extra>" ||
+        ! printf '%s\n' "$outside" | grep -q "^550 5\.7\.1 <$BILLING>"; then
+        fail "another server's RCPT TO <$billing_extra> and <$BILLING> did not both get 550 5.7.1: $(oneline "$outside")"
+    elif [ "$(printf '%s\n' "$outside" | grep -c '^250 2\.1\.5' || true)" != 1 ]; then
+        fail "the same session did not take <$ALICE_EMAIL>: $(oneline "$outside")"
+    else
+        ok "another server gets 550 5.7.1 for <$billing_extra> as for <$BILLING>, and Alice is taken"
+    fi
+else
+    skip "probe 44 not selected"
+fi
+
+##############################################################################
+header "Probe 45 — an extra address of a team mailbox does not log in, over IMAP or on 587"
+##############################################################################
+# A team mailbox opens only with its main address. The same app password opens it as <$DESK> on IMAP and on 587, so a
+# refusal is about the extra address. A new app password of Bob's, since probe 41 deletes the one team_mailbox made.
+# smtp587 <dialog>: the dialog on 587 after STARTTLS, which s_client sends itself.
+smtp587() {
+    printf '%b' "$1" | openssl s_client -connect "localhost:$PORT_SUBMISSION" -starttls smtp -quiet -crlf 2>/dev/null
+}
+
+if should_run 45; then
+    team_mailbox
+    desk_extra="desk-extra-$RUN@$MAIL_DOMAIN"
+    extras=$(team_extra "$DESK_ID" "$DESK" mailbox add "$desk_extra")
+    read -r key _ <<<"$(app_password "$BOB_JAR")"
+    imap_extra=$(imap_session "$desk_extra" "$key")
+    imap_main=$(imap_session "$DESK" "$key")
+    anvil_reserve 2
+    smtp_extra=$(smtp587 "EHLO $HELO_NAME\nAUTH PLAIN $(auth_plain "$desk_extra" "$key")\nQUIT\n") || true
+    smtp_main=$(smtp587 "EHLO $HELO_NAME\nAUTH PLAIN $(auth_plain "$DESK" "$key")\nQUIT\n") || true
+    if [ "$MAILBOX" != ready ] || [ -z "$key" ]; then
+        no_mailbox
+    elif ! printf '%s' "$extras" | grep -qF "\"$desk_extra\""; then
+        fail "Desk did not get the extra address <$desk_extra>: $(oneline "$extras")"
+    elif ! imap_opened "$imap_main" || ! printf '%s\n' "$smtp_main" | grep -q '^235'; then
+        fail "Bob's app password does not open <$DESK> over IMAP and on 587, so a refusal proves nothing: $(oneline "$imap_main $smtp_main")"
+    elif ! imap_refused "$imap_extra"; then
+        fail "Bob's app password logged in over IMAP as <$desk_extra>: $(oneline "$imap_extra")"
+    elif ! printf '%s\n' "$smtp_extra" | grep -q '^535'; then
+        fail "Bob's app password signed in on 587 as <$desk_extra>: $(oneline "$smtp_extra")"
+    else
+        ok "Bob's app password opens <$DESK> over IMAP and on 587, and is refused as <$desk_extra> on both"
+    fi
+else
+    skip "probe 45 not selected"
+fi
+
+##############################################################################
+header "Probe 46 — an extra address removed through the API is refused at RCPT with 5.1.1"
+##############################################################################
+if should_run 46; then
+    team_people
+    gone_extra="sales-gone-$RUN@$MAIL_DOMAIN"
+    added=$(team_extra "$SALES_ID" "$SALES" copy add "$gone_extra")
+    before=$(outside_dialog '' "$gone_extra")
+    removed=$(team_extra "$SALES_ID" "$SALES" copy remove "$gone_extra")
+    after=$(outside_dialog '' "$gone_extra")
+    if [ "$TEAMS" != ready ]; then
+        fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
+    elif ! printf '%s' "$added" | grep -qF "\"$gone_extra\"" || ! printf '%s\n' "$before" | grep -q '^250 2\.1\.5'; then
+        fail "Sales's extra address <$gone_extra> was not added and taken before the removal: $(oneline "$added $before")"
+    elif [ -z "$removed" ] || printf '%s' "$removed" | grep -qF "\"$gone_extra\""; then
+        fail "removing <$gone_extra> from Sales did not take: $(oneline "$removed")"
+    elif ! printf '%s\n' "$after" | grep -q "^550 5\.1\.1 <$gone_extra>"; then
+        fail "another server's RCPT TO <$gone_extra> after its removal was not refused with 550 5.1.1: $(oneline "$after")"
+    else
+        ok "<$gone_extra> was taken while Sales had it, and gets 550 5.1.1 once removed"
+    fi
+else
+    skip "probe 46 not selected"
 fi
 
 ##############################################################################
