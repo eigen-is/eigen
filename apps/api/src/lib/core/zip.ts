@@ -1,7 +1,7 @@
-// Reads and writes zip archives as OOXML packages use them: stored and deflated entries, ZIP64, one disk. The reader
-// takes untrusted uploads. It caps the sizes the directory declares before it inflates anything, and it never
-// inflates an entry past its declared size. Inflating is synchronous, so its callers run in the transform process.
-// The writer writes our own exports, the same bytes for the same input.
+// Reads and writes zip archives: stored and deflated entries, ZIP64, one disk. openZip takes untrusted uploads such as
+// a docx. It caps the sizes the directory declares before it inflates anything, and inflating is synchronous, so its
+// callers run in the transform process. writeZip builds our own exports whole in memory, the same bytes for the same
+// input. streamZip writes an archive of any size as it is read, such as a folder's download, and compresses nothing.
 
 import { constants, deflateRawSync, inflateRawSync } from 'node:zlib';
 import { ApiError, isOutOfMemory } from './errors';
@@ -60,11 +60,13 @@ const END64 = 0x06064b50;
 const END64_LOCATOR = 0x07064b50;
 const CENTRAL = 0x02014b50;
 const LOCAL = 0x04034b50;
+const DESCRIPTOR = 0x08074b50;
 const ZIP64_EXTRA = 0x0001;
 const MAX16 = 0xffff;
 const MAX32 = 0xffffffff;
 // Traditional and strong encryption.
 const ENCRYPTED_FLAGS = 0x0001 | 0x0040;
+const DESCRIPTOR_FLAG = 0x0008;
 const UTF8_FLAG = 0x0800;
 
 // Names are kept verbatim and found only by their exact name. A leading BOM stays part of the name, so it can't make
@@ -187,11 +189,8 @@ export function openZip(bytes: Uint8Array): ZipReader {
     return new ZipReader(bytes, entries);
 }
 
-// Finds the end record. It is the last one in the file's final 22 + 65,535 bytes, and its comment reaches the end of
-// the file. Some real files have bytes after the record, and Info-ZIP, Office and java.util.zip read them anyway. So a
-// record without ZIP64 may be followed by other bytes when its own fields put the directory right before it and the
-// first entry at the start of the file. Another reader may pick a different record, or the last signature whatever
-// follows it. So a second end record, or an end-record signature after the one found, is refused.
+// Some real files have bytes after the end record, and Office reads them, so these pass when the record's own fields
+// hold. A second record, or a signature after the one found, is refused, as another reader may pick that one.
 function findEnd(bytes: Uint8Array, view: DataView): number {
     const found: number[] = [];
     let last: number | undefined;
@@ -283,22 +282,45 @@ export type ZipWriteEntry = {
     store?: boolean;
 };
 
+// A name that ends in / is an empty folder, with no data.
+export type ZipStreamEntry = { name: string; modified: Date; data?: Uint8Array | AsyncIterable<Uint8Array> };
+
+// An entry as its local header and the directory hold it.
+type EntryHeader = {
+    name: Uint8Array;
+    method: 0 | 8;
+    dosTime: number;
+    dosDay: number;
+    crc32: number;
+    compressedSize: number;
+    size: number;
+    // The CRC-32 and the sizes come after the data, in a descriptor.
+    streamed?: boolean;
+    // File type and permissions. Without one the entry is made by DOS, which has none.
+    unixMode?: number;
+};
+
 const utf8Encoder = new TextEncoder();
-// Every entry is dated the DOS epoch, 1 January 1980 at midnight, so the same input always zips to the same bytes.
-const DOS_TIME = 0;
-const DOS_DAY = (1 << 5) | 1;
+const NO_BYTES = new Uint8Array(0);
+// The first and the last moment a zip can date an entry.
+const DOS_EPOCH = Date.UTC(1980, 0, 1);
+const DOS_LAST = Date.UTC(2107, 11, 31, 23, 59, 58);
 const EMPTY_FINAL_BLOCK = new Uint8Array([0x03, 0x00]);
+// The most a stored deflate block holds.
+const MAX_BLOCK_BYTES = 0xffff;
+const UNIX = 3 << 8;
 
 export function zipNeedsZip64(): Error {
     return new Error('The zip needs ZIP64');
 }
 
 // Writes the entries in order, each deflated unless `store` is set. It writes no ZIP64, so an archive past 4 GB or
-// 65,534 entries throws.
+// 65,534 entries throws. Every entry is dated the DOS epoch, so the same input always zips to the same bytes.
 export function writeZip(files: Iterable<ZipWriteEntry>): Uint8Array {
     const names = new Set<string>();
     const chunks: Uint8Array[] = [];
     const central: Uint8Array[] = [];
+    const epoch = dosDate(new Date(DOS_EPOCH));
     let offset = 0;
     for (const file of files) {
         if (names.has(file.name)) throw new Error(`${file.name} is zipped twice`);
@@ -315,36 +337,14 @@ export function writeZip(files: Iterable<ZipWriteEntry>): Uint8Array {
         ) {
             throw zipNeedsZip64();
         }
-        const flags = name.some((byte) => byte > 0x7f) ? UTF8_FLAG : 0;
-        const shared: Field[] = [
-            [20, 2],
-            [flags, 2],
-            [file.store ? 0 : 8, 2],
-            [DOS_TIME, 2],
-            [DOS_DAY, 2],
-            [crc32, 4],
-            [compressedSize, 4],
-            [size, 4],
-            [name.length, 2],
-            [0, 2],
-        ];
-        chunks.push(record([[LOCAL, 4], ...shared], name), ...body);
-        central.push(record([[CENTRAL, 4], [20, 2], ...shared, [0, 2], [0, 2], [0, 2], [0, 4], [offset, 4]], name));
+        const header: EntryHeader = { name, method: file.store ? 0 : 8, ...epoch, crc32, compressedSize, size };
+        chunks.push(localHeader(header), ...body);
+        central.push(centralHeader(header, offset));
         offset += localSize;
     }
     const directorySize = central.reduce((sum, entry) => sum + entry.length, 0);
     if (offset + directorySize >= MAX_ZIP_BYTES) throw zipNeedsZip64();
-    const count = central.length;
-    const end = record([
-        [END, 4],
-        [0, 2],
-        [0, 2],
-        [count, 2],
-        [count, 2],
-        [directorySize, 4],
-        [offset, 4],
-        [0, 2],
-    ]);
+    const end = endRecords(central.length, directorySize, offset);
     const out = new Uint8Array(offset + directorySize + end.length);
     let at = 0;
     for (const chunk of [...chunks, ...central, end]) {
@@ -385,18 +385,195 @@ function onArrayBuffer(data: Uint8Array): data is Uint8Array<ArrayBuffer> {
     return data.buffer instanceof ArrayBuffer;
 }
 
-type Field = [value: number, width: 2 | 4];
+// Writes the entries as they come, uncompressed, each read only as fast as its zip is. Whole data is stored, its size
+// and CRC-32 up front. A stream's are known only at its end, so they follow the data.
+export async function* streamZip(entries: AsyncIterable<ZipStreamEntry>): AsyncGenerator<Uint8Array> {
+    const names = new Set<string>();
+    // One growing buffer, as an array for each of a million entries costs several times its bytes.
+    const directory = new Bun.ArrayBufferSink();
+    let directorySize = 0;
+    let offset = 0;
+    for await (const { name, modified, data = NO_BYTES } of entries) {
+        if (names.has(name)) throw new Error(`${name} is zipped twice`);
+        names.add(name);
+        const nameBytes = utf8Encoder.encode(name);
+        if (nameBytes.length > MAX16) throw new Error('A name is too long for a zip');
+        const common = { name: nameBytes, ...dosDate(modified), unixMode: name.endsWith('/') ? 0o40755 : 0o100644 };
+        const start = offset;
+        if (data instanceof Uint8Array) {
+            const size = data.length;
+            const header: EntryHeader = {
+                ...common,
+                method: 0,
+                crc32: Bun.hash.crc32(data),
+                compressedSize: size,
+                size,
+            };
+            const local = localHeader(header);
+            yield local;
+            if (size > 0) yield data;
+            offset += local.length + size;
+            directorySize += directory.write(centralHeader(header, start));
+            continue;
+        }
+        // Deflate even without compression: a reader on a pipe can't tell where stored data of unknown size ends.
+        const header: EntryHeader = { ...common, method: 8, crc32: 0, compressedSize: 0, size: 0, streamed: true };
+        const local = localHeader(header);
+        const chunks = data[Symbol.asyncIterator]();
+        // Not a for await, which would leave the data open when the zip's reader stops at the local header.
+        try {
+            yield local;
+            for (let next = await chunks.next(); !next.done; next = await chunks.next()) {
+                if (next.value.length === 0) continue;
+                const blocks = storedBlocks(next.value);
+                header.crc32 = Bun.hash.crc32(next.value, header.crc32);
+                header.size += next.value.length;
+                header.compressedSize += blocks.length;
+                yield blocks;
+            }
+        } finally {
+            await chunks.return?.();
+        }
+        header.compressedSize += EMPTY_FINAL_BLOCK.length;
+        const descriptor = record([
+            [DESCRIPTOR, 4],
+            [header.crc32, 4],
+            [header.compressedSize, 8],
+            [header.size, 8],
+        ]);
+        yield Buffer.concat([EMPTY_FINAL_BLOCK, descriptor]);
+        offset += local.length + header.compressedSize + descriptor.length;
+        directorySize += directory.write(centralHeader(header, start));
+    }
+    if (names.size > 0) yield new Uint8Array(directory.end());
+    yield endRecords(names.size, directorySize, offset);
+}
 
-function record(fields: Field[], name = new Uint8Array(0)): Uint8Array {
+// Deflate blocks that hold the chunk as it is.
+function storedBlocks(chunk: Uint8Array): Uint8Array {
+    const out = new Uint8Array(chunk.length + 5 * Math.ceil(chunk.length / MAX_BLOCK_BYTES));
+    const view = new DataView(out.buffer);
+    let at = 0;
+    for (let start = 0; start < chunk.length; start += MAX_BLOCK_BYTES) {
+        const block = chunk.subarray(start, start + MAX_BLOCK_BYTES);
+        view.setUint16(at + 1, block.length, true);
+        view.setUint16(at + 3, ~block.length, true);
+        out.set(block, at + 5);
+        at += 5 + block.length;
+    }
+    return out;
+}
+
+// A zip has no time zone, so the date is written in UTC.
+function dosDate(date: Date): { dosTime: number; dosDay: number } {
+    const at = new Date(Math.min(Math.max(date.getTime(), DOS_EPOCH), DOS_LAST));
+    return {
+        dosTime: (at.getUTCHours() << 11) | (at.getUTCMinutes() << 5) | (at.getUTCSeconds() >> 1),
+        dosDay: ((at.getUTCFullYear() - 1980) << 9) | ((at.getUTCMonth() + 1) << 5) | at.getUTCDate(),
+    };
+}
+
+function localHeader(header: EntryHeader): Uint8Array {
+    if (!header.streamed) return record([[LOCAL, 4], ...sharedFields(header, 20, 0)], header.name);
+    // The ZIP64 field tells a reader that the sizes in the descriptor are 8 bytes wide.
+    const zip64 = record([
+        [ZIP64_EXTRA, 2],
+        [16, 2],
+        [0, 8],
+        [0, 8],
+    ]);
+    const unknown = { ...header, crc32: 0, compressedSize: MAX32, size: MAX32 };
+    return record([[LOCAL, 4], ...sharedFields(unknown, 45, zip64.length)], header.name, zip64);
+}
+
+// Only a value too large for its plain field goes in a ZIP64 one: `ditto` extracts nothing from an archive that has
+// them where they aren't needed.
+function centralHeader(header: EntryHeader, offset: number): Uint8Array {
+    const large = [header.size, header.compressedSize, offset].filter((value) => value >= MAX32);
+    const zip64 =
+        large.length === 0
+            ? NO_BYTES
+            : record([[ZIP64_EXTRA, 2], [8 * large.length, 2], ...large.map((value): Field => [value, 8])]);
+    const version = header.streamed || large.length > 0 ? 45 : 20;
+    return record(
+        [
+            [CENTRAL, 4],
+            [header.unixMode === undefined ? version : UNIX | version, 2],
+            ...sharedFields(header, version, zip64.length),
+            [0, 2],
+            [0, 2],
+            [0, 2],
+            [(header.unixMode ?? 0) * 2 ** 16, 4],
+            [Math.min(offset, MAX32), 4],
+        ],
+        header.name,
+        zip64,
+    );
+}
+
+// The fields a local and a central header have in common, in their order.
+function sharedFields(header: EntryHeader, version: 20 | 45, extraLength: number): Field[] {
+    const utf8Flag = header.name.some((byte) => byte > 0x7f) ? UTF8_FLAG : 0;
+    return [
+        [version, 2],
+        [utf8Flag | (header.streamed ? DESCRIPTOR_FLAG : 0), 2],
+        [header.method, 2],
+        [header.dosTime, 2],
+        [header.dosDay, 2],
+        [header.crc32, 4],
+        [Math.min(header.compressedSize, MAX32), 4],
+        [Math.min(header.size, MAX32), 4],
+        [header.name.length, 2],
+        [extraLength, 2],
+    ];
+}
+
+function endRecords(count: number, directorySize: number, directoryStart: number): Uint8Array {
+    const zip64: Field[] = [
+        [END64, 4],
+        [44, 8],
+        [UNIX | 45, 2],
+        [45, 2],
+        [0, 4],
+        [0, 4],
+        [count, 8],
+        [count, 8],
+        [directorySize, 8],
+        [directoryStart, 8],
+        [END64_LOCATOR, 4],
+        [0, 4],
+        [directoryStart + directorySize, 8],
+        [1, 4],
+    ];
+    return record([
+        ...(count >= MAX16 || directorySize >= MAX32 || directoryStart >= MAX32 ? zip64 : []),
+        [END, 4],
+        [0, 2],
+        [0, 2],
+        [Math.min(count, MAX16), 2],
+        [Math.min(count, MAX16), 2],
+        [Math.min(directorySize, MAX32), 4],
+        [Math.min(directoryStart, MAX32), 4],
+        [0, 2],
+    ]);
+}
+
+type Field = [value: number, width: 2 | 4 | 8];
+
+function record(fields: Field[], ...tail: Uint8Array[]): Uint8Array {
     const length = fields.reduce((sum, [, width]) => sum + width, 0);
-    const out = new Uint8Array(length + name.length);
+    const out = new Uint8Array(tail.reduce((sum, bytes) => sum + bytes.length, length));
     const view = new DataView(out.buffer);
     let at = 0;
     for (const [value, width] of fields) {
-        if (width === 4) view.setUint32(at, value, true);
+        if (width === 8) view.setBigUint64(at, BigInt(value), true);
+        else if (width === 4) view.setUint32(at, value, true);
         else view.setUint16(at, value, true);
         at += width;
     }
-    out.set(name, length);
+    for (const bytes of tail) {
+        out.set(bytes, at);
+        at += bytes.length;
+    }
     return out;
 }

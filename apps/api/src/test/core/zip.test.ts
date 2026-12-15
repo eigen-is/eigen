@@ -930,6 +930,19 @@ describe('writeZip', () => {
         expect(Buffer.from(writeZip(files))).toEqual(Buffer.from(writeZip(files)));
     });
 
+    test('writes the bytes it always wrote, its headers included', () => {
+        // Stored and empty entries only, as what zlib makes of data may change with Bun.
+        const zip = writeZip([
+            { name: 'mimetype', data: 'application/test', store: true },
+            { name: 'word/media/café.png', data: new Uint8Array(3000).map((_, i) => i % 251), store: true },
+            { name: 'chunks.bin', data: () => ['one', new Uint8Array([1, 2, 3])], store: true },
+            { name: 'empty.xml', data: () => [] },
+        ]);
+        expect(new Bun.CryptoHasher('sha256').update(zip).digest('hex')).toBe(
+            '9d53302eefd1ff2899495dd31c87572e4f30393ad950d40211bca329f00ccba5',
+        );
+    });
+
     test('refuses a name twice and the ZIP64 entry count', () => {
         expect(() => writeZip([files[0], files[0]])).toThrow('zipped twice');
         const many = Array.from({ length: 0xffff }, (_, i) => ({ name: `${i}`, data: '', store: true }));
