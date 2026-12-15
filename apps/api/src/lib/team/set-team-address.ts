@@ -24,6 +24,7 @@ import { addressOwner } from '../user/address-owner';
 import { getTeamAddress, getTeamAliases, NO_ADDRESS } from './team-address';
 
 const IN_USE = 'This address is already in use';
+const ALSO_EXTRA = "The team's address can't also be an extra address";
 
 type Changed = { added: string[]; removed: string[] };
 
@@ -51,10 +52,9 @@ async function saveAddress(
 ): Promise<TeamAddress & Changed> {
     const db = getAuthDrizzleDb();
     const domain = getMailDomain();
-    const held = new Set(getTeamAliases(teamId));
     const normalized = (list: readonly string[] = []) => [...new Set(list.map((each) => memberAddress(each, domain)))];
-    const add = normalized(aliases.add).filter((each) => !held.has(each));
-    const remove = normalized(aliases.remove).filter((each) => held.has(each));
+    const add = normalized(aliases.add);
+    const remove = normalized(aliases.remove);
     if (wanted.address === null) {
         if (add.length > 0) throw new ApiError(400, "A team without an address can't have extra addresses");
         const deleted = db
@@ -75,9 +75,7 @@ async function saveAddress(
     }
     const problem = validateTeamLocalPart(addressLocalPart(address));
     if (problem) throw new ApiError(400, problem);
-    if (add.includes(address) || (held.has(address) && !remove.includes(address))) {
-        throw new ApiError(400, "The team's address can't also be an extra address");
-    }
+    if (add.includes(address)) throw new ApiError(400, ALSO_EXTRA);
     for (const extra of add) {
         if (!validateEmailAddress(extra) || !isInternalAddress(extra)) {
             throw new ApiError(400, `${extra} is not on this server's mail domain`);
@@ -96,6 +94,15 @@ async function saveAddress(
     // rolls the whole save back. The order lets one save swap the main address with an extra one.
     return db.transaction((tx) => {
         const ofTeam = (alias: boolean) => and(eq(mailAddress.teamId, teamId), eq(mailAddress.alias, alias));
+        const held = new Set(
+            tx
+                .select({ address: mailAddress.address })
+                .from(mailAddress)
+                .where(ofTeam(true))
+                .all()
+                .map((row) => row.address),
+        );
+        if (held.has(address) && !remove.includes(address)) throw new ApiError(400, ALSO_EXTRA);
         const removed = tx
             .delete(mailAddress)
             .where(and(ofTeam(true), inArray(mailAddress.address, remove)))
@@ -115,16 +122,18 @@ async function saveAddress(
             .returning({ address: mailAddress.address })
             .all();
         if (updated.length === 0) tx.insert(mailAddress).values({ address, teamId, mailbox, internalOnly }).run();
-        const added = add.map((extra) => {
-            const inserted = tx
-                .insert(mailAddress)
-                .values({ address: extra, teamId, alias: true })
-                .onConflictDoNothing()
-                .returning({ address: mailAddress.address })
-                .get();
-            if (!inserted) throw new ApiError(409, `${extra} is already in use`);
-            return inserted.address;
-        });
+        const added = add
+            .filter((extra) => !held.has(extra))
+            .map((extra) => {
+                const inserted = tx
+                    .insert(mailAddress)
+                    .values({ address: extra, teamId, alias: true })
+                    .onConflictDoNothing()
+                    .returning({ address: mailAddress.address })
+                    .get();
+                if (!inserted) throw new ApiError(409, `${extra} is already in use`);
+                return inserted.address;
+            });
         const extras = tx.select({ rows: count() }).from(mailAddress).where(ofTeam(true)).get();
         if ((extras?.rows ?? 0) > TEAM_ALIASES_MAX) {
             throw new ApiError(400, `A team can have up to ${TEAM_ALIASES_MAX} extra addresses`);

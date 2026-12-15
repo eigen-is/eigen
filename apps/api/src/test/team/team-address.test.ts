@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { TEAM_ALIASES_MAX } from '@workspace/lib/constants/settings';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { TeamAddress, TeamAliasChange, TeamMail, TeamSettingsRead } from '@workspace/lib/types/settings';
@@ -9,6 +9,7 @@ import { getServerConfig } from '../../lib/config/server-config';
 import { getTeamHome } from '../../lib/home';
 import { setTeamAddress } from '../../lib/team/set-team-address';
 import { getTeamAddress, getTeamAliases } from '../../lib/team/team-address';
+import * as owners from '../../lib/user/address-owner';
 import { addressOwner } from '../../lib/user/address-owner';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext } from '../setup';
@@ -485,6 +486,61 @@ describe("A team's extra addresses", () => {
         ).toEqual({ address: extra, mailbox: true, internalOnly: false, aliases: [main] });
         const owner = await addressOwner(main);
         expect(owner.kind === 'team' && owner.alias && owner.address).toBe(extra);
+    });
+
+    // Another admin's save lands while this one awaits its check of who holds each address.
+    async function racedBy(other: () => void, save: () => Promise<Response>): Promise<Response> {
+        const real = owners.addressOwner;
+        const spy = spyOn(owners, 'addressOwner').mockImplementationOnce(async (address) => {
+            other();
+            return real(address);
+        });
+        try {
+            return await save();
+        } finally {
+            spy.mockRestore();
+        }
+    }
+
+    const insertExtra = (teamId: string, address: string) =>
+        getAuthDrizzleDb().insert(mailAddress).values({ address, teamId, alias: true }).run();
+
+    test('an add another save gave the team meanwhile changes nothing', async () => {
+        const { id, change } = await team();
+        const extra = fresh('both');
+        const res = await racedBy(
+            () => insertExtra(id, extra),
+            () => change({ add: [extra] }),
+        );
+        expect((await assertJson<TeamMail>(res)).aliases).toEqual([extra]);
+    });
+
+    test('an extra address another save added meanwhile is refused as the main one, not with a server error', async () => {
+        const { id } = await team(true);
+        const extra = fresh('promoted');
+        const res = await racedBy(
+            () => insertExtra(id, extra),
+            () => put(id, { address: extra, mailbox: true, internalOnly: false }),
+        );
+        await refused(res, 400, "The team's address can't also be an extra address");
+    });
+
+    test("an address another team took after the check is refused, and the save's removes are rolled back", async () => {
+        const { id, change } = await team();
+        const other = await team();
+        const [kept, taken] = [fresh('kept'), fresh('taken')];
+        await assertJson<TeamMail>(await change({ add: [kept] }));
+        await assertJson<TeamMail>(await other.change({ add: [taken] }));
+        const real = owners.addressOwner;
+        const spy = spyOn(owners, 'addressOwner').mockImplementation(async (address) =>
+            address === taken ? { kind: 'free' } : real(address),
+        );
+        try {
+            await refused(await change({ add: [taken], remove: [kept] }), 409, `${taken} is already in use`);
+        } finally {
+            spy.mockRestore();
+        }
+        expect(getTeamAliases(id)).toEqual([kept]);
     });
 
     test('a member who is not an org admin cannot change them', async () => {
