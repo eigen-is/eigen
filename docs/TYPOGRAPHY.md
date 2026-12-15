@@ -82,7 +82,7 @@ A title never picks its own size and weight. It takes a class from `globals.css`
 | `eigen-toolbar-title` | 16px, normal weight | what a column's bar names |
 | `eigen-section-label` | 11px capitals | a small label over a list or a group of rows |
 
-The first three are Tailwind utilities (`@utility`), so `.site-prose` takes `eigen-heading` and `eigen-title` with `@apply` for Markdown, which carries no classes. A document's own headings are `eigen-prose.css`'s, whose sizes follow Google Docs. Text under a title is 14px, and a label inside a dialog, such as People with access, is that text in medium weight. The app's wordmark and the large initial of a placeholder are drawings, not titles, and keep sizes of their own.
+The first three are Tailwind utilities (`@utility`), so `.site-prose` takes `eigen-heading` and `eigen-title` with `@apply` for Markdown, which carries no classes. A plain utility beside one, such as `leading-none`, wins ([LAYOUT.md](LAYOUT.md#a-tailwind-utility-wins-over-a-class-of-ours)). A document's own headings are `eigen-prose.css`'s, whose sizes follow Google Docs. Text under a title is 14px, and a label inside a dialog, such as People with access, is that text in medium weight. The app's wordmark and the large initial of a placeholder are drawings, not titles, and keep sizes of their own.
 
 ## The size scale adds one step below `text-xs`
 
