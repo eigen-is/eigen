@@ -89,6 +89,26 @@ describe('Sharing Restricted', () => {
             );
             expect<unknown[] | null>(path.acl).toContainEqual({ id: ctx.charlie.user.id, read: true, write: false });
         });
+
+        test("an editor's sharingRestricted is dropped: the save answers 200 and the item stays unrestricted", async () => {
+            const own = await drivePost(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                `folder/${aliceRootId}`,
+                { folderName: `Editor Restricts ${crypto.randomUUID()}` },
+            );
+            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${own.id}/acl`, {
+                add: [{ id: BOB_EMAIL, read: true, write: true }],
+            });
+
+            const res = await putACL(ctx.bob.user.sessionToken, ctx.alice.user.id, aliceMountId, own.id, {
+                sharingRestricted: true,
+            });
+            expect(res.status).toBe(200);
+            const path = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${own.id}`);
+            expect(path.sharingRestricted).toBe(false);
+        });
     });
 
     describe('owner restricts sharing', () => {
