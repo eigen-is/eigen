@@ -186,6 +186,8 @@ Sharing or Copy is still the better way between two users on one server. Copy ke
 
 ## Phasing and effort
 
+The streaming zip writer comes first, then phase 1, the folder download and phase 2. The folder download may ship before the packages do (Decisions 11 and 12).
+
 | Phase | Work | Days |
 |---|---|---|
 | 1. Pack | The format, the `eigen` export format and envelope, the parts made in the transform process, the streamed pack on the main thread (it needs the streaming zip writer of the folder-download row first), `downloadUrl` for containers, the size refusal. Tests: a document of every type with media, threads, a whisper and a deleted message with an attachment packs without the whisper and without the attachment; two packs are the same bytes | 2.5 |
@@ -227,6 +229,8 @@ Docs: [EXPORT.md](../EXPORT.md) gets the format and the unpack, [STORAGE.md](../
 8. Each type has its own package format. Before 1.0 an older package is refused; from 1.0 every break of a type's shape ships a converter for its packages. A newer package is always refused. (Owner, 2026-10-09.)
 9. The transform process makes `content.yjs` and the threads' JSON only. The main thread streams the package with the one streaming zip writer, the media read from storage and never sent into the transform process. (Owner, 2026-11-01.)
 10. The package writes `people.json`: every id it names, with the name and address at that moment, from the user list and the list of former members. (Owner, 2026-11-27.)
+11. No release offers a package until an upload takes it back, so phases 1 and 2 ship together. (Owner, 2026-12-15.)
+12. In a downloaded folder or selection a document goes in as its package. What can't go in, such as a chat, is named in a small text file in the zip, and so is every document until packages ship. (Owner, 2026-12-15.)
 
 ## Open questions
 
