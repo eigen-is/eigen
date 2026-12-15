@@ -181,10 +181,7 @@ function describeAdminAction(line: LineOf<'admin'>, nameOf: NameOf): string {
                 ? 'team mailbox'
                 : `copy to every member, ${line.internalOnly ? 'internal only' : 'from anyone'}`;
             if (!line.from) return `Gave ${team} the address ${line.to} (${kind})${tail}`;
-            if (line.from === line.to && extras.length > 0) {
-                return `Changed the extra addresses of ${team}: ${extras.join('; ')}`;
-            }
-            if (line.from === line.to) return `Changed the mail of ${team}: ${kind}`;
+            if (line.from === line.to) return `Changed the mail of ${team}: ${kind}${tail}`;
             return `Changed the address of ${team} from ${line.from} to ${line.to} (${kind})${tail}`;
         }
         case 'team.mount-added':

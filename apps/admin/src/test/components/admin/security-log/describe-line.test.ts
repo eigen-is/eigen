@@ -158,10 +158,16 @@ test("a team address's line names the extra addresses it added and removed", () 
     const contact = 'contact@example.com';
     expect(
         describeLine({ ...base, from: sales, to: sales, ...copies, added: [press], removed: [contact] }, nameOf),
-    ).toBe('Changed the extra addresses of Support: added press@example.com; removed contact@example.com');
-    expect(describeLine({ ...base, from: sales, to: sales, ...copies, removed: [contact, press] }, nameOf)).toBe(
-        'Changed the extra addresses of Support: removed contact@example.com, press@example.com',
+    ).toBe(
+        'Changed the mail of Support: copy to every member, from anyone; added press@example.com; removed contact@example.com',
     );
+    expect(describeLine({ ...base, from: sales, to: sales, ...copies, removed: [contact, press] }, nameOf)).toBe(
+        'Changed the mail of Support: copy to every member, from anyone; removed contact@example.com, press@example.com',
+    );
+    // The line keeps no earlier kind, so a save that also switched to a mailbox still shows the kind it has now.
+    expect(
+        describeLine({ ...base, from: sales, to: sales, mailbox: true, internalOnly: false, added: [press] }, nameOf),
+    ).toBe('Changed the mail of Support: team mailbox; added press@example.com');
     expect(
         describeLine({ ...base, from: null, to: sales, mailbox: true, internalOnly: false, added: [press] }, nameOf),
     ).toBe('Gave Support the address sales@example.com (team mailbox); added press@example.com');
