@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { textToHtml } from '../../lib/mail/mail-parser/html';
 import { findLinks } from '../../lib/mail/mail-parser/linkify';
 
@@ -80,6 +81,18 @@ describe('findLinks', () => {
         const started = performance.now();
         expect(findLinks(text)).toHaveLength(3000);
         expect(performance.now() - started).toBeLessThan(500);
+    });
+
+    test('a long run of closing brackets is trimmed in linear time', async () => {
+        const url = 'https://example.com/a';
+        const trim = (tail: string) => () => {
+            for (let round = 0; round < 40_000; round++) findLinks(url + tail);
+        };
+        expect(linked(url + ')'.repeat(60))).toEqual([url]);
+
+        // About 2 with one count of the brackets; about 60 when each dropped bracket counts them again.
+        const ratio = await costRatio({ run: trim(')'.repeat(60)) }, { run: trim('.'.repeat(60)) });
+        expect(ratio).toBeLessThan(12);
     });
 });
 

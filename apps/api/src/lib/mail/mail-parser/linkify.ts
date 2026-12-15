@@ -1,8 +1,9 @@
-// Single-pass linkifier for plain-text bodies: http(s)/mailto: URLs, bare e-mail addresses, `www.` hosts
-// and Bluesky `@handle`s. Bare `example.com` is deliberately not guessed — that needs a TLD list and is
-// the most false-positive-prone case.
+// Finds the links in plain text for whoever draws it as HTML, such as the mail parser on a plain-text body: http, https
+// and mailto addresses, bare email addresses, www. hosts and Bluesky handles. It reads the text once and answers with
+// positions, so the caller escapes and builds the markup itself. A bare `example.com` stays text, because guessing it
+// takes a list of every top-level domain and still links words that are no address.
 
-export type TextLink = { start: number; end: number; href: string };
+type TextLink = { start: number; end: number; href: string };
 
 const DOMAIN = String.raw`(?:[a-z0-9-]+\.)+[a-z]{2,}`;
 const URL_CHARS = String.raw`[^\s<>"']`;
@@ -17,25 +18,7 @@ const LINK_RE = new RegExp(
 );
 
 const TRAILING_PUNCTUATION = new Set(['.', ',', ':', ';', '!', '?']);
-const CLOSERS: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
-
-function count(text: string, char: string): number {
-    return text.split(char).length - 1;
-}
-
-// Sentence punctuation after a URL is not part of it, nor is a closing bracket that has no opener inside it.
-function trimTrailing(text: string): string {
-    let end = text.length;
-    while (end > 0) {
-        const last = text[end - 1] ?? '';
-        const opener = CLOSERS[last];
-        if (opener !== undefined) {
-            if (count(text.slice(0, end), opener) >= count(text.slice(0, end), last)) break;
-        } else if (!TRAILING_PUNCTUATION.has(last)) break;
-        end--;
-    }
-    return text.slice(0, end);
-}
+const BRACKETS = ['()', '[]', '{}'];
 
 export function findLinks(text: string): TextLink[] {
     const links: TextLink[] = [];
@@ -49,4 +32,27 @@ export function findLinks(text: string): TextLink[] {
         links.push({ start: match.index, end: match.index + linked.length, href });
     }
     return links;
+}
+
+// Sentence punctuation after a URL is not part of it, nor is a closing bracket that has no opener inside it.
+function trimTrailing(text: string): string {
+    // Per closing bracket, how many have no opener. Only closers and punctuation are dropped, so one count is enough.
+    const unopened = new Map(
+        BRACKETS.map(([opener = '', closer = '']) => [closer, count(text, closer) - count(text, opener)]),
+    );
+    let end = text.length;
+    while (end > 0) {
+        const last = text[end - 1] ?? '';
+        const surplus = unopened.get(last);
+        if (surplus !== undefined) {
+            if (surplus <= 0) break;
+            unopened.set(last, surplus - 1);
+        } else if (!TRAILING_PUNCTUATION.has(last)) break;
+        end--;
+    }
+    return text.slice(0, end);
+}
+
+function count(text: string, char: string): number {
+    return text.split(char).length - 1;
 }
