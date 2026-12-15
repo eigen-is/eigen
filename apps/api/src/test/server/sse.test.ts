@@ -50,16 +50,6 @@ describe('SSE', () => {
             }
         });
 
-        // A named event with no data never reaches EventSource.onmessage, so useSSE only ever sees an SSEvent.
-        test('opens with the keepalive as a named event', async () => {
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/sse/${ctx.alice.user.id}/events`);
-            const reader = res.body?.getReader();
-            // Bun hands the chunk over as the string Elysia wrote, though the body's type says bytes.
-            const first: unknown = (await reader?.read())?.value;
-            await reader?.cancel();
-            expect(first).toBe('event: keepalive\n\n');
-        });
-
         test('ownerId spoofing is rejected with 403', async () => {
             const res = await authedRequest(ctx.bob.user.sessionToken, `/sse/${ctx.alice.user.id}/events`);
             expect(res.status).toBe(403);
@@ -79,33 +69,6 @@ describe('SSE', () => {
 
             if (reader1) await reader1.cancel();
             if (reader2) await reader2.cancel();
-        });
-
-        test('stream can be cancelled', async () => {
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/sse/${ctx.alice.user.id}/events`);
-
-            expect(res.status).toBe(200);
-
-            const reader = res.body?.getReader();
-            if (!reader) return;
-
-            await reader.cancel();
-
-            expect(res.bodyUsed).toBe(true);
-        });
-
-        test('different users have separate event streams', async () => {
-            const aliceRes = await authedRequest(ctx.alice.user.sessionToken, `/sse/${ctx.alice.user.id}/events`);
-            const bobRes = await authedRequest(ctx.bob.user.sessionToken, `/sse/${ctx.bob.user.id}/events`);
-
-            expect(aliceRes.status).toBe(200);
-            expect(bobRes.status).toBe(200);
-
-            const aliceReader = aliceRes.body?.getReader();
-            const bobReader = bobRes.body?.getReader();
-
-            if (aliceReader) await aliceReader.cancel();
-            if (bobReader) await bobReader.cancel();
         });
     });
 

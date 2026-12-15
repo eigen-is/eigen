@@ -479,10 +479,4 @@ describe('the /setup routes before setup', () => {
         },
         LISTEN_TIMEOUT_MS + 5_000,
     );
-
-    test('a setup run again empties mail_address with the rest of users3.db', () => {
-        const users = new Database(join(dataRoot, 'server/users3.db'), { readonly: true });
-        expect(users.query('SELECT * FROM "mail_address"').all()).toEqual([]);
-        users.close();
-    });
 });

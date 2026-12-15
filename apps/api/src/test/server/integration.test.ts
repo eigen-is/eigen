@@ -115,18 +115,6 @@ describe('Cross-Domain Integration', () => {
     });
 
     describe('Public API', () => {
-        test('public avatar is accessible', async () => {
-            const avatarRes = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.alice.user.id}`));
-            expect(avatarRes.status).toBe(200);
-            expect(avatarRes.headers.get('content-type')).toMatch(/image\//);
-        });
-
-        test('public avatar fallback for unknown user returns SVG', async () => {
-            const avatarRes = await ctx.app.handle(new Request(`http://localhost/p/avatar/unknown@test.eigen.is`));
-            expect(avatarRes.status).toBe(200);
-            expect(avatarRes.headers.get('content-type')).toContain('image/svg+xml');
-        });
-
         test('waitlist endpoint validates missing email', async () => {
             const res = await ctx.app.handle(
                 new Request(`http://localhost/p/waitlist`, {

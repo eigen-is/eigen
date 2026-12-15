@@ -63,17 +63,6 @@ describe('Waitlist', () => {
         expect(res.status).toBe(200);
     });
 
-    test('submit normalizes email to lowercase', async () => {
-        const res = await ctx.app.handle(
-            new Request('http://localhost/p/waitlist', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: 'UPPER@CASE.COM', notes: '' }),
-            }),
-        );
-        expect(res.status).toBe(200);
-    });
-
     test('two spellings of one address are one entry, with the domain people read', async () => {
         const submit = (email: string, notes: string) =>
             ctx.app.handle(

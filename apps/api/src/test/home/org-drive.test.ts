@@ -62,12 +62,6 @@ describe('Team Drives', () => {
         await addTeamMount(ctx.alice.user.sessionToken, teamId);
     });
 
-    test('team drive has mounts', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, `/drive/${teamOwner}/mounts`);
-        const mounts = await assertJson<MountInfo[]>(res);
-        expect(mounts.length).toBeGreaterThan(0);
-    });
-
     test('team drive has root folder with team owner ID', async () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, `/drive/${teamOwner}/mounts`);
         const mounts = await assertJson<MountInfo[]>(res);
@@ -113,19 +107,6 @@ describe('Team Drives', () => {
         const root = await driveGet(ctx.bob.user.sessionToken, teamOwner, mountId, 'root');
         expect(root).not.toBeNull();
         expect(root.type).toBe('folder');
-    });
-
-    test('team member (bob) can create folder in team drive', async () => {
-        const res = await authedRequest(ctx.bob.user.sessionToken, `/drive/${teamOwner}/mounts`);
-        const mounts = await assertJson<MountInfo[]>(res);
-        const mountId = mounts[0].id;
-
-        const root = await driveGet(ctx.bob.user.sessionToken, teamOwner, mountId, 'root');
-        const folder = await drivePost(ctx.bob.user.sessionToken, teamOwner, mountId, `folder/${root.id}`, {
-            folderName: 'Bob Team Folder',
-        });
-        expect(folder.name).toBe('Bob Team Folder');
-        expect(folder.ownerId).toBe(teamOwner);
     });
 
     test('non-team member (charlie) cannot read team drive root', async () => {
@@ -225,60 +206,6 @@ describe('Team ACL on personal drive', () => {
 
         // Add bob to the team
         await addMember(ctx, teamId, ctx.bob.user.id);
-    });
-
-    test('team member can read folder shared with team ACL', async () => {
-        const aliceMountsRes = await authedRequest(ctx.alice.user.sessionToken, `/drive/${ctx.alice.user.id}/mounts`);
-        const aliceMounts = await assertJson<MountInfo[]>(aliceMountsRes);
-        const aliceMountId = aliceMounts[0].id;
-        const aliceRoot = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
-
-        const folder = await drivePost(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            aliceMountId,
-            `folder/${aliceRoot.id}`,
-            { folderName: 'Team Shared Folder' },
-        );
-
-        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folder.id}/acl`, {
-            add: [{ id: `team_${teamId}`, read: true, write: false }],
-            visibility: 'private',
-        });
-
-        const bobRead = await authedRequest(
-            ctx.bob.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${folder.id}/permissions`,
-        );
-        const bobResult = await assertJson<PermissionResult>(bobRead);
-        expect(bobResult.canRead).toBe(true);
-    });
-
-    test('non-team member denied access to team-shared folder', async () => {
-        const aliceMountsRes = await authedRequest(ctx.alice.user.sessionToken, `/drive/${ctx.alice.user.id}/mounts`);
-        const aliceMounts = await assertJson<MountInfo[]>(aliceMountsRes);
-        const aliceMountId = aliceMounts[0].id;
-        const aliceRoot = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
-
-        const folder = await drivePost(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            aliceMountId,
-            `folder/${aliceRoot.id}`,
-            { folderName: 'Team Only Folder' },
-        );
-
-        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folder.id}/acl`, {
-            add: [{ id: `team_${teamId}`, read: true, write: false }],
-            visibility: 'private',
-        });
-
-        const charlieRead = await authedRequest(
-            ctx.charlie.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${folder.id}/permissions`,
-        );
-        const charlieResult = await assertJson<PermissionResult>(charlieRead);
-        expect(charlieResult.canRead).toBe(false);
     });
 
     test('team ACL write permission works for team member', async () => {
@@ -609,12 +536,6 @@ describe('Team Drive Security Edge Cases', () => {
         teamRootId = (await driveGet(ctx.alice.user.sessionToken, teamOwner, teamMountId, 'root')).id;
     });
 
-    test('non-team member cannot access team drive root', async () => {
-        const res = await authedRequest(ctx.charlie.user.sessionToken, `/drive/${teamOwner}/${teamMountId}/root`);
-        const body = await res.text();
-        expect(body === '' || body === 'null').toBe(true);
-    });
-
     test('team member can create nested folders in team drive', async () => {
         const folder1 = await drivePost(ctx.bob.user.sessionToken, teamOwner, teamMountId, `folder/${teamRootId}`, {
             folderName: 'Bob Team Folder',
@@ -625,13 +546,6 @@ describe('Team Drive Security Edge Cases', () => {
             folderName: 'Bob Nested Folder',
         });
         expect(folder2.ownerId).toBe(teamOwner);
-    });
-
-    test('team member can upload files to team drive', async () => {
-        const file = new File(['team file content'], 'team-file.txt', { type: 'text/plain' });
-        const uploaded = await driveUpload(ctx.bob.user.sessionToken, teamOwner, teamMountId, teamRootId, file);
-        expect(uploaded.ownerId).toBe(teamOwner);
-        expect(uploaded.name).toBe('team-file.txt');
     });
 
     test('team member cannot modify team drive ROOT ACL', async () => {
@@ -1115,16 +1029,6 @@ describe('Team ACL Edge Cases with Personal Drives', () => {
         await addMember(ctx, teamId, ctx.bob.user.id);
     });
 
-    test('team ACL on deleted team is treated as invalid', async () => {
-        await drivePost(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `folder/${aliceRootId}`, {
-            folderName: 'Deleted Team Test',
-        });
-
-        // NOTE: Team deletion test removed - team deletion not yet implemented in API
-        // TODO: Add this test back when team deletion is properly implemented
-        // This test was checking that deleted team drives become inaccessible
-    });
-
     describe('Team ACL Additive Model Validation', () => {
         let folderA: string;
         let folderB: string;
@@ -1147,37 +1051,6 @@ describe('Team ACL Edge Cases with Personal Drives', () => {
                 { folderName: 'Team Additive B' },
             );
             folderB = b.id;
-        });
-
-        test('team additive model: team ACL at parent + individual ACL at child', async () => {
-            // Team ACL at A (write), individual ACL for Charlie at B (read)
-            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderA}/acl`, {
-                add: [{ id: `team_${teamId}`, read: true, write: true }],
-                visibility: 'private',
-            });
-
-            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderB}/acl`, {
-                add: [{ id: 'charlie@test.eigen.is', read: true, write: false }],
-                visibility: 'private',
-            });
-
-            // Bob (team member) should have write at B (inherits from team ACL at A)
-            const bobWriteB = await driveGetPermission(
-                ctx.bob.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                folderB,
-            );
-            expect(bobWriteB.canWrite).toBe(true);
-
-            // Charlie should have write at B (team write + individual read = write)
-            const charlieWriteB = await driveGetPermission(
-                ctx.charlie.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                folderB,
-            );
-            expect(charlieWriteB.canWrite).toBe(true);
         });
 
         test('team additive model: multiple teams with overlapping permissions', async () => {

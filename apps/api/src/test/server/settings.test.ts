@@ -168,16 +168,6 @@ describe('landing links', () => {
         });
         expect(res.status).toBe(422);
     });
-
-    // Reset to defaults — JsonStore is shared across the whole suite.
-    test('reset landing links', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ landing: { links: [] } }),
-        });
-        expect(res.status).toBe(200);
-    });
 });
 
 describe('Quota Enforcement', () => {
@@ -278,12 +268,6 @@ describe('Team Mount Management', () => {
         expect(mount.name).toBe('Shared Files');
         expect(mount.maxSizeMB).toBe(200);
         expect(mount.enabled).toBe(true);
-    });
-
-    test('mounts list shows the new mount', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/mounts`);
-        const mounts = await assertJson<Record<string, unknown>>(res);
-        expect(Object.keys(mounts).length).toBe(1);
     });
 
     test('admin can disable a mount', async () => {

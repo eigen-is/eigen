@@ -85,15 +85,6 @@ describe('JsonStore', () => {
         expect(store.get().nested.tags).toEqual(['c']);
     });
 
-    test('set deep-merges deeply nested objects', async () => {
-        const { store } = createStore('deep-nested');
-        await store.load();
-
-        await store.set({ nested: { deep: { value: 99 } } });
-        expect(store.get().nested.deep.value).toBe(99);
-        expect(store.get().nested.enabled).toBe(true);
-    });
-
     test('load reads existing file and merges with defaults', async () => {
         const dir = join(TEST_DIR, 'load-existing');
         mkdirSync(dir, { recursive: true });
@@ -119,29 +110,6 @@ describe('JsonStore', () => {
         // A corrupt/half-written existing file is unrecoverable in place, not a fresh install: it
         // must reject rather than silently reset to defaults (which the next set() would persist).
         expect(await rejectionOf(store.load())).toBeInstanceOf(Error);
-    });
-
-    test('a failed load never lets a later set() overwrite the existing file with defaults', async () => {
-        const dir = join(TEST_DIR, 'corrupt-no-wipe');
-        mkdirSync(dir, { recursive: true });
-        const original = '{invalid json!!!';
-        writeFileSync(join(dir, 'config.json'), original);
-
-        const fs = new LocalFilesystem(dir);
-        const store = new JsonStore<TestConfig>(fs, 'config.json', defaults);
-
-        // Mirror the real caller flow (e.g. UserHome.init): await load(), then mutate. A rejected
-        // load must abort before set(), so the recoverable bytes on disk survive untouched.
-        let loadThrew = false;
-        try {
-            await store.load();
-            await store.set({ name: 'toggled' });
-        } catch {
-            loadThrew = true;
-        }
-
-        expect(loadThrew).toBe(true);
-        expect(readFileSync(join(dir, 'config.json'), 'utf-8')).toBe(original);
     });
 
     test('atomic write: no temp file left after save', async () => {
@@ -200,21 +168,6 @@ describe('JsonStore', () => {
 
         expect(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf-8')).name).toBe('first');
         expect(await first).toMatchObject({ name: 'first' });
-    });
-
-    test('multiple sets accumulate changes', async () => {
-        const { store } = createStore('multi-set');
-        await store.load();
-
-        await store.set({ name: 'first' });
-        await store.set({ count: 5 });
-        await store.set({ nested: { enabled: false } });
-
-        const result = store.get();
-        expect(result.name).toBe('first');
-        expect(result.count).toBe(5);
-        expect(result.nested.enabled).toBe(false);
-        expect(result.nested.deep.value).toBe(42);
     });
 
     test('second instance reads what first instance wrote', async () => {

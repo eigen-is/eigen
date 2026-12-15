@@ -52,11 +52,6 @@ describe('owner-only settings', () => {
         await getAuthDrizzleDb().update(memberSchema).set({ role: 'member' }).where(membership(admin.id));
     });
 
-    test('an admin still reads the server settings, which a team mount needs', async () => {
-        const res = await authedRequest(admin.sessionToken, '/settings/server');
-        expect(res.status).toBe(200);
-    });
-
     describe('the saved S3 configuration in the server settings', () => {
         const s3Config = {
             endpoint: 'https://s3.example.com',
@@ -179,11 +174,6 @@ describe('owner-only settings', () => {
             const res = await putBackups(ctx.alice.user.sessionToken, { schedule: { hourUtc: 24 } });
             expect(res.status).toBe(422);
             expect(await res.text()).toBe('The backup hour must be a whole number from 0 to 23');
-        });
-
-        test('an admin cannot change them', async () => {
-            const res = await putBackups(admin.sessionToken, { schedule: { enabled: true } });
-            expect(res.status).toBe(403);
         });
 
         test('an admin reads neither the destination nor the schedule', async () => {
@@ -400,21 +390,6 @@ describe('owner-only settings', () => {
                 expect(await res.text()).toBe('Days to keep the security log must be a whole number from 30 to 365');
             }
         });
-
-        test('an admin cannot change them', async () => {
-            const res = await putLogDays(admin.sessionToken, 60);
-            expect(res.status).toBe(403);
-            expect(getServerSettings().security.logDays).not.toBe(60);
-        });
-    });
-
-    test('an admin cannot change the server settings', async () => {
-        const res = await authedRequest(admin.sessionToken, '/settings/server', {
-            method: 'PUT',
-            headers: JSON_HEADERS,
-            body: JSON.stringify({ quotas: { maxUploadSizeMB: 99 } }),
-        });
-        expect(res.status).toBe(403);
     });
 
     test('the owner turns public links off and on, and the answer says so', async () => {

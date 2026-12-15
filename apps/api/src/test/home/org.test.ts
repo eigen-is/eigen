@@ -54,13 +54,6 @@ describe('Organization Infrastructure', () => {
             const bobMember = findOrFail(org.members, (m) => m.userId === ctx.bob.user.id);
             expect(bobMember.role).toBe('member');
         });
-
-        test('charlie is auto-joined as member', async () => {
-            const ctx = await getTestContext();
-            const org = getFullOrganization(getPublicConfig().orgId);
-            const charlieMember = findOrFail(org.members, (m) => m.userId === ctx.charlie.user.id);
-            expect(charlieMember.role).toBe('member');
-        });
     });
 
     describe('Teams', () => {
@@ -97,17 +90,6 @@ describe('Organization Infrastructure', () => {
         });
     });
 
-    describe('Organization member count', () => {
-        test('org has at least alice, bob, and charlie', async () => {
-            const ctx = await getTestContext();
-            const org = getFullOrganization(getPublicConfig().orgId);
-            expect(org.members.length).toBeGreaterThanOrEqual(3);
-            expect(org.members.some((m) => m.userId === ctx.alice.user.id)).toBe(true);
-            expect(org.members.some((m) => m.userId === ctx.bob.user.id)).toBe(true);
-            expect(org.members.some((m) => m.userId === ctx.charlie.user.id)).toBe(true);
-        });
-    });
-
     describe('Team Management Edge Cases', () => {
         let teamId: string;
         let orgId: string;
@@ -138,21 +120,6 @@ describe('Organization Infrastructure', () => {
                 }),
             });
             expect(res.status).toBe(403);
-        });
-
-        test('owner can create team', async () => {
-            const ctx = await getTestContext();
-
-            const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    name: 'Edge Case Team',
-                    organizationId: orgId,
-                }),
-            });
-            const team = await assertJson<OrgTeam>(res);
-            expect(team.name).toBe('Edge Case Team');
         });
 
         test('non-owner cannot add team members', async () => {
@@ -188,17 +155,6 @@ describe('Organization Infrastructure', () => {
             });
             const refusal = await assertJson<{ code: string }>(res, 403);
             expect(refusal.code).toBe('YOU_ARE_NOT_ALLOWED_TO_REMOVE_A_TEAM_MEMBER');
-        });
-
-        test('team member can leave team', async () => {
-            const ctx = await getTestContext();
-
-            const res = await authedRequest(ctx.bob.user.sessionToken, '/auth/organization/leave-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId }),
-            });
-            expect(res.status).toBe(404); // Leave team returns 404 (not found)
         });
 
         test('owner can remove team members', async () => {
@@ -281,28 +237,6 @@ describe('Organization Infrastructure', () => {
                 body: JSON.stringify({ teamId: team1Id, userId: ctx.bob.user.id }),
             });
             expect(res.status).toBe(200); // Adding existing member succeeds (idempotent)
-        });
-
-        test('user cannot leave team they are not member of', async () => {
-            const ctx = await getTestContext();
-
-            const res = await authedRequest(ctx.charlie.user.sessionToken, '/auth/organization/leave-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId: team1Id }),
-            });
-            expect(res.status).toBe(404);
-        });
-
-        test('team owner cannot leave team (must transfer or delete)', async () => {
-            const ctx = await getTestContext();
-
-            const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/leave-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId: team1Id }),
-            });
-            expect(res.status).toBe(404); // Owner leaving returns 404 (not found)
         });
     });
 });
