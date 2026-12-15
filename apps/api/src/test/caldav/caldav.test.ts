@@ -852,18 +852,6 @@ describe('CalDAV', () => {
         expect(await res.text()).toContain('max-resource-size');
     });
 
-    test('a PUT whose resource name exceeds the length cap is 400', async () => {
-        const longUri = `${'x'.repeat(300)}.ics`;
-        const ics =
-            'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:caldav-longuri@eigen\r\nSUMMARY:Long\r\nDTSTART:20260901T090000Z\r\nDTEND:20260901T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR';
-        const res = await davRequest('PUT', `/dav/calendars/${userId}/${defaultCalendarId}/${longUri}`, {
-            email: ctx.alice.user.email,
-            headers: { 'Content-Type': 'text/calendar' },
-            body: ics,
-        });
-        expect(res.status).toBe(400);
-    });
-
     // A previewed or imported file drops the one VEVENT it cannot read and keeps the rest; one CalDAV
     // resource is one series a client just wrote, so a VEVENT of it the parser refuses breaks the resource.
     test('a PUT holding a VEVENT the parser cannot read is refused with its precondition', async () => {

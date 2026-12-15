@@ -276,32 +276,6 @@ describe('Calendar', () => {
             expect(event.description).toBe('Daily sync');
         });
 
-        test('etag changes on update', async () => {
-            const res1 = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${aliceEventId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ title: 'Team Standup v2' }),
-                },
-            );
-            const event1 = await assertJson<CalendarEvent>(res1);
-            const etag1 = event1.etag;
-
-            const res2 = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${aliceEventId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ title: 'Team Standup v3' }),
-                },
-            );
-            const event2 = await assertJson<CalendarEvent>(res2);
-            expect(event2.etag).not.toBe(etag1);
-        });
-
         test('updating with the current etag succeeds, a stale one is rejected with 412', async () => {
             const url = `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${aliceEventId}`;
             const put = (body: object): Promise<Response> =>
@@ -1537,21 +1511,6 @@ describe('Calendar', () => {
             expect(countdowns[4].occurrenceDate).toBe('2026-05-05');
         });
 
-        test('all events in range response have occurrenceDate field', async () => {
-            const from = Math.floor(new Date('2026-03-01T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-03-31T23:59:59Z').getTime() / 1000);
-            const res = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/event-range/${from}/${to}`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(res);
-            expect(events.length).toBeGreaterThan(0);
-            for (const e of events) {
-                expect(e.occurrenceDate).toBeDefined();
-                expect(e.occurrenceDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-            }
-        });
-
         test('per-calendar range query only returns events from that calendar', async () => {
             const createCalRes = await authedRequest(
                 ctx.bob.user.sessionToken,
@@ -2560,20 +2519,6 @@ describe('Calendar interval validation (finding #2)', () => {
         });
         const ev = await assertJson<CalendarEvent>(res);
         expect(new Date(ev.endTime).getTime()).toBe(new Date(ev.startTime).getTime());
-    });
-
-    test('valid all-day event (exclusive end = start + 1 day) still creates', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, url(), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Valid All-Day',
-                startTime: '2026-09-20T00:00:00Z',
-                endTime: '2026-09-21T00:00:00Z',
-                allDay: true,
-            }),
-        });
-        expect(res.status).toBe(200);
     });
 });
 

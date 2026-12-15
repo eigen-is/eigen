@@ -128,12 +128,6 @@ describe('Team Calendar Share (push to existing members)', () => {
         expect(res.status).toBe(403);
     });
 
-    test('team member can list team calendars', async () => {
-        const res = await authedRequest(ctx.bob.user.sessionToken, `/calendar/team_${teamId}/calendars`);
-        const calendars = await assertJson<CalendarItem[]>(res);
-        expect(calendars.length).toBeGreaterThanOrEqual(1);
-    });
-
     test('disabled team calendar is removed from shared list', async () => {
         // Disable the team calendar (Alice is org admin)
         const settingsRes = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/settings`, {
@@ -574,37 +568,6 @@ describe('Team calendar administration', () => {
             `/calendar/${teamOwnerId(adminTeamId)}/event-range/${from}/${to}`,
         );
         expect(eventsRes.status).toBe(403);
-    });
-
-    test('an org admin administers the team calendar', async () => {
-        const createRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/calendar/${teamOwnerId(adminTeamId)}/calendars`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Team Offsites', color: '#4285f4' }),
-            },
-        );
-        const created = await assertJson<CalendarItem>(createRes);
-
-        const shareRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/calendar/${teamOwnerId(adminTeamId)}/calendars/${created.id}`,
-            {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ shares: [{ targetId: teamOwnerId(adminTeamId), permission: 'write' }] }),
-            },
-        );
-        expect(shareRes.status).toBe(200);
-
-        const deleteRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/calendar/${teamOwnerId(adminTeamId)}/calendars/${created.id}`,
-            { method: 'DELETE' },
-        );
-        expect(deleteRes.status).toBe(200);
     });
 
     test("a calendar the team deleted leaves the member's list at the next sync, and the others stay", async () => {

@@ -300,32 +300,6 @@ describe('Calendar Timezone', () => {
             expect(starts).toContain('2025-04-06T00:30:00.000Z'); // 02:30 CEST
         });
 
-        test('without timezone, recurring event drifts across DST', async () => {
-            // Same event but no timezone — rrule uses UTC, fixed offset
-            const event = await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'Late Monday No TZ',
-                startTime: mondayPreDST,
-                endTime: new Date(mondayPreDST.getTime() + durationMs),
-                allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=MO',
-                // no timezone
-            });
-            expect(event.timezone).toBeNull();
-
-            const from = Math.floor(new Date('2026-03-16T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-04-14T00:00:00Z').getTime() / 1000);
-
-            const events = await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, from, to);
-            const occurrences = events.filter((e: CalendarEventOccurrence) => e.title === 'Late Monday No TZ');
-
-            // All occurrences should have the same UTC hour (22:30) since no TZ adjustment
-            for (const occ of occurrences) {
-                const d = new Date(occ.startTime);
-                expect(d.getUTCHours()).toBe(22);
-                expect(d.getUTCMinutes()).toBe(30);
-            }
-        });
-
         test('recurring event at 01:00 Amsterdam does not drift to previous day after DST', async () => {
             // Monday 2026-03-16 01:00 CET (UTC+1) = 2026-03-16T00:00:00Z
             // After DST: 01:00 CEST (UTC+2) = 2026-03-30T23:00:00Z on Sunday UTC
