@@ -6,7 +6,7 @@ category: Basics
 tags: [getting-started, export, download, backup, data]
 related: [chat/share-files, stickies/attach-files-to-a-card, admin/backup-contents, drive/download-files, mail/download-an-email, contacts/export-contacts, calendar/export-events, connect/overview, admin/back-up-home]
 order: 8
-updated: 2026-12-13
+updated: 2026-12-15
 ---
 
 Your data in Eigen is yours, and you can leave with it. Most apps save what you made in a standard format that other programs open. This page lists what you get from each app and links to the steps.
@@ -40,7 +40,7 @@ Download the files attached to a chat message or a card one at a time. See [Shar
 
 ## Files
 
-Download any file from Drive. See [Download files](/support/drive/download-files). To work with a whole drive from your computer, connect it over WebDAV. See [Mount Drive on your computer](/support/connect/mount-drive-on-your-computer).
+Download any file from Drive, or a whole folder as one zip file. The zip leaves out documents, boards, and chats, and names them in `Not in this download.txt`. Save those as described above. See [Download files](/support/drive/download-files). To work with a whole drive from your computer, connect it over WebDAV. See [Mount Drive on your computer](/support/connect/mount-drive-on-your-computer).
 
 ## If you run the server
 
