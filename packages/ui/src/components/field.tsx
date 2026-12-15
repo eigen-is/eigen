@@ -1,5 +1,6 @@
 // shadcn's Field: a form field's label, control, description and error laid out together, such as each field of
-// Admin's new user dialog, and field sets that group them, such as the margins in Docs' page setup.
+// Admin's new user dialog, and field sets that group them, such as the margins in Docs' page setup. What SettingsRows
+// lays out its own way, such as the gap, is in the eigen-field classes, since a utility here would win over it.
 
 import { Label } from '@workspace/ui/components/label';
 import { cn } from '@workspace/ui/lib/utils';
@@ -34,12 +35,12 @@ function FieldGroup({ className, ...props }: React.ComponentProps<'div'>) {
     );
 }
 
-const fieldVariants = cva('group/field flex w-full', {
+const fieldVariants = cva('group/field', {
     variants: {
         orientation: {
-            vertical: ['flex-col gap-2 [&>*]:w-full [&>.sr-only]:w-auto'],
+            vertical: ['eigen-field [&>*]:w-full [&>.sr-only]:w-auto'],
             horizontal: [
-                'flex-row items-center gap-3',
+                'flex w-full flex-row items-center gap-3',
                 '[&>[data-slot=field-label]]:flex-auto',
                 'has-[>[data-slot=field-content]]:items-start has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px',
             ],
@@ -95,8 +96,7 @@ function FieldDescription({ className, ...props }: React.ComponentProps<'p'>) {
         <p
             data-slot="field-description"
             className={cn(
-                'text-sm leading-normal font-normal text-muted-foreground group-has-[[data-orientation=horizontal]]/field:text-balance',
-                'last:mt-0 nth-last-2:-mt-1',
+                'eigen-field-description text-sm leading-normal font-normal text-muted-foreground group-has-[[data-orientation=horizontal]]/field:text-balance',
                 '[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary',
                 className,
             )}

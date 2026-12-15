@@ -35,7 +35,7 @@ Drive's `DriveLayout` draws its `DriveDetail` as a `detail` column beside the `f
 
 **A `Column`'s `width` names what the column is, never a size: `flex` for the main, or `sidebar`, `list`, `detail` or `panel` for a column beside it.** `sidebar` is navigation, the app's sidebar and the Docs outline. `list` is a list beside its detail, such as Mail's. `detail` is the one thing the user opened, such as a file in Drive, an event in the calendar or a comment thread. `panel` is the tool beside a document: the properties panel, and the comments and activity lists that take turns with it in the right slot and so keep its width.
 
-Each role is a class, `app-main`, `app-sidebar`, `app-list`, `app-detail` and `app-panel`, in `packages/ui/src/styles/layout.css`, beside the classes of the bars (`app-topbar`, `app-toolbar`, `app-statusbar`), the dialogs and the gutters. A size is a CSS variable there and nowhere else, so a person changes the layout in one file or tries it in the browser's inspector, and no page writes its own tablet branch. The classes sit in Tailwind's components layer, so a utility on the same element wins: an element that takes a class drops the utility it replaces, or the class does nothing. An element that is not a `Column`, such as `PropertiesPanel` or `SidebarContainer`, takes the same class. The side columns' classes set a width and nothing else, because the probes Docs measures and the two levels of the comments column carry them too, and a fill or a line would be drawn there as well.
+Each role is a class, `app-main`, `app-sidebar`, `app-list`, `app-detail` and `app-panel`, in `packages/ui/src/styles/layout.css`, beside the classes of the bars (`app-topbar`, `app-toolbar`, `app-statusbar`), the dialogs and the gutters. A size is a CSS variable there and nowhere else, so a person changes the layout in one file or tries it in the browser's inspector, and no page writes its own tablet branch. An element that takes a class drops the utility it replaces, since the utility wins ([below](#a-tailwind-utility-wins-over-a-class-of-ours)). An element that is not a `Column`, such as `PropertiesPanel` or `SidebarContainer`, takes the same class. The side columns' classes set a width and nothing else, because the probes Docs measures and the two levels of the comments column carry them too, and a fill or a line would be drawn there as well.
 
 **If changing one place means the others must change too, give it a name; otherwise leave the utilities.** Two elements that are both `flex items-center gap-2` have nothing to do with each other, and one class for them would tie them together. What the places share picks the kind of name:
 
@@ -55,6 +55,17 @@ JS reads a size only where it computes with one. `layoutPx` (`packages/ui/src/li
 A detail column has no line at its left: the space between two columns and the toolbar above them part them (the owner's ruling). A tool beside a document keeps one, drawn once by the tool, such as the Docs outline's `border-r` or the `app-right-slot` class `PropertiesPanel` takes. A `Column`'s bar draws only its bottom edge.
 
 Slides' slide rail is the one side column with its own width: 208 (`w-52`), and 256 from 1920 wide, where it matches the properties panel across from it. Its thumbnails read no better wider, so the slide keeps the room.
+
+## A Tailwind utility wins over a class of ours
+
+**Every `eigen-*` and `app-*` class of the shared stylesheet is in `@layer components`, so a Tailwind utility on the same element always wins.** They are in `globals.css` and `layout.css` (`packages/ui/src/styles/`), and a test fails when one of their rules is outside that layer. Between two of our classes the more exact selector wins, then the later rule, so the order in the file counts: `eigen-block` comes after the search ring, and a ring's variant after the ring. A class that has to change the look of a component, as `eigen-settings-rows` does with a `Field`, can only change what that component sets with a class. So the `Field`'s gap, direction and hint margin are the `eigen-field` classes and not utilities.
+
+Four kinds of rules are outside that layer, each for a reason:
+
+- **The titles** `eigen-page-title`, `eigen-heading` and `eigen-title` are `@utility`, so a stylesheet can take them with `@apply` ([TYPOGRAPHY.md](TYPOGRAPHY.md)). A utility beside one still wins, because Tailwind writes a utility that sets more properties first.
+- **The look of a document**, `eigen-prose.css` and `canvas-text.css`, is in no layer, because the exports embed the same files and read their rules as plain CSS.
+- **The print rules**, such as `no-print`, are in no layer, because hiding has to win over a `flex` on the same element.
+- **The stylesheet of one app or of `packages/sheet`** is in no layer, as it adapts the document look above. A class two apps need goes in `globals.css`.
 
 ## A detail column opens at the right, under the bar that spans the screen
 
