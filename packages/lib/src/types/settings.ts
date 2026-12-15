@@ -250,6 +250,8 @@ export type MyTeam = {
     calendars: Pick<CalendarItem, 'id' | 'name' | 'color'>[];
     // The team mailbox's address, null when the team has no mailbox.
     mailAddress: string | null;
+    // The team mailbox's extra addresses, empty when the team has no mailbox.
+    mailAliases: string[];
 };
 
 export type MyTeamMember = { ref: Reference; email: string; name: string };

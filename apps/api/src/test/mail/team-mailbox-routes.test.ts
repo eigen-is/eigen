@@ -494,6 +494,27 @@ test("my teams name a team mailbox's address, and none for a team on copies or w
     expect([teamId, copies, none].map(addressOf)).toEqual([address, null, null]);
 });
 
+test("my teams list a team mailbox's extra addresses, and none for a team on copies", async () => {
+    const [main, copiesMain] = [fresh('desk'), fresh('copies')];
+    const [press, contact] = [fresh('press'), fresh('contact')];
+    const desk = await makeTeam(main, true, [member]);
+    const copies = await makeTeam(copiesMain, false, [member]);
+    const addExtra = (team: string, address: string, mailbox: boolean, extra: string) =>
+        call(ctx.alice.user, 'PUT', `/team/${teamOwnerId(team)}/address`, {
+            address,
+            mailbox,
+            internalOnly: false,
+            aliases: { add: [extra] },
+        });
+    expect((await addExtra(desk, main, true, press)).status).toBe(200);
+    expect((await addExtra(copies, copiesMain, false, contact)).status).toBe(200);
+
+    const teams = await assertJson<MyTeam[]>(await call(member, 'GET', `/home/${member.id}/my-teams`));
+
+    const aliasesOf = (id: string) => findOrFail(teams, (team) => team.id === id).mailAliases;
+    expect([desk, copies, teamId].map(aliasesOf)).toEqual([[press], [], []]);
+});
+
 test("my teams name a team mailbox's address while a restore keeps the team's Home shut", async () => {
     const ownerId = teamOwnerId(teamId);
     const errors = spyOn(console, 'error').mockImplementation(() => {});
