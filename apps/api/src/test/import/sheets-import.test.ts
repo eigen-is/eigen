@@ -9,7 +9,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_SHEETS } from '@workspace/lib/types/drive';
 import type { ImportResult } from '@workspace/lib/types/drive-convert';
 import { escapeXml } from '@workspace/lib/xml';
-import { loadBook } from '@workspace/sheet/engine';
+import * as engine from '@workspace/sheet/engine';
 import JSZip from 'jszip';
 import * as Y from 'yjs';
 import { workbookOf } from '../../../../../packages/sheet/src/test/book';
@@ -19,6 +19,7 @@ import { loadYjsState } from '../../lib/collab/yjs-loader';
 import { ApiError } from '../../lib/core';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../lib/core/zip';
 import { toTransferableBuffer } from '../../lib/document/transform/protocol';
+import { documentTransformRunner } from '../../lib/document/transform/runner';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { convertToDocument, importIntoDocument } from '../../lib/import/import-document';
@@ -27,22 +28,14 @@ import { readLooks } from '../../lib/import/sheets/styles';
 import { importXlsxBook } from '../../lib/import/sheets/transform';
 import { parseOoxml } from '../../lib/ooxml/ooxml';
 import { getUserById } from '../../lib/user';
-import {
-    cellAt,
-    formulaAt,
-    importedSheets,
-    lineAt,
-    linksOf,
-    placesOf,
-    ruleList,
-    rulesByCell,
-} from '../fixtures/imported-sheets';
+import { cellAt, formulaAt, importedSheets, lineAt, linksOf, placesOf } from '../fixtures/imported-sheets';
 import { PIXEL_PNG } from '../fixtures/pptx';
 import { build, deflated } from '../fixtures/raw-zip';
 import type { SheetSpec } from '../fixtures/sheets-book';
 import { bookOf } from '../fixtures/sheets-book';
 import { exportXlsx, linkRels, rowsXml, SML, sheetXml, styleSheet, xlsxFixture } from '../fixtures/xlsx';
 import { buildDeclaredSizeBombZip } from '../fixtures/zip-bomb';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -306,7 +299,7 @@ describe('Sheets xlsx import/convert', () => {
     async function readLive(pathId: string): Promise<ListedSheet[]> {
         const home = await getHome(ctx.alice.user.id);
         const { doc } = await home.drive.getCollabDocument(mountId, pathId);
-        const book = loadBook(readSheetsSnapshotJson(doc), batchLog(doc).toArray().map(readEntry));
+        const book = engine.loadBook(readSheetsSnapshotJson(doc), batchLog(doc).toArray().map(readEntry));
         if (typeof book === 'string') throw new Error(book);
         book.engine.recalc();
         return listedBook(book.content()).sheets;
@@ -353,7 +346,7 @@ describe('Sheets xlsx import/convert', () => {
         expect(names(await readLive(sheetsDoc.id))).toEqual(['Data', 'Data (2)', 'Summary']);
     });
 
-    // The workbook loads and its log lands in the transform process, while the event loop keeps turning: a running
+    // The workbook loads and its log lands in the transform process, never on the thread that serves every app: a running
     // total of 2,000 rows behind three row inserts.
     test('an insert loads the workbook in the transform process, off the event loop', async () => {
         const sheetsDoc = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Mine' }], 'Data'), 'totals.xlsx');
@@ -379,25 +372,19 @@ describe('Sheets xlsx import/convert', () => {
         });
         batchLog(doc).push([insertRow, insertRow, insertRow]);
 
-        // The write settles the request without a turn of the timers, so the time since the last tick counts too.
-        let last = performance.now();
-        let longestTurn = 0;
-        const tick = () => {
-            const now = performance.now();
-            longestTurn = Math.max(longestTurn, now - last);
-            last = now;
-        };
-        const ticker = setInterval(tick, 5);
+        // The spies see this process alone.
+        const loadSpy = spyOn(engine, 'loadBook');
+        const applySpy = spyOn(engine, 'applyOps');
         try {
             await assertJson<ImportResult>(await importRequest(sheetsDoc.id, dataAndSummary(), 'insert'));
+            expect(loadSpy).not.toHaveBeenCalled();
+            expect(applySpy).not.toHaveBeenCalled();
         } finally {
-            clearInterval(ticker);
-            tick();
+            loadSpy.mockRestore();
+            applySpy.mockRestore();
         }
-
-        expect(longestTurn).toBeLessThan(500);
         expect(names(await readLive(sheetsDoc.id))).toEqual(['Data', 'Totals', 'Data (2)', 'Summary']);
-    }, 60_000);
+    });
 
     test('an import answers with what the file held that did not come over', async () => {
         const sheetsDoc = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Mine' }]), 'summary-target.xlsx');
@@ -466,7 +453,7 @@ describe('Sheets xlsx import/convert', () => {
         });
         expect(error).toMatchObject({ status: 409, message: 'The workbook changed during the import' });
         expect(readSheetsSnapshotJson(doc)).toBe(newer);
-    }, 60_000);
+    });
 
     // The replacement is one generation past the snapshot it read, so a peer's batch written since is replaced too.
     test('a replace takes a batch written since its read with the rest of the log', async () => {
@@ -477,7 +464,7 @@ describe('Sheets xlsx import/convert', () => {
         expect(error).toBeUndefined();
         expect(batchLog(doc).length).toBe(0);
         expect(names(await readLive(id))).toEqual(['Data', 'Summary']);
-    }, 60_000);
+    });
 
     // A workbook of one picture, as the export writes it: a sheet's image over B2, and the cells given.
     async function pictureWorkbook(cells: SheetSpec['cells'] = {}): Promise<ArrayBuffer> {
@@ -541,7 +528,7 @@ describe('Sheets xlsx import/convert', () => {
         expect(await res.text()).toContain(TOO_MANY_CELLS);
         expect([...(await mediaFiles(sheetsDoc.id)).keys()]).toEqual([...before.keys()]);
         expect(batchLog(doc)).toHaveLength(0);
-    }, 60_000);
+    });
 
     // The owner's ruling: the weigh is the transform's, so a batch landed in the meantime can leave the import's batch
     // one that every reader skips.
@@ -581,7 +568,7 @@ describe('Sheets xlsx import/convert', () => {
                 readEntry(entry)?.ops.flatMap((op) => ('add' in op ? op.add.map(({ fields }) => fields.name) : [])),
             );
         expect(added).toEqual([['Full'], ['Pictures']]);
-    }, 60_000);
+    });
 
     test('convert rejects non-.xlsx files', async () => {
         const textFile = new File(['not a spreadsheet'], 'notes.txt', { type: 'text/plain' });
@@ -598,9 +585,10 @@ describe('Sheets xlsx import/convert', () => {
             { method: 'POST' },
         );
         expect(res.status).toBe(400);
+        expect(await res.text()).toBe('Only .xlsx files can be converted to Sheets');
     });
 
-    test('convert rejects unsupported target types', async () => {
+    test('convert rejects an .xlsx for a target that reads another format', async () => {
         const buffer = buildXlsxBuffer([{ a1: 'A1', value: 'x' }]);
         const xlsxFile = new File([buffer], 'any.xlsx', { type: XLSX_MIME });
         const uploaded = await driveUpload<DrivePath>(
@@ -616,6 +604,7 @@ describe('Sheets xlsx import/convert', () => {
             { method: 'POST' },
         );
         expect(res.status).toBe(400);
+        expect(await res.text()).toBe('Only .docx files can be converted to Docs');
     });
 
     test('import rejects upload into non-sheets documents', async () => {
@@ -633,6 +622,7 @@ describe('Sheets xlsx import/convert', () => {
             { method: 'POST', body: buffer },
         );
         expect(res.status).toBe(400);
+        expect(await res.text()).toBe('Import into text/plain is not supported');
     });
 
     test('large sheet import stores a zstd-compressed blob and reads back intact', async () => {
@@ -649,12 +639,12 @@ describe('Sheets xlsx import/convert', () => {
                 .select()
                 .from(collabSchema.docUpdates)
                 .all()
-                .map((r) => r.updateData as Uint8Array),
+                .map((r) => r.updateData),
             ...managedDb.db
                 .select()
                 .from(collabSchema.docSnapshots)
                 .all()
-                .map((r) => r.stateData as Uint8Array),
+                .map((r) => r.stateData),
         ]);
         expect(allBlobs.length).toBeGreaterThan(0);
         const anyZstd = allBlobs.some(
@@ -796,19 +786,26 @@ describe('Sheets xlsx import/convert', () => {
         );
         expect(spoofed.type).toBe('file');
 
-        const res = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${mountId}/file/${spoofed.id}/import?mode=replace`,
-            { method: 'POST', body: buildXlsxBuffer([{ a1: 'A1', value: 'payload' }]) },
-        );
-        expect(res.status).toBe(400);
-        expect(await res.text()).toContain('not supported');
+        const runSpy = spyOn(documentTransformRunner, 'run');
+        try {
+            const res = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/drive/${ctx.alice.user.id}/${mountId}/file/${spoofed.id}/import?mode=replace`,
+                { method: 'POST', body: buildXlsxBuffer([{ a1: 'A1', value: 'payload' }]) },
+            );
+            expect(res.status).toBe(400);
+            expect(await res.text()).toBe(`Import into ${DRIVE_MIME_SHEETS} is not supported`);
+            expect(runSpy).not.toHaveBeenCalled();
+        } finally {
+            runSpy.mockRestore();
+        }
     });
 
-    test('import into another user document without write permission returns 403', async () => {
+    test("import into another user's document the caller can't read returns 403", async () => {
         const initial = buildXlsxBuffer([{ a1: 'A1', value: 'Alice' }]);
         const sheetsDoc = await uploadAndConvert(initial, 'alice.xlsx');
 
+        const before = await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id);
         const replacement = buildXlsxBuffer([{ a1: 'A1', value: 'Bob was here' }]);
         const res = await authedRequest(
             ctx.bob.user.sessionToken,
@@ -816,6 +813,8 @@ describe('Sheets xlsx import/convert', () => {
             { method: 'POST', body: replacement },
         );
         expect(res.status).toBe(403);
+        expect(await res.text()).toBe('No read permission');
+        expect(await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id)).toEqual(before);
     });
 
     test('write revoked while the transform ran blocks the commit', async () => {
@@ -829,7 +828,8 @@ describe('Sheets xlsx import/convert', () => {
         });
 
         const bob = await getUserById(ctx.bob.user.id);
-        const bobDrive = await getSharedDrive(ctx.alice.user.id, bob!);
+        if (!bob) throw new Error('bob missing');
+        const bobDrive = await getSharedDrive(ctx.alice.user.id, bob);
         const { path } = await bobDrive.resolveFile(mountId, sheetsDoc.id);
 
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${sheetsDoc.id}/acl`, {
@@ -838,17 +838,11 @@ describe('Sheets xlsx import/convert', () => {
 
         const before = await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id);
         const replacement = Buffer.from(buildXlsxBuffer([{ a1: 'A1', value: 'Bob was here' }]));
-        let error: unknown;
-        try {
-            await importIntoDocument(bobDrive, path, replacement, { mode: 'replace' }, bob!, 'foreground');
-        } catch (e) {
-            error = e;
-        }
-        expect(error).toBeInstanceOf(ApiError);
-        expect((error as ApiError).status).toBe(403);
-        expect((error as ApiError).message).toBe('No write permission');
+        expect(
+            await rejectionOf(importIntoDocument(bobDrive, path, replacement, { mode: 'replace' }, bob, 'foreground')),
+        ).toEqual(new ApiError(403, 'No write permission'));
         expect(await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id)).toEqual(before);
-    }, 60_000);
+    });
 
     test('write revoked during the version blocks the commit', async () => {
         // The recheck closes the race only if it comes after every slow await before the write, the version included.
@@ -861,7 +855,8 @@ describe('Sheets xlsx import/convert', () => {
         });
 
         const bob = await getUserById(ctx.bob.user.id);
-        const bobDrive = await getSharedDrive(ctx.alice.user.id, bob!);
+        if (!bob) throw new Error('bob missing');
+        const bobDrive = await getSharedDrive(ctx.alice.user.id, bob);
         const { path } = await bobDrive.resolveFile(mountId, sheetsDoc.id);
 
         const realSave = bobDrive.saveVersion.bind(bobDrive);
@@ -875,19 +870,17 @@ describe('Sheets xlsx import/convert', () => {
 
         const before = await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id);
         const replacement = Buffer.from(buildXlsxBuffer([{ a1: 'A1', value: 'Bob was here' }]));
-        let error: unknown;
         try {
-            await importIntoDocument(bobDrive, path, replacement, { mode: 'replace' }, bob!, 'foreground');
-        } catch (e) {
-            error = e;
+            expect(
+                await rejectionOf(
+                    importIntoDocument(bobDrive, path, replacement, { mode: 'replace' }, bob, 'foreground'),
+                ),
+            ).toEqual(new ApiError(403, 'No write permission'));
         } finally {
             saveSpy.mockRestore();
         }
-        expect(error).toBeInstanceOf(ApiError);
-        expect((error as ApiError).status).toBe(403);
-        expect((error as ApiError).message).toBe('No write permission');
         expect(await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id)).toEqual(before);
-    }, 60_000);
+    });
 
     // A compaction that ends while the import waits closes the document, and a write into a closed one is lost.
     test('an import writes into the document open at the write, not one that closed during the commit', async () => {
@@ -914,7 +907,7 @@ describe('Sheets xlsx import/convert', () => {
         await home.drive.closeCollabDocument(mountId, sheetsDoc.id);
         const [sheet] = await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id);
         expect(sheet.fields.name).toBe('Replaced');
-    }, 60_000);
+    });
 
     test('a convert writes into the new document open at the write, not one that closed while its pictures were saved', async () => {
         const xlsxFile = new File([await pictureWorkbook()], 'closed-convert.xlsx', { type: XLSX_MIME });
@@ -945,7 +938,7 @@ describe('Sheets xlsx import/convert', () => {
         await home.drive.closeCollabDocument(mountId, converted.id);
         const [sheet] = await readSnapshot(ctx.alice.user.id, mountId, converted.id);
         expect(Object.keys(sheet.records.image ?? {})).toHaveLength(1);
-    }, 60_000);
+    });
 });
 
 describe('Sheets xlsx conversion fidelity', () => {

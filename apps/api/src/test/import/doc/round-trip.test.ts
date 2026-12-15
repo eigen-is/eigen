@@ -23,6 +23,7 @@ import { axesOf, directedChartParts, presetOf, sampleChartParts, withDataLabels 
 import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../../fixtures/golden-documents';
 import type { DocxParts } from '../../fixtures/golden-docx';
 import { importDocxBody, marksOfType, nodesOfType } from '../../fixtures/golden-docx';
+import { runSlow } from '../../test-env';
 
 // Eigen → docx → Eigen loses nothing the schema holds, except exactly what the list below names.
 
@@ -1031,28 +1032,29 @@ describe("the all-features doc's Google Docs re-save", () => {
     });
 });
 
-// Seeded, so a failure repeats; it prints the seed and the smallest document that still fails. EIGEN_SLOW_TESTS runs
-// all 5,000 seeds. CI runs a fifth of them, the next fifth on each run, so five runs cover what one local run does.
+// Seeded, so a failure repeats; it prints the seed and the smallest document that still fails. All 5,000 seeds take
+// about a minute, so they run in blocks of 200: a run by hand takes the first block, CI and EIGEN_SLOW_TESTS every block.
 describe('random documents', () => {
     const ALL_SEEDS = 5000;
-    const CI_SEEDS = 1000;
-    const ciFirst = 1 + ((Number(process.env['GITHUB_RUN_NUMBER'] ?? 0) * CI_SEEDS) % ALL_SEEDS);
-    const [first, last] = process.env['EIGEN_SLOW_TESTS']
-        ? [1, ALL_SEEDS]
-        : process.env['CI']
-          ? [ciFirst, ciFirst + CI_SEEDS - 1]
-          : [1, 300];
+    const SEEDS = 200;
+    const SEED_BLOCKS = Array.from({ length: ALL_SEEDS / SEEDS }, (_, i): [number, number] => [
+        i * SEEDS + 1,
+        (i + 1) * SEEDS,
+    ]);
 
-    test(`seeds ${first} to ${last} come back as written`, async () => {
-        for (let seed = first; seed <= last; seed++) {
-            const content = randomDocument(seed);
-            if (!writable(content) || (await comesBack(content))) continue;
-            const smallest = await shrink(content);
-            console.error(`seed ${seed}: ${JSON.stringify(smallest)}`);
-            const { source, json } = await roundTrip(smallest);
-            expect(stored(json)).toEqual(stored(expected(source, json)));
-        }
-    }, 600_000);
+    test.each(runSlow ? SEED_BLOCKS : SEED_BLOCKS.slice(0, 1))(
+        'seeds %i to %i come back as written',
+        async (first, last) => {
+            for (let seed = first; seed <= last; seed++) {
+                const content = randomDocument(seed);
+                if (!writable(content) || (await comesBack(content))) continue;
+                const smallest = await shrink(content);
+                console.error(`seed ${seed}: ${JSON.stringify(smallest)}`);
+                const { source, json } = await roundTrip(smallest);
+                expect(stored(json)).toEqual(stored(expected(source, json)));
+            }
+        },
+    );
 });
 
 const BLOCKS = ['paragraph', 'heading', 'quote', 'bullets', 'ordered', 'tasks', 'code', 'rule', 'table', 'pageBreak'];

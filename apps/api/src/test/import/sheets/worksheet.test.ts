@@ -24,10 +24,9 @@ const LOOKS = [0, 1, 2].map((index) => ({ attrs: { fs: 10 + index }, font: {}, i
 function read(
     before: string,
     after = '',
-    options: { digitWidth?: number; google?: boolean; normalSize?: number; budget?: number } = {},
+    options: { digitWidth?: number; google?: boolean; normalSize?: number } = {},
 ) {
     const charged: [number, number][] = [];
-    let cells = 0;
     const worksheet = readWorksheet(parseOoxml(sheetXml({ before, after })) ?? undefined, {
         digitWidth: options.digitWidth ?? 8,
         google: options.google ?? false,
@@ -37,8 +36,6 @@ function read(
         looks: LOOKS,
         charge: (count, text) => {
             charged.push([count, text]);
-            cells += count;
-            if (cells > (options.budget ?? Number.POSITIVE_INFINITY)) throw new Error('over budget');
         },
     });
     const links = Object.fromEntries(

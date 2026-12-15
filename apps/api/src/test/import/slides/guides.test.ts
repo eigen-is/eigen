@@ -217,7 +217,7 @@ describe('the guides of a shape', () => {
 
     test('are refused past MAX_GUIDES across the lists', () => {
         const half = Array.from({ length: MAX_GUIDES / 2 }, (_, i): [string, string] => [`g${i}`, 'val 1']);
-        expect(evaluateGuides(1000, 500, half, half)).toBeDefined();
+        expect(evaluateGuides(1000, 500, half, half)?.get('g0')).toBe(1);
         expect(evaluateGuides(1000, 500, half, half, [['one', 'val 1']])).toBeUndefined();
     });
 

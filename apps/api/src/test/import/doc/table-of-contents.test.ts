@@ -258,7 +258,7 @@ describe('many docx tables of contents', () => {
         expect(nodesOfType(json, 'heading')).toHaveLength(8000);
         expect(nodesOfType(json, 'tableOfContents')).toHaveLength(8);
         expect(warnings).toContainEqual({ code: 'blocks-flattened', count: 7992 });
-    }, 60_000);
+    });
 });
 
 // What a table of contents stores of its look, read from what Word writes: the field's \n, the entries' right tab and
