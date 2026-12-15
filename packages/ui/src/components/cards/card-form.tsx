@@ -177,8 +177,8 @@ export function CardForm({
                                 submitOnModEnter
                                 taskList
                                 placeholder={placeholderDescription}
-                                containerClassName="relative flex flex-col"
-                                className="min-h-[120px] px-3 py-2"
+                                containerClassName="relative flex flex-col min-h-[120px]"
+                                className="px-3 py-2"
                             />
                         </div>
                     </div>

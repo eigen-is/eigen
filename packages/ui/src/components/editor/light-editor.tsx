@@ -28,6 +28,7 @@ type LightEditorProps = {
     className?: string;
     editable?: boolean;
     proseStyle?: boolean;
+    // A minimum height goes here: the editor fills this box, and the shared .tiptap style overrides one of its own.
     containerClassName?: string;
     // Read once, when the editor mounts.
     taskList?: boolean;
@@ -71,7 +72,7 @@ export function LightEditor({
         editable,
         editorProps: {
             attributes: {
-                class: cn(proseStyle && 'eigen-prose', 'outline-none min-h-[100px]', className),
+                class: cn(proseStyle && 'eigen-prose', 'outline-none', className),
                 ...(placeholder ? { 'data-placeholder': placeholder } : {}),
                 ...(labelledBy ? { 'aria-labelledby': labelledBy } : {}),
             },
