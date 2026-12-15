@@ -1,6 +1,6 @@
 /* The app frame's sizes and the classes that draw them: the bars, the side columns, the gutters, a page's reading width
-   and the dialogs. A size is written here alone, so changing the layout is one edit in this file or in the browser's
-   inspector. The classes sit in the components layer, so a Tailwind utility on the same element wins. */
+   and the dialogs. A size is written here alone, but for an app that sets one of the variables for itself, so
+   changing the layout is one edit in this file or in the browser's inspector. The classes sit in the components layer, so a Tailwind utility on the same element wins. */
 
 /* layoutPx reads these in JS. Registered as a length, each answers in px whatever unit it is written in. */
 @property --app-toolbar-h {

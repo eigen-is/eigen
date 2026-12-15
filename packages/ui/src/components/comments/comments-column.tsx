@@ -1,5 +1,5 @@
 // A document's comments column: the comments or activity list, which drills into one comment's thread in the same
-// column, with "‹ Comments" back to the list. The column eases wider as a thread opens, and the list stays mounted
+// column, with "‹ Comments" back to the list. Where a thread is wider than the list, the column eases to it, and the list stays mounted
 // under it, so back finds it scrolled where it was. The thread's actions sit in the bar, and Edit opens the
 // card's form in a dialog. useCommentsColumn holds what it shows; a shell puts it at the right, or over a phone.
 

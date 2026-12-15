@@ -148,7 +148,7 @@ export function SheetTab() {
             </div>
 
             {stats.length > 0 && (
-                <div className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap pl-2 text-xs text-muted-foreground">
+                <div className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap pl-2">
                     {stats.map((s, i) => (
                         <Fragment key={s}>
                             {i > 0 && (

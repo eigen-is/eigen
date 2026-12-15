@@ -35,7 +35,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Colors of a conditional format in Sheets** — the color grid closes once you pick one
 - **Cards, comments and events** — in light mode each has a soft stripe of its color at the left, as it had in dark mode
 - **People and teams without a photo** — their picture is in one of Eigen's accent colors, and a member's has the color of their cursor in a shared document. Contacts outside Eigen each have a color, where all had the same red circle
-- **The column at the right** — an open event, mail or file, and a document's comments, no longer have a line at their left
+- **The column at the right** — an open event, mail or file no longer has a line at its left
 - **The top of every app** — the button that makes something new has the same plus everywhere and lines up with the bar beside it, and the title in that bar is a little bigger
 - **Settings in Space** — each setting is one row, its name and a hint at the left and its control at the right, on every page. A thick line starts each group. **Personal info** says who sees your name and picture. On a phone the control sits under its name
 - **Pages with a form** — a page in Space's and Admin's settings, and a contact's, has its title above the form and the width of a help article. **Personal info** has the same top as a contact: your picture, then your first and last name side by side
@@ -68,7 +68,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Addresses on a contact** — a contact's page shows email addresses in small letters, and an international domain as people read it. The contact keeps what you typed
 - **Bar charts** — a bar chart saved before this update in Docs, Sheets, Slides or Vector shows "This chart can't be shown" and must be made again
 - **Chart legend** — a pie chart made after this update shows its legend again when switched to another type, and Legend has an Auto choice that puts it back where the type has it
-- **Side panels on large screens** — the properties panel, comments and activity in Docs, Sheets, Slides and Vector, and the activity in Stickies, get wider on a window of 1536 pixels or more, and wider again from 1920. They all have a line at their left
+- **Side panels on large screens** — the properties panel, comments and activity in Docs, Sheets, Slides and Vector, and the activity in Stickies, get wider on a window of 1536 pixels or more, and wider again from 1920
 
 ### Fixed
 

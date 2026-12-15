@@ -1,6 +1,7 @@
 /* Every app's styles but the rules of the Chinese and Korean font faces: Tailwind, the theme, the font rules and the
    shared classes. The website loads this alone; the apps load app.css, which adds those rules for what people type.
-   A class of ours goes in the components layer, so a Tailwind utility on the same element wins. */
+   A class of ours goes in the components layer, so a Tailwind utility on the same element wins; the titles, which
+   other stylesheets take with @apply, are utilities themselves. */
 
 @import "tailwindcss";
 @import "./fonts.css";
@@ -94,7 +95,7 @@
     .dark {
         color-scheme: dark;
         /* Neutral surfaces/text are pure grey (chroma 0) — no blue tint. Only
-           functional colours (destructive/success/warning/charts/link/handle) keep
+           functional colors (destructive/success/warning/charts/link/handle) keep
            their hue. */
         --background: oklch(0.209 0 0);
         --foreground: oklch(0.984 0 0);
@@ -163,7 +164,6 @@
         --color-accent: var(--accent);
         --color-accent-foreground: var(--accent-foreground);
         --color-destructive: var(--destructive);
-        --color-destructive-foreground: var(--destructive-foreground);
         --color-success: var(--success);
         --color-success-foreground: var(--success-foreground);
         --color-warning: var(--warning);
@@ -199,7 +199,6 @@
     --color-accent: var(--accent);
     --color-accent-foreground: var(--accent-foreground);
     --color-destructive: var(--destructive);
-    --color-destructive-foreground: var(--destructive-foreground);
     --color-success: var(--success);
     --color-success-foreground: var(--success-foreground);
     --color-warning: var(--warning);
@@ -355,10 +354,6 @@
         --app-vector-color-soft: color-mix(in oklab, var(--app-vector-color) 14%, var(--background));
         --app-admin-color-soft: color-mix(in oklab, var(--app-admin-color) 14%, var(--background));
 
-        --app-drive-light-color: var(--color-yellow-200);
-        --app-doc-light-color: var(--color-violet-200);
-        --app-stickies-light-color: var(--color-emerald-200);
-
         /* Per-app accent — each apps/<name>/css/globals.css overrides these in
            its own :root. Drive defaults here so any shared surface rendered
            before an app's CSS loads still reads sensibly. */
@@ -380,7 +375,7 @@
         --topbar-pill-hover-bg: var(--muted);
         --topbar-pill-hover-fg: var(--foreground);
 
-        /* Sidebar primary button: carries the app's brand colour. */
+        /* Sidebar primary button: carries the app's brand color. */
         --sidebar-newbtn-bg: var(--app-current-color);
         --sidebar-newbtn-fg: #fff;
 
@@ -564,8 +559,8 @@
         stroke-width: 1px;
     }
 
-    /* In-document search highlight — the single source of truth all four editors
-       (docs/sheets/slides/stickies) paint through; prosemirror-search's own class
+    /* In-document search highlight — the single source of truth every editor
+       (docs/sheets/slides/stickies/vector) paints through; prosemirror-search's own class
        names (docs) alias the same rules here. A warm amber wash derived from the
        --warning token so it reads as a highlight in light AND dark without a harsh
        literal yellow. `-active` is the current match: stronger wash + a ring.
@@ -671,7 +666,8 @@
     }
 }
 
-/* In no layer on purpose, down to the next layer: hiding for print has to win over a `flex` on the same element. */
+/* In no layer on purpose, down to the next layer: what hides for print has to win over a `flex` on the same element.
+   The shadow host and the button cursor below are no classes of ours to override. */
 
 /* The forced-light mail canvas (shadow-content) draws its card chrome — padding + rounded
    corners — only in dark mode, where the white card is visible against the app background.
@@ -887,7 +883,7 @@
         isolation: isolate;
     }
 
-    /* A vertex dot the user has clicked to SELECT (EP-PT): filled with the selection-handle accent
+    /* A vertex dot the user has clicked to SELECT: filled with the selection-handle accent
        instead of hollow, cloning Excalidraw's selected-point look (filled vs the idle hollow dots) so
        Delete/Backspace visibly targets THIS point rather than the whole element. Applied alongside
        .eigen-vertex-handle; source order after it carries the fill (the print block below hides it too,
@@ -897,7 +893,7 @@
     }
 
     /* The translucent dot at each segment midpoint of a selected line/arrow: drag it to INSERT a vertex
-       there (point-handles.tsx, UA3). Same round token as the vertex dot but ghosted, so it reads as
+       there (point-handles.tsx). Same round token as the vertex dot but ghosted, so it reads as
        "add a point here" rather than an existing one; hover brings it to full strength (pointer cursor
        set in JSX). Elbow arrows show none (their route is derived). */
     .eigen-midpoint-handle {
@@ -910,10 +906,10 @@
         @apply opacity-100;
     }
 
-    /* D9 point-affordance geometry (shared by vertex + midpoint dots). The dot itself stays 12px; a 22px
+    /* Point-affordance geometry (shared by vertex + midpoint dots). The dot itself stays 12px; a 22px
        invisible grab ring (::after, inset -5px) enlarges the hit target to ≈2× the visual radius, matching
        Excalidraw's POINT_HANDLE_SIZE+1, and a 20px translucent hover halo (::before) rests behind the dot,
-       the soft affordance shown on hover — suppressed mid-drag via .eigen-point-handle-no-halo. Colours are
+       the soft affordance shown on hover — suppressed mid-drag via .eigen-point-handle-no-halo. Colors are
        ours (the selection-handle accent), the sizes are Excalidraw's. */
     .eigen-vertex-handle::after,
     .eigen-midpoint-handle::after {
@@ -955,7 +951,7 @@
         @apply h-6 w-6;
     }
 
-    /* The draggable focus-point grab target (EP-U4/D5): a transparent 22px hit ring, centred over the SVG hollow
+    /* The draggable focus-point grab target: a transparent 22px hit ring, centered over the SVG hollow
        anchor dot that arrow-affordances draws in the scene group, so a straight arrow's aim point can be grabbed
        with the same generous target as a vertex handle (Excalidraw's POINT_HANDLE_SIZE+1). The visible hollow dot
        + dashed line + solid dock dot are SVG; this element is interaction only. A hover halo (::before) mirrors

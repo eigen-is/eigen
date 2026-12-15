@@ -1,5 +1,5 @@
-// The frame every properties panel shares, such as Slides' or Docs' selection panel: a fixed-width column at
-// the right with an optional title bar and one scroller, and the section and row grammar the panels are written in.
+// The frame every properties panel shares, such as Slides' or Docs' selection panel: a column at the
+// right with an optional title bar and one scroller, and the section and row grammar the panels are written in.
 
 import { ToolbarTitle } from '@workspace/ui/components/layout/toolbar/toolbar-title';
 import { ScrollArea } from '@workspace/ui/components/scroll-area';
