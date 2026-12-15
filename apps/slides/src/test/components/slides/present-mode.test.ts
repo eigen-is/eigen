@@ -72,6 +72,39 @@ describe('deckOwnsClick', () => {
     });
 });
 
+const frame = (id: string, background = ''): VectorFrame => ({
+    id,
+    index: id,
+    name: '',
+    ...SLIDE_SIZES['16:9'],
+    background,
+});
+
+describe('the keys of a clicker', () => {
+    test.each([
+        ['space on the exit button presses it, not the deck', 'button', ' ', []],
+        ['an arrow on the exit button still moves the deck', 'button', 'ArrowRight', ['next']],
+        ['space on the slide moves the deck', '[tabindex="0"]', ' ', ['next']],
+    ])('%s', async (_name, focused, key, moves) => {
+        const moved: string[] = [];
+        const { container, unmount } = await renderInDocument(
+            createElement(PresentMode, {
+                frame: frame('a'),
+                elements: [],
+                onNext: () => moved.push('next'),
+                onPrev: () => moved.push('prev'),
+                onExit: () => {},
+            }),
+        );
+        const press = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        await act(async () => container.querySelector(focused)?.dispatchEvent(press));
+        expect(moved).toEqual(moves);
+        // The browser turns a space into the button's click only when nothing took the key.
+        expect(press.defaultPrevented).toBe(moves.length > 0);
+        await unmount();
+    });
+});
+
 describe('the next slide loads ahead', () => {
     // What the browser was asked to load, with the priority it had when the load began.
     const loads: { url: string; priority: string }[] = [];
@@ -93,13 +126,6 @@ describe('the next slide loads ahead', () => {
         loads.length = 0;
     });
 
-    const frame = (id: string, background = ''): VectorFrame => ({
-        id,
-        index: id,
-        name: '',
-        ...SLIDE_SIZES['16:9'],
-        background,
-    });
     const picture = (frameId: string, mediaName: string): VectorImageElement => ({
         ...DEFAULT_ELEMENT_PROPS,
         id: mediaName,

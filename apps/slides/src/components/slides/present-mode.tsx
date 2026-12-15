@@ -117,6 +117,10 @@ export function PresentMode({ frame, nextFrame, elements, onNext, onPrev, onExit
                     'absolute top-4 right-4 rounded-full bg-black/50 p-2.5 pointer-coarse:p-3 text-white transition-opacity hover:bg-black/70',
                     !controlsVisible && 'pointer-events-none opacity-0',
                 )}
+                // Space presses the button while it shows, and moves the deck once it is gone.
+                onKeyDown={(e) => {
+                    if (e.key === ' ' && controlsVisible) e.stopPropagation();
+                }}
                 onClick={(e) => {
                     e.stopPropagation();
                     onExit();
