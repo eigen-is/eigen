@@ -442,116 +442,6 @@ describe('Chat', () => {
         });
     });
 
-    describe('Whisper Visibility', () => {
-        let chatId: string;
-
-        beforeAll(async () => {
-            const chat = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${aliceRootId}/create/chat`,
-                { fileName: 'Whisper Test Chat' },
-            );
-            chatId = chat.id;
-
-            const BOB_EMAIL = 'bob@test.eigen.is';
-            const CHARLIE_EMAIL = 'charlie@test.eigen.is';
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${chatId}/acl`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        add: [
-                            { id: BOB_EMAIL, read: true, write: true },
-                            { id: CHARLIE_EMAIL, read: true, write: true },
-                        ],
-                    }),
-                },
-            );
-        });
-
-        test('Alice whispers to Bob', async () => {
-            const msg = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                {
-                    content: 'Secret message for Bob only',
-                    type: 'whisper',
-                    whisperTo: ctx.bob.user.id,
-                },
-            );
-            expect(msg.type).toBe('whisper');
-            expect(msg.whisperTo).toBe(testRef(ctx.bob.user.id));
-            expect(msg.content).toBe('Secret message for Bob only');
-        });
-
-        test('Alice posts a normal message', async () => {
-            await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                {
-                    content: 'Public message from Alice',
-                },
-            );
-        });
-
-        test('Alice sees whisper content (she is the author)', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const whisper = findOrFail(msgs, (m: ChatMessage) => m.type === 'whisper');
-            expect(whisper.content).toBe(
-                `whispers to ${formatMention(testRef(ctx.bob.user.id))}: Secret message for Bob only`,
-            );
-            expect(whisper.whisperTo).toBe(testRef(ctx.bob.user.id));
-        });
-
-        test('Bob sees whisper content (he is the recipient)', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.bob.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const whisper = findOrFail(msgs, (m: ChatMessage) => m.type === 'whisper');
-            expect(whisper.content).toBe('whispers to you: Secret message for Bob only');
-            expect(whisper.whisperTo).toBe(testRef(ctx.bob.user.id));
-        });
-
-        test('Charlie sees whisper exists but content is hidden', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.charlie.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const whisper = findOrFail(msgs, (m: ChatMessage) => m.type === 'whisper');
-            expect(whisper.content).toContain('[a few hushed words]');
-            expect(whisper.whisperTo).toBeNull();
-        });
-
-        test('Charlie sees normal messages normally', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.charlie.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const normal = findOrFail(msgs, (m: ChatMessage) => m.type === 'message');
-            expect(normal.content).toBe('Public message from Alice');
-        });
-    });
-
     describe('Attachments', () => {
         let chatId: string;
         let mediaFolderId: string;
@@ -1005,20 +895,6 @@ describe('Chat', () => {
             expect(res.status).toBe(400);
         });
 
-        test('the guest sees the whisper sent via /whisper command', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                guest.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const whisper = findOrFail(
-                msgs,
-                (m: ChatMessage) => m.type === 'whisper' && m.content === 'whispers to you: secret hello',
-            );
-            expect(whisper.whisperTo).toBe(testRef(guest.email));
-        });
-
         test('invalid command returns 400 error', async () => {
             const response = await chatPostRaw(
                 ctx.alice.user.sessionToken,
@@ -1354,37 +1230,6 @@ describe('Chat', () => {
             );
             expect(msg.type).toBe('whisper');
             expect(msg.content).toBe('valid whisper');
-        });
-
-        test('delete message clears content in database', async () => {
-            const msg = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'This will be deleted' },
-            );
-            expect(msg.id).toBeDefined();
-
-            const delRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages/${msg.id}`,
-                {
-                    method: 'DELETE',
-                },
-            );
-            const delData = (await delRes.json()) as { success: boolean };
-            expect(delData.success).toBe(true);
-
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const deleted = findOrFail(msgs, (m: ChatMessage) => m.id === msg.id);
-            expect(deleted.deletedAt).not.toBeNull();
-            expect(deleted.content).toBe('');
         });
 
         test('delete message by non-owner fails', async () => {

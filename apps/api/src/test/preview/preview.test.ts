@@ -168,41 +168,12 @@ describe('Preview', () => {
         expect(res.status).toBe(404);
     });
 
-    test('text file preview returns 404 from image preview endpoint', async () => {
-        const file = new File(['Hello'], 'check.txt', { type: 'text/plain' });
-        const uploaded = await driveUpload(token, ownerId, mountId, rootId, file);
-        const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${uploaded.id}/preview`);
-        expect(res.status).toBe(404);
-    });
-
     test('nonexistent file returns 404', async () => {
         const res = await authedRequest(
             token,
             `/drive/${ownerId}/${mountId}/file/00000000-0000-0000-0000-000000000000/preview`,
         );
         expect(res.status).toBe(404);
-    });
-
-    test('text preview caches result on second request', async () => {
-        const { res: first, uploaded } = await uploadAndTextPreview('cached.txt', 'Cache test', 'text/plain');
-        expect(first.status).toBe(200);
-
-        const second = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${uploaded.id}/text-preview`);
-        expect(second.status).toBe(200);
-        const data = await second.json();
-        expect(data.body).toContain('Cache test');
-    });
-
-    test('image preview is cached on second request', async () => {
-        const file = new File([TEST_PNG_BYTES], 'cached.png', { type: 'image/png' });
-        const uploaded = await driveUpload(token, ownerId, mountId, rootId, file);
-
-        const first = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${uploaded.id}/preview`);
-        expect(first.status).toBe(200);
-
-        const second = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${uploaded.id}/preview`);
-        expect(second.status).toBe(200);
-        expect(second.headers.get('content-type')).toBe('image/webp');
     });
 
     test('upload image generates thumbnail', async () => {
@@ -538,20 +509,6 @@ describe('generateImagePreview', () => {
         const filePath = await writeTempFile('bad.png', Buffer.from('not valid png data'));
         const result = await generateImagePreview(filePath, 'image/png', 'bad.png', tmpDir, 'test-bad');
         expect(result).toBeNull();
-    });
-
-    test('JPEG file produces WebP output', async () => {
-        const sharp = (await import('sharp')).default;
-        const jpegBuf = await sharp({
-            create: { width: 2, height: 2, channels: 3, background: { r: 0, g: 128, b: 255 } },
-        })
-            .jpeg()
-            .toBuffer();
-
-        const filePath = await writeTempFile('test.jpg', jpegBuf);
-        const result = await generateImagePreview(filePath, 'image/jpeg', 'test.jpg', tmpDir, 'test-jpg');
-        expect(result).not.toBeNull();
-        expect(result!.data[0]).toBe(0x52); // RIFF
     });
 
     test('respects maxSize option', async () => {

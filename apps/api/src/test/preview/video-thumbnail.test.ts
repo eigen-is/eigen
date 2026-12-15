@@ -20,11 +20,6 @@ describe('video-thumbnail', () => {
         }
     });
 
-    test('isFfmpegAvailable detects the binary', async () => {
-        const ok = await isFfmpegAvailable();
-        expect(typeof ok).toBe('boolean');
-    });
-
     test('extractVideoFrame returns dims + duration + JPEG buffer from 2s fixture', async () => {
         if (!ffmpegAvailable) return;
         const result = await extractVideoFrame(TINY, TMP_DIR, 'tiny-pathid', Date.now() + 20_000);

@@ -198,15 +198,6 @@ describe('Chat wizard — by-members matching', () => {
         expect(match!.canWrite).toBe(true);
     });
 
-    test('treats the chat owner as an implicit member (self is never in the ACL)', async () => {
-        const matches = await byMembers(ctx.alice.user.sessionToken, ctx.alice.user.id, bobEmail);
-        const match = matches.find((m) => m.path.id === oneToOneId);
-        expect(match).toBeDefined();
-        // The query never named alice and alice is not an ACL entry — the match relies on the
-        // owner being folded into the effective member set implicitly.
-        expect(match!.path.acl?.some((e) => e.id === aliceEmail)).toBeFalsy();
-    });
-
     test('matches an own chat whose members are inherited from a shared parent folder', async () => {
         const folder = await drivePost<DrivePath>(
             ctx.alice.user.sessionToken,

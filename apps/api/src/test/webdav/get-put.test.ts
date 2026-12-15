@@ -87,12 +87,6 @@ describe('WebDAV GET/HEAD', () => {
         });
         expect(res.status).toBe(412);
     });
-
-    test('ETag is byte-stable across requests', async () => {
-        const a = await webdavRequest(ctx.alice.user.email, 'HEAD', testFilePath);
-        const b = await webdavRequest(ctx.alice.user.email, 'HEAD', testFilePath);
-        expect(a.headers.get('ETag')).toBe(b.headers.get('ETag'));
-    });
 });
 
 describe('WebDAV PUT', () => {

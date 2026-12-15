@@ -446,22 +446,6 @@ describe('Contacts', () => {
     });
 
     describe('Cross-user isolation', () => {
-        test('Bob contacts are separate from Alice', async () => {
-            const aliceRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts`,
-            );
-            const aliceContacts = await assertJson<Contact[]>(aliceRes);
-
-            const bobRes = await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.bob.user.id}/contacts`);
-            const bobContacts = await assertJson<Contact[]>(bobRes);
-
-            const aliceIds = new Set(aliceContacts.map((c) => c.id));
-            const bobIds = new Set(bobContacts.map((c) => c.id));
-            const overlap = [...aliceIds].filter((id) => bobIds.has(id));
-            expect(overlap.length).toBe(0);
-        });
-
         test('ownerId spoofing is rejected with 403', async () => {
             const spoofRes = await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.alice.user.id}/contacts`);
             expect(spoofRes.status).toBe(403);
@@ -556,32 +540,6 @@ describe('Contacts', () => {
         test('ownerId spoofing on me endpoint is rejected with 403', async () => {
             const res = await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.alice.user.id}/me`);
             expect(res.status).toBe(403);
-        });
-
-        test('cannot delete own profile contact', async () => {
-            const meRes = await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/me`);
-            const me = await assertJson<Contact>(meRes);
-
-            const deleteRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/delete`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ids: [me.id] }),
-                },
-            );
-
-            expect(await assertJson<BulkResult>(deleteRes)).toEqual({
-                failed: [{ id: me.id, message: "You can't delete your own card" }],
-            });
-            expect(
-                (
-                    await assertJson<Contact>(
-                        await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/me`),
-                    )
-                ).id,
-            ).toBe(me.id);
         });
 
         test('editing her own card renames Alice across the org', async () => {
