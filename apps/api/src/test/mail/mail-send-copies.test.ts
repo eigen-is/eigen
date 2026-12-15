@@ -8,9 +8,11 @@ import { getHome } from '../../lib/home';
 import { parseMail } from '../../lib/mail/mail-parser';
 import * as mailer from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
-import { fileNameOf, makeEml } from '../mail-test-helpers';
+import { cleanMailInProcess, fileNameOf, makeEml } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, findOrFail, getTestContext, present } from '../setup';
+
+cleanMailInProcess();
 
 let ctx: TestContext;
 let sent: mailer.OutboundMail[] = [];

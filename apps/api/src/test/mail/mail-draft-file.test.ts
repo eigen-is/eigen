@@ -15,7 +15,7 @@ import { parseMail } from '../../lib/mail/mail-parser';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import { cutDraftReferences } from '../../lib/mail/reference-links';
 import * as mailer from '../../lib/mailer/mailer';
-import { boxDir, fileNameOf, mailboxRows, mailRootOf, seedMaildirFile } from '../mail-test-helpers';
+import { boxDir, cleanMailInProcess, fileNameOf, mailboxRows, mailRootOf, seedMaildirFile } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
 import {
     assertJson,
@@ -26,6 +26,8 @@ import {
     putDraft,
     uploadDraftAttachment,
 } from '../setup';
+
+cleanMailInProcess();
 
 const to: AddressObject = { value: [{ address: 'bob@test.eigen.is', name: 'Bob' }], text: 'Bob <bob@test.eigen.is>' };
 const plan: AttachmentReference = {
