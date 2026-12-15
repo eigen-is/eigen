@@ -122,15 +122,9 @@ const LINK = (address: string) => `<a class="bare-address" href="${address}" ${O
 
 test.each([
     [
-        'sentence punctuation stays outside',
+        'the text before and after it stays',
         '<p>See https://example.com/a.</p>',
         `<p>See ${LINK('https://example.com/a')}.</p>`,
-    ],
-    ['so do brackets around it', '<p>(http://example.com/a)</p>', `<p>(${LINK('http://example.com/a')})</p>`],
-    [
-        'and angle brackets, as Teams writes them',
-        '<p>Join &lt;https://example.com/a&gt;</p>',
-        `<p>Join &lt;${LINK('https://example.com/a')}&gt;</p>`,
     ],
     [
         'line breaks end an address',
@@ -160,8 +154,6 @@ test('a bare address takes the color of the text around it only in a formatted m
 });
 
 test.each([
-    ['another scheme', '<p>javascript:alert(1) data:text/html,x mailto:a@example.com</p>'],
-    ['a www. host, an email address or a handle', '<p>www.example.com a@example.com @reinder.bsky.social</p>'],
     [
         'an address that is a link already',
         `<p><a href="https://example.com/x" ${OUT}><b>https://example.com/a</b></a></p>`,

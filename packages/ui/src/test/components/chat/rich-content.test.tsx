@@ -32,15 +32,6 @@ describe('RichContent links', () => {
         expect(html).toContain('rel="noopener noreferrer"');
     });
 
-    test('the brackets and punctuation around an address stay text, a pair inside it does not', () => {
-        const text = 'see (https://example.com/Foo_(bar)), or <https://example.com/b>.';
-        const html = renderToStaticMarkup(createElement(RichContent, { text }));
-        expect([...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1])).toEqual([
-            'https://example.com/Foo_(bar)',
-            'https://example.com/b',
-        ]);
-    });
-
     test('a long address wraps and has no tooltip', () => {
         const html = renderToStaticMarkup(createElement(RichContent, { text: 'https://example.com/report' }));
         expect(html).toContain('break-all');

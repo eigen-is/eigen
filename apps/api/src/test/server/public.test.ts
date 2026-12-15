@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { userColor } from '@workspace/lib/constants/colors';
 import type { Contact } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
+import { colorSquareSvg } from '@workspace/lib/types/public';
 import type { LandingLink } from '@workspace/lib/types/settings';
 import { eq, inArray } from 'drizzle-orm';
-import sharp from 'sharp';
 import { ssoProvider } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import type { getPublicConfig } from '../../lib/config/server-config';
@@ -207,19 +207,12 @@ describe('Public Routes', () => {
     });
 
     describe('/p/avatar/:id', () => {
-        test('a member without a photo has the color of their cursor, a little lighter toward the top', async () => {
+        test('a member without a photo has a square in the color of their cursor', async () => {
             const response = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.alice.user.id}`));
             expect(response.status).toBe(200);
             expect(response.headers.get('Content-Type')).toBe('image/svg+xml');
 
-            const { data, info } = await sharp(await response.arrayBuffer())
-                .removeAlpha()
-                .raw()
-                .toBuffer({ resolveWithObject: true });
-            const top = data.subarray(0, info.channels);
-            const bottom = data.subarray(-info.channels);
-            expect(`#${bottom.toString('hex')}`).toBe(userColor(ctx.alice.user.id));
-            expect(Math.min(...top)).toBeGreaterThan(Math.min(...bottom));
+            expect(await response.text()).toBe(colorSquareSvg(userColor(ctx.alice.user.id)));
         });
 
         test('returns fallback SVG for unknown email', async () => {
