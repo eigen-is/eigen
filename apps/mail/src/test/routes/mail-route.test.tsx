@@ -9,8 +9,9 @@
 // keyboard shortcuts on, `!` in Spam, Sent and Drafts and `e` in Archive move nothing, so the open message stays open
 // and the cursor stays put. Mod+Z undoes the last move from the list, and not from the search field. Until the config
 // says the user has a mailbox here, the app asks for no mailbox, list or message. The open message's row shows what the
-// list holds, so one marked unread shows unread and Shift+I marks it read.
+// list holds, so one marked unread shows unread and Shift+I marks it read. A message that doesn't open says why.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { AppError } from '@workspace/lib/api-error';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
 import type { PublicConfig } from '@workspace/lib/types/public';
@@ -113,6 +114,8 @@ const CONFIG: PublicConfig = {
 // The config the app sees, which a test can hold back or point at another mail domain, and each mail query it reads.
 const publicConfig: { data: PublicConfig | undefined } = { data: CONFIG };
 const mailReads: string[] = [];
+// Why a message doesn't open, which a test can set.
+const openError: { answer: Error | null; refetch: () => void } = { answer: null, refetch: () => {} };
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
@@ -137,7 +140,8 @@ mock.module('@workspace/lib/mail', () => ({
     },
     useEmail: (id: string | undefined) => {
         mailReads.push(`message ${id}`);
-        return { data: ALL.find((e) => e.id === id), isPending: false };
+        const failed = { data: undefined, isPending: false, error: openError.answer, refetch: openError.refetch };
+        return openError.answer ? failed : { data: ALL.find((e) => e.id === id), isPending: false };
     },
     useMailboxes: () => {
         mailReads.push('mailboxes');
@@ -204,6 +208,7 @@ afterEach(async () => {
     publicConfig.data = CONFIG;
     myTeams.answer = NO_TEAMS;
     searchState.isFetching = false;
+    openError.answer = null;
     await unmount();
 });
 
@@ -265,6 +270,29 @@ test.each([
     expect(document.body.textContent).not.toContain('could not be found');
     await settle(() => button('Try again')?.click());
     expect(refetch).toHaveBeenCalledTimes(1);
+});
+
+const refusal = (status: number, value: string) => new AppError({ status, error: { status, value } });
+
+test("a message that doesn't open says why, and offers another try only when that can help", async () => {
+    openError.refetch = mock(() => {});
+    openError.answer = refusal(503, 'The server is busy');
+    await open(`/${ME}/inbox?mailId=m1`);
+    expect(document.body.textContent).toContain('The server is busy');
+    await settle(() => button('Try again')?.click());
+    expect(openError.refetch).toHaveBeenCalledTimes(1);
+    await unmount();
+
+    openError.answer = refusal(422, 'This draft is too large');
+    await open(`/${ME}/drafts?mailId=d1`);
+    expect(document.body.textContent).toContain('This draft is too large');
+    expect(document.querySelector('[contenteditable]')).toBeNull();
+    expect(button('Try again')).toBeUndefined();
+    await unmount();
+
+    openError.answer = refusal(404, "Message 'm1' not found");
+    await open(`/${ME}/inbox?mailId=m1`);
+    expect(document.body.textContent).toContain('Email not found');
 });
 
 test('a row opens its message on a new entry, another row replaces it, and X goes back keeping ?q=', async () => {

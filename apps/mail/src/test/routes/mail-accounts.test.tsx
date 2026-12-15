@@ -150,6 +150,7 @@ globalThis.fetch = Object.assign(
         server.asked.push(`${method} ${path}`);
         const held = server.held.get(path);
         if (held) await new Promise<void>((resolve) => held.push(resolve));
+        if (path === DRAFT && answered === undefined) return new Response('Not found', { status: 404 });
         return answered === undefined ? Response.json({ message: 'No' }, { status: 403 }) : Response.json(answered);
     },
     { preconnect: () => {} },
