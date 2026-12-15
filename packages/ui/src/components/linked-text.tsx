@@ -26,7 +26,8 @@ export function LinkedText({ text, truncate = false }: LinkedTextProps) {
                 rel="noopener noreferrer"
                 className={cn(
                     'text-link hover:underline',
-                    truncate ? 'inline-block max-w-full truncate align-bottom' : 'break-all',
+                    // Room beside it keeps a bracket or full stop on the same line.
+                    truncate ? 'inline-block max-w-[calc(100%-3ch)] truncate align-bottom' : 'break-all',
                 )}
             >
                 {href}
