@@ -6,10 +6,9 @@
 
 import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_FOLDER, exportFormatsFor, isDocumentType, stripEigenExtension } from '@workspace/lib/types/drive';
-import { ApiError, eventLoopTurn, storageUnavailable, streamBody } from '../core';
-import { contentDisposition, servedFileHeaders } from '../core/http';
+import { ApiError, eventLoopTurn, storageUnavailable } from '../core';
 import type { ZipStreamEntry } from '../core/zip';
-import { streamZip } from '../core/zip';
+import { zipResponse } from '../core/zip-response';
 import type { Mount } from '../mount';
 import { foldName } from '../mount/names';
 import { readFreshest } from '../mount/temp-files';
@@ -24,7 +23,6 @@ type ReadDrive = DriveLike | LinkDrive;
 // A path with the name it has in the zip, its folders included.
 type ZipItem = { path: DrivePath; name: string };
 
-const ZIP_TYPE = 'application/zip';
 const NOTE_NAME = 'Not in this download.txt';
 
 // The longest path in the zip. A Mac can't unpack one past 1,024 bytes, and the writer keeps every path in memory.
@@ -61,25 +59,12 @@ export async function serveZip(
         mountId,
         found.map(({ path }) => path),
     );
-    const headers = {
-        'Content-Type': ZIP_TYPE,
-        'Content-Disposition': contentDisposition('attachment', await zipFileName(drive, mountId, picks)),
-        'Cache-Control': 'private, no-store',
-        ...servedFileHeaders(ZIP_TYPE, 'attachment'),
-    };
-
-    const abort = new AbortController();
-    const release = await drive.holdHome(() => abort.abort(new ApiError(503, 'The drive closed during a download')));
-    // At once, as the generator's `finally` waits for whatever the walk is busy with.
-    abort.signal.addEventListener('abort', release, { once: true });
-    async function* chunks() {
-        try {
-            yield* streamZip(zipEntries(drive, mount, picks, refusals.length, sessionId, abort.signal));
-        } finally {
-            release();
-        }
-    }
-    return new Response(streamBody(chunks(), abort), { headers });
+    return zipResponse(
+        await zipFileName(drive, mountId, picks),
+        (onClosing) => drive.holdHome(onClosing),
+        'The drive closed during a download',
+        (signal) => zipEntries(drive, mount, picks, refusals.length, sessionId, signal),
+    );
 }
 
 function isRefusal(error: unknown): error is ApiError {
