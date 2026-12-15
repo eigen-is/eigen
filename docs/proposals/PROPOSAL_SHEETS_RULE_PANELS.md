@@ -169,7 +169,7 @@ Phases 2 and 3 can ship without phase 4, and either can go first. Phase 3 before
 
 ## Risks
 
-- **256px is narrow**, and the panel's width on a window under 1536. `DataValidation`'s between row and the conditional format's two inputs with "and" need restacking, and the color popovers need room to open. Check at the first build before the rest.
+- **256px is narrow**, and the panel's width on a tablet. `DataValidation`'s between row and the conditional format's two inputs with "and" need restacking, and the color popovers need room to open. Check at the first build before the rest.
 - **Focus.** The grid's keydown and the cell editor's refocus (`useCellEditorRefocus`) assume a dialog gives the focus back when it closes. A panel never closes that way: a click on the grid must take the focus from a panel field, and typing in a panel field must not reach the cell editor. The chart panel's fields already live with this, through the slot's keydown skip, and `WorkbookInstance.focusGrid` gives the keys back to the grid where a panel control must.
 - **A draft and a peer.** A peer can change or delete the rule an editor holds. The editor holds the id, so it can tell: a delete closes it back to the list, and a peer's change is overwritten by Done, as a dialog's Apply overwrites today.
 

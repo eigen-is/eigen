@@ -29,7 +29,7 @@
         --app-list-w: 400px;
         --app-detail-w: 400px;
         /* The comments list and the properties panel take turns in one slot, so they share this width. */
-        --app-panel-w: 256px;
+        --app-panel-w: 320px;
 
         /* The column of a page to read or fill in: an article on the website, a settings page in Space and Admin. */
         --app-reading-w: 45.5rem;
@@ -58,13 +58,14 @@
         :root {
             --app-list-w: 320px;
             --app-detail-w: 320px;
+            --app-panel-w: 256px;
         }
     }
 
-    /* A panel beside a document takes some of the room a large screen has. */
+    /* A panel beside a document takes the room a large screen has, where it is as wide as a thread. */
     @media screen and (min-width: 1536px) {
         :root {
-            --app-panel-w: 320px;
+            --app-panel-w: 400px;
         }
     }
 }

@@ -61,17 +61,18 @@ test.each([
     expect(widthsAt(DESKTOP)).toEqual(DESKTOP.map(() => desktop));
 });
 
-// Beside a document the panel takes some of the room a large screen has.
-test('a panel is wider on a large screen', () => {
-    const panels = [1024, 1535, 1536, 2560].map((width) => {
+// Beside a document the panel takes the room the screen has, up to the width of an open thread.
+test('a panel grows with the screen', () => {
+    const panels = [1024, 1025, 1535, 1536, 2560].map((width) => {
         openWindow(width);
         return [width, styleOf('app-panel').width];
     });
     expect(panels).toEqual([
         [1024, '256px'],
-        [1535, '256px'],
-        [1536, '320px'],
-        [2560, '320px'],
+        [1025, '320px'],
+        [1535, '320px'],
+        [1536, '400px'],
+        [2560, '400px'],
     ]);
     openWindow(390);
     expect(styleOf('app-panel').width).toBe('100%');
@@ -124,7 +125,7 @@ test.each([
 test('code reads a size as the number the window has now', () => {
     openWindow(1440);
     expect([layoutPx('--app-toolbar-h'), layoutPx('--app-panel-w'), layoutPx('--app-detail-w')]).toEqual([
-        48, 256, 400,
+        48, 320, 400,
     ]);
     openWindow(900);
     expect(layoutPx('--app-detail-w')).toBe(320);
