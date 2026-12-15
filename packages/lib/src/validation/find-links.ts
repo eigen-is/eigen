@@ -1,7 +1,7 @@
-// Finds the links in plain text for whoever draws it as HTML, such as the mail parser on a plain-text body: http, https
-// and mailto addresses, bare email addresses, www. hosts and Bluesky handles. It reads the text once and answers with
-// positions, so the caller escapes and builds the markup itself. A bare `example.com` stays text, because guessing it
-// takes a list of every top-level domain and still links words that are no address.
+// Finds the links in plain text and answers with their positions, so each caller builds its own markup. The mail parser
+// takes all of them for a plain-text body: http, https and mailto addresses, bare email addresses, www. hosts and
+// Bluesky handles. The interface, such as a chat message or an event's description, takes web addresses alone. A bare
+// `example.com` stays text, because guessing it takes a list of every top-level domain and still links plain words.
 
 type TextLink = { start: number; end: number; href: string };
 
@@ -32,6 +32,11 @@ export function findLinks(text: string): TextLink[] {
         links.push({ start: match.index, end: match.index + linked.length, href });
     }
     return links;
+}
+
+// Only what is written with http:// or https:// and an address behind it, so the text of each link is its href.
+export function findWebLinks(text: string): TextLink[] {
+    return findLinks(text).filter(({ start, end }) => /^https?:\/\/./i.test(text.slice(start, end)));
 }
 
 // Sentence punctuation after a URL is not part of it, nor is a closing bracket that has no opener inside it.

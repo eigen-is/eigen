@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { costRatio } from '@workspace/lib/test/cost-ratio';
-import { textToHtml } from '../../lib/mail/mail-parser/html';
-import { findLinks } from '../../lib/mail/mail-parser/linkify';
+import { findLinks, findWebLinks } from '../../validation';
+import { costRatio } from '../cost-ratio';
 
 function hrefs(text: string): string[] {
     return findLinks(text).map((link) => link.href);
@@ -76,11 +75,16 @@ describe('findLinks', () => {
         expect(linked('https://example.com/über?q=ü')).toEqual(['https://example.com/über?q=ü']);
     });
 
-    test('a body full of addresses links in linear time', () => {
-        const text = 'a@example.com b@example.com '.repeat(1500);
-        const started = performance.now();
-        expect(findLinks(text)).toHaveLength(3000);
-        expect(performance.now() - started).toBeLessThan(500);
+    test('a body full of addresses links in linear time', async () => {
+        const pair = 'a@example.com b@example.com ';
+        const read = (pairs: number, rounds: number) => () => {
+            for (let round = 0; round < rounds; round++) findLinks(pair.repeat(pairs));
+        };
+        expect(findLinks(pair.repeat(1600))).toHaveLength(3200);
+
+        // About 1, as both read the same number of addresses; about 16 when a link costs the length of its text.
+        const ratio = await costRatio({ run: read(1600, 100) }, { run: read(100, 1600) });
+        expect(ratio).toBeLessThan(4);
     });
 
     test('a long run of closing brackets is trimmed in linear time', async () => {
@@ -96,30 +100,25 @@ describe('findLinks', () => {
     });
 });
 
-describe('textToHtml', () => {
-    test('encodes the href and the surrounding text', () => {
-        expect(textToHtml('A & B: https://example.com/?x=1&y=2 <ok>')).toBe(
-            '<p>A &amp; B: <a href="https://example.com/?x=1&amp;y=2">https://example.com/?x=1&amp;y=2</a> &lt;ok&gt;</p>',
-        );
-    });
-
-    test('a body without links is only encoded', () => {
-        expect(textToHtml('Plain "text"\n\nsecond paragraph')).toBe(
-            '<p>Plain &quot;text&quot;</p><p>second paragraph</p>',
-        );
-    });
-
-    test('spaces go at the end of a line and stay within one', () => {
-        expect(textToHtml(' one  two \t\r\nthree  \n \nfour ')).toBe('<p>one  two<br/>three</p><p>four</p>');
-    });
-
-    test('a long run of spaces within a line costs no more than words do', async () => {
-        const read = (run: string) => () => {
-            for (let round = 0; round < 12_500; round++) textToHtml(`a${run}b`);
-        };
-
-        // About 2 when the run is tried once; about 35 when it is tried again from each space.
-        const ratio = await costRatio({ run: read(' '.repeat(400)) }, { run: read('a'.repeat(400)) });
-        expect(ratio).toBeLessThan(8);
+describe('findWebLinks', () => {
+    test.each([
+        [
+            'both schemes, in any case',
+            'http://a.example HTTPS://b.example/x',
+            ['http://a.example', 'HTTPS://b.example/x'],
+        ],
+        ['no other scheme', 'javascript:alert(1) data:text/html,x ftp://a.example mailto:a@example.com', []],
+        ['no www. host, email address or handle', 'www.example.com a@example.com @reinder.bsky.social', []],
+        ['no scheme without an address', 'https:// and https://. and https://)', []],
+        [
+            'an address in angle brackets, as Teams writes it',
+            'Join <https://teams.example/l/1>',
+            ['https://teams.example/l/1'],
+        ],
+        ['an address between line breaks', 'one\nhttps://example.com/a\r\ntwo', ['https://example.com/a']],
+    ])('%s', (_name, text, expected) => {
+        const links = findWebLinks(text);
+        expect(links.map((link) => link.href)).toEqual(expected);
+        expect(links.map((link) => text.slice(link.start, link.end))).toEqual(expected);
     });
 });

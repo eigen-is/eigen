@@ -44,6 +44,7 @@ export {
     wireAddress,
 } from './email';
 export { FIELD_MESSAGES } from './field-messages';
+export { findLinks, findWebLinks } from './find-links';
 export { isStringList, parseJson, parseStringRecord } from './json';
 export { cutOnTokenEdge, findMentions, formatMention, mentionsAsText, readMention } from './mention-token';
 export { quotaProblem, wholeNumberProblem } from './number';
