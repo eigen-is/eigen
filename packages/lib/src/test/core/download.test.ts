@@ -1,6 +1,6 @@
 // The name a download saves under comes from the response's Content-Disposition (RFC 6266), which
 // useFileDownload reads off the anchor it clicks. A failed download toasts what the server said, and a
-// proxy's HTML error page reads as its status rather than as markup. submitDownload posts a form into a
+// proxy's HTML error page reads as its status rather than as markup. submitDownload sends a form into a
 // hidden frame, so the browser saves the answer itself, and hands on a refusal that loads there instead.
 import { afterAll, afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
@@ -27,7 +27,11 @@ afterEach(() => {
 // The form as it was when the browser submitted it, since submitDownload takes it off the page right after.
 type Submitted = { method: string; action: string; fields: [string, string][]; frame: HTMLIFrameElement };
 
-function submitted(fields: Record<string, string>, onRefused: (error: Error) => void = () => {}): Submitted {
+function submitted(
+    fields: Record<string, string>,
+    onRefused: (error: Error) => void = () => {},
+    method?: 'get' | 'post',
+): Submitted {
     const seen: Submitted[] = [];
     const submit = spyOn(window.HTMLFormElement.prototype, 'submit').mockImplementation(() => {
         const form = document.querySelector('form');
@@ -41,7 +45,7 @@ function submitted(fields: Record<string, string>, onRefused: (error: Error) => 
             frame,
         });
     });
-    submitDownload('http://localhost:3000/eigen/zip', fields, onRefused);
+    submitDownload('http://localhost:3000/eigen/zip', fields, onRefused, method);
     submit.mockRestore();
     expect(seen).toHaveLength(1);
     return seen[0];
@@ -179,6 +183,14 @@ describe('submitDownload', () => {
         const { frame } = submitted({ ids: 'a' }, (error) => errors.push(error.message));
         answerWith(frame, null);
         expect(errors).toEqual(['The download could not start']);
+    });
+
+    test('a download by GET sends no fields, and its refusal is handed on too', () => {
+        const errors: string[] = [];
+        const { method, action, fields, frame } = submitted({}, (error) => errors.push(error.message), 'get');
+        expect([method, action, fields]).toEqual(['get', URL_OF_ZIP, []]);
+        answerWith(frame, { URL: URL_OF_ZIP, contentType: 'text/plain', text: 'Not a member of this team' });
+        expect(errors).toEqual(['Not a member of this team']);
     });
 
     test("the load of the frame's own empty page is no refusal", () => {
