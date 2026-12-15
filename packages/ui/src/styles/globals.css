@@ -89,14 +89,11 @@
     --sheet-editor-shadow: rgb(0 0 0 / 40%);
 }
 
-.dark,
-.dark .eigen-paper-chrome {
+.dark {
     color-scheme: dark;
     /* Neutral surfaces/text are pure grey (chroma 0) — no blue tint. Only
        functional colours (destructive/success/warning/charts/link/handle) keep
-       their hue.
-       .eigen-paper-chrome re-applies the theme to app chrome nested inside a
-       light-pinned .eigen-paper surface (see below). */
+       their hue. */
     --background: oklch(0.209 0 0);
     --foreground: oklch(0.984 0 0);
     --card: oklch(0.24 0 0);
@@ -137,14 +134,11 @@
    the complete light palette via the shared `:root, .eigen-paper` block above,
    so every token inside the paper — current and future — resolves light in
    both themes. Not pinned on purpose: the per-app accents (--app-current-color —
-   theme-invariant by definition); if they ever theme, pin them here. In-paper app chrome
-   (sheet link card, validation hint box) opts back into the theme with
-   .eigen-paper-chrome (declared alongside .dark above). */
-.eigen-paper,
-.dark .eigen-paper-chrome {
+   theme-invariant by definition); if they ever theme, pin them here. */
+.eigen-paper {
     /* Inherited text re-resolves here: `color` computes at the element that
        declares it, so the surrounding scope's foreground would otherwise
-       inherit INTO the paper (or the nested chrome) unchanged. */
+       inherit INTO the paper unchanged. */
     color: var(--foreground);
     /* The `--color-*` aliases Tailwind emits from `@theme inline` compute at
        :root, so handwritten `var(--color-…)` references (e.g. eigen-prose's
