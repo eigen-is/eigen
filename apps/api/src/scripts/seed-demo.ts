@@ -86,6 +86,7 @@ import {
     SITE_PLAN,
     SPONSOR_DECK,
     TEAM_FOLDERS,
+    TEAM_LOCALPART,
     TEAM_MOUNT_NAME,
     TEAM_NAME,
     TECH_TEAM_MEMBERS,
@@ -133,6 +134,7 @@ const ADMIN_PASSWORD = process.env['EIGEN_DEMO_ADMIN_PASSWORD'] || randomBytes(1
 const PERSONA_PASSWORD = process.env['EIGEN_DEMO_PERSONA_PASSWORD'] || randomBytes(18).toString('base64url');
 
 const ADMIN_EMAIL = emailFor(ADMIN_LOCALPART, MAIL_DOMAIN);
+const TEAM_EMAIL = emailFor(TEAM_LOCALPART, MAIL_DOMAIN);
 
 if (existsSync(join(DATA_ROOT, 'server', 'config.json'))) {
     console.error(`Setup already completed at ${DATA_ROOT} (server/config.json exists). The reset script wipes first.`);
@@ -269,6 +271,7 @@ async function main(): Promise<void> {
     const { grantAccessForReferences } = await import('../lib/mail/access-grants');
     const { createGuestUser } = await import('../lib/auth/guest-auth');
     const { reconcileShares } = await import('../lib/share');
+    const { setTeamAddress } = await import('../lib/team/set-team-address');
 
     // The one moment every seeded date counts back from.
     const now = new Date();
@@ -364,6 +367,8 @@ async function main(): Promise<void> {
         body: { teamId, data: { name: TEAM_NAME, organizationId: orgId } },
         headers: adminHeaders,
     });
+    // The crew's team mailbox, before the team's home is used: a home decides as it opens whether it has one.
+    await setTeamAddress(teamId, { address: TEAM_EMAIL, mailbox: true, internalOnly: false });
     // A second team, made and filled as the Admin app does. Each add reconciles the member's shares in its hook.
     const techTeam = await auth.api.createTeam({
         body: { name: TECH_TEAM_NAME, organizationId: orgId },
@@ -844,7 +849,7 @@ async function main(): Promise<void> {
         }
     }
 
-    // --- Mail: raw RFC822 delivered into persona inboxes (indexed into mail.db on delivery). ---
+    // --- Mail: raw RFC822 delivered into the personas' and the crew's inboxes (indexed into mail.db on delivery). ---
     // A drive-reference to the shared team drive root, for all-hands mails that link the workspace.
     const teamDriveRef: AttachmentReference = {
         type: 'reference',
@@ -900,6 +905,7 @@ async function main(): Promise<void> {
     const senderOf = (message: SeededMail['messages'][number]): { name: string; address: string } => {
         if (message.fromExternal) return { name: message.fromExternal.name, address: message.fromExternal.email };
         if (!message.from) throw new Error('A seeded message names no sender');
+        if (message.from === TEAM_NAME) return { name: TEAM_NAME, address: TEAM_EMAIL };
         const persona = resolvePersona(message.from);
         return { name: persona.name, address: emailFor(persona.key, MAIL_DOMAIN) };
     };
@@ -944,18 +950,19 @@ async function main(): Promise<void> {
         const nextInThread = threadState(flow.subject);
         if (flow.kind === 'inbox-thread') {
             if (!flow.to) throw new Error(`Inbox thread '${flow.subject}' names no recipient`);
-            const recipient = lookup(userByKey, resolvePersona(flow.to).key);
-            const recipientHome = await getHome(recipient.id);
+            const recipientHome =
+                flow.to === TEAM_NAME ? teamHome : await getHome(lookup(userByKey, resolvePersona(flow.to).key).id);
+            const { user: recipient, mailAddress: recipientAddress } = recipientHome;
             // The outside party, such as a booker, is the other end of every message.
             const externalParty = flow.messages.find((message) => message.fromExternal)?.fromExternal;
             let answeredId: string | undefined;
             for (const message of flow.messages) {
                 const external = message.fromExternal;
                 const to = external
-                    ? recipient.email
+                    ? recipientAddress
                     : externalParty
                       ? `${externalParty.name} <${externalParty.email}>`
-                      : recipient.email;
+                      : recipientAddress;
                 // An invitation arrives as our MTA hands over a signed one, with its DKIM verdict, so delivery files it
                 // in the persona's calendar as a pending invitation.
                 const invite =
@@ -982,13 +989,17 @@ async function main(): Promise<void> {
                 }
                 const { buffer, date } = await nextInThread(message, { to, html, ...invite });
                 const deliveredId = await recipientHome.mail.mailboxDeliver(buffer, date);
-                // The persona's own replies belong in their Sent box, not their inbox. They move there and are
-                // marked read, as mail you sent is.
+                // The mailbox's own replies belong in its Sent box, not its inbox. They move there and are marked
+                // read, as mail you sent is.
                 if (!external) {
                     await recipientHome.mail.messagesMove([deliveredId], MAILBOX_SENT);
                     await recipientHome.mail.messagesSetFlags([deliveredId], { read: true });
-                    // The inbound message it answers shows the reply arrow, as a real send leaves it.
-                    if (answeredId) await recipientHome.mail.messageSetReplied(answeredId);
+                    // The inbound message it answers was read and shows the reply arrow, as a real send leaves it. So
+                    // the crew's mailbox opens with only the mail nobody answered unread.
+                    if (answeredId) {
+                        await recipientHome.mail.messagesSetFlags([answeredId], { read: true });
+                        await recipientHome.mail.messageSetReplied(answeredId);
+                    }
                 }
                 answeredId = external ? deliveredId : undefined;
             }
@@ -1101,7 +1112,7 @@ async function main(): Promise<void> {
         }
     }
 
-    // --- Unread: only the newest message in each inbox, last, once every delivery has landed. ---
+    // --- Unread: only the newest message in each persona's inbox, last, once every delivery has landed. ---
     for (const persona of PERSONAS) {
         const ownerMail = (await getHome(lookup(userByKey, persona.key).id)).mail;
         // Newest first, so everything after the head is older.

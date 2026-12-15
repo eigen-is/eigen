@@ -115,6 +115,8 @@ A canvas comment, such as Timo's on the site plan's wind cover or Bram's on the 
 
 `buildRfc822` composes each message, dated relative to the seed, and `mailboxDeliver` indexes it. A persona's own replies move to Sent, so only inbound mail sits in the inbox. An all-hands mail reaches every persona with one `Message-ID` for every copy, like a list mail: a later reply threads only if it references that one id. A reply quotes the message before it with `formatReplyQuote`, the composer's "On <date> <name> wrote:" line over a blockquote, and its text part is that HTML's text, as a reply sent from Eigen has. So the last reply holds the whole thread. Last of all, one `messagesSetFlags` marks every inbox message but the newest read, the store's own path that sets the Maildir seen flag, so each persona opens on one unread mail.
 
+The crew has a team mailbox, `info@` (`TEAM_LOCALPART`), where the public writes: a lost raincoat, the last bus, a neighbor asking about the noise. It belongs to the `festival crew` team because a visitor sees only the mailboxes of teams their persona is in, and that team holds all 20. An `inbox-thread` whose `to` is `TEAM_NAME` lands there, and a `from` of `TEAM_NAME` sends as the team, so only the sign-off says which of the crew answered. An answered message is marked read, so the mailbox opens with only the mail nobody answered unread. That is more than one, because read state is shared and the first visitor to open a message reads it for everyone until the reset. `setTeamAddress` runs before the seeder first uses the team's home, because a home decides once, as it opens, whether it has a mailbox ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md)).
+
 An attachment is fixture bytes, a vCard from the shipped writer, or a `workbook` the shipped xlsx exporter writes. A drive-reference pill links through the `VITE_APP_*_URL` vars, which the seeder points at the demo host, so no pill bakes in a localhost URL.
 
 A persona's own message to someone outside can `attachDocs`: the seeder grants that person read access through `grantAccessForReferences`, the grant the composer's send makes, and adds the documents' pills to the body. That is how Saar's site plan reaches Hein.
@@ -141,7 +143,7 @@ An S3 team drive is not on the list: an `s3` mount keeps its bytes outside the d
 
 ## Accepted residuals
 
-- A visitor's offensive content stays visible until the next reset.
+- A visitor's offensive content stays visible until the next reset. That includes a draft in the crew's team mailbox, where an answer no demo can send stays for every visitor to read.
 - An idle visitor is not signed out on the hour. The wipe drops their session, so their next request finds none.
 - The Activity panel's events, the bell's notifications and the comment index's `lastActivityAt` carry the seed minute, which the product stamps when the seeder acts, as it does for every other seeded event. So a thread reads days old while its folder's activity says just now.
 
