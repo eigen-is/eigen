@@ -1,5 +1,16 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
-import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync } from 'node:fs';
+import type { Dirent } from 'node:fs';
+import {
+    existsSync,
+    linkSync,
+    mkdirSync,
+    readFileSync,
+    renameSync,
+    rmSync,
+    symlinkSync,
+    utimesSync,
+    writeFileSync,
+} from 'node:fs';
 import { basename, join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
@@ -188,6 +199,20 @@ function zipDates(zip: Buffer): Map<string, Date> {
     return dates;
 }
 
+// Lists every directory by name, ascending for 1 and descending for -1, as a file system may list in any order.
+function listInOrder(order: number): void {
+    const readdir = LocalFilesystem.prototype.readdir;
+    const byName = (a: string, b: string) => order * a.localeCompare(b);
+    function sorted(this: LocalFilesystem, dir: string): Promise<string[]>;
+    function sorted(this: LocalFilesystem, dir: string, options: { withFileTypes: true }): Promise<Dirent[]>;
+    async function sorted(this: LocalFilesystem, dir: string, options?: { withFileTypes: true }) {
+        const list = readdir.bind(this);
+        if (!options) return (await list(dir)).toSorted(byName);
+        return (await list(dir, options)).toSorted((a, b) => byName(a.name, b.name));
+    }
+    spyOn(LocalFilesystem.prototype, 'readdir').mockImplementation(sorted);
+}
+
 async function setAddress(teamId: string, address: string, mailbox: boolean): Promise<void> {
     const body: TeamAddress = { address, mailbox, internalOnly: false };
     expect((await call(ctx.alice.user, 'PUT', `/team/${teamOwnerId(teamId)}/address`, body)).status).toBe(200);
@@ -257,6 +282,19 @@ describe('what goes in', () => {
                 ' lead/m.1.eml',
             ]),
         );
+    });
+
+    test('a linked cur/ or message file, which can point out of the Maildir, is passed by', async () => {
+        const user = await mailUser('Linked');
+        seedMaildirFolder(user.id, 'Linked');
+        const outside = join(boxDir(user.id, 'INBOX'), '..', `outside-${crypto.randomUUID().slice(0, 8)}`);
+        mkdirSync(outside);
+        writeFileSync(join(outside, 'out.1,S=9:2,S'), makeEml('Outside'));
+        rmSync(join(boxDir(user.id, 'Linked'), 'cur'), { recursive: true });
+        symlinkSync(outside, join(boxDir(user.id, 'Linked'), 'cur'));
+        symlinkSync(join(outside, 'out.1,S=9:2,S'), join(boxDir(user.id, 'Linked'), 'new', 'out.2,S=9'));
+        const names = await namesOf(user);
+        expect(names.filter((name) => name.startsWith('Linked/'))).toEqual(['Linked/']);
     });
 
     test('a message that does not parse, and so has no row, goes in', async () => {
@@ -350,6 +388,32 @@ describe('what goes in', () => {
         seedMaildirFile(user.id, 'Sent', 'twice.1', eml, { flags: 'FS' });
         const names = await namesOf(user);
         expect(names.filter((name) => name.includes('twice.1'))).toEqual(['Sent/twice.1 (2).eml', 'Sent/twice.1.eml']);
+    });
+
+    // The order a folder lists in decides which file the walk reads second, so both orders are pinned.
+    test.each([1, -1])('of two files with one id, one renamed before its read goes in (order %i)', async (order) => {
+        const user = await mailUser('Renamed');
+        seedMaildirFile(user.id, 'Sent', 'twice.1', makeEml('Twice', { body: 'first body' }), { flags: 'S' });
+        seedMaildirFile(user.id, 'Sent', 'twice.1', makeEml('Twice', { body: 'other body' }), { flags: 'FS' });
+        listInOrder(order);
+        const stat = LocalFilesystem.prototype.stat;
+        const statted = new Set<string>();
+        let renamed = false;
+        spyOn(LocalFilesystem.prototype, 'stat').mockImplementation(function (this: LocalFilesystem, path: string) {
+            if (basename(path).startsWith('twice.1,')) statted.add(path);
+            if (!renamed && statted.size === 2) {
+                renameSync(this.absolutePath(path), `${this.absolutePath(path)}T`);
+                renamed = true;
+            }
+            return stat.call(this, path);
+        });
+        const { zip } = await zipOf(await download(user));
+        const bodies = zip
+            .names()
+            .filter((name) => name.includes('twice.1'))
+            .map((name) => (Buffer.from(present(zip.read(name), name)).includes('first body') ? 'first' : 'other'));
+        expect(renamed).toBe(true);
+        expect(bodies.toSorted()).toEqual(['first', 'other']);
     });
 
     test('each entry is dated by its file or folder, in UTC', async () => {

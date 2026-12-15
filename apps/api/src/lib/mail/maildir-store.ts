@@ -367,8 +367,9 @@ export class MaildirStore {
         return null;
     }
 
-    // Every folder directory, those Eigen can't address included: the root, which is the inbox, the other standard ones,
-    // then the rest in code-unit order, so a parent comes before its children.
+    // Every folder directory, those Eigen can't address included: the root, which is the inbox, the other standard
+    // ones, then the rest in code-unit order, so a parent comes before its children. An open mailbox has its Maildir,
+    // so the root's listing needs no unlessGone.
     public async exportFolders(): Promise<string[]> {
         const dirs: string[] = [];
         for (const entry of await this.storage.readdir(this.basePath, { withFileTypes: true })) {
@@ -389,41 +390,34 @@ export class MaildirStore {
             const stat = await unlessGone(this.storage.stat(folder));
             if (!stat) continue;
             yield { dir, modified: stat.mtime };
-            const fromNew = new Set<string>();
-            const renamed = new Set<string>();
-            for (const subdir of [PATHS.MAIL.NEW, PATHS.MAIL.CUR]) {
-                for (const name of await this.filesIn(path.join(folder, subdir))) {
-                    const id = getMailIDfromFileName(name);
-                    // Dovecot or a sync can move a file from new/ to cur/ between the two listings.
-                    if (subdir === PATHS.MAIL.CUR && fromNew.has(id)) continue;
-                    yield this.exportMessage(dir, path.join(folder, subdir, name), (read) => {
-                        if (!read) renamed.add(id);
-                        else if (subdir === PATHS.MAIL.NEW) fromNew.add(id);
-                        else renamed.delete(id);
-                    });
-                }
-            }
-            if (renamed.size === 0) continue;
-            for (const subdir of [PATHS.MAIL.CUR, PATHS.MAIL.NEW]) {
-                for (const name of await this.filesIn(path.join(folder, subdir))) {
-                    if (renamed.delete(getMailIDfromFileName(name))) {
-                        yield this.exportMessage(dir, path.join(folder, subdir, name), () => {});
-                    }
-                }
-            }
+            // A rename keeps a file's inode, so a message Dovecot moved to cur/ or a flag change renamed goes in once,
+            // and one gone by its read is looked for again under its new name when the folder is done.
+            const sent = new Set<number>();
+            let missed = false;
+            const message = (file: string) =>
+                this.exportMessage(dir, file, sent, () => {
+                    missed = true;
+                });
+            for await (const file of this.messageFiles(folder)) yield message(file);
+            if (missed) for await (const file of this.messageFiles(folder)) yield message(file);
         }
     }
 
     // The bytes are read only when asked for, so whoever walks can check its access between two messages.
-    private exportMessage(dir: string, file: string, settled: (read: boolean) => void): MailExportMessage {
+    private exportMessage(dir: string, file: string, sent: Set<number>, gone: () => void): MailExportMessage {
         return {
             dir,
             id: getMailIDfromFileName(path.basename(file)),
             read: async () => {
                 const stat = await unlessGone(this.storage.stat(file));
+                if (stat && sent.has(stat.ino)) return null;
                 const bytes = stat && (await unlessGone(this.storage.file(file).bytes()));
-                settled(bytes !== null);
-                return stat && bytes ? { modified: stat.mtime, bytes } : null;
+                if (!stat || !bytes) {
+                    gone();
+                    return null;
+                }
+                sent.add(stat.ino);
+                return { modified: stat.mtime, bytes };
             },
         };
     }
@@ -981,10 +975,17 @@ export class MaildirStore {
         }
     }
 
-    // A walk's listing: only files, as a name starting with a dot is no message.
-    private async filesIn(dir: string): Promise<string[]> {
-        const entries = (await unlessGone(this.storage.readdir(dir, { withFileTypes: true }))) ?? [];
-        return entries.filter((entry) => entry.isFile() && !entry.name.startsWith('.')).map((entry) => entry.name);
+    // A folder's message files, new/ before cur/. A name starting with a dot is no message, and a link is passed by, a
+    // linked new/ or cur/ too, as it can point out of the Maildir.
+    private async *messageFiles(folder: string): AsyncGenerator<string> {
+        const subdirs = (await unlessGone(this.storage.readdir(folder, { withFileTypes: true }))) ?? [];
+        for (const subdir of [PATHS.MAIL.NEW, PATHS.MAIL.CUR]) {
+            if (!subdirs.some((entry) => entry.name === subdir && entry.isDirectory())) continue;
+            const dir = path.join(folder, subdir);
+            for (const entry of (await unlessGone(this.storage.readdir(dir, { withFileTypes: true }))) ?? []) {
+                if (entry.isFile() && !entry.name.startsWith('.')) yield path.join(dir, entry.name);
+            }
+        }
     }
 
     private curOf(mailbox: string): string {
