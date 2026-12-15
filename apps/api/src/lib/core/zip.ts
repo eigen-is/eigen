@@ -283,7 +283,13 @@ export type ZipWriteEntry = {
 };
 
 // A name that ends in / is an empty folder, with no data.
-export type ZipStreamEntry = { name: string; modified: Date; data?: Uint8Array | AsyncIterable<Uint8Array> };
+export type ZipStreamEntry = {
+    name: string;
+    modified: Date;
+    data?: Uint8Array | AsyncIterable<Uint8Array>;
+    // About how many bytes a stream holds, as a file may change before it is read.
+    size?: number;
+};
 
 // An entry as its local header and the directory hold it.
 type EntryHeader = {
@@ -294,8 +300,8 @@ type EntryHeader = {
     crc32: number;
     compressedSize: number;
     size: number;
-    // The CRC-32 and the sizes come after the data, in a descriptor.
-    streamed?: boolean;
+    // The CRC-32 and the sizes come after the data, in a descriptor whose sizes are this many bytes wide.
+    descriptorWidth?: 4 | 8;
     // File type and permissions. Without one the entry is made by DOS, which has none.
     unixMode?: number;
 };
@@ -308,6 +314,9 @@ const DOS_LAST = Date.UTC(2107, 11, 31, 23, 59, 58);
 const EMPTY_FINAL_BLOCK = new Uint8Array([0x03, 0x00]);
 // The most a stored deflate block holds.
 const MAX_BLOCK_BYTES = 0xffff;
+// Java's ZipInputStream reads 8-byte sizes in a descriptor only past 4 GB, so a stream said to hold less than this gets
+// 4-byte ones. The other 2 GB are room for a file that grows.
+const MAX_PLAIN_STREAM_BYTES = 2 ** 31;
 const UNIX = 3 << 8;
 
 export function zipNeedsZip64(): Error {
@@ -393,57 +402,60 @@ export async function* streamZip(entries: AsyncIterable<ZipStreamEntry>): AsyncG
     const directory = new Bun.ArrayBufferSink();
     let directorySize = 0;
     let offset = 0;
-    for await (const { name, modified, data = NO_BYTES } of entries) {
-        if (names.has(name)) throw new Error(`${name} is zipped twice`);
-        names.add(name);
-        const nameBytes = utf8Encoder.encode(name);
-        if (nameBytes.length > MAX16) throw new Error('A name is too long for a zip');
-        const common = { name: nameBytes, ...dosDate(modified), unixMode: name.endsWith('/') ? 0o40755 : 0o100644 };
-        const start = offset;
-        if (data instanceof Uint8Array) {
-            const size = data.length;
-            const header: EntryHeader = {
-                ...common,
-                method: 0,
-                crc32: Bun.hash.crc32(data),
-                compressedSize: size,
-                size,
-            };
+    for await (const { name, modified, data = NO_BYTES, size } of entries) {
+        const source = data instanceof Uint8Array ? data : data[Symbol.asyncIterator]();
+        // Not a for await, which would leave the data open when the zip stops before its first chunk.
+        try {
+            if (names.has(name)) throw new Error(`${name} is zipped twice`);
+            names.add(name);
+            const nameBytes = utf8Encoder.encode(name);
+            if (nameBytes.length > MAX16) throw new Error('A name is too long for a zip');
+            const common = { name: nameBytes, ...dosDate(modified), unixMode: name.endsWith('/') ? 0o40755 : 0o100644 };
+            const start = offset;
+            if (source instanceof Uint8Array) {
+                const header: EntryHeader = {
+                    ...common,
+                    method: 0,
+                    crc32: Bun.hash.crc32(source),
+                    compressedSize: source.length,
+                    size: source.length,
+                };
+                const local = localHeader(header);
+                yield local;
+                if (source.length > 0) yield source;
+                offset += local.length + source.length;
+                directorySize += directory.write(centralHeader(header, start));
+                continue;
+            }
+            const descriptorWidth = size !== undefined && size < MAX_PLAIN_STREAM_BYTES ? 4 : 8;
+            // Deflate even without compression: a reader on a pipe can't tell where stored data of unknown size ends.
+            const header: EntryHeader = { ...common, method: 8, crc32: 0, compressedSize: 0, size: 0, descriptorWidth };
             const local = localHeader(header);
             yield local;
-            if (size > 0) yield data;
-            offset += local.length + size;
-            directorySize += directory.write(centralHeader(header, start));
-            continue;
-        }
-        // Deflate even without compression: a reader on a pipe can't tell where stored data of unknown size ends.
-        const header: EntryHeader = { ...common, method: 8, crc32: 0, compressedSize: 0, size: 0, streamed: true };
-        const local = localHeader(header);
-        const chunks = data[Symbol.asyncIterator]();
-        // Not a for await, which would leave the data open when the zip's reader stops at the local header.
-        try {
-            yield local;
-            for (let next = await chunks.next(); !next.done; next = await chunks.next()) {
+            for (let next = await source.next(); !next.done; next = await source.next()) {
                 if (next.value.length === 0) continue;
                 const blocks = storedBlocks(next.value);
                 header.crc32 = Bun.hash.crc32(next.value, header.crc32);
                 header.size += next.value.length;
                 header.compressedSize += blocks.length;
+                if (descriptorWidth === 4 && header.compressedSize + EMPTY_FINAL_BLOCK.length >= MAX32) {
+                    throw new Error(`${name} holds far more than its size says`);
+                }
                 yield blocks;
             }
+            header.compressedSize += EMPTY_FINAL_BLOCK.length;
+            const descriptor = record([
+                [DESCRIPTOR, 4],
+                [header.crc32, 4],
+                [header.compressedSize, descriptorWidth],
+                [header.size, descriptorWidth],
+            ]);
+            yield Buffer.concat([EMPTY_FINAL_BLOCK, descriptor]);
+            offset += local.length + header.compressedSize + descriptor.length;
+            directorySize += directory.write(centralHeader(header, start));
         } finally {
-            await chunks.return?.();
+            if (!(source instanceof Uint8Array)) await source.return?.();
         }
-        header.compressedSize += EMPTY_FINAL_BLOCK.length;
-        const descriptor = record([
-            [DESCRIPTOR, 4],
-            [header.crc32, 4],
-            [header.compressedSize, 8],
-            [header.size, 8],
-        ]);
-        yield Buffer.concat([EMPTY_FINAL_BLOCK, descriptor]);
-        offset += local.length + header.compressedSize + descriptor.length;
-        directorySize += directory.write(centralHeader(header, start));
     }
     if (names.size > 0) yield new Uint8Array(directory.end());
     yield endRecords(names.size, directorySize, offset);
@@ -474,7 +486,7 @@ function dosDate(date: Date): { dosTime: number; dosDay: number } {
 }
 
 function localHeader(header: EntryHeader): Uint8Array {
-    if (!header.streamed) return record([[LOCAL, 4], ...sharedFields(header, 20, 0)], header.name);
+    if (header.descriptorWidth !== 8) return record([[LOCAL, 4], ...sharedFields(header, 20, 0)], header.name);
     // The ZIP64 field tells a reader that the sizes in the descriptor are 8 bytes wide.
     const zip64 = record([
         [ZIP64_EXTRA, 2],
@@ -494,7 +506,7 @@ function centralHeader(header: EntryHeader, offset: number): Uint8Array {
         large.length === 0
             ? NO_BYTES
             : record([[ZIP64_EXTRA, 2], [8 * large.length, 2], ...large.map((value): Field => [value, 8])]);
-    const version = header.streamed || large.length > 0 ? 45 : 20;
+    const version = header.descriptorWidth === 8 || large.length > 0 ? 45 : 20;
     return record(
         [
             [CENTRAL, 4],
@@ -516,7 +528,7 @@ function sharedFields(header: EntryHeader, version: 20 | 45, extraLength: number
     const utf8Flag = header.name.some((byte) => byte > 0x7f) ? UTF8_FLAG : 0;
     return [
         [version, 2],
-        [utf8Flag | (header.streamed ? DESCRIPTOR_FLAG : 0), 2],
+        [utf8Flag | (header.descriptorWidth ? DESCRIPTOR_FLAG : 0), 2],
         [header.method, 2],
         [header.dosTime, 2],
         [header.dosDay, 2],
