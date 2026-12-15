@@ -1,6 +1,9 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { BUSY_MESSAGE, mailTransformRunner } from '../../lib/document/transform/runner';
 import { parseEmlBytes, parseEmlForReader } from '../../lib/mail/mail-parse';
-import { parseMail } from '../../lib/mail/mail-parser';
+import { inlineCidImages, MAIL_HTML_MAX_BYTES, parseMail } from '../../lib/mail/mail-parser';
+import { sanitizeForReader } from '../../lib/mail/mail-sanitize';
+import { rejectionOf } from '../setup';
 
 function eml(html: string): Buffer {
     return Buffer.from(
@@ -69,7 +72,11 @@ function emlWithImages(html: string, images: Record<string, string>): Buffer {
 }
 
 describe("a body's inline images", () => {
-    const read = (bytes: Buffer) => parseEmlForReader('m1', 'INBOX', bytes, false).html ?? '';
+    // The reader's two steps, without the child process the first one runs in.
+    const read = (bytes: Buffer) => {
+        const { html, attachments } = parseMail(bytes);
+        return inlineCidImages(sanitizeForReader(html ?? ''), attachments);
+    };
 
     test('the reader gets the image at every place that names it', () => {
         const html = read(
@@ -91,6 +98,12 @@ describe("a body's inline images", () => {
     ])('the image <%s> shows where the body writes cid:%s', (contentId, written) => {
         expect(read(emlWithImages(`<img src="cid:${written}">`, { [contentId]: 'PNG' }))).toBe(
             '<img src="data:image/png;base64,UE5H">',
+        );
+    });
+
+    test.each([`style="background:url('cid:a')"`, `style='background:url("cid:a")'`])('%s shows its image', (style) => {
+        expect(read(emlWithImages(`<p ${style}>x</p>`, { a: 'PNG' }))).toMatch(
+            /url\((?:'|&quot;)data:image\/png;base64,UE5H(?:'|&quot;)\)/,
         );
     });
 
@@ -118,5 +131,80 @@ describe("a body's inline images", () => {
 
     test('a parse that only reads the message copies no image', () => {
         expect(parseMail(emlWithImages('<img src="cid:a">', { a: 'PNG' })).html).toBe('<img src="cid:a">');
+    });
+});
+
+// A parse that runs out of memory leaves DOMPurify without a document, for which its string form is empty: a draft that
+// opened as empty would be saved as empty.
+test('HTML whose parse fails is an error, not an empty body', () => {
+    // Past its wrapper, the one parser every jsdom window calls.
+    const { implementation } = require('jsdom/lib/jsdom/living/domparsing/DOMParser-impl.js');
+    const parse = spyOn(implementation.prototype, 'parseFromString').mockImplementation(() => {
+        throw new RangeError('Out of memory');
+    });
+    try {
+        expect(() => sanitizeForReader('<p>Hello</p>')).toThrow('could not be parsed');
+    } finally {
+        parse.mockRestore();
+    }
+    expect(sanitizeForReader('<!-- nothing to show -->')).toBe('');
+});
+
+describe('parseEmlForReader', () => {
+    const spies: { mockRestore: () => void }[] = [];
+    afterEach(() => {
+        for (const spy of spies.splice(0)) spy.mockRestore();
+    });
+    const open = (bytes: Buffer, isDraft = false) => parseEmlForReader('m1', 'INBOX', bytes, isDraft);
+    const spyOnRun = () => {
+        const run = spyOn(mailTransformRunner, 'run');
+        spies.push(run);
+        return run;
+    };
+
+    test('hands out a sanitized body with its images in, which never cross to the child', async () => {
+        const run = spyOnRun();
+        const mail = await open(emlWithImages('<p>Hi</p>\n<script>x</script><img src="cid:a">', { a: 'PNG' }));
+        expect(mail.html).toBe('<p>Hi</p> <img src="data:image/png;base64,UE5H">');
+        expect(JSON.stringify(run.mock.calls[0]?.[0])).not.toContain('data:');
+    });
+
+    test('a message without HTML needs no child', async () => {
+        const run = spyOnRun();
+        const mail = await open(Buffer.from('From: a@example.com\r\n\r\nHello'));
+        expect(mail).toMatchObject({ html: null, text: 'Hello' });
+        expect(run).not.toHaveBeenCalled();
+    });
+
+    test('only HTML past the limit without its images is too large', async () => {
+        const run = spyOnRun().mockResolvedValue({ ok: true, result: { html: 'cleaned' }, warnings: [] });
+        const photo = `<img src="data:image/png;base64,${'A'.repeat(MAIL_HTML_MAX_BYTES)}">`;
+        expect((await open(eml(`<p>Hello</p>${photo}`))).html).toBe('cleaned');
+        expect(run).toHaveBeenCalledTimes(1);
+
+        const large = await open(eml(`<p>Hello</p>${'<i>x</i>'.repeat(MAIL_HTML_MAX_BYTES / 8)}`));
+        expect(large.html).toBeNull();
+        expect(large.text).toStartWith('Hello');
+        expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    // The composer would save the text it got over the draft's HTML.
+    test.each(['timeout', 'out-of-memory', 'crashed', 'transform-failed'] as const)(
+        'HTML whose cleaning ends in %s reads as its text, and a draft is refused',
+        async (code) => {
+            spyOnRun().mockResolvedValue({ ok: false, error: { code, message: code } });
+            expect(await open(eml('<p>Hello</p>'))).toMatchObject({ html: null, text: 'Hello' });
+            expect(await rejectionOf(open(eml('<p>Hello</p>'), true))).toMatchObject({ status: 422 });
+        },
+    );
+
+    test('a draft past the limit is refused', async () => {
+        const large = eml('<i>x</i>'.repeat(MAIL_HTML_MAX_BYTES / 8 + 1));
+        expect(await rejectionOf(open(large, true))).toMatchObject({ status: 422 });
+    });
+
+    test.each(['canceled', 'shutdown'] as const)('a job %s is a 503, never plain text', async (code) => {
+        spyOnRun().mockResolvedValue({ ok: false, error: { code, message: code } });
+        expect(await rejectionOf(open(eml('<p>Hello</p>')))).toMatchObject({ status: 503, message: BUSY_MESSAGE });
     });
 });

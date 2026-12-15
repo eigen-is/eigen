@@ -301,12 +301,18 @@ export class MaildirStore {
     }
 
     // null means the message is gone: a parse, read or DB fault propagates rather than masking as a missing message.
-    public async getMessage(messageId: string): Promise<Email | null> {
+    public async getMessage(messageId: string, signal?: AbortSignal): Promise<Email | null> {
         const message = await this.readMessage(messageId);
         if (!message) return null;
 
         const { filename: _filename, ...summary } = message.row;
-        const parsed = parseEmlForReader(messageId, summary.mailbox, Buffer.from(message.bytes), summary.isDraft);
+        const parsed = await parseEmlForReader(
+            messageId,
+            summary.mailbox,
+            Buffer.from(message.bytes),
+            summary.isDraft,
+            signal,
+        );
         return { ...parsed, ...summary };
     }
 

@@ -206,6 +206,11 @@ async function handleRequest({ jobId, request, deadlineAt }: ChildRequestEnvelop
         return { ok: true, result: { snapshot: toTransferableText(book.snapshot) }, warnings: [] };
     }
 
+    if (request.kind === 'mail-body') {
+        const { sanitizeForReader } = await import('../../mail/mail-sanitize');
+        return { ok: true, result: { html: sanitizeForReader(request.html) }, warnings: [] };
+    }
+
     // Every other kind reads a stored document, so materialization is shared.
     const { materializeYjsState } = await import('../../collab/yjs-loader');
     const { doc, blobsSkipped } = materializeYjsState(request.source, undefined, 'transform-process');
@@ -252,3 +257,9 @@ process.on('message', async (message: ChildRequestEnvelope | ParentMediaReply) =
 
 // A parent that died first leaves no one to kill the child.
 process.on('disconnect', () => process.exit(0));
+
+// The runner can name the kind its children serve. One cleaning builds the sanitizer's DOM, most of what a first one costs.
+if (process.argv[2] === 'mail-body') {
+    const { sanitizeForReader } = await import('../../mail/mail-sanitize');
+    sanitizeForReader('<p>ready</p>');
+}

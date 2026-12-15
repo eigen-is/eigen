@@ -10,6 +10,10 @@ import { findLinks } from './linkify';
 // Either conversion runs on the event loop at every delivery and every open, so a longer body is cut off first.
 const MAX_LENGTH = 2 * 1024 * 1024;
 
+// The most HTML a message may hold, its inlined images aside, for a reader or a preview to show it.
+export const MAIL_HTML_MAX_BYTES = 2 * 1024 * 1024;
+const DATA_URI = /data:[^\s"'<>)]+/g;
+
 // How far an HTML body may grow past one copy of each of its inline images, counted in characters.
 const REPEATED_IMAGES_MAX_LENGTH = 8 * 1024 * 1024;
 
@@ -71,6 +75,16 @@ function linkifyText(str: string): string {
     return parts.join('');
 }
 
+export function withoutDataUris(html: string): string {
+    return html.replace(DATA_URI, '');
+}
+
+export function isOversizeHtml(html: string): boolean {
+    return (
+        Buffer.byteLength(html) > MAIL_HTML_MAX_BYTES && Buffer.byteLength(withoutDataUris(html)) > MAIL_HTML_MAX_BYTES
+    );
+}
+
 // Puts an inline image in place of each `cid:` reference to it. Only a repeat can meet the limit, and then stays as it is.
 export function inlineCidImages(html: string, attachments: Attachment[]): string {
     const images = new Map<string, { dataUri: string; placed: boolean }>();
@@ -80,7 +94,8 @@ export function inlineCidImages(html: string, attachments: Attachment[]): string
         images.set(contentId, { dataUri, placed: false });
     }
     let repeatsLeft = REPEATED_IMAGES_MAX_LENGTH;
-    return html.replace(/\bcid:([^'"\s]{1,256})/g, (reference, written: string) => {
+    // In sanitized HTML a quote inside an attribute, such as around a background's url, is an entity.
+    return html.replace(/\bcid:((?:(?!&quot;)[^'"\s]){1,256})/g, (reference, written: string) => {
         const image = images.get(written) ?? images.get(decodeReference(written));
         if (!image) return reference;
         if (image.placed) {

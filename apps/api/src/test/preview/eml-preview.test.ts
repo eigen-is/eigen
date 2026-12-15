@@ -3,10 +3,10 @@ import type { EmlPreview } from '@workspace/lib/types/preview';
 import DOMPurify from 'isomorphic-dompurify';
 import { ApiError } from '../../lib/core/errors';
 import { toTransferableText } from '../../lib/document/transform/protocol';
+import { MAIL_HTML_MAX_BYTES } from '../../lib/mail/mail-parser';
 import {
     buildEmlPreviewPayload,
     EML_PREVIEW_MAX_ATTACHMENTS,
-    EML_PREVIEW_MAX_HTML_BYTES,
     EML_PREVIEW_TEXT_MAX_LENGTH,
 } from '../../lib/preview/eml-preview';
 
@@ -286,9 +286,9 @@ describe('buildEmlPreviewPayload', () => {
         const imageBytes = 64 * 1024;
         const payload = payloadOf(withInlineImage('<img src="cid:logo@eigen">'.repeat(references), imageBytes));
 
-        expect(references * imageBytes).toBeGreaterThan(EML_PREVIEW_MAX_HTML_BYTES);
+        expect(references * imageBytes).toBeGreaterThan(MAIL_HTML_MAX_BYTES);
         expect(payload.html).not.toContain('data:');
-        expect(Buffer.byteLength(JSON.stringify(payload))).toBeLessThan(EML_PREVIEW_MAX_HTML_BYTES);
+        expect(Buffer.byteLength(JSON.stringify(payload))).toBeLessThan(MAIL_HTML_MAX_BYTES);
     });
 
     test('an inline image under the ceiling still shows', () => {
@@ -314,9 +314,7 @@ describe('buildEmlPreviewPayload', () => {
             nodesSanitized += 1;
         });
         try {
-            const payload = payloadOf(
-                htmlMessage(filler.repeat(Math.ceil(EML_PREVIEW_MAX_HTML_BYTES / filler.length) + 512)),
-            );
+            const payload = payloadOf(htmlMessage(filler.repeat(Math.ceil(MAIL_HTML_MAX_BYTES / filler.length) + 512)));
 
             expect(payload.html).toBeNull();
             expect(payload.text).toContain('word');

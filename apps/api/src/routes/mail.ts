@@ -136,8 +136,8 @@ export const mailRouter = new Elysia({ name: 'mail' })
     )
     .get(
         '/mail/:ownerId/message/:id',
-        async ({ params, user }): Promise<Email> => {
-            return await messageGet(await resolveMail(user, params.ownerId), params.id);
+        async ({ params, request, user }): Promise<Email> => {
+            return await messageGet(await resolveMail(user, params.ownerId), params.id, request.signal);
         },
         { auth: true },
     )

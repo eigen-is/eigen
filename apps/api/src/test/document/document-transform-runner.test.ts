@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, jest, setSystemTime, spyOn, test } from 'bun:test';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import type { Subprocess } from 'bun';
 import { ApiError } from '../../lib/core/errors';
 import type {
     DocumentTransformRequest,
@@ -15,11 +16,13 @@ import {
     TRANSFORM_LIMITS,
 } from '../../lib/document/transform/runner';
 import { exportBytes, importSnapshot, previewBody } from '../fixtures/transform-results';
+import { eventually } from '../setup';
 
 // Runner behavior suite, driven through the scriptable test child so no document
 // code runs. The real preview operation is covered in document-transform.test.ts.
 
 const TEST_CHILD = fileURLToPath(new URL('../fixtures/transform-test-child.ts', import.meta.url));
+const CHILD = fileURLToPath(new URL('../../lib/document/transform/child.ts', import.meta.url));
 
 type TestDirective = {
     behavior?: string;
@@ -85,10 +88,10 @@ const BACKGROUND_SHARE = 8;
 // A copy of the runner's unexported CLOSE_GRACE_MS: how long close() lets an active child finish before it kills it.
 const CLOSE_GRACE_MS = 5_000;
 
-function makeRunner(bounds: { memoryLimitKiB?: number } = {}) {
-    const runner = new DocumentTransformRunner({ entry: TEST_CHILD });
-    Object.assign(runner as unknown as { memoryLimitKiB: number }, bounds);
-    return runner;
+type RunnerOptions = NonNullable<ConstructorParameters<typeof DocumentTransformRunner>[0]>;
+
+function makeRunner(opts: RunnerOptions = {}) {
+    return new DocumentTransformRunner({ entry: TEST_CHILD, ...opts });
 }
 
 // An active job and `foreground` plus `background` queued ones, all aborted by the returned `release`.
@@ -676,6 +679,86 @@ describe('DocumentTransformRunner', () => {
         if (!queuedResult.ok) expect(queuedResult.error.code).toBe('shutdown');
 
         expect(() => runner.run(makeRequest(), PREVIEW_OPTIONS)).toThrow(ApiError);
+    });
+});
+
+// The mail runner's shape: two children at once, and one more that waits for the next job.
+describe('DocumentTransformRunner with two children and a spare', () => {
+    const makeMailRunner = (entry = TEST_CHILD) => makeRunner({ entry, maxActiveChildren: 2, preload: 'mail-body' });
+    const spies: { mockRestore: () => void }[] = [];
+    afterEach(() => {
+        for (const spy of spies.splice(0)) spy.mockRestore();
+    });
+    const isSubprocess = (value: unknown): value is Subprocess =>
+        typeof value === 'object' && value !== null && 'signalCode' in value;
+    // Every child the runner starts, in order.
+    const watchChildren = () => {
+        const spawn = spyOn(Bun, 'spawn');
+        spies.push(spawn);
+        return (n: number) => {
+            const started: unknown = spawn.mock.results[n]?.value;
+            return isSubprocess(started) ? started : undefined;
+        };
+    };
+
+    test('runs two children at once and queues the third job', async () => {
+        const runner = makeMailRunner();
+        const child = watchChildren();
+        const jobs = [1, 2, 3].map(() => runner.run(makeRequest({ behavior: 'sleep', ms: 60 }), PREVIEW_OPTIONS));
+        expect(child(1)).toBeDefined();
+        expect(child(2)).toBeUndefined();
+        const [first, second, third] = (await Promise.all(jobs)).map(timings);
+        expect(third.startedAt).toBeGreaterThanOrEqual(Math.min(first.endedAt, second.endedAt));
+        await runner.close();
+    });
+
+    test('starts no spare until it is told to keep one', async () => {
+        const runner = makeMailRunner();
+        const child = watchChildren();
+        expect((await runner.run(makeRequest(), PREVIEW_OPTIONS)).ok).toBe(true);
+        expect(child(1)).toBeUndefined();
+        await runner.close();
+    });
+
+    test('a job takes the spare and another one starts at once, which the close kills', async () => {
+        const runner = makeMailRunner();
+        const child = watchChildren();
+        runner.keepSpare();
+        expect((await runner.run(makeRequest(), PREVIEW_OPTIONS)).ok).toBe(true);
+        await child(0)?.exited;
+        expect(child(0)?.signalCode).toBe('SIGKILL');
+        expect(child(1)?.signalCode).toBeNull();
+        expect(child(2)).toBeUndefined();
+        await runner.close();
+        await child(1)?.exited;
+        expect(child(1)?.signalCode).toBe('SIGKILL');
+    });
+
+    test('a spare that dies waiting is replaced by the next job, not before', async () => {
+        const runner = makeMailRunner();
+        const child = watchChildren();
+        const warn = spyOn(console, 'warn').mockImplementation(() => {});
+        spies.push(warn);
+        runner.keepSpare();
+        child(0)?.kill('SIGKILL');
+        const ended = () => warn.mock.calls.some(([line]) => String(line).includes('spare child ended'));
+        await eventually(async () => ended() || undefined, 'the runner to see its spare end');
+        expect(child(1)).toBeUndefined();
+
+        expect((await runner.run(makeRequest(), PREVIEW_OPTIONS)).ok).toBe(true);
+        expect(child(2)?.signalCode).toBeNull();
+        expect(child(3)).toBeUndefined();
+        await runner.close();
+    });
+
+    // A watch reload and a crash end the API without its shutdown, and the closed channel is all the child learns.
+    test('a spare ends when its channel to the API closes', async () => {
+        const runner = makeMailRunner(CHILD);
+        const child = watchChildren();
+        runner.keepSpare();
+        child(0)?.disconnect();
+        expect(await child(0)?.exited).toBe(0);
+        await runner.close();
     });
 });
 

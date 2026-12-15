@@ -277,8 +277,8 @@ export class Mail {
 
     // -- Message operations --
 
-    public async messageGet(messageId: string): Promise<Email | null> {
-        const message = await this.store.getMessage(messageId);
+    public async messageGet(messageId: string, signal?: AbortSignal): Promise<Email | null> {
+        const message = await this.store.getMessage(messageId, signal);
         if (!message) return null;
 
         // Summarize invite parts while the parsed content is still in memory, then blank it.
