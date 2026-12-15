@@ -6,7 +6,6 @@
 import { readableTextColor } from '@workspace/lib/constants/colors';
 import { useLabels } from '@workspace/lib/contacts';
 import type { Address, Contact, CreateContactInput } from '@workspace/lib/types/contact';
-import { contactFullName } from '@workspace/lib/types/contact';
 import { useFollowedFields } from '@workspace/lib/use-followed-fields';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
@@ -15,7 +14,7 @@ import { Button } from '@workspace/ui/components/button';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { Label } from '@workspace/ui/components/label';
 import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
-import { TooltipButton } from '@workspace/ui/components/layout/toolbar/tooltip-button';
+import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { TextField } from '@workspace/ui/components/text-field';
 import { Textarea } from '@workspace/ui/components/textarea';
@@ -55,12 +54,7 @@ export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditPro
 
     return (
         <PageForm changed={typing} onSubmit={handleSubmit} onCancel={onCancel} submitLabel={isNew ? 'Create' : 'Save'}>
-            <PersonSection
-                name={contactFullName(contact)}
-                fields={fields}
-                onChange={edit}
-                firstNameProblem={problems.firstName}
-            >
+            <PersonSection contact={contact} fields={fields} onChange={edit} firstNameProblem={problems.firstName}>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <TextField label="Company" value={fields.company} onChange={(company) => edit({ company })} />
                     <TextField label="Job title" value={fields.jobTitle} onChange={(jobTitle) => edit({ jobTitle })} />

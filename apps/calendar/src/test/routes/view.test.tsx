@@ -536,6 +536,18 @@ test('the mini month shows the focused month from Monday, with today in the app 
     expect(document.querySelector('td[data-today]')?.className).toContain('[&>button]:bg-(--app-current-color)');
 });
 
+test('the mini month moves on to the new day after midnight', async () => {
+    const marked = () => document.querySelector<HTMLElement>('td[data-today]')?.dataset.day;
+    setSystemTime(new Date(2026, 10, 24, 23, 59));
+    await open('/view/month/2026-11-04');
+    expect(marked()).toBe('2026-11-24');
+    setSystemTime(new Date(2026, 10, 25, 8));
+    await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(marked()).toBe('2026-11-25');
+});
+
 test('a click on a day of the mini month opens that day in the current view', async () => {
     const { path } = await open('/view/3day/2026-11-04');
     await click(miniDay('2026-11-19'));

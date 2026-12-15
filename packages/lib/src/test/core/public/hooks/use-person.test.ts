@@ -6,9 +6,11 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { API_HOST } from '@workspace/lib/api';
+import { userColor } from '@workspace/lib/constants/colors';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
+import { drawnAvatar } from '@workspace/lib/types/public';
 import { installHappyDom } from '../../../happy-dom';
 import { waitUntil } from '../../../wait-until';
 
@@ -305,7 +307,7 @@ describe("usePerson with the caller's own name and photo", () => {
         expect(own).toEqual({
             displayName: 'Anna from the header',
             resolvedEmail: '',
-            avatarSrc: `${API_HOST}/p/avatar/`,
+            avatarSrc: drawnAvatar(OWN_DOMAIN),
         });
         expect(asked).not.toContain('/p/users');
     });
@@ -350,7 +352,15 @@ describe("the caller's photo of an address", () => {
         expect(await photo('data:image/jpeg;base64,AAAA')).toBe('data:image/jpeg;base64,AAAA');
     });
 
-    test('no photo is the generic picture, never one asked by address', async () => {
-        expect(await photo()).toBe(`${API_HOST}/p/avatar/`);
+    test('no photo is a square in the color of the address, drawn here so no URL holds the address', async () => {
+        const picture = await photo();
+        expect(picture).toStartWith('data:image/svg+xml,');
+        expect(decodeURIComponent(picture)).toContain(`fill="${userColor(OUTSIDER)}"`);
+    });
+
+    test('without an address the picture is drawn from the name, and without either it is the generic one', async () => {
+        const ada = await shown(undefined, { name: 'Ada' });
+        expect(ada.avatarSrc).toBe(drawnAvatar('Ada'));
+        expect((await shown(undefined)).avatarSrc).toBe(`${API_HOST}/p/avatar/`);
     });
 });

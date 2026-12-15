@@ -7,11 +7,12 @@ import type { BackupVerifyRecord } from '@workspace/lib/types/backup';
 import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@workspace/ui/components/collapsible';
-import { DropdownMenu, DropdownMenuContent } from '@workspace/ui/components/dropdown-menu';
+import { MenuSections } from '@workspace/ui/components/context-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { KebabTrigger } from '@workspace/ui/components/layout/toolbar';
 import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
-import { Archive, ChevronRight } from 'lucide-react';
+import { Archive, ChevronRight, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 type BackupRowProps = {
@@ -21,8 +22,10 @@ type BackupRowProps = {
     badges?: ReactNode;
     // What one does with this backup next: absent while there is nothing to do with it but delete it.
     primary?: { label: string; disabled?: boolean; onClick: () => void };
-    menu: ReactNode;
-    // BackupNotes.
+    // Menu items above Delete, such as Download.
+    menu?: ReactNode;
+    onDelete: () => void;
+    deleteDisabled: boolean;
     children?: ReactNode;
 };
 
@@ -33,6 +36,8 @@ export function BackupRow({
     badges,
     primary,
     menu,
+    onDelete,
+    deleteDisabled,
     children,
 }: BackupRowProps) {
     return (
@@ -54,7 +59,17 @@ export function BackupRow({
                 )}
                 <DropdownMenu>
                     <KebabTrigger />
-                    <DropdownMenuContent align="end">{menu}</DropdownMenuContent>
+                    <DropdownMenuContent align="end">
+                        <MenuSections
+                            output={menu}
+                            destructive={
+                                <DropdownMenuItem variant="destructive" disabled={deleteDisabled} onSelect={onDelete}>
+                                    <Trash2 />
+                                    Delete
+                                </DropdownMenuItem>
+                            }
+                        />
+                    </DropdownMenuContent>
                 </DropdownMenu>
             </div>
             {children}
@@ -94,7 +109,7 @@ export function BackupNote({ tone = 'muted', children }: BackupNoteProps) {
 type BackupNotesProps = {
     tone: keyof typeof NOTE_TONE;
     title: string;
-    lines: string[];
+    lines: readonly string[];
 };
 
 // A verify record carries up to a hundred and one lines, so the opened list scrolls.

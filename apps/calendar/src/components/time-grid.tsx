@@ -34,6 +34,7 @@ import { EventBar, LaneGhost, MORE_BUTTON } from './event-chip';
 import { EventDropHost } from './event-drop-host';
 import type { EventSave } from './hooks/use-event-detail-state';
 import { useEventDrop } from './hooks/use-event-drop';
+import { useNow } from './hooks/use-now';
 import { useViewDrag } from './hooks/use-view-drag';
 import { atMinutes, DraftBlock, HOUR_HEIGHT, minutesToPx, TimedEventBlock } from './time-grid-block';
 
@@ -74,7 +75,7 @@ export function TimeGrid({
 }: TimeGridProps) {
     const { shownEvents, canDrag, drop, dropHostProps } = useEventDrop({ events, calendars, sharedCalendars, onSaved });
     const [allDayExpanded, setAllDayExpanded] = useState(false);
-    const [now, setNow] = useState(() => new Date());
+    const now = useNow();
     const scrollerRef = useRef<HTMLDivElement>(null);
     const allDayLaneRef = useRef<HTMLDivElement>(null);
     const hoursRef = useRef<HTMLDivElement>(null);
@@ -84,16 +85,6 @@ export function TimeGrid({
     const nudgeFrameRef = useRef(0);
     const { runDrag: runViewDrag, rootProps } = useViewDrag();
 
-    // Ticks on the minute, and at once when the tab shows again, since a hidden tab's timers run late.
-    useEffect(() => {
-        const tick = () => setNow(new Date());
-        const timer = setTimeout(tick, 60_000 - (now.getTime() % 60_000));
-        document.addEventListener('visibilitychange', tick);
-        return () => {
-            clearTimeout(timer);
-            document.removeEventListener('visibilitychange', tick);
-        };
-    }, [now]);
     useEffect(() => () => cancelAnimationFrame(nudgeFrameRef.current), []);
 
     useLayoutEffect(() => {
@@ -339,7 +330,8 @@ export function TimeGrid({
                                         key={key}
                                         className={cn(
                                             'relative border-l',
-                                            (day.getDay() === 0 || day.getDay() === 6) && 'bg-muted/30',
+                                            // Alone, today has no other day to stand out from.
+                                            dayIdx === todayIndex && days.length > 1 && 'bg-muted/30',
                                         )}
                                         onPointerDown={(e) => handleColumnPointerDown(e, dayIdx)}
                                         onClick={(e) => {

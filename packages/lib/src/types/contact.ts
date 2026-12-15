@@ -1,10 +1,12 @@
 // A contact card as the web apps, the API and the CardDAV import all see it, and the input shapes a client writes.
-// It also spells a contact's name, picks the address to reach a contact at and finds the contact an address belongs
-// to, the way every view of a person reads them, such as a guest list, a contact card or a self card pushed to the
-// user's profile.
+// It also spells a contact's name, picks their picture and the address to reach them at, and finds the contact an
+// address belongs to, the way every view of a person reads them, such as a guest list, a contact card or a self card
+// pushed to the user's profile.
 
 import { addressDomain, cleanAddress } from '../validation';
 import type { Reference } from './owner';
+import { emailReference } from './owner';
+import { drawnAvatar } from './public';
 
 export type Address = {
     street?: string;
@@ -61,6 +63,14 @@ export function contactFullName(contact: Pick<Contact, 'firstName' | 'lastName'>
 export function contactAddress(contact: Pick<Contact, 'email'>, mailDomain: string | undefined): string {
     const addresses = contact.email.map((email) => email.trim()).filter((email) => email.length > 0);
     return addresses.find((email) => addressDomain(email) === mailDomain) ?? addresses[0] ?? '';
+}
+
+// The user's own card takes the color of their id, as everyone sees them. A card without an address gives no picture,
+// and whoever shows it draws one from the name.
+export function contactPicture(contact: Contact, mailDomain: string | undefined): string {
+    if (contact.avatar) return contact.avatar;
+    const drawnFrom = contact.eigenId || emailReference(contactAddress(contact, mailDomain));
+    return drawnFrom ? drawnAvatar(drawnFrom) : '';
 }
 
 // A list of a whole book asks once per row, so each list is indexed once. A list is never changed in place: a change

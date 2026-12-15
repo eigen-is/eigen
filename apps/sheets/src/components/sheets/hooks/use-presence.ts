@@ -1,6 +1,7 @@
 // A sheet's presence over Yjs awareness: it publishes this window's identity and cursor, and hands the grid every
 // peer's cursor to draw. The sheet editor calls it once, and calls the callback it returns when the selection changes.
 
+import { useMyReference } from '@workspace/lib/auth';
 import { userColor } from '@workspace/lib/constants/colors';
 import type { AuthUser } from '@workspace/lib/types/auth';
 import type { PeerPresence, WorkbookInstance } from '@workspace/sheet';
@@ -22,14 +23,15 @@ export function usePresence(
     // The hook omits this client, so a same-user entry is the user's other window and shows like any peer.
     const peers = useAwarenessPeers<PeerPresence>(provider);
 
+    const myRef = useMyReference();
     useEffect(() => {
-        if (!provider || !user || !synced) return;
+        if (!provider || !user || !myRef || !synced) return;
         provider.awareness.setLocalStateField('user', {
             name: user.name,
-            color: userColor(user.id),
+            color: userColor(myRef),
             userId: user.id,
         });
-    }, [provider, user, synced]);
+    }, [provider, user, myRef, synced]);
 
     useEffect(() => {
         if (!provider || !user || !synced) return;

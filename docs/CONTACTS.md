@@ -96,6 +96,12 @@ So only an address loads the book. `usePerson` and `usePeople` turn `useContacts
 
 A team member in the Contacts app is no card either. The team's list and detail draw who the member is today through `usePerson`, so nothing edits, labels or deletes them. A member's row menu offers only Send email and Start chat, for one member or all the selected ones, and leaves you out. Your own row, which would offer neither, has no menu.
 
+## A person without a photo has a picture in their own color
+
+It is a plain square in one of the accent colors, which `userColor` picks from a hash, so nothing is stored. A member's color comes from their id, so it is the color of their cursor in a shared document, and the public avatar route serves it. A guest's and anyone else's comes from their address, or from their name on a card without one. The browser draws that picture itself (`drawnAvatar`), so the address never goes into a URL, where a proxy's log would keep it. A team without a photo has seven circles in its color.
+
+`contactPicture` (`packages/lib/src/types/contact.ts`) says what a card shows, and the list, the contact's page, a previewed card file and the address suggestions take it. It is the color of the card's main address, the one `contactAddress` picks. Accepted: another address on the card has its own color where only that address is known, such as on mail from it or on a guest picked by it. The user's own card takes the color of their id, as everyone else sees them. Accepted: a colleague has the color of their address, not of their cursor, wherever only the address is known, such as on a contact card, because nothing tells the browser who holds an address.
+
 ## Your own card is linked by X-EIGEN-ID
 
 Init adds the user's own card and, once, the org owner's. The `ownerSeeded` latch stops a deleted owner card from coming back. The user's card carries `X-EIGEN-ID` with their user id, and the server-owned `eigenId` column holds the link. At most one row holds it.

@@ -8,12 +8,14 @@ import { toLocalDateString, viewDays } from '@workspace/lib/calendar';
 import type { CalendarViewMode } from '@workspace/lib/types/calendar';
 import { DateCalendar } from '@workspace/ui/components/date-calendar';
 import { useLayout } from '@workspace/ui/components/layout/app';
+import { useNow } from './hooks/use-now';
 import { useShowView } from './hooks/use-show-view';
 
 export function MiniMonth({ mode, focus }: { mode?: CalendarViewMode; focus: Date }) {
     const navigate = useNavigate();
     const showView = useShowView();
     const { setSidebarOpen } = useLayout();
+    const now = useNow();
     const days = mode ? viewDays(mode, focus) : [];
 
     const openDay = (day: Date) => {
@@ -26,6 +28,7 @@ export function MiniMonth({ mode, focus }: { mode?: CalendarViewMode; focus: Dat
         <DateCalendar
             className="w-full [--cell-size:--spacing(7)]"
             defaultMonth={focus}
+            today={now}
             fixedWeeks
             modifiers={{ inView: days, viewStart: days.slice(0, 1), viewEnd: days.slice(-1) }}
             modifiersClassNames={{

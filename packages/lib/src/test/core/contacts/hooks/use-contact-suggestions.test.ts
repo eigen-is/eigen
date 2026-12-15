@@ -3,6 +3,8 @@
 // wrote it, and the list offers it in the letters people read.
 import { afterAll, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
+import type { Contact } from '@workspace/lib/types/contact';
+import { contactPicture } from '@workspace/lib/types/contact';
 import { act, useState } from 'react';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
@@ -28,7 +30,7 @@ mock.module('@workspace/lib/public', () => ({
     ...realPublic,
     usePublicConfig: () => ({ data: { mailDomain: 'example.org', ssoDomains: ['acme.com'] } }),
 }));
-const card = (id: string, email: string) => ({
+const card = (id: string, email: string): Contact => ({
     id,
     etag: '1',
     firstName: 'Kim',
@@ -92,5 +94,23 @@ test('the next letter typed cleans no card again', async () => {
     } finally {
         parsed.mockRestore();
         await unmount();
+    }
+});
+
+test('a card shows the picture it has in Contacts, whichever of its addresses matched', async () => {
+    const ada = { ...card('Ada', 'ada@home.org'), email: ['ada@home.org', 'ada@work.org'] };
+    const own = { ...card('Own', 'me@example.org'), eigenId: 'me'.padEnd(32, '0') };
+    book.push(ada, own);
+    try {
+        for (const [query, contact] of [
+            ['ada@work', ada],
+            ['me@example', own],
+        ] as const) {
+            const { latest, unmount } = await renderHook(() => useContactSuggestions(query), new QueryClient());
+            await unmount();
+            expect(latest.suggestions.map(({ avatar }) => avatar)).toEqual([contactPicture(contact, 'example.org')]);
+        }
+    } finally {
+        book.length = 3;
     }
 });

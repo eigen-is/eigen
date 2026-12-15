@@ -29,10 +29,10 @@ export function BackupSettingsPage() {
     return (
         <ServerSettingsLoaded>
             {({ backups }) => (
-                <div className="space-y-10">
+                <>
                     <BackupSettingsForm backups={backups} />
                     <ServerArchivesSection uploadSaved={backups.upload.enabled} />
-                </div>
+                </>
             )}
         </ServerSettingsLoaded>
     );

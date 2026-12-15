@@ -78,7 +78,7 @@ export function TwoFactorQrStep({
     onContinue: () => void;
 }) {
     return (
-        <div className="space-y-8">
+        <div className="space-y-6">
             <SettingsSection
                 title="Scan the QR code"
                 description="Use an authenticator app, such as Google Authenticator, Authy or Microsoft Authenticator."

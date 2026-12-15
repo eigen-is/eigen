@@ -5,7 +5,7 @@ type: how-to
 tags: [account, profile, avatar, name]
 related: [account/change-password]
 order: 10
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Your name and profile picture appear to other people across Eigen: in shared documents, messages, and workspaces. Change both from the [**Personal info**](/space/user) page in Space.
@@ -31,3 +31,5 @@ The new picture shows in the preview straight away, and is saved when you click 
 2. Click the camera button in the bottom-right corner of your profile picture.
 3. Choose **Remove avatar**.
 4. Click **Save**.
+
+Without a photo, your picture is one plain color, the same as your cursor in a shared document.

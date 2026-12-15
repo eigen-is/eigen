@@ -31,8 +31,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **The row under the pointer** — in every list it turns grey, and at once, where it looked the same as the open row. In Drive's grid a hovered file gets a fainter border than the open one
 - **Delete questions** — they read the same in every app: what is deleted, what else goes with it, and that it cannot be undone when that is so
 - **Edit an event with a second click** — with an event open at the right, click it again in the calendar and **Edit event** opens
+- **Today in Calendar** — the day has a light grey background in the month, week and 3-day views, and the weekend no longer has one
 - **Colors of a conditional format in Sheets** — the color grid closes once you pick one
 - **Cards, comments and events** — in light mode each has a soft stripe of its color at the left, as it had in dark mode
+- **People and teams without a photo** — their picture is in one of Eigen's accent colors, and a member's has the color of their cursor in a shared document. Contacts outside Eigen each have a color, where all had the same red circle
 - **The column at the right** — an open event, mail or file, and a document's comments, no longer have a line at their left
 - **The top of every app** — the button that makes something new has the same plus everywhere and lines up with the bar beside it, and the title in that bar is a little bigger
 - **Settings in Space** — each setting is one row, its name and a hint at the left and its control at the right, on every page. A thick line starts each group. **Personal info** says who sees your name and picture. On a phone the control sits under its name
@@ -69,6 +71,9 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
+- **Member access to a team's calendar** — Admin offered it before the calendar was on, and then dropped your choice. Turn the calendar on, save, and set the access after that
+- **Edit on a team's page in Admin** — it waits until the team's settings have loaded. A quick click could save over its quota overrides and turn its calendar back on
+- **A month left open overnight** — Calendar marks the new day as today, where it kept yesterday until you did something
 - **Guests with an international address** — someone with an address such as `zoe@münchen.de`, or `zoë@example.com` with an accent before the @, can sign in as a guest, where sign-in failed after the right code
 - **One guest per mailbox** — an address counts as one person however its domain is written, so `zoe@münchen.de` and `zoe@xn--mnchen-3ya.de` share one guest account, where they were two guests with separate shares
 - **Calendar mail from international domains** — an invitation, a cancellation or an answer from an address such as `zoe@münchen.de` reaches your calendar, where it stayed only an email

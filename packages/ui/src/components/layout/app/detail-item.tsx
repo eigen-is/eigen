@@ -40,24 +40,15 @@ export function DetailMeta({ children }: { children: ReactNode }) {
 
 type DetailSectionProps = {
     label: string;
-    // Buttons at the right of the caption that act on the whole section, such as an Add.
-    action?: ReactNode;
     children?: ReactNode;
 };
 
 // With no children it is a caption alone, over a list its host draws below, such as a thread's messages. The first
 // in its parent has no gap above it, so it lines up with what sits beside it, such as a contact's photo.
-export function DetailSection({ label, action, children }: DetailSectionProps) {
+export function DetailSection({ label, children }: DetailSectionProps) {
     return (
         <section className="mt-6 first:mt-0 text-sm">
-            {action ? (
-                <div className="mb-2 flex items-center justify-between gap-2">
-                    <h3 className="eigen-section-label">{label}</h3>
-                    {action}
-                </div>
-            ) : (
-                <h3 className="eigen-section-label mb-2">{label}</h3>
-            )}
+            <h3 className="eigen-section-label mb-2">{label}</h3>
             {children}
         </section>
     );

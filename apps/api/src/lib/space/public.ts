@@ -3,7 +3,9 @@
 // whose color comes from the id, and anything else gets the generic one.
 
 import * as path from 'node:path';
+import { userColor } from '@workspace/lib/constants/colors';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
+import { colorSquareSvg } from '@workspace/lib/types/public';
 import type { BunFile } from 'bun';
 import { getAvatarsDir } from '../config/paths';
 import { getTeamExists } from '../team';
@@ -31,35 +33,24 @@ export async function getAvatarById(id: string): Promise<BunFile | null> {
 }
 
 export function generateFallbackSvg(id: string): string {
-    const kind = parseReference(id)?.kind;
-    const seed = kind === 'person' || kind === 'team' ? id : '';
-    let hash = 0;
-    for (let i = 0; i < seed.length; i++) {
-        hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
-    }
-    const hue = Math.abs(hash) % 360;
-    const color = `hsl(${hue}, 45%, 55%)`;
-
-    if (kind === 'team') {
-        return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <rect width="256" height="256" fill="#f1f5f9"/>
-  <g fill="${color}">
-    <circle cx="128" cy="128" r="32"/>
-    
-    <circle cx="128" cy="64" r="32"/>
-    <circle cx="128" cy="192" r="32"/>
-    
-    <circle cx="183.43" cy="96" r="32"/>
-    <circle cx="183.43" cy="160" r="32"/>
-    
-    <circle cx="72.57" cy="96" r="32"/>
-    <circle cx="72.57" cy="160" r="32"/>
+    switch (parseReference(id)?.kind) {
+        case 'person':
+            return colorSquareSvg(userColor(id));
+        // Seven circles that touch each other and the edge of the round picture.
+        case 'team':
+            return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-3 -3 6 6">
+  <rect x="-3" y="-3" width="6" height="6" fill="#f1f5f9"/>
+  <g fill="${userColor(id)}">
+    <circle r="1"/>
+    <circle cy="-2" r="1"/>
+    <circle cy="2" r="1"/>
+    <circle cx="1.732" cy="-1" r="1"/>
+    <circle cx="1.732" cy="1" r="1"/>
+    <circle cx="-1.732" cy="-1" r="1"/>
+    <circle cx="-1.732" cy="1" r="1"/>
   </g>
 </svg>`;
-    } else {
-        return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <rect width="256" height="256" fill="#f1f5f9"/>
-  <circle cx="128" cy="128" r="96" fill="${color}"/>
-</svg>`;
+        default:
+            return colorSquareSvg('#94a3b8');
     }
 }

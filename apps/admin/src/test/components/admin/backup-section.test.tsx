@@ -87,7 +87,7 @@ test("a team's archive is created and downloaded by the owner alone", async () =
     isOwner = true;
     ({ unmount } = await renderInDocument(createElement(BackupSection, { ownerId: team, ownerName: 'Design' })));
     expect(document.body.textContent).toContain('Back up now');
-    expect(await menuOfFirst()).toEqual(['Download', 'Delete']);
+    expect(await menuOfFirst()).toEqual(['Download', '—', 'Delete']);
 });
 
 test('Restore on a safety copy asks in a red confirm that names the copy', async () => {
@@ -161,5 +161,5 @@ test('a backup that failed its check offers no Restore, and its failures open fr
     expect(document.body.textContent).not.toContain('mail.db is damaged');
     await act(async () => button('Failed checks (2)')?.click());
     expect(document.body.textContent).toContain('mail.db is damaged');
-    expect(await menuOfFirst()).toEqual(['Verify again', 'Download', 'Delete']);
+    expect(await menuOfFirst()).toEqual(['Verify again', 'Download', '—', 'Delete']);
 });

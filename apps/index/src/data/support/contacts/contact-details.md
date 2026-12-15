@@ -5,7 +5,7 @@ type: how-to
 tags: [contacts, photo, birthday, details, edit]
 related: [contacts/add-a-contact, contacts/edit-or-delete]
 order: 40
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 A contact can hold more than a name and an email address: a photo, where someone works, their birthday and postal address, and notes. Every one of these is optional.
@@ -14,7 +14,7 @@ To fill them in, open the contact and click the pencil icon (**Edit**) in the to
 
 ## Add a photo
 
-Click the camera button on the avatar circle at the top of the form and choose **Upload from files**. To take a photo off, choose **Remove avatar** in the same menu.
+Click the camera button on the avatar circle at the top of the form and choose **Upload from files**. To take a photo off, choose **Remove avatar** in the same menu. A contact without a photo has a plain color, which stays the same as long as their email address does.
 
 ## Workplace details
 

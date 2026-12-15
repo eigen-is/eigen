@@ -107,7 +107,7 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
     );
 }
 
-type EmailText = { subject: string; body: string };
+type EmailText = ServerSettings['onboarding']['inviteEmail'];
 
 type EmailFieldsProps = {
     name: string;

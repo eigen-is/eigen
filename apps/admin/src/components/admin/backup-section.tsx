@@ -25,7 +25,7 @@ import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { SettingRow } from '@workspace/ui/components/layout/app';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
-import { Download, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
+import { Download, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useRef } from 'react';
 import { BackupPanel } from './backup-panel';
 import { BackupNote, BackupNotes, BackupRow, VerifyBadge, VerifyFailures } from './backup-row';
@@ -111,8 +111,7 @@ export function BackupSection({ ownerId, ownerName }: BackupSectionProps) {
     const deleteSafetyCopy = useDeleteSafetyCopy(ownerId);
 
     // Newest first. The server runs one job per home at a time, so the newest job is the whole story.
-    const latest = jobs[0];
-    const running = latest?.state === 'running' ? latest : undefined;
+    const running = jobs[0]?.state === 'running';
     const artifacts = data?.artifacts ?? [];
     const safetyCopies = data?.safetyCopies ?? [];
 
@@ -143,7 +142,7 @@ export function BackupSection({ ownerId, ownerName }: BackupSectionProps) {
                             >
                                 <Button
                                     variant="outline"
-                                    disabled={!!running || startBackup.isPending}
+                                    disabled={running || startBackup.isPending}
                                     onClick={() => startBackup.mutate()}
                                 >
                                     Back up now
@@ -156,7 +155,7 @@ export function BackupSection({ ownerId, ownerName }: BackupSectionProps) {
                                 >
                                     <Button
                                         variant="outline"
-                                        disabled={!!running || uploadBackup.isPending}
+                                        disabled={running || uploadBackup.isPending}
                                         onClick={() => fileInput.current?.click()}
                                     >
                                         Upload backup
@@ -173,7 +172,7 @@ export function BackupSection({ ownerId, ownerName }: BackupSectionProps) {
                         </>
                     )
                 }
-                jobs={latest ? [latest] : []}
+                jobs={jobs.slice(0, 1)}
                 jobsFailed={jobsFailed}
                 isLoading={isLoading}
                 isError={isError || !data}
@@ -185,7 +184,7 @@ export function BackupSection({ ownerId, ownerName }: BackupSectionProps) {
                             <ArtifactRow
                                 key={artifact.name}
                                 artifact={artifact}
-                                busy={!!running}
+                                busy={running}
                                 downloadable={opensArchives}
                                 onVerify={() => verifyBackup.mutate(artifact.name)}
                                 onRestore={() =>
@@ -204,7 +203,7 @@ export function BackupSection({ ownerId, ownerName }: BackupSectionProps) {
                             <SafetyCopyRow
                                 key={copy.name}
                                 copy={copy}
-                                busy={!!running}
+                                busy={running}
                                 onRestore={() => confirmDialog.openDialog({ kind: 'restore-copy', name: copy.name })}
                                 onDelete={() => confirmDialog.openDialog({ kind: 'delete-copy', name: copy.name })}
                             />
@@ -268,12 +267,10 @@ function ArtifactRow({ artifact, busy, downloadable, onVerify, onRestore, onDele
                             Download
                         </DropdownMenuItem>
                     )}
-                    <DropdownMenuItem variant="destructive" disabled={busy} onSelect={onDelete}>
-                        <Trash2 />
-                        Delete
-                    </DropdownMenuItem>
                 </>
             }
+            onDelete={onDelete}
+            deleteDisabled={busy}
         >
             {!artifact.manifest && (
                 <BackupNote>Verify it first: nothing is known about this backup until then.</BackupNote>
@@ -309,12 +306,8 @@ function SafetyCopyRow({ copy, busy, onRestore, onDelete }: SafetyCopyRowProps) 
             // Only a pre-restore copy is a home this can put back; a failed-restore folder is a half-written one, which
             // the route refuses.
             primary={copy.kind === 'pre-restore' ? { label: 'Restore', disabled: busy, onClick: onRestore } : undefined}
-            menu={
-                <DropdownMenuItem variant="destructive" disabled={busy} onSelect={onDelete}>
-                    <Trash2 />
-                    Delete
-                </DropdownMenuItem>
-            }
+            onDelete={onDelete}
+            deleteDisabled={busy}
         />
     );
 }
