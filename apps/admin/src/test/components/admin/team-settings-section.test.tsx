@@ -5,13 +5,14 @@
 // the team no address, copies to every member or a mailbox: each shows its own fields, keeps the typed address, sends
 // the address only when something changed and warns before Save of what a switch costs. A taken address is refused
 // under its field. Extra addresses sit under the address while the team has one: rows added and removed are saved as
-// what changed, a bad row or one the server finds taken is refused under that row, Add stops at the cap, and Off warns
-// that they go too. The view names the address, its kind, its extra addresses and whether its mail reaches anyone.
+// what changed, a bad row or one the server finds taken is refused under that row, a retry after a later write failed
+// diffs against what the address write saved, Add stops at the cap, and Off warns that they go too. The view names the
+// address, its kind, its extra addresses and whether its mail reaches anyone.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
-import { AppError } from '@workspace/lib/api-error';
+import { AppError, onMutationError } from '@workspace/lib/api-error';
 import { QUOTA_MIN_MB, TEAM_ALIASES_MAX } from '@workspace/lib/constants/settings';
 import type { OrgTeam } from '@workspace/lib/types/admin';
-import type { TeamSettingsRead } from '@workspace/lib/types/settings';
+import type { TeamMail, TeamSettingsRead } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -39,6 +40,8 @@ let calendarList: { data?: object[]; isLoading: boolean } = { data: [], isLoadin
 let mailEnabled = true;
 const ADA = { userId: 'a'.repeat(32), ref: 'a'.repeat(32), email: 'ada@test.eigen.is', name: 'Ada' };
 let teamMembers = [ADA];
+// What the form gives the hook to hear that the address write went through.
+let addressSaved: (mail: TeamMail) => void = () => {};
 afterEach(() => {
     save.mockClear();
     teamMembers = [ADA];
@@ -53,7 +56,10 @@ mock.module('@workspace/lib/team', () => ({
     ...realTeam,
     useTeamSettings: () => ({ data: teamSettings }),
     useTeamMembers: () => ({ data: teamMembers }),
-    useSaveTeamSettings: () => ({ mutateAsync: save, isPending: false }),
+    useSaveTeamSettings: (_teamId: string, _organizationId: string, onAddressSaved: (mail: TeamMail) => void) => {
+        addressSaved = onAddressSaved;
+        return { mutateAsync: save, isPending: false };
+    },
     isTeamAddressTaken: (error: unknown) => error === takenAddress || error === takenExtra,
     useUploadTeamAvatar: () => mutation,
     useRemoveTeamAvatar: () => mutation,
@@ -451,6 +457,28 @@ test('an extra address the server finds taken is shown under its row, and the fo
     expect(button('Edit')).toBeUndefined();
     await type(extraRow(1), 'media');
     expect(shown()).not.toContain(TAKEN_EXTRA);
+});
+
+test('a row added, saved by the address write before a later write failed, and removed again is sent as a remove', async () => {
+    const press = 'press@test.eigen.is';
+    save.mockImplementationOnce(async () => {
+        addressSaved({ ...SALES_MAILBOX, aliases: ['contact@test.eigen.is', press] });
+        // The hook toasts the failure of a later write, as onMutationError does.
+        const failure = new AppError({ status: 500, error: { status: 500, value: 'Settings failed' } });
+        onMutationError(failure);
+        throw failure;
+    });
+    teamSettings = { ...SALES_MAILBOX, aliases: ['contact@test.eigen.is'] };
+    await openForm();
+    await click('Add address');
+    await type(extraRow(1), 'press');
+    await click('Save');
+    expect(button('Edit')).toBeUndefined();
+    await act(async () => removeButtons()[1]?.click());
+    await click('Save');
+    expect(save.mock.calls[1]?.[0]).toMatchObject({
+        address: { address: 'sales@test.eigen.is', mailbox: true, internalOnly: false, aliases: { remove: [press] } },
+    });
 });
 
 test(`Add stops at ${TEAM_ALIASES_MAX} extra addresses and says why`, async () => {

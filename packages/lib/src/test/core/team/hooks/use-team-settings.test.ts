@@ -1,7 +1,7 @@
 // Team settings has one Save for the team's mail address, name, its default calendar's member access and its settings.
 // The writes go one after another and say "Team settings saved" once; a refused write stops the ones after it and
 // toasts only its error, and a retry sends them again. A taken address is not toasted, since the form shows it under
-// its field. A name or address the form leaves out is not written.
+// its field. A name or address the form leaves out is not written, and a saved address is handed back to the form.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress, TeamSettings } from '@workspace/lib/types/settings';
@@ -65,7 +65,11 @@ const { calendarKeys } = await import('../../../../core/calendar/hooks/keys');
 const { teamKeys } = await import('../../../../core/team/hooks/keys');
 const { isTeamAddressTaken, useSaveTeamSettings } = await import('../../../../core/team/hooks/use-team-settings');
 
+// What the hook tells the form the address write saved.
+const addressSaved = mock((_mail: object) => {});
+
 beforeEach(() => {
+    addressSaved.mockClear();
     writes.length = 0;
     toasts.length = 0;
     refuse = '';
@@ -74,7 +78,7 @@ beforeEach(() => {
 
 test('the name, the share and the settings are written in order, refreshed, and saved once', async () => {
     const { queryClient, invalidated } = trackingClient();
-    const { latest, unmount } = await renderHook(() => useSaveTeamSettings(TEAM, 'org-1'), queryClient);
+    const { latest, unmount } = await renderHook(() => useSaveTeamSettings(TEAM, 'org-1', addressSaved), queryClient);
     await act(async () => {
         await latest.mutateAsync({ name: 'Design', calendar: { id: 'cal-1', shares: null }, settings: SETTINGS });
     });
@@ -89,7 +93,7 @@ test('the name, the share and the settings are written in order, refreshed, and 
 
 test('a name and calendar left out are not written', async () => {
     const { latest, unmount } = await renderHook(
-        () => useSaveTeamSettings(TEAM, 'org-1'),
+        () => useSaveTeamSettings(TEAM, 'org-1', addressSaved),
         trackingClient().queryClient,
     );
     await act(async () => {
@@ -104,7 +108,7 @@ test('a name and calendar left out are not written', async () => {
 test('a refused share stops the settings write and toasts only its error; a retry sends both again', async () => {
     refuse = 'share cal-1';
     const { latest, unmount } = await renderHook(
-        () => useSaveTeamSettings(TEAM, 'org-1'),
+        () => useSaveTeamSettings(TEAM, 'org-1', addressSaved),
         trackingClient().queryClient,
     );
     const save = { calendar: { id: 'cal-1', shares: null }, settings: SETTINGS };
@@ -127,7 +131,7 @@ test('a refused share stops the settings write and toasts only its error; a retr
 test('a refused rename stops the share and settings writes and toasts only its error, once', async () => {
     refuse = 'name';
     const { queryClient, invalidated } = trackingClient();
-    const { latest, unmount } = await renderHook(() => useSaveTeamSettings(TEAM, 'org-1'), queryClient);
+    const { latest, unmount } = await renderHook(() => useSaveTeamSettings(TEAM, 'org-1', addressSaved), queryClient);
     let failure: unknown;
     await act(async () => {
         await latest
@@ -146,7 +150,7 @@ test('a refused rename stops the share and settings writes and toasts only its e
 
 test('the address goes first, before the name, the share and the settings', async () => {
     const { latest, unmount } = await renderHook(
-        () => useSaveTeamSettings(TEAM, 'org-1'),
+        () => useSaveTeamSettings(TEAM, 'org-1', addressSaved),
         trackingClient().queryClient,
     );
     await act(async () => {
@@ -160,6 +164,7 @@ test('the address goes first, before the name, the share and the settings', asyn
     await unmount();
 
     expect(writes).toEqual(['address sales@test.eigen.is', 'name Design', 'share cal-1', 'settings']);
+    expect(addressSaved).toHaveBeenCalledTimes(1);
     expect(toasts).toEqual(['success: Team settings saved']);
 });
 
@@ -167,7 +172,7 @@ test('a taken address stops the other writes and is not toasted', async () => {
     refuse = 'address sales@test.eigen.is';
     refusal = { status: 409, value: 'This address is already in use' };
     const { latest, unmount } = await renderHook(
-        () => useSaveTeamSettings(TEAM, 'org-1'),
+        () => useSaveTeamSettings(TEAM, 'org-1', addressSaved),
         trackingClient().queryClient,
     );
     let failure: unknown;
@@ -184,6 +189,7 @@ test('a taken address stops the other writes and is not toasted', async () => {
     await unmount();
 
     expect(writes).toEqual(['address sales@test.eigen.is']);
+    expect(addressSaved).not.toHaveBeenCalled();
     expect(isTeamAddressTaken(failure)).toBe(true);
     expect(toasts).toEqual([]);
 });
@@ -192,7 +198,7 @@ test('a conflict on a write other than the address is toasted, not shown as a ta
     refuse = 'share cal-1';
     refusal = { status: 409, value: 'Changed elsewhere' };
     const { latest, unmount } = await renderHook(
-        () => useSaveTeamSettings(TEAM, 'org-1'),
+        () => useSaveTeamSettings(TEAM, 'org-1', addressSaved),
         trackingClient().queryClient,
     );
     let failure: unknown;
@@ -210,6 +216,7 @@ test('a conflict on a write other than the address is toasted, not shown as a ta
     await unmount();
 
     expect(writes).toEqual(['address sales@test.eigen.is', 'share cal-1']);
+    expect(addressSaved).toHaveBeenCalledTimes(1);
     expect(isTeamAddressTaken(failure)).toBe(false);
     expect(toasts).toEqual(['error: Changed elsewhere']);
 });
@@ -217,7 +224,7 @@ test('a conflict on a write other than the address is toasted, not shown as a ta
 test('an address refused for another reason is toasted', async () => {
     refuse = 'address null';
     const { latest, unmount } = await renderHook(
-        () => useSaveTeamSettings(TEAM, 'org-1'),
+        () => useSaveTeamSettings(TEAM, 'org-1', addressSaved),
         trackingClient().queryClient,
     );
     await act(async () => {

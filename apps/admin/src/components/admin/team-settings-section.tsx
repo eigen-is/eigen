@@ -188,10 +188,13 @@ function TeamSettingsForm({
     onDone,
 }: TeamSettingsFormProps) {
     const ownerId = teamOwnerId(team.id);
-    const [initial] = useState(saved);
+    const [initial, setInitial] = useState(saved);
     const [draft, setDraft] = useState(saved);
     const [taken, setTaken] = useState<TeamAddressTaken>();
-    const save = useSaveTeamSettings(team.id, organizationId);
+    // A later write can fail after the address saved, and a retry must diff the extra addresses against what it saved.
+    const save = useSaveTeamSettings(team.id, organizationId, (mail) =>
+        setInitial((prev) => ({ ...prev, ...teamAddressDraft(mail) })),
+    );
     const uploadAvatar = useUploadTeamAvatar(team.id);
     const removeAvatar = useRemoveTeamAvatar(team.id);
     const homeDataLabel = useHomeDataLabel();
