@@ -283,6 +283,20 @@ describe('what goes in', () => {
         });
     });
 
+    test('picks whose names end in a large number are numbered on from it', async () => {
+        const names = ['Scan (20240101).pdf', 'Scan (20240102).pdf', 'Scan (20240103).pdf'];
+        const picks: DrivePath[] = [];
+        for (const folder of [await alice.fresh(), await alice.fresh()]) {
+            for (const name of names) picks.push(await alice.file(folder, name));
+        }
+        expect(Object.keys((await unzip(await alice.zip(picks))).files)).toEqual([
+            ...names,
+            'Scan (20240104).pdf',
+            'Scan (20240105).pdf',
+            'Scan (20240106).pdf',
+        ]);
+    });
+
     test('documents, boards and chats are named in the note, and no byte of them goes in', async () => {
         const folder = await alice.folder(await alice.fresh(), 'Photos');
         await alice.document(folder, 'doc', 'Plan');
