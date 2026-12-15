@@ -61,15 +61,10 @@
         }
     }
 
-    /* A panel beside a document takes the room a large screen has, and at the last step is as wide as a thread. */
+    /* A panel beside a document takes some of the room a large screen has. */
     @media screen and (min-width: 1536px) {
         :root {
             --app-panel-w: 320px;
-        }
-    }
-    @media screen and (min-width: 1920px) {
-        :root {
-            --app-panel-w: 400px;
         }
     }
 }
