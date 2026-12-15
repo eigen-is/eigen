@@ -26,6 +26,12 @@ const avatarBytesOf = (dir: string) =>
     avatarFilesOf(dir)
         .map((name) => statSync(join(avatarsDirOf(dir), name)).size)
         .reduce((sum, size) => sum + size, 0);
+// The file name of a contact's served avatar cache, the last segment of its avatar URL.
+async function cacheNameOf(contacts: Contacts, id: string): Promise<string> {
+    const avatar = (await contacts.getContactById(id))?.avatar;
+    if (!avatar) throw new Error(`contact ${id} has no avatar`);
+    return avatar.split('/').pop() ?? '';
+}
 // The stored bytes of every card, the other half.
 const cardBytesOf = (db: Contacts['db']) =>
     db
@@ -67,7 +73,7 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
     });
 
     test('a PNG-with-alpha upload embeds a PNG PHOTO and serves a webp cache that keeps its alpha', async () => {
-        const { instance: contacts } = await makeContacts();
+        const { instance: contacts, dir } = await makeContacts();
         const sharp = (await import('sharp')).default;
         const pngAlpha = await sharp({
             create: { width: 40, height: 40, channels: 4, background: { r: 200, g: 30, b: 30, alpha: 0.5 } },
@@ -90,11 +96,11 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
 
         // The served cache is a webp that preserved the transparency (the promoted first-generation sibling),
         // never flattened onto a matte.
-        const cacheName = (await contacts.getContactById(id))!.avatar!.split('/').pop()!;
+        const cacheName = await cacheNameOf(contacts, id);
         expect(cacheName.endsWith('.webp')).toBe(true);
-        const cacheBytes = await contacts.downloadAvatar(cacheName);
-        expect(cacheBytes).not.toBeNull();
-        expect((await sharp(Buffer.from(cacheBytes!)).metadata()).hasAlpha).toBe(true);
+        const onDisk = readFileSync(join(avatarsDirOf(dir), cacheName));
+        expect(Buffer.from((await contacts.downloadAvatar(cacheName)) ?? new ArrayBuffer(0))).toEqual(onDisk);
+        expect((await sharp(onDisk).metadata()).hasAlpha).toBe(true);
     });
 
     test('an animated GIF upload embeds an animated GIF PHOTO', async () => {
@@ -139,8 +145,7 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
         // the save must fall back to a single-frame JPEG rather than embedding a multi-MiB GIF in every sync
         // of the card. This shape is the measured optimum — the source must be a GIF (the pipeline's GIF
         // re-encode reuses its palette; a truecolor or lossy source makes quantization ~10× slower) and the
-        // noise must stay hard 512px noise. Still inherently heavy (~2.5s locally: >2 MiB of GIF encoded
-        // twice plus an animated webp, across three one-shot sharp workers), hence the raised timeout.
+        // noise must stay hard 512px noise.
         const frames: Buffer[] = [];
         for (let f = 0; f < 7; f++) {
             const raw = Buffer.allocUnsafe(512 * 512 * 3);
@@ -167,14 +172,14 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
         const meta = await sharp(bytes).metadata();
         expect(meta.width).toBe(512);
         expect(meta.height).toBe(512);
-    }, 15_000);
+    });
 
     test('an external PUT with a different inline photo re-keys the cache and the old file is swept', async () => {
         const { instance: contacts, dir } = await makeContacts();
         const staged = await stageAvatar(contacts);
         const id = await contacts.addContact(validContact({ firstName: 'Ext', lastName: 'Put', avatar: staged }));
 
-        const firstCache = (await contacts.getContactById(id))!.avatar!.split('/').pop()!;
+        const firstCache = await cacheNameOf(contacts, id);
         expect(existsSync(join(avatarsDirOf(dir), firstCache))).toBe(true);
 
         // A CardDAV client re-PUTs the same resource (its UID is the contact id) with a different embedded JPEG.
@@ -199,7 +204,7 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
 
         // The embed changed, so the embed-derived cache name changed: the old name is gone from the projection,
         // the new hash-name is present on disk.
-        const secondCache = (await contacts.getContactById(id))!.avatar!.split('/').pop()!;
+        const secondCache = await cacheNameOf(contacts, id);
         expect(secondCache).not.toBe(firstCache);
         expect(existsSync(join(avatarsDirOf(dir), secondCache))).toBe(true);
 
@@ -218,15 +223,13 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
         const staged = await stageAvatar(contacts);
         const id = await contacts.addContact(validContact({ firstName: 'RePut', lastName: 'Same', avatar: staged }));
 
-        const cacheName = (await contacts.getContactById(id))!.avatar!.split('/').pop()!;
+        const cacheName = await cacheNameOf(contacts, id);
         const cachePath = join(avatarsDirOf(dir), cacheName);
         const before = computeResourceEtag(new Uint8Array(readFileSync(cachePath)));
 
         // A phone-side name edit re-PUTs the whole card with an unchanged PHOTO. The stored bytes ARE the
         // resource body a client sends back.
-        const stored = await contacts.getCard(`${id}.vcf`);
-        expect(stored).not.toBeNull();
-        const res = await contacts.putCard(`${id}.vcf`, new TextDecoder().decode(stored!.bytes), {
+        const res = await contacts.putCard(`${id}.vcf`, await cardTextOf(contacts, `${id}.vcf`), {
             ifMatch: null,
             ifNoneMatch: null,
         });
@@ -234,7 +237,7 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
 
         // The promoted generation-one webp is kept, not overwritten with a generation-two encode re-derived
         // from the embed: same cache name, identical bytes.
-        expect((await contacts.getContactById(id))!.avatar!.split('/').pop()!).toBe(cacheName);
+        expect((await contacts.getContactById(id))?.avatar?.split('/').pop()).toBe(cacheName);
         expect(computeResourceEtag(new Uint8Array(readFileSync(cachePath)))).toBe(before);
     });
 
@@ -341,8 +344,8 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
             .from(contactsSchema.contacts)
             .where(eq(contactsSchema.contacts.eigenId, user.id))
             .get()!;
-        const deletedAvatar = (await contacts.getContactById(deletedId))!.avatar!.split('/').pop()!;
-        const keptAvatar = (await contacts.getContactById(keptId))!.avatar!.split('/').pop()!;
+        const deletedAvatar = await cacheNameOf(contacts, deletedId);
+        const keptAvatar = await cacheNameOf(contacts, keptId);
         const deletedAvatarPath = join(avatarsDirOf(dir), deletedAvatar);
         const keptAvatarPath = join(avatarsDirOf(dir), keptAvatar);
         const sizeBefore = await contacts.size();
@@ -362,7 +365,7 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
         expect(await contacts.getCard(deletedRow.uri)).toBeNull();
         expect(existsSync(deletedAvatarPath)).toBe(false);
         expect(existsSync(keptAvatarPath)).toBe(true);
-        expect(await contacts.getCard(selfRow.uri)).not.toBeNull();
+        expect((await contacts.getCard(selfRow.uri))?.etag).toBe(selfRow.etag);
         expect(
             db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, deletedId)).get(),
         ).toBeUndefined();
@@ -383,7 +386,7 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
             validContact({ firstName: 'Cache Failure', avatar: await stageAvatar(contacts) }),
         );
         const row = db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get()!;
-        const avatar = (await contacts.getContactById(id))!.avatar!.split('/').pop()!;
+        const avatar = await cacheNameOf(contacts, id);
         const avatarPath = join(avatarsDirOf(dir), avatar);
         const sizeBefore = await contacts.size();
         const storage = (contacts as unknown as { storage: { unlink: (filePath: string) => Promise<void> } }).storage;
@@ -510,15 +513,16 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
 
     test('downloadAvatar serves only the staged and derived cache-name shapes', async () => {
         const { instance: contacts, dir } = await makeContacts();
-        const staged = (await stageAvatar(contacts)).split('/').pop()!;
+        const staged = (await stageAvatar(contacts)).split('/').pop() ?? '';
         const derived = `${crypto.randomUUID()}-0123abcd.webp`;
         // Names outside those two shapes are refused even when the file is really there — a control
         // character or an arbitrary name never reaches the filesystem read.
         const rogue = ['evil\n.webp', 'plain.webp', `${crypto.randomUUID()}.png`, `${crypto.randomUUID()}-XY.webp`];
         for (const name of [derived, ...rogue]) writeFileSync(join(avatarsDirOf(dir), name), 'x');
 
-        expect(await contacts.downloadAvatar(staged)).not.toBeNull();
-        expect(await contacts.downloadAvatar(derived)).not.toBeNull();
+        const served = async (name: string) => Buffer.from((await contacts.downloadAvatar(name)) ?? new ArrayBuffer(0));
+        expect(await served(staged)).toEqual(readFileSync(join(avatarsDirOf(dir), staged)));
+        expect((await served(derived)).toString()).toBe('x');
         for (const name of rogue) expect(await contacts.downloadAvatar(name)).toBeNull();
         expect(await contacts.downloadAvatar('../contacts.db')).toBeNull();
     });

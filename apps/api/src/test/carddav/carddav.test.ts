@@ -6,7 +6,7 @@ import { REPORT_DATA_BUDGET_BYTES } from '../../lib/dav/report-row';
 import { getHome } from '../../lib/home';
 import { davRequest } from '../dav-test-helpers';
 import type { TestContext } from '../setup';
-import { app, getTestContext } from '../setup';
+import { app, getTestContext, present } from '../setup';
 
 describe('CardDAV', () => {
     let ctx: TestContext;
@@ -582,7 +582,7 @@ describe('CardDAV', () => {
         `</D:sync-collection>`;
 
     // The <D:sync-token> the server appends after the responses (urn:eigen:sync:<syncGen>-<ctag>).
-    const syncTokenOf = (xml: string) => xml.match(/<D:sync-token>([^<]+)<\/D:sync-token>/)![1];
+    const syncTokenOf = (xml: string) => present(xml.match(/<D:sync-token>([^<]+)<\/D:sync-token>/), 'a match')[1];
 
     test('an address-data REPORT serves up to its byte budget and lists the rest by etag alone', async () => {
         const padding = 'x'.repeat(4_000_000);
@@ -608,7 +608,7 @@ describe('CardDAV', () => {
         expect(withheld).toBeGreaterThan(0);
         expect(served + withheld).toBe(count);
         expect(xml.length).toBeLessThan(REPORT_DATA_BUDGET_BYTES);
-    }, 120_000);
+    });
 
     test('a card deleted after its href was learned is a 404 row in a multiget, never a 200 without its data', async () => {
         const uid = crypto.randomUUID();
@@ -773,7 +773,7 @@ describe('CardDAV', () => {
 
     test('sync-collection surfaces a refused self-delete as a 200 row so an ignoring client re-converges', async () => {
         const selfUri = await findSelfCardUri();
-        const before = (await (await getHome(userId)).contacts.getCardMeta(selfUri))!.etag;
+        const before = present(await (await getHome(userId)).contacts.getCardMeta(selfUri), 'the card').etag;
         const token = syncTokenOf(await (await report(syncBody())).text());
 
         expect((await deleteCard(selfUri)).status).toBe(403);
@@ -808,7 +808,7 @@ describe('CardDAV', () => {
         expect(created.status).toBe(201);
         const token = syncTokenOf(await (await report(syncBody())).text());
 
-        const again = await putCard(uri, vcard(uid), { 'If-Match': created.headers.get('ETag')! });
+        const again = await putCard(uri, vcard(uid), { 'If-Match': present(created.headers.get('ETag'), 'the etag') });
 
         expect(again.status).toBe(204);
         expect(again.headers.get('ETag')).toBe(created.headers.get('ETag'));
@@ -825,7 +825,7 @@ describe('CardDAV', () => {
 
     test('sync-collection with a future ctag token is 403 valid-sync-token', async () => {
         const token = syncTokenOf(await (await report(syncBody())).text());
-        const [, gen, ctag] = token.match(/^urn:eigen:sync:(\d+)-(\d+)$/)!;
+        const [, gen, ctag] = present(token.match(/^urn:eigen:sync:(\d+)-(\d+)$/), 'a match');
         const future = `urn:eigen:sync:${gen}-${Number(ctag) + 999}`;
         const res = await report(syncBody(future));
         expect(res.status).toBe(403);

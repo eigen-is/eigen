@@ -43,7 +43,7 @@ async function thumbnailOnlyJpeg(name: string, background: { r: number; g: numbe
 
 async function firstPixel(data: Buffer): Promise<{ r: number; g: number; b: number }> {
     const raw = await sharp(data).raw().toBuffer();
-    return { r: raw[0]!, g: raw[1]!, b: raw[2]! };
+    return { r: raw.readUInt8(0), g: raw.readUInt8(1), b: raw.readUInt8(2) };
 }
 
 describe('thumbnail worker scratch files', () => {
@@ -92,15 +92,15 @@ describe('thumbnail worker scratch files', () => {
         expect([...cwdSeen]).toEqual([]);
         // The dir each conversion scratches in instead is its own, and its finally removes it.
         expect(fs.readdirSync(tmpdir)).toEqual([]);
-        expect(redData).not.toBeNull();
-        expect(blueData).not.toBeNull();
-        const redPixel = await firstPixel(Buffer.from(redData!, 'base64'));
-        const bluePixel = await firstPixel(Buffer.from(blueData!, 'base64'));
+        if (redData === null || blueData === null)
+            throw new Error(`a conversion had no preview: ${[redData, blueData]}`);
+        const redPixel = await firstPixel(Buffer.from(redData, 'base64'));
+        const bluePixel = await firstPixel(Buffer.from(blueData, 'base64'));
         expect(redPixel.r).toBeGreaterThan(150);
         expect(redPixel.b).toBeLessThan(100);
         expect(bluePixel.b).toBeGreaterThan(150);
         expect(bluePixel.r).toBeLessThan(100);
-    }, 30_000);
+    });
 
     test('a conversion with a tmpDir uses it and leaves nothing behind', async () => {
         const source = await thumbnailOnlyJpeg('green', { r: 20, g: 220, b: 20 });
@@ -108,10 +108,10 @@ describe('thumbnail worker scratch files', () => {
 
         const result = await generateImagePreview(source, 'image/jpeg', 'green.jpg', tmpDir, 'path-id', AVATAR_OPTIONS);
 
-        expect(result).not.toBeNull();
-        expect((await firstPixel(result!.data)).g).toBeGreaterThan(150);
+        if (!result) throw new Error('the conversion had no preview');
+        expect((await firstPixel(result.data)).g).toBeGreaterThan(150);
         expect(fs.readdirSync(tmpDir)).toEqual([]);
-    }, 30_000);
+    });
 });
 
 // terminate() stops the Worker and the timers that kill exiftool, not exiftool itself, so its calls must end by a
@@ -167,7 +167,7 @@ describe('exiftool deadline', () => {
         const calls: { args: string[]; pid: number }[] = spawned;
         expect(calls.map((call) => call.args)).toEqual([['-b', '-PreviewImage', source]]);
         for (const { pid } of calls) expect(() => process.kill(pid, 0)).toThrow();
-    }, 10_000);
+    });
 
     // execFile reads a timeout of 0 as none, so a call at or past the deadline is not made at all, not even the -ver probe.
     test('a deadline already passed spawns nothing', async () => {
@@ -191,5 +191,5 @@ describe('exiftool deadline', () => {
         await child.exited;
 
         expect(result).toEqual({ extract: null, calls: [] });
-    }, 10_000);
+    });
 });

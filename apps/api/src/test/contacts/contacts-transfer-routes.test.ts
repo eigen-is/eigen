@@ -5,17 +5,17 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { VCARD_MIMES } from '@workspace/lib/types/file-kinds';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { splitVCards } from '../../lib/vcard';
-import { basicAuth, DAV_PASSWORD } from '../dav-test-helpers';
+import { basicAuth } from '../dav-test-helpers';
 import type { TestUser } from '../setup';
 import {
     app,
     assertJson,
     authedRequest,
-    createTestUser,
     driveGet,
     drivePost,
     driveUpload,
     firstMountId,
+    freshUser,
     getTestContext,
 } from '../setup';
 import { importFromDriveRequest, importRaw } from '../transfer-test-helpers';
@@ -68,8 +68,8 @@ describe('Contacts transfer routes', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        alice = await createTestUser('vcard-routes-alice@test.eigen.is', DAV_PASSWORD, 'VCard Routes Alice');
-        bob = await createTestUser('vcard-routes-bob@test.eigen.is', DAV_PASSWORD, 'VCard Routes Bob');
+        alice = await freshUser('VCard Routes Alice');
+        bob = await freshUser('VCard Routes Bob');
 
         mountId = await firstMountId(alice.sessionToken, alice.id);
         rootId = (await driveGet(alice.sessionToken, alice.id, mountId, 'root')).id;
@@ -107,14 +107,25 @@ describe('Contacts transfer routes', () => {
     });
 
     test('export without ids returns the whole book as contacts.vcf', async () => {
-        const res = await exportRequest(alice, alice.id, {});
+        const dana = await freshUser('VCard Routes Dana');
+        const imported =
+            card('Emmy Noether', 'emmy@vcard-routes.example') +
+            card('Rosalind Franklin', 'rosalind@vcard-routes.example');
+        expect(await assertJson<ImportCountsResult>(await importRequest(dana, imported))).toEqual({
+            imported: 2,
+            skipped: 0,
+            failed: 0,
+        });
+
+        const res = await exportRequest(dana, dana.id, {});
         expect(res.status).toBe(200);
         expect(res.headers.get('content-disposition')).toContain('contacts.vcf');
-        expect(splitVCards(await res.text()).length).toBeGreaterThan(1);
+        // The book is the two imported cards and Dana's own card.
+        expect(splitVCards(await res.text()).length).toBe(3);
     });
 
     test('an export of a selection larger than one import exports every card', async () => {
-        const carol = await createTestUser('vcard-routes-carol@test.eigen.is', DAV_PASSWORD, 'VCard Routes Carol');
+        const carol = await freshUser('VCard Routes Carol');
         for (const half of [0, 1]) {
             const text = Array.from({ length: 750 }, (_, i) =>
                 card(`Bulk ${half}x${i}`, `bulk${half}x${i}@big.example`),

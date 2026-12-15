@@ -2,6 +2,7 @@ import { Database as BunDatabase } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { chatActivityTag, chatMentionTag } from '@workspace/lib/notification/tags';
 import type { ChatMessage, DrivePath } from '@workspace/lib/types';
 import { DRIVE_MIME_CHAT } from '@workspace/lib/types';
 import type { Notification } from '@workspace/lib/types/notification';
@@ -16,14 +17,18 @@ import * as references from '../../lib/user/references';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
+    assertJson,
     authedRequest,
     bulkFailures,
+    call,
     chatGet,
     chatPost,
     createTestGuest,
     driveGet,
     drivePost,
+    drivePut,
     driveTrash,
+    driveUpload,
     eventually,
     findOrFail,
     firstMountId,
@@ -38,24 +43,9 @@ async function notificationsWhen(
     what: string,
 ): Promise<Notification[]> {
     return eventually(async () => {
-        const res = await authedRequest(token, `/notifications/${userId}`);
-        const rows = (await res.json()) as Notification[];
+        const rows = await assertJson<Notification[]>(await authedRequest(token, `/notifications/${userId}`));
         return ready(rows) ? rows : undefined;
     }, what);
-}
-
-function chatPostRaw(
-    token: string,
-    ownerId: string,
-    mountId: string,
-    path: string,
-    body: Record<string, unknown>,
-): Promise<Response> {
-    return authedRequest(token, `/chat/${ownerId}/${mountId}/${path}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
 }
 
 describe('Chat', () => {
@@ -72,24 +62,74 @@ describe('Chat', () => {
         aliceRootId = root.id;
     });
 
-    describe('Chat Creation', () => {
-        let chatId: string;
+    const alice = () => ctx.alice.user;
+    const canWrite = (user: TestUser) => ({ id: user.email, read: true, write: true });
 
+    // A chat of Alice's with a name of its own, shared with each entry given.
+    async function newChat(
+        shares: { id: string; read: boolean; write: boolean }[] = [],
+        fileName = `chat-${crypto.randomUUID()}`,
+    ): Promise<string> {
+        const chat = await drivePost<DrivePath>(
+            alice().sessionToken,
+            alice().id,
+            aliceMountId,
+            `folder/${aliceRootId}/create/chat`,
+            { fileName },
+        );
+        if (shares.length > 0) {
+            await drivePut(alice().sessionToken, alice().id, aliceMountId, `path/${chat.id}/acl`, { add: shares });
+        }
+        return chat.id;
+    }
+
+    function post(user: TestUser, chatId: string, body: object): Promise<Response> {
+        return call(user, 'POST', `/chat/${alice().id}/${aliceMountId}/${chatId}/messages`, body);
+    }
+
+    function postOk(user: TestUser, chatId: string, body: Record<string, unknown>): Promise<ChatMessage> {
+        return chatPost<ChatMessage>(user.sessionToken, alice().id, aliceMountId, `${chatId}/messages`, body);
+    }
+
+    function messagesFor(user: TestUser, chatId: string): Promise<ChatMessage[]> {
+        return chatGet<ChatMessage[]>(user.sessionToken, alice().id, aliceMountId, `${chatId}/messages`);
+    }
+
+    const messageUrl = (chatId: string, messageId: string) =>
+        `/chat/${alice().id}/${aliceMountId}/${chatId}/messages/${messageId}`;
+
+    async function mediaFolderOf(chatId: string): Promise<string> {
+        const contents = await driveGet<DrivePath[]>(
+            alice().sessionToken,
+            alice().id,
+            aliceMountId,
+            `folder/${chatId}`,
+        );
+        return findOrFail(contents, (item: DrivePath) => item.name === 'media').id;
+    }
+
+    function uploadTo(folderId: string, name: string, text: string): Promise<DrivePath> {
+        const file = new File([text], name, { type: 'text/plain' });
+        return driveUpload(alice().sessionToken, alice().id, aliceMountId, folderId, file);
+    }
+
+    describe('Chat Creation', () => {
         test('create chat', async () => {
+            const fileName = `Team Chat ${crypto.randomUUID()}`;
             const data = await drivePost<DrivePath>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 aliceMountId,
                 `folder/${aliceRootId}/create/chat`,
-                { fileName: 'Team Chat' },
+                { fileName },
             );
-            expect(data.name).toBe('Team Chat.eigenchat');
+            expect(data.name).toBe(`${fileName}.eigenchat`);
             expect(data.type).toBe('chat');
             expect(data.mimeType).toBe(DRIVE_MIME_CHAT);
-            chatId = data.id;
         });
 
         test('chat appears in folder listing', async () => {
+            const chatId = await newChat();
             const contents = await driveGet<DrivePath[]>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
@@ -101,13 +141,13 @@ describe('Chat', () => {
         });
 
         test('chat has data.db and media subfolder', async () => {
+            const chatId = await newChat();
             const contents = await driveGet<DrivePath[]>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 aliceMountId,
                 `folder/${chatId}`,
             );
-            expect(Array.isArray(contents)).toBe(true);
             findOrFail(contents, (item: DrivePath) => item.name === 'data.db');
             const media = findOrFail(contents, (item: DrivePath) => item.name === 'media');
             expect(media.type).toBe('folder');
@@ -115,23 +155,20 @@ describe('Chat', () => {
     });
 
     describe('Embedded Chat in Doc', () => {
-        let docId: string;
-
         test('create doc creates chat/ subfolder with General chat', async () => {
             const doc = await drivePost<DrivePath>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 aliceMountId,
                 `folder/${aliceRootId}/create/doc`,
-                { fileName: 'Test Doc' },
+                { fileName: `Test Doc ${crypto.randomUUID()}` },
             );
-            docId = doc.id;
 
             const contents = await driveGet<DrivePath[]>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 aliceMountId,
-                `folder/${docId}`,
+                `folder/${doc.id}`,
             );
             const chatFolder = findOrFail(contents, (item: DrivePath) => item.name === 'chat');
             expect(chatFolder.type).toBe('folder');
@@ -139,138 +176,80 @@ describe('Chat', () => {
     });
 
     describe('Messages', () => {
-        let chatId: string;
-        let messageId: string;
-
-        beforeAll(async () => {
-            const chat = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${aliceRootId}/create/chat`,
-                { fileName: 'Message Test Chat' },
-            );
-            chatId = chat.id;
-        });
+        // A chat of its own holding one message of Alice's.
+        async function chatWithMessage(): Promise<{ chatId: string; message: ChatMessage }> {
+            const chatId = await newChat();
+            return { chatId, message: await postOk(alice(), chatId, { content: 'Hello, world!' }) };
+        }
 
         test('post message', async () => {
-            const data = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'Hello, world!' },
-            );
-            expect(data.id).toBeDefined();
+            const chatId = await newChat();
+            const data = await postOk(alice(), chatId, { content: 'Hello, world!' });
             expect(data.content).toBe('Hello, world!');
             expect(data.type).toBe('message');
             expect(data.author).toBe(testRef(ctx.alice.user.id));
             expect('authorId' in data).toBe(false);
-            messageId = data.id;
+            expect((await messagesFor(alice(), chatId)).map((m) => m.id)).toEqual([data.id]);
         });
 
         test('get messages returns posted message', async () => {
-            const data = await chatGet<ChatMessage[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            expect(Array.isArray(data)).toBe(true);
-            expect(data.length).toBe(1);
-            expect(data[0].content).toBe('Hello, world!');
+            const { chatId } = await chatWithMessage();
+            const data = await messagesFor(alice(), chatId);
+            expect(data.map((m) => m.content)).toEqual(['Hello, world!']);
         });
 
         test('post emote message', async () => {
-            const data = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'waves', type: 'emote' },
-            );
+            const chatId = await newChat();
+            const data = await postOk(alice(), chatId, { content: 'waves', type: 'emote' });
             expect(data.type).toBe('emote');
             expect(data.content).toBe('waves');
         });
 
         test('edit message', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages/${messageId}`,
-                {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content: 'Hello, edited!' }),
-                },
-            );
-            const data = (await res.json()) as ChatMessage;
+            const { chatId, message } = await chatWithMessage();
+            const res = await call(alice(), 'PATCH', messageUrl(chatId, message.id), { content: 'Hello, edited!' });
+            const data = await assertJson<ChatMessage>(res);
             expect(data.content).toBe('Hello, edited!');
-            expect(data.editedAt).toBeDefined();
+            const [stored] = await messagesFor(alice(), chatId);
+            // The store keeps whole seconds, the answer the moment of the edit.
+            const second = (date: Date | null) => (date ? Math.floor(date.getTime() / 1000) : null);
+            expect({ content: stored.content, editedAt: second(stored.editedAt) }).toEqual({
+                content: 'Hello, edited!',
+                editedAt: second(data.editedAt),
+            });
+            expect(data.editedAt).toBeInstanceOf(Date);
         });
 
         test('an edit longer than a post may be is refused and changes nothing', async () => {
-            const url = `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages/${messageId}`;
-            const res = await authedRequest(ctx.alice.user.sessionToken, url, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ content: 'x'.repeat(50001) }),
-            });
+            const { chatId, message } = await chatWithMessage();
+            const res = await call(alice(), 'PATCH', messageUrl(chatId, message.id), { content: 'x'.repeat(50001) });
             expect(res.status).toBe(422);
-            const messages = await chatGet<ChatMessage[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            expect(messages.find((m) => m.id === messageId)?.content).toBe('Hello, edited!');
+            const messages = await messagesFor(alice(), chatId);
+            expect(messages.find((m) => m.id === message.id)?.content).toBe('Hello, world!');
         });
 
         test('delete message (soft delete)', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages/${messageId}`,
-                {
-                    method: 'DELETE',
-                },
-            );
-            const data = (await res.json()) as { success: boolean };
-            expect(data.success).toBe(true);
+            const { chatId, message } = await chatWithMessage();
+            const res = await call(alice(), 'DELETE', messageUrl(chatId, message.id));
+            expect(await assertJson<{ success: boolean }>(res)).toEqual({ success: true });
+            const deleted = findOrFail(await messagesFor(alice(), chatId), (m: ChatMessage) => m.id === message.id);
+            expect(deleted.deletedAt).toBeInstanceOf(Date);
+            expect(deleted.content).toBe('');
         });
 
         test('an edit of a deleted message is refused and brings no text back', async () => {
-            const url = `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages/${messageId}`;
-            const res = await authedRequest(ctx.alice.user.sessionToken, url, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ content: 'Back from the dead' }),
-            });
+            const { chatId, message } = await chatWithMessage();
+            await assertJson(await call(alice(), 'DELETE', messageUrl(chatId, message.id)));
+            const res = await call(alice(), 'PATCH', messageUrl(chatId, message.id), { content: 'Back from the dead' });
             expect(res.status).toBe(404);
-            const messages = await chatGet<ChatMessage[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            expect(messages.find((m) => m.id === messageId)?.content).toBe('');
+            const messages = await messagesFor(alice(), chatId);
+            expect(messages.find((m) => m.id === message.id)?.content).toBe('');
         });
 
         test('reply to message', async () => {
-            const original = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'Original message' },
-            );
-
-            const reply = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'This is a reply', replyTo: original.id },
-            );
-            expect(reply.replyTo).toBe(original.id);
+            const { chatId, message } = await chatWithMessage();
+            const reply = await postOk(alice(), chatId, { content: 'This is a reply', replyTo: message.id });
+            expect(reply.replyTo).toBe(message.id);
         });
     });
 
@@ -278,22 +257,9 @@ describe('Chat', () => {
         let chatId: string;
 
         beforeAll(async () => {
-            const chat = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${aliceRootId}/create/chat`,
-                { fileName: 'Limit Test Chat' },
-            );
-            chatId = chat.id;
-
-            await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'Hello, world!' },
-            );
+            chatId = await newChat();
+            await postOk(alice(), chatId, { content: 'first' });
+            await postOk(alice(), chatId, { content: 'second' });
         });
 
         test('non-numeric limit is rejected with 422', async () => {
@@ -319,20 +285,18 @@ describe('Chat', () => {
                 aliceMountId,
                 `${chatId}/messages?limit=1`,
             );
-            expect(msgs.length).toBe(1);
+            expect(msgs.map((m) => m.content)).toEqual(['second']);
         });
     });
 
     // createdAt is whole seconds, so messages posted back to back share it: paging back must not skip them.
     test('paging back walks every message sent in the same second, in order', async () => {
         const { sessionToken: token, id: ownerId } = ctx.alice.user;
-        const chat = await drivePost<DrivePath>(token, ownerId, aliceMountId, `folder/${aliceRootId}/create/chat`, {
-            fileName: 'Paging Test Chat',
-        });
+        const chatId = await newChat();
         const sent = ['one', 'two', 'three', 'four', 'five'];
-        for (const content of sent) await chatPost(token, ownerId, aliceMountId, `${chat.id}/messages`, { content });
+        for (const content of sent) await chatPost(token, ownerId, aliceMountId, `${chatId}/messages`, { content });
         // Pinned, so the posts share one second however slowly they land.
-        const { mount, path } = await (await getHome(ownerId)).drive.resolveFile(aliceMountId, chat.id);
+        const { mount, path } = await (await getHome(ownerId)).drive.resolveFile(aliceMountId, chatId);
         const dataDb = await mount.getChildByName(path.id, 'data.db');
         if (!dataDb) throw new Error('chat has no data.db');
         await mount.withDatabase(CHAT_ROOM_DB_CONFIG, dataDb.id, async (managedDb) => {
@@ -343,7 +307,7 @@ describe('Chat', () => {
         });
 
         const page = (before: string) =>
-            chatGet<ChatMessage[]>(token, ownerId, aliceMountId, `${chat.id}/messages?limit=2${before}`);
+            chatGet<ChatMessage[]>(token, ownerId, aliceMountId, `${chatId}/messages?limit=2${before}`);
         let seen: string[] = [];
         for (let rows = await page(''); rows.length > 0; rows = await page(`&before=${rows[0].id}`)) {
             seen = [...rows.map((m) => m.content), ...seen];
@@ -362,28 +326,13 @@ describe('Chat', () => {
             chatGet<ChatMessage[]>(user.sessionToken, ctx.alice.user.id, aliceMountId, `${chatId}/messages${query}`);
 
         beforeAll(async () => {
-            const { sessionToken: token, id: ownerId } = ctx.alice.user;
-            const chat = await drivePost<DrivePath>(token, ownerId, aliceMountId, `folder/${aliceRootId}/create/chat`, {
-                fileName: 'After Test Chat',
-            });
-            chatId = chat.id;
-            await authedRequest(token, `/drive/${ownerId}/${aliceMountId}/path/${chatId}/acl`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    add: [
-                        { id: ctx.bob.user.email, read: true, write: true },
-                        { id: ctx.charlie.user.email, read: true, write: true },
-                    ],
-                }),
-            });
-            const post = (body: Record<string, unknown>) =>
-                chatPost<ChatMessage>(token, ownerId, aliceMountId, `${chatId}/messages`, body);
+            const ownerId = ctx.alice.user.id;
+            chatId = await newChat([canWrite(ctx.bob.user), canWrite(ctx.charlie.user)]);
             sent = [
-                await post({ content: 'first' }),
-                await post({ content: 'for Bob only', type: 'whisper', whisperTo: ctx.bob.user.id }),
-                await post({ content: 'second' }),
-                await post({ content: 'third' }),
+                await postOk(alice(), chatId, { content: 'first' }),
+                await postOk(alice(), chatId, { content: 'for Bob only', type: 'whisper', whisperTo: ctx.bob.user.id }),
+                await postOk(alice(), chatId, { content: 'second' }),
+                await postOk(alice(), chatId, { content: 'third' }),
             ];
             // One second for all, so the order past the anchor rests on the rowid tiebreak.
             const { mount, path } = await (await getHome(ownerId)).drive.resolveFile(aliceMountId, chatId);
@@ -423,11 +372,14 @@ describe('Chat', () => {
                 pushes.mock.calls.filter(
                     ([, message]) => message.type === 'drive:recent-open' && message.pathId === chatId,
                 );
-            expect((await read(ctx.charlie.user, `?after=${sent[0].id}`)).status).toBe(200);
-            expect(opens()).toEqual([]);
-            expect((await read(ctx.charlie.user, '')).status).toBe(200);
-            expect(opens()).toHaveLength(1);
-            pushes.mockRestore();
+            try {
+                expect((await read(ctx.charlie.user, `?after=${sent[0].id}`)).status).toBe(200);
+                expect(opens()).toEqual([]);
+                expect((await read(ctx.charlie.user, '')).status).toBe(200);
+                expect(opens()).toHaveLength(1);
+            } finally {
+                pushes.mockRestore();
+            }
         });
 
         // An empty answer would read as nothing new, so a room whose anchor is gone hears so and reloads instead.
@@ -443,105 +395,47 @@ describe('Chat', () => {
     });
 
     describe('Attachments', () => {
-        let chatId: string;
-        let mediaFolderId: string;
-
-        beforeAll(async () => {
-            const chat = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${aliceRootId}/create/chat`,
-                { fileName: 'Attachment Test Chat' },
-            );
-            chatId = chat.id;
-
-            const contents = await driveGet<DrivePath[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${chatId}`,
-            );
-            const media = findOrFail(contents, (item: DrivePath) => item.name === 'media');
-            mediaFolderId = media.id;
+        const ref = () => ({
+            type: 'reference' as const,
+            ownerId: ctx.alice.user.id,
+            mountId: aliceMountId,
+            id: 'fake-eigendoc-id',
+            name: 'My Notes.eigendoc',
+            driveType: 'doc',
+            mimeType: 'application/eigendoc',
         });
 
         test('upload file to media and post message with attachment', async () => {
-            const file = new File(['attachment content'], 'test-attachment.txt', { type: 'text/plain' });
-            const formData = new FormData();
-            formData.append('file', file);
-            const uploadRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/file/${mediaFolderId}`,
-                {
-                    method: 'POST',
-                    body: formData,
-                },
-            );
-            const uploadedArr = (await uploadRes.json()) as DrivePath[];
-            const uploaded = uploadedArr[0];
-            expect(uploaded.id).toBeDefined();
+            const chatId = await newChat();
+            const uploaded = await uploadTo(await mediaFolderOf(chatId), 'test-attachment.txt', 'attachment content');
             expect(uploaded.name).toBe('test-attachment.txt');
 
-            const msg = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'Message with attachment', attachments: [uploaded.name] },
-            );
-            expect(msg.id).toBeDefined();
+            const msg = await postOk(alice(), chatId, {
+                content: 'Message with attachment',
+                attachments: [uploaded.name],
+            });
             expect(msg.content).toBe('Message with attachment');
             expect(msg.attachments).toEqual([uploaded.name]);
         });
 
         test('get messages returns attachment names', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const withAttachment = findOrFail(
-                msgs,
-                (m: ChatMessage) => m.attachments !== null && m.attachments.length > 0,
-            );
-            expect(withAttachment.attachments).toHaveLength(1);
+            const chatId = await newChat();
+            const uploaded = await uploadTo(await mediaFolderOf(chatId), 'listed.txt', 'listed');
+            await postOk(alice(), chatId, { content: 'Message with attachment', attachments: [uploaded.name] });
+            const msgs = await messagesFor(alice(), chatId);
+            expect(msgs.map((m) => m.attachments)).toEqual([['listed.txt']]);
         });
 
         // Attachments are stored by file name (matching the client), so the message references
         // the media file by name — deleting the message must clean that file up.
         test('deleting message also deletes attachment file', async () => {
-            const file = new File(['delete-me'], 'delete-me.txt', { type: 'text/plain' });
-            const formData = new FormData();
-            formData.append('file', file);
-            const uploadRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/file/${mediaFolderId}`,
-                {
-                    method: 'POST',
-                    body: formData,
-                },
-            );
-            const uploaded = ((await uploadRes.json()) as DrivePath[])[0];
+            const chatId = await newChat();
+            const mediaFolderId = await mediaFolderOf(chatId);
+            const uploaded = await uploadTo(mediaFolderId, 'delete-me.txt', 'delete-me');
+            const msg = await postOk(alice(), chatId, { content: 'Will be deleted', attachments: [uploaded.name] });
 
-            const msg = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'Will be deleted', attachments: [uploaded.name] },
-            );
-
-            const deleteRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages/${msg.id}`,
-                {
-                    method: 'DELETE',
-                },
-            );
-            const deleteData = (await deleteRes.json()) as { success: boolean };
-            expect(deleteData.success).toBe(true);
+            const deleteRes = await call(alice(), 'DELETE', messageUrl(chatId, msg.id));
+            expect(await assertJson<{ success: boolean }>(deleteRes)).toEqual({ success: true });
 
             const mediaContents = await driveGet<DrivePath[]>(
                 ctx.alice.user.sessionToken,
@@ -549,8 +443,7 @@ describe('Chat', () => {
                 aliceMountId,
                 `folder/${mediaFolderId}`,
             );
-            const deletedFile = mediaContents.find((item: DrivePath) => item.id === uploaded.id);
-            expect(deletedFile).toBeUndefined();
+            expect(mediaContents.map((item) => item.id)).not.toContain(uploaded.id);
             // Gone for good like the message itself, so it never shows in the trash.
             const trash = await driveGet<DrivePath[]>(
                 ctx.alice.user.sessionToken,
@@ -562,95 +455,28 @@ describe('Chat', () => {
         });
 
         test('post message with reference attachment', async () => {
-            const ref = {
-                type: 'reference' as const,
-                ownerId: ctx.alice.user.id,
-                mountId: aliceMountId,
-                id: 'fake-eigendoc-id',
-                name: 'My Notes.eigendoc',
-                driveType: 'doc',
-                mimeType: 'application/eigendoc',
-            };
-
-            const msg = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'Message with reference', attachments: [ref] },
-            );
-            expect(msg.id).toBeDefined();
+            const chatId = await newChat();
+            const msg = await postOk(alice(), chatId, { content: 'Message with reference', attachments: [ref()] });
             expect(msg.content).toBe('Message with reference');
-            expect(msg.attachments).toHaveLength(1);
-            expect(msg.attachments![0]).toMatchObject(ref);
+            expect(msg.attachments).toMatchObject([ref()]);
         });
 
         test('deleting message with reference attachment does not error', async () => {
-            const ref = {
-                type: 'reference' as const,
-                ownerId: ctx.alice.user.id,
-                mountId: aliceMountId,
-                id: 'fake-eigendoc-id',
-                name: 'My Notes.eigendoc',
-                driveType: 'doc',
-                mimeType: 'application/eigendoc',
-            };
-
-            const msg = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'Will be deleted with ref', attachments: [ref] },
-            );
-
-            const deleteRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages/${msg.id}`,
-                {
-                    method: 'DELETE',
-                },
-            );
-            const deleteData = (await deleteRes.json()) as { success: boolean };
-            expect(deleteData.success).toBe(true);
+            const chatId = await newChat();
+            const msg = await postOk(alice(), chatId, { content: 'Will be deleted with ref', attachments: [ref()] });
+            const deleteRes = await call(alice(), 'DELETE', messageUrl(chatId, msg.id));
+            expect(await assertJson<{ success: boolean }>(deleteRes)).toEqual({ success: true });
         });
 
         test('post message with mixed file and reference attachments', async () => {
-            const file = new File(['mixed content'], 'mixed-attachment.txt', { type: 'text/plain' });
-            const formData = new FormData();
-            formData.append('file', file);
-            const uploadRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/file/${mediaFolderId}`,
-                {
-                    method: 'POST',
-                    body: formData,
-                },
-            );
-            const fileName = ((await uploadRes.json()) as DrivePath[])[0].name;
-
-            const ref = {
-                type: 'reference' as const,
-                ownerId: ctx.alice.user.id,
-                mountId: aliceMountId,
-                id: 'fake-eigendoc-id',
-                name: 'My Notes.eigendoc',
-                driveType: 'doc',
-                mimeType: 'application/eigendoc',
-            };
-
-            const msg = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'Message with mixed attachments', attachments: [fileName, ref] },
-            );
-            expect(msg.id).toBeDefined();
+            const chatId = await newChat();
+            const { name: fileName } = await uploadTo(await mediaFolderOf(chatId), 'mixed-attachment.txt', 'mixed');
+            const msg = await postOk(alice(), chatId, {
+                content: 'Message with mixed attachments',
+                attachments: [fileName, ref()],
+            });
             expect(msg.content).toBe('Message with mixed attachments');
-            expect(msg.attachments).toHaveLength(2);
-            expect(msg.attachments![0]).toBe(fileName);
-            expect(msg.attachments![1]).toMatchObject(ref);
+            expect(msg.attachments).toMatchObject([fileName, ref()]);
         });
     });
 
@@ -658,56 +484,19 @@ describe('Chat', () => {
     // that happens to be a pathId elsewhere in the owner's mount must NOT be deletable this way —
     // deleteMessage authorizes against the home owner, so unscoped deletes were an ACL bypass.
     describe('Attachment Delete Security', () => {
-        let chatId: string;
-
-        beforeAll(async () => {
-            const chat = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${aliceRootId}/create/chat`,
-                { fileName: 'Attachment Security Chat' },
-            );
-            chatId = chat.id;
-
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${chatId}/acl`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ add: [{ id: ctx.bob.user.email, read: true, write: true }] }),
-                },
-            );
-        });
-
         test('deleting a message cannot trash a path outside the chat media folder', async () => {
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
             // Alice's private file, in her root — never shared with Bob and not in the chat's media/.
-            const file = new File(['owner-only secret'], 'alice-secret.txt', { type: 'text/plain' });
-            const formData = new FormData();
-            formData.append('file', file);
-            const uploadRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/file/${aliceRootId}`,
-                { method: 'POST', body: formData },
-            );
-            const outsideId = ((await uploadRes.json()) as DrivePath[])[0].id;
+            const outside = await uploadTo(aliceRootId, `alice-secret-${crypto.randomUUID()}.txt`, 'owner-only secret');
 
             // Bob has write to the chat, so he can post and delete his own message. The crafted
             // attachment points at Alice's private pathId, which he cannot write to directly.
-            const msg = await chatPost<ChatMessage>(
-                ctx.bob.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'trying to trash a path I cannot write', attachments: [outsideId] },
-            );
-            const deleteRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages/${msg.id}`,
-                { method: 'DELETE' },
-            );
-            expect(((await deleteRes.json()) as { success: boolean }).success).toBe(true);
+            const msg = await postOk(ctx.bob.user, chatId, {
+                content: 'trying to trash a path I cannot write',
+                attachments: [outside.id],
+            });
+            const deleteRes = await call(ctx.bob.user, 'DELETE', messageUrl(chatId, msg.id));
+            expect(await assertJson<{ success: boolean }>(deleteRes)).toEqual({ success: true });
 
             // Alice's file must survive — it was never in the chat's media/ folder.
             const rootContents = await driveGet<DrivePath[]>(
@@ -716,587 +505,278 @@ describe('Chat', () => {
                 aliceMountId,
                 `folder/${aliceRootId}`,
             );
-            expect(rootContents.find((item: DrivePath) => item.id === outsideId)).toBeDefined();
+            expect(rootContents.map((item) => item.id)).toContain(outside.id);
         });
     });
 
     describe('Slash Commands', () => {
-        let chatId: string;
-        let guest: TestUser;
-
-        beforeAll(async () => {
-            guest = await createTestGuest('Slash Guest');
-            const chat = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${aliceRootId}/create/chat`,
-                { fileName: 'Slash Command Chat' },
-            );
-            chatId = chat.id;
-
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${chatId}/acl`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        add: [
-                            { id: 'bob@test.eigen.is', read: true, write: true },
-                            { id: guest.email, read: true, write: true },
-                        ],
-                    }),
-                },
-            );
-        });
-
         for (const emote of ['dance', 'cheer', 'taunt', 'greet']) {
             test(`/${emote} creates built-in emote`, async () => {
-                const msg = await chatPost<ChatMessage>(
-                    ctx.alice.user.sessionToken,
-                    ctx.alice.user.id,
-                    aliceMountId,
-                    `${chatId}/messages`,
-                    { content: `/${emote}` },
-                );
+                const chatId = await newChat();
+                const msg = await postOk(alice(), chatId, { content: `/${emote}` });
                 expect(msg.type).toBe('emote');
                 expect(msg.content).toBe(`$${emote}`);
             });
         }
 
         test('an emote that may name someone is stored with no target when it names nobody', async () => {
-            const post = (content: string) =>
-                chatPostRaw(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `${chatId}/messages`, {
-                    content,
-                });
-            const wave = await post('/wave');
-            expect(wave.status).toBe(200);
-            const msg = (await wave.json()) as ChatMessage;
+            const chatId = await newChat();
+            const msg = await assertJson<ChatMessage>(await post(alice(), chatId, { content: '/wave' }));
             expect({ type: msg.type, content: msg.content }).toEqual({ type: 'emote', content: '$wave' });
-            const refused = { trout: (await post('/trout')).status, freeText: (await post('/wave everyone')).status };
+            const refused = {
+                trout: (await post(alice(), chatId, { content: '/trout' })).status,
+                freeText: (await post(alice(), chatId, { content: '/wave everyone' })).status,
+            };
             expect(refused).toEqual({ trout: 400, freeText: 400 });
         });
 
         test('/me creates custom emote', async () => {
-            const msg = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: '/me tips hat' },
-            );
+            const chatId = await newChat();
+            const msg = await postOk(alice(), chatId, { content: '/me tips hat' });
             expect(msg.type).toBe('emote');
             expect(msg.content).toBe('tips hat');
         });
 
         test('emote first person for author', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const dance = msgs.find(
-                (m: ChatMessage) => m.type === 'emote' && m.content === 'You dance around the room.',
-            );
-            expect(dance).toBeDefined();
+            const chatId = await newChat();
+            await postOk(alice(), chatId, { content: '/dance' });
+            const msgs = await messagesFor(alice(), chatId);
+            expect(msgs.map((m) => m.content)).toEqual(['You dance around the room.']);
         });
 
         test('emote third person for other user', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.bob.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const dance = msgs.find(
-                (m: ChatMessage) => m.type === 'emote' && m.content.includes('dances around the room.'),
-            );
-            expect(dance).toBeDefined();
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
+            await postOk(alice(), chatId, { content: '/dance' });
+            const msgs = await messagesFor(ctx.bob.user, chatId);
+            expect(msgs.map((m) => m.content)).toEqual([
+                `${formatMention(testRef(ctx.alice.user.id))} dances around the room.`,
+            ]);
         });
 
         test('custom emote formatted with author name for other user', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.bob.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const me = findOrFail(msgs, (m: ChatMessage) => m.type === 'emote' && m.content.includes('tips hat'));
-            expect(me.content).toBe(`${formatMention(testRef(ctx.alice.user.id))} tips hat`);
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
+            await postOk(alice(), chatId, { content: '/me tips hat' });
+            const msgs = await messagesFor(ctx.bob.user, chatId);
+            expect(msgs.map((m) => m.content)).toEqual([`${formatMention(testRef(ctx.alice.user.id))} tips hat`]);
         });
 
         test('/whisper creates whisper message', async () => {
-            const msg = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: `/whisper <@${guest.email}> secret hello` },
-            );
+            const guest = await createTestGuest('Slash Guest');
+            const chatId = await newChat([canWrite(guest)]);
+            const msg = await postOk(alice(), chatId, { content: `/whisper <@${guest.email}> secret hello` });
             expect(msg.type).toBe('whisper');
             expect(msg.whisperTo).toBe(testRef(guest.email));
             expect(msg.content).toBe('secret hello');
         });
 
         test('/tell alias works for whisper', async () => {
-            const msg = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: `/tell <@${guest.email}> tell msg` },
-            );
+            const guest = await createTestGuest('Tell Guest');
+            const chatId = await newChat([canWrite(guest)]);
+            const msg = await postOk(alice(), chatId, { content: `/tell <@${guest.email}> tell msg` });
             expect(msg.type).toBe('whisper');
             expect(msg.content).toBe('tell msg');
         });
 
         test('whisper to someone outside the chat returns error', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content: '/whisper <@nobody@fake.eigen.is> hello' }),
-                },
-            );
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
+            const res = await post(alice(), chatId, { content: '/whisper <@nobody@fake.eigen.is> hello' });
             expect(res.status).toBe(400);
         });
 
         test('whisper to someone outside the chat does not create a message', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const leaked = msgs.find(
-                (m: ChatMessage) => m.content === 'hello' && m.whisperTo === 'nobody@fake.eigen.is',
-            );
-            expect(leaked).toBeUndefined();
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
+            await post(alice(), chatId, { content: '/whisper <@nobody@fake.eigen.is> hello' });
+            expect(await messagesFor(alice(), chatId)).toEqual([]);
         });
 
         test('whisper via type field to someone outside the chat returns error', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        content: 'direct whisper',
-                        type: 'whisper',
-                        whisperTo: 'ghost@fake.eigen.is',
-                    }),
-                },
-            );
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
+            const res = await post(alice(), chatId, {
+                content: 'direct whisper',
+                type: 'whisper',
+                whisperTo: 'ghost@fake.eigen.is',
+            });
             expect(res.status).toBe(400);
         });
 
         test('invalid command returns 400 error', async () => {
-            const response = await chatPostRaw(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: '/unknown command here' },
-            );
+            const chatId = await newChat();
+            const response = await post(alice(), chatId, { content: '/unknown command here' });
             expect(response.status).toBe(400);
         });
 
         test('explicit type overrides command parsing', async () => {
-            const msg = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'explicit emote', type: 'emote' },
-            );
+            const chatId = await newChat();
+            const msg = await postOk(alice(), chatId, { content: 'explicit emote', type: 'emote' });
             expect(msg.type).toBe('emote');
             expect(msg.content).toBe('explicit emote');
         });
     });
 
     describe('Read-Only Access', () => {
-        let chatId: string;
-
-        beforeAll(async () => {
-            const chat = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${aliceRootId}/create/chat`,
-                { fileName: 'Read Only Chat' },
-            );
-            chatId = chat.id;
-
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${chatId}/acl`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        add: [{ id: 'bob@test.eigen.is', read: true, write: false }],
-                    }),
-                },
-            );
-
-            await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                {
-                    content: 'Hello from Alice',
-                },
-            );
-        });
+        // A chat Bob may only read, holding one message of Alice's.
+        async function readOnlyChat(): Promise<{ chatId: string; message: ChatMessage }> {
+            const chatId = await newChat([{ id: ctx.bob.user.email, read: true, write: false }]);
+            return { chatId, message: await postOk(alice(), chatId, { content: 'Hello from Alice' }) };
+        }
 
         test('Bob can read messages with read-only access', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.bob.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            expect(msgs.length).toBeGreaterThanOrEqual(1);
-            const aliceMsg = msgs.find((m: ChatMessage) => m.content === 'Hello from Alice');
-            expect(aliceMsg).toBeDefined();
+            const { chatId } = await readOnlyChat();
+            const msgs = await messagesFor(ctx.bob.user, chatId);
+            expect(msgs.map((m) => m.content)).toEqual(['Hello from Alice']);
         });
 
         test('Bob cannot post message with read-only access', async () => {
-            const res = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content: 'Bob tries to post' }),
-                },
-            );
+            const { chatId } = await readOnlyChat();
+            const res = await post(ctx.bob.user, chatId, { content: 'Bob tries to post' });
             expect(res.status).toBe(403);
         });
 
         test('Bob cannot edit messages with read-only access', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const msg = msgs[0];
-            const res = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages/${msg.id}`,
-                {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content: 'Bob edits' }),
-                },
-            );
+            const { chatId, message } = await readOnlyChat();
+            const res = await call(ctx.bob.user, 'PATCH', messageUrl(chatId, message.id), { content: 'Bob edits' });
             expect(res.status).toBe(403);
         });
 
         test('Bob cannot delete messages with read-only access', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const msg = msgs[0];
-            const res = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages/${msg.id}`,
-                {
-                    method: 'DELETE',
-                },
-            );
+            const { chatId, message } = await readOnlyChat();
+            const res = await call(ctx.bob.user, 'DELETE', messageUrl(chatId, message.id));
             expect(res.status).toBe(403);
         });
 
         test('Bob cannot use slash commands with read-only access', async () => {
-            const res = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content: '/dance' }),
-                },
-            );
+            const { chatId } = await readOnlyChat();
+            const res = await post(ctx.bob.user, chatId, { content: '/dance' });
             expect(res.status).toBe(403);
         });
 
         test('Bob cannot whisper with read-only access', async () => {
-            const res = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content: 'secret', type: 'whisper', whisperTo: ctx.alice.user.id }),
-                },
-            );
+            const { chatId } = await readOnlyChat();
+            const res = await post(ctx.bob.user, chatId, {
+                content: 'secret',
+                type: 'whisper',
+                whisperTo: ctx.alice.user.id,
+            });
             expect(res.status).toBe(403);
         });
 
         test('Alice can still post (owner has write access)', async () => {
-            const msg = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'Alice can still write' },
-            );
+            const { chatId } = await readOnlyChat();
+            const msg = await postOk(alice(), chatId, { content: 'Alice can still write' });
             expect(msg.type).toBe('message');
             expect(msg.content).toBe('Alice can still write');
         });
 
         test('Bob read-only messages not leaked from failed posts', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.bob.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const bobMsg = msgs.find((m: ChatMessage) => m.content === 'Bob tries to post');
-            expect(bobMsg).toBeUndefined();
+            const { chatId } = await readOnlyChat();
+            await post(ctx.bob.user, chatId, { content: 'Bob tries to post' });
+            const msgs = await messagesFor(ctx.bob.user, chatId);
+            expect(msgs.map((m) => m.content)).toEqual(['Hello from Alice']);
         });
 
         test('upgrading Bob to write allows posting', async () => {
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${chatId}/acl`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        add: [{ id: ctx.bob.user.id, read: true, write: true }],
-                    }),
-                },
-            );
+            const { chatId } = await readOnlyChat();
+            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${chatId}/acl`, {
+                add: [{ id: ctx.bob.user.id, read: true, write: true }],
+            });
 
-            const msg = await chatPost<ChatMessage>(
-                ctx.bob.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'Bob can now write!' },
-            );
+            const msg = await postOk(ctx.bob.user, chatId, { content: 'Bob can now write!' });
             expect(msg.type).toBe('message');
             expect(msg.content).toBe('Bob can now write!');
         });
     });
 
     describe('New Emote Commands', () => {
-        let chatId: string;
-
-        beforeAll(async () => {
-            const chat = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${aliceRootId}/create/chat`,
-                { fileName: 'Emote Chat' },
-            );
-            chatId = chat.id;
-        });
-
         for (const emote of ['allthethings', 'facepalm', 'shrug', 'flip']) {
             test(`/${emote} creates emote`, async () => {
-                const msg = await chatPost<ChatMessage>(
-                    ctx.alice.user.sessionToken,
-                    ctx.alice.user.id,
-                    aliceMountId,
-                    `${chatId}/messages`,
-                    { content: `/${emote}` },
-                );
+                const chatId = await newChat();
+                const msg = await postOk(alice(), chatId, { content: `/${emote}` });
                 expect(msg.type).toBe('emote');
                 expect(msg.content).toBe(`$${emote}`);
             });
         }
 
+        // The author reads an emote in the first person.
+        async function readByAuthor(command: string): Promise<string[]> {
+            const chatId = await newChat();
+            await postOk(alice(), chatId, { content: command });
+            return (await messagesFor(alice(), chatId)).map((m) => m.content);
+        }
+
         test('allthethings emote shows correct first person text', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const emote = findOrFail(
-                msgs,
-                (m: ChatMessage) => m.type === 'emote' && m.content.includes('ALL THE THINGS'),
-            );
-            expect(emote.content).toContain('\\o/');
+            expect(await readByAuthor('/allthethings')).toEqual([
+                'You raise your arms dramatically and declare: ALL THE THINGS! \\o/',
+            ]);
         });
 
         test('shrug emote shows kaomoji', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const emote = findOrFail(msgs, (m: ChatMessage) => m.type === 'emote' && m.content.includes('shrug'));
-            expect(emote.content).toContain('¯\\_(ツ)_/¯');
+            expect(await readByAuthor('/shrug')).toEqual(['You shrug. ¯\\_(ツ)_/¯']);
         });
 
         test('flip emote shows table flip', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const emote = findOrFail(msgs, (m: ChatMessage) => m.type === 'emote' && m.content.includes('flip'));
-            expect(emote.content).toContain('(╯°□°)╯︵ ┻━┻');
+            expect(await readByAuthor('/flip')).toEqual(['You flip the table! (╯°□°)╯︵ ┻━┻']);
         });
     });
 
     describe('Backend Validation', () => {
-        let chatId: string;
-
-        beforeAll(async () => {
-            const chat = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${aliceRootId}/create/chat`,
-                { fileName: 'Validation Chat' },
-            );
-            chatId = chat.id;
-
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${chatId}/acl`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        add: [{ id: 'bob@test.eigen.is', read: true, write: true }],
-                    }),
-                },
-            );
-        });
-
         test('whisper to non-email target returns 400', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content: '/whisper bob hello there' }),
-                },
-            );
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
+            const res = await post(alice(), chatId, { content: '/whisper bob hello there' });
             expect(res.status).toBe(400);
         });
 
         test('whisper via type field with non-email target returns 400', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content: 'hello', type: 'whisper', whisperTo: 'justAUsername' }),
-                },
-            );
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
+            const res = await post(alice(), chatId, { content: 'hello', type: 'whisper', whisperTo: 'justAUsername' });
             expect(res.status).toBe(400);
         });
 
         test('whisper to non-email does not store message', async () => {
-            const msgs = await chatGet<ChatMessage[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            const leaked = msgs.find((m: ChatMessage) => m.content.includes('hello there') || m.whisperTo === 'bob');
-            expect(leaked).toBeUndefined();
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
+            await post(alice(), chatId, { content: '/whisper bob hello there' });
+            await post(alice(), chatId, { content: 'hello', type: 'whisper', whisperTo: 'justAUsername' });
+            expect(await messagesFor(alice(), chatId)).toEqual([]);
         });
 
         test('whisper by reference to someone in the chat succeeds', async () => {
-            const msg = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'valid whisper', type: 'whisper', whisperTo: ctx.bob.user.id },
-            );
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
+            const msg = await postOk(alice(), chatId, {
+                content: 'valid whisper',
+                type: 'whisper',
+                whisperTo: ctx.bob.user.id,
+            });
             expect(msg.type).toBe('whisper');
             expect(msg.content).toBe('valid whisper');
         });
 
         test('delete message by non-owner fails', async () => {
-            const msg = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'Alice message' },
-            );
-
-            const delRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages/${msg.id}`,
-                {
-                    method: 'DELETE',
-                },
-            );
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
+            const msg = await postOk(alice(), chatId, { content: 'Alice message' });
+            const delRes = await call(ctx.bob.user, 'DELETE', messageUrl(chatId, msg.id));
             expect(delRes.status).toBe(404);
         });
 
         test('edit message by non-owner fails', async () => {
-            const msg = await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'Alice message to edit' },
-            );
-
-            const editRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages/${msg.id}`,
-                {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content: 'Bob should not edit this' }),
-                },
-            );
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
+            const msg = await postOk(alice(), chatId, { content: 'Alice message to edit' });
+            const editRes = await call(ctx.bob.user, 'PATCH', messageUrl(chatId, msg.id), {
+                content: 'Bob should not edit this',
+            });
             expect(editRes.status).toBe(404);
         });
 
         test('/tell alias with non-email target returns 400', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content: '/tell noEmail hi' }),
-                },
-            );
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
+            const res = await post(alice(), chatId, { content: '/tell noEmail hi' });
             expect(res.status).toBe(400);
         });
     });
 
     describe('Delete Chat', () => {
         test('create and delete chat', async () => {
-            const chat = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${aliceRootId}/create/chat`,
-                { fileName: 'Deletable Chat' },
-            );
+            const chatId = await newChat();
 
-            const res = await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [chat.id]);
+            const res = await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [chatId]);
             expect(await bulkFailures(res)).toEqual([]);
 
             const contents = await driveGet<DrivePath[]>(
@@ -1305,160 +785,111 @@ describe('Chat', () => {
                 aliceMountId,
                 `folder/${aliceRootId}`,
             );
-            const deleted = contents.find((item: DrivePath) => item.id === chat.id);
-            expect(deleted).toBeUndefined();
+            expect(contents.map((item) => item.id)).not.toContain(chatId);
         });
     });
 
     describe('Activity Notifications', () => {
-        let chatId: string;
-
-        beforeAll(async () => {
-            const chat = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${aliceRootId}/create/chat`,
-                { fileName: 'Notification Chat' },
-            );
-            chatId = chat.id;
-
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${chatId}/acl`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        add: [
-                            { id: ctx.bob.user.email, read: true, write: true },
-                            { id: ctx.charlie.user.email, read: true, write: true },
-                        ],
-                    }),
-                },
-            );
-
-            // Clear any existing notifications
-            await authedRequest(ctx.bob.user.sessionToken, `/notifications/${ctx.bob.user.id}/mark-all-read`, {
-                method: 'POST',
-            });
-            await authedRequest(ctx.charlie.user.sessionToken, `/notifications/${ctx.charlie.user.id}/mark-all-read`, {
-                method: 'POST',
-            });
+        const thread = (pathId: string, chatName?: string) => ({
+            ownerId: ctx.alice.user.id,
+            mountId: aliceMountId,
+            pathId,
+            chatName,
         });
 
+        // The user's notifications for one tag, once `ready` holds for them.
+        function noticesWhen(
+            user: TestUser,
+            tag: string,
+            ready: (rows: Notification[]) => boolean,
+            what: string,
+        ): Promise<Notification[]> {
+            return notificationsWhen(
+                user.sessionToken,
+                user.id,
+                (rows) => ready(rows.filter((n) => n.tag === tag)),
+                what,
+            ).then((rows) => rows.filter((n) => n.tag === tag));
+        }
+
+        async function noticesNow(user: TestUser, tag: string): Promise<Notification[]> {
+            const rows = await assertJson<Notification[]>(
+                await authedRequest(user.sessionToken, `/notifications/${user.id}`),
+            );
+            return rows.filter((n) => n.tag === tag);
+        }
+
         test('posting a message notifies previous participants', async () => {
-            // Alice posts first message
-            await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'Hello from Alice' },
-            );
-
+            const name = `Notification ${crypto.randomUUID()}`;
+            const chatId = await newChat([canWrite(ctx.bob.user), canWrite(ctx.charlie.user)], name);
+            await postOk(alice(), chatId, { content: 'Hello from Alice' });
             // Bob posts second message — Alice (owner + previous author) should be notified
-            await chatPost<ChatMessage>(
-                ctx.bob.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'Hello from Bob' },
-            );
+            await postOk(ctx.bob.user, chatId, { content: 'Hello from Bob' });
 
-            const notifications = await notificationsWhen(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                (rows) => rows.some((n) => n.type === 'chat-message' && n.title.includes('Notification Chat')),
+            const [notice] = await noticesWhen(
+                alice(),
+                chatActivityTag(thread(chatId)),
+                (rows) => rows.length > 0,
                 'the chat-message notification',
             );
-            const chatNotification = notifications.find(
-                (n) => n.type === 'chat-message' && n.title.includes('Notification Chat'),
-            );
-            expect(chatNotification).toBeDefined();
-            expect(chatNotification!.actor).toBe(testRef(ctx.bob.user.id));
-            expect(chatNotification!.title).toBe('New message from Bob Test in "Notification Chat"');
-            expect(chatNotification!.body).toBe('Hello from Bob');
+            expect({ type: notice.type, actor: notice.actor, title: notice.title, body: notice.body }).toEqual({
+                type: 'chat-message',
+                actor: testRef(ctx.bob.user.id),
+                title: `New message from Bob Test in "${name}"`,
+                body: 'Hello from Bob',
+            });
         });
 
         test('author does not receive own notification', async () => {
-            const res = await authedRequest(ctx.bob.user.sessionToken, `/notifications/${ctx.bob.user.id}`);
-            const notifications = (await res.json()) as Notification[];
-            const selfNotification = notifications.find(
-                (n) => n.type === 'chat-message' && n.actor === ctx.bob.user.id,
-            );
-            expect(selfNotification).toBeUndefined();
+            const chatId = await newChat([canWrite(ctx.bob.user), canWrite(ctx.charlie.user)]);
+            await postOk(alice(), chatId, { content: 'Hello from Alice' });
+            await postOk(ctx.bob.user, chatId, { content: 'Hello from Bob' });
+            const tag = chatActivityTag(thread(chatId));
+            // Alice's notice is the same delivery that would have reached Bob.
+            await noticesWhen(alice(), tag, (rows) => rows.length > 0, 'the notice to Alice');
+            expect(await noticesNow(ctx.bob.user, tag)).toEqual([]);
         });
 
         test('whisper notifies only the recipient', async () => {
-            // Clear notifications
-            await authedRequest(ctx.bob.user.sessionToken, `/notifications/${ctx.bob.user.id}/mark-all-read`, {
-                method: 'POST',
-            });
-            await authedRequest(ctx.charlie.user.sessionToken, `/notifications/${ctx.charlie.user.id}/mark-all-read`, {
-                method: 'POST',
-            });
+            const chatId = await newChat([canWrite(ctx.bob.user), canWrite(ctx.charlie.user)]);
+            await postOk(alice(), chatId, { content: 'Whisper for Bob', type: 'whisper', whisperTo: ctx.bob.user.id });
+            const tag = chatActivityTag(thread(chatId));
 
-            await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: 'Whisper for Bob', type: 'whisper', whisperTo: ctx.bob.user.id },
-            );
-
-            // Bob should get a notification
-            const bobNotifications = await notificationsWhen(
-                ctx.bob.user.sessionToken,
-                ctx.bob.user.id,
-                (rows) => rows.some((n) => !n.read && n.body === 'Whisper for Bob'),
-                'the whisper notification',
-            );
-            const bobWhisperNotif = bobNotifications.find((n) => !n.read && n.body === 'Whisper for Bob');
-            expect(bobWhisperNotif).toBeDefined();
-            expect(bobWhisperNotif!.type).toBe('chat-message');
-
-            // Charlie should NOT get a notification for the whisper
-            const charlieRes = await authedRequest(
-                ctx.charlie.user.sessionToken,
-                `/notifications/${ctx.charlie.user.id}`,
-            );
-            const charlieNotifications = (await charlieRes.json()) as Notification[];
-            const charlieWhisperNotif = charlieNotifications.find((n) => !n.read && n.body === 'Whisper for Bob');
-            expect(charlieWhisperNotif).toBeUndefined();
+            const bobNotices = await noticesWhen(ctx.bob.user, tag, (rows) => rows.length > 0, 'the whisper notice');
+            expect(bobNotices.map((n) => ({ type: n.type, body: n.body }))).toEqual([
+                { type: 'chat-message', body: 'Whisper for Bob' },
+            ]);
+            // The whisper's one delivery reached Bob, so Charlie's would have landed by now.
+            expect(await noticesNow(ctx.charlie.user, tag)).toEqual([]);
         });
 
         test('mentioned user gets mention notification but not chat-message', async () => {
-            // Clear notifications
-            await authedRequest(ctx.bob.user.sessionToken, `/notifications/${ctx.bob.user.id}/mark-all-read`, {
-                method: 'POST',
-            });
+            const name = `Mention ${crypto.randomUUID()}`;
+            const chatId = await newChat([canWrite(ctx.bob.user), canWrite(ctx.charlie.user)], name);
+            // Charlie writes first, so the mention's activity notice reaches him and fences the check on Bob.
+            await postOk(ctx.charlie.user, chatId, { content: 'Charlie was here' });
+            const content = `Hey ${formatMention(testRef(ctx.bob.user.id))} check this out`;
+            await postOk(alice(), chatId, { content });
 
-            await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-                { content: `Hey ${formatMention(testRef(ctx.bob.user.id))} check this out` },
-            );
-
-            const notifications = await notificationsWhen(
-                ctx.bob.user.sessionToken,
-                ctx.bob.user.id,
-                (rows) => rows.some((n) => !n.read && n.type === 'mention-chat'),
+            const [mention] = await noticesWhen(
+                ctx.bob.user,
+                chatMentionTag(thread(chatId), testRef(ctx.bob.user.id)),
+                (rows) => rows.length > 0,
                 'the mention notification',
             );
-            const unread = notifications.filter((n) => !n.read);
-            const mention = unread.find((n) => n.type === 'mention-chat');
-            const chatMessage = unread.find((n) => n.type === 'chat-message');
-            expect(mention).toBeDefined();
-            expect(chatMessage).toBeUndefined();
-            expect(mention!.title).toBe('Alice Test mentioned you in "Notification Chat"');
+            expect({ type: mention.type, title: mention.title }).toEqual({
+                type: 'mention-chat',
+                title: `Alice Test mentioned you in "${name}"`,
+            });
+            const activity = chatActivityTag(thread(chatId));
+            await noticesWhen(ctx.charlie.user, activity, (rows) => rows.some((n) => n.body === content), 'Charlie');
+            expect(await noticesNow(ctx.bob.user, activity)).toEqual([]);
         });
 
         // The message is stored before its notifications go out. A lookup that fails then costs only
         // that one notification, never the answer of a message that is posted already.
         test('a failed lookup of a mentioned user still answers the post', async () => {
+            const chatId = await newChat([canWrite(ctx.bob.user), canWrite(ctx.charlie.user)]);
             const resolveReference = references.resolveReference;
             let bobLookups = 0;
             // The chat's members are read in one batch before the post; the lookup of Bob for his mention fails.
@@ -1468,42 +899,28 @@ describe('Chat', () => {
                 throw new Error('auth db down');
             });
             const errors = spyOn(console, 'error').mockImplementation(() => {});
+            const content = `Lookup fails for ${formatMention(testRef(ctx.bob.user.id))}`;
             let res: Response;
             try {
-                res = await chatPostRaw(
-                    ctx.alice.user.sessionToken,
-                    ctx.alice.user.id,
-                    aliceMountId,
-                    `${chatId}/messages`,
-                    {
-                        content: `Lookup fails for ${formatMention(testRef(ctx.bob.user.id))}`,
-                    },
-                );
+                res = await post(alice(), chatId, { content });
             } finally {
                 lookup.mockRestore();
                 errors.mockRestore();
             }
             expect(bobLookups).toBeGreaterThan(0);
             expect(res.status).toBe(200);
-            const listed = await chatGet<ChatMessage[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${chatId}/messages`,
-            );
-            expect(
-                listed.some((m) => m.content === `Lookup fails for ${formatMention(testRef(ctx.bob.user.id))}`),
-            ).toBe(true);
+            const listed = await messagesFor(alice(), chatId);
+            expect(listed.map((m) => m.content)).toEqual([content]);
         });
 
         test('embedded chat uses comment-reply notification type', async () => {
-            // Create a doc (which has an embedded chat)
+            const docName = `Comment Notify Doc ${crypto.randomUUID()}`;
             const doc = await drivePost<DrivePath>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 aliceMountId,
                 `folder/${aliceRootId}/create/doc`,
-                { fileName: 'Comment Notify Doc' },
+                { fileName: docName },
             );
             const docContents = await driveGet<DrivePath[]>(
                 ctx.alice.user.sessionToken,
@@ -1519,52 +936,26 @@ describe('Chat', () => {
                 `folder/${chatFolder.id}/create/chat`,
                 { fileName: 'General' },
             );
-
-            // Share doc with Bob
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/acl`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ add: [{ id: ctx.bob.user.email, read: true, write: true }] }),
-                },
-            );
-
-            // Alice posts in the embedded chat
-            await chatPost<ChatMessage>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${embeddedChat.id}/messages`,
-                { content: 'First comment' },
-            );
-
-            // Clear Bob's notifications
-            await authedRequest(ctx.bob.user.sessionToken, `/notifications/${ctx.bob.user.id}/mark-all-read`, {
-                method: 'POST',
+            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${doc.id}/acl`, {
+                add: [canWrite(ctx.bob.user)],
             });
 
+            await postOk(alice(), embeddedChat.id, { content: 'First comment' });
             // Bob posts in the embedded chat — Alice should get comment-reply
-            await chatPost<ChatMessage>(
-                ctx.bob.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `${embeddedChat.id}/messages`,
-                { content: 'Reply comment' },
-            );
+            await postOk(ctx.bob.user, embeddedChat.id, { content: 'Reply comment' });
 
-            const notifications = await notificationsWhen(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                (rows) => rows.some((n) => !n.read && n.type === 'comment-reply'),
+            const [notice] = await noticesWhen(
+                alice(),
+                chatActivityTag(thread(doc.id, embeddedChat.name)),
+                (rows) => rows.length > 0,
                 'the comment-reply notification',
             );
-            const commentNotif = notifications.find((n) => !n.read && n.type === 'comment-reply');
-            expect(commentNotif).toBeDefined();
-            expect(commentNotif!.title).toBe('Bob Test commented on "Comment Notify Doc"');
-            expect(commentNotif!.body).toBe('Reply comment');
-            expect(commentNotif!.details).toEqual({ pathType: 'doc' });
+            expect({ type: notice.type, title: notice.title, body: notice.body, details: notice.details }).toEqual({
+                type: 'comment-reply',
+                title: `Bob Test commented on "${docName}"`,
+                body: 'Reply comment',
+                details: { pathType: 'doc' },
+            });
         });
     });
 });
@@ -1608,9 +999,9 @@ describe('Chat room-db schema migrations', () => {
     });
 
     const versionOf = (mdb: ManagedDatabase<typeof CHAT_ROOM_DB_CONFIG.schema>) =>
-        (mdb.db.all(sql`SELECT version FROM __schema_version WHERE id = 1`)[0] as { version: number }).version;
+        mdb.db.all<{ version: number }>(sql`SELECT version FROM __schema_version WHERE id = 1`)[0].version;
     const columnsOf = (mdb: ManagedDatabase<typeof CHAT_ROOM_DB_CONFIG.schema>) =>
-        (mdb.db.all(sql`PRAGMA table_info(messages)`) as { name: string }[]).map((c) => c.name);
+        mdb.db.all<{ name: string }>(sql`PRAGMA table_info(messages)`).map((c) => c.name);
 
     test('a fresh chat db reaches v3 with an author column, no authorId and no read_state table', async () => {
         const mdb = new ManagedDatabase(CHAT_ROOM_DB_CONFIG, nextDbPath());
@@ -1621,14 +1012,14 @@ describe('Chat room-db schema migrations', () => {
         expect(columnsOf(mdb)).not.toContain('authorEmail');
         expect(columnsOf(mdb)).not.toContain('authorId');
 
-        const tables = (mdb.db.all(sql`SELECT name FROM sqlite_master WHERE type='table'`) as { name: string }[]).map(
-            (r) => r.name,
-        );
+        const tables = mdb.db
+            .all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type='table'`)
+            .map((r) => r.name);
         expect(tables).not.toContain('read_state');
 
-        const indexes = (mdb.db.all(sql`SELECT name FROM sqlite_master WHERE type='index'`) as { name: string }[]).map(
-            (r) => r.name,
-        );
+        const indexes = mdb.db
+            .all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type='index'`)
+            .map((r) => r.name);
         expect(indexes).not.toContain('idx_messages_authorId');
 
         await mdb.close();
@@ -1651,9 +1042,9 @@ describe('Chat room-db schema migrations', () => {
         expect(versionOf(mdb)).toBe(3);
         expect(columnsOf(mdb)).not.toContain('authorId');
 
-        const tables = (mdb.db.all(sql`SELECT name FROM sqlite_master WHERE type='table'`) as { name: string }[]).map(
-            (r) => r.name,
-        );
+        const tables = mdb.db
+            .all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type='table'`)
+            .map((r) => r.name);
         expect(tables).not.toContain('read_state');
 
         expect(mdb.db.all(sql`SELECT id, author, content FROM messages`)).toEqual([

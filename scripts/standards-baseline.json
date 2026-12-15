@@ -102,11 +102,9 @@
     "apps/api/src/test/home/snapshot-home-held.test.ts": 1,
     "apps/api/src/test/mail-test-helpers.ts": 1,
     "apps/api/src/test/mail/mail-custom-mailboxes.test.ts": 1,
-    "apps/api/src/test/preview/preview.test.ts": 4,
     "apps/api/src/test/server/server-files.test.ts": 2,
     "apps/api/src/test/server/setup-token.test.ts": 1,
-    "apps/api/src/test/server/sse.test.ts": 4,
-    "apps/api/src/test/webdav/lock-manager.test.ts": 2
+    "apps/api/src/test/server/sse.test.ts": 4
   },
   "test-timeout-arg": {
     "apps/api/src/test/acl/raw-databases.test.ts": 3,
@@ -114,10 +112,6 @@
     "apps/api/src/test/auth/sso-proxy-path.test.ts": 1,
     "apps/api/src/test/caldav/caldav.test.ts": 1,
     "apps/api/src/test/calendar/calendar-transfer-routes.test.ts": 4,
-    "apps/api/src/test/carddav/carddav.test.ts": 1,
-    "apps/api/src/test/contacts/card-store.test.ts": 2,
-    "apps/api/src/test/contacts/contacts-bulk.test.ts": 6,
-    "apps/api/src/test/contacts/contacts-photos.test.ts": 1,
     "apps/api/src/test/export/canvas-pdf.test.ts": 3,
     "apps/api/src/test/export/canvas-transform.test.ts": 1,
     "apps/api/src/test/export/doc-export.test.ts": 38,
@@ -149,17 +143,11 @@
     "apps/api/src/test/import/sheets/names.test.ts": 1,
     "apps/api/src/test/import/slides-import.test.ts": 23,
     "apps/api/src/test/instance-lock.test.ts": 1,
-    "apps/api/src/test/preview/eigenslides-render.test.ts": 1,
-    "apps/api/src/test/preview/preview.test.ts": 8,
-    "apps/api/src/test/preview/sheets-preview.test.ts": 2,
-    "apps/api/src/test/preview/thumbnail-worker.test.ts": 4,
-    "apps/api/src/test/preview/video-thumbnail.test.ts": 1,
     "apps/api/src/test/server/demo-mode.test.ts": 1,
     "apps/api/src/test/server/seed-demo.test.ts": 1,
     "apps/api/src/test/server/server-files.test.ts": 1,
     "apps/api/src/test/server/setup-token.test.ts": 5,
     "apps/api/src/test/server/shutdown-drain.test.ts": 2,
-    "apps/api/src/test/shared/sharp-resize.test.ts": 2,
-    "apps/api/src/test/webdav/locks.test.ts": 1
+    "apps/api/src/test/shared/sharp-resize.test.ts": 2
   }
 }

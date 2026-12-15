@@ -37,7 +37,7 @@ describe('Comment lifecycle via chat-create', () => {
             ctx.alice.user.id,
             mountId,
             `folder/${mountRootId}/create/doc`,
-            { fileName: 'chat-create-test' },
+            { fileName: `chat-create-test-${crypto.randomUUID()}` },
         );
         docId = doc.id;
 
@@ -58,57 +58,52 @@ describe('Comment lifecycle via chat-create', () => {
         return assertJson<CommentEntry[]>(res);
     }
 
-    test('chat created under container/chat/ → comments.db row', async () => {
-        await drivePost<DrivePath>(
+    // A comment thread of its own in the doc, by its file name.
+    async function newThread(): Promise<DrivePath> {
+        return drivePost<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
             `folder/${docChatFolderId}/create/chat`,
-            { fileName: 'inside-container' },
+            { fileName: `thread-${crypto.randomUUID()}` },
         );
+    }
 
-        const row = (await listComments()).find((r) => r.chatName === 'inside-container.eigenchat');
-        expect(row).toBeDefined();
-        expect(row!.status).toBe('open');
-        expect(row!.messageCount).toBe(0);
+    test('chat created under container/chat/ → comments.db row', async () => {
+        const thread = await newThread();
+
+        const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === thread.name);
+        expect({ status: row.status, messageCount: row.messageCount }).toEqual({ status: 'open', messageCount: 0 });
     });
 
     test('chat created at mount root (no container) → no comments.db row created', async () => {
+        const standalone = `standalone-${crypto.randomUUID()}`;
         await drivePost<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
             `folder/${mountRootId}/create/chat`,
-            { fileName: 'standalone' },
+            { fileName: standalone },
         );
 
-        expect((await listComments()).find((r) => r.chatName === 'standalone.eigenchat')).toBeUndefined();
+        expect((await listComments()).map((r) => r.chatName)).not.toContain(`${standalone}.eigenchat`);
     });
 
     test('post message → row updates messageCount, lastAuthor, lastActivityAt', async () => {
-        const chatName = 'inside-container.eigenchat';
-
-        // Find the chat by name so we can post a message to it
-        const chatChildren = await driveGet<DrivePath[]>(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            `folder/${docChatFolderId}`,
-        );
-        const chat = findOrFail(chatChildren, (c: DrivePath) => c.name === chatName);
+        const chat = await newThread();
 
         await chatPost(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `${chat.id}/messages`, {
             content: `hello ${ctx.bob.user.email}`,
         });
 
-        const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
+        const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chat.name);
         expect(row.messageCount).toBe(1);
         expect(row.lastAuthor).toBe(testRef(ctx.alice.user.id));
-        expect(row.lastActivityAt).toBeTruthy();
+        expect(row.lastActivityAt).toBeInstanceOf(Date);
     });
 
     test('resolve → status=resolved + resolvedBy set; re-open → status=open + resolvedBy null', async () => {
-        const chatName = 'inside-container.eigenchat';
+        const chatName = (await newThread()).name;
         const base = `/collab/${ctx.alice.user.id}/${mountId}/${docId}/comments/${chatName}`;
 
         await assertJson(
@@ -122,7 +117,7 @@ describe('Comment lifecycle via chat-create', () => {
         let row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
         expect(row.status).toBe('resolved');
         expect(row.resolvedBy).toBe(testRef(ctx.alice.user.id));
-        expect(row.resolvedAt).toBeTruthy();
+        expect(row.resolvedAt).toBeInstanceOf(Date);
 
         await assertJson(
             await authedRequest(ctx.alice.user.sessionToken, `${base}/status`, {
@@ -139,6 +134,7 @@ describe('Comment lifecycle via chat-create', () => {
     });
 
     test('bob creates a chat in alice-shared doc → it gets its row', async () => {
+        const byBob = `by-bob-${crypto.randomUUID()}`;
         // Give bob write access to the doc container so he can create a chat inside it
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
             add: [{ id: ctx.bob.user.email, read: true, write: true }],
@@ -149,10 +145,10 @@ describe('Comment lifecycle via chat-create', () => {
             ctx.alice.user.id,
             mountId,
             `folder/${docChatFolderId}/create/chat`,
-            { fileName: 'by-bob' },
+            { fileName: byBob },
         );
 
-        expect((await listComments()).some((r) => r.chatName === 'by-bob.eigenchat')).toBe(true);
+        expect((await listComments()).map((r) => r.chatName)).toContain(`${byBob}.eigenchat`);
     });
 
     test('status PATCH on a nonexistent chatName → 404, no history event', async () => {
@@ -187,10 +183,11 @@ describe('Comment lifecycle via chat-create', () => {
         });
         expect(ghostEvent).toBe(false);
     });
+
     test('a second delete of a message is refused and leaves the reply count alone', async () => {
         const { sessionToken: token, id: ownerId } = ctx.alice.user;
         const chat = await drivePost<DrivePath>(token, ownerId, mountId, `folder/${docChatFolderId}/create/chat`, {
-            fileName: 'delete-twice',
+            fileName: `delete-twice-${crypto.randomUUID()}`,
         });
         await chatPost(token, ownerId, mountId, `${chat.id}/messages`, { content: 'stays' });
         const gone = await chatPost<ChatMessage>(token, ownerId, mountId, `${chat.id}/messages`, { content: 'goes' });
@@ -198,7 +195,7 @@ describe('Comment lifecycle via chat-create', () => {
         expect((await authedRequest(token, url, { method: 'DELETE' })).status).toBe(200);
         expect((await authedRequest(token, url, { method: 'DELETE' })).status).toBe(404);
 
-        const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === 'delete-twice.eigenchat');
+        const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chat.name);
         expect(row.messageCount).toBe(1);
     });
 
@@ -207,7 +204,7 @@ describe('Comment lifecycle via chat-create', () => {
     test('two posts at once leave both messages in the thread search text', async () => {
         const { sessionToken: token, id: ownerId } = ctx.alice.user;
         const chat = await drivePost<DrivePath>(token, ownerId, mountId, `folder/${docChatFolderId}/create/chat`, {
-            fileName: 'two-posts',
+            fileName: `two-posts-${crypto.randomUUID()}`,
         });
         const home = await getHome(ownerId);
         const entered = Promise.withResolvers<void>();
@@ -233,7 +230,7 @@ describe('Comment lifecycle via chat-create', () => {
             home.drive,
             mountId,
             docId,
-            async (index) => (await index.get('two-posts.eigenchat'))?.recentText,
+            async (index) => (await index.get(chat.name))?.recentText,
         );
         expect(recentText).toContain('first post');
         expect(recentText).toContain('second post');

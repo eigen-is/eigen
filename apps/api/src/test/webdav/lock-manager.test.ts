@@ -67,11 +67,15 @@ describe('LockManager', () => {
         expect(lock.expiresAt).toBe(before);
     });
 
-    test('refresh returns null for expired lock', async () => {
+    test('refresh returns null for expired lock', () => {
         const m = new LockManager(noHold);
         const lock = m.acquire(exclusive({ ttlMs: 1 }));
-        await new Promise((r) => setTimeout(r, 5));
-        expect(m.refresh('p1', 'u1', `<${lock.token}>`, LOCK_DEFAULT_TTL_MS)).toBeUndefined();
+        const later = spyOn(Date, 'now').mockReturnValue(lock.expiresAt + 1);
+        try {
+            expect(m.refresh('p1', 'u1', `<${lock.token}>`, LOCK_DEFAULT_TTL_MS)).toBeUndefined();
+        } finally {
+            later.mockRestore();
+        }
     });
 
     test('release removes the lock', () => {
@@ -81,11 +85,15 @@ describe('LockManager', () => {
         expect(m.listForPath('p1')).toHaveLength(0);
     });
 
-    test('expired locks gc out of listForPath', async () => {
+    test('expired locks gc out of listForPath', () => {
         const m = new LockManager(noHold);
-        m.acquire(exclusive({ ttlMs: 1 }));
-        await new Promise((r) => setTimeout(r, 5));
-        expect(m.listForPath('p1')).toHaveLength(0);
+        const lock = m.acquire(exclusive({ ttlMs: 1 }));
+        const later = spyOn(Date, 'now').mockReturnValue(lock.expiresAt + 1);
+        try {
+            expect(m.listForPath('p1')).toHaveLength(0);
+        } finally {
+            later.mockRestore();
+        }
     });
 
     test('locksByPath groups the live locks by their path and leaves out the expired', () => {

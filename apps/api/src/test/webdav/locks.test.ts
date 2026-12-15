@@ -3,17 +3,18 @@ import { parseXml, xmlChild } from '../../lib/core/xml';
 import { getHome } from '../../lib/home';
 import type { TestContext } from '../setup';
 import { driveMove, drivePut, driveTrash, getTestContext } from '../setup';
-import { getDefaultMountId, webdavRequest, whenAllFindMissing } from './setup';
+import { getDefaultMountId, runFolder, webdavRequest, whenAllFindMissing } from './setup';
 
 describe('WebDAV LOCK/UNLOCK', () => {
     let ctx: TestContext;
     let mountId: string;
     let baseHref: string;
+    let runPath: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
-        baseHref = `/webdav/${ctx.alice.user.id}/${mountId}`;
+        ({ href: baseHref, path: runPath } = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId));
     });
 
     // A LOCK on `url` in `scope` by Alice unless `email` names another user, naming `owner` if given.
@@ -50,18 +51,19 @@ describe('WebDAV LOCK/UNLOCK', () => {
         return (res.headers.get('Lock-Token') ?? '').replace(/^</, '').replace(/>$/, '');
     }
 
-    async function lockFile(name: string, ownerName = 'Alice'): Promise<{ token: string; url: string }> {
+    async function lockFile(name: string, ownerName = 'Alice'): Promise<{ token: string; url: string; body: string }> {
         const url = `${baseHref}/${name}`;
         await webdavRequest(ctx.alice.user.email, 'PUT', url, { body: 'lockable' });
         const lock = await lockRequest(url, { owner: ownerName, timeout: 'Second-60' });
         expect(lock.status).toBe(200);
-        const token = lock.headers.get('Lock-Token')!.replace(/^</, '').replace(/>$/, '');
-        return { token, url };
+        return { token: lockTokenOf(lock), url, body: await lock.text() };
     }
 
     test('LOCK returns 200 + activelock body + Lock-Token header', async () => {
-        const { token } = await lockFile('lock-basic.txt');
+        const { token, body } = await lockFile('lock-basic.txt');
         expect(token).toMatch(/^urn:uuid:/);
+        expect(body).toContain(`<D:activelock>`);
+        expect(body).toContain(`<D:locktoken><D:href>${token}</D:href></D:locktoken>`);
     });
 
     test('PUT without If: <token> on locked file → 423', async () => {
@@ -187,9 +189,9 @@ describe('WebDAV LOCK/UNLOCK', () => {
     test('DELETE releases the source lock from LockManager', async () => {
         const { token, url } = await lockFile('lock-delete-release.txt');
         const home = await getHome(ctx.alice.user.id);
-        const path = await home.drive.resolvePath(mountId, '/lock-delete-release.txt');
-        expect(path).not.toBeNull();
-        const pathId = path!.id;
+        const path = await home.drive.resolvePath(mountId, `${runPath}/lock-delete-release.txt`);
+        if (!path) throw new Error('expected the file');
+        const pathId = path.id;
         expect(home.drive.lockManager.listForPath(pathId)).toHaveLength(1);
         const del = await webdavRequest(ctx.alice.user.email, 'DELETE', url, {
             headers: { If: `(<${token}>)` },
@@ -203,7 +205,7 @@ describe('WebDAV LOCK/UNLOCK', () => {
         const { token, url } = await lockFile('lock-move-over-source.txt');
         await webdavRequest(ctx.alice.user.email, 'PUT', `${baseHref}/lock-move-over-dest.txt`, { body: 'kept' });
         const drive = (await getHome(ctx.alice.user.id)).drive;
-        const source = await drive.resolvePath(mountId, '/lock-move-over-source.txt');
+        const source = await drive.resolvePath(mountId, `${runPath}/lock-move-over-source.txt`);
         if (!source) throw new Error('expected the source');
 
         const move = await webdavRequest(ctx.alice.user.email, 'MOVE', url, {
@@ -251,7 +253,10 @@ describe('WebDAV LOCK/UNLOCK', () => {
     test('LOCK on a new name in a folder Bob may only read → 403, and nothing is created', async () => {
         const folderHref = `${baseHref}/lock-read-only-for-bob`;
         expect((await webdavRequest(ctx.alice.user.email, 'MKCOL', folderHref)).status).toBe(201);
-        const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(mountId, '/lock-read-only-for-bob');
+        const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(
+            mountId,
+            `${runPath}/lock-read-only-for-bob`,
+        );
         if (!folder) throw new Error('expected the folder');
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${folder.id}/acl`, {
             add: [{ id: ctx.bob.user.email, read: true, write: false }],
@@ -263,7 +268,10 @@ describe('WebDAV LOCK/UNLOCK', () => {
     test("a reader's refresh of a lock → 403", async () => {
         const folderHref = `${baseHref}/lock-refresh-reader`;
         expect((await webdavRequest(ctx.alice.user.email, 'MKCOL', folderHref)).status).toBe(201);
-        const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(mountId, '/lock-refresh-reader');
+        const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(
+            mountId,
+            `${runPath}/lock-refresh-reader`,
+        );
         if (!folder) throw new Error('expected the folder');
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${folder.id}/acl`, {
             add: [{ id: ctx.bob.user.email, read: true, write: false }],
@@ -279,7 +287,10 @@ describe('WebDAV LOCK/UNLOCK', () => {
         beforeAll(async () => {
             folderHref = `${baseHref}/lock-shared-with-bob`;
             expect((await webdavRequest(ctx.alice.user.email, 'MKCOL', folderHref)).status).toBe(201);
-            const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(mountId, '/lock-shared-with-bob');
+            const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(
+                mountId,
+                `${runPath}/lock-shared-with-bob`,
+            );
             if (!folder) throw new Error('expected the folder');
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${folder.id}/acl`, {
                 add: [{ id: ctx.bob.user.email, read: true, write: true }],
@@ -299,21 +310,23 @@ describe('WebDAV LOCK/UNLOCK', () => {
 
         async function namesStarting(prefix: string): Promise<string[]> {
             const drive = (await getHome(ctx.alice.user.id)).drive;
-            const folder = await drive.resolvePath(mountId, '/lock-shared-with-bob');
+            const folder = await drive.resolvePath(mountId, `${runPath}/lock-shared-with-bob`);
             if (!folder) throw new Error('expected the folder');
             const names = (await drive.getFolderContents(mountId, folder.id)).map((path) => path.name);
             return names.filter((name) => name.startsWith(prefix));
         }
 
         test('of two LOCKs on one new name at once, one creates and locks the file and the other is a 409', async () => {
-            const pathStr = '/lock-shared-with-bob/race-new.docx';
+            const pathStr = `${runPath}/lock-shared-with-bob/race-new.docx`;
             const drive = (await getHome(ctx.alice.user.id)).drive;
             const answers = await whenAllFindMissing(
                 drive,
                 pathStr,
                 [ctx.alice.user, ctx.bob.user].map((user) => async () => ({
                     userId: user.id,
-                    status: (await lockRequest(`${baseHref}${pathStr}`, { email: user.email })).status,
+                    status: (
+                        await lockRequest(`/webdav/${ctx.alice.user.id}/${mountId}${pathStr}`, { email: user.email })
+                    ).status,
                 })),
             );
 
@@ -326,12 +339,19 @@ describe('WebDAV LOCK/UNLOCK', () => {
         });
 
         test('of a LOCK and a PUT on one new name at once, one creates the file and the other is a 409', async () => {
-            const pathStr = '/lock-shared-with-bob/race-lock-put.docx';
+            const pathStr = `${runPath}/lock-shared-with-bob/race-lock-put.docx`;
             const drive = (await getHome(ctx.alice.user.id)).drive;
             const statuses = await whenAllFindMissing(drive, pathStr, [
-                async () => (await lockRequest(`${baseHref}${pathStr}`)).status,
+                async () => (await lockRequest(`/webdav/${ctx.alice.user.id}/${mountId}${pathStr}`)).status,
                 async () =>
-                    (await webdavRequest(ctx.bob.user.email, 'PUT', `${baseHref}${pathStr}`, { body: 'bob' })).status,
+                    (
+                        await webdavRequest(
+                            ctx.bob.user.email,
+                            'PUT',
+                            `/webdav/${ctx.alice.user.id}/${mountId}${pathStr}`,
+                            { body: 'bob' },
+                        )
+                    ).status,
             ]);
 
             expect(statuses.toSorted()).toEqual([201, 409]);
@@ -345,7 +365,7 @@ describe('WebDAV LOCK/UNLOCK', () => {
             expect((await lockRequest(url, { email: ctx.bob.user.email })).status).toBe(423);
             expect(await namesStarting('locked-twice')).toEqual(['locked-twice.docx']);
             const drive = (await getHome(ctx.alice.user.id)).drive;
-            const file = await drive.resolvePath(mountId, '/lock-shared-with-bob/locked-twice.docx');
+            const file = await drive.resolvePath(mountId, `${runPath}/lock-shared-with-bob/locked-twice.docx`);
             if (!file) throw new Error('expected the file');
             expect(drive.lockManager.listForPath(file.id)).toHaveLength(2);
         });
@@ -427,7 +447,7 @@ describe('WebDAV LOCK/UNLOCK', () => {
             expect((await webdavRequest(ctx.alice.user.email, 'MKCOL', inner)).status).toBe(201);
             await webdavRequest(ctx.alice.user.email, 'PUT', `${inner}/a.docx`, { body: 'alice' });
             const drive = (await getHome(ctx.alice.user.id)).drive;
-            const file = await drive.resolvePath(mountId, '/lock-shared-with-bob/locked-during-check/a.docx');
+            const file = await drive.resolvePath(mountId, `${runPath}/lock-shared-with-bob/locked-during-check/a.docx`);
             if (!file) throw new Error('expected the file');
             const ancestorIds = drive.ancestorIds.bind(drive);
             const spy = spyOn(drive, 'ancestorIds').mockImplementationOnce(async (...args) => {
@@ -465,14 +485,15 @@ describe('WebDAV LOCK/UNLOCK', () => {
                 await webdavRequest(ctx.alice.user.email, 'PUT', `${href}/deep/a.docx`, { body: 'alice' });
                 lockTokenOf(await lockRequest(`${href}/deep/a.docx`));
                 lockTokenOf(await lockRequest(href, { headers: { Depth: '0' } }));
-                const resolve = (sub: string) => drive.resolvePath(mountId, `/lock-shared-with-bob/${folder}${sub}`);
+                const resolve = (sub: string) =>
+                    drive.resolvePath(mountId, `${runPath}/lock-shared-with-bob/${folder}${sub}`);
                 return [(await resolve(''))?.id ?? '', (await resolve('/deep/a.docx'))?.id ?? ''];
             };
             const [trashedId, trashedFileId] = await lockedIn('trashed-with-locks');
             const [movedId, movedFileId] = await lockedIn('moved-with-locks');
             const [besideId, besideFileId] = await lockedIn('beside-with-locks');
-            const root = await drive.getRootFolder(mountId);
-            if (!root) throw new Error('expected the root');
+            const root = await drive.resolvePath(mountId, runPath);
+            if (!root) throw new Error('expected the run folder');
 
             expect(
                 (await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [trashedId])).status,
@@ -490,9 +511,9 @@ describe('WebDAV LOCK/UNLOCK', () => {
             await webdavRequest(ctx.alice.user.email, 'PUT', url, { body: 'alice' });
             lockTokenOf(await lockRequest(url));
             const drive = (await getHome(ctx.alice.user.id)).drive;
-            const file = await drive.resolvePath(mountId, '/lock-shared-with-bob/moved-in-app.docx');
-            const root = await drive.getRootFolder(mountId);
-            if (!file || !root) throw new Error('expected the file and the root');
+            const file = await drive.resolvePath(mountId, `${runPath}/lock-shared-with-bob/moved-in-app.docx`);
+            const root = await drive.resolvePath(mountId, runPath);
+            if (!file || !root) throw new Error('expected the file and the run folder');
             expect(drive.lockManager.listForPath(file.id)).toHaveLength(1);
             await driveMove(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [file.id], root.id);
             expect((await drive.getPath(mountId, file.id))?.parentId).toBe(root.id);
@@ -535,27 +556,27 @@ describe('WebDAV LOCK/UNLOCK', () => {
 
     // Bob reads from `inner` down, so the folder Alice locks is above everything he can see.
     describe('in a folder Alice shares with Bob, under a folder she does not share', () => {
-        let outerHref: string;
-        let innerHref: string;
-
-        beforeAll(async () => {
-            outerHref = `${baseHref}/lock-above-share`;
-            innerHref = `${outerHref}/inner`;
+        // An unshared folder `name` holding `inner`, which Alice shares with Bob to write.
+        async function sharedBelowUnshared(name: string): Promise<{ outerHref: string; innerHref: string }> {
+            const outerHref = `${baseHref}/${name}`;
+            const innerHref = `${outerHref}/inner`;
             for (const href of [outerHref, innerHref]) {
                 expect((await webdavRequest(ctx.alice.user.email, 'MKCOL', href)).status).toBe(201);
             }
             const inner = await (await getHome(ctx.alice.user.id)).drive.resolvePath(
                 mountId,
-                '/lock-above-share/inner',
+                `${runPath}/${name}/inner`,
             );
             if (!inner) throw new Error('expected the folder');
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${inner.id}/acl`, {
                 add: [{ id: ctx.bob.user.email, read: true, write: true }],
             });
             await webdavRequest(ctx.alice.user.email, 'PUT', `${innerHref}/report.txt`, { body: 'alice' });
-        });
+            return { outerHref, innerHref };
+        }
 
         test('with no lock above, Bob writes and locks', async () => {
+            const { innerHref } = await sharedBelowUnshared('no-lock-above');
             const url = `${innerHref}/bob-free.txt`;
             expect((await webdavRequest(ctx.bob.user.email, 'PUT', url, { body: 'bob' })).status).toBe(201);
             const token = lockTokenOf(await lockRequest(url, { email: ctx.bob.user.email }));
@@ -566,10 +587,13 @@ describe('WebDAV LOCK/UNLOCK', () => {
         });
 
         describe('while Alice holds a depth-infinity lock on the folder above', () => {
+            let innerHref: string;
             let aliceToken: string;
 
             beforeAll(async () => {
-                aliceToken = lockTokenOf(await lockRequest(outerHref));
+                const folders = await sharedBelowUnshared('lock-above-share');
+                innerHref = folders.innerHref;
+                aliceToken = lockTokenOf(await lockRequest(folders.outerHref));
             });
 
             test('every write of Bob is the 423 Alice gets without her token, and changes nothing', async () => {
@@ -587,13 +611,14 @@ describe('WebDAV LOCK/UNLOCK', () => {
                     ['PROPPATCH', report, proppatch],
                     ['MOVE', report, move],
                 ];
+                const before = await (await webdavRequest(ctx.alice.user.email, 'GET', report)).text();
                 const asAlice = await webdavRequest(ctx.alice.user.email, 'PUT', report, { body: 'no token' });
                 const locked = `423 ${await asAlice.text()}`;
                 for (const [method, url, options] of writes) {
                     const res = await webdavRequest(ctx.bob.user.email, method, url, options);
                     expect(`${method} ${res.status} ${await res.text()}`).toBe(`${method} ${locked}`);
                 }
-                expect(await (await webdavRequest(ctx.alice.user.email, 'GET', report)).text()).toBe('alice');
+                expect(await (await webdavRequest(ctx.alice.user.email, 'GET', report)).text()).toBe(before);
                 for (const name of ['bob-new.txt', 'bob-dir', 'moved.txt']) {
                     expect((await webdavRequest(ctx.alice.user.email, 'GET', `${innerHref}/${name}`)).status).toBe(404);
                 }
@@ -619,13 +644,12 @@ describe('WebDAV LOCK/UNLOCK', () => {
         });
     });
 
-    // 33 requests, each paying a password hash (ROADMAP: DAV auth per request).
     test('a 33rd shared lock on one path → 423', async () => {
         const url = `${baseHref}/lock-shared-cap.txt`;
         await webdavRequest(ctx.alice.user.email, 'PUT', url, { body: 'x' });
         for (let i = 0; i < 32; i++) expect((await lockRequest(url, { scope: 'shared' })).status).toBe(200);
         expect((await lockRequest(url, { scope: 'shared' })).status).toBe(423);
-    }, 10_000);
+    });
 
     test('LOCK body over 64KB → 413', async () => {
         const url = `${baseHref}/lock-big-body.txt`;
@@ -639,8 +663,8 @@ describe('WebDAV LOCK/UNLOCK', () => {
         const res = await lockRequest(url, { owner: 'alice', timeout: 'Second-2147483647' });
         expect(res.status).toBe(200);
         const body = await res.text();
-        const match = body.match(/<D:timeout>Second-(\d+)<\/D:timeout>/);
-        expect(match).not.toBeNull();
-        expect(Number(match![1])).toBeLessThanOrEqual(86_400);
+        const seconds = Number(body.match(/<D:timeout>Second-(\d+)<\/D:timeout>/)?.[1]);
+        expect(seconds).toBeLessThanOrEqual(86_400);
+        expect(seconds).toBeGreaterThan(86_000);
     });
 });

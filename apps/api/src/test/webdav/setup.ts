@@ -1,4 +1,4 @@
-import { spyOn } from 'bun:test';
+import { expect, spyOn } from 'bun:test';
 import type { Drive } from '../../lib/drive/drive';
 import { basicAuth, davRequest } from '../dav-test-helpers';
 import { authedRequest } from '../setup';
@@ -42,7 +42,20 @@ export async function whenAllFindMissing<T>(
 // /webdav/<ownerId>/ lists no mounts, so this fetches them through the regular drive API.
 export async function getDefaultMountId(sessionToken: string, ownerId: string): Promise<string> {
     const res = await authedRequest(sessionToken, `/drive/${ownerId}/mounts`);
+    expect(res.status).toBe(200);
     const mounts = (await res.json()) as { id: string }[];
     if (!mounts.length) throw new Error(`No mounts for owner ${ownerId}`);
     return mounts[0].id;
+}
+
+// A folder of the test's own in the mount, so a rerun or a test run before it never meets its names.
+export async function runFolder(
+    email: string,
+    ownerId: string,
+    mountId: string,
+): Promise<{ href: string; path: string }> {
+    const name = `run-${crypto.randomUUID()}`;
+    const href = `/webdav/${ownerId}/${mountId}/${name}`;
+    expect((await webdavRequest(email, 'MKCOL', href)).status).toBe(201);
+    return { href, path: `/${name}` };
 }
