@@ -59,21 +59,24 @@ function linkifyText(str: string): string {
     return parts.join('');
 }
 
-// Puts an inline image in place of each `cid:` reference to it. A reference past the budget stays as it is.
+// Puts an inline image in place of each `cid:` reference to it. Only a repeat can meet the limit, and then stays as it is.
 export function inlineCidImages(html: string, attachments: Attachment[]): string {
-    const images = new Map<string, string>();
-    let budget = REPEATED_IMAGES_MAX_LENGTH;
+    const images = new Map<string, { dataUri: string; placed: boolean }>();
     for (const { contentId, contentType, content } of attachments) {
         if (!contentId || images.has(contentId) || !/^image\/\w+$/i.test(contentType)) continue;
-        const image = `data:${contentType};base64,${Buffer.from(content).toString('base64')}`;
-        images.set(contentId, image);
-        budget += image.length;
+        const dataUri = `data:${contentType};base64,${Buffer.from(content).toString('base64')}`;
+        images.set(contentId, { dataUri, placed: false });
     }
+    let repeatsLeft = REPEATED_IMAGES_MAX_LENGTH;
     return html.replace(/\bcid:([^'"\s]{1,256})/g, (reference, written: string) => {
         const image = images.get(written) ?? images.get(decodeReference(written));
-        if (!image || image.length > budget) return reference;
-        budget -= image.length;
-        return image;
+        if (!image) return reference;
+        if (image.placed) {
+            if (image.dataUri.length > repeatsLeft) return reference;
+            repeatsLeft -= image.dataUri.length;
+        }
+        image.placed = true;
+        return image.dataUri;
     });
 }
 
