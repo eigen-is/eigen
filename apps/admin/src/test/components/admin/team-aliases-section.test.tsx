@@ -4,6 +4,7 @@
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { TEAM_ALIASES_MAX } from '@workspace/lib/constants/settings';
 import type { TeamSettingsRead } from '@workspace/lib/types/settings';
+import { field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -75,6 +76,18 @@ test('with none says so, and Add opens the dialog', async () => {
     expect(section.textContent).toContain('No extra addresses yet.');
     await act(async () => button(section, 'Add')?.click());
     expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Add extra address');
+});
+
+test("Add refuses the team's main address and its extra ones under the field", async () => {
+    const section = await render();
+    await act(async () => button(section, 'Add')?.click());
+    const dialog = document.querySelector('[role="dialog"]');
+    for (const held of ['sales', 'press']) {
+        await type('Address', held);
+        await act(async () => button(dialog, 'Add')?.click());
+        expect(field('Address').getAttribute('aria-invalid')).toBe('true');
+        expect(dialog?.textContent).toContain('The team already has this address');
+    }
 });
 
 test(`Add stops at ${TEAM_ALIASES_MAX}, and the section says why`, async () => {

@@ -49,6 +49,7 @@ export function TeamAliasesSection({ teamId }: { teamId: string }) {
                 onOpenChange={setShowAddDialog}
                 teamId={teamId}
                 mailDomain={config.mailDomain}
+                teamAddresses={[address, ...aliases]}
             />
 
             {aliases.length === 0 ? (

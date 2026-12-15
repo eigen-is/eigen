@@ -1,5 +1,5 @@
 // Add extra address keeps the dialog contract and adds the typed name on the mail domain. A name no extra address may
-// have is refused under the field before anything is sent. An address the server finds taken is refused there too, with
+// have, or one the team already has, is refused under the field before anything is sent. An address the server finds taken is refused there too, with
 // the typed text kept, until other text is typed.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
@@ -40,6 +40,7 @@ function Section() {
         onOpenChange: setOpen,
         teamId: 't1',
         mailDomain: 'test.eigen.is',
+        teamAddresses: ['sales@test.eigen.is', 'contact@test.eigen.is'],
     });
 }
 
@@ -72,6 +73,8 @@ test.each([
     ['', 'Add an address'],
     ['admin', 'This address is reserved'],
     ['press@test.eigen.is', 'Enter only the part before the @'],
+    ['contact', 'The team already has this address'],
+    [' Contact ', 'The team already has this address'],
 ])('"%s" is refused under the field, and nothing is sent', async (typed, message) => {
     ({ unmount } = await renderInDocument(createElement(Section)));
     await type('Address', typed);
