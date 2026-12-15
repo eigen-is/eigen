@@ -1,8 +1,8 @@
 // Gives users3.db the columns better-auth expects, the indexes its hot lookups and its rules need and the tables that
-// came after setup's first ones, such as the former members and the team addresses. That database has no versioned migrations, so
-// this runs at boot, before better-auth reads it, and in setup. A new column on one of setup's tables goes here, in the
-// schema and in setup's DDL together. An index lives here alone, and a later table and its columns here and in the
-// schema.
+// came after setup's first ones, such as the former members and the team addresses. That database has no versioned
+// migrations, so this runs at boot, before better-auth reads it, and in setup. A new column on one of setup's tables
+// goes here, in the schema and in setup's DDL together. An index lives here alone, and a later table and its columns
+// here and in the schema.
 
 import type { Database } from 'bun:sqlite';
 
