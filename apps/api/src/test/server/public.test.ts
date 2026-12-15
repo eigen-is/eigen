@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { userColor } from '@workspace/lib/constants/colors';
 import type { Contact } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
+import { colorSquareSvg } from '@workspace/lib/types/public';
 import type { LandingLink } from '@workspace/lib/types/settings';
 import { eq, inArray } from 'drizzle-orm';
 import { ssoProvider } from '../../../auth-schema';
@@ -201,13 +203,12 @@ describe('Public Routes', () => {
     });
 
     describe('/p/avatar/:id', () => {
-        test('returns fallback SVG avatar for user without image', async () => {
+        test('a member without a photo has a square in the color of their cursor', async () => {
             const response = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.alice.user.id}`));
             expect(response.status).toBe(200);
             expect(response.headers.get('Content-Type')).toBe('image/svg+xml');
 
-            const svg = await response.text();
-            expect(svg).toContain('<svg');
+            expect(await response.text()).toBe(colorSquareSvg(userColor(ctx.alice.user.id)));
         });
 
         test('returns fallback SVG for unknown email', async () => {
@@ -225,7 +226,7 @@ describe('Public Routes', () => {
             expect(await fallbackOf(leaver.id)).toBe(whileMember);
         });
 
-        // A contact without an email renders src="/p/avatar/" — the empty id must serve the fallback, not 404.
+        // Someone with no name and no address renders src="/p/avatar/", which must serve the fallback, not a 404.
         test('returns fallback SVG for an empty id', async () => {
             const response = await ctx.app.handle(new Request('http://localhost/p/avatar/'));
             expect(response.status).toBe(200);

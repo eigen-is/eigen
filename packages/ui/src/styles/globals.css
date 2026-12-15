@@ -1,11 +1,14 @@
 /* Every app's styles but the rules of the Chinese and Korean font faces: Tailwind, the theme, the font rules and the
-   shared classes. The website loads this alone; the apps load app.css, which adds those rules for what people type. */
+   shared classes. The website loads this alone; the apps load app.css, which adds those rules for what people type.
+   A class of ours goes in the components layer, so a Tailwind utility on the same element wins; the titles, which
+   other stylesheets take with @apply, are utilities themselves. */
 
 @import "tailwindcss";
 @import "./fonts.css";
 @import "./font-weights.css";
 @import "./eigen-prose.css";
 @import "./canvas-text.css";
+@import "./layout.css";
 
 /* An @source path is relative to this file, so the repo root is four levels up. Tailwind finds an app's own
    classes from the Vite root, but not the classes of a workspace package the app reaches through a node_modules
@@ -31,158 +34,153 @@
     unicode-range: U+27E9;
 }
 
-:root,
-.eigen-paper {
-    /* Drive native UA chrome (scrollbars, form controls) from the theme so the
-       Windows scrollbar is dark in dark mode; macOS overlay bars already match.
-       .eigen-paper shares this block so a light-pinned surface re-declares the
-       complete light palette — see the paper comment below. */
-    color-scheme: light;
-    --radius: 0.375rem;
-    /* What each token is for. Dark mode mirrors these names in the .dark block below. */
-    --background: oklch(1 0 0); /* the page behind everything */
-    --foreground: oklch(0.129 0.042 264.695);
-    --card: oklch(1 0 0); /* a raised surface: cards, panels */
-    --card-foreground: oklch(0.129 0.042 264.695);
-    --popover: oklch(1 0 0); /* menus, popovers, dialogs, tooltips */
-    --popover-foreground: oklch(0.129 0.042 264.695);
-    --primary: oklch(0.208 0.042 265.755); /* the one filled main action, a checked control; near-black, not pink */
-    --primary-foreground: oklch(0.984 0.003 247.858);
-    --secondary: oklch(0.968 0.007 247.896); /* the secondary button and badge */
-    --secondary-foreground: oklch(0.208 0.042 265.755);
-    --muted: oklch(0.968 0.007 247.896); /* a quiet fill: skeletons, code, chips */
-    --muted-foreground: oklch(0.554 0.046 257.417); /* secondary text: hints, dates, counts */
-    --accent: oklch(
-        0.968 0.007 247.896
-    ); /* shadcn's name for the hover fill of ghost and outline buttons and menu rows; grey, never Eigen's pink accent (LAYOUT.md) */
-    --accent-foreground: oklch(0.208 0.042 265.755);
-    --destructive: oklch(0.577 0.245 27.325); /* delete and errors only */
-    --success: oklch(0.65 0.18 145);
-    --success-foreground: oklch(0.984 0.003 247.858);
-    --warning: oklch(0.7 0.17 75);
-    --warning-foreground: oklch(0.984 0.003 247.858);
-    --border: oklch(0.929 0.013 255.508);
-    --input: oklch(0.929 0.013 255.508); /* a form field's edge */
-    --ring: oklch(0.704 0.04 256.788); /* the keyboard focus ring */
-    /* shadcn's defaults: charts take their series from colors.ts, and only the password strength bar reads these. */
-    --chart-1: oklch(0.646 0.222 41.116);
-    --chart-2: oklch(0.6 0.118 184.704);
-    --chart-3: oklch(0.398 0.07 227.392);
-    --chart-4: oklch(0.828 0.189 84.429);
-    --chart-5: oklch(0.769 0.188 70.08);
-    --selected: oklch(0.932 0.032 255); /* selected text and table cells in a document */
-    --selected-hover: oklch(0.9 0.04 255);
-    --link: #2563eb;
-    --selection-handle: #3b82f6; /* handles and outlines of a selected object or cell range */
+@layer components {
+    :root,
+    .eigen-paper {
+        /* Drive native UA chrome (scrollbars, form controls) from the theme so the
+           Windows scrollbar is dark in dark mode; macOS overlay bars already match.
+           .eigen-paper shares this block so a light-pinned surface re-declares the
+           complete light palette — see the paper comment below. */
+        color-scheme: light;
+        --radius: 0.375rem;
+        /* What each token is for. Dark mode mirrors these names in the .dark block below. */
+        --background: oklch(1 0 0); /* the page behind everything */
+        --foreground: oklch(0.129 0.042 264.695);
+        --card: oklch(1 0 0); /* a raised surface: cards, panels */
+        --card-foreground: oklch(0.129 0.042 264.695);
+        --popover: oklch(1 0 0); /* menus, popovers, dialogs, tooltips */
+        --popover-foreground: oklch(0.129 0.042 264.695);
+        --primary: oklch(0.208 0.042 265.755); /* the one filled main action, a checked control; near-black, not pink */
+        --primary-foreground: oklch(0.984 0.003 247.858);
+        --secondary: oklch(0.968 0.007 247.896); /* the secondary button and badge */
+        --secondary-foreground: oklch(0.208 0.042 265.755);
+        --muted: oklch(0.968 0.007 247.896); /* a quiet fill: skeletons, code, chips */
+        --muted-foreground: oklch(0.554 0.046 257.417); /* secondary text: hints, dates, counts */
+        --accent: oklch(
+            0.968 0.007 247.896
+        ); /* shadcn's name for the hover fill of ghost and outline buttons and menu rows; grey, never Eigen's pink accent (LAYOUT.md) */
+        --accent-foreground: oklch(0.208 0.042 265.755);
+        --destructive: oklch(0.577 0.245 27.325); /* delete and errors only */
+        --success: oklch(0.65 0.18 145);
+        --success-foreground: oklch(0.984 0.003 247.858);
+        --warning: oklch(0.7 0.17 75);
+        --warning-foreground: oklch(0.984 0.003 247.858);
+        --border: oklch(0.929 0.013 255.508);
+        --input: oklch(0.929 0.013 255.508); /* a form field's edge */
+        --ring: oklch(0.704 0.04 256.788); /* the keyboard focus ring */
+        /* shadcn's defaults: charts take their series from colors.ts, and only the password strength bar reads these. */
+        --chart-1: oklch(0.646 0.222 41.116);
+        --chart-2: oklch(0.6 0.118 184.704);
+        --chart-3: oklch(0.398 0.07 227.392);
+        --chart-4: oklch(0.828 0.189 84.429);
+        --chart-5: oklch(0.769 0.188 70.08);
+        --selected: oklch(0.932 0.032 255); /* selected text and table cells in a document */
+        --selected-hover: oklch(0.9 0.04 255);
+        --link: #2563eb;
+        --selection-handle: #3b82f6; /* handles and outlines of a selected object or cell range */
 
-    /* The spreadsheet grid, one look for Sheets and the chart Edit data grid. Sheets' canvas reads
-       the plain colors (packages/sheet state/render/colors.ts). No dark values: both grids sit on
-       a light-pinned .eigen-paper. */
-    --sheet-grid-line: rgb(0 0 0 / 10%);
-    --sheet-header-background: #ffffff;
-    --sheet-header-text: #000000;
-    --sheet-header-highlight: color-mix(in oklab, var(--app-current-color) 14%, transparent);
-    --sheet-cell-text: #000000;
-    --sheet-selection-fill: color-mix(in oklab, var(--selection-handle) 10%, transparent);
-    --sheet-editor-border: #5292f7;
-    --sheet-editor-shadow: rgb(0 0 0 / 40%);
-}
+        /* The spreadsheet grid, one look for Sheets and the chart Edit data grid. Sheets' canvas reads
+           the plain colors (packages/sheet state/render/colors.ts). No dark values: both grids sit on
+           a light-pinned .eigen-paper. */
+        --sheet-grid-line: rgb(0 0 0 / 10%);
+        --sheet-header-background: #ffffff;
+        --sheet-header-text: #000000;
+        --sheet-header-highlight: color-mix(in oklab, var(--app-current-color) 14%, transparent);
+        --sheet-cell-text: #000000;
+        --sheet-selection-fill: color-mix(in oklab, var(--selection-handle) 10%, transparent);
+        --sheet-editor-border: #5292f7;
+        --sheet-editor-shadow: rgb(0 0 0 / 40%);
+    }
 
-.dark,
-.dark .eigen-paper-chrome {
-    color-scheme: dark;
-    /* Neutral surfaces/text are pure grey (chroma 0) — no blue tint. Only
-       functional colours (destructive/success/warning/charts/link/handle) keep
-       their hue.
-       .eigen-paper-chrome re-applies the theme to app chrome nested inside a
-       light-pinned .eigen-paper surface (see below). */
-    --background: oklch(0.209 0 0);
-    --foreground: oklch(0.984 0 0);
-    --card: oklch(0.24 0 0);
-    --card-foreground: oklch(0.984 0 0);
-    --popover: oklch(0.24 0 0);
-    --popover-foreground: oklch(0.984 0 0);
-    --primary: oklch(0.929 0 0);
-    --primary-foreground: oklch(0.208 0 0);
-    --secondary: oklch(0.279 0 0);
-    --secondary-foreground: oklch(0.984 0 0);
-    --muted: oklch(0.279 0 0);
-    --muted-foreground: oklch(0.704 0 0);
-    --accent: oklch(0.279 0 0);
-    --accent-foreground: oklch(0.984 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --success: oklch(0.72 0.17 145);
-    --success-foreground: oklch(0.129 0 0);
-    --warning: oklch(0.78 0.16 75);
-    --warning-foreground: oklch(0.129 0 0);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.551 0 0);
-    --chart-1: oklch(0.488 0.243 264.376);
-    --chart-2: oklch(0.696 0.17 162.48);
-    --chart-3: oklch(0.769 0.188 70.08);
-    --chart-4: oklch(0.627 0.265 303.9);
-    --chart-5: oklch(0.645 0.246 16.439);
-    --selected: oklch(0.35 0 0);
-    --selected-hover: oklch(0.4 0 0);
-    --link: #60a5fa;
-    --selection-handle: #60a5fa;
-}
+    .dark {
+        color-scheme: dark;
+        /* Neutral surfaces/text are pure grey (chroma 0) — no blue tint. Only
+           functional colors (destructive/success/warning/charts/link/handle) keep
+           their hue. */
+        --background: oklch(0.209 0 0);
+        --foreground: oklch(0.984 0 0);
+        --card: oklch(0.24 0 0);
+        --card-foreground: oklch(0.984 0 0);
+        --popover: oklch(0.24 0 0);
+        --popover-foreground: oklch(0.984 0 0);
+        --primary: oklch(0.929 0 0);
+        --primary-foreground: oklch(0.208 0 0);
+        --secondary: oklch(0.279 0 0);
+        --secondary-foreground: oklch(0.984 0 0);
+        --muted: oklch(0.279 0 0);
+        --muted-foreground: oklch(0.704 0 0);
+        --accent: oklch(0.279 0 0);
+        --accent-foreground: oklch(0.984 0 0);
+        --destructive: oklch(0.704 0.191 22.216);
+        --success: oklch(0.72 0.17 145);
+        --success-foreground: oklch(0.129 0 0);
+        --warning: oklch(0.78 0.16 75);
+        --warning-foreground: oklch(0.129 0 0);
+        --border: oklch(1 0 0 / 10%);
+        --input: oklch(1 0 0 / 15%);
+        --ring: oklch(0.551 0 0);
+        --chart-1: oklch(0.488 0.243 264.376);
+        --chart-2: oklch(0.696 0.17 162.48);
+        --chart-3: oklch(0.769 0.188 70.08);
+        --chart-4: oklch(0.627 0.265 303.9);
+        --chart-5: oklch(0.645 0.246 16.439);
+        --selected: oklch(0.35 0 0);
+        --selected-hover: oklch(0.4 0 0);
+        --link: #60a5fa;
+        --selection-handle: #60a5fa;
+    }
 
-/* Light-pinned paper surface — the convention for editor surfaces that render
-   user content: the paper keeps its light rendering in dark mode, only the app
-   chrome around it re-themes (decision 2026-07-13). Scoped on the docs page,
-   the slides canvas, and the sheets workbook + formula bar. The surface gets
-   the complete light palette via the shared `:root, .eigen-paper` block above,
-   so every token inside the paper — current and future — resolves light in
-   both themes. Not pinned on purpose: the per-app accents (--app-current-color —
-   theme-invariant by definition); if they ever theme, pin them here. In-paper app chrome
-   (sheet link card, validation hint box) opts back into the theme with
-   .eigen-paper-chrome (declared alongside .dark above). */
-.eigen-paper,
-.dark .eigen-paper-chrome {
-    /* Inherited text re-resolves here: `color` computes at the element that
-       declares it, so the surrounding scope's foreground would otherwise
-       inherit INTO the paper (or the nested chrome) unchanged. */
-    color: var(--foreground);
-    /* The `--color-*` aliases Tailwind emits from `@theme inline` compute at
-       :root, so handwritten `var(--color-…)` references (e.g. eigen-prose's
-       ::selection) inherit the values already resolved against the html-level
-       theme. Re-declaring the aliases here re-resolves them against this
-       scope's raw tokens. Utilities need no help — `@theme inline` makes them
-       reference the raw tokens directly. Keep in sync with `@theme inline`. */
-    --color-background: var(--background);
-    --color-foreground: var(--foreground);
-    --color-card: var(--card);
-    --color-card-foreground: var(--card-foreground);
-    --color-popover: var(--popover);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-primary: var(--primary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-secondary: var(--secondary);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-muted: var(--muted);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-accent: var(--accent);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-destructive: var(--destructive);
-    --color-destructive-foreground: var(--destructive-foreground);
-    --color-success: var(--success);
-    --color-success-foreground: var(--success-foreground);
-    --color-warning: var(--warning);
-    --color-warning-foreground: var(--warning-foreground);
-    --color-border: var(--border);
-    --color-input: var(--input);
-    --color-ring: var(--ring);
-    --color-chart-1: var(--chart-1);
-    --color-chart-2: var(--chart-2);
-    --color-chart-3: var(--chart-3);
-    --color-chart-4: var(--chart-4);
-    --color-chart-5: var(--chart-5);
-    --color-selected: var(--selected);
-    --color-selected-hover: var(--selected-hover);
-    --color-link: var(--link);
-    --color-selection-handle: var(--selection-handle);
+    /* Light-pinned paper surface — the convention for editor surfaces that render
+       user content: the paper keeps its light rendering in dark mode, only the app
+       chrome around it re-themes (decision 2026-07-13). Scoped on the docs page,
+       the slides canvas, and the sheets workbook + formula bar. The surface gets
+       the complete light palette via the shared `:root, .eigen-paper` block above,
+       so every token inside the paper — current and future — resolves light in
+       both themes. Not pinned on purpose: the per-app accents (--app-current-color —
+       theme-invariant by definition); if they ever theme, pin them here. */
+    .eigen-paper {
+        /* Inherited text re-resolves here: `color` computes at the element that
+           declares it, so the surrounding scope's foreground would otherwise
+           inherit INTO the paper unchanged. */
+        color: var(--foreground);
+        /* The `--color-*` aliases Tailwind emits from `@theme inline` compute at
+           :root, so handwritten `var(--color-…)` references (e.g. eigen-prose's
+           ::selection) inherit the values already resolved against the html-level
+           theme. Re-declaring the aliases here re-resolves them against this
+           scope's raw tokens. Utilities need no help — `@theme inline` makes them
+           reference the raw tokens directly. Keep in sync with `@theme inline`. */
+        --color-background: var(--background);
+        --color-foreground: var(--foreground);
+        --color-card: var(--card);
+        --color-card-foreground: var(--card-foreground);
+        --color-popover: var(--popover);
+        --color-popover-foreground: var(--popover-foreground);
+        --color-primary: var(--primary);
+        --color-primary-foreground: var(--primary-foreground);
+        --color-secondary: var(--secondary);
+        --color-secondary-foreground: var(--secondary-foreground);
+        --color-muted: var(--muted);
+        --color-muted-foreground: var(--muted-foreground);
+        --color-accent: var(--accent);
+        --color-accent-foreground: var(--accent-foreground);
+        --color-destructive: var(--destructive);
+        --color-success: var(--success);
+        --color-success-foreground: var(--success-foreground);
+        --color-warning: var(--warning);
+        --color-warning-foreground: var(--warning-foreground);
+        --color-border: var(--border);
+        --color-input: var(--input);
+        --color-ring: var(--ring);
+        --color-chart-1: var(--chart-1);
+        --color-chart-2: var(--chart-2);
+        --color-chart-3: var(--chart-3);
+        --color-chart-4: var(--chart-4);
+        --color-chart-5: var(--chart-5);
+        --color-selected: var(--selected);
+        --color-selected-hover: var(--selected-hover);
+        --color-link: var(--link);
+        --color-selection-handle: var(--selection-handle);
+    }
 }
 
 @theme inline {
@@ -201,7 +199,6 @@
     --color-accent: var(--accent);
     --color-accent-foreground: var(--accent-foreground);
     --color-destructive: var(--destructive);
-    --color-destructive-foreground: var(--destructive-foreground);
     --color-success: var(--success);
     --color-success-foreground: var(--success-foreground);
     --color-warning: var(--warning);
@@ -357,21 +354,11 @@
         --app-vector-color-soft: color-mix(in oklab, var(--app-vector-color) 14%, var(--background));
         --app-admin-color-soft: color-mix(in oklab, var(--app-admin-color) 14%, var(--background));
 
-        --app-drive-light-color: var(--color-yellow-200);
-        --app-doc-light-color: var(--color-violet-200);
-        --app-stickies-light-color: var(--color-emerald-200);
-
         /* Per-app accent — each apps/<name>/css/globals.css overrides these in
            its own :root. Drive defaults here so any shared surface rendered
            before an app's CSS loads still reads sensibly. */
         --app-current-color: var(--app-drive-color);
         --app-current-color-soft: var(--app-drive-color-soft);
-
-        /* The one content gutter. Every list, toolbar, header and pane takes its
-           horizontal inset from --app-gutter-x, which widens from the sm breakpoint
-           up (below). */
-        --app-gutter-x: 1rem;
-        --app-gutter-y: 0.75rem;
 
         /* Topbar chrome tokens — a neutral background bar that follows the
            light/dark theme. */
@@ -388,24 +375,15 @@
         --topbar-pill-hover-bg: var(--muted);
         --topbar-pill-hover-fg: var(--foreground);
 
-        /* Sidebar primary button: carries the app's brand colour. */
+        /* Sidebar primary button: carries the app's brand color. */
         --sidebar-newbtn-bg: var(--app-current-color);
         --sidebar-newbtn-fg: #fff;
 
-        /* The column of a page to read or fill in: an article on the website, a settings page in Space and Admin. */
-        --reading-col: 45.5rem;
-
         scroll-behavior: smooth;
     }
+}
 
-    /* 20px clears a macOS overlay scrollbar, which takes no layout width and
-       paints its hover track over a scroller's last 16px or so. */
-    @media (width >= 40rem) {
-        :root {
-            --app-gutter-x: 1.25rem;
-        }
-    }
-
+@layer components {
     /* Compact uppercase label shared by sidebar section titles, table column
        headers, and other small group labels. Typography only — callsites add
        any wrapping layout (height, padding, flex). */
@@ -418,33 +396,6 @@
        add any wrapping layout. */
     .eigen-toolbar-title {
         @apply text-base font-normal text-foreground truncate;
-    }
-
-    /* Standard content gutter (sidebar, panels, …). The values live in
-       --app-gutter-* so the whole project retunes from one place. */
-    .app-gutter {
-        padding-inline: var(--app-gutter-x);
-        padding-block: var(--app-gutter-y);
-    }
-
-    /* Horizontal-only gutter — for list/table surfaces that want left/right
-       breathing room but manage their own vertical rhythm (e.g. the drive table). */
-    .app-gutter-x {
-        padding-inline: var(--app-gutter-x);
-    }
-
-    /* A scroller inside a padded parent (a dialog, a sidebar body): it reaches
-       out by one gutter into that padding and pads its content back in, so the
-       content keeps its edge and clears the overlay scrollbar. */
-    .app-gutter-bleed {
-        margin-inline: calc(-1 * var(--app-gutter-x));
-        padding-inline: var(--app-gutter-x);
-    }
-
-    /* The navigation sidebar's gutter beside the content: its items are padded
-       pills. The topbar's left block takes it too, to share the sidebar's edge. */
-    .app-gutter-sidebar {
-        --app-gutter-x: 0.75rem;
     }
 
     /* The fit box a server-composed canvas page is scaled in. renderFittedPage
@@ -608,8 +559,8 @@
         stroke-width: 1px;
     }
 
-    /* In-document search highlight — the single source of truth all four editors
-       (docs/sheets/slides/stickies) paint through; prosemirror-search's own class
+    /* In-document search highlight — the single source of truth every editor
+       (docs/sheets/slides/stickies/vector) paints through; prosemirror-search's own class
        names (docs) alias the same rules here. A warm amber wash derived from the
        --warning token so it reads as a highlight in light AND dark without a harsh
        literal yellow. `-active` is the current match: stronger wash + a ring.
@@ -715,6 +666,9 @@
     }
 }
 
+/* In no layer on purpose, down to the next layer: what hides for print has to win over a `flex` on the same element.
+   The shadow host and the button cursor below are no classes of ours to override. */
+
 /* The forced-light mail canvas (shadow-content) draws its card chrome — padding + rounded
    corners — only in dark mode, where the white card is visible against the app background.
    In the light theme the card is white-on-white and the chrome would read as a stray indent.
@@ -762,290 +716,306 @@
     }
 }
 
-/* Collaborator presence label (shared: docs Tiptap caret + sheets overlay).
-   Rendered from @workspace/ui presence-label; keep the two selectors here so both
-   editors read the same chip visual. */
-.collaboration-cursor__caret {
-    position: relative;
-    border-left: 2px solid;
-    border-right: none;
-    margin-left: -1px;
-    margin-right: -1px;
-    pointer-events: none;
-    word-break: normal;
-}
-
-/* Position-neutral chip look (shared everywhere the label renders: docs caret, sheet overlay,
-   vector CollabPointer). Placement is scoped to each context — the caret rule below, and the sheet
-   overlay's `.sheet-presence-selection` descendant rule — so the chip's look is one source while
-   each editor positions its own chip. */
-.collaboration-cursor__label {
-    font-size: 12px;
-    font-weight: 600;
-    font-style: normal;
-    text-decoration: none;
-    text-transform: none;
-    letter-spacing: normal;
-    line-height: 1;
-    padding: 2px 6px;
-    border-radius: 3px 3px 3px 0;
-    color: white;
-    white-space: nowrap;
-    user-select: none;
-    pointer-events: none;
-}
-
-/* Caret placement: float the chip above-left of the inline Tiptap caret (docs). */
-.collaboration-cursor__caret .collaboration-cursor__label {
-    position: absolute;
-    top: -1.4em;
-    left: -1px;
-}
-
-/* The rows of a settings page (SettingsRows): each has its label and hint left and its control right, or the control
-   under them where the page is narrow. The page's own width decides, not the screen's, since the sidebar takes
-   its share. Out of any layer, so it wins over the stacked look a Field has everywhere else. */
-.eigen-settings-rows {
-    --settings-row-columns: minmax(0, 1fr) 20rem;
-    container-type: inline-size;
-}
-
-.eigen-settings-rows-wide {
-    --settings-row-columns: 12rem minmax(0, 1fr);
-}
-
-.eigen-settings-rows > * {
-    padding-block: 0.5rem;
-}
-
-.eigen-settings-rows [data-slot="field"] > [data-slot="field-label"] {
-    order: -2;
-    overflow-wrap: anywhere;
-}
-
-.eigen-settings-rows [data-slot="field"] > [data-slot="field-description"] {
-    order: -1;
-    margin-top: -0.375rem;
-}
-
-@container (width >= 36rem) {
-    /* The last row takes what a long hint needs beyond its control, so the control and an error under it stay together. */
-    .eigen-settings-rows [data-slot="field"] {
-        display: grid;
-        grid-template: auto auto auto auto 1fr / var(--settings-row-columns);
-        gap: 0 1.5rem;
-        align-items: start;
+@layer components {
+    /* Collaborator presence label (shared: docs Tiptap caret + sheets overlay).
+       Rendered from @workspace/ui presence-label; keep the two selectors here so both
+       editors read the same chip visual. */
+    .collaboration-cursor__caret {
+        position: relative;
+        border-left: 2px solid;
+        border-right: none;
+        margin-left: -1px;
+        margin-right: -1px;
+        pointer-events: none;
+        word-break: normal;
     }
 
-    .eigen-settings-rows [data-slot="field"] > * {
-        grid-area: 1 / 2 / span 2;
+    /* Position-neutral chip look (shared everywhere the label renders: docs caret, sheet overlay,
+       vector CollabPointer). Placement is scoped to each context — the caret rule below, and the sheet
+       overlay's `.sheet-presence-selection` descendant rule — so the chip's look is one source while
+       each editor positions its own chip. */
+    .collaboration-cursor__label {
+        font-size: 12px;
+        font-weight: 600;
+        font-style: normal;
+        text-decoration: none;
+        text-transform: none;
+        letter-spacing: normal;
+        line-height: 1;
+        padding: 2px 6px;
+        border-radius: 3px 3px 3px 0;
+        color: white;
+        white-space: nowrap;
+        user-select: none;
+        pointer-events: none;
     }
 
-    /* A lone label stands level with the text in its box. */
+    /* Caret placement: float the chip above-left of the inline Tiptap caret (docs). */
+    .collaboration-cursor__caret .collaboration-cursor__label {
+        position: absolute;
+        top: -1.4em;
+        left: -1px;
+    }
+
+    /* A Field (field.tsx) stacks its label, control and hint. These are classes and not utilities, so the rows of a settings
+       page below can lay them out another way. */
+    .eigen-field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        width: 100%;
+    }
+
+    /* A hint with an error under it moves up to the control. */
+    .eigen-field-description:nth-last-child(2) {
+        margin-top: -0.25rem;
+    }
+
+    /* The rows of a settings page (SettingsRows): each has its label and hint left and its control right, or the control
+       under them where the page is narrow. The page's own width decides, not the screen's, since the sidebar takes
+       its share. */
+    .eigen-settings-rows {
+        --settings-row-columns: minmax(0, 1fr) 20rem;
+        container-type: inline-size;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        padding-block: 0.5rem;
+    }
+
+    .eigen-settings-rows-wide {
+        --settings-row-columns: 12rem minmax(0, 1fr);
+    }
+
     .eigen-settings-rows [data-slot="field"] > [data-slot="field-label"] {
-        grid-area: 1 / 1;
-        padding-top: 0.5rem;
-    }
-
-    .eigen-settings-rows [data-slot="field"]:has(> [data-slot="field-description"]) > [data-slot="field-label"] {
-        padding-top: 0;
-    }
-
-    /* A CopyInput is one line of text high. */
-    .eigen-settings-rows [data-slot="field"]:has(> [data-slot="copy-input"]) > [data-slot="field-label"] {
-        padding-top: 0.125rem;
+        order: -2;
+        overflow-wrap: anywhere;
     }
 
     .eigen-settings-rows [data-slot="field"] > [data-slot="field-description"] {
-        grid-area: 2 / 1 / span 4;
-        margin-top: 0.125rem;
+        order: -1;
+        margin-top: -0.375rem;
     }
 
-    .eigen-settings-rows [data-slot="field"] > :is([data-slot="field-status"], [data-slot="field-error"]) {
-        grid-area: auto / 2;
-        margin-top: 0.5rem;
-    }
-}
+    @container (width >= 36rem) {
+        /* The last row takes what a long hint needs beyond its control, so the control and an error under it stay together. */
+        .eigen-settings-rows [data-slot="field"] {
+            display: grid;
+            grid-template: auto auto auto auto 1fr / var(--settings-row-columns);
+            gap: 0 1.5rem;
+            align-items: start;
+        }
 
-/* An element that paints nothing (an empty text box, a shape with neither fill nor border, an image
-   with no picture) is invisible on the page. While the canvas is editable it rings each one faintly so
-   it can still be found and selected; the ring is chrome, so nothing printed or exported carries it. */
-.eigen-empty-outline {
-    /* Hardcoded rather than a theme token, like the comment mark's red: the page under it is a canvas
-       surface, pinned light in both themes, so --border's dark-mode white would be invisible on it. */
-    outline: 1px dashed oklch(0 0 0 / 25%);
-}
+        .eigen-settings-rows [data-slot="field"] > * {
+            grid-area: 1 / 2 / span 2;
+        }
 
-/* Selected-object chrome (shared: docs figure, slides, vector, and sheets' floating
-   images and charts, all via ObjectTransform): the ring around the object and the square
-   resize grips, one visual for every editor. A selected rule, page break or table of contents in docs takes the ring too. */
-.eigen-selection-ring,
-.tiptap hr.ProseMirror-selectednode,
-.tiptap .page-break.ProseMirror-selectednode,
-.tiptap nav[data-type="table-of-contents"].ProseMirror-selectednode {
-    outline: 1px solid var(--selection-handle);
-    /* Excalidraw's breathing room: the ring floats off the object. */
-    outline-offset: 4px;
-}
+        /* A lone label stands level with the text in its box. */
+        .eigen-settings-rows [data-slot="field"] > [data-slot="field-label"] {
+            grid-area: 1 / 1;
+            padding-top: 0.5rem;
+        }
 
-/* Group/multi-selection bounds: same floated ring, dashed (Excalidraw group convention). */
-.eigen-selection-ring-dashed {
-    outline-style: dashed;
-}
+        .eigen-settings-rows [data-slot="field"]:has(> [data-slot="field-description"]) > [data-slot="field-label"] {
+            padding-top: 0;
+        }
 
-/* A remote collaborator's selection ring (vector CollabPointer, later slides/stickies): the same
-   geometry as .eigen-selection-ring, tinted to the peer's color via the inline --peer-color custom
-   property. One source for local and remote rings — apply alongside .eigen-selection-ring. */
-/* Must stay AFTER .eigen-selection-ring: equal specificity, source order carries the tint. */
-.eigen-selection-ring-peer {
-    outline-color: var(--peer-color);
-}
+        /* A CopyInput is one line of text high. */
+        .eigen-settings-rows [data-slot="field"]:has(> [data-slot="copy-input"]) > [data-slot="field-label"] {
+            padding-top: 0.125rem;
+        }
 
-.eigen-selection-handle {
-    @apply absolute h-3 w-3 bg-background border border-selection-handle rounded-sm;
-}
+        .eigen-settings-rows [data-slot="field"] > [data-slot="field-description"] {
+            grid-area: 2 / 1 / span 4;
+            margin-top: 0.125rem;
+        }
 
-/* A linear element's draggable vertex dot (line/arrow endpoints): the same token as the square
-   resize grip but ROUND, so a point-editable line reads as "a set of points" rather than a resize
-   box (Excalidraw's POINT_HANDLE). Rendered over the scene by point-handles.tsx. */
-.eigen-vertex-handle {
-    @apply absolute h-3 w-3 bg-background border border-selection-handle rounded-full;
-    /* Contain the ::before halo's negative z-index so it sits behind the dot but above the scene. */
-    isolation: isolate;
-}
-
-/* A vertex dot the user has clicked to SELECT (EP-PT): filled with the selection-handle accent
-   instead of hollow, cloning Excalidraw's selected-point look (filled vs the idle hollow dots) so
-   Delete/Backspace visibly targets THIS point rather than the whole element. Applied alongside
-   .eigen-vertex-handle; source order after it carries the fill (the print block below hides it too,
-   since the element still matches .eigen-vertex-handle). */
-.eigen-vertex-handle-selected {
-    @apply bg-selection-handle;
-}
-
-/* The translucent dot at each segment midpoint of a selected line/arrow: drag it to INSERT a vertex
-   there (point-handles.tsx, UA3). Same round token as the vertex dot but ghosted, so it reads as
-   "add a point here" rather than an existing one; hover brings it to full strength (pointer cursor
-   set in JSX). Elbow arrows show none (their route is derived). */
-.eigen-midpoint-handle {
-    @apply absolute h-3 w-3 bg-background border border-selection-handle rounded-full opacity-40;
-    /* Contain the ::before halo's negative z-index so it sits behind the dot but above the scene. */
-    isolation: isolate;
-}
-
-.eigen-midpoint-handle:hover {
-    @apply opacity-100;
-}
-
-/* D9 point-affordance geometry (shared by vertex + midpoint dots). The dot itself stays 12px; a 22px
-   invisible grab ring (::after, inset -5px) enlarges the hit target to ≈2× the visual radius, matching
-   Excalidraw's POINT_HANDLE_SIZE+1, and a 20px translucent hover halo (::before) rests behind the dot,
-   the soft affordance shown on hover — suppressed mid-drag via .eigen-point-handle-no-halo. Colours are
-   ours (the selection-handle accent), the sizes are Excalidraw's. */
-.eigen-vertex-handle::after,
-.eigen-midpoint-handle::after {
-    content: "";
-    position: absolute;
-    inset: -5px;
-    border-radius: 9999px;
-}
-
-.eigen-vertex-handle::before,
-.eigen-midpoint-handle::before {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 20px;
-    height: 20px;
-    transform: translate(-50%, -50%);
-    border-radius: 9999px;
-    background: var(--selection-handle);
-    opacity: 0;
-    z-index: -1;
-    pointer-events: none;
-}
-
-.eigen-vertex-handle:hover::before,
-.eigen-midpoint-handle:hover::before {
-    opacity: 0.4;
-}
-
-/* No halo while a point is mid-drag (the grabbed dot follows the cursor). Placed after the :hover rule so
-   equal specificity resolves in its favour. */
-.eigen-point-handle-no-halo::before {
-    opacity: 0;
-}
-
-/* Two coincident vertices merge into one dot drawn at 2× size. */
-.eigen-point-handle-doubled {
-    @apply h-6 w-6;
-}
-
-/* The draggable focus-point grab target (EP-U4/D5): a transparent 22px hit ring, centred over the SVG hollow
-   anchor dot that arrow-affordances draws in the scene group, so a straight arrow's aim point can be grabbed
-   with the same generous target as a vertex handle (Excalidraw's POINT_HANDLE_SIZE+1). The visible hollow dot
-   + dashed line + solid dock dot are SVG; this element is interaction only. A hover halo (::before) mirrors
-   the vertex dots' affordance, suppressed mid-drag via .eigen-point-handle-no-halo. */
-.eigen-focus-handle {
-    @apply absolute rounded-full;
-    width: 22px;
-    height: 22px;
-    transform: translate(-50%, -50%);
-    /* Contain the ::before halo's negative z-index so it sits behind the SVG dot but above the scene. */
-    isolation: isolate;
-}
-
-.eigen-focus-handle::before {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 20px;
-    height: 20px;
-    transform: translate(-50%, -50%);
-    border-radius: 9999px;
-    background: var(--selection-handle);
-    opacity: 0;
-    z-index: -1;
-    pointer-events: none;
-}
-
-.eigen-focus-handle:hover::before {
-    opacity: 0.4;
-}
-
-.eigen-focus-handle.eigen-point-handle-no-halo::before {
-    opacity: 0;
-}
-
-/* Presence, selection, and in-document search chrome is screen-only; the print
-   clone copies the live editor DOM, so strip it here. */
-@media print {
-    .collaboration-cursor__caret,
-    .collaboration-cursor__label,
-    .eigen-selection-handle,
-    .eigen-vertex-handle,
-    .eigen-midpoint-handle,
-    .eigen-focus-handle {
-        display: none;
+        .eigen-settings-rows [data-slot="field"] > :is([data-slot="field-status"], [data-slot="field-error"]) {
+            grid-area: auto / 2;
+            margin-top: 0.5rem;
+        }
     }
 
+    /* An element that paints nothing (an empty text box, a shape with neither fill nor border, an image
+       with no picture) is invisible on the page. While the canvas is editable it rings each one faintly so
+       it can still be found and selected; the ring is chrome, so nothing printed or exported carries it. */
+    .eigen-empty-outline {
+        /* Hardcoded rather than a theme token, like the comment mark's red: the page under it is a canvas
+           surface, pinned light in both themes, so --border's dark-mode white would be invisible on it. */
+        outline: 1px dashed oklch(0 0 0 / 25%);
+    }
+
+    /* Selected-object chrome (shared: docs figure, slides, vector, and sheets' floating
+       images and charts, all via ObjectTransform): the ring around the object and the square
+       resize grips, one visual for every editor. A selected rule, page break or table of contents in docs takes the ring too. */
     .eigen-selection-ring,
     .tiptap hr.ProseMirror-selectednode,
     .tiptap .page-break.ProseMirror-selectednode,
-    .tiptap nav[data-type="table-of-contents"].ProseMirror-selectednode,
-    .eigen-search-ring,
-    .eigen-search-ring-active {
-        outline: none;
+    .tiptap nav[data-type="table-of-contents"].ProseMirror-selectednode {
+        outline: 1px solid var(--selection-handle);
+        /* Excalidraw's breathing room: the ring floats off the object. */
+        outline-offset: 4px;
     }
 
-    .eigen-search-match,
-    .eigen-search-match-active,
-    .tiptap .ProseMirror-search-match,
-    .tiptap .ProseMirror-active-search-match,
-    .tiptap .comment-open {
-        background-color: transparent;
-        box-shadow: none;
+    /* Group/multi-selection bounds: same floated ring, dashed (Excalidraw group convention). */
+    .eigen-selection-ring-dashed {
+        outline-style: dashed;
+    }
+
+    /* A remote collaborator's selection ring (vector CollabPointer, later slides/stickies): the same
+       geometry as .eigen-selection-ring, tinted to the peer's color via the inline --peer-color custom
+       property. One source for local and remote rings — apply alongside .eigen-selection-ring. */
+    /* Must stay AFTER .eigen-selection-ring: equal specificity, source order carries the tint. */
+    .eigen-selection-ring-peer {
+        outline-color: var(--peer-color);
+    }
+
+    .eigen-selection-handle {
+        @apply absolute h-3 w-3 bg-background border border-selection-handle rounded-sm;
+    }
+
+    /* A linear element's draggable vertex dot (line/arrow endpoints): the same token as the square
+       resize grip but ROUND, so a point-editable line reads as "a set of points" rather than a resize
+       box (Excalidraw's POINT_HANDLE). Rendered over the scene by point-handles.tsx. */
+    .eigen-vertex-handle {
+        @apply absolute h-3 w-3 bg-background border border-selection-handle rounded-full;
+        /* Contain the ::before halo's negative z-index so it sits behind the dot but above the scene. */
+        isolation: isolate;
+    }
+
+    /* A vertex dot the user has clicked to SELECT: filled with the selection-handle accent
+       instead of hollow, cloning Excalidraw's selected-point look (filled vs the idle hollow dots) so
+       Delete/Backspace visibly targets THIS point rather than the whole element. Applied alongside
+       .eigen-vertex-handle; source order after it carries the fill (the print block below hides it too,
+       since the element still matches .eigen-vertex-handle). */
+    .eigen-vertex-handle-selected {
+        @apply bg-selection-handle;
+    }
+
+    /* The translucent dot at each segment midpoint of a selected line/arrow: drag it to INSERT a vertex
+       there (point-handles.tsx). Same round token as the vertex dot but ghosted, so it reads as
+       "add a point here" rather than an existing one; hover brings it to full strength (pointer cursor
+       set in JSX). Elbow arrows show none (their route is derived). */
+    .eigen-midpoint-handle {
+        @apply absolute h-3 w-3 bg-background border border-selection-handle rounded-full opacity-40;
+        /* Contain the ::before halo's negative z-index so it sits behind the dot but above the scene. */
+        isolation: isolate;
+    }
+
+    .eigen-midpoint-handle:hover {
+        @apply opacity-100;
+    }
+
+    /* Point-affordance geometry (shared by vertex + midpoint dots). The dot itself stays 12px; a 22px
+       invisible grab ring (::after, inset -5px) enlarges the hit target to ≈2× the visual radius, matching
+       Excalidraw's POINT_HANDLE_SIZE+1, and a 20px translucent hover halo (::before) rests behind the dot,
+       the soft affordance shown on hover — suppressed mid-drag via .eigen-point-handle-no-halo. Colors are
+       ours (the selection-handle accent), the sizes are Excalidraw's. */
+    .eigen-vertex-handle::after,
+    .eigen-midpoint-handle::after {
+        content: "";
+        position: absolute;
+        inset: -5px;
+        border-radius: 9999px;
+    }
+
+    .eigen-vertex-handle::before,
+    .eigen-midpoint-handle::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 20px;
+        height: 20px;
+        transform: translate(-50%, -50%);
+        border-radius: 9999px;
+        background: var(--selection-handle);
+        opacity: 0;
+        z-index: -1;
+        pointer-events: none;
+    }
+
+    .eigen-vertex-handle:hover::before,
+    .eigen-midpoint-handle:hover::before {
+        opacity: 0.4;
+    }
+
+    /* No halo while a point is mid-drag (the grabbed dot follows the cursor). Placed after the :hover rule so
+       equal specificity resolves in its favour. */
+    .eigen-point-handle-no-halo::before {
+        opacity: 0;
+    }
+
+    /* Two coincident vertices merge into one dot drawn at 2× size. */
+    .eigen-point-handle-doubled {
+        @apply h-6 w-6;
+    }
+
+    /* The draggable focus-point grab target: a transparent 22px hit ring, centered over the SVG hollow
+       anchor dot that arrow-affordances draws in the scene group, so a straight arrow's aim point can be grabbed
+       with the same generous target as a vertex handle (Excalidraw's POINT_HANDLE_SIZE+1). The visible hollow dot
+       + dashed line + solid dock dot are SVG; this element is interaction only. A hover halo (::before) mirrors
+       the vertex dots' affordance, suppressed mid-drag via .eigen-point-handle-no-halo. */
+    .eigen-focus-handle {
+        @apply absolute rounded-full;
+        width: 22px;
+        height: 22px;
+        transform: translate(-50%, -50%);
+        /* Contain the ::before halo's negative z-index so it sits behind the SVG dot but above the scene. */
+        isolation: isolate;
+    }
+
+    .eigen-focus-handle::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 20px;
+        height: 20px;
+        transform: translate(-50%, -50%);
+        border-radius: 9999px;
+        background: var(--selection-handle);
+        opacity: 0;
+        z-index: -1;
+        pointer-events: none;
+    }
+
+    .eigen-focus-handle:hover::before {
+        opacity: 0.4;
+    }
+
+    .eigen-focus-handle.eigen-point-handle-no-halo::before {
+        opacity: 0;
+    }
+
+    /* Presence, selection, and in-document search chrome is screen-only; the print
+       clone copies the live editor DOM, so strip it here. */
+    @media print {
+        .collaboration-cursor__caret,
+        .collaboration-cursor__label,
+        .eigen-selection-handle,
+        .eigen-vertex-handle,
+        .eigen-midpoint-handle,
+        .eigen-focus-handle {
+            display: none;
+        }
+
+        .eigen-selection-ring,
+        .tiptap hr.ProseMirror-selectednode,
+        .tiptap .page-break.ProseMirror-selectednode,
+        .tiptap nav[data-type="table-of-contents"].ProseMirror-selectednode,
+        .eigen-search-ring,
+        .eigen-search-ring-active {
+            outline: none;
+        }
+
+        .eigen-search-match,
+        .eigen-search-match-active,
+        .tiptap .ProseMirror-search-match,
+        .tiptap .ProseMirror-active-search-match,
+        .tiptap .comment-open {
+            background-color: transparent;
+            box-shadow: none;
+        }
     }
 }

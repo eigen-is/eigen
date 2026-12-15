@@ -31,13 +31,7 @@ import {
 import { useContextMenu } from '@workspace/ui/components/context-menu';
 import { DrivePickerWithUpload } from '@workspace/ui/components/drive';
 import { FileDropOverlay } from '@workspace/ui/components/file-drop-overlay';
-import {
-    CollabDocumentGate,
-    PhoneDetail,
-    UnsyncedEditsGuard,
-    useColumnWidthPx,
-    useLayout,
-} from '@workspace/ui/components/layout/app';
+import { CollabDocumentGate, PhoneDetail, UnsyncedEditsGuard, useLayout } from '@workspace/ui/components/layout/app';
 import { DocumentShareCluster } from '@workspace/ui/components/layout/toolbar';
 import { readImageSizeFromUrl } from '@workspace/ui/components/media';
 import type { TransformFields } from '@workspace/ui/components/properties-panel';
@@ -348,8 +342,6 @@ export function SheetEditor({
                   {chartPanel && <ChartPanelSections key={chartPanel.id} panel={chartPanel} workbook={workbookRef} />}
               </FloatingObjectPanel>
           ));
-    // The find bar floats clear of whatever holds the slot, plus its own 16px gutter.
-    const slotPx = useColumnWidthPx(column.open ? column.width : 'small');
 
     return (
         <CollabDocumentGate
@@ -380,8 +372,8 @@ export function SheetEditor({
                                 commentSearch={commentSearch}
                                 initialSearchTerm={initialSearchTerm}
                                 onOpenChange={column.onSearchOpenChange}
-                                barClassName="top-20"
-                                rightInsetPx={rightSlot ? slotPx : undefined}
+                                barClassName="top-[calc(var(--app-toolbar-h)+2rem)]"
+                                rightSlot={!rightSlot ? undefined : column.open ? column.width : 'panel'}
                                 onUndo={() => workbookRef.current?.undo()}
                                 onRedo={() => workbookRef.current?.redo()}
                             >

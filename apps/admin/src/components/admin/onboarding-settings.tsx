@@ -107,7 +107,7 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
     );
 }
 
-type EmailText = { subject: string; body: string };
+type EmailText = ServerSettings['onboarding']['inviteEmail'];
 
 type EmailFieldsProps = {
     name: string;
@@ -132,16 +132,15 @@ function EmailFields({ name, description, placeholders, email, onChange }: Email
             </SettingsRows>
             <Field>
                 <FieldLabel id={bodyId}>{`${name} body`}</FieldLabel>
-                <div className="border rounded-md p-3 min-h-[160px] bg-background">
-                    <LightEditor
-                        labelledBy={bodyId}
-                        content={email.body}
-                        onChange={(body) => onChange({ body })}
-                        submitOnModEnter
-                        toolbar="floating"
-                        containerClassName="relative flex flex-col"
-                    />
-                </div>
+                <LightEditor
+                    labelledBy={bodyId}
+                    content={email.body}
+                    onChange={(body) => onChange({ body })}
+                    submitOnModEnter
+                    toolbar="floating"
+                    containerClassName="relative flex flex-col min-h-[160px] border rounded-md bg-background"
+                    className="p-3"
+                />
                 <FieldDescription>Available placeholders: {placeholders}</FieldDescription>
             </Field>
         </>

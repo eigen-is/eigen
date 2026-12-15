@@ -10,6 +10,7 @@ import {
     PartialBatchError,
     useCopyToFolder,
     useDeletePaths,
+    useDownloadPaths,
     useDriveActionsFor,
     useDuplicatePaths,
     useIsEffectiveOwnerOf,
@@ -81,6 +82,7 @@ export function useDriveActionRunner({
     const { mutateAsync: copyToFolder } = useCopyToFolder();
     const { mutate: duplicatePaths } = useDuplicatePaths();
     const deletePathsMutation = useDeletePaths();
+    const downloadPaths = useDownloadPaths();
     const isCoarsePointer = useIsCoarsePointer();
     const isEffectiveOwnerOf = useIsEffectiveOwnerOf();
     const mailAccount = useMailAccount();
@@ -155,6 +157,9 @@ export function useDriveActionRunner({
                 return;
             case 'copy-to':
                 copyMoveDialog.openDialog({ items, mode: 'copy' });
+                return;
+            case 'download':
+                downloadPaths(items);
                 return;
             case 'download-as':
                 if (format) exportPath(item, format);

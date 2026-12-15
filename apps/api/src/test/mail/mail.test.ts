@@ -4,11 +4,10 @@ import { MAILBOX_INBOX, STANDARD_MAILBOXES } from '@workspace/lib/constants/mail
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Email, EmailDraft, EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
+import { BUSY_MESSAGE, mailTransformRunner } from '../../lib/document/transform/runner';
 import { getHome } from '../../lib/home';
 import { MailDB } from '../../lib/mail/maildb';
 import { MaildirStore } from '../../lib/mail/maildir-store';
-// Static import of '../lib/mailer/mailer' would trigger server-config module evaluation
-// before './setup' sets EIGEN_DATA_ROOT. Dynamic-import it inside the test instead.
 import {
     deleteMessages,
     mailboxRows,
@@ -18,8 +17,21 @@ import {
     seedMaildirFolder,
     setMessageFlags,
 } from '../mail-test-helpers';
+// Static import of '../lib/mailer/mailer' would trigger server-config module evaluation
+// before './setup' sets EIGEN_DATA_ROOT. Dynamic-import it inside the test instead.
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { app, assertJson, authedRequest, collectSSE, findOrFail, getTestContext } from '../setup';
+import {
+    app,
+    assertJson,
+    authedRequest,
+    collectSSE,
+    eventually,
+    findOrFail,
+    getTestContext,
+    listenOnPort,
+    stopListening,
+} from '../setup';
 
 describe('Mail', () => {
     let ctx: TestContext;
@@ -612,6 +624,53 @@ describe('Mail', () => {
             expect(html).not.toContain('onerror');
             expect(html).not.toContain('<form');
             expect(html).not.toContain('evil.example');
+        });
+
+        const deliverHtml = async (subject: string): Promise<string> => {
+            const message = makeEml(subject, { body: '<p>Hi</p>' }).replace('text/plain', 'text/html');
+            const home = await getHome(ctx.alice.user.id);
+            return home.mail.mailboxDeliver(Buffer.from(message));
+        };
+
+        test('a reader who leaves ends the cleaning of the message', async () => {
+            const id = await deliverHtml('Left early');
+            const started = Promise.withResolvers<AbortSignal | undefined>();
+            const run = spyOn(mailTransformRunner, 'run').mockImplementation((_request, { signal }) => {
+                started.resolve(signal);
+                return new Promise(() => {});
+            });
+            try {
+                const reader = new AbortController();
+                const response = fetch(`http://localhost:${listenOnPort()}/mail/${ctx.alice.user.id}/message/${id}`, {
+                    headers: { cookie: `better-auth.session_token=${ctx.alice.user.sessionToken}` },
+                    signal: reader.signal,
+                });
+                const signal = await started.promise;
+                expect(signal?.aborted).toBe(false);
+                reader.abort();
+                expect((await rejectionOf(response)).name).toBe('AbortError');
+                await eventually(async () => signal?.aborted || undefined, 'the request to be aborted on the server');
+            } finally {
+                run.mockRestore();
+                await stopListening();
+            }
+        });
+
+        test('a full queue answers the busy 503', async () => {
+            const id = await deliverHtml('Busy');
+            const leave = new AbortController();
+            // Two run and sixteen wait.
+            const jobs = Array.from({ length: 18 }, () =>
+                mailTransformRunner.run(
+                    { kind: 'mail-body', documentType: 'mail', html: '<p>x</p>' },
+                    { priority: 'foreground', deadlineMs: 5_000, admissionCostMs: 1, signal: leave.signal },
+                ),
+            );
+            const res = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/${id}`);
+            leave.abort();
+            await Promise.all(jobs);
+            expect(res.status).toBe(503);
+            expect(await res.text()).toBe(BUSY_MESSAGE);
         });
 
         // Any program that reaches the Maildir can write a draft's file, so a draft reads through the reader too. Only the

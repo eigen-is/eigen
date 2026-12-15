@@ -3,15 +3,16 @@
 // route to open the event's detail, as a chip in the month grid does; the route picks the days, fetches the events and
 // names the one it has open.
 
-import { dayEvents, useMyCalendarPerson } from '@workspace/lib/calendar';
+import { dayEvents, toLocalDateString, useMyCalendarPerson } from '@workspace/lib/calendar';
 import { indicatorColor } from '@workspace/lib/constants/colors';
-import { dateFormatter, formatMonth, formatTime, isToday } from '@workspace/lib/date';
+import { dateFormatter, formatMonth, formatTime } from '@workspace/lib/date';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { EmptyState } from '@workspace/ui/components/layout/app';
 import { cn } from '@workspace/ui/lib/utils';
 import { eventState, eventSurfaceClasses, occurrenceKey } from './calendar-utils';
 import type { EventSurfaceProps } from './event-chip';
 import { EventDot, openRing } from './event-chip';
+import { useNow } from './hooks/use-now';
 
 type ScheduleViewProps = {
     days: readonly Date[];
@@ -24,6 +25,7 @@ type ScheduleViewProps = {
 
 export function ScheduleView({ days, events, calendars, sharedCalendars, onEventClick, openKey }: ScheduleViewProps) {
     const me = useMyCalendarPerson();
+    const todayKey = toLocalDateString(useNow());
 
     const scheduled = days
         .map((day) => ({ day, events: dayEvents(events, day) }))
@@ -38,7 +40,7 @@ export function ScheduleView({ days, events, calendars, sharedCalendars, onEvent
                         <span
                             className={cn(
                                 'flex h-8 w-8 items-center justify-center rounded-full text-lg text-foreground',
-                                isToday(day) && 'bg-(--app-current-color) text-background',
+                                toLocalDateString(day) === todayKey && 'bg-(--app-current-color) text-background',
                             )}
                         >
                             {day.getDate()}

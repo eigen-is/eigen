@@ -34,14 +34,15 @@ describe('buildContentSecurityPolicy', () => {
         expect(prod).not.toContain('ws://');
         expect(prod).toContain("object-src 'none'");
         expect(prod).toContain("base-uri 'self'");
-        expect(prod).toContain("form-action 'self'");
+        expect(prod.split('; ')).toContain("form-action 'self'");
     });
 
-    test('dev opens the cross-origin API for connect (xhr/sse), the ws socket, frames, img and media', () => {
+    test('dev opens the cross-origin API for connect (xhr/sse), the ws socket, frames, img, media and forms', () => {
         const dev = buildContentSecurityPolicy({ dev: true, apiHost: DEV_API });
         expect(dev).toContain(`connect-src 'self' ${DEV_API} ws://localhost:8000`);
         expect(dev).toContain(`frame-src 'self' blob: ${DEV_API}`);
         expect(dev).toContain(`${DEV_API}`); // img-src + media-src also carry it
+        expect(dev.split('; ')).toContain(`form-action 'self' ${DEV_API}`); // a zip download posts a form
         expect(dev).toContain("script-src 'self' 'unsafe-inline'"); // Vite dev preamble is inline
     });
 

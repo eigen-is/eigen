@@ -1,5 +1,5 @@
 // The parts an opened item's body is built from, so a card, a comment and a calendar event read as one design in any
-// dialog: on top the item's own block, square as its tile is on its surface, in the paler panel tone of its color;
+// dialog: on top the item's own block, square and colored as its card is in a list;
 // under it a muted meta line, such as who created it; then sections under a caption, such as an event's guests or a
 // thread's activity. An opened event takes the meta line and sections without the block.
 
@@ -21,7 +21,7 @@ export function DetailItemBlock({ title, color, onClick, children }: DetailItemB
     return (
         <div
             className={cn(
-                'eigen-block px-4 py-3',
+                'eigen-block p-3',
                 surface?.className ?? 'bg-muted text-foreground',
                 onClick && 'cursor-pointer',
             )}
@@ -40,24 +40,15 @@ export function DetailMeta({ children }: { children: ReactNode }) {
 
 type DetailSectionProps = {
     label: string;
-    // Buttons at the right of the caption that act on the whole section, such as an Add.
-    action?: ReactNode;
     children?: ReactNode;
 };
 
 // With no children it is a caption alone, over a list its host draws below, such as a thread's messages. The first
 // in its parent has no gap above it, so it lines up with what sits beside it, such as a contact's photo.
-export function DetailSection({ label, action, children }: DetailSectionProps) {
+export function DetailSection({ label, children }: DetailSectionProps) {
     return (
         <section className="mt-6 first:mt-0 text-sm">
-            {action ? (
-                <div className="mb-2 flex items-center justify-between gap-2">
-                    <h3 className="eigen-section-label">{label}</h3>
-                    {action}
-                </div>
-            ) : (
-                <h3 className="eigen-section-label mb-2">{label}</h3>
-            )}
+            <h3 className="eigen-section-label mb-2">{label}</h3>
             {children}
         </section>
     );

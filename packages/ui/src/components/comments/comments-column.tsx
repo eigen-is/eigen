@@ -1,11 +1,12 @@
 // A document's comments column: the comments or activity list, which drills into one comment's thread in the same
-// column, with "‹ Comments" back to the list. The column eases wider as a thread opens, and the list stays mounted
+// column, with "‹ Comments" back to the list. Where a thread is wider than the list, the column eases to it, and the list stays mounted
 // under it, so back finds it scrolled where it was. The thread's actions sit in the bar, and Edit opens the
 // card's form in a dialog. useCommentsColumn holds what it shows; a shell puts it at the right, or over a phone.
 
 import type { useCommentFilter } from '@workspace/lib/comments';
 import type { ActiveComments } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { layoutPx } from '@workspace/ui/lib/layout-px';
 import { cn } from '@workspace/ui/lib/utils';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -15,9 +16,7 @@ import type { CardDetailParts } from '../cards/card-detail';
 import { CardDetail } from '../cards/card-detail';
 import type { useContextMenu } from '../context-menu';
 import { Dialog, DialogContent } from '../dialog';
-import { columnWidthPx } from '../layout/app/column-widths';
 import { DetailColumn } from '../layout/app/detail-column';
-import { useLayout } from '../layout/app/layout-context';
 import { LeaveGuard } from '../layout/app/leave-guard';
 import { LoadingState } from '../layout/app/loading-state';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
@@ -29,8 +28,10 @@ import { CommentPanel } from './comment-panel';
 import type { CommentLifecycleBundle } from './use-comment-host';
 import type { CommentsColumnState } from './use-comments-column';
 
-// The open thread's colored block sits this far below the column's top: under the bar's h-12 and the card body's pt-1.
-export const THREAD_BLOCK_TOP_PX = 48 + 4;
+// The open thread's colored block sits this far below the column's top: under the bar and one gutter.
+export function threadBlockTopPx(): number {
+    return layoutPx('--app-toolbar-h') + layoutPx('--app-gutter-y');
+}
 
 type CommentsColumnProps = {
     column: CommentsColumnState;
@@ -57,11 +58,6 @@ export function CommentsColumn({
 }: CommentsColumnProps) {
     const showComments = column.listPanel === 'comments';
     const { threadOpen } = column;
-    const { isMobile, isTablet } = useLayout();
-    // Each level is laid out at its own width from the first frame, so the column clips it while it eases between them
-    // and no text rewraps. A phone's column is the screen.
-    const levelStyle = (width: 'small' | 'large') =>
-        isMobile ? { right: 0 } : { width: columnWidthPx(width, isTablet) };
 
     const listActions = showComments && (
         <>
@@ -95,29 +91,36 @@ export function CommentsColumn({
             {(thread) => (
                 <DetailColumn
                     width={column.width}
+                    rightSlot
                     title={showComments ? 'Comments' : 'Activity'}
                     onBack={threadOpen ? column.back : undefined}
                     actions={threadOpen ? thread?.actions : listActions}
                     onClose={column.close}
                     fill
                 >
+                    {/* Each level is laid out at its own width from the first frame, so the column clips it while it
+                        eases between them and no text rewraps. */}
                     <div className="relative h-full">
                         {/* Invisible, not unmounted or display: none, so back finds its scroll. */}
                         <div
-                            className={cn('absolute inset-y-0 left-0 overflow-y-auto', threadOpen && 'invisible')}
-                            style={levelStyle('small')}
+                            className={cn(
+                                'app-panel absolute inset-y-0 left-0 overflow-y-auto',
+                                threadOpen && 'invisible',
+                            )}
                         >
                             {list}
                         </div>
                         {threadOpen && (
                             <div
-                                className="absolute inset-y-0 left-0 flex flex-col bg-background"
-                                style={levelStyle('large')}
+                                className={cn(
+                                    column.width === 'detail' ? 'app-detail' : 'app-panel',
+                                    'absolute inset-y-0 left-0 flex flex-col bg-background',
+                                )}
                             >
                                 {!thread ? (
                                     <LoadingState />
                                 ) : thread.deleted ? (
-                                    <div className="app-gutter-x pt-4">{thread.body}</div>
+                                    <div className="app-gutter">{thread.body}</div>
                                 ) : (
                                     thread.body
                                 )}

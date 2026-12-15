@@ -83,6 +83,9 @@ let unmount = async () => {};
 afterEach(async () => {
     await unmount();
     session.user = { id: 'owner-1' };
+    pathId = 'board-1';
+    seen.mediaFolderId = undefined;
+    seen.mounts = 0;
     accessDialogs = 0;
 });
 

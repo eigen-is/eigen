@@ -22,8 +22,13 @@ export const FIND_REPLACE_HOTKEY = 'Mod+Shift+H';
 
 const DEFAULT_OPTIONS: DocSearchOptions = { matchCase: false, wholeWord: false, regex: false };
 const DEBOUNCE_MS = 150;
-// The bar's own gap from the right edge, its right-4, which an inset adds to.
-const BAR_GUTTER_PX = 16;
+// What can hold the right slot beside the content: a properties panel or the comments list, or an open thread. The bar
+// keeps its own right-4 from it.
+type RightSlot = 'panel' | 'detail';
+const RIGHT_OF_SLOT: Record<RightSlot, string> = {
+    panel: 'right-[calc(var(--app-panel-w)+1rem)]',
+    detail: 'right-[calc(var(--app-detail-w)+1rem)]',
+};
 
 type DocSearchBarContextValue = {
     // Opens the bar, or focuses and selects its field when it is open, as ⌘F, a toolbar button or Edit › Find do.
@@ -42,7 +47,7 @@ export function useOptionalDocSearchBar(): DocSearchBarContextValue | null {
     return useContext(DocSearchBarContext);
 }
 
-export type DocSearchProviderProps = {
+type DocSearchProviderProps = {
     controller: DocSearchController;
     // A search of the comment threads, for an app that has them, such as Docs. It is published with the controller,
     // so the palette's `doc:` scope gains its In comments section. An app without it publishes null.
@@ -51,10 +56,11 @@ export type DocSearchProviderProps = {
     // The focus stays in the document, not in the bar's field. The route latches it once.
     initialSearchTerm?: string;
     children: React.ReactNode;
-    // Offsets merged over the bar's top-right default, to clear a surface's own chrome such as Docs' toolbar.
+    // Merged over the bar's place under one toolbar, for a surface with more above its content, such as Sheets'
+    // formula bar.
     barClassName?: string;
-    // The width of what holds the right slot beside the content, such as an open column, which the bar floats clear of.
-    rightInsetPx?: number;
+    // What the bar floats clear of. Unset while the slot is empty, and on a phone, whose bar spans the screen.
+    rightSlot?: RightSlot;
     // Such as a phone pane closing as the bar opens, so a find session never opens inside a hidden editor.
     onOpenChange?: (open: boolean) => void;
     // ⌘Z and ⇧⌘Z in the bar's fields, so a Replace can be undone without leaving the bar; else the browser's own.
@@ -70,7 +76,7 @@ export function DocSearchProvider({
     initialSearchTerm,
     children,
     barClassName,
-    rightInsetPx,
+    rightSlot,
     onOpenChange,
     onUndo,
     onRedo,
@@ -397,8 +403,11 @@ export function DocSearchProvider({
                 <div className="isolate flex-1 min-h-0">{children}</div>
                 {open && (
                     <div
-                        className={cn('absolute top-2 right-4 z-10 max-sm:inset-x-2', barClassName)}
-                        style={rightInsetPx ? { right: rightInsetPx + BAR_GUTTER_PX } : undefined}
+                        className={cn(
+                            'absolute top-[calc(var(--app-toolbar-h)+0.5rem)] right-4 z-10 max-sm:inset-x-2',
+                            rightSlot && RIGHT_OF_SLOT[rightSlot],
+                            barClassName,
+                        )}
                     >
                         <FindReplaceBar
                             query={query}

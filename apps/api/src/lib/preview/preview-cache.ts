@@ -51,7 +51,7 @@ const WEBP_SCREEN_FORMAT = 'screen';
 const SVG_SCREEN_FORMAT = 'screen-f2';
 export const VCARD_FORMAT = 'vcard-f1';
 // Bumped on every DOMPurify upgrade too: a cached message is HTML the previous sanitizer filtered.
-export const EML_FORMAT = 'eml-f6';
+export const EML_FORMAT = 'eml-f7';
 export const ICS_FORMAT = 'ics-f2';
 // A collab document's whole state as one Yjs update.
 export const COLLAB_STATE_FORMAT = 'state-f1';

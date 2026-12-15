@@ -51,8 +51,7 @@ async function render(selected: boolean, isMobile = false, fillDetail = false) {
     return {
         text: container.textContent ?? '',
         columns: layoutRow?.childElementCount ?? 0,
-        listWidth: list instanceof HTMLElement ? list.style.width : '',
-        listGrow: list instanceof HTMLElement ? list.style.flexGrow : '',
+        listRole: [...(list?.classList ?? [])].find((name) => name.startsWith('app-')),
         close: container.querySelector<HTMLButtonElement>('button[aria-label="Close"]'),
         scrolledBody: container.querySelector('[data-slot="detail-column"] .overflow-y-auto'),
         back: container.querySelector<HTMLButtonElement>('[data-slot="detail-column"] button[aria-label="Back"]'),
@@ -60,22 +59,20 @@ async function render(selected: boolean, isMobile = false, fillDetail = false) {
 }
 
 test('without a selection the list fills the width and there is no detail', async () => {
-    const { text, columns, listWidth, listGrow } = await render(false);
+    const { text, columns, listRole } = await render(false);
     expect(columns).toBe(1);
     expect(text).toContain('The list');
     expect(text).not.toContain('Detail toolbar');
-    expect(listGrow).toBe('1');
-    expect(listWidth).toBe('');
+    expect(listRole).toBe('app-main');
 });
 
 test('a selection opens the detail beside a list of fixed width', async () => {
-    const { text, columns, listWidth, listGrow } = await render(true);
+    const { text, columns, listRole } = await render(true);
     expect(columns).toBe(2);
     expect(text).toContain('The list');
     expect(text).toContain('Detail toolbar');
     expect(text).toContain('The detail');
-    expect(listWidth).toBe('400px');
-    expect(listGrow).toBe('');
+    expect(listRole).toBe('app-list');
 });
 
 test('on a desktop the X closes the detail', async () => {

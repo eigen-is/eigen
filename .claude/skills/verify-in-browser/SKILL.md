@@ -64,6 +64,6 @@ Screenshot at 390×844 and 360×800, with behavioral probes (tap, long-press, sc
 
 ## Sheet editor
 
-- Tab bar: `div.h-8.select-none`, items `div[tabindex="0"]:not(.hidden)`; click to switch (about 5 s render for big sheets).
+- Tab bar: `.app-statusbar`, items `div[tabindex="0"]:not(.hidden)`; click to switch (about 5 s render for big sheets).
 - Canvas cell clicks need the header offsets (+46 px x, +20 px y); the name box confirms which cell was hit.
 - The hyperlink preview card opens on hover (`onMouseMove`), not mousedown. For non-http navigation (`mailto:`), assert with an injected `window.open` spy, as headless popups are unreliable there.

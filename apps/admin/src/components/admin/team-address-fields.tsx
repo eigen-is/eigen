@@ -99,17 +99,14 @@ export function TeamAddressFields({
                 />
             )}
             {warnings.length > 0 && (
-                // The rows set the padding of what stands in them, so the Alert keeps its own in a box.
-                <div>
-                    <Alert variant="warning">
-                        <AlertTriangle className="h-4 w-4" />
-                        <AlertDescription className="space-y-2">
-                            {warnings.map((warning) => (
-                                <p key={warning}>{warning}</p>
-                            ))}
-                        </AlertDescription>
-                    </Alert>
-                </div>
+                <Alert variant="warning">
+                    <AlertTriangle className="h-4 w-4" />
+                    <AlertDescription className="space-y-2">
+                        {warnings.map((warning) => (
+                            <p key={warning}>{warning}</p>
+                        ))}
+                    </AlertDescription>
+                </Alert>
             )}
         </>
     );

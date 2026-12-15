@@ -95,7 +95,7 @@ export function makeMail(run: Run): Domain {
         const op = spec(draft ? 'send draft' : 'send', to.length);
         const answer = await mail(user).message.send.post({ mail: { ...message(user, marker, to), id: draft?.id } });
         const recipients = to.map((u) => u.i);
-        sent(state.boxes, user.i, recipients, marker);
+        sent(state.boxes, user.i, recipients, marker, Date.now());
         if ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null) {
             unsureMarks(state.boxes[user.i], [marker], draft === undefined);
             for (const i of recipients) unsureMarks(state.boxes[i], [marker], true);
@@ -396,7 +396,7 @@ export function makeMail(run: Run): Domain {
     async function settled(user: User) {
         const compared = async () => {
             const read = await readAll(user);
-            return { ...read, all: [...read.problems, ...compareMail(state.boxes[user.i], read.found)] };
+            return { ...read, all: [...read.problems, ...compareMail(state.boxes[user.i], read.found, run.windows)] };
         };
         return poll(Date.now() + MAIL_SETTLE_S * 1000, 5000, compared, ({ all }) => all.every(isTolerated));
     }
@@ -420,7 +420,7 @@ export function makeMail(run: Run): Domain {
                 `canary mail to u${user.i}`,
                 run.admin.api.mail({ ownerId: run.admin.id }).message.send.post({ mail: canaryMail }),
             );
-            sent(state.boxes, null, [user.i], token);
+            sent(state.boxes, null, [user.i], token, Date.now());
             state.canaries.push({ token, owner: user.i, searchable: true, team: false, paths: [] });
         }
         for (const user of run.users) {

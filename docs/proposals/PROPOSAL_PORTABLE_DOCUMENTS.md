@@ -21,7 +21,7 @@ This proposal lets a user download an Eigen document from Drive as one file and 
 - Chat rooms. A room is its membership, not a document to hand to someone else.
 - Version history. A package starts the document with a clean history, as Copy does.
 - The document's sharing. The ACL lives in Drive's rows, not in the container, and an upload is shared like any new file.
-- Downloading a folder as a zip. That is a separate feature with its own [ROADMAP.md](../ROADMAP.md) row. It shares the streaming zip writer, and a document in the folder goes in as its package.
+- Downloading a folder as a zip. Drive has that ([STORAGE.md](../STORAGE.md#a-folder-or-a-selection-downloads-as-one-zip-made-while-it-is-sent)), and it shares the streaming zip writer. It leaves documents out and names them in a note; Decision 12 is how one would go in.
 - Replacing an existing document from a package. An upload always creates a new document.
 - A desktop app that opens packages. The format is plain enough that one could, later.
 - Archiving before 1.0. A package is for moving a document, and before 1.0 a package can stop importing (§ The format policy).
@@ -44,7 +44,7 @@ This proposal lets a user download an Eigen document from Drive as one file and 
 
 **Conversion already makes a document from a file.** `convertToDocument` (`apps/api/src/lib/import/import-document.ts`) turns an xlsx or docx into a new document next to it: the transform Worker parses, then the main thread runs `drive.create`, applies the update to the new collab document and writes the media. Nothing is created before the Worker succeeds.
 
-**Eigen has its own zip.** `apps/api/src/lib/ooxml/zip.ts` reads with `openZip`, bounded per entry and in total (`MAX_DECOMPRESSED_BYTES`, 200 MB; `MAX_ZIP_ENTRIES`, 10,000), and writes with `writeZip`, every entry dated the DOS epoch. The docx writer uses it. `writeZip` builds the whole archive in memory and writes no ZIP64; the ROADMAP row for folder downloads turns it into the one streaming writer every zip goes through, with the same bytes for what the Office exports write today.
+**Eigen has its own zip.** `apps/api/src/lib/core/zip.ts` reads with `openZip`, bounded per entry and in total (`MAX_DECOMPRESSED_BYTES`, 200 MB; `MAX_ZIP_ENTRIES`, 10,000), and writes with `writeZip`, every entry dated the DOS epoch. The docx writer uses it. `writeZip` builds the whole archive in memory and writes no ZIP64. `streamZip` beside it streams an archive of any size and compresses nothing, and Drive's folder download uses it ([STORAGE.md](../STORAGE.md#a-streamed-zip-compresses-nothing-and-avoids-what-older-readers-refuse)). Both write their headers and directory through the same code.
 
 **An upload trusts the client's MIME.** `streamFilesToTemp` (`apps/api/src/lib/drive/streaming.ts`) keeps the multipart part's media type, and `finalizeUpload` stores it. `Mount.getPathsByMimeType` lists by MIME alone. So a plain file uploaded as `application/eigendoc` shows up in the Docs app's list as if it were a document.
 
@@ -138,7 +138,7 @@ The ROADMAP row says so too.
 
 The transform process ([DOCUMENT-TRANSFORMS.md](../DOCUMENT-TRANSFORMS.md)) makes the small parts, and the main thread streams the zip. The main thread captures the document's state the way the other exports do, and reads each thread's messages through `ChatRoom` and its index row through `CommentIndex`, without the whispers. The transform process turns that into `content.yjs` and the threads' JSON. Root-relative links in a doc become absolute through `absoluteHref`, as the docx export does, so a link back to the source server still works from another one. It returns those parts and nothing else: the media never crosses into it, since the media is most of a document's bytes and the process has no storage access of its own. With them it returns the ids the parts name, and the main thread looks up their names for `people.json`.
 
-The main thread then writes the package through the streaming zip writer, straight into the response: `mimetype`, `manifest.json`, `content.yjs`, `people.json` and the threads, then every media file the current state names and every attachment of a message the package carries, read from storage chunk by chunk and stored as it is. A file in `media/` that only a version names stays behind with the versions ([MEDIA-REFERENCES.md](../MEDIA-REFERENCES.md#a-file-stays-until-delete-history-or-a-copy-and-then-only-while-the-state-names-it)). So memory holds a chunk, not the document, and the stored media costs no CPU. The writer deflates the JSON and `content.yjs` in chunks and yields between them, measured with `countLoopTurns` as the backup's packing is. A media file whose bytes come out a different size than its row declares ends the download, so a broken package never looks finished.
+The main thread then writes the package through `streamZip`, straight into the response: `mimetype`, `manifest.json`, `content.yjs`, `people.json` and the threads, then every media file the current state names and every attachment of a message the package carries, read from storage chunk by chunk with `openStorageFile` and stored as it is. A file in `media/` that only a version names stays behind with the versions ([MEDIA-REFERENCES.md](../MEDIA-REFERENCES.md#a-file-stays-until-delete-history-or-a-copy-and-then-only-while-the-state-names-it)). So memory holds a chunk, not the document, and the stored media costs no CPU. The writer deflates the JSON and `content.yjs` in chunks, which `streamZip` can't do yet, and yields between them, measured with `countLoopTurns` as the backup's packing is. A media file whose bytes come out a different size than its row declares ends the download, so a broken package never looks finished.
 
 A document whose package would exceed what `openZip` accepts is refused on export with a message that says so, before the first byte goes out: the parts' sizes and the media's declared sizes are known by then, and once the response has started it can no longer answer with an error. No file goes out that cannot come back (Open question 3).
 
@@ -186,9 +186,11 @@ Sharing or Copy is still the better way between two users on one server. Copy ke
 
 ## Phasing and effort
 
+The streaming zip writer and the folder download are built, so phase 1 is next. Phases 1 and 2 ship together (Decision 11).
+
 | Phase | Work | Days |
 |---|---|---|
-| 1. Pack | The format, the `eigen` export format and envelope, the parts made in the transform process, the streamed pack on the main thread (it needs the streaming zip writer of the folder-download row first), `downloadUrl` for containers, the size refusal. Tests: a document of every type with media, threads, a whisper and a deleted message with an attachment packs without the whisper and without the attachment; two packs are the same bytes | 2.5 |
+| 1. Pack | The format, the `eigen` export format and envelope, the parts made in the transform process, the streamed pack on the main thread (through `streamZip`), `downloadUrl` for containers, the size refusal. Tests: a document of every type with media, threads, a whisper and a deleted message with an attachment packs without the whisper and without the attachment; two packs are the same bytes | 2.5 |
 | 2. Unpack on upload | `importEigenPackage`, its checks, the commit, the hook in `uploadFiles`, the MIME fix in `finalizeUpload`. Tests: every type round-trips through pack and upload with its Yjs JSON, media bytes and thread rows equal; every refusal in the check list; a crafted package (extra root, `../` media name, older or newer format, wrong `mimetype`, oversize) is refused and creates nothing; a golden package per type imports and opens | 3 |
 | 3. The other surfaces | Mail Save to Drive, the picker, **Open as document**, the convert route's package source. Help center and docs | 1.5 |
 
@@ -227,6 +229,8 @@ Docs: [EXPORT.md](../EXPORT.md) gets the format and the unpack, [STORAGE.md](../
 8. Each type has its own package format. Before 1.0 an older package is refused; from 1.0 every break of a type's shape ships a converter for its packages. A newer package is always refused. (Owner, 2026-10-09.)
 9. The transform process makes `content.yjs` and the threads' JSON only. The main thread streams the package with the one streaming zip writer, the media read from storage and never sent into the transform process. (Owner, 2026-11-01.)
 10. The package writes `people.json`: every id it names, with the name and address at that moment, from the user list and the list of former members. (Owner, 2026-11-27.)
+11. No release offers a package until an upload takes it back, so phases 1 and 2 ship together. (Owner, 2026-12-15.)
+12. In a downloaded folder or selection a document goes in as its package. What can't go in, such as a chat, is named in a small text file in the zip, and so is every document until packages ship. (Owner, 2026-12-15.)
 
 ## Open questions
 

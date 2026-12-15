@@ -7,7 +7,7 @@ import { useAuth } from '@workspace/lib/auth';
 import { useContacts, useExportContacts } from '@workspace/lib/contacts';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { Contact } from '@workspace/lib/types/contact';
-import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
+import { contactAddress, contactFullName, contactPicture } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
 import { emailReference } from '@workspace/lib/types/owner';
 import { cleanAddress } from '@workspace/lib/validation';
@@ -149,7 +149,7 @@ export function ContactsList({
                         <UserItem
                             reference={emailReference(address)}
                             name={contactFullName(contact)}
-                            avatar={contact.avatar}
+                            avatar={contactPicture(contact, mailDomain)}
                             email={address}
                             className="flex-1"
                         />

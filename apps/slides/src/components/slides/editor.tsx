@@ -302,6 +302,7 @@ export function SlideEditor({
                 <UnsyncedEditsGuard active={doc.unsyncedEdits} />
                 <PresentMode
                     frame={frame}
+                    nextFrame={doc.frames.at(frameIndex + 1)}
                     elements={doc.elements}
                     onNext={() => presentTo(1)}
                     onPrev={() => presentTo(-1)}
@@ -465,7 +466,7 @@ export function SlideEditor({
                             matchedFrameIds={matchedFrameIds}
                         />
                     )}
-                    <div className="h-8 bg-muted border-t flex items-center justify-between app-gutter-x text-xs text-muted-foreground">
+                    <div className="app-statusbar items-center justify-between">
                         <span>
                             Slide {frameIndex + 1} of {doc.frames.length}
                         </span>

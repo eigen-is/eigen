@@ -59,8 +59,7 @@ export function SlidePanel({
     const dragged = frames.find((frame) => frame.id === dragActiveId);
     const elementsByFrame = useElementsByFrame(frames, elements);
 
-    // Thumbnails read no better wider, so the rail leaves the slide the room until 1920 wide, where it matches the
-    // properties panel across from it.
+    // Thumbnails read no better wider, so the rail leaves the slide the room until 1920 wide.
     return (
         <div className="w-52 min-[120rem]:w-64 shrink-0 border-r bg-muted/30 flex flex-col h-full">
             <div className="flex-1 overflow-y-auto p-3 space-y-1">

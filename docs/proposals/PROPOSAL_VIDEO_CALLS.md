@@ -336,7 +336,7 @@ Each of these as its own question right before it is built (AGENTS.md Critical R
 - **A new package:** `livekit-client` (about 611 kB minified, 159 kB gzipped, 11 dependencies, to be measured again at the time), loaded only by the call window.
 - **A LiveKit binary for dev and CI tests,** so the socket and its removals can be tested against the real thing.
 - **Outward-facing changes:** Eigen's first published UDP port, the `/livekit/rtc*` forward in Caddy, and camera and microphone allowed under `/call/*`.
-- **The ROADMAP change:** the calendar-pack row "A video meeting link on an event" in [ROADMAP.md](../ROADMAP.md#calendar-pack) drops the outside video server an admin sets, and keeps clickable links and Join buttons for incoming Meet and Teams invitations. A new ROADMAP-POST-1 row for calls, with this proposal as its spec. The "Connect, don't build" line for video in [FTM-CHECKLIST.md](../FTM-CHECKLIST.md) changes with it.
+- **The ROADMAP change:** the calendar-pack row "A video meeting link on an event" in [ROADMAP.md](../ROADMAP.md#calendar-pack) drops the outside video server an admin sets, and keeps Join buttons for incoming Meet and Teams invitations. A new ROADMAP-POST-1 row for calls, with this proposal as its spec. The "Connect, don't build" line for video in [FTM-CHECKLIST.md](../FTM-CHECKLIST.md) changes with it.
 
 ## Open questions
 

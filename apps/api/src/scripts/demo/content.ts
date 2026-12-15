@@ -129,6 +129,8 @@ export const DEMO_TIME_ZONE = 'Europe/Amsterdam';
 export const ADMIN_AVATAR = 'admin.jpg';
 export const ORG_NAME = 'Tuimel Festival';
 export const TEAM_NAME = 'festival crew';
+// The crew's team mailbox, where the public writes.
+export const TEAM_LOCALPART = 'info';
 // A second team, for the stage and tech crew. Saar shares her site access notes with it.
 export const TECH_TEAM_NAME = 'stage & tech';
 export const TECH_TEAM_MEMBERS = ['timo', 'sanne', 'tessa'];
@@ -1567,17 +1569,17 @@ export type MailAttachment = { filename: string } & (
 export type SeededInvite = Omit<SeededSlot, 'allDay' | 'days' | 'rrule'>;
 
 export type SeededMail = {
-    // 'inbox-thread' lands in one persona's inbox; 'all-hands' lands in every persona's inbox. Either
-    // way the messages form one thread: one Message-ID per message, later ones replying to it.
+    // 'inbox-thread' lands in one inbox, a persona's or the crew's team mailbox; 'all-hands' lands in every persona's
+    // inbox. Either way the messages form one thread: one Message-ID per message, later ones replying to it.
     kind: 'inbox-thread' | 'all-hands';
-    to?: LeadRole | string; // required for inbox-thread; role or persona key (mirrors EVENTS.attendees)
+    to?: LeadRole | string; // required for inbox-thread; role or persona key (mirrors EVENTS.attendees), or TEAM_NAME
     subject: string;
     // Appends an "Open festival →" drive-reference pill to this mail's HTML body at seed time,
     // linking the shared team drive (the pathId is only known at runtime). Requires a message html.
     attachTeamDrive?: boolean;
     messages: {
         fromExternal?: { name: string; email: string }; // else `from` names the sender
-        from?: string; // lead role or persona key (mirrors EVENTS.attendees)
+        from?: string; // lead role or persona key (mirrors EVENTS.attendees), or TEAM_NAME
         daysAgo: number;
         hour: number;
         text: string;
@@ -1930,6 +1932,102 @@ export const MAILS: SeededMail[] = [
                 daysAgo: 4,
                 hour: 19,
                 text: 'Hi Iris,\n\nYes, that spot is still free and it sits high enough. Bring it Friday and we will find the exact angle together.\n\nSem',
+            },
+        ],
+    },
+    // The crew's shared info@: whoever picks a question up answers it as the team and signs with their own name.
+    {
+        kind: 'inbox-thread',
+        to: TEAM_NAME,
+        subject: 'Left my raincoat last year',
+        messages: [
+            {
+                fromExternal: { name: 'Lotte Brands', email: 'lotte.brands@example.com' },
+                daysAgo: 9,
+                hour: 20,
+                text: 'Hi,\n\nLong shot, but I left a green raincoat at Tuimel last summer, I think near the food trucks. Is there a box where these things end up?\n\nLotte',
+            },
+            {
+                from: TEAM_NAME,
+                daysAgo: 8,
+                hour: 11,
+                text: 'Hi Lotte,\n\nThere is a box, and your raincoat is in it. I will bring it along on Saturday. Ask for it at Info & lost+found, next to the camping field.\n\nDaan\nTuimel Festival',
+            },
+        ],
+    },
+    {
+        kind: 'inbox-thread',
+        to: TEAM_NAME,
+        subject: 'Music on Saturday night',
+        messages: [
+            {
+                fromExternal: { name: 'Ineke Vos', email: 'ineke.vos@example.com' },
+                daysAgo: 6,
+                hour: 10,
+                text: 'Good morning,\n\nI live on the lane behind the farm. Last year the music carried quite far once the wind turned. How late will it go on this time? I do not mind a festival, I just like to know when I can sleep.\n\nIneke Vos',
+            },
+            {
+                from: TEAM_NAME,
+                daysAgo: 6,
+                hour: 14,
+                text: 'Hi Ineke,\n\nThank you for asking. The last set ends before two on Saturday night, and then the field goes quiet. If it is too loud before that, call me on +31 6 2010 4401 and I will walk over to the stage myself.\n\nCome by on Sunday if you like, the coffee is on us.\n\nAnouk\nTuimel Festival',
+            },
+        ],
+    },
+    {
+        kind: 'inbox-thread',
+        to: TEAM_NAME,
+        subject: 'Last bus back',
+        messages: [
+            {
+                fromExternal: { name: 'Ruben Kuiper', email: 'ruben.kuiper@example.com' },
+                daysAgo: 4,
+                hour: 21,
+                text: 'Hi,\n\nThe four of us are coming by train. How often does the shuttle run from the station, and when is the last one back on Saturday? We are not camping.\n\nRuben',
+            },
+            {
+                from: TEAM_NAME,
+                daysAgo: 3,
+                hour: 9,
+                text: 'Hi Ruben,\n\nEvery 30 minutes, and the last bus back leaves at 02:00. It stops right at the gate, so no long walk in the dark.\n\nMees\nTuimel Festival',
+            },
+        ],
+    },
+    {
+        kind: 'inbox-thread',
+        to: TEAM_NAME,
+        subject: 'Can my dog come',
+        messages: [
+            {
+                fromExternal: { name: 'Jeroen Maas', email: 'jeroen.maas@example.com' },
+                daysAgo: 2,
+                hour: 18,
+                text: 'Hi,\n\nI have a camping ticket for the whole weekend. Can I bring my dog? He is old, calm and mostly asleep.\n\nJeroen',
+            },
+            {
+                from: TEAM_NAME,
+                daysAgo: 1,
+                hour: 10,
+                text: 'Hi Jeroen,\n\nHe sounds like the ideal visitor, but no, sorry. It gets loud and busy, and that is no place for a dog, not even a sleepy one.\n\nPieter\nTuimel Festival',
+            },
+            {
+                fromExternal: { name: 'Jeroen Maas', email: 'jeroen.maas@example.com' },
+                daysAgo: 1,
+                hour: 12,
+                text: 'Fair enough. He is going to my sister, where he gets the good couch.\n\nJeroen',
+            },
+        ],
+    },
+    {
+        kind: 'inbox-thread',
+        to: TEAM_NAME,
+        subject: 'Wheelchair on the field',
+        messages: [
+            {
+                fromExternal: { name: 'Esther Blom', email: 'esther.blom@example.com' },
+                daysAgo: 1,
+                hour: 15,
+                text: 'Hi,\n\nMy brother uses a wheelchair and we would like to come on Sunday. Is the ground firm enough between the gate and the main stage, and is there a toilet he can use?\n\nEsther',
             },
         ],
     },

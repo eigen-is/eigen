@@ -100,7 +100,7 @@ async function renderPanel(editor: InstanceType<typeof Editor>) {
 }
 
 // The title of the panel section a button sits in; Delete table sits below them all.
-const section = (button: Element) => button.closest('.border-b')?.querySelector('h4')?.textContent ?? '';
+const section = (button: Element) => button.closest('.app-section')?.querySelector('h4')?.textContent ?? '';
 
 // The panel's buttons as a user sees them: its section, label, icon, variant and whether it is disabled.
 const panelButtons = () =>

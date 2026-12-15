@@ -299,11 +299,12 @@ export const EIGEN_ACCENT_COLORS_SHUFFLED = EIGEN_ACCENT_ORDER.map(
     (name) => EIGEN_ACCENT_COLORS[EIGEN_COLOR_NAMES.indexOf(name)],
 );
 
-// A collaborator's accent color from a hash of their id, so they keep one color in every session and editor.
-export function userColor(userId: string): string {
-    const hash = Math.abs([...userId].reduce((h, c) => (h << 5) - h + c.charCodeAt(0), 0));
+// The accent color of a person or a team, from a hash of their reference, so a cursor and a picture have one color.
+export function userColor(ref: string): string {
+    const hash = Math.abs([...ref].reduce((h, c) => (h << 5) - h + c.charCodeAt(0), 0));
     return EIGEN_ACCENT_COLORS_SHUFFLED[hash % EIGEN_ACCENT_COLORS_SHUFFLED.length].value;
 }
+
 export const EIGEN_STICKIES_COLORS = [[1, 3, 5, 7, 9, 11, 13, 15].map((ci) => EIGEN_COLORS[ci][EIGEN_PALE_COLOR_ROW])];
 // The color of a card nobody picked one for.
 export const DEFAULT_CARD_COLOR = EIGEN_STICKIES_COLORS[0][1].value;

@@ -6,9 +6,9 @@ import type { CellLink, DataValidationRule } from '@workspace/lib/sheets';
 import type { CellAttrs, ConditionalFormatRecord, LineAttrs, ValidationRecord } from '@workspace/lib/sheets/ops';
 import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { listedOf } from '@workspace/lib/test/sheet-runs';
+import { MAX_DECOMPRESSED_BYTES } from '../../lib/core/zip';
 import type { TransformWarning } from '../../lib/document/transform/protocol';
 import { readXlsx } from '../../lib/import/sheets/from-xlsx';
-import { MAX_DECOMPRESSED_BYTES } from '../../lib/ooxml/zip';
 
 export function importedSheets(bytes: Uint8Array): ListedSheet[] {
     return importedBook(bytes).sheets;

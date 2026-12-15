@@ -4,13 +4,13 @@ import { join } from 'node:path';
 import type { MountConfig, S3Config } from '@workspace/lib/types';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
-import { consumeStream } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { CONTENT_REINDEX_CAP_SECONDS } from '../../lib/mount/content-reindex-queue';
 import type { Mount } from '../../lib/mount/mount';
 import { getContentDirtyPaths } from '../../lib/mount/search-index';
 import { setShutdownDrainDeadline } from '../../lib/mount/upload-limits';
 import { extractText } from '../../lib/search/extract-text';
+import { streamStorageFile } from '../../lib/storage/deadline';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { DEFAULT_RETENTION, HOUR_MS } from '../../lib/versioning/retention';
 import { snapshotContainerDataDb } from '../../lib/versioning/snapshot';
@@ -172,14 +172,11 @@ describe('Whole-body reads', () => {
     });
 
     test('a chunk handler that fails surfaces its own error, not a 503', async () => {
+        const { key } = await storedFile('g.bin');
         const local = new Error('ENOSPC');
-        const failing = consumeStream(
-            new Blob(['x']).stream(),
-            () => {
-                throw local;
-            },
-            { idleMs: 1_000 },
-        );
+        const failing = streamStorageFile(mount.storage.read(key), () => {
+            throw local;
+        });
         expect(await rejectionOf(failing)).toBe(local);
     });
 

@@ -4,11 +4,11 @@
 
 import { getDriveItemThumbnail, getDrivePreviewUrl } from '@workspace/lib/api';
 import { formatEventWhen, viewerTimeZone } from '@workspace/lib/calendar';
-import type { TextPreviewMode } from '@workspace/lib/constants';
-import { CANVAS_PREVIEW_HEIGHT, CANVAS_PREVIEW_WIDTH, getTextPreviewMode } from '@workspace/lib/constants';
 import { ICS_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import { VCARD_MAX_BYTES } from '@workspace/lib/constants/contact';
 import { EML_MAX_BYTES } from '@workspace/lib/constants/mail';
+import type { TextPreviewMode } from '@workspace/lib/constants/preview';
+import { CANVAS_PREVIEW_HEIGHT, CANVAS_PREVIEW_WIDTH, getTextPreviewMode } from '@workspace/lib/constants/preview';
 import { formatDateTime } from '@workspace/lib/date';
 import type { PageSetup } from '@workspace/lib/docs/eigendoc';
 import {
@@ -20,9 +20,9 @@ import {
 } from '@workspace/lib/docs/eigendoc';
 import { useEmlPreview, useIcsPreview, useTextPreview, useVCardPreview } from '@workspace/lib/drive';
 import { NO_SUBJECT } from '@workspace/lib/mail';
-import { usePerson } from '@workspace/lib/public';
+import { usePerson, usePublicConfig } from '@workspace/lib/public';
 import type { Contact } from '@workspace/lib/types/contact';
-import { contactFullName } from '@workspace/lib/types/contact';
+import { contactFullName, contactPicture } from '@workspace/lib/types/contact';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isEmlFile, isIcsFile, isVCardFile } from '@workspace/lib/types/file-kinds';
 import { emailReference } from '@workspace/lib/types/owner';
@@ -120,7 +120,7 @@ function IconFallback({ icon: Icon, color }: { icon: LucideIcon; color: string }
 // What fits the 16:9 box at reading size, badge and counted lines included.
 const HERO_CARD_LIMIT = 3;
 
-// The body every format that reads its file composes into: rows centred under the format badge, on the
+// The body every format that reads its file composes into: rows centered under the format badge, on the
 // app tint the wrapper already paints.
 function HeroBody({ children }: { children: ReactNode }) {
     return (
@@ -216,12 +216,13 @@ function IcsHero({ path, icon, color }: { path: DrivePath; icon: LucideIcon; col
 
 // The card's own name, email and photo, not the address book's: this previews a file.
 function VCardRow({ contact }: { contact: Contact }) {
+    const mailDomain = usePublicConfig().data?.mailDomain;
     const email = cleanAddress(contact.email[0] ?? '');
     const title = contactFullName(contact) || email;
 
     return (
         <div className="flex min-w-0 items-center gap-3">
-            <UserAvatar name={title} avatar={contact.avatar} />
+            <UserAvatar name={title} avatar={contactPicture(contact, mailDomain)} />
             <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">{title}</p>
                 {email && email !== title && <p className="truncate text-xs text-muted-foreground">{email}</p>}

@@ -12,7 +12,7 @@ import { NodeSelection, Selection } from '@tiptap/pm/state';
 import type { Editor, UseEditorOptions } from '@tiptap/react';
 import { useEditor } from '@tiptap/react';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import { useAuth } from '@workspace/lib/auth';
+import { useAuth, useMyReference } from '@workspace/lib/auth';
 import type { ClassifiedSvg } from '@workspace/lib/clipboard';
 import {
     classifyPaste,
@@ -477,14 +477,15 @@ export function useDocEditor(
     mediaRef.current = media;
     const editorRef = useRef<Editor | null>(null);
     const user = auth.user;
+    const myRef = useMyReference();
     const editable = options.editable && editing;
     const editor = useEditor(
         docEditorOptions({
             ...options,
             editable,
             caret:
-                provider && user
-                    ? { provider, user: { name: user.name, color: userColor(user.id), userId: user.id } }
+                provider && user && myRef
+                    ? { provider, user: { name: user.name, color: userColor(myRef), userId: user.id } }
                     : null,
             coarsePointer,
             media: () => mediaRef.current,

@@ -4,6 +4,9 @@
 
 import { useAuth } from '@workspace/lib/auth';
 import { useUploadContactAvatar } from '@workspace/lib/contacts';
+import { usePublicConfig } from '@workspace/lib/public';
+import type { Contact } from '@workspace/lib/types/contact';
+import { contactFullName, contactPicture } from '@workspace/lib/types/contact';
 import type { ReactNode } from 'react';
 import { AvatarEditor } from '../avatar-editor';
 import { SettingsSection } from '../layout/app/settings-section';
@@ -13,8 +16,8 @@ import { useUpload } from '../upload-provider/upload-provider';
 type PersonFields = { firstName: string; lastName: string; avatar: string };
 
 type PersonSectionProps = {
-    // The saved name, whose initial and color the picture falls back on while a new name is typed.
-    name: string;
+    // The saved card, which draws the picture while there is no photo, so typing doesn't redraw it.
+    contact: Contact;
     fields: PersonFields;
     onChange: (change: Partial<PersonFields>) => void;
     firstNameProblem?: string | false;
@@ -25,7 +28,7 @@ type PersonSectionProps = {
 };
 
 export function PersonSection({
-    name,
+    contact,
     fields,
     onChange,
     firstNameProblem,
@@ -33,13 +36,14 @@ export function PersonSection({
     own,
     children,
 }: PersonSectionProps) {
+    const mailDomain = usePublicConfig().data?.mailDomain;
     const uploadAvatar = useContactAvatarUpload((avatar) => onChange({ avatar }));
     return (
         <>
-            <div className="mb-8 flex justify-center">
+            <div className="flex justify-center">
                 <AvatarEditor
-                    name={name}
-                    avatar={fields.avatar}
+                    name={contactFullName(contact)}
+                    avatar={contactPicture({ ...contact, avatar: fields.avatar }, mailDomain)}
                     onRemove={fields.avatar ? () => onChange({ avatar: '' }) : undefined}
                     onUpload={uploadAvatar}
                 />

@@ -152,12 +152,16 @@ export type SheetsRestoreJob = {
 // The parts one document's state names.
 export type ReferencesJob = { kind: 'references'; documentType: DriveCollabType; source: YjsStatePayload };
 
+// The HTML of a message someone opens, cleaned for the reader. Its inline images are left out and named by `cid:`.
+export type MailBodyJob = { kind: 'mail-body'; documentType: 'mail'; html: string };
+
 export type DocumentTransformRequest =
     | (CollabTransformJob & { source: YjsStatePayload })
     | (BytesTransformJob & { data: ArrayBuffer })
     | SheetsCompactionJob
     | SheetsRestoreJob
-    | ReferencesJob;
+    | ReferencesJob
+    | MailBodyJob;
 
 // The warnings that count what a read skipped, an import left out or an export cut.
 export const COUNTED_WARNING_CODES = [
@@ -232,11 +236,13 @@ export function lossCounter(): LossCounter {
 }
 
 // `status` carries the HTTP status of a controlled document error, as no Error instance crosses. `out-of-memory`: the
-// child caught one, or died of one after it took the job.
+// child caught one, or died of one after it took the job. `beforeAck`: the child ended before it took the job, so the
+// failure says nothing about the input.
 export type TransformError = {
     code: 'transform-failed' | 'out-of-memory' | 'timeout' | 'crashed' | 'invalid-response' | 'canceled' | 'shutdown';
     status?: number;
     message: string;
+    beforeAck?: boolean;
 };
 
 // What a throw inside the child becomes: an ApiError keeps its status, so controlled
@@ -281,6 +287,7 @@ export type SheetsCompactionResult = { snapshot: ArrayBuffer; folded: number };
 export type SheetsRestoreResult = { snapshot: ArrayBuffer };
 // The media files and comment threads the job's document names.
 export type ReferencesResult = { references: DocumentReferences };
+export type MailBodyResult = { html: string };
 
 export type TransformResult =
     | PreviewResult
@@ -293,12 +300,19 @@ export type TransformResult =
     | SlidesImportTransformResult
     | SheetsCompactionResult
     | SheetsRestoreResult
-    | ReferencesResult;
+    | ReferencesResult
+    | MailBodyResult;
 
 // Which result a job kind produces, keyed off the job discriminants, so a captured request (job + source) resolves the
 // same. A future arm resolves to `never` and fails to compile at its callsite.
 export type TransformResultFor<
-    R extends CollabTransformJob | BytesTransformJob | SheetsCompactionJob | SheetsRestoreJob | ReferencesJob,
+    R extends
+        | CollabTransformJob
+        | BytesTransformJob
+        | SheetsCompactionJob
+        | SheetsRestoreJob
+        | ReferencesJob
+        | MailBodyJob,
 > = R extends { kind: 'preview' }
     ? PreviewResult
     : R extends { kind: 'extract-text' }
@@ -313,15 +327,17 @@ export type TransformResultFor<
               ? SheetsRestoreResult
               : R extends { kind: 'references' }
                 ? ReferencesResult
-                : R extends SheetsInsertJob
-                  ? SheetsInsertTransformResult
-                  : R extends { targetType: 'eigensheets' }
-                    ? SheetsImportTransformResult
-                    : R extends { targetType: 'eigendoc' }
-                      ? DocImportTransformResult
-                      : R extends { targetType: 'eigenslides' }
-                        ? SlidesImportTransformResult
-                        : never;
+                : R extends { kind: 'mail-body' }
+                  ? MailBodyResult
+                  : R extends SheetsInsertJob
+                    ? SheetsInsertTransformResult
+                    : R extends { targetType: 'eigensheets' }
+                      ? SheetsImportTransformResult
+                      : R extends { targetType: 'eigendoc' }
+                        ? DocImportTransformResult
+                        : R extends { targetType: 'eigenslides' }
+                          ? SlidesImportTransformResult
+                          : never;
 
 export type DocumentTransformResponse =
     | { ok: true; result: TransformResult; warnings: TransformWarning[] }
@@ -329,7 +345,7 @@ export type DocumentTransformResponse =
 
 // `deadlineAt` is the wall-clock time the runner kills the child at, which a fold and a restore plan their run by.
 export type ChildRequestEnvelope = { jobId: number; request: DocumentTransformRequest; deadlineAt: number };
-// The child's first message: the job arrived, so a death from here on is the job's.
+// The child's first message: it has started and takes the job, so a death from here on is the job's.
 export type ChildAck = { jobId: number; ack: true };
 // An export's child asks for the media its document names; the runner answers with them prepared.
 export type ChildMediaRequest = { jobId: number; mediaNames: string[] };
@@ -352,6 +368,7 @@ export function inputBytesOf(request: DocumentTransformRequest): number {
     if (request.kind === 'compact' || request.kind === 'restore') {
         return textBytes([request.snapshot, ...request.entries, request.kind === 'restore' ? request.current : null]);
     }
+    if (request.kind === 'mail-body') return textBytes([request.html]);
     let bytes = request.source.snapshot?.data.byteLength ?? 0;
     for (const update of request.source.updates) bytes += update.data.byteLength;
     return bytes;
@@ -364,6 +381,7 @@ function textBytes(texts: readonly (string | null | undefined)[]): number {
 export function resultBytes(result: TransformResult): number {
     if ('body' in result) return Buffer.byteLength(result.body);
     if ('text' in result) return Buffer.byteLength(result.text);
+    if ('html' in result) return Buffer.byteLength(result.html);
     if ('data' in result) return result.data.byteLength;
     if ('snapshot' in result) return result.snapshot.byteLength;
     if ('references' in result) return Buffer.byteLength(JSON.stringify(result.references));

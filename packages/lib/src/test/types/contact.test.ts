@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Contact } from '../../types/contact';
-import { contactAddress, contactFullName, findContactByEmail } from '../../types/contact';
+import { contactAddress, contactFullName, contactPicture, findContactByEmail } from '../../types/contact';
+import { drawnAvatar } from '../../types/public';
 
 const grace: Contact = {
     id: 'c1',
@@ -50,5 +51,22 @@ describe('contact names', () => {
         expect(contactAddress({ email: ['jan@outside.org', 'Jan@Example.COM'] }, 'example.com')).toBe(
             'Jan@Example.COM',
         );
+    });
+});
+
+describe("a card's picture", () => {
+    const ID = 'grace0123456789abcdefghijklmnopq';
+
+    test.each<[string, Partial<Contact>, string]>([
+        ['its photo', { avatar: 'contacts/avatars/abc.webp', eigenId: ID }, 'contacts/avatars/abc.webp'],
+        ["the color of the user's id on their own card", { eigenId: ID }, drawnAvatar(ID)],
+        [
+            'the color of the address mail goes to, in any spelling',
+            { email: ['a@b.org', 'GH@Navy.mil'] },
+            drawnAvatar('gh@navy.mil'),
+        ],
+        ['left to the name without an address', { email: [] }, ''],
+    ])('is %s', (_, card, picture) => {
+        expect(contactPicture({ ...grace, ...card }, 'navy.mil')).toBe(picture);
     });
 });

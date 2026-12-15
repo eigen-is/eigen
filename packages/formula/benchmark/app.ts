@@ -728,7 +728,7 @@ async function eigenApp(files: Readonly<Record<Workbook, string>>, token: string
             }
         },
         sheet: async (opened, name) => {
-            await opened.page.locator('div.h-8.select-none div[tabindex="0"]:not(.hidden)', { hasText: name }).click();
+            await opened.page.locator('.app-statusbar div[tabindex="0"]:not(.hidden)', { hasText: name }).click();
             await Bun.sleep(4000);
         },
         fillDown: 'Meta+D',

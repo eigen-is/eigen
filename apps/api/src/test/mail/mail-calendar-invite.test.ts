@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { Email } from '@workspace/lib/types/mail';
+import { getMailDomain } from '../../lib/config/server-config';
 import { mailboxRows } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, findOrFail, getTestContext } from '../setup';
@@ -15,8 +16,10 @@ async function deliverAndGetMessage(
     boundary: string,
     ics: string,
     method = 'REQUEST',
+    headers: string[] = [],
 ): Promise<Email> {
     const eml = [
+        ...headers,
         'From: organizer@external.com',
         `To: ${ctx.alice.user.email}`,
         `Subject: ${subject}`,
@@ -83,6 +86,40 @@ describe('Mail calendar-invite payload', () => {
         expect(invite.organizer?.email).toBe('organizer@external.com');
         expect(invite.organizer?.name).toBe('External Org');
         expect(invite.forRecipient).toBe(true);
+    });
+
+    test('an invitation whose sender is not verified says so until the calendar holds its event', async () => {
+        const uid = 'invite-payload-unverified@external.com';
+        const ics = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'METHOD:REQUEST',
+            'BEGIN:VEVENT',
+            `UID:${uid}`,
+            'SUMMARY:Unsigned Lunch',
+            'DTSTART:20260421T120000Z',
+            'DTEND:20260421T130000Z',
+            'ORGANIZER:mailto:organizer@external.com',
+            `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${ctx.alice.user.email}`,
+            'END:VEVENT',
+            'END:VCALENDAR',
+        ].join('\r\n');
+        const inviteOf = (message: Email) =>
+            findOrFail(message.attachments, (a) => a.contentType.startsWith('text/calendar')).calendarInvite;
+
+        const unsigned = await deliverAndGetMessage('Invitation: Unsigned Lunch', 'inv-unsigned', ics);
+        expect(inviteOf(unsigned)?.senderUnverified).toBe(true);
+
+        const signed = await deliverAndGetMessage('Invitation: Signed Lunch', 'inv-signed', ics, 'REQUEST', [
+            `Authentication-Results: ${getMailDomain()}; dkim=pass header.d=external.com`,
+        ]);
+        expect(inviteOf(signed)?.senderUnverified).toBe(false);
+
+        const res = await authedRequest(
+            ctx.alice.user.sessionToken,
+            `/mail/${ctx.alice.user.id}/message/${unsigned.id}`,
+        );
+        expect(inviteOf(await assertJson<Email>(res))?.senderUnverified).toBe(false);
     });
 
     test('a REQUEST that lists the reader nowhere is not for them', async () => {

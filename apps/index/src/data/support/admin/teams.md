@@ -42,7 +42,7 @@ You can also change one person's teams from their detail panel on the [**Users**
 1. On the **Teams** page, click the team, then click **Edit** at the top of the detail panel.
 2. Change what you need:
    - **Team name**.
-   - **Calendar**: turn the team calendar on or off, and choose what members can do: **Can edit**, **Can view**, or **Free/busy**.
+   - **Calendar**: turn the team calendar on or off. Once it is on and saved, **Edit** also lets you choose what members can do: **Can edit**, **Can view**, or **Free/busy**.
    - **Team mail**: choose what happens with mail to the team, if your server hosts its own mail. See [Give a team a mail address](#give-a-team-a-mail-address).
    - **Notify members**: while it is on, every member gets a notification when someone asks for access to a file on the team's Drive.
    - **Quota overrides**: raise the storage limits of this team's members. Leave the fields empty to use the server defaults. See [Set storage quotas](/support/admin/storage-quotas).

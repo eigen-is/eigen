@@ -12,7 +12,7 @@ import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
 import { utcToLocal } from '@workspace/lib/calendar/calendar-utils';
 import { readChartSpec } from '@workspace/lib/charts';
 import { DEFAULT_CARD_COLOR, EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants';
-import { MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
+import { MAILBOX_INBOX, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
 import { XLSX_MIME } from '@workspace/lib/constants/mime';
 import { textToParagraphHtml } from '@workspace/lib/html';
 import type { EventData } from '@workspace/lib/types/calendar';
@@ -55,6 +55,7 @@ import {
     SHIFTS,
     SITE_PLAN,
     SPONSOR_DECK,
+    TEAM_LOCALPART,
     TEAM_NAME,
     TECH_TEAM_MEMBERS,
     TECH_TEAM_NAME,
@@ -354,6 +355,26 @@ describe.skipIf(!runSlow)('seed-demo', () => {
                 }
             }
             expect(memberMail).toBeGreaterThan(0);
+
+            // The crew answers the public from its team mailbox: every answer is in its Sent box and went out as the
+            // team, and only the messages nobody answered are unread.
+            const crewEmail = `${TEAM_LOCALPART}@${MAIL_DOMAIN}`;
+            expect(query(usersDb, 'SELECT address, team_id AS teamId, mailbox FROM mail_address')).toEqual([
+                { address: crewEmail, teamId, mailbox: 1 },
+            ]);
+            const crewMail = query<{ mailbox: string; fromAddress: string; isRead: number; isReplied: number }>(
+                join(root, 'team', teamId, 'eigen.mail', 'mail.db'),
+                'SELECT mailbox, fromAddress, isRead, isReplied FROM emails',
+            );
+            const crewMessages = MAILS.filter((mail) => mail.to === TEAM_NAME).flatMap((mail) => mail.messages);
+            const answers = crewMail.filter((email) => email.mailbox === MAILBOX_SENT);
+            expect(answers.map((email) => email.fromAddress)).toEqual(
+                crewMessages.filter((message) => !message.fromExternal).map(() => crewEmail),
+            );
+            const questions = crewMail.filter((email) => email.mailbox === MAILBOX_INBOX);
+            expect(questions.length).toBe(crewMessages.length - answers.length);
+            expect(questions.filter((email) => email.isRead !== email.isReplied)).toEqual([]);
+            expect(questions.filter((email) => !email.isRead).length).toBe(questions.length - answers.length);
 
             // A reply quotes the message it answers below its own text, in the HTML and the text part alike, as
             // Eigen's composer quotes on reply.

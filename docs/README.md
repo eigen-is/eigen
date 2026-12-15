@@ -2,7 +2,7 @@
 
 How each part of Eigen works and why, one doc per domain. Where each concept lives in the code, the package boundaries and the pitfalls: [ARCHITECTURE.md](ARCHITECTURE.md). How code is written: [CODE-STANDARDS.md](CODE-STANDARDS.md). Designs not built yet: `proposals/`.
 
-- Drive, storage, mounts, versioning, copy/move, Recent files: [STORAGE.md](STORAGE.md); soft delete and trash: [SOFT-DELETE.md](SOFT-DELETE.md); file history and watch: [FILE-HISTORY.md](FILE-HISTORY.md)
+- Drive, storage, mounts, versioning, copy/move, zip downloads, Recent files: [STORAGE.md](STORAGE.md); soft delete and trash: [SOFT-DELETE.md](SOFT-DELETE.md); file history and watch: [FILE-HISTORY.md](FILE-HISTORY.md)
 - Databases: [DATABASE.md](DATABASE.md)
 - Identity, how Eigen names a person: [IDENTITY.md](IDENTITY.md); single sign-on through a company's own login system: [SSO.md](SSO.md); the log of sign-ins and admin actions: [SECURITY-LOG.md](SECURITY-LOG.md)
 - Sharing and permissions: [ACL.md](ACL.md); guests: [GUEST-ACCESS.md](GUEST-ACCESS.md); organizations and teams: [ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md)
@@ -26,7 +26,7 @@ How each part of Eigen works and why, one doc per domain. Where each concept liv
 - Cross-home relay and sharding: [SCALABILITY.md](SCALABILITY.md)
 - Forms, dialogs with fields, settings pages and their shells: [FORMS.md](FORMS.md)
 - Layout, lists, Drive's file UI, keyboard, z-index, hover icons: [LAYOUT.md](LAYOUT.md); mobile: [MOBILE.md](MOBILE.md); typography: [TYPOGRAPHY.md](TYPOGRAPHY.md); command palette: [COMMAND-PALETTE.md](COMMAND-PALETTE.md)
-- The design system has no doc of its own: its tokens are `packages/ui/src/styles/globals.css`, each with its meaning beside it; its components are `packages/ui`, indexed in [SHARED-PRIMITIVES.md](SHARED-PRIMITIVES.md); its rules are [LAYOUT.md](LAYOUT.md), [TYPOGRAPHY.md](TYPOGRAPHY.md) and [MOBILE.md](MOBILE.md)
+- The design system has no doc of its own: its tokens are `packages/ui/src/styles/globals.css`, each with its meaning beside it; the sizes of its bars, columns and dialogs are `layout.css` beside it; its components are `packages/ui`, indexed in [SHARED-PRIMITIVES.md](SHARED-PRIMITIVES.md); its rules are [LAYOUT.md](LAYOUT.md), [TYPOGRAPHY.md](TYPOGRAPHY.md) and [MOBILE.md](MOBILE.md)
 - Testing and browser verification: [TESTING.md](TESTING.md), the [write-tests skill](../.claude/skills/write-tests/SKILL.md), the [verify-in-browser skill](../.claude/skills/verify-in-browser/SKILL.md); the Docker harnesses: [TESTING-DOCKER.md](TESTING-DOCKER.md)
 - Help center: [HELP-CENTER.md](HELP-CENTER.md), [SUPPORT-STYLE-GUIDE.md](SUPPORT-STYLE-GUIDE.md)
 - Code standards and their worked examples: [CODE-STANDARDS.md](CODE-STANDARDS.md), [CODE-EXAMPLES.md](CODE-EXAMPLES.md); what a review holds a change to: [REVIEW-STANDARD.md](REVIEW-STANDARD.md); every shared export, generated: [SHARED-PRIMITIVES.md](SHARED-PRIMITIVES.md); cleaning up or writing one source file: the [source-file skill](../.claude/skills/source-file/SKILL.md); setting up and contributing: [CONTRIBUTING.md](CONTRIBUTING.md)

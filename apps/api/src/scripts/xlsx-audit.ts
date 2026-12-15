@@ -22,6 +22,8 @@ import type { CellAttrs, CellContent, LineAttrs, Rect, SheetContent } from '@wor
 import { isTexts } from '@workspace/lib/sheets/ops-validate';
 import { resolveWebLink, truncateText } from '@workspace/lib/validation';
 import { unquoteSheetName } from '@workspace/sheet/engine';
+import type { ZipWriteEntry } from '../lib/core/zip';
+import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../lib/core/zip';
 import { peakRss } from '../lib/document/transform/peak-rss';
 import type { SheetsImportJob } from '../lib/document/transform/protocol';
 import { lossCounter } from '../lib/document/transform/protocol';
@@ -32,8 +34,6 @@ import type { readXlsx } from '../lib/import/sheets/from-xlsx';
 import { CONTENT_TYPES_NS, PACKAGE_RELATIONSHIPS_NS, R_NS, SML_NS } from '../lib/ooxml/ooxml';
 import { uriReference } from '../lib/ooxml/opc';
 import { MAX_FORMULA_STRING_LENGTH, MAX_PROMPT_LENGTH, SPREADSHEETML } from '../lib/ooxml/spreadsheetml';
-import type { ZipWriteEntry } from '../lib/ooxml/zip';
-import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../lib/ooxml/zip';
 import type {
     RoundtripDifference as BaseDifference,
     CorpusFile,

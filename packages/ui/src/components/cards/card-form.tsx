@@ -165,7 +165,7 @@ export function CardForm({
                     />
                     <div className="grid gap-2">
                         <Label id={descriptionLabelId}>Description</Label>
-                        <div className="rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-within:ring-[3px] focus-within:ring-ring/50">
+                        <div className="rounded-md border border-input bg-transparent text-sm focus-within:ring-[3px] focus-within:ring-ring/50">
                             <LightEditor
                                 content={initial.description}
                                 onChange={setDescription}
@@ -177,8 +177,8 @@ export function CardForm({
                                 submitOnModEnter
                                 taskList
                                 placeholder={placeholderDescription}
-                                containerClassName="relative flex flex-col"
-                                className="min-h-[120px]"
+                                containerClassName="relative flex flex-col min-h-[120px]"
+                                className="px-3 py-2"
                             />
                         </div>
                     </div>

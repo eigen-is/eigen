@@ -57,7 +57,7 @@ export function isCalendarDay(day: string): boolean {
     return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === day;
 }
 
-export function isToday(date: Date): boolean {
+function isToday(date: Date): boolean {
     const today = new Date();
     return (
         date.getFullYear() === today.getFullYear() &&

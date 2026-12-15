@@ -2,12 +2,15 @@
 // written the way Dovecot or another delivery agent leaves them, the message routes that take a list of ids, and
 // waits that change a folder until an open tab hears it. Mail tests call them against the suite's own server.
 
+import { afterAll, beforeAll, spyOn } from 'bun:test';
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { homeDirUnder } from '../lib/config/paths';
+import { mailTransformRunner } from '../lib/document/transform/runner';
+import { sanitizeForReader } from '../lib/mail/mail-sanitize';
 import { getMailIDfromFileName, maildirFolder } from '../lib/mail/mailutils';
 import type { SSECollector } from './setup';
 import { assertJson, authedRequest, findOrFail, TEST_DATA_DIR } from './setup';
@@ -16,6 +19,18 @@ import { assertJson, authedRequest, findOrFail, TEST_DATA_DIR } from './setup';
 export const mailRootOf = (ownerId: string) => join(homeDirUnder(TEST_DATA_DIR, ownerId), 'eigen.mail');
 export const maildirOf = (ownerId: string) => join(mailRootOf(ownerId), 'Maildir');
 export const boxDir = (ownerId: string, mailbox: string) => maildirFolder(maildirOf(ownerId), mailbox);
+
+// For a file that reads many HTML messages back and isn't about the child: the same cleaning, without a process each.
+export function cleanMailInProcess(): void {
+    let run: { mockRestore: () => void } | undefined;
+    beforeAll(() => {
+        run = spyOn(mailTransformRunner, 'run').mockImplementation(async (request) => {
+            if (request.kind !== 'mail-body') throw new Error(`the mail runner got a ${request.kind} job`);
+            return { ok: true, result: { html: sanitizeForReader(request.html) }, warnings: [] };
+        });
+    });
+    afterAll(() => run?.mockRestore());
+}
 
 // The name of a message's file in its folder's cur/, which carries its flags. Only the server's own rows know it.
 export function fileNameOf(userId: string, mailbox: string, id: string): string {

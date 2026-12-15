@@ -106,12 +106,12 @@ function DriveLocationPickerForm({
             className={cn(expanded && ['h-[80vh]', hasName ? 'max-h-[calc(600px-34px)]' : 'max-h-[calc(520px-34px)]'])}
         >
             {/* Edge to edge, so the folder browser's line spans the dialog. */}
-            <div className="-mx-6 flex min-h-0 flex-1 flex-col">
+            <div className="-mx-(--app-dialog-p) flex min-h-0 flex-1 flex-col">
                 {hasName && (
                     <TextField
                         ref={nameRef}
                         label={nameLabel}
-                        className="px-6 pb-2"
+                        className="px-(--app-dialog-p) pb-2"
                         value={name}
                         onChange={(next) => {
                             setName(next);

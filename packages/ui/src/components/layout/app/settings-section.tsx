@@ -13,15 +13,21 @@ type SettingsSectionProps = {
     titleId?: string;
     description?: ReactNode;
     action?: ReactNode;
+    destructive?: boolean;
     children: ReactNode;
 };
 
-export function SettingsSection({ title, titleId, description, action, children }: SettingsSectionProps) {
+export function SettingsSection({ title, titleId, description, action, destructive, children }: SettingsSectionProps) {
     return (
-        <section className="space-y-4 border-t-2 border-foreground pt-2 not-first:mt-10">
+        <section
+            className={cn(
+                'space-y-4 border-t-2 pt-2 not-first:mt-10',
+                destructive ? 'border-destructive' : 'border-foreground',
+            )}
+        >
             {title && (
                 <div className={cn('flex items-center justify-between gap-3', description && 'mb-1')}>
-                    <h3 id={titleId} className="eigen-title">
+                    <h3 id={titleId} className={cn('eigen-title', destructive && 'text-destructive')}>
                         {title}
                     </h3>
                     {/* Taller than the title, it would push it down from where the other groups have theirs. */}

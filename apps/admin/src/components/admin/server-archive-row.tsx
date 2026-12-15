@@ -7,7 +7,7 @@ import { formatFileSize } from '@workspace/lib/format';
 import type { BackupReason, ServerArchive } from '@workspace/lib/types/backup';
 import { Badge } from '@workspace/ui/components/badge';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
-import { CloudUpload, Trash2 } from 'lucide-react';
+import { CloudUpload } from 'lucide-react';
 import { BackupNote, BackupNotes, BackupRow, VerifyBadge, VerifyFailures } from './backup-row';
 
 const REASON_LABEL: Record<BackupReason, string> = {
@@ -44,23 +44,15 @@ export function ServerArchiveRow({ archive, uploadable, onRestore, onUpload, onD
             }
             primary={isRestorable(archive) ? { label: 'Restore', onClick: onRestore } : undefined}
             menu={
-                <>
-                    {uploadable && (
-                        <DropdownMenuItem onSelect={onUpload}>
-                            <CloudUpload />
-                            Upload to the bucket
-                        </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                        variant="destructive"
-                        disabled={record?.state === 'running' || record?.upload?.state === 'running'}
-                        onSelect={onDelete}
-                    >
-                        <Trash2 />
-                        Delete
+                uploadable && (
+                    <DropdownMenuItem onSelect={onUpload}>
+                        <CloudUpload />
+                        Upload to the bucket
                     </DropdownMenuItem>
-                </>
+                )
             }
+            onDelete={onDelete}
+            deleteDisabled={record?.state === 'running' || record?.upload?.state === 'running'}
         >
             {record?.error && <BackupNote tone="destructive">{record.error}</BackupNote>}
             {record?.upload?.error && <BackupNote tone="destructive">Not uploaded: {record.upload.error}</BackupNote>}

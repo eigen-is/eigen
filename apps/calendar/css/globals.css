@@ -1,6 +1,9 @@
 :root {
     --app-current-color: var(--app-calendar-color);
     --app-current-color-soft: var(--app-calendar-color-soft);
+
+    /* An event sits beside the grid, a work surface, so it is narrower than a detail beside a list. */
+    --app-detail-w: 320px;
 }
 
 .bg-app {

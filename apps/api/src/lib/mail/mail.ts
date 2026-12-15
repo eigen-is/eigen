@@ -38,8 +38,8 @@ export async function mailboxDeliver(to: string, file: ArrayBuffer): Promise<str
     return uniqueId;
 }
 
-export async function messageGet(mail: Mail, messageId: string): Promise<Email> {
-    const message = await mail.messageGet(messageId);
+export async function messageGet(mail: Mail, messageId: string, signal: AbortSignal): Promise<Email> {
+    const message = await mail.messageGet(messageId, signal);
     if (!message) {
         throw new ApiError(404, `Message '${messageId}' not found`);
     }

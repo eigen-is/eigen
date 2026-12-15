@@ -133,7 +133,7 @@ function CalendarView() {
             onClose={detailHistory.close}
         />
     ) : (
-        <DetailColumn width="medium" onClose={detailHistory.close}>
+        <DetailColumn width="detail" onClose={detailHistory.close}>
             {listsLoading ? <LoadingState /> : <EmptyState message="This event isn't in this view" />}
         </DetailColumn>
     );

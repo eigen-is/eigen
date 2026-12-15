@@ -154,6 +154,7 @@ test('an opened card is its block with title and text, then its meta line, then 
         ),
     );
     const body = document.body.firstElementChild?.firstElementChild;
+    expect(body?.className).toBe('app-gutter');
     const [block, meta, attachments] = [...(body?.children ?? [])];
     expect(block?.className).toContain('eigen-block');
     expect(block?.querySelector('h2')?.textContent).toBe('Shed');

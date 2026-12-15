@@ -6,10 +6,12 @@ import type { FileSink } from 'bun';
 import { getHome } from '../../lib/home';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import * as mailer from '../../lib/mailer/mailer';
-import { mailboxRows, mailRootOf } from '../mail-test-helpers';
+import { cleanMailInProcess, mailboxRows, mailRootOf } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, call, findOrFail, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
+
+cleanMailInProcess();
 
 const named = (parts: EmailDraft['attachments']) => parts.map((a) => ({ filename: a.filename ?? '', size: a.size }));
 

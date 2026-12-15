@@ -5,7 +5,7 @@
 import type { CalendarEvent, FreeBusyBlock, SharedWithMeCalendar } from '@workspace/lib/types/calendar';
 import type { CalendarLevel } from './access';
 import type { OpClass, Problem, Window } from './harness';
-import { CANARY_TOKEN, RELAY_LOST, UNCERTAIN } from './harness';
+import { CANARY_TOKEN, killedNear, RELAY_LOST, UNCERTAIN } from './harness';
 
 // What the last write to one guest should have left, a copy or none after a removal or a delete, and when its answer
 // came, after which the home relay pushes it.
@@ -32,7 +32,8 @@ export type Belief = {
 export type ListedEvent = { id: string; title: string; etag: string; organizerEventId: string | null };
 
 export const OCCURRENCES = 3;
-// How long after its answer a write's push to its guests may still be on its way.
+// How long after its answer a write's push to its guests may still be on its way. The relay keeps no queue, so a kill
+// in that time may lose the push.
 const RELAY_SLACK_MS = 10_000;
 
 export function calendarMarkerOf(title: string): string | undefined {
@@ -55,11 +56,6 @@ export function wrote(
     for (const guest of new Set([...before, ...belief.guests])) {
         belief.copies[guest] = { at, live: belief.live && belief.guests.includes(guest) };
     }
-}
-
-// The relay keeps no queue and a graceful restart drains its pushes, so only a kill can lose one.
-function pushKilled(copy: Copy, windows: readonly Window[]): boolean {
-    return windows.some((w) => w.kind === 'kill' && copy.at <= w.back && copy.at + RELAY_SLACK_MS >= w.start);
 }
 
 export function compareCalendar(
@@ -99,7 +95,7 @@ export function compareCalendar(
         else if (ids !== 1) off = `${ids} copies of ${b.marker}`;
         else if (here[0].title !== b.title || here[0].organizerEventId !== b.id)
             off = `copy of ${b.marker} is "${here[0].title}", believed "${b.title}"`;
-        if (ids <= 1 && off && pushKilled(copy, windows)) add(RELAY_LOST, off);
+        if (ids <= 1 && off && killedNear(copy.at, RELAY_SLACK_MS, windows)) add(RELAY_LOST, off);
         else if (ids <= 1 && b.uncertain) add(UNCERTAIN, `copy of ${b.marker}`);
         else if (off) add('calendar copies', off);
     }

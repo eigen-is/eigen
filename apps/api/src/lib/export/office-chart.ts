@@ -5,13 +5,13 @@
 
 import { XLSX_MIME } from '@workspace/lib/constants/mime';
 import type { ChartSpec } from '@workspace/lib/types/chart';
+import type { ZipWriteEntry } from '../core/zip';
 import type { Lost } from '../document/transform/protocol';
 import { CHART_CONTENT_TYPE } from '../ooxml/ooxml-chart';
 import type { ChartWriteOptions } from '../ooxml/ooxml-chart-writer';
 import { chartLookSimplified, embeddedChartBook, writeChart } from '../ooxml/ooxml-chart-writer';
 import type { PackagePart, PartRelationships } from '../ooxml/opc';
 import { partRelationships, relationshipsXml, relsPathOf } from '../ooxml/opc';
-import type { ZipWriteEntry } from '../ooxml/zip';
 import { writeXlsx } from './sheets/xlsx/to-xlsx';
 
 // The charts one package writes under its folder. Each part is named `name` and its number. `parts` are the chart

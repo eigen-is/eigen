@@ -1,15 +1,23 @@
 // The page shell every app screen is built from: ColumnLayout lays its Columns side by side, and on a phone shows
 // only the one named mobileColumn. Each Column has a toolbar bar whose bottom border fades in once its content
-// scrolls, and on a phone a back chevron that runs onBack or opens the sidebar. A Column is the flex main or one of the
-// named fixed widths.
+// scrolls, and on a phone a back chevron that runs onBack or opens the sidebar. A Column's width is its role on the
+// page, such as the main or a list, and layout.css says how wide each role is on a desktop, a tablet and a phone.
 
 import { cn } from '@workspace/ui/lib/utils';
 import type { ReactNode } from 'react';
 import { createContext, useCallback, useContext, useRef, useState } from 'react';
 import { BackButton } from '../toolbar/back-button';
-import type { ColumnWidth } from './column-widths';
-import { columnWidthPx } from './column-widths';
 import { useLayout } from './layout-context';
+
+export type ColumnWidth = 'flex' | 'sidebar' | 'list' | 'detail' | 'panel';
+
+const WIDTH_CLASS: Record<ColumnWidth, string> = {
+    flex: 'app-main',
+    sidebar: 'app-sidebar',
+    list: 'app-list',
+    detail: 'app-detail',
+    panel: 'app-panel',
+};
 
 type ColumnContextType = {
     mobileColumn: string | null;
@@ -35,7 +43,7 @@ type ColumnProps = {
 };
 
 function Column({ id, width, toolbar, toolbarBorder = 'auto', onBack, children, className }: ColumnProps) {
-    const { isMobile, isTablet, sidebarMode, setSidebarOpen } = useLayout();
+    const { isMobile, sidebarMode, setSidebarOpen } = useLayout();
     const { mobileColumn } = useContext(ColumnContext);
     const [scrolled, setScrolled] = useState(false);
     const cleanupRef = useRef<(() => void) | null>(null);
@@ -60,21 +68,15 @@ function Column({ id, width, toolbar, toolbarBorder = 'auto', onBack, children, 
     const backHandler =
         onBack === 'sidebar' ? (sidebarMode === 'collapsible' ? () => setSidebarOpen(true) : null) : (onBack ?? null);
 
-    const style = isMobile
-        ? { width: '100%', flex: '1 1 auto' }
-        : width === 'flex'
-          ? { flex: '1 1 auto', minWidth: 0 }
-          : { width: columnWidthPx(width, isTablet), flexShrink: 0 };
-
     const backButton = isMobile && backHandler ? <BackButton onClick={backHandler} /> : null;
 
     return (
-        <div className={cn('h-full flex flex-col overflow-hidden', className)} style={style}>
+        <div className={cn(WIDTH_CLASS[width], 'h-full flex flex-col overflow-hidden', className)}>
             {(toolbar || backButton) && (
                 <div
                     className={cn(
-                        'h-12 flex items-center app-gutter-x shrink-0 border-b transition-colors duration-200',
-                        toolbarBorder === 'always' || scrolled ? 'border-b-border' : 'border-b-transparent',
+                        'app-toolbar transition-colors duration-200',
+                        toolbarBorder === 'auto' && !scrolled && 'border-b-transparent',
                     )}
                 >
                     {backButton}

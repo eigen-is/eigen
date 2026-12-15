@@ -23,6 +23,9 @@ export type CalendarInvite = {
     method: ImipMethod;
     // The message lists the reader as an attendee, or is a CANCEL that lists nobody, so delivery acts on it for them.
     forRecipient: boolean;
+    // Delivery kept a REQUEST off the calendar because it could not verify the sender, and the calendar holds no event
+    // with its UID from elsewhere. Only a message's detail fills this.
+    senderUnverified?: boolean;
     uid: string;
     summary: string;
     startTime: Date;
@@ -43,6 +46,8 @@ export type Attachment = {
     size: number;
     // The charset the part declares, kept for text parts: the bytes are not UTF-8 unless they say so.
     charset?: string;
+    // What a `cid:` reference in the HTML body names the part by.
+    contentId?: string | undefined;
     calendarMethod?: ImipMethod;
     // The invitation sent as the body, which a calendar file in the same message repeats.
     invitationBody?: boolean;
@@ -70,7 +75,6 @@ export type ParsedMail = {
     attachments: Attachment[];
     html: string | null;
     text?: string | undefined;
-    textAsHtml?: string | undefined;
     subject?: string | undefined;
     references?: string[] | string | undefined;
     date?: Date | undefined;
@@ -127,6 +131,8 @@ export type Email = ParsedMail &
     EmailSummary & {
         // Only a draft's read fills this. A sent or received message shows them as links in its body.
         driveReferences?: AttachmentReference[];
+        // Only a read of the body fills this: the message has HTML, but it can't be shown, so `html` is null.
+        htmlOmitted?: boolean;
         // The member the From address names, when the server could tell; a message without it shows no member.
         senderRef?: Reference;
     };

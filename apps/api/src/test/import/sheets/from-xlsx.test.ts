@@ -9,9 +9,9 @@ import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { engineBook, loadBook } from '@workspace/sheet/engine';
 import { ApiError } from '../../../lib/core/errors';
+import { openZip, writeZip } from '../../../lib/core/zip';
 import { MAX_INLINED_TEXT } from '../../../lib/import/sheets/limits';
 import { MAX_FORMULA_LENGTH } from '../../../lib/ooxml/spreadsheetml';
-import { openZip, writeZip } from '../../../lib/ooxml/zip';
 import {
     formulaAt,
     importedBook,

@@ -9,7 +9,7 @@
        edge. Below 77rem (the wide container plus that padding) the gutters go and the column stands alone. */
     --site-gutter: 12rem;
     --site-gap: 2.5rem;
-    --site-wide: calc(var(--reading-col) + 2 * var(--site-gutter) + 2 * var(--site-gap));
+    --site-wide: calc(var(--app-reading-w) + 2 * var(--site-gutter) + 2 * var(--site-gap));
 }
 
 .bg-app {
@@ -34,7 +34,7 @@
 
 .site-reading {
     display: grid;
-    grid-template-columns: minmax(0, var(--reading-col));
+    grid-template-columns: minmax(0, var(--app-reading-w));
     justify-content: center;
     padding-inline: var(--app-gutter-x);
 }
@@ -45,7 +45,7 @@
 
 @media (min-width: 77rem) {
     .site-reading {
-        grid-template-columns: var(--site-gutter) minmax(0, var(--reading-col)) var(--site-gutter);
+        grid-template-columns: var(--site-gutter) minmax(0, var(--app-reading-w)) var(--site-gutter);
         column-gap: var(--site-gap);
     }
 
@@ -236,10 +236,10 @@
     }
 
     /* A carousel's strip starts at the column's left edge and runs to the right edge of the page, the size container
-       inside the scroll area, so the next slide peeks in. The column's width follows the site grid: --reading-col at most,
-       less the gutters on a narrow page. */
+       inside the scroll area, so the next slide peeks in. The column's width follows the site grid:
+       --app-reading-w at most, less the gutters on a narrow page. */
     .media-carousel {
-        --carousel-column: min(var(--reading-col), 100cqw - 2 * var(--app-gutter-x));
+        --carousel-column: min(var(--app-reading-w), 100cqw - 2 * var(--app-gutter-x));
         --carousel-bleed: calc((100cqw - var(--carousel-column)) / 2);
     }
 

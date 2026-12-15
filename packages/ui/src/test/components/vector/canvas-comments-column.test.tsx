@@ -1,9 +1,9 @@
-// A canvas app's comments open in one column beside the canvas: the list at ?panel=comments, 256 wide like the
-// properties panel, and a thread at ?chat=, 400 wide, with "‹ Comments" back to the list by replace and its scroll
+// A canvas app's comments open in one column beside the canvas: the list at ?panel=comments, as wide as the properties
+// panel, and a thread at ?chat=, as wide as the list but on a tablet, where it widens to a detail, with "‹ Comments" back to the list by replace and its scroll
 // kept. The toolbar's toggle pushes, close goes back on that push, and X and Esc close the whole column from a thread
-// too. A ?chat= landing opens at once at 400 and loads; one that names nothing lands on the list, a deleted one opens
-// as deleted, and a card link's ?card= becomes its ?chat=. A landing reveals its anchor once, when its comment has
-// loaded. The column eases between the list and a thread, each laid out at its own width. The editor beside it
+// too. A ?chat= landing opens at once at its width and loads; one that names nothing lands on the list, a deleted one
+// opens as deleted, and a card link's ?card= becomes its ?chat=. A landing reveals its anchor once, when its comment
+// has loaded. The column eases between the list and a thread, each laid out at its own width. The editor beside it
 // never remounts, on a desktop or a phone, and the find bar keeps clear of the column. The palette's In comments hit
 // opens its thread the way a list row does.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
@@ -116,6 +116,9 @@ const path = drivePath({
 const searchController: DocSearchController = { search: () => [], reveal: () => {}, highlightAll: () => {} };
 
 beforeEach(() => {
+    // From layout.css, which the test doesn't load: on a tablet a thread grows 144 px wider than the list.
+    document.documentElement.style.setProperty('--app-panel-w', '256px');
+    document.documentElement.style.setProperty('--app-detail-w', '400px');
     provider.destroy();
     doc = new Y.Doc();
     provider = new WebsocketProvider('ws://localhost:1', 'test', doc, { connect: false });
@@ -163,6 +166,7 @@ function PaletteProbe() {
 // blockers on back, which a memory history skips.
 type Options = {
     isMobile?: boolean;
+    isTablet?: boolean;
     rows?: CommentEntry[] | null;
     initialSearchTerm?: string;
     browser?: boolean;
@@ -172,7 +176,14 @@ type Options = {
 // The shell and its comments host under a route that reads the editor search, as the slide and vector routes do.
 async function openCanvas(
     entries: string[],
-    { isMobile = false, rows = [], initialSearchTerm, browser = false, canEdit = false }: Options = {},
+    {
+        isMobile = false,
+        isTablet = false,
+        rows = [],
+        initialSearchTerm,
+        browser = false,
+        canEdit = false,
+    }: Options = {},
 ) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     if (rows) queryClient.setQueryData(commentKeys.list('owner', 'mount', 'v1'), rows);
@@ -233,7 +244,7 @@ async function openCanvas(
         sidebarHidden: false,
         setSidebarHidden: () => {},
         isMobile,
-        isTablet: false,
+        isTablet,
     };
     ({ unmount } = await renderInDocument(
         createElement(
@@ -264,7 +275,10 @@ async function openCanvas(
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 
 const column = () => document.querySelector<HTMLElement>('[data-slot="detail-column"] > div');
-const columnWidth = () => column()?.style.width;
+// The width class an element carries, which says whether it is a list's or a thread's.
+const roleOf = (element: Element | null | undefined) =>
+    ['app-panel', 'app-detail'].find((role) => element?.classList.contains(role));
+const columnRole = () => roleOf(column());
 const button = (name: string) =>
     [...document.querySelectorAll<HTMLButtonElement>('[data-slot="detail-column"] button')].find(
         (b) => b.getAttribute('aria-label') === name || b.textContent === name,
@@ -285,13 +299,19 @@ const pressEscape = async () => {
     await settle();
 };
 
+test('the first card in the list starts one gutter under the bar, as an opened one does', async () => {
+    await openCanvas(['/?panel=comments']);
+    expect(listRow()?.parentElement?.classList.contains('app-gutter')).toBe(true);
+});
+
 test("the toolbar's toggle pushes ?panel=comments, and closing goes back over that push", async () => {
     await openCanvas(['/']);
     await act(async () => toggleComments());
     await settle();
     expect(search().get('panel')).toBe('comments');
     expect(historyIndex()).toBe(1);
-    expect(columnWidth()).toBe('256px');
+    expect(columnRole()).toBe('app-panel');
+    expect(document.querySelector('[data-slot="detail-column"] > .app-right-slot')).not.toBeNull();
     await act(async () => toggleComments());
     await settle();
     expect(search().get('panel')).toBeNull();
@@ -299,17 +319,17 @@ test("the toolbar's toggle pushes ?panel=comments, and closing goes back over th
     expect(column()).toBeNull();
 });
 
-test('a click on an anchor opens its thread at 400 straight away and writes ?chat=', async () => {
+test('a click on an anchor opens its thread at its width straight away and writes ?chat=', async () => {
     await openCanvas(['/']);
-    const widths: (string | undefined)[] = [];
-    const observer = new MutationObserver(() => widths.push(columnWidth()));
+    const roles: (string | undefined)[] = [];
+    const observer = new MutationObserver(() => roles.push(columnRole()));
     observer.observe(document.body, { subtree: true, attributes: true, childList: true });
     await act(async () => openCard('card-1'));
     await settle();
     observer.disconnect();
     expect(search().get('chat')).toBe('thread-1.eigenchat');
-    expect(widths.filter((w) => w !== undefined).every((w) => w === '400px')).toBe(true);
-    expect(columnWidth()).toBe('400px');
+    expect(roles.filter((role) => role !== undefined).every((role) => role === 'app-panel')).toBe(true);
+    expect(columnRole()).toBe('app-panel');
     expect(thread.chatName).toBe('thread-1.eigenchat');
     expect(button('Comments')).toBeDefined();
 });
@@ -318,7 +338,7 @@ test("a list row reveals its anchor with the room the thread grows into, and the
     const [key] = generateNKeysBetween(null, null, 1);
     const box = { type: 'rectangle' as const, x: 0, y: 0, width: 100, height: 100, commentCardIds: '["card-1"]' };
     writeElementInDoc(doc, box, key, VECTOR_STYLE_DEFAULTS, 'box');
-    await openCanvas(['/', '/?panel=comments']);
+    await openCanvas(['/', '/?panel=comments'], { isTablet: true });
     await click(listRow());
     expect(reveal.mock.calls).toEqual([['box', 144]]);
     await click(button('Comments'));
@@ -366,47 +386,57 @@ test('a palette hit in comments opens its thread from a closed column, writes ?c
     const [key] = generateNKeysBetween(null, null, 1);
     const box = { type: 'rectangle' as const, x: 0, y: 0, width: 100, height: 100, commentCardIds: '["card-1"]' };
     writeElementInDoc(doc, box, key, VECTOR_STYLE_DEFAULTS, 'box');
-    await openCanvas(['/']);
+    await openCanvas(['/'], { isTablet: true });
     expect(palette?.docCommentSearch?.docKey).toBe('owner:mount:v1');
     await act(async () => palette?.docCommentSearch?.reveal('thread-1.eigenchat'));
     await settle();
     expect(search().get('chat')).toBe('thread-1.eigenchat');
     expect(historyIndex()).toBe(1);
-    expect(columnWidth()).toBe('400px');
+    expect(columnRole()).toBe('app-detail');
     expect(thread.chatName).toBe('thread-1.eigenchat');
     expect(reveal.mock.calls).toEqual([['box', 144]]);
 });
 
 test('"‹ Comments" goes back to the list by replace, with its scroll kept', async () => {
-    await openCanvas(['/', '/?panel=comments']);
+    await openCanvas(['/', '/?panel=comments'], { isTablet: true });
     const list = listRow()?.closest<HTMLElement>('.overflow-y-auto');
     if (!list) throw new Error('no list scroller');
     list.scrollTop = 120;
     await click(listRow());
     expect(search().get('chat')).toBe('thread-1.eigenchat');
-    expect(columnWidth()).toBe('400px');
+    expect(columnRole()).toBe('app-detail');
     expect(historyIndex()).toBe(1);
     // Under the thread the list keeps the list's width, so its rows don't wrap again.
     expect(list.classList.contains('invisible')).toBe(true);
-    expect(list.style.width).toBe('256px');
+    expect(roleOf(list)).toBe('app-panel');
     await click(button('Comments'));
     expect(search().get('chat')).toBeNull();
     expect(search().get('panel')).toBe('comments');
     expect(historyIndex()).toBe(1);
-    expect(columnWidth()).toBe('256px');
+    expect(columnRole()).toBe('app-panel');
     const after = listRow()?.closest<HTMLElement>('.overflow-y-auto');
     expect(after).toBe(list);
     expect(after?.scrollTop).toBe(120);
     expect(after?.classList.contains('invisible')).toBe(false);
 });
 
-test('the column eases between the list and a thread, each laid out at its own width, and mounts at its width', async () => {
-    await openCanvas(['/']);
+test('a thread is as wide as the list on a desktop, so nothing grows and its anchor needs no room', async () => {
+    const [key] = generateNKeysBetween(null, null, 1);
+    const box = { type: 'rectangle' as const, x: 0, y: 0, width: 100, height: 100, commentCardIds: '["card-1"]' };
+    writeElementInDoc(doc, box, key, VECTOR_STYLE_DEFAULTS, 'box');
+    await openCanvas(['/', '/?panel=comments']);
+    await click(listRow());
+    expect(columnRole()).toBe('app-panel');
+    expect(reveal.mock.calls).toEqual([['box', 0]]);
+});
+
+test('on a tablet the column eases between the list and a thread, each laid out at its own width, and mounts at its width', async () => {
+    await openCanvas(['/'], { isTablet: true });
     await act(async () => openCard('card-1'));
     await settle();
-    // A fresh column at 400, so there is no width to ease from.
+    // A fresh column at the thread's width, so there is no width to ease from.
     const opened = column();
-    expect(opened?.style.width).toBe('400px');
+    expect(roleOf(opened)).toBe('app-detail');
     await click(button('Close'));
     await act(async () => toggleComments());
     await settle();
@@ -415,14 +445,14 @@ test('the column eases between the list and a thread, each laid out at its own w
     expect(list?.className).toContain('transition-[width]');
     expect(list?.className).toContain('motion-reduce:transition-none');
     await click(listRow());
-    // The same element grows, so the transition runs, and the thread is laid out at 400 from its first frame.
+    // The same element grows, so the transition runs, and the thread is laid out at its width from its first frame.
     expect(column()).toBe(list);
-    expect(columnWidth()).toBe('400px');
+    expect(columnRole()).toBe('app-detail');
     const body = document.querySelector<HTMLElement>('[data-slot="detail-column"] .absolute.flex-col');
-    expect(body?.style.width).toBe('400px');
+    expect(roleOf(body)).toBe('app-detail');
     await click(button('Comments'));
     expect(column()).toBe(list);
-    expect(columnWidth()).toBe('256px');
+    expect(columnRole()).toBe('app-panel');
 });
 
 test('X on a thread closes the whole column, back over the toggle that opened it', async () => {
@@ -447,10 +477,10 @@ test('Esc on a thread closes the whole column', async () => {
     expect(column()).toBeNull();
 });
 
-test('a ?chat= landing opens at 400 with a loader until the cards sync', async () => {
+test('a ?chat= landing opens at its width with a loader until the cards sync', async () => {
     // The comment rows have not come yet, so the lifecycle waits.
     await openCanvas(['/?chat=thread-1.eigenchat'], { rows: null });
-    expect(columnWidth()).toBe('400px');
+    expect(columnRole()).toBe('app-panel');
     expect(document.querySelector('[data-slot="detail-column"] [aria-label="Loading"]')).not.toBeNull();
 });
 
@@ -459,7 +489,7 @@ test('a ?chat= that names no comment lands on the list by replace', async () => 
     expect(search().get('chat')).toBeNull();
     expect(search().get('panel')).toBe('comments');
     expect(historyIndex()).toBe(1);
-    expect(columnWidth()).toBe('256px');
+    expect(columnRole()).toBe('app-panel');
 });
 
 test("a deleted comment's ?chat= opens it as deleted", async () => {
@@ -478,8 +508,9 @@ test("a deleted comment's ?chat= opens it as deleted", async () => {
     };
     await openCanvas(['/?chat=thread-1.eigenchat'], { rows: [row] });
     expect(search().get('chat')).toBe('thread-1.eigenchat');
-    expect(columnWidth()).toBe('400px');
+    expect(columnRole()).toBe('app-panel');
     expect(column()?.textContent).toContain('This comment was deleted');
+    expect(column()?.querySelector('.app-gutter')?.textContent).toContain('This comment was deleted');
 });
 
 test('a click opens the thread with its reply box focused, a landing does not', async () => {
@@ -540,27 +571,27 @@ test('on a phone the column covers the editor, which stays mounted', async () =>
 });
 
 test("the find bar's inset follows the column as it grows into a thread", async () => {
-    await openCanvas(['/', '/?panel=comments'], { initialSearchTerm: 'x' });
-    const bar = () => document.querySelector<HTMLElement>('.absolute.right-4.z-10');
-    expect(bar()?.style.right).toBe('272px');
+    await openCanvas(['/', '/?panel=comments'], { initialSearchTerm: 'x', isTablet: true });
+    const bar = () => document.querySelector<HTMLElement>('.absolute.z-10.max-sm\\:inset-x-2');
+    expect(bar()?.className).toContain('right-[calc(var(--app-panel-w)+1rem)]');
     await click(listRow());
-    expect(bar()?.style.right).toBe('416px');
+    expect(bar()?.className).toContain('right-[calc(var(--app-detail-w)+1rem)]');
     await click(button('Close'));
-    expect(bar()?.style.right).toBe('');
+    expect(bar()?.classList.contains('right-4')).toBe(true);
 });
 
 test('the find bar clears the properties panel and the comments list alike on a desktop, and spans a phone', async () => {
     await openCanvas(['/'], { initialSearchTerm: 'x', canEdit: true });
-    const bar = () => document.querySelector<HTMLElement>('.absolute.right-4.z-10');
-    expect(bar()?.style.right).toBe('272px');
+    const bar = () => document.querySelector<HTMLElement>('.absolute.z-10.max-sm\\:inset-x-2');
+    expect(bar()?.className).toContain('right-[calc(var(--app-panel-w)+1rem)]');
     // The comments list takes the panel's place at the panel's width, so the find bar stays put.
     await act(async () => toggleComments());
     await settle();
-    expect(columnWidth()).toBe('256px');
-    expect(bar()?.style.right).toBe('272px');
+    expect(columnRole()).toBe('app-panel');
+    expect(bar()?.className).toContain('right-[calc(var(--app-panel-w)+1rem)]');
     await unmount();
     await openCanvas(['/'], { initialSearchTerm: 'x', canEdit: true, isMobile: true });
-    expect(bar()?.style.right).toBe('');
+    expect(bar()?.classList.contains('right-4')).toBe(true);
 });
 
 test("a thread's Edit opens the card's form in a dialog over the column, and Cancel goes back to the thread", async () => {
@@ -573,7 +604,7 @@ test("a thread's Edit opens the card's form in a dialog over the column, and Can
     await click(cancel);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(search().get('chat')).toBe('thread-1.eigenchat');
-    expect(columnWidth()).toBe('400px');
+    expect(columnRole()).toBe('app-panel');
 });
 
 test('a dropped connection keeps the open thread, its URL and an edit in progress', async () => {
@@ -584,7 +615,7 @@ test('a dropped connection keeps the open thread, its URL and an edit in progres
     await setSynced(true);
     expect(search().get('chat')).toBe('thread-1.eigenchat');
     expect(historyIndex()).toBe(1);
-    expect(columnWidth()).toBe('400px');
+    expect(columnRole()).toBe('app-panel');
     expect(document.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe('A new title');
 });
 

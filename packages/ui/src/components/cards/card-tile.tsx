@@ -50,7 +50,7 @@ export function CardTile({
 }: CardTileProps) {
     const me = useMyReference();
     const { checked, total } = countTaskItems(description ?? '');
-    const surface = color && !deleted ? colorSurface(color, 'tile') : undefined;
+    const surface = color && !deleted ? colorSurface(color, 'panel') : undefined;
     // Open only, as the toolbar badge counts: a resolved card asks nothing more of you.
     const onMyPlate = !resolved && !!me && assignee === me;
 

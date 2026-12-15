@@ -6,8 +6,8 @@ import type { Run } from '@workspace/lib/sheets/ops';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
 import { loadBook } from '@workspace/sheet/engine';
+import { openZip } from '../../../../lib/core/zip';
 import type { TransformWarning } from '../../../../lib/document/transform/protocol';
-import { openZip } from '../../../../lib/ooxml/zip';
 import {
     cellAt,
     formulaAt,

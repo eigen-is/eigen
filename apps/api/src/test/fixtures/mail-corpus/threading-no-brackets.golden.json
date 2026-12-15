@@ -24,6 +24,5 @@
   "references": ["<bare-1@example.com>", "<bare-2@example.com>"],
   "text": "Threading ids without angle brackets.\n",
   "html": null,
-  "textAsHtml": "<p>Threading ids without angle brackets.</p>",
   "attachments": []
 }

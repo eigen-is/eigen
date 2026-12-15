@@ -24,9 +24,8 @@ The first readers of the public repository are self-hosters trying an install. N
 
 The help-center row goes last, so its articles cover what the rows before it built.
 
-- **Download a document and upload it again** ([proposal](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md)) (M, freezes each type's stored shape): One zip per document with its content, media and comments. It needs the streaming zip writer of the folder download first.
-- **Mail: export a whole mailbox** (S, route): One message downloads as an `.eml`, but nothing exports a mailbox, as `.vcf` and `.ics` do for contacts and calendars.
-- **Download a folder or a selection as one zip** (M, route): Drive downloads one file at a time. `writeZip` (`apps/api/src/lib/ooxml/zip.ts`) becomes one streaming writer for folders, portable documents and Office exports.
+- **Download a document and upload it again** ([proposal](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md)) (M, freezes each type's stored shape): One zip per document with its content, media and comments. `streamZip` (`apps/api/src/lib/core/zip.ts`) writes the zip and `openStorageFile` (`apps/api/src/lib/storage/deadline.ts`) reads the media, as they do for a folder's download ([STORAGE.md](STORAGE.md#a-streamed-zip-compresses-nothing-and-avoids-what-older-readers-refuse)). No release offers the download before the upload works.
+- **Mail: export a whole mailbox** ([#60](https://github.com/eigen-is/eigen/issues/60)) (S, route): One message downloads as an `.eml`, but nothing exports a mailbox, as `.vcf` and `.ics` do for contacts and calendars. A zip of `.eml` files, written by `streamZip` (`apps/api/src/lib/core/zip.ts`) from a walk that yields one entry per message, as the folder download does ([STORAGE.md](STORAGE.md#a-streamed-zip-compresses-nothing-and-avoids-what-older-readers-refuse)). Nothing else has to be built first.
 - **Help center: article gaps** ([HELP-CENTER.md](HELP-CENTER.md)) (S): Missing are the shortcuts of Docs, Sheets and Drive, Docs' import from another doc, a guide to working together, and links from the apps to the right article.
 
 ## P0: Data-trust foundation for 1.0
@@ -38,7 +37,6 @@ The help-center row goes last, so its articles cover what the rows before it bui
 Includes the bugs that lose data, leak access or can take the server down.
 
 - **Mail that lives at an existing provider** ([proposal](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md), [#32](https://github.com/eigen-is/eigen/issues/32)) (L): Eigen's Mail reads a mailbox at another provider over IMAP and sends through it, so trying Eigen doesn't mean moving your MX. The owner wants it before 1.0, and Microsoft and Google sign-in ([SSO.md](SSO.md#what-we-could-add-next)) comes first. Open: providers that only take a password.
-- **A huge mail can use up the server's memory** (S–M): The reader cleans an HTML body with no size limit, and a 12 MiB body peaked at 4.4 GB, so anyone who can mail a user can hurt the server. Cap it as the `.eml` quick look does (`EML_PREVIEW_MAX_HTML_BYTES`), and move `parseEml` (`apps/api/src/lib/mail/mail-parse.ts`) into a worker, which also takes a first index of a large mailbox off the event loop.
 - **One large request can block the server** (S): An ordinary route takes a JSON body of up to 1 GiB (`MAX_REQUEST_BODY_BYTES`) and reads it whole before it checks the login; in a small copy of our setup, 200 MB blocked everything for 1.25 s and took 1.5 GB of memory. Refuse a JSON body above a cap, such as 32 MiB, before it is parsed, while uploads, imports and DAV keep their own limits. Open: a chunked body, which names no length, and a run against a real server first.
 - **A view-and-comment role** (M, stored sharing format): Commenting needs write access, so nobody can comment without being able to edit. A Commenter level between Viewer and Editor, as Google has, after a short design of what a folder passes down.
 - **CSV import and export in Sheets** (S–M): A `.csv` only previews as text. Import into a new sheet or the current tab, and export the current tab.
@@ -76,7 +74,7 @@ The mail basics people expect on day one.
 - **Make, rename and delete mail folders in the web app** (S–M, route): Today only an IMAP client can.
 - **Forwarding, an away reply and filter rules** (M–L, package): Space writes one Sieve script per user from three simple forms. Forwarding outside the server also needs SRS, or the receiver refuses it.
 - **Conversation view** (M, migration): Group the list by thread and read the whole thread in the reader.
-- **Extra addresses for a team or a person** ([proposal](proposals/PROPOSAL_MAIL_ALIASES.md), [#35](https://github.com/eigen-is/eigen/issues/35)) (M–L, migration, route): An admin gives a team or a person more addresses, whose mail goes wherever the main address's goes. Teams first, then people, then writing from an extra address.
+- **Extra addresses for a team or a person** ([proposal](proposals/PROPOSAL_MAIL_ALIASES.md), [#35](https://github.com/eigen-is/eigen/issues/35)) (M–L, migration, route): An admin gives a team or a person more addresses, whose mail goes wherever the main address's goes. Teams first, then writing from an extra address, then people.
 - **Autoconfig on the mail domain, and Autodiscover for Outlook** (S–M): The `autoconfig.` record that setup suggests reaches no site when mail has a domain of its own, and Outlook finds nothing. Serve both, or drop the record from setup and its article.
 
 ### Admin pack
@@ -97,7 +95,7 @@ Calendar does what people do in Google Calendar every day.
 - **A peek for events beside the block, and quick create** (M): The owner likes Google's small card, and rules on both after seeing previews, since no other Eigen app opens an item beside it. A phone keeps the column.
 - **More drags in the calendar views** (S–M): Drag between the all-day lane and the hours, and over days in the month to create an event.
 - **Drag events on a touch screen** (S–M): A long press starts the drag; today a finger only scrolls and taps.
-- **A video meeting link on an event** ([proposal](proposals/PROPOSAL_VIDEO_CALLS.md#meetings-in-the-calendar)) (S–M): Links in an event become links, invitations from Google and Outlook get a Join button, and an admin can set a Jitsi or BigBlueButton address for new ones.
+- **A video meeting link on an event** ([proposal](proposals/PROPOSAL_VIDEO_CALLS.md#meetings-in-the-calendar)) (S–M): Invitations from Google and Outlook get a Join button, and an admin can set a Jitsi or BigBlueButton address for new ones.
 - **Private and free events** (M): Private hides the details from readers, and Free keeps the time open. CalDAV clients already write both.
 - **See colleagues' free time when planning** (M, route): Show it in the guest picker. First question: does everyone see everyone's, as with Google, or only what is shared?
 - **Working hours and a week-start setting** (S–M): Weeks always start on Monday, and nothing warns about an invitation at night.

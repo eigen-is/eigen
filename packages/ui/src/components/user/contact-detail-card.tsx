@@ -3,8 +3,9 @@
 
 import { readableTextColor } from '@workspace/lib/constants/colors';
 import { formatDateOnly } from '@workspace/lib/date';
+import { usePublicConfig } from '@workspace/lib/public';
 import type { Address, Contact } from '@workspace/lib/types/contact';
-import { contactFullName } from '@workspace/lib/types/contact';
+import { contactFullName, contactPicture } from '@workspace/lib/types/contact';
 import { cleanAddress } from '@workspace/lib/validation';
 import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
@@ -12,12 +13,13 @@ import { Building, Calendar, Mail, MapPin, Phone } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge } from '../badge';
 import { DetailSection } from '../layout/app/detail-item';
+import { LinkedText } from '../linked-text';
 import { MailComposeLink } from './mail-compose-link';
 import { UserDetailHero } from './user-detail-hero';
 
 type ContactDetailCardProps = {
     contact: Contact;
-    labels: { name: string; color?: string }[];
+    labels: readonly { name: string; color?: string }[];
     // The mail account its addresses write from, such as a team's. Without one, the viewer's own.
     mailOwnerId?: string;
     className?: string;
@@ -25,13 +27,14 @@ type ContactDetailCardProps = {
 
 export function ContactDetailCard({ contact, labels, mailOwnerId, className }: ContactDetailCardProps) {
     const addresses = contact.address ?? [];
+    const mailDomain = usePublicConfig().data?.mailDomain;
 
     return (
         <div className={cn('flex flex-col md:flex-row gap-8', className)}>
             <UserDetailHero
                 layout="profile"
                 name={contactFullName(contact)}
-                avatar={contact.avatar}
+                avatar={contactPicture(contact, mailDomain)}
                 subtitle={
                     contact.company && contact.jobTitle ? `${contact.jobTitle} at ${contact.company}` : contact.jobTitle
                 }
@@ -54,7 +57,7 @@ export function ContactDetailCard({ contact, labels, mailOwnerId, className }: C
                 }
             />
 
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
                 <DetailSection label="Contact information">
                     <div className="space-y-4">
                         {contact.email.length > 0 && (
@@ -112,7 +115,9 @@ export function ContactDetailCard({ contact, labels, mailOwnerId, className }: C
 
                 {contact.notes && (
                     <DetailSection label="Notes">
-                        <div className="whitespace-pre-wrap">{contact.notes}</div>
+                        <div className="whitespace-pre-wrap">
+                            <LinkedText text={contact.notes} truncate />
+                        </div>
                     </DetailSection>
                 )}
             </div>

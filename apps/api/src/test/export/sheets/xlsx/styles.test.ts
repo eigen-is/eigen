@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { SHEET_DEFAULT_DIGIT_WIDTH } from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
+import { openZip } from '../../../../lib/core/zip';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
 import { defaultFontDigitWidth, readDxfs, readLooks } from '../../../../lib/import/sheets/styles';
 import { parseOoxml } from '../../../../lib/ooxml/ooxml';
-import { openZip } from '../../../../lib/ooxml/zip';
 import { bookOf } from '../../../fixtures/sheets-book';
 import { exportXlsx } from '../../../fixtures/xlsx';
 

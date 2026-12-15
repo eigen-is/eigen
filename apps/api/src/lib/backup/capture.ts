@@ -24,7 +24,7 @@ export async function captureUnlessGone(
 ): Promise<BackupEntry | null> {
     await eventLoopTurn();
     return captureFile(source, destPath, relPath).catch((error: unknown) => {
-        // A local file's ENOENT arrives as the cause of a storage error (consumeStream).
+        // A local file's ENOENT arrives as the cause of a storage error (readChunks).
         if (!isMissingObjectCause(error)) throw error;
         fs.rmSync(destPath, { force: true });
         return null;

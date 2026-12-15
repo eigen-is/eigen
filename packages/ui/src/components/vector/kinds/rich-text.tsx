@@ -98,7 +98,7 @@ export function RichTextInPlaceEditor({ element, onChange, onExit }: InPlaceEdit
                 proseStyle={false}
                 // The rendered body's class, so the rules an inline style cannot reach, such as list markers and
                 // paragraph spacing, apply while typing too. The text fit then measures one height for both boxes.
-                className={`${RICH_TEXT_CLASS} min-h-0 break-words`}
+                className={`${RICH_TEXT_CLASS} break-words`}
                 containerClassName="relative flex flex-col w-full"
                 onReady={({ editor }) => {
                     editorRef.current = editor;

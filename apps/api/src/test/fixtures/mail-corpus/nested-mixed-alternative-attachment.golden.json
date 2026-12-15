@@ -21,7 +21,6 @@
   },
   "text": "Nested plain body.",
   "html": "<p>Nested <b>html</b> body.</p>",
-  "textAsHtml": "<p>Nested plain body.</p>",
   "attachments": [
     {
       "index": 0,

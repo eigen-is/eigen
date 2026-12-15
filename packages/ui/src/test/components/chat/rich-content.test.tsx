@@ -31,6 +31,12 @@ describe('RichContent links', () => {
         expect(html).toContain('target="_blank"');
         expect(html).toContain('rel="noopener noreferrer"');
     });
+
+    test('a long address wraps and has no tooltip', () => {
+        const html = renderToStaticMarkup(createElement(RichContent, { text: 'https://example.com/report' }));
+        expect(html).toContain('break-all');
+        expect(html).not.toContain('title=');
+    });
 });
 
 // The signed-in lookup answers who a token names; the test's fake fetch stands in for it.

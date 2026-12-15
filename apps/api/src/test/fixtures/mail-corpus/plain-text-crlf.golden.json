@@ -21,6 +21,5 @@
   },
   "text": "Hello, this is a plain text body.\nSecond line.\n",
   "html": null,
-  "textAsHtml": "<p>Hello, this is a plain text body.<br/>Second line.</p>",
   "attachments": []
 }

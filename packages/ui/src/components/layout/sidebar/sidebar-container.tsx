@@ -1,4 +1,4 @@
-// The app sidebar's frame beside the main: a small column on a desktop, a rail of icons on a tablet and, on a phone,
+// The app sidebar's frame beside the main: a column on a desktop, a rail of icons on a tablet and, on a phone,
 // a full-width column that replaces the main while it is open. AppShell renders it around the app's own sidebar,
 // which it hands the condensed flag on a tablet.
 
@@ -6,7 +6,6 @@ import { useLocation } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useEffect } from 'react';
 import { cn } from '../../../lib/utils';
-import { columnWidthPx } from '../app/column-widths';
 import { useLayout } from '../app/layout-context';
 
 export type SidebarProps = {
@@ -34,12 +33,12 @@ export function SidebarContainer({ sidebar }: SidebarContainerProps) {
     return (
         <div
             className={cn(
-                // The w-16 rail is the 40px primary button plus the sidebar gutter on each side.
-                'h-full overflow-y-auto overflow-x-hidden',
+                'app-sidebar h-full overflow-y-auto overflow-x-hidden',
                 !isMobile && 'app-gutter-sidebar',
-                isMobile ? (sidebarColumnShown ? 'block w-full' : 'hidden') : isTablet ? 'block w-16' : 'block',
+                // The rail is the 40px primary button plus the sidebar gutter on each side.
+                isTablet && 'w-16',
+                isMobile && !sidebarColumnShown && 'hidden',
             )}
-            style={isMobile || isTablet ? undefined : { width: columnWidthPx('small') }}
         >
             {sidebarContent}
         </div>

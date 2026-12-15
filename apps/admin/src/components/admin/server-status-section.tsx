@@ -15,7 +15,6 @@ type ServerStatusSectionProps = {
 
 export function ServerStatusSection({ domain, mailDomain }: ServerStatusSectionProps) {
     const { data: status } = useServerStatus();
-    const version = [status?.version, status?.commit, status?.builtAt && formatDate(status.builtAt)].filter(Boolean);
 
     return (
         <SettingsSection
@@ -27,7 +26,11 @@ export function ServerStatusSection({ domain, mailDomain }: ServerStatusSectionP
                 <DetailRow label="Mail domain">{mailDomain}</DetailRow>
                 {status && (
                     <>
-                        <DetailRow label="Version">{version.join(' · ')}</DetailRow>
+                        <DetailRow label="Version">
+                            {[status.version, status.commit, status.builtAt && formatDate(status.builtAt)]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        </DetailRow>
                         <DetailRow label="Mail">
                             {status.mailEnabled
                                 ? 'Mailboxes on this server'

@@ -51,8 +51,7 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
 
     // The owner's role never changes here, and a guest has none.
     const editableRole = !guest && (user.role === 'member' || user.role === 'admin') ? user.role : undefined;
-    const ownsPasswordAndBackups = canManagePasswordAndBackups(user, me?.id);
-    const canResetPassword = !guest && ownsPasswordAndBackups;
+    const ownsPasswordAndBackups = !guest && canManagePasswordAndBackups(user, me?.id);
     const canEndAccess = user.role !== 'owner' && user.id !== me?.id;
     // Deactivate ended a guest's sign-ins, and a guest has nothing else to sign out.
     const canSignOut = canEndAccess && !(guest && user.deactivatedAt);
@@ -65,7 +64,7 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
     };
 
     return (
-        <div className="space-y-6">
+        <div>
             <UserDetailHero
                 name={user.name}
                 reference={referenceOf({ id: user.id, email: user.email, isGuest: !!guest })}
@@ -115,10 +114,10 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
                 />
             )}
 
-            {(canResetPassword || canSignOut) && (
+            {(ownsPasswordAndBackups || canSignOut) && (
                 <SettingsSection title="Sign-in">
                     <SettingsRows>
-                        {canResetPassword && (
+                        {ownsPasswordAndBackups && (
                             <SettingRow label="Password" description="Set a new one and share it with them.">
                                 <Button variant="outline" onClick={() => setShowResetPassword(true)}>
                                     Reset password
@@ -156,7 +155,7 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
                 </SettingsSection>
             )}
 
-            {!guest && ownsPasswordAndBackups && <BackupSection ownerId={user.id} ownerName={user.name} />}
+            {ownsPasswordAndBackups && <BackupSection ownerId={user.id} ownerName={user.name} />}
 
             {/* The server refuses to delete your own account or the owner's. */}
             {canEndAccess && (

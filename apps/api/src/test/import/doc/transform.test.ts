@@ -8,9 +8,9 @@ import { fixTables, TableMap } from '@tiptap/pm/tables';
 import { yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
 import { ApiError } from '../../../lib/core/errors';
+import { MAX_DECOMPRESSED_BYTES } from '../../../lib/core/zip';
 import { docExtensions, docSchema } from '../../../lib/document/doc-schema';
 import { asOpened, importDocxToEigendocUpdate, MAX_TABLE_REPAIRS } from '../../../lib/import/doc/transform';
-import { MAX_DECOMPRESSED_BYTES } from '../../../lib/ooxml/zip';
 import { buildDocxWithBands, buildDocxWithBody, nodesOfType } from '../../fixtures/golden-docx';
 import { rejectionOf } from '../../rejection-test-helpers';
 

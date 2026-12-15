@@ -7,7 +7,10 @@ import { Field, FieldDescription, FieldLabel } from './field';
 import type { OptionSelectProps } from './option-select';
 import { OptionSelect } from './option-select';
 
-type SelectFieldProps<T extends string | number> = Pick<OptionSelectProps<T>, 'value' | 'onChange' | 'options'> & {
+type SelectFieldProps<T extends string | number> = Pick<
+    OptionSelectProps<T>,
+    'value' | 'onChange' | 'options' | 'disabled'
+> & {
     label: string;
     description?: ReactNode;
 };

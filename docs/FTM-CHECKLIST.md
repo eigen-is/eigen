@@ -50,7 +50,7 @@ Most gaps have no plan. The proposals that do exist cover a handful of rows each
 | [MAIL.md § What we could add next](MAIL.md#what-we-could-add-next) | Not built, not planned. The spam filter itself is built (rows 7 and 9) | Rejection of the worst spam at the door, and training from mail clients over IMAP (row 9, in part) | Malware scanning (row 10) |
 | Public links ([ACL.md](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)) | Built, raised by the owner because users ask for it again and again | A view-only link that needs no account (row 106) | Edit links are a possible phase 2 |
 | [PROPOSAL_CALENDAR_IMPORT.md](proposals/PROPOSAL_CALENDAR_IMPORT.md) | File import built, subscriptions not; ROADMAP.md row "Calendar subscriptions" | Subscribing to an outside calendar feed (row 82) | Sharing a calendar with outside people (row 81) |
-| [PROPOSAL_PORTABLE_DOCUMENTS.md](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md) | Not built; ROADMAP.md row | A document downloaded as one file and uploaded on any Eigen server (row 55, in part) | Chat rooms have no export, and Drive has no folder download as zip |
+| [PROPOSAL_PORTABLE_DOCUMENTS.md](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md) | Not built; ROADMAP.md row | A document downloaded as one file and uploaded on any Eigen server (row 55, in part) | Chat rooms have no export |
 | [PROPOSAL_EXTERNAL_MAIL_PROVIDER.md](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md) | Not built, waits for SSO's Microsoft and Google sign-in; a [ROADMAP.md](ROADMAP.md#p1-high-value-per-effort-start-next) P1 row | Eigen's Mail on a mailbox at another provider, which eases a migration | A one-shot IMAP import (row 220), which it calls separate, smaller work |
 | [PROPOSAL_STALWART_MAIL.md](proposals/PROPOSAL_STALWART_MAIL.md) | Not built; [MAIL.md § What we could add next](MAIL.md#what-we-could-add-next) names it, waiting until a user asks for JMAP | Its open questions list Sieve, which would bring mail rules and an away reply (rows 63 and 65) | Sieve is deferred inside the proposal too |
 | [DOCS-TODO.md](DOCS-TODO.md) "Suggesting mode (track changes)" | Not built, size XL | Suggested changes in Docs (row 128), and part of who changed what (row 112) | |
@@ -156,7 +156,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 52 | Price per user known in advance | Yes | Free: the license costs nothing | |
 | 53 | Extra costs such as storage or onboarding known in advance | Yes | The project charges nothing. Servers, storage and a mail relay cost what the host charges | |
 | 54 | Monthly or yearly notice, no multi-year contract | Yes | There is no contract | |
-| 55 | Export in common formats so moving away is possible | Partly | Documents export to docx, xlsx, pptx, PDF and HTML, calendars to .ics, contacts to .vcf, mail to .eml and over IMAP, files over WebDAV, and the stored formats are open. Stickies boards and chat rooms have no export, and Drive has no folder download | [PROPOSAL_PORTABLE_DOCUMENTS.md](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md) |
+| 55 | Export in common formats so moving away is possible | Partly | Documents export to docx, xlsx, pptx, PDF and HTML, calendars to .ics, contacts to .vcf, mail to .eml and over IMAP, files over WebDAV or a folder at a time as a zip, and the stored formats are open. Stickies boards and chat rooms have no export | [PROPOSAL_PORTABLE_DOCUMENTS.md](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md) |
 | 56 | A data processing agreement | n/a | An organisation that hosts Eigen itself is its own processor; a hosting partner would sign one | |
 | 57 | An up-to-date list of subprocessors | n/a | The software sends nothing anywhere of its own accord: no telemetry. S3 and a mail relay are the operator's choice | |
 | 58 | A set process for reporting data breaches and incidents | Partly | `SECURITY.md` covers reporting a vulnerability, not telling customers of a breach | |
@@ -201,7 +201,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 87 | Repeating events: daily, weekly, monthly, every other week | Partly | Daily, weekly, monthly, yearly and weekdays. "Every other week" can't be made in the web app | [Calendar pack](ROADMAP.md#calendar-pack) |
 | 88 | Accept or decline invitations in the calendar | Yes | Accept, Maybe or Decline, for one date or the series | |
 | 89 | Reminders | Partly | The API and CalDAV keep reminders, so a phone's calendar shows them, but the web form has no reminder field | [Calendar pack](ROADMAP.md#calendar-pack) |
-| 90 | A video meeting link on an event | No | A link can be typed into Location or Description, and shows as text, not as a link | [Calendar pack](ROADMAP.md#calendar-pack) |
+| 90 | A video meeting link on an event | No | A link typed into Location or Description opens with a click, but Eigen adds none itself | [Calendar pack](ROADMAP.md#calendar-pack) |
 | 91 | Pick a meeting room | No | Location is free text; no rooms or resources | None |
 | 92 | Search events by address and title | No | Calendars are not searchable | ROADMAP.md "Search: calendar events"; [Calendar pack](ROADMAP.md#calendar-pack) |
 | 93 | Choose the date and time format and the first day of the week | No | Fixed: every time reads on a 24-hour clock, by the owner's ruling, and weeks start on Monday | [Calendar pack](ROADMAP.md#calendar-pack) |
@@ -297,7 +297,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 
 ## Video meetings
 
-Eigen has no video meetings and no code toward them: no WebRTC, no screen sharing, and no tie to Jitsi, BigBlueButton or similar. A calendar event can't even carry a meeting link as a link (row 90). The [Calendar pack](ROADMAP.md#calendar-pack) gives events a video link to a Jitsi or BigBlueButton server the admin names, which answers rows 158, 159 and 174 in part; nothing plans video in Eigen itself.
+Eigen has no video meetings and no code toward them: no WebRTC, no screen sharing, and no tie to Jitsi, BigBlueButton or similar. The [Calendar pack](ROADMAP.md#calendar-pack) gives events a video link to a Jitsi or BigBlueButton server the admin names, which answers rows 158, 159 and 174 in part; nothing plans video in Eigen itself.
 
 | # | Requirement | Eigen |
 |---|---|---|
