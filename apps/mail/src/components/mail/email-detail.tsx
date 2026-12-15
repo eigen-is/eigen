@@ -1,6 +1,7 @@
 // One open message: its toolbar of actions, the headers, the body and its attachments. The mail route shows it
 // beside the list. Opening an unread message marks it read.
 
+import { getMailMessageDownloadUrl } from '@workspace/lib/api';
 import { canReportSpam, MAILBOX_ARCHIVE, MAILBOX_JUNK, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
 import { useMailAccount } from '@workspace/lib/mail';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
@@ -155,6 +156,8 @@ export function EmailDetail({
                     date={email.date}
                     html={email.html}
                     text={email.text}
+                    htmlOmitted={email.htmlOmitted}
+                    onDownloadOriginal={() => window.open(getMailMessageDownloadUrl(ownerId, email.id), '_blank')}
                     isSent={email.mailbox === MAILBOX_SENT}
                     highlightTerm={highlightTerm}
                     remoteImagesLoaded={remoteImagesLoaded}

@@ -1,6 +1,6 @@
 // Opening an unread message marks it read, once. A team's message may then be marked unread by another member, and it
-// stays unread on the screen of whoever has it open.
-import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+// stays unread on the screen of whoever has it open. A message shown without its formatting offers its original.
+import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Email } from '@workspace/lib/types/mail';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -15,8 +15,12 @@ afterAll(() => {
 });
 
 const { act, createElement, useState } = await import('react');
+const { getMailMessageDownloadUrl } = await import('@workspace/lib/api');
+const { MailAccountProvider } = await import('@workspace/lib/mail');
 const { PreviewProvider } = await import('@workspace/ui/components/preview-provider');
 const { EmailDetail } = await import('../../../components/mail/email-detail');
+
+const SALES = { ownerId: `team_${'5a1e'.repeat(8)}`, name: 'Sales', address: 'sales@example.org' };
 
 const email = (id: string, isRead: boolean): Email => ({
     id,
@@ -58,7 +62,8 @@ async function open(opened: Email, refetching = false) {
             onLoadRemoteImages: () => {},
         });
     }
-    ({ unmount } = await renderInDocument(createElement(PreviewProvider, null, createElement(Reader))));
+    const reader = createElement(PreviewProvider, null, createElement(Reader));
+    ({ unmount } = await renderInDocument(createElement(MailAccountProvider, { account: SALES, children: reader })));
     return { marked, show: (next: Email) => act(async () => show(next)) };
 }
 
@@ -89,4 +94,13 @@ test('a message opened from an old copy that said read is marked read once its r
     await reader.show(email('m1', true));
     await reader.show(email('m1', false));
     expect(reader.marked).toEqual(['m1']);
+});
+
+test("Download original opens the message's own download, from the account it is in", async () => {
+    const opened = spyOn(window, 'open').mockReturnValue(null);
+    await open({ ...email('m1', true), htmlOmitted: true });
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Download original');
+    await act(async () => button?.click());
+    expect(opened.mock.calls).toEqual([[getMailMessageDownloadUrl(SALES.ownerId, 'm1'), '_blank']]);
+    opened.mockRestore();
 });

@@ -112,6 +112,23 @@ test('a body the .eml preview served, stripped on the server, shows no line', as
     expect(document.body.textContent).not.toContain('Remote images are hidden.');
 });
 
+const UNFORMATTED = 'This message is shown without its formatting.';
+
+test('a message whose HTML was left out says so, with a button to its original only where the host has one', async () => {
+    const onDownloadOriginal = mock(() => {});
+    const message = { subject: 'Report', text: 'Hello', htmlOmitted: true };
+    ({ unmount } = await renderInDocument(createElement(MessageView, { ...message, onDownloadOriginal })));
+    expect(document.body.textContent).toContain(UNFORMATTED);
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Download original');
+    await act(async () => button?.click());
+    expect(onDownloadOriginal).toHaveBeenCalledTimes(1);
+    await unmount();
+
+    ({ unmount } = await renderInDocument(createElement(MessageView, message)));
+    expect(document.body.textContent).toContain(UNFORMATTED);
+    expect(document.body.textContent).not.toContain('Download original');
+});
+
 test('a message of text alone shows its own lines, with its addresses as links', async () => {
     const text = 'Agenda:\n\n- www.example.com\n- ann@example.com';
     ({ unmount } = await renderInDocument(createElement(MessageView, { subject: 'Text', text })));
@@ -122,6 +139,7 @@ test('a message of text alone shows its own lines, with its addresses as links',
         'http://www.example.com',
         'mailto:ann@example.com',
     ]);
+    expect(document.body.textContent).not.toContain(UNFORMATTED);
 });
 
 test('a very long text is shown up to a limit, so the page still opens', async () => {

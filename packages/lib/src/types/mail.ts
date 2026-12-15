@@ -128,6 +128,8 @@ export type Email = ParsedMail &
     EmailSummary & {
         // Only a draft's read fills this. A sent or received message shows them as links in its body.
         driveReferences?: AttachmentReference[];
+        // Only a read of the body fills this: the message has HTML, but it can't be shown, so `html` is null.
+        htmlOmitted?: boolean;
         // The member the From address names, when the server could tell; a message without it shows no member.
         senderRef?: Reference;
     };

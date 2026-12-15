@@ -19,6 +19,8 @@ Links in a message open in a new tab. A web address the sender typed as plain te
 
 Images the message loads from the internet are hidden, so the sender can't tell when you read it. Click **Load images** to show them for that message.
 
+If Mail can't show a message's formatting, you see its text alone: click **Download original** above it to save the whole message as a file.
+
 To close the message, click **Close** (the **X**) at the right of the toolbar, or press **Esc**.
 
 ## Reply to the sender

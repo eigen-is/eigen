@@ -41,6 +41,9 @@ type MessageViewProps = {
     html?: string | null | undefined;
     // Shown when there is no HTML.
     text?: string | null | undefined;
+    // The message has HTML that can't be shown, which a line says above its text.
+    htmlOmitted?: boolean;
+    onDownloadOriginal?: () => void;
     // A message the viewer sent reads as its recipients: the primary line names who it went to.
     isSent?: boolean;
     // A ?q= landing term, highlighted in the rendered body.
@@ -67,6 +70,8 @@ export function MessageView({
     date,
     html,
     text,
+    htmlOmitted,
+    onDownloadOriginal,
     isSent,
     highlightTerm,
     attachments,
@@ -95,23 +100,14 @@ export function MessageView({
             {attachments}
 
             {stripped?.blocked && (
-                <p className="text-xs text-muted-foreground">
-                    Remote images are hidden.
-                    {onLoadRemoteImages && (
-                        <>
-                            {' '}
-                            <Button
-                                type="button"
-                                variant="link"
-                                size="xs"
-                                className="h-auto px-0 text-foreground"
-                                onClick={onLoadRemoteImages}
-                            >
-                                Load images
-                            </Button>
-                        </>
-                    )}
-                </p>
+                <BodyNotice text="Remote images are hidden." action="Load images" onAction={onLoadRemoteImages} />
+            )}
+            {htmlOmitted && (
+                <BodyNotice
+                    text="This message is shown without its formatting."
+                    action="Download original"
+                    onAction={onDownloadOriginal}
+                />
             )}
 
             <div className="prose prose-sm max-w-4xl">
@@ -125,6 +121,29 @@ export function MessageView({
 
             {footer}
         </div>
+    );
+}
+
+// A muted line above the body on what it leaves out, with the way to the rest where the host has one.
+function BodyNotice({ text, action, onAction }: { text: string; action: string; onAction?: () => void }) {
+    return (
+        <p className="text-xs text-muted-foreground">
+            {text}
+            {onAction && (
+                <>
+                    {' '}
+                    <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        className="h-auto px-0 text-foreground"
+                        onClick={onAction}
+                    >
+                        {action}
+                    </Button>
+                </>
+            )}
+        </p>
     );
 }
 

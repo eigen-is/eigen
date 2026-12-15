@@ -22,7 +22,8 @@ export type TextPreviewResult = {
 export type VCardPreview = { cards: { contact: Contact; categories: string[] }[]; dropped: number; total: number };
 
 // The fields a quick look draws of an .eml and nothing else, so no part bytes, `bcc` or invite: it reads a message and
-// never acts on it. `html` is sanitized, and null when there is none or it is past the payload ceiling.
+// never acts on it. `html` is sanitized, and null when there is none or, with `htmlOmitted`, when it is past the
+// payload ceiling.
 export type EmlPreview = {
     subject: string;
     from: AddressObject | null;
@@ -30,6 +31,7 @@ export type EmlPreview = {
     cc: AddressObject | AddressObject[] | null;
     date: Date | null;
     html: string | null;
+    htmlOmitted: boolean;
     text: string | null;
     attachments: Pick<Attachment, 'filename' | 'contentType' | 'size'>[];
     remainingAttachments: number;
