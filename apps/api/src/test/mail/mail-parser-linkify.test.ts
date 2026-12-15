@@ -31,6 +31,35 @@ describe('findLinks', () => {
         expect(hrefs('Mail first.last+tag@sub.example.com today')).toEqual(['mailto:first.last+tag@sub.example.com']);
     });
 
+    test.each([
+        "sean.o'brien@example.com",
+        'r&d@example.com',
+        'müller@example.com',
+        'josé@example.com',
+        'иван@пример.рф',
+        'info@example.xn--p1ai',
+    ])('%s links whole, bare and after mailto:', (address) => {
+        expect(hrefs(`Mail '${address}', or *${address}*.`)).toEqual([`mailto:${address}`, `mailto:${address}`]);
+        expect(hrefs(`<mailto:${address}?subject=Hi>`)).toEqual([`mailto:${address}?subject=Hi`]);
+    });
+
+    test.each([
+        'a=bob@example.com',
+        'ann/bob@example.com',
+        'o’brien@example.com',
+        '張@example.com',
+        'bob@example.com_old',
+        'bob@mail.example.com-old',
+        'bob@example.みんな',
+        `${'a'.repeat(250)}@example.com`,
+    ])('%s makes no link, since only a part of it could', (address) => {
+        expect(findLinks(`Mail ${address} today`)).toEqual([]);
+    });
+
+    test('an address between words of a script without spaces still links', () => {
+        expect(linked('メールはinfo@example.comまで')).toEqual(['info@example.com']);
+    });
+
     test('www. hosts get an http:// href; bare domains are not guessed', () => {
         expect(findLinks('Docs: www.example.com/docs#top, not example.com or mail.example.com')).toEqual([
             { start: 6, end: 30, href: 'http://www.example.com/docs#top' },

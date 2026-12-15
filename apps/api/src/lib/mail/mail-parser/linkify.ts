@@ -3,18 +3,30 @@
 // positions, so the caller escapes and builds the markup itself. A bare `example.com` stays text, because guessing it
 // takes a list of every top-level domain and still links words that are no address.
 
+import { validateEmailAddress } from '@workspace/lib/validation';
+
 type TextLink = { start: number; end: number; href: string };
 
-const DOMAIN = String.raw`(?:[a-z0-9-]+\.)+[a-z]{2,}`;
+// The letters of scripts that put spaces between words, combining accents included. In Chinese or Japanese text the
+// letters beside an address are the sentence around it.
+const LETTER = String.raw`a-z\u0300-\u036f\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}`;
+const LOCAL_CHAR = String.raw`[${LETTER}\d_+\-]`;
+// What else a local part may hold. With one of these inside, an address links only when it is a plain ' or &.
+const LOCAL_SYMBOL = "[.!#$%&'’*/=?^`{|}~]";
+const LOCAL_PART = `${LOCAL_CHAR}+(?:[.'&]${LOCAL_CHAR}+)*`;
+const EMAIL_DOMAIN = String.raw`(?:[${LETTER}\d\-]+\.)+(?:xn--[a-z\d\-]*[a-z\d]|[${LETTER}]{2,})`;
 const URL_CHARS = String.raw`[^\s<>"']`;
+const DOMAIN = String.raw`(?:[a-z0-9\-]+\.)+[a-z]{2,}`;
+
+// An address is found whole or not at all, since a part of one is somebody else's.
 const LINK_RE = new RegExp(
     [
-        String.raw`(?<url>(?<![\w@])(?:https?://|mailto:)${URL_CHARS}+)`,
-        String.raw`(?<email>(?<![\w@.+-])[\w+-]+(?:\.[\w+-]+)*@${DOMAIN})`,
-        String.raw`(?<www>(?<![\w@./-])www\.${DOMAIN}(?::\d+)?(?:[/?#]${URL_CHARS}*)?)`,
-        String.raw`(?<handle>(?<![\w@])@[a-z0-9_][a-z0-9._-]*[a-z0-9](?!\w))`,
+        String.raw`(?<url>(?<![\w@])(?:https?://|mailto:(?:${LOCAL_PART}@)?)${URL_CHARS}+)`,
+        String.raw`(?<email>(?=${LOCAL_CHAR})(?<!${LOCAL_CHAR}${LOCAL_SYMBOL}*|[.@])${LOCAL_PART}@${EMAIL_DOMAIN}(?!\.?-*[${LETTER}\d_]|\.\p{L}))`,
+        String.raw`(?<www>(?<![\w@./\-])www\.${DOMAIN}(?::\d+)?(?:[/?#]${URL_CHARS}*)?)`,
+        String.raw`(?<handle>(?<![\p{L}\p{M}\w@])@[a-z0-9_][a-z0-9._\-]*[a-z0-9](?![${LETTER}\d_]))`,
     ].join('|'),
-    'gi',
+    'giu',
 );
 
 const TRAILING_PUNCTUATION = new Set(['.', ',', ':', ';', '!', '?']);
@@ -24,6 +36,7 @@ export function findLinks(text: string): TextLink[] {
     const links: TextLink[] = [];
     for (const match of text.matchAll(LINK_RE)) {
         const { email, www, handle } = match.groups ?? {};
+        if (email && !validateEmailAddress(email)) continue;
         const linked = trimTrailing(match[0]);
         let href = linked; // http(s):// and mailto: link as written
         if (email) href = `mailto:${linked}`;
