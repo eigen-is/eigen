@@ -18,6 +18,7 @@ import { shareRegistry } from '../../lib/share/schema';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { getTeamExists } from '../../lib/team';
 import { teardownTeamData } from '../../lib/team/delete-team';
+import { addressOwner } from '../../lib/user/address-owner';
 import { FakeS3Server } from '../fake-s3-server';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
@@ -184,6 +185,21 @@ describe('Delete team', () => {
         expect(rowsOf(teamId)).toEqual([]);
         expect(rowsOf(kept)).toHaveLength(1);
         expect((await removeTeam(kept)).status).toBe(200);
+    });
+
+    test('deleting a team frees its extra addresses too', async () => {
+        const teamId = await createTeam(ctx, orgId, 'Team With Extras');
+        const extra = `press-${crypto.randomUUID()}@test.eigen.is`;
+        getAuthDrizzleDb()
+            .insert(mailAddress)
+            .values([
+                { address: `desk-${crypto.randomUUID()}@test.eigen.is`, teamId },
+                { address: extra, teamId, alias: true },
+            ])
+            .run();
+        expect((await addressOwner(extra)).kind).toBe('team');
+        expect((await removeTeam(teamId)).status).toBe(200);
+        expect(await addressOwner(extra)).toEqual({ kind: 'free' });
     });
 
     test("a member's request after the teardown but before better-auth deletes the row doesn't rebuild the folder", async () => {
