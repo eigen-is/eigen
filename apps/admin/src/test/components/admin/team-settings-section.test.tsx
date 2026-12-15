@@ -502,6 +502,25 @@ test('a retry after a later write failed leaves an extra address another admin a
     });
 });
 
+test('a retry after mail was saved Off and a later write failed adds the extra addresses back', async () => {
+    const press = 'press@test.eigen.is';
+    save.mockImplementationOnce(async () => {
+        addressSaved({ ...NO_ADDRESS });
+        const failure = new AppError({ status: 500, error: { status: 500, value: 'Settings failed' } });
+        onMutationError(failure);
+        throw failure;
+    });
+    teamSettings = { ...SALES_MAILBOX, aliases: [press] };
+    await openForm();
+    await choose('Off');
+    await click('Save');
+    await choose('Team mailbox');
+    await click('Save');
+    expect(save.mock.calls[1]?.[0]).toMatchObject({
+        address: { address: 'sales@test.eigen.is', mailbox: true, internalOnly: false, aliases: { add: [press] } },
+    });
+});
+
 test('an extra address on a mail domain the server had before shows whole, keeps a save open and is removed', async () => {
     const old = 'contact@old.example';
     teamSettings = { ...SALES_MAILBOX, aliases: [old, 'press@test.eigen.is'] };
