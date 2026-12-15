@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import * as path from 'node:path';
 import { orgOwnerId } from '@workspace/lib/types';
 import { organization } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { PATHS } from '../../lib/config/paths';
 import type { DatabaseConfig, SchemaType } from '../../lib/core';
 import { eventLoopTurn } from '../../lib/core';
@@ -11,7 +11,7 @@ import { Drive } from '../../lib/drive';
 import { SHARED_DB_CONFIG } from '../../lib/drive/db-config';
 import { atHome, evictHome, getHome, getUserHome } from '../../lib/home/get-home';
 import { rejectionOf } from '../rejection-test-helpers';
-import { getTestContext } from '../setup';
+import { eventually, freshUser, getTestContext } from '../setup';
 
 // getHome must not open a replacement Home on the same database files while the outgoing home is
 // still closing them. It awaits close() before installing the replacement, and close() runs once, so
@@ -28,13 +28,8 @@ describe('getHome teardown race', () => {
         orgId = org.id;
     });
 
-    async function createHomeUser(email: string): Promise<string> {
-        const signUp = await auth.api.signUpEmail({ body: { email, password: 'testpassword123', name: email } });
-        return signUp.user.id;
-    }
-
     test('awaits the outgoing home close() before producing a replacement', async () => {
-        const userId = await createHomeUser('race-order@test.eigen.is');
+        const userId = (await freshUser('race-order')).id;
         const home1 = await getHome(userId);
 
         // Gate the ordering: stub the signal getHome branches on (closing) and hold the call it
@@ -43,13 +38,12 @@ describe('getHome teardown race', () => {
         // the replacement — the same non-overlap production relies on. Skipping the real teardown here
         // would leave home1's connections open alongside home2's on the same files.
         Object.defineProperty(home1, 'closing', { configurable: true, get: () => true });
-        let releaseClose!: () => void;
-        const gate = new Promise<void>((resolve) => {
-            releaseClose = resolve;
-        });
+        const { promise: gate, resolve: releaseClose } = Promise.withResolvers<void>();
+        let closeCalled = false;
         let closeResolved = false;
         const origClose = home1.close.bind(home1);
         home1.close = async () => {
+            closeCalled = true;
             await gate;
             await origClose();
             closeResolved = true;
@@ -61,8 +55,9 @@ describe('getHome teardown race', () => {
             return home;
         });
 
-        // Flush the event loop; the gate — not this delay — is what keeps getHome parked.
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        // The gate, not these turns, keeps getHome parked: a getHome that did not wait for the close would answer in them.
+        await eventually(async () => closeCalled || undefined, 'getHome to call the close');
+        for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
         expect(closeResolved).toBe(false);
         // The fix: getHome must NOT have installed/returned a replacement while close() is pending.
         expect(replacementResolved).toBe(false);
@@ -78,7 +73,7 @@ describe('getHome teardown race', () => {
     });
 
     test('close() runs once under concurrent calls', async () => {
-        const userId = await createHomeUser('race-idempotent@test.eigen.is');
+        const userId = (await freshUser('race-idempotent')).id;
         const home = await getHome(userId);
 
         let contactsDestructCalls = 0;
@@ -95,7 +90,7 @@ describe('getHome teardown race', () => {
     });
 
     test('a home that closes leaves the cache, and the next getHome builds a new one', async () => {
-        const userId = await createHomeUser('closed-leaves-cache@test.eigen.is');
+        const userId = (await freshUser('closed-leaves-cache')).id;
         const home = await getHome(userId);
 
         await home.close();
@@ -108,7 +103,7 @@ describe('getHome teardown race', () => {
 
     // A database a closed home handed out would never be closed, and the next home would open the same file again.
     test('a closed home refuses to open a database', async () => {
-        const userId = await createHomeUser('closed-refuses-db@test.eigen.is');
+        const userId = (await freshUser('closed-refuses-db')).id;
         const home = await getHome(userId);
 
         await home.close();
@@ -119,7 +114,7 @@ describe('getHome teardown race', () => {
 
     // The close takes its list of databases to close part way through, so one opened meanwhile could be missed.
     test('a home that is closing refuses to open a database', async () => {
-        const userId = await createHomeUser('closing-refuses-db@test.eigen.is');
+        const userId = (await freshUser('closing-refuses-db')).id;
         const home = await getHome(userId);
 
         const closing = home.close();
@@ -137,7 +132,7 @@ describe('getHome teardown race', () => {
 
     // A hold taken now would never hear the close, and its holder would keep a closed home's parts.
     test('a closing home refuses a hold', async () => {
-        const userId = await createHomeUser('closing-refuses-hold@test.eigen.is');
+        const userId = (await freshUser('closing-refuses-hold')).id;
         const home = await getHome(userId);
 
         const closing = home.close();
@@ -153,7 +148,7 @@ describe('getHome teardown race', () => {
 
     // The next home loads its own copy of the file, so a save through the old one must not reach the disk.
     test('a closed home refuses a settings save and writes none of it', async () => {
-        const userId = await createHomeUser('closed-refuses-save@test.eigen.is');
+        const userId = (await freshUser('closed-refuses-save')).id;
         const old = await getUserHome(userId);
         await old.close();
 
@@ -166,7 +161,7 @@ describe('getHome teardown race', () => {
 
     // A save still behind another when the close starts would otherwise be written under the next home.
     test('a home that is closing refuses a settings save', async () => {
-        const userId = await createHomeUser('closing-refuses-save@test.eigen.is');
+        const userId = (await freshUser('closing-refuses-save')).id;
         const home = await getUserHome(userId);
 
         const first = home.settings.set({ celebrations: false });
@@ -213,7 +208,7 @@ describe('getHome teardown race', () => {
 
     // An event stream ends from here, so its tab reconnects to the next home before this one's databases close.
     test('a hold hears the close before the parts close, and a released hold never does', async () => {
-        const userId = await createHomeUser('hold-hears-close@test.eigen.is');
+        const userId = (await freshUser('hold-hears-close')).id;
         const home = await getHome(userId);
         const destruct = spyOn(home.drive, 'destruct');
         const heard: string[] = [];
@@ -237,7 +232,7 @@ describe('getHome teardown race', () => {
     // A database that failed to open has nothing to close, so the close must not open it again. The next
     // call that asks for it does try again.
     test('a database whose open failed opens again on the next call, and the close skips it', async () => {
-        const userId = await createHomeUser('close-skips-failed-db@test.eigen.is');
+        const userId = (await freshUser('close-skips-failed-db')).id;
         const home = await getHome(userId);
         let opens = 0;
         const broken: DatabaseConfig<SchemaType> = {
@@ -279,13 +274,13 @@ describe('getHome teardown race', () => {
 
     // The idle countdown runs from the last getHome, never from a read of a part.
     test('reading a part does not restart the idle countdown, a getHome does', async () => {
-        const userId = await createHomeUser('idle-restart@test.eigen.is');
+        const userId = (await freshUser('idle-restart')).id;
         await getHome(userId);
         jest.useFakeTimers();
         try {
             const read = await getHome(userId);
             jest.advanceTimersByTime(USER_IDLE_MS - 1_000);
-            expect(read.drive).toBeDefined();
+            expect(read.drive).toBeInstanceOf(Drive);
             jest.advanceTimersByTime(2_000);
             expect(read.closing).toBe(true);
             await read.close();
@@ -306,11 +301,18 @@ describe('getHome teardown race', () => {
     // A mount's upload queue holds the Home while its first PUTs run, which can end before the request that opened it
     // is counted.
     test('a hold released while the Home starts does not close it', async () => {
-        const userId = await createHomeUser('release-during-init@test.eigen.is');
+        const userId = (await freshUser('release-during-init')).id;
         const driveInit = Drive.prototype.init;
+        // A release that armed the idle close would arm it at 0 ms, since the Home has had no request yet: the fake
+        // clock fires such a timer at once.
         const spy = spyOn(Drive.prototype, 'init').mockImplementationOnce(async function (this: Drive) {
-            this.holdHome()();
-            await Bun.sleep(10);
+            jest.useFakeTimers();
+            try {
+                this.holdHome()();
+                jest.advanceTimersByTime(1);
+            } finally {
+                jest.useRealTimers();
+            }
             return driveInit.call(this);
         });
         try {
@@ -324,7 +326,7 @@ describe('getHome teardown race', () => {
 
     // A release only checks the rule again: a holder never stretches the Home's life past its last request.
     test('a release long after the last request closes the Home at once', async () => {
-        const home = await getHome(await createHomeUser('release-long-after@test.eigen.is'));
+        const home = await getHome((await freshUser('release-long-after')).id);
         jest.useFakeTimers();
         try {
             home.touch();
@@ -341,7 +343,7 @@ describe('getHome teardown race', () => {
     });
 
     test('a release two minutes after a request closes the Home three minutes later', async () => {
-        const home = await getHome(await createHomeUser('release-two-minutes@test.eigen.is'));
+        const home = await getHome((await freshUser('release-two-minutes')).id);
         jest.useFakeTimers();
         try {
             home.touch();
@@ -360,7 +362,7 @@ describe('getHome teardown race', () => {
 
     // A long request, such as an upload, holds its home while it runs and lets go however it ends.
     test('withHomeHeld keeps the home open past its idle, and lets go when the work throws', async () => {
-        const userId = await createHomeUser('with-home-held@test.eigen.is');
+        const userId = (await freshUser('with-home-held')).id;
         const home = await getHome(userId);
         let closingMidWork: boolean | undefined;
         jest.useFakeTimers();

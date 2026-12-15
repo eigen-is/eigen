@@ -3,6 +3,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { getServerDataPath, SERVER_RUNTIME_FILES } from '../../lib/config/paths';
 import { LocalFilesystem } from '../../lib/core/local-filesystem';
 import { restoreEnvAfterEach } from '../env-test-helpers';
+import { eventually } from '../setup';
 
 // The per-home half of the data epoch is one small JSON file in data/server/, read once per process. A stream announces
 // it on every keepalive, so a file that no longer parses must cost a reload, never every stream and collab open.
@@ -57,8 +58,14 @@ describe('Data epoch', () => {
         rmSync(file, { force: true });
         const { getDataEpoch, rotateHomeDataEpoch } = await startProcess();
         await Promise.all([rotateHomeDataEpoch('user_a'), rotateHomeDataEpoch('user_b')]);
+        const before = { a: getDataEpoch('user_a'), b: getDataEpoch('user_b') };
+        // A first start writes the server's own stamp without waiting for it; a restart reads what it wrote.
+        await eventually(
+            async () => existsSync(getServerDataPath(SERVER_RUNTIME_FILES.epoch)) || undefined,
+            "the server's stamp on disk",
+        );
         const { getDataEpoch: afterRestart } = await startProcess();
-        expect(afterRestart('user_a')).toBe(getDataEpoch('user_a'));
-        expect(afterRestart('user_b')).toBe(getDataEpoch('user_b'));
+        expect(afterRestart('user_a')).toBe(before.a);
+        expect(afterRestart('user_b')).toBe(before.b);
     });
 });

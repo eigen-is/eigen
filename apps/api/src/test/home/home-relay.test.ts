@@ -5,7 +5,7 @@ import type { DriveACLDelta } from '@workspace/lib/types/drive-access';
 import type { Notification } from '@workspace/lib/types/notification';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { ApiError, eventLoopTurn } from '../../lib/core';
 import { Drive } from '../../lib/drive/drive';
 import { getSharedDatabase } from '../../lib/drive/shared';
@@ -29,7 +29,6 @@ import {
     collectSSE,
     createTeam,
     createTestGuest,
-    createTestUser,
     driveGet,
     drivePost,
     drivePut,
@@ -50,7 +49,7 @@ let members: TestUser[];
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    const orgId = getServerConfig()!.orgId;
+    const orgId = getPublicConfig().orgId;
     // The team routes act on the session's active organization.
     await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
         method: 'POST',
@@ -62,7 +61,7 @@ beforeAll(async () => {
     await addMember(ctx, teamId, ctx.alice.user.id);
     members = await Promise.all(
         Array.from({ length: MEMBER_COUNT }, async (_, i) => {
-            const member = await createTestUser(`relay-member-${i}@test.eigen.is`, 'testpassword123', `Member ${i}`);
+            const member = await freshUser(`Member ${i}`);
             await addMember(ctx, teamId, member.id);
             return member;
         }),
@@ -126,9 +125,27 @@ async function aliceChangesAccess(path: DrivePath, delta: DriveACLDelta): Promis
     await alice.drive.updateACLDelta('default', path.id, delta, undefined, undefined, alice.user);
 }
 
-// Whether the request answers while every delivery is still held.
-async function answersFirst(request: Promise<unknown>): Promise<boolean> {
-    return Promise.race([request.then(() => true), Bun.sleep(2_000).then(() => false)]);
+// Whether the request answers while every delivery is still held. A request that waits for a held delivery never
+// answers, so the bound only turns that hang into a failed check.
+function answersFirst(request: Promise<unknown>): Promise<boolean> {
+    return settlesWithin(request, 2_000);
+}
+
+// Whether the work is still running once the turns after `started` have passed, so work that should wait on a held
+// delivery is caught if it ends early.
+async function stillRunning(work: Promise<unknown>, started: () => boolean): Promise<boolean> {
+    let settled = false;
+    work.then(
+        () => {
+            settled = true;
+        },
+        () => {
+            settled = true;
+        },
+    );
+    await eventually(async () => started() || undefined, 'the held delivery');
+    for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
+    return !settled;
 }
 
 describe('A drive event for the members of a team', () => {
@@ -264,12 +281,14 @@ describe('A fan-out to many homes', () => {
         try {
             await aliceChangesAccess(file, { add: [{ id: members[0].email, read: true, write: false }] });
             await aliceChangesAccess(file, { remove: [members[0].id] });
-            await Bun.sleep(50);
+            await eventually(async () => held.peak() >= 1 || undefined, 'the first delivery held');
+            for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
             expect(held.peak()).toBe(1);
 
             // To another member: a second delivery to the first would wait on that member's open, whatever its path.
             await aliceChangesAccess(other, { add: [{ id: members[1].email, read: true, write: false }] });
-            await Bun.sleep(50);
+            await eventually(async () => held.reached.has(members[1].id) || undefined, 'the other path delivered');
+            for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
             expect(held.peak()).toBe(2);
         } finally {
             held.release();
@@ -445,7 +464,7 @@ describe('A get from many homes', () => {
 
     test('skips a team that is gone, with no error logged', async () => {
         const neverMade = teamOwnerId(crypto.randomUUID().replaceAll('-', ''));
-        const deletedId = await createTeam(ctx, getServerConfig()!.orgId, 'Deleted Relay Team');
+        const deletedId = await createTeam(ctx, getPublicConfig().orgId, 'Deleted Relay Team');
         await getHomeModule.getHome(teamOwnerId(deletedId));
         const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
             method: 'POST',
@@ -570,7 +589,7 @@ describe('A get from many homes', () => {
         let answers: Map<string, DrivePath[]>;
         try {
             await eventually(async () => held.peak() > 0 || undefined, 'the open of the hung home');
-            await Bun.sleep(50);
+            for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
             answers = await watchesOf([healthy]);
         } finally {
             held.release();
@@ -585,10 +604,7 @@ describe('A get from many homes', () => {
         const closing = members.slice(0, HOME_OPENS_AT_ONCE);
         const closed = members[HOME_OPENS_AT_ONCE];
         await closeHomes([closed]);
-        let release!: () => void;
-        const released = new Promise<void>((resolve) => {
-            release = resolve;
-        });
+        const { promise: released, resolve: release } = Promise.withResolvers<void>();
         let waitingOnClose = 0;
         for (const owner of closing) {
             const home = await getHomeModule.getHome(owner.id);
@@ -697,10 +713,7 @@ describe('An answer that is slow to come', () => {
         const slowAsker = (await getHomeModule.getHome(ctx.bob.user.id)).user;
         const quickAsker = (await getHomeModule.getHome(ctx.alice.user.id)).user;
         const getWatches = Drive.prototype.getWatches;
-        let release!: () => void;
-        const released = new Promise<void>((resolve) => {
-            release = resolve;
-        });
+        const { promise: released, resolve: release } = Promise.withResolvers<void>();
         const asked = spyOn(Drive.prototype, 'getWatches').mockImplementation(async function (this: Drive, user) {
             if (user.id === slowAsker.id) await released;
             return getWatches.call(this, user);
@@ -780,17 +793,17 @@ describe('A graceful shutdown', () => {
     test('waits for a push to one home still delivering', async () => {
         const tag = 'relay-drain:direct';
         const held = holdMemberHomes();
-        let drainedFirst: boolean;
+        let waited: boolean;
         try {
             pushToHomes([members[0].id], {
                 type: 'notification',
                 notification: { type: 'admin-alert', title: 'Direct', tag },
             });
-            drainedFirst = await answersFirst(drainHomeDeliveries());
+            waited = await stillRunning(drainHomeDeliveries(), () => held.reached.has(members[0].id));
         } finally {
             held.release();
         }
-        expect(drainedFirst).toBe(false);
+        expect(waited).toBe(true);
 
         await drainHomeDeliveries();
         expect(await notificationsWithTag(members[0], tag)).toHaveLength(1);
@@ -800,17 +813,17 @@ describe('A graceful shutdown', () => {
     test('waits for the deliveries a fan-out started after its request answered', async () => {
         const tag = 'relay-drain:detached';
         const held = holdMemberHomes();
-        let drainedFirst: boolean;
+        let waited: boolean;
         try {
             pushToHomes(
                 members.map((member) => member.id),
                 { type: 'notification', notification: { type: 'admin-alert', title: 'Detached', tag } },
             );
-            drainedFirst = await answersFirst(drainHomeDeliveries());
+            waited = await stillRunning(drainHomeDeliveries(), () => held.reached.size > 0);
         } finally {
             held.release();
         }
-        expect(drainedFirst).toBe(false);
+        expect(waited).toBe(true);
 
         await drainHomeDeliveries();
         for (const member of members) {

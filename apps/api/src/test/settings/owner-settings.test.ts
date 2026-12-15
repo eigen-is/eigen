@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statfsSync } from 'node:fs';
 import { join } from 'node:path';
 import { defaultSenderAddress } from '@workspace/lib/constants/mail';
 import type { S3Config } from '@workspace/lib/types/mount';
@@ -10,7 +10,7 @@ import nodemailer from 'nodemailer';
 import { member as memberSchema, organization as organizationSchema, team as teamSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getDataRoot } from '../../lib/config/paths';
-import { getMailDomain, getOrgName, getServerConfig } from '../../lib/config/server-config';
+import { getDomain, getMailDomain, getOrgName, getPublicConfig, getServerConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import type { ControlStatus } from '../../lib/config/server-status';
 import * as mailer from '../../lib/mailer/mailer';
@@ -363,7 +363,7 @@ describe('owner-only settings', () => {
                 body: JSON.stringify({ security: { logDays } }),
             });
 
-        afterAll(async () => {
+        afterEach(async () => {
             await updateServerSettings({ security: { logDays: 90 } });
         });
 
@@ -421,9 +421,10 @@ describe('owner-only settings', () => {
         const status = await assertJson<ControlStatus>(
             await authedRequest(ctx.alice.user.sessionToken, '/settings/status'),
         );
-        expect(status.version).toBeString();
-        expect(status.diskTotal).toBeGreaterThan(0);
-        expect(status.domain).toBeString();
+        const disk = statfsSync(getDataRoot());
+        expect(status.version).toBe(getPublicConfig().version);
+        expect(status.diskTotal).toBe(disk.blocks * disk.bsize);
+        expect(status.domain).toBe(getDomain());
     });
 
     describe('the certificate row', () => {

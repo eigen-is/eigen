@@ -9,7 +9,7 @@ import { NotConvertedError } from '../../lib/user/update-accounts';
 import { readRows, schemaVersionAt } from '../db-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { createTeam, createTestUser, drivePut, freshUser, getTestContext, TEST_DATA_DIR } from '../setup';
+import { createTeam, drivePut, freshUser, getTestContext, TEST_DATA_DIR } from '../setup';
 import {
     addOldHistoryRow,
     ageMountToV9,
@@ -89,7 +89,7 @@ describe('a drive from before 0.5.0 that the update pass never saw', () => {
     });
 
     async function homeWithOldDrive(name: string, shares?: Parameters<typeof ageMountToV9>[1]) {
-        const user = await createTestUser(`${name}@test.eigen.is`, 'testpassword123', name);
+        const user = await freshUser(name);
         const [mount] = (await getHome(user.id)).drive.getMounts();
         await evictHome(user.id);
         const metadata = mountDbPath(TEST_DATA_DIR, 'home', user.id, mount.id);

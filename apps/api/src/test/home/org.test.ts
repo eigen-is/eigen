@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { OrgTeam } from '@workspace/lib/types/admin';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { member, organization, team, teamMember } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
-import { addMember, assertJson, authedRequest, createTeam, findOrFail, getTestContext } from '../setup';
+import { addMember, assertJson, authedRequest, createTeam, findOrFail, getTestContext, present } from '../setup';
 
 // The org as the database holds it, since its get-full-organization route is closed.
 function getFullOrganization(orgId: string) {
@@ -18,21 +18,26 @@ function getFullOrganization(orgId: string) {
     };
 }
 
+function membershipRows(teamId: string, userId: string): number {
+    return getAuthDrizzleDb()
+        .select()
+        .from(teamMember)
+        .where(and(eq(teamMember.teamId, teamId), eq(teamMember.userId, userId)))
+        .all().length;
+}
+
 describe('Organization Infrastructure', () => {
     describe('Setup creates organization', () => {
         test('server config contains orgName and orgId', async () => {
             await getTestContext();
-            const config = getServerConfig();
-            expect(config).not.toBeNull();
-            expect(config?.orgName).toBe('Test Organization');
-            expect(config?.orgId).toBeTruthy();
-            expect(typeof config?.orgId).toBe('string');
+            const config = present(getServerConfig(), 'the server config');
+            expect(config.orgName).toBe('Test Organization');
+            expect(getFullOrganization(config.orgId).name).toBe('Test Organization');
         });
 
         test('setup made the organization', async () => {
             await getTestContext();
             const org = getFullOrganization(getPublicConfig().orgId);
-            expect(org).not.toBeNull();
             expect(org.name).toBe('Test Organization');
             expect(org.slug).toBe('test-organization');
         });
@@ -143,6 +148,7 @@ describe('Organization Infrastructure', () => {
                 body: JSON.stringify({ teamId, userId: ctx.bob.user.id }),
             });
             expect(res.status).toBe(200);
+            expect(membershipRows(teamId, ctx.bob.user.id)).toBe(1);
         });
 
         test('non-member cannot remove team members', async () => {
@@ -168,6 +174,7 @@ describe('Organization Infrastructure', () => {
                 body: JSON.stringify({ teamId, userId: ctx.bob.user.id }),
             });
             expect(res.status).toBe(200);
+            expect(membershipRows(teamId, ctx.bob.user.id)).toBe(0);
         });
 
         test('cannot add non-existent user to team', async () => {
@@ -228,15 +235,17 @@ describe('Organization Infrastructure', () => {
             expect(bobTeams).toContain(team2Id);
         });
 
-        test('user cannot join same team twice', async () => {
+        test('adding a member who is in the team already succeeds and keeps one membership', async () => {
             const ctx = await getTestContext();
+            await addMember(ctx, team1Id, ctx.bob.user.id);
 
             const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ teamId: team1Id, userId: ctx.bob.user.id }),
             });
-            expect(res.status).toBe(200); // Adding existing member succeeds (idempotent)
+            expect(res.status).toBe(200);
+            expect(membershipRows(team1Id, ctx.bob.user.id)).toBe(1);
         });
     });
 });

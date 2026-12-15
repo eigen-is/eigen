@@ -13,7 +13,6 @@ import {
     completeSetup,
     json,
     killSpawnedApis,
-    PROCESS_TEST_TIMEOUT_MS,
     signIn,
     spawnApi,
     startApi,
@@ -22,6 +21,7 @@ import {
 } from '../api-process-helpers';
 import { runOn, schemaVersionAt } from '../db-test-helpers';
 import { eventually, TEST_DATA_DIR } from '../setup';
+import { runSlow } from '../test-env';
 import {
     ageMountToV9,
     mountDbPath,
@@ -58,181 +58,162 @@ const stateOf = (filePath: string) => `${Bun.hash(readFileSync(filePath))} ${sta
 
 afterAll(killSpawnedApis);
 
-describe('the update pass in a real start', () => {
-    test(
-        'a new install on an empty data root listens, prints its setup link and is marked as converted',
-        async () => {
-            const root = join(RUN_DIR, 'new-install', 'data');
-            const api = await startApi(root, join(RUN_DIR, 'new-install', 'backups'), 'new-install');
+// Each test starts the real API once or twice, several seconds a start, so they run on CI and locally only on request.
+describe.skipIf(!runSlow)('the update pass in a real start', () => {
+    test('a new install on an empty data root listens, prints its setup link and is marked as converted', async () => {
+        const root = join(RUN_DIR, 'new-install', 'data');
+        const api = await startApi(root, join(RUN_DIR, 'new-install', 'backups'), 'new-install');
 
-            expect(api.log()).toMatch(/#setup=[\w-]+/);
-            expect(schemaVersionAt(registryPath(root))).toBe(2);
-            await stopApi(api, 'SIGTERM');
-        },
-        PROCESS_TEST_TIMEOUT_MS,
-    );
+        expect(api.log()).toMatch(/#setup=[\w-]+/);
+        expect(schemaVersionAt(registryPath(root))).toBe(2);
+        await stopApi(api, 'SIGTERM');
+    });
 
-    test(
-        'when one database cannot be converted, the start exits 1 without listening, and the next start converts only it',
-        async () => {
-            const { root, backups } = oldDataRoot('one-fails');
-            const good = mountDbPath(root, 'home', ANNA.id);
-            const damaged = mountDbPath(root, 'home', ANNA.id, 'switched-off');
-            writeOldMount(good, { 'to-member': [share(BEN.email)] });
-            mkdirSync(dirname(damaged), { recursive: true });
-            writeFileSync(damaged, 'these bytes are no database');
+    test('when one database cannot be converted, the start exits 1 without listening, and the next start converts only it', async () => {
+        const { root, backups } = oldDataRoot('one-fails');
+        const good = mountDbPath(root, 'home', ANNA.id);
+        const damaged = mountDbPath(root, 'home', ANNA.id, 'switched-off');
+        writeOldMount(good, { 'to-member': [share(BEN.email)] });
+        mkdirSync(dirname(damaged), { recursive: true });
+        writeFileSync(damaged, 'these bytes are no database');
 
-            const refused = spawnApi(root, backups, 'one-fails');
-            await waitForExit(refused, 'of a start the update pass refused');
+        const refused = spawnApi(root, backups, 'one-fails');
+        await waitForExit(refused, 'of a start the update pass refused');
 
-            expect(refused.proc.exitCode).toBe(1);
-            expect(refused.log()).not.toContain(LISTENING);
-            expect(refused.log()).toContain(`[update] ${damaged} could not be converted to Eigen 0.5.0`);
-            expect(sharesIn(good)).toEqual({ 'to-member': [BEN.id] });
-            expect(schemaVersionAt(registryPath(root))).toBe(1);
+        expect(refused.proc.exitCode).toBe(1);
+        expect(refused.log()).not.toContain(LISTENING);
+        expect(refused.log()).toContain(`[update] ${damaged} could not be converted to Eigen 0.5.0`);
+        expect(sharesIn(good)).toEqual({ 'to-member': [BEN.id] });
+        expect(schemaVersionAt(registryPath(root))).toBe(1);
 
-            rmSync(damaged);
-            writeOldMount(damaged, { 'to-member': [share(ANNA.email)] });
-            const before = stateOf(good);
-            const api = await startApi(root, backups, 'one-fails-repaired');
+        rmSync(damaged);
+        writeOldMount(damaged, { 'to-member': [share(ANNA.email)] });
+        const before = stateOf(good);
+        const api = await startApi(root, backups, 'one-fails-repaired');
 
-            expect(sharesIn(damaged)).toEqual({ 'to-member': [ANNA.id] });
-            expect(stateOf(good)).toBe(before);
-            expect(schemaVersionAt(registryPath(root))).toBe(2);
-            await stopApi(api, 'SIGTERM');
-        },
-        2 * PROCESS_TEST_TIMEOUT_MS,
-    );
+        expect(sharesIn(damaged)).toEqual({ 'to-member': [ANNA.id] });
+        expect(stateOf(good)).toBe(before);
+        expect(schemaVersionAt(registryPath(root))).toBe(2);
+        await stopApi(api, 'SIGTERM');
+    });
 
     // The test holds the write lock of the second home's database, so the pass waits there for SQLite's busy timeout
     // of five seconds, and the kill lands while it does.
-    test(
-        'a kill after the first home leaves eigen.db at 1, and the next start converts the rest with the accounts',
-        async () => {
-            const { root, backups } = oldDataRoot('killed');
-            const first = mountDbPath(root, 'home', id('0first', 'C'));
-            const second = mountDbPath(root, 'home', id('zlast', 'D'));
-            writeOldMount(first, { 'to-member': [share(BEN.email)] });
-            writeOldMount(second, { 'to-member': [share(ANNA.email)] });
-            const lock = new Database(second);
-            lock.run('BEGIN IMMEDIATE');
+    test('a kill after the first home leaves eigen.db at 1, and the next start converts the rest with the accounts', async () => {
+        const { root, backups } = oldDataRoot('killed');
+        const first = mountDbPath(root, 'home', id('0first', 'C'));
+        const second = mountDbPath(root, 'home', id('zlast', 'D'));
+        writeOldMount(first, { 'to-member': [share(BEN.email)] });
+        writeOldMount(second, { 'to-member': [share(ANNA.email)] });
+        const lock = new Database(second);
+        lock.run('BEGIN IMMEDIATE');
 
-            const killed = spawnApi(root, backups, 'killed');
-            try {
-                await eventually(
-                    async () => {
-                        if (killed.proc.exitCode !== null) {
-                            throw new Error(`the API exited before the first home converted:\n${killed.log()}`);
-                        }
-                        return schemaVersionAt(first) === MOUNT_DB_CONFIG.currentVersion ? true : undefined;
-                    },
-                    'the first home to be converted',
-                    20_000,
-                    killed.log,
-                );
-                await stopApi(killed, 'SIGKILL');
-            } finally {
-                lock.run('ROLLBACK');
-                lock.close();
-            }
-
-            // Only the signal ended it: the pass had neither given up on the second home nor exited.
-            if (killed.proc.signalCode !== 'SIGKILL') {
-                throw new Error(`the pass ended (${killed.proc.exitCode}) before the kill:\n${killed.log()}`);
-            }
-            expect(killed.log()).not.toContain('could not be converted');
-            expect(killed.log()).not.toContain(LISTENING);
-            expect(sharesIn(first)).toEqual({ 'to-member': [BEN.id] });
-            expect(sharesIn(second)).toEqual({ 'to-member': [ANNA.email] });
-            expect(schemaVersionAt(registryPath(root))).toBe(1);
-
-            const before = stateOf(first);
-            const api = await startApi(root, backups, 'killed-restarted');
-
-            expect(sharesIn(second)).toEqual({ 'to-member': [ANNA.id] });
-            expect(stateOf(first)).toBe(before);
-            expect(schemaVersionAt(registryPath(root))).toBe(2);
-            await stopApi(api, 'SIGTERM');
-        },
-        2 * PROCESS_TEST_TIMEOUT_MS,
-    );
-
-    test(
-        'a restore cut off across the update is put right first, so the registry holds the rows of the home that stays',
-        async () => {
-            const { root, backups } = oldDataRoot('recovery-first');
-            const owner = id('restored', 'E');
-            const aside = `${owner}${PRE_RESTORE_SUFFIX}20260101-000000`;
-            writeOldMount(mountDbPath(root, 'home', owner), { 'half-installed': [share('piet@other.test')] });
-            writeOldMount(mountDbPath(root, 'home', aside), { 'as-it-was': [share('jan@other.test')] });
-            const staging = buildRestoreStagingDir(join(root, 'home', owner), 'job-cut-off');
-            mkdirSync(staging, { recursive: true });
-            writeFileSync(
-                join(staging, 'restoring.json'),
-                JSON.stringify({
-                    ownerId: owner,
-                    preRestoreName: aside,
-                    parkName: `${owner}${FAILED_RESTORE_SUFFIX}20260101-000000`,
-                }),
+        const killed = spawnApi(root, backups, 'killed');
+        try {
+            await eventually(
+                async () => {
+                    if (killed.proc.exitCode !== null) {
+                        throw new Error(`the API exited before the first home converted:\n${killed.log()}`);
+                    }
+                    return schemaVersionAt(first) === MOUNT_DB_CONFIG.currentVersion ? true : undefined;
+                },
+                'the first home to be converted',
+                20_000,
+                killed.log,
             );
+            await stopApi(killed, 'SIGKILL');
+        } finally {
+            lock.run('ROLLBACK');
+            lock.close();
+        }
 
-            const api = await startApi(root, backups, 'recovery-first');
+        // Only the signal ended it: the pass had neither given up on the second home nor exited.
+        if (killed.proc.signalCode !== 'SIGKILL') {
+            throw new Error(`the pass ended (${killed.proc.exitCode}) before the kill:\n${killed.log()}`);
+        }
+        expect(killed.log()).not.toContain('could not be converted');
+        expect(killed.log()).not.toContain(LISTENING);
+        expect(sharesIn(first)).toEqual({ 'to-member': [BEN.id] });
+        expect(sharesIn(second)).toEqual({ 'to-member': [ANNA.email] });
+        expect(schemaVersionAt(registryPath(root))).toBe(1);
 
-            expect(readdirSync(join(root, 'home')).sort()).toEqual(
-                [owner, `${owner}${FAILED_RESTORE_SUFFIX}20260101-000000`].sort(),
-            );
-            expect(sharesIn(mountDbPath(root, 'home', owner))).toEqual({ 'as-it-was': ['jan@other.test'] });
-            expect(registryRows(root)).toEqual([`${owner} → jan@other.test`]);
-            await stopApi(api, 'SIGTERM');
-        },
-        PROCESS_TEST_TIMEOUT_MS,
-    );
+        const before = stateOf(first);
+        const api = await startApi(root, backups, 'killed-restarted');
+
+        expect(sharesIn(second)).toEqual({ 'to-member': [ANNA.id] });
+        expect(stateOf(first)).toBe(before);
+        expect(schemaVersionAt(registryPath(root))).toBe(2);
+        await stopApi(api, 'SIGTERM');
+    });
+
+    test('a restore cut off across the update is put right first, so the registry holds the rows of the home that stays', async () => {
+        const { root, backups } = oldDataRoot('recovery-first');
+        const owner = id('restored', 'E');
+        const aside = `${owner}${PRE_RESTORE_SUFFIX}20260101-000000`;
+        writeOldMount(mountDbPath(root, 'home', owner), { 'half-installed': [share('piet@other.test')] });
+        writeOldMount(mountDbPath(root, 'home', aside), { 'as-it-was': [share('jan@other.test')] });
+        const staging = buildRestoreStagingDir(join(root, 'home', owner), 'job-cut-off');
+        mkdirSync(staging, { recursive: true });
+        writeFileSync(
+            join(staging, 'restoring.json'),
+            JSON.stringify({
+                ownerId: owner,
+                preRestoreName: aside,
+                parkName: `${owner}${FAILED_RESTORE_SUFFIX}20260101-000000`,
+            }),
+        );
+
+        const api = await startApi(root, backups, 'recovery-first');
+
+        expect(readdirSync(join(root, 'home')).sort()).toEqual(
+            [owner, `${owner}${FAILED_RESTORE_SUFFIX}20260101-000000`].sort(),
+        );
+        expect(sharesIn(mountDbPath(root, 'home', owner))).toEqual({ 'as-it-was': ['jan@other.test'] });
+        expect(registryRows(root)).toEqual([`${owner} → jan@other.test`]);
+        await stopApi(api, 'SIGTERM');
+    });
 
     // The alert of a server backup left running opens the owner's home, so it is sent after the pass: an open before
     // it would meet the drive from before 0.5.0 with no accounts, and the home would serve without that drive.
-    test(
-        'the alert of a server backup a restart cut off reaches the owner after the pass converted their home',
-        async () => {
-            const root = join(RUN_DIR, 'alert', 'data');
-            const backups = join(RUN_DIR, 'alert', 'backups');
-            const setup = await startApi(root, backups, 'alert-setup');
-            await completeSetup(setup);
-            const admin = await signIn(setup);
-            const mounts = await json<MountInfo[]>(await apiFetch(setup, `/drive/${admin.id}/mounts`, admin.token));
-            await stopApi(setup, 'SIGTERM');
+    test('the alert of a server backup a restart cut off reaches the owner after the pass converted their home', async () => {
+        const root = join(RUN_DIR, 'alert', 'data');
+        const backups = join(RUN_DIR, 'alert', 'backups');
+        const setup = await startApi(root, backups, 'alert-setup');
+        await completeSetup(setup);
+        const admin = await signIn(setup);
+        const mounts = await json<MountInfo[]>(await apiFetch(setup, `/drive/${admin.id}/mounts`, admin.token));
+        await stopApi(setup, 'SIGTERM');
 
-            // The owner's drive as 0.4.x left it: no list of sheets, the old stamp, and a share by address.
-            const metadata = mountDbPath(root, 'home', admin.id, mounts[0].id);
-            ageMountToV9(metadata, [share(ADMIN_EMAIL)]);
-            runOn(registryPath(root), 'UPDATE __schema_version SET version = 1');
-            mkdirSync(backups, { recursive: true });
-            const archive = join(backups, buildServerArchiveName('scheduled', 'full', new Date(Date.UTC(2026, 0, 1))));
-            writeFileSync(serverSidecarPath(archive), JSON.stringify({ state: 'running', startedAt: new Date() }));
+        // The owner's drive as 0.4.x left it: no list of sheets, the old stamp, and a share by address.
+        const metadata = mountDbPath(root, 'home', admin.id, mounts[0].id);
+        ageMountToV9(metadata, [share(ADMIN_EMAIL)]);
+        runOn(registryPath(root), 'UPDATE __schema_version SET version = 1');
+        mkdirSync(backups, { recursive: true });
+        const archive = join(backups, buildServerArchiveName('scheduled', 'full', new Date(Date.UTC(2026, 0, 1))));
+        writeFileSync(serverSidecarPath(archive), JSON.stringify({ state: 'running', startedAt: new Date() }));
 
-            const api = await startApi(root, backups, 'alert');
-            const owner = await signIn(api);
+        const api = await startApi(root, backups, 'alert');
+        const owner = await signIn(api);
 
-            const titles = await eventually(
-                async () => {
-                    const listed = await json<Notification[]>(
-                        await apiFetch(api, `/notifications/${owner.id}`, owner.token),
-                    );
-                    return listed.some((notification) => notification.title === 'Server backup failed')
-                        ? listed.map((notification) => notification.title)
-                        : undefined;
-                },
-                "the alert in the owner's home",
-                10_000,
-            );
-            expect(titles).toContain('Server backup failed');
-            const served = await json<MountInfo[]>(await apiFetch(api, `/drive/${owner.id}/mounts`, owner.token));
-            expect(served.map((mount) => mount.id)).toEqual(mounts.map((mount) => mount.id));
-            expect(sharesIn(metadata)).toEqual({ 'shared-file': [owner.id] });
-            expect(api.log()).not.toContain('Failed to init mount');
-            await stopApi(api, 'SIGTERM');
-        },
-        3 * PROCESS_TEST_TIMEOUT_MS,
-    );
+        const titles = await eventually(
+            async () => {
+                const listed = await json<Notification[]>(
+                    await apiFetch(api, `/notifications/${owner.id}`, owner.token),
+                );
+                return listed.some((notification) => notification.title === 'Server backup failed')
+                    ? listed.map((notification) => notification.title)
+                    : undefined;
+            },
+            "the alert in the owner's home",
+            10_000,
+        );
+        expect(titles).toContain('Server backup failed');
+        const served = await json<MountInfo[]>(await apiFetch(api, `/drive/${owner.id}/mounts`, owner.token));
+        expect(served.map((mount) => mount.id)).toEqual(mounts.map((mount) => mount.id));
+        expect(sharesIn(metadata)).toEqual({ 'shared-file': [owner.id] });
+        expect(api.log()).not.toContain('Failed to init mount');
+        await stopApi(api, 'SIGTERM');
+    });
 });
 
 // ./eigen restore loads these configs beside a live server, whose files it must not touch.

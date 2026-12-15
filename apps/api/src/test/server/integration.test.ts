@@ -3,7 +3,7 @@ import type { ChatMessage } from '@workspace/lib/types';
 import type { CollabDocumentInfo } from '@workspace/lib/types/collab';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, driveGet, drivePost, driveUpload, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, driveGet, drivePost, driveUpload, getTestContext, present } from '../setup';
 
 describe('Cross-Domain Integration', () => {
     let ctx: TestContext;
@@ -14,13 +14,8 @@ describe('Cross-Domain Integration', () => {
         ctx = await getTestContext();
 
         const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        expect(mounts).toBeDefined();
-        expect(mounts!.length).toBeGreaterThan(0);
-        aliceMountId = mounts![0].id;
-
-        const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
-        expect(root).toBeDefined();
-        aliceRootId = root.id;
+        aliceMountId = present(mounts?.[0], "Alice's first mount").id;
+        aliceRootId = (await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root')).id;
     });
 
     describe('Drive and Chat Integration', () => {
@@ -32,7 +27,7 @@ describe('Cross-Domain Integration', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 `folder/${aliceRootId}/create/chat`,
-                { fileName: 'Integration Chat' },
+                { fileName: `Integration Chat ${crypto.randomUUID()}` },
             );
             chatId = chat.id;
         });
@@ -54,10 +49,7 @@ describe('Cross-Domain Integration', () => {
             );
 
             const data = await assertJson<DrivePath[]>(res);
-            expect(Array.isArray(data)).toBe(true);
-
-            findOrFail(data, (item) => item.name === 'data.db');
-            findOrFail(data, (item) => item.name === 'media');
+            expect(data.map((item) => item.name)).toEqual(expect.arrayContaining(['data.db', 'media']));
         });
 
         test('chat messages are accessible via chat API', async () => {
@@ -82,17 +74,18 @@ describe('Cross-Domain Integration', () => {
         });
 
         test('chat and drive permissions are synchronized', async () => {
-            await authedRequest(
+            const share = await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${chatId}/acl`,
                 {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        add: [{ id: 'bob@test.eigen.is', read: true, write: true }],
+                        add: [{ id: ctx.bob.user.email, read: true, write: true }],
                     }),
                 },
             );
+            expect(share.status).toBe(200);
 
             const drivePermRes = await authedRequest(
                 ctx.bob.user.sessionToken,
@@ -141,13 +134,13 @@ describe('Cross-Domain Integration', () => {
     describe('Home and Drive Integration', () => {
         test('home size increases after drive upload', async () => {
             const { data: sizeBefore } = await ctx.alice.api.home({ ownerId: ctx.alice.user.id }).size.get();
-            const driveSizeBefore = sizeBefore!.drive.default.used;
+            const driveSizeBefore = present(sizeBefore, 'the size before').drive.default.used;
 
             const file = new File(['test content for size'], 'size-test.txt', { type: 'text/plain' });
             await driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, aliceRootId, file);
 
             const { data: sizeAfter } = await ctx.alice.api.home({ ownerId: ctx.alice.user.id }).size.get();
-            expect(sizeAfter!.drive.default.used).toBeGreaterThan(driveSizeBefore);
+            expect(present(sizeAfter, 'the size after').drive.default.used).toBeGreaterThan(driveSizeBefore);
         });
     });
 
@@ -160,7 +153,7 @@ describe('Cross-Domain Integration', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 `folder/${aliceRootId}/create/doc`,
-                { fileName: 'Collaboration Test' },
+                { fileName: `Collaboration Test ${crypto.randomUUID()}` },
             );
             docId = doc.id;
         });
@@ -172,22 +165,22 @@ describe('Cross-Domain Integration', () => {
             );
 
             const data = await assertJson<CollabDocumentInfo>(res);
-            expect(data.path).toBeDefined();
-            expect(data.path!.id).toBe(docId);
+            expect(data.path?.id).toBe(docId);
         });
 
         test('collab permissions match drive permissions', async () => {
-            await authedRequest(
+            const share = await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${docId}/acl`,
                 {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        add: [{ id: 'bob@test.eigen.is', read: true, write: false }],
+                        add: [{ id: ctx.bob.user.email, read: true, write: false }],
                     }),
                 },
             );
+            expect(share.status).toBe(200);
 
             const collabRes = await authedRequest(
                 ctx.bob.user.sessionToken,

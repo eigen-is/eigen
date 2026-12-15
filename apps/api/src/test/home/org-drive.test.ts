@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import type { MountInfo, OrgTeam } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { TextPreviewResult } from '@workspace/lib/types/preview';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import type { PermissionResult, TestContext } from '../setup';
 import {
     addMember,
@@ -33,8 +33,7 @@ describe('Team Drives', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const config = getServerConfig();
-        orgId = config!.orgId;
+        orgId = getPublicConfig().orgId;
 
         // Set active org first
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
@@ -68,7 +67,6 @@ describe('Team Drives', () => {
         const mountId = mounts[0].id;
 
         const root = await driveGet(ctx.alice.user.sessionToken, teamOwner, mountId, 'root');
-        expect(root).not.toBeNull();
         expect(root.type).toBe('folder');
         expect(root.ownerId).toBe(teamOwner);
     });
@@ -105,7 +103,6 @@ describe('Team Drives', () => {
         const mountId = mounts[0].id;
 
         const root = await driveGet(ctx.bob.user.sessionToken, teamOwner, mountId, 'root');
-        expect(root).not.toBeNull();
         expect(root.type).toBe('folder');
     });
 
@@ -187,8 +184,7 @@ describe('Team ACL on personal drive', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const config = getServerConfig();
-        orgId = config!.orgId;
+        orgId = getPublicConfig().orgId;
 
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
@@ -287,8 +283,7 @@ describe('Redundant ACL filtering', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const config = getServerConfig();
-        orgId = config!.orgId;
+        orgId = getPublicConfig().orgId;
 
         const res = await authedRequest(ctx.alice.user.sessionToken, `/drive/${ctx.alice.user.id}/mounts`);
         const mounts = await assertJson<MountInfo[]>(res);
@@ -368,9 +363,7 @@ describe('Redundant ACL filtering', () => {
             aliceMountId,
             `path/${child.id}`,
         );
-        expect(childData.acl).not.toBeNull();
-        expect(childData.acl!.length).toBe(1);
-        expect(childData.acl![0].write).toBe(true);
+        expect(childData.acl?.map((entry) => entry.write)).toEqual([true]);
     });
 
     test('team ACL on team-owned path is stripped (team already has access via ownership)', async () => {
@@ -489,9 +482,7 @@ describe('Redundant ACL filtering', () => {
             aliceMountId,
             `path/${child.id}`,
         );
-        expect(childData.acl).not.toBeNull();
-        expect(childData.acl!.length).toBe(1);
-        expect<string>(childData.acl![0].id).toBe(ctx.charlie.user.id);
+        expect(childData.acl?.map((entry): string => entry.id)).toEqual([ctx.charlie.user.id]);
     });
 });
 
@@ -505,8 +496,7 @@ describe('Team Drive Security Edge Cases', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const config = getServerConfig();
-        orgId = config!.orgId;
+        orgId = getPublicConfig().orgId;
 
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
@@ -633,8 +623,7 @@ describe('Cross-Team Access Edge Cases', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const config = getServerConfig();
-        orgId = config!.orgId;
+        orgId = getPublicConfig().orgId;
 
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
@@ -695,8 +684,6 @@ describe('Cross-Team Access Edge Cases', () => {
         const t1Root = await driveGet(ctx.alice.user.sessionToken, team1Owner, team1MountId, 'root');
         const t2Root = await driveGet(ctx.alice.user.sessionToken, team2Owner, team2MountId, 'root');
 
-        expect(t1Root).not.toBeNull();
-        expect(t2Root).not.toBeNull();
         expect(t1Root.ownerId).toBe(team1Owner);
         expect(t2Root.ownerId).toBe(team2Owner);
     });
@@ -860,8 +847,7 @@ describe('Team ACL Edge Cases with Personal Drives', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const config = getServerConfig();
-        orgId = config!.orgId;
+        orgId = getPublicConfig().orgId;
 
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',

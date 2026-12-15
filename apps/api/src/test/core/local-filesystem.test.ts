@@ -48,7 +48,7 @@ const recordSyncs = async (store: LocalFilesystem, fn: () => Promise<void>): Pro
 // The prototype every FileHandle shares, so a spy on it catches the fsync of a directory nothing else names.
 async function syncProto(): Promise<{ sync: () => Promise<void> }> {
     const probe = await open(TEST_DIR, 'r');
-    const proto = Object.getPrototypeOf(probe) as { sync: () => Promise<void> };
+    const proto: { sync: () => Promise<void> } = Object.getPrototypeOf(probe);
     await probe.close();
     return proto;
 }
@@ -190,7 +190,9 @@ describe('unlinkDurable', () => {
         const store = nextStore();
         await store.mkdir('cards');
 
-        await store.unlinkDurable('cards/ghost.vcf');
+        const synced = await recordSyncs(store, () => store.unlinkDurable('cards/ghost.vcf'));
+
+        expect(synced).toEqual(['cards']);
     });
 
     test('a non-ENOENT unlink failure stays fatal', async () => {

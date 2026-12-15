@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildSetupCopyName, listSetupCopies, parseSetupCopyName } from '../../lib/config/setup-copies';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import { TEST_DATA_DIR } from '../setup';
 
 // The copies in a data root of their own, so no other test's server folder is listed.
@@ -9,17 +10,17 @@ function listIn(names: string[]): ReturnType<typeof listSetupCopies> {
     const root = mkdtempSync(join(TEST_DATA_DIR, 'setup-copies-'));
     mkdirSync(join(root, 'server'));
     for (const name of names) writeFileSync(join(root, 'server', name), '');
-    const before = process.env['EIGEN_DATA_ROOT'];
     process.env['EIGEN_DATA_ROOT'] = root;
     try {
         return listSetupCopies();
     } finally {
-        process.env['EIGEN_DATA_ROOT'] = before;
         rmSync(root, { recursive: true, force: true });
     }
 }
 
 describe('the copies of users3.db a setup keeps', () => {
+    restoreEnvAfterEach(['EIGEN_DATA_ROOT']);
+
     test('a name reads back the time it was made with, and another name reads as none', () => {
         const at = new Date('2026-10-28T10:11:12.345Z');
         expect(parseSetupCopyName(buildSetupCopyName(at))).toEqual(at);

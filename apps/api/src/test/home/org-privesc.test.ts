@@ -5,7 +5,7 @@ import { requireAdmin } from '../../lib/auth/access';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getOrgRole } from '../../lib/user';
-import { rejectionOf } from '../rejection-test-helpers';
+import { statusOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import { authedRequest, extractSessionToken, getTestContext } from '../setup';
 
@@ -64,7 +64,7 @@ describe('Org role privilege escalation: requireAdmin is scoped to the default o
         expect(role).not.toBe('owner');
         expect(role).not.toBe('admin');
 
-        expect(await rejectionOf(requireAdmin(attackerId))).toBeInstanceOf(Error);
+        expect(await statusOf(requireAdmin(attackerId))).toBe(403);
 
         const res = await authedRequest(attackerToken, '/settings/server');
         expect(res.status).toBe(403);
@@ -78,7 +78,7 @@ describe('Org role privilege escalation: requireAdmin is scoped to the default o
             .run();
 
         expect(await getOrgRole(attackerId)).toBeNull();
-        expect(await rejectionOf(requireAdmin(attackerId))).toBeInstanceOf(Error);
+        expect(await statusOf(requireAdmin(attackerId))).toBe(403);
 
         const res = await authedRequest(attackerToken, '/settings/server');
         expect(res.status).toBe(403);
