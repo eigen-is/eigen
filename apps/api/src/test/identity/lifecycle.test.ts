@@ -69,9 +69,10 @@ const chatPath = (rest: string, chat = chatId) => `/chat/${bob.id}/${mountId}/${
 const eventsUrl = () => `/calendar/${bob.id}/calendars/${calendarId}/events`;
 const mention = (value: string) => formatMention(testRef(value));
 const mailsTo = (address: string, since = 0) => mailed.slice(since).filter((mail) => mail.to === address).length;
-// Mails to an address about one of old Anna's events: new Anna, who has her address, is invited to her own lunch.
-const mailsAbout = (address: string, title: string, since: number) =>
-    mailed.slice(since).filter((mail) => mail.to === address && mail.subject.includes(title)).length;
+// Mails to old Anna's address, apart from the lunch new Anna, who has the address now, is invited to.
+const mailsToOldAnna = (since: number) =>
+    mailed.slice(since).filter((mail) => mail.to === anna.email && !mail.subject.includes('Lunch with new Anna'))
+        .length;
 
 async function share(pathId: string, ...people: string[]): Promise<void> {
     const add = people.map((id) => ({ id, read: true, write: true }));
@@ -293,8 +294,7 @@ describe('New Anna gets nothing of old Anna', () => {
     test('Calendar: no event copy, no invitation mail, and no answer of hers is taken', async () => {
         const oldEvents = [meeting.uid, standUp.uid];
         expect((await eventsOf(newAnna)).filter((e) => oldEvents.includes(e.uid))).toEqual([]);
-        expect(mailsAbout(anna.email, 'Planning', mailedBeforeNewAnna)).toBe(0);
-        expect(mailsAbout(anna.email, 'Stand-up', mailedBeforeNewAnna)).toBe(0);
+        expect(mailsToOldAnna(mailedBeforeNewAnna)).toBe(0);
 
         await pushToHomes([bob.id], {
             type: 'calendar:rsvp',
@@ -322,7 +322,7 @@ describe('An address between two accounts', () => {
         const res = await call(bob, 'PUT', `${eventsUrl()}/${phoned.id}`, { title: 'Stand-up, renamed' });
         expect(res.status).toBe(200);
         await gusMailedAgain(since);
-        expect(mailsAbout(anna.email, 'Stand-up', mailedBeforeDelete)).toBe(0);
+        expect(mailsToOldAnna(mailedBeforeDelete)).toBe(0);
         expect((await eventsOf(newAnna)).filter((e) => e.uid === standUp.uid)).toEqual([]);
     });
 
@@ -380,7 +380,7 @@ describe('A save that carries old Anna along works, and hands new Anna nothing',
             [gus.email, undefined],
         ]);
         await gusMailedAgain(since);
-        expect(mailsAbout(anna.email, 'Planning', since)).toBe(0);
+        expect(mailsToOldAnna(since)).toBe(0);
         expect((await eventsOf(newAnna)).filter((e) => e.uid === meeting.uid)).toEqual([]);
     });
 

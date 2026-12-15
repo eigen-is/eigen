@@ -6,7 +6,16 @@ import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { ssoProvider } from '../../../auth-schema';
 import { SERVER_DATABASES } from '../../lib/config/paths';
 import type { Admin, ApiProcess } from '../api-process-helpers';
-import { ADMIN_EMAIL, apiFetch, completeSetup, json, killSpawnedApis, signIn, startApi } from '../api-process-helpers';
+import {
+    ADMIN_EMAIL,
+    apiFetch,
+    completeSetup,
+    json,
+    killSpawnedApis,
+    PROCESS_TEST_TIMEOUT_MS,
+    signIn,
+    startApi,
+} from '../api-process-helpers';
 import { TEST_DATA_DIR } from '../setup';
 import { codeFor, LOGIN_PAGE, startLoginSystem } from '../sso-test-helpers';
 import { runSlow, SSO_STUB_ORIGIN } from '../test-env';
@@ -29,7 +38,7 @@ describe.skipIf(!runSlow)('the auth routes behind a proxy path', () => {
         api = await startApi(DATA_ROOT, join(RUN_DIR, 'backups'), 'sso-proxy-path', { VITE_API_HOST: PROXY_PATH });
         await completeSetup(api);
         admin = await signIn(api);
-    });
+    }, PROCESS_TEST_TIMEOUT_MS + 5_000);
 
     afterAll(async () => {
         stub.stop(true);
