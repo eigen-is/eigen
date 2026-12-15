@@ -1,21 +1,20 @@
 // The limits Eigen puts on a storage request, which Bun's S3Client does not: a deadline on a metadata call, on a
 // body that stops delivering bytes and on a PUT, and a few retries of a read, a copy or a batch delete the provider
 // shed. The storage backends and a mount's reads go through here, such as storageRequest for a HEAD, a copy inside
-// the bucket or a batch delete and streamStorageFile for a body, and so do the writers that hash a body while they
-// stream it to a temp file.
+// the bucket or a batch delete, streamStorageFile for a body and openStorageFile for one its reader paces, and so do
+// the writers that hash a body while they stream it to a temp file.
 
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ApiError, storageUnavailable } from '../core/errors';
-import { consumeStream, eventLoopTurn } from '../core/stream';
+import { consumeStream, eventLoopTurn, readChunks } from '../core/stream';
 import type { FileBytes, StorageFile } from './types';
 
 // Eigen's own bound on an S3 metadata call and on a storage read that stops delivering bytes: Bun's
 // S3Client gives up only after about 360 s of silence.
 export const STORAGE_TIMEOUT_MS = 30_000;
 
-// A PUT lost in the network would otherwise never end and keep its place in the destination's upload limit; four
-// hangs would stop every mount sharing it. Long enough that a slow PUT, or a copy of a file at the upload cap,
-// completes.
+// A PUT lost in the network would otherwise keep its place in the destination's upload limit for good. Long enough
+// for a slow PUT, or a copy of a file at the upload cap.
 export const UPLOAD_PUT_TIMEOUT_MS = 120_000;
 
 // Node puts the errno on the Error as `code`; a thrown value that is not one has none.
@@ -68,14 +67,13 @@ const TRANSIENT_S3_CODES = new Set([
     'ConnectionClosed',
 ]);
 
-// Bun's S3Client never retries a read, and a provider shedding load (Hetzner's 503 SlowDown) answers the same
-// request a second later; a copy to a fresh key can be sent again too. A wait stops at the signal, and the last
-// failure is what the caller sees.
+// Bun's S3Client never retries, and a provider shedding load (Hetzner's 503 SlowDown) answers the same request a
+// second later. A wait stops at the signal, and the last failure is what the caller sees.
 async function retryStorageRequest<T>(
     op: string,
     key: string,
     send: () => Promise<T>,
-    { signal, canRetry }: { signal?: AbortSignal; canRetry?: () => boolean } = {},
+    signal?: AbortSignal,
 ): Promise<T> {
     for (let attempt = 1; ; attempt++) {
         try {
@@ -83,13 +81,7 @@ async function retryStorageRequest<T>(
         } catch (error) {
             const code = causeCode(error);
             const wait = RETRY_WAITS_MS[attempt - 1];
-            if (
-                code === null ||
-                !TRANSIENT_S3_CODES.has(code) ||
-                wait === undefined ||
-                signal?.aborted ||
-                canRetry?.() === false
-            ) {
+            if (code === null || !TRANSIENT_S3_CODES.has(code) || wait === undefined || signal?.aborted) {
                 throw error;
             }
             console.warn(`Storage ${op} of ${key} failed with ${code} on attempt ${attempt}, retrying`);
@@ -107,27 +99,49 @@ export function storageRequest<T>(
     send: (deadline: AbortSignal) => Promise<T>,
     ms = STORAGE_TIMEOUT_MS,
 ): Promise<T> {
-    return withStorageDeadline((signal) => retryStorageRequest(op, key, () => send(signal), { signal }), ms);
+    return withStorageDeadline((signal) => retryStorageRequest(op, key, () => send(signal), signal), ms);
 }
 
-// consumeStream over a StorageFile, under the storage idle deadline. A GET that failed before its first byte is
-// retried; one that stalled into the deadline is not, its 503 carrying no cause.
-export function streamStorageFile(
+// Answers once the first chunk is in, so a GET that fails before that is retried and a missing file throws here. The
+// file stays open until the caller reads it out, ends the generator or aborts.
+export function openStorageFile(
+    file: StorageFile,
+    opts: { maxBytes?: number; signal?: AbortSignal } = {},
+): Promise<AsyncGenerator<Uint8Array>> {
+    const open = async () => {
+        const chunks = withFirstChunkRead(readChunks(file.stream(), { ...opts, idleMs: STORAGE_TIMEOUT_MS }));
+        await chunks.next();
+        return chunks;
+    };
+    return retryStorageRequest('read', file.name ?? '', open, opts.signal);
+}
+
+// The first step reads the first chunk and yields an empty one in its place. It also starts the generator, as return()
+// on one that never ran would skip the `finally` and leave the file open.
+async function* withFirstChunkRead(chunks: AsyncGenerator<Uint8Array>): AsyncGenerator<Uint8Array> {
+    try {
+        const first = await chunks.next();
+        yield new Uint8Array();
+        if (first.done) return;
+        yield first.value;
+        yield* chunks;
+    } finally {
+        await chunks.return(undefined);
+    }
+}
+
+// Hands every chunk of openStorageFile to onChunk and answers the total.
+export async function streamStorageFile(
     file: StorageFile,
     onChunk: (chunk: Uint8Array) => void,
     opts: { maxBytes?: number; signal?: AbortSignal } = {},
 ): Promise<number> {
-    let started = false;
-    const read = () =>
-        consumeStream(
-            file.stream(),
-            (chunk) => {
-                started = true;
-                onChunk(chunk);
-            },
-            { ...opts, idleMs: STORAGE_TIMEOUT_MS },
-        );
-    return retryStorageRequest('read', file.name ?? '', read, { signal: opts.signal, canRetry: () => !started });
+    let size = 0;
+    for await (const chunk of await openStorageFile(file, opts)) {
+        size += chunk.byteLength;
+        onChunk(chunk);
+    }
+    return size;
 }
 
 // file.arrayBuffer() as a storage read, for a body held whole in memory.

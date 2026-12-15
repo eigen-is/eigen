@@ -2,8 +2,14 @@ import { afterAll, describe, expect, jest, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { eventLoopTurn } from '../../lib/core';
-import { STORAGE_TIMEOUT_MS, storageRequest, writeTempWithHash } from '../../lib/storage/deadline';
-import { countLoopTurns, TEST_DATA_DIR } from '../setup';
+import {
+    isMissingObjectCause,
+    openStorageFile,
+    STORAGE_TIMEOUT_MS,
+    storageRequest,
+    writeTempWithHash,
+} from '../../lib/storage/deadline';
+import { countLoopTurns, rejectionOf, TEST_DATA_DIR } from '../setup';
 
 const dir = mkdtempSync(join(TEST_DATA_DIR, 'deadline-'));
 const SIZE = 8 * 1024 * 1024;
@@ -25,6 +31,54 @@ describe('consumeStream', () => {
             turns.stop();
         }
         expect(turns.read()).toBeGreaterThanOrEqual(3);
+    });
+});
+
+describe('openStorageFile on a local file', () => {
+    test('reads every byte', async () => {
+        let size = 0;
+        for await (const chunk of await openStorageFile(Bun.file(source))) size += chunk.byteLength;
+        expect(size).toBe(SIZE);
+    });
+
+    test('an empty file has no chunks', async () => {
+        const empty = join(dir, crypto.randomUUID());
+        writeFileSync(empty, '');
+        const chunks = await openStorageFile(Bun.file(empty));
+        expect(await chunks.next()).toEqual({ done: true, value: undefined });
+    });
+
+    test('a missing file throws as missing', async () => {
+        const missing = await rejectionOf(openStorageFile(Bun.file(join(dir, 'missing.bin'))));
+        expect(isMissingObjectCause(missing)).toBe(true);
+    });
+
+    test.each([
+        ['ended', 'before its first read', 0],
+        ['ended', 'after a read', 1],
+        ['aborted', 'before its first read', 0],
+        ['aborted', 'after a read', 1],
+    ])('a file %s %s is closed', async (how, _when, reads) => {
+        let closed = false;
+        const stream = new ReadableStream({
+            pull: (controller) => controller.enqueue(new Uint8Array(1)),
+            cancel: () => {
+                closed = true;
+            },
+        });
+        const controller = new AbortController();
+        const file = Object.assign(Bun.file(source), { stream: () => stream });
+        const chunks = await openStorageFile(file, { signal: controller.signal });
+        for (let i = 0; i < reads; i++) await chunks.next();
+        expect(closed).toBe(false);
+        if (how === 'ended') await chunks.return(undefined);
+        else controller.abort();
+        expect(closed).toBe(true);
+    });
+
+    test('a first chunk over the cap throws the 413', async () => {
+        const failed = await rejectionOf(openStorageFile(Bun.file(source), { maxBytes: 1 }));
+        expect(failed).toMatchObject({ status: 413 });
     });
 });
 
