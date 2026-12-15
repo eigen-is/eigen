@@ -773,9 +773,9 @@ describe('the security log of admin actions', () => {
             const before = securityLogLines().length;
             const created = await assertJson<{ id: string }>(await teamPath('create-team', { name: 'Audited' }));
             const target = teamOwnerId(created.id);
-            await teamPath('update-team', { teamId: created.id, data: { name: 'Audited Too' } });
-            await teamPath('add-team-member', { teamId: created.id, userId: member.id });
-            await teamPath('remove-team-member', { teamId: created.id, userId: member.id });
+            await assertJson(await teamPath('update-team', { teamId: created.id, data: { name: 'Audited Too' } }));
+            await assertJson(await teamPath('add-team-member', { teamId: created.id, userId: member.id }));
+            await assertJson(await teamPath('remove-team-member', { teamId: created.id, userId: member.id }));
             expect((await teamPath('remove-team', { teamId: created.id })).status).toBe(200);
             const by = owner.id;
             expect(securityLogLinesSince(before, { kind: 'admin', target })).toEqual([
@@ -793,7 +793,7 @@ describe('the security log of admin actions', () => {
             const before = securityLogLines().length;
             expect((await teamPath('update-team', { teamId: created.id, data: {} })).status).toBe(200);
             expect(securityLogLinesSince(before, { target })).toEqual([]);
-            await teamPath('remove-team', { teamId: created.id });
+            await assertJson(await teamPath('remove-team', { teamId: created.id }));
         });
 
         test('a team change through auth.api on the server writes no line', async () => {

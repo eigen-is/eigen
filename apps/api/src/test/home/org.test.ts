@@ -87,11 +87,13 @@ describe('Organization Infrastructure', () => {
             expect(team.name).toBe('Engineering');
 
             // cleanup
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId: team.id }),
-            });
+            await assertJson(
+                await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ teamId: team.id }),
+                }),
+            );
         });
     });
 
@@ -114,12 +116,14 @@ describe('Organization Infrastructure', () => {
             const ctx = await getTestContext();
             orgId = getPublicConfig().orgId;
 
-            // Set active org
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
+            await assertJson(
+                await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ organizationId: orgId }),
+                }),
+            );
+            teamId = await createTeam(ctx, orgId, 'Edge Case Members');
         });
 
         test('non-owner cannot create team', async () => {
@@ -148,7 +152,6 @@ describe('Organization Infrastructure', () => {
                 }),
             });
             const team = await assertJson<OrgTeam>(res);
-            teamId = team.id;
             expect(team.name).toBe('Edge Case Team');
         });
 
@@ -158,9 +161,10 @@ describe('Organization Infrastructure', () => {
             const res = await authedRequest(ctx.bob.user.sessionToken, '/auth/organization/add-team-member', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: ctx.charlie.user.id }),
+                body: JSON.stringify({ teamId, userId: ctx.charlie.user.id, organizationId: orgId }),
             });
-            expect(res.status).toBe(400); // Business rule violation for non-owners
+            const refusal = await assertJson<{ code: string }>(res, 403);
+            expect(refusal.code).toBe('YOU_ARE_NOT_ALLOWED_TO_CREATE_A_NEW_TEAM_MEMBER');
         });
 
         test('owner can add team members', async () => {
@@ -180,9 +184,10 @@ describe('Organization Infrastructure', () => {
             const res = await authedRequest(ctx.charlie.user.sessionToken, '/auth/organization/remove-team-member', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: ctx.bob.user.id }),
+                body: JSON.stringify({ teamId, userId: ctx.bob.user.id, organizationId: orgId }),
             });
-            expect(res.status).toBe(400); // Business rule violation for non-members
+            const refusal = await assertJson<{ code: string }>(res, 403);
+            expect(refusal.code).toBe('YOU_ARE_NOT_ALLOWED_TO_REMOVE_A_TEAM_MEMBER');
         });
 
         test('team member can leave team', async () => {
@@ -199,12 +204,7 @@ describe('Organization Infrastructure', () => {
         test('owner can remove team members', async () => {
             const ctx = await getTestContext();
 
-            // Re-add bob first
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: ctx.bob.user.id }),
-            });
+            await addMember(ctx, teamId, ctx.bob.user.id);
 
             const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
                 method: 'POST',

@@ -26,6 +26,7 @@ import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
+    assertJson,
     authedRequest,
     createTeam,
     createTestGuest,
@@ -210,7 +211,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const removedSocket = await openSocket(removed, ownerId, mountId, doc.id);
         const staysSocket = await openSocket(stays, ownerId, mountId, doc.id);
 
-        await post('/auth/organization/remove-team-member', { teamId, userId: removed.id });
+        await assertJson(await post('/auth/organization/remove-team-member', { teamId, userId: removed.id }));
         await tick();
 
         expect(await removedSocket.closed).toEqual(REVOKED);
@@ -320,7 +321,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const removedSocket = await openSocket(removed, owner.id, mountId, doc.id);
         const ownerSocket = await openSocket(owner, owner.id, mountId, doc.id);
 
-        await post('/auth/organization/remove-team-member', { teamId, userId: removed.id });
+        await assertJson(await post('/auth/organization/remove-team-member', { teamId, userId: removed.id }));
         await tick();
 
         expect(await removedSocket.closed).toEqual(REVOKED);

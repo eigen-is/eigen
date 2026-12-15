@@ -95,16 +95,8 @@ describe('home: my-teams', () => {
         teamId = teamData.id;
 
         // Add alice and bob to team
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, userId: ctx.alice.user.id }),
-        });
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, userId: ctx.bob.user.id }),
-        });
+        await addMember(ctx, teamId, ctx.alice.user.id);
+        await addMember(ctx, teamId, ctx.bob.user.id);
     });
 
     test("returns teams with each member's reference and today's address", async () => {
