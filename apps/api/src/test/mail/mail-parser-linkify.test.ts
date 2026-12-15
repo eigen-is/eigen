@@ -93,6 +93,17 @@ describe('findLinks', () => {
         ).toEqual(['https://example.com/a', 'https://en.wikipedia.org/wiki/Foo_(bar)', 'https://example.com/b']);
     });
 
+    test.each([
+        ['[https://example.com/a](https://example.com/b)', ['https://example.com/a', 'https://example.com/b']],
+        ['(https://example.com/a),(https://example.com/b)', ['https://example.com/a', 'https://example.com/b']],
+        ['https://example.com/a)(b', ['https://example.com/a']],
+        ['https://example.com/(a.b).)', ['https://example.com/(a.b)']],
+        ['https://example.com/[a](b)', ['https://example.com/[a](b)']],
+        ['{www.example.com/a}?', ['www.example.com/a']],
+    ])('the link in %s ends at a bracket it did not open', (text, links) => {
+        expect(linked(text)).toEqual(links);
+    });
+
     test('quotes and angle brackets delimit a URL', () => {
         expect(linked('<https://example.com/a> "https://example.com/b" \'https://example.com/c\'')).toEqual([
             'https://example.com/a',
@@ -112,16 +123,21 @@ describe('findLinks', () => {
         expect(performance.now() - started).toBeLessThan(500);
     });
 
-    test('a long run of closing brackets is trimmed in linear time', async () => {
-        const url = 'https://example.com/a';
-        const trim = (tail: string) => () => {
-            for (let round = 0; round < 40_000; round++) findLinks(url + tail);
+    test.each([
+        ['links that brackets hold together', '(https://example.com/a),'],
+        ['a word with no end', "a'"],
+    ])('reading %s takes linear time', async (_name, unit) => {
+        const read = (text: string) => () => {
+            for (let round = 0; round < 12; round++) findLinks(text);
         };
-        expect(linked(url + ')'.repeat(60))).toEqual([url]);
+        const length = 60_000;
 
-        // About 2 with one count of the brackets; about 60 when each dropped bracket counts them again.
-        const ratio = await costRatio({ run: trim(')'.repeat(60)) }, { run: trim('.'.repeat(60)) });
-        expect(ratio).toBeLessThan(12);
+        // About 1 in one pass; 36 and up when the text is read again from each link or letter.
+        const ratio = await costRatio(
+            { run: read(unit.repeat(length / unit.length)) },
+            { run: read('https://example.com/a '.repeat(length / 22)) },
+        );
+        expect(ratio).toBeLessThan(6);
     });
 });
 

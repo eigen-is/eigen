@@ -15,57 +15,63 @@ const LOCAL_CHAR = String.raw`[${LETTER}\d_+\-]`;
 const LOCAL_SYMBOL = "[.!#$%&'’*/=?^`{|}~]";
 const LOCAL_PART = `${LOCAL_CHAR}+(?:[.'&]${LOCAL_CHAR}+)*`;
 const EMAIL_DOMAIN = String.raw`(?:[${LETTER}\d\-]+\.)+(?:xn--[a-z\d\-]*[a-z\d]|[${LETTER}]{2,})`;
-const URL_CHARS = String.raw`[^\s<>"']`;
 const DOMAIN = String.raw`(?:[a-z0-9\-]+\.)+[a-z]{2,}`;
 
-// An address is found whole or not at all, since a part of one is somebody else's.
+// An address is found whole or not at all, since a part of one is somebody else's. A URL is found by its start.
 const LINK_RE = new RegExp(
     [
-        String.raw`(?<url>(?<![\w@])(?:https?://|mailto:(?:${LOCAL_PART}@)?)${URL_CHARS}+)`,
+        String.raw`(?<url>(?<![\w@])(?:https?://|mailto:(?:${LOCAL_PART}@)?)(?=[^\s<>"']))`,
         String.raw`(?<email>(?=${LOCAL_CHAR})(?<!${LOCAL_CHAR}${LOCAL_SYMBOL}*|[.@])${LOCAL_PART}@${EMAIL_DOMAIN}(?!\.?-*[${LETTER}\d_]|\.\p{L}))`,
-        String.raw`(?<www>(?<![\w@./\-])www\.${DOMAIN}(?::\d+)?(?:[/?#]${URL_CHARS}*)?)`,
+        String.raw`(?<www>(?<![\w@./\-])www\.${DOMAIN}(?::\d+)?(?<path>[/?#])?)`,
         String.raw`(?<handle>(?<![\p{L}\p{M}\w@])@[a-z0-9_][a-z0-9._\-]*[a-z0-9](?![${LETTER}\d_]))`,
     ].join('|'),
     'giu',
 );
 
+const URL_END = /[\s<>"']/;
+const CLOSER_OF = new Map([
+    ['(', ')'],
+    ['[', ']'],
+    ['{', '}'],
+]);
+const CLOSERS = new Set(CLOSER_OF.values());
 const TRAILING_PUNCTUATION = new Set(['.', ',', ':', ';', '!', '?']);
-const BRACKETS = ['()', '[]', '{}'];
 
 export function findLinks(text: string): TextLink[] {
     const links: TextLink[] = [];
-    for (const match of text.matchAll(LINK_RE)) {
-        const { email, www, handle } = match.groups ?? {};
+    let match: RegExpExecArray | null;
+    LINK_RE.lastIndex = 0;
+    while ((match = LINK_RE.exec(text)) !== null) {
+        const { url, email, www, path, handle } = match.groups ?? {};
         if (email && !validateEmailAddress(email)) continue;
-        const linked = trimTrailing(match[0]);
+        const start = match.index;
+        const end = url || path ? urlEnd(text, LINK_RE.lastIndex) : LINK_RE.lastIndex;
+        const linked = text.slice(start, end);
         let href = linked; // http(s):// and mailto: link as written
         if (email) href = `mailto:${linked}`;
         else if (www) href = `http://${linked}`;
         else if (handle) href = `https://bsky.app/profile/${linked.slice(1)}`;
-        links.push({ start: match.index, end: match.index + linked.length, href });
+        links.push({ start, end, href });
+        LINK_RE.lastIndex = end;
     }
     return links;
 }
 
-// Sentence punctuation after a URL is not part of it, nor is a closing bracket that has no opener inside it.
-function trimTrailing(text: string): string {
-    // Per closing bracket, how many have no opener. Only closers and punctuation are dropped, so one count is enough.
-    const unopened = new Map(
-        BRACKETS.map(([opener = '', closer = '']) => [closer, count(text, closer) - count(text, opener)]),
-    );
-    let end = text.length;
-    while (end > 0) {
-        const last = text[end - 1] ?? '';
-        const surplus = unopened.get(last);
-        if (surplus !== undefined) {
-            if (surplus <= 0) break;
-            unopened.set(last, surplus - 1);
-        } else if (!TRAILING_PUNCTUATION.has(last)) break;
-        end--;
+// A URL ends before a closing bracket it did not open, and sentence punctuation at its end is not part of it.
+function urlEnd(text: string, from: number): number {
+    const unclosed = new Map<string, number>();
+    let end = from;
+    for (; end < text.length; end++) {
+        const char = text.charAt(end);
+        if (URL_END.test(char)) break;
+        const closer = CLOSER_OF.get(char);
+        if (closer) unclosed.set(closer, (unclosed.get(closer) ?? 0) + 1);
+        else if (CLOSERS.has(char)) {
+            const open = unclosed.get(char) ?? 0;
+            if (open === 0) break;
+            unclosed.set(char, open - 1);
+        }
     }
-    return text.slice(0, end);
-}
-
-function count(text: string, char: string): number {
-    return text.split(char).length - 1;
+    while (TRAILING_PUNCTUATION.has(text.charAt(end - 1))) end--;
+    return end;
 }
