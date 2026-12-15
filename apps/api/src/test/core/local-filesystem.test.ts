@@ -114,6 +114,17 @@ describe('sweepAtomicTemps', () => {
         expect(readdirSync(base).sort()).toEqual(['.backup.vcf', 'real.vcf', 'stray.txt']);
     });
 
+    test('an old file with .tmp- in its name but no leading dot is not a staged write and survives', async () => {
+        const store = nextStore();
+        const base = join(TEST_DIR, `store-${counter - 1}`, 'cards');
+        await store.mkdir('cards');
+        writeFileSync(join(base, 'notes.vcf.tmp-abc'), 'x');
+
+        await sweepLater(store, 'cards');
+
+        expect(readdirSync(base)).toEqual(['notes.vcf.tmp-abc']);
+    });
+
     test('a directory holding nothing but temp debris survives its own sweep', async () => {
         const store = nextStore();
         const base = join(TEST_DIR, `store-${counter - 1}`, 'cards');

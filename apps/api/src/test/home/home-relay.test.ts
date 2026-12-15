@@ -848,6 +848,40 @@ describe('A graceful shutdown', () => {
         expect(receive.mock.calls.map(([, acl]) => acl?.length ?? 0)).toEqual([1, 0]);
     });
 
+    // A delivery can start while the shutdown waits, such as a push a held delivery's caller makes next.
+    test('waits for a delivery that starts while it waits', async () => {
+        const tag = `relay-drain:late-${crypto.randomUUID()}`;
+        const [first, late] = members;
+        const gates = new Map([first, late].map((member) => [member.id, Promise.withResolvers<void>()]));
+        const reached = new Set<string>();
+        const getHomeInTurn = getHomeModule.getHomeInTurn;
+        spyOn(getHomeModule, 'getHomeInTurn').mockImplementation(async (ownerId) => {
+            reached.add(ownerId);
+            await gates.get(ownerId)?.promise;
+            return getHomeInTurn(ownerId);
+        });
+        const alert = (title: string) => ({
+            type: 'notification' as const,
+            notification: { type: 'admin-alert' as const, title, tag },
+        });
+        let waited: boolean;
+        try {
+            const firstPush = pushToHomes([first.id], alert('First'));
+            const drain = drainHomeDeliveries();
+            pushToHomes([late.id], alert('Late'));
+            await eventually(async () => reached.has(late.id) || undefined, 'the late delivery held');
+            gates.get(first.id)?.resolve();
+            await firstPush;
+            waited = await stillRunning(drain, () => true);
+        } finally {
+            for (const gate of gates.values()) gate.resolve();
+        }
+        expect(waited).toBe(true);
+
+        await drainHomeDeliveries();
+        for (const member of [first, late]) expect(await notificationsWithTag(member, tag)).toHaveLength(1);
+    });
+
     // The shutdown bounds its wait on the drain with settlesWithin the same way. No test drives the shutdown's
     // own bound.
     test('a bounded wait gives up on a delivery that never settles, and the delivery still lands', async () => {

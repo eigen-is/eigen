@@ -11,6 +11,7 @@ import type {
     HomeSizeResponse,
     MountSettings,
     MountSettingsView,
+    S3CheckResult,
     S3HardenResult,
     ServerSettings,
     ServerSettingsView,
@@ -1161,6 +1162,51 @@ describe('S3 Bucket Hardening', () => {
         );
         expect(res.status).toBe(403);
         expect(spy).not.toHaveBeenCalled();
+    });
+});
+
+describe('POST /settings/s3check', () => {
+    let ctx: TestContext;
+
+    beforeAll(async () => {
+        ctx = await getTestContext();
+    });
+
+    const config: S3Config = {
+        endpoint: 'https://s3.example.com',
+        bucket: 'eigen-test',
+        prefix: 'data',
+        accessKeyId: 'AKIAEXAMPLE',
+        secretAccessKey: 'secret-example',
+        region: 'eu-west-1',
+    };
+
+    const check = (token: string) =>
+        authedRequest(token, '/settings/s3check', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(config),
+        });
+
+    test('answers with the check of the config it was given', async () => {
+        const result = { ok: false, message: 'invalid credentials' };
+        const spy = spyOn(s3Storage, 'checkS3Connection').mockResolvedValue(result);
+        try {
+            expect(await assertJson<S3CheckResult>(await check(ctx.alice.user.sessionToken))).toEqual(result);
+            expect(spy.mock.calls).toEqual([[config]]);
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
+    test('a non-admin cannot test a connection, and S3 is never asked', async () => {
+        const spy = spyOn(s3Storage, 'checkS3Connection');
+        try {
+            expect((await check(ctx.bob.user.sessionToken)).status).toBe(403);
+            expect(spy).not.toHaveBeenCalled();
+        } finally {
+            spy.mockRestore();
+        }
     });
 });
 

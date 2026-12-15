@@ -29,3 +29,15 @@ test('the first page holds every unread row as well as the newest 50', async () 
     expect(list[0]?.tag).toBe('share:50');
     expect(list[50]?.tag).toBe('chat-message:o:m:buried-chat');
 });
+
+test("the unread count is the owner's alone, and counts only the unread rows", async () => {
+    const { bob } = await getTestContext();
+    const owner = await freshUser('Unread');
+    const home = await getHome(owner.id);
+    for (const i of [1, 2, 3]) home.notifications.persist({ type: 'share', title: `Share ${i}`, tag: `share:${i}` });
+    home.notifications.markRead(home.notifications.list(1)[0].id);
+
+    const path = `/notifications/${owner.id}/unread-count`;
+    expect(await assertJson<{ count: number }>(await authedRequest(owner.sessionToken, path))).toEqual({ count: 2 });
+    expect((await authedRequest(bob.user.sessionToken, path)).status).toBe(403);
+});
