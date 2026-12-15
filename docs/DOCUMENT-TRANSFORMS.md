@@ -51,7 +51,7 @@ The memory limit refuses a file only once the parse has spent it, seconds in, an
 
 ## Out of memory is the job's, not the server's
 
-The child acknowledges a job the moment it arrives. How it ends decides the outcome (`childOutcome` in `runner.ts`):
+The child acknowledges a job the moment it arrives, a mail child once its modules are loaded too. How it ends decides the outcome (`childOutcome` in `runner.ts`):
 
 | End | Outcome |
 |---|---|
@@ -59,6 +59,8 @@ The child acknowledges a job the moment it arrives. How it ends decides the outc
 | SIGABRT, SIGSEGV, SIGBUS, SIGTRAP or a SIGKILL the runner did not send, after the ack | `out-of-memory`: JSC aborts, faults or traps (x86-64) on a full heap, and the kernel's OOM killer sends SIGKILL |
 | The runner's own kill | `timeout`, `canceled` or `shutdown` |
 | A death before the ack, any other signal (SIGINT, SIGTERM, SIGXCPU), an exit without a reply, a failed spawn | `crashed` |
+
+A child that ends before the ack says so in its error (`beforeAck`), because its end says nothing about the input. Only Mail reads that ([§ Mail has a runner of its own](#mail-has-a-runner-of-its-own)).
 
 A crash stays a 500 because a broken install, a missing entry or a dev's Ctrl-C is not a file too large. `run-transform.ts` answers an import's `out-of-memory` with a 413 in its format's words (`import/messages.ts`: "This document is too large to import", and so for a spreadsheet and a presentation). A search extract's is a 413 too, and so is its `timeout`, which `extract-text.ts` indexes as an empty body, so the document is not extracted again, and out of memory or out of time again, on every drain. An export's is a 413 too, and so is its `timeout`, with one plain message for every format, "Export failed: the document is too big, or it used too much memory": a crafted or very large document may fail to export, as long as the server stays up. A preview's is the 404 of no preview, remembered for that version along with its `timeout` ([PREVIEWS.md](PREVIEWS.md#a-new-version-serves-the-old-body-while-it-regenerates)). A `collab-state` job's is a 413, "Document too large to show", and so is its `timeout`: the preview cache remembers it with the same failed marker for an hour, so the state route does not run the job again until the document has a new version ([COLLAB.md § The state route](COLLAB.md#a-reader-who-is-not-live-loads-the-stored-state-over-http)).
 
@@ -94,7 +96,7 @@ Cleaning a message's HTML builds a DOM of the whole body, and whoever can mail a
 
 **The spare is why a message opens at once.** Starting a child and loading the sanitizer takes longer than cleaning an ordinary message. So one started child waits, its modules loaded and the sanitizer's DOM built (`preload`, which the child reads from its arguments). A job takes it and the next one starts at once. It still serves one job, so it is no warm pool. Only `server.ts` asks for a spare (`keepSpare`), on a server that has Mail, so a test or a script starts none. A spare that dies while it waits is replaced when the next job starts, never by itself, so a child that can't start is not started in a loop. The next job then starts its own child.
 
-How a job ends decides what the reader gets (`runMailBody`). Too much time or memory, a crash, HTML the sanitizer can't parse or HTML that grows too large give no HTML, and the message reads as its text. A queue that is full and a runner that closes are the 503, since the same message opens a moment later. The route passes its request's signal, so a reader who leaves takes the job out of the queue or ends its child.
+How a job ends decides what the reader gets (`runMailBody`). Too much time or memory, a crash, HTML the sanitizer can't parse or HTML that grows too large give no HTML, and the message reads as its text. A full queue, a runner that closes and a child that ended before its ack are the 503, since the same message can open a moment later. The 5 s include the child's start, so without that last rule a slow server would show an ordinary message as bare text and refuse a short draft. The route passes its request's signal, so a reader who leaves takes the job out of the queue or ends its child.
 
 Accepted: two mail children and a document's child can together be allowed more than the machine has. The kernel then ends a child, never the API, since each carries the highest `oom_score_adj`.
 

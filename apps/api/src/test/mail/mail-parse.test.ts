@@ -212,6 +212,15 @@ describe('parseEmlForReader', () => {
         },
     );
 
+    // The child never took the job, so its end says nothing about the message.
+    test.each(['timeout', 'crashed'] as const)('a child that ends in %s as it starts is a 503', async (code) => {
+        spyOnRun().mockResolvedValue({ ok: false, error: { code, message: code, beforeAck: true } });
+        for (const isDraft of [false, true]) {
+            const refused = await rejectionOf(open(eml('<p>Hello</p>'), isDraft));
+            expect(refused).toMatchObject({ status: 503, message: BUSY_MESSAGE });
+        }
+    });
+
     test('a draft past the limit is refused', async () => {
         const large = eml('<i>x</i>'.repeat(MAIL_HTML_MAX_BYTES / 8 + 1));
         expect(await rejectionOf(open(large, true))).toMatchObject({ status: 422 });

@@ -54,15 +54,18 @@ function repeatsForSameInput(code: TransformError['code']): boolean {
     return code === 'out-of-memory' || code === 'timeout';
 }
 
-// Every other failure, with its code and whether the same input would fail again, so a caller can stop rerunning it.
+// Every other failure, with its code, whether the same input would fail again, so a caller can stop rerunning it, and
+// whether the child ended before it took the job.
 export class TransformFailedError extends Error {
     public readonly code: TransformError['code'];
     public readonly repeats: boolean;
+    public readonly beforeAck: boolean;
 
-    public constructor(code: TransformError['code'], message: string) {
+    public constructor({ code, beforeAck = false }: TransformError, message: string) {
         super(message);
         this.code = code;
         this.repeats = repeatsForSameInput(code);
+        this.beforeAck = beforeAck;
     }
 }
 
@@ -94,7 +97,7 @@ async function runTransformRequest<R extends DocumentTransformRequest>(
         const what =
             request.kind === 'import' ? `${request.sourceFormat} import` : `${request.documentType} ${request.kind}`;
         throw new TransformFailedError(
-            response.error.code,
+            response.error,
             `${what} transform failed (${response.error.code}): ${response.error.message}`,
         );
     }
@@ -294,14 +297,15 @@ export async function runDocumentReferences(
 }
 
 // A message's HTML cleaned for the reader, or null when it takes too much time or memory or breaks the cleaning, so the
-// message reads as its plain text. A runner that is full or closing is a 503, as its next try can still clean it.
+// message reads as its plain text. A runner that is full or closing, or a child that never took the job, is a 503, as
+// the next try can still clean it.
 export async function runMailBody(html: string, signal: AbortSignal | undefined): Promise<string | null> {
     try {
         const { result } = await runTransformRequest({ kind: 'mail-body', documentType: 'mail', html }, { signal });
         return result.html;
     } catch (err) {
         if (!(err instanceof TransformFailedError)) throw err;
-        if (err.code === 'canceled' || err.code === 'shutdown') throw new ApiError(503, BUSY_MESSAGE);
+        if (err.beforeAck || err.code === 'canceled' || err.code === 'shutdown') throw new ApiError(503, BUSY_MESSAGE);
         console.warn('[mail] a message opens as plain text:', err.message);
         return null;
     }
