@@ -68,7 +68,7 @@
         }
     }
 
-    /* A panel is as wide as a thread only here, as Slides always shows one and a smaller window's slide needs the room. */
+    /* Not sooner, as Slides always shows a panel and a smaller window's slide needs the room. */
     @media screen and (min-width: 2048px) {
         :root {
             --app-panel-w: 400px;
