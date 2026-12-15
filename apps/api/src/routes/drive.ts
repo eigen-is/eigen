@@ -4,6 +4,7 @@
 // access, and never compares ownerId with user.id itself. A few reads also answer a visitor without a login. Listings
 // across a drive, sharing and file contents such as previews have route files of their own.
 
+import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveCopyResult, DrivePath } from '@workspace/lib/types/drive';
 import type { Snapshot } from '@workspace/lib/types/versioning';
@@ -12,6 +13,7 @@ import { getUploadMaxSize } from '../lib/config/enforcement';
 import { ApiError } from '../lib/core';
 import { getReadDrive, getSharedDrive } from '../lib/drive';
 import { serveFile } from '../lib/drive/serve-file';
+import { serveZip } from '../lib/drive/zip-download';
 import { SNAPSHOT_NAME_FORMAT } from '../lib/versioning/timestamp';
 import { betterAuth } from './auth';
 import { bulkIdsSchema, eigenDocTypeSchema, idSchema } from './shared-schemas';
@@ -101,6 +103,18 @@ export const driveRouter = new Elysia({ name: 'drive' })
             );
         },
         { linkAuth: true },
+    )
+    .post(
+        '/drive/:ownerId/:mountId/path/download',
+        async ({ params, body, user }): Promise<Response> => {
+            const drive = await getReadDrive(params.ownerId, user);
+            return serveZip(drive, params.mountId, body.ids);
+        },
+        {
+            // The browser submits a form, so it saves the answer straight to disk, and the ids are one field with commas.
+            body: t.Object({ ids: t.ArrayQuery(idSchema, { minItems: 1, maxItems: MAX_BULK_IDS }) }),
+            linkAuth: true,
+        },
     )
     .post(
         '/drive/:ownerId/:mountId/path/copy',

@@ -24,8 +24,8 @@ import {
 } from '../setup';
 
 // A request with no cookie: a visitor.
-function visit(path: string, method = 'GET'): Promise<Response> {
-    return app.handle(new Request(`http://localhost${path}`, { method }));
+function visit(path: string, init?: RequestInit): Promise<Response> {
+    return app.handle(new Request(`http://localhost${path}`, init));
 }
 
 const VCARD = 'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada Lovelace\r\nEMAIL:ada@example.com\r\nEND:VCARD\r\n';
@@ -50,6 +50,8 @@ const LINK_ROUTES = [
     { route: '/drive/:ownerId/:mountId/path/:pathId/permissions', reads: 'text', bytes: false },
     { route: '/collab/:ownerId/:mountId/:pathId/info', reads: 'doc', bytes: false },
     { route: '/collab/:ownerId/:mountId/:pathId/state', reads: 'doc', bytes: true },
+    // Not the owner's bytes: the owner's note names the chat in the folder, which a visitor never hears of.
+    { route: '/drive/:ownerId/:mountId/path/download', reads: 'folder', bytes: false },
 ] as const;
 
 type Reads = (typeof LINK_ROUTES)[number]['reads'];
@@ -57,6 +59,12 @@ type Reads = (typeof LINK_ROUTES)[number]['reads'];
 // The two link routes that answer what a visitor may do, so they refuse with a 200 that says no.
 const PERMISSIONS_ROUTE = LINK_ROUTES[11].route;
 const INFO_ROUTE = LINK_ROUTES[12].route;
+const ZIP_ROUTE = LINK_ROUTES[14].route;
+
+// The zip route takes its paths from a form, every other link route from its URL.
+function initOf(route: string, pathId: string): RequestInit {
+    return route === ZIP_ROUTE ? { method: 'POST', body: new URLSearchParams({ ids: pathId }) } : {};
+}
 
 async function expectRefused(route: string, res: Response): Promise<void> {
     if (route === PERMISSIONS_ROUTE) {
@@ -105,6 +113,10 @@ describe('files and folders without a login', () => {
             .replace(':pathId', pathId)
             .replace('thumb/:fileName', `thumb/${pathId}.webp`)
             .replace(':fileName', 'name');
+    }
+
+    function visitRoute(route: string, pathId: string): Promise<Response> {
+        return visit(urlOf(route, pathId), initOf(route, pathId));
     }
 
     function siblingOf(reads: Reads): DrivePath {
@@ -175,27 +187,28 @@ describe('files and folders without a login', () => {
         for (const { route, reads, bytes } of LINK_ROUTES) {
             test(`${route} serves a path in a public folder as it serves its owner`, async () => {
                 const url = urlOf(route, inFolder[reads].id);
-                const owner = await authedRequest(ctx.alice.user.sessionToken, url);
-                const visitor = await visit(url);
+                const init = initOf(route, inFolder[reads].id);
+                const owner = await authedRequest(ctx.alice.user.sessionToken, url, init);
+                const visitor = await visit(url, init);
                 expect(owner.status).toBeLessThan(400);
                 expect(visitor.status).toBe(owner.status);
                 if (bytes) expect(await visitor.bytes()).toEqual(await owner.bytes());
             });
 
             test(`${route} refuses a sibling of the public path`, async () => {
-                await expectRefused(route, await visit(urlOf(route, siblingOf(reads).id)));
+                await expectRefused(route, await visitRoute(route, siblingOf(reads).id));
             });
 
             test(`${route} refuses an unknown id`, async () => {
-                await expectRefused(route, await visit(urlOf(route, crypto.randomUUID())));
+                await expectRefused(route, await visitRoute(route, crypto.randomUUID()));
             });
 
             test(`${route} refuses the folder above the public path`, async () => {
-                await expectRefused(route, await visit(urlOf(route, privateParent.id)));
+                await expectRefused(route, await visitRoute(route, privateParent.id));
             });
 
             test(`${route} tells a visitor's browser and a crawler to keep nothing`, async () => {
-                const res = await visit(urlOf(route, inFolder[reads].id));
+                const res = await visitRoute(route, inFolder[reads].id);
                 expect(res.headers.get('cache-control')).toBe('no-store');
                 expect(res.headers.get('x-robots-tag')).toBe('noindex');
             });
@@ -203,7 +216,7 @@ describe('files and folders without a login', () => {
             test(`${route} answers a signed-in caller with the headers it had`, async () => {
                 const url = urlOf(route, inFolder[reads].id);
                 for (const token of [ctx.alice.user.sessionToken, ctx.bob.user.sessionToken]) {
-                    const res = await authedRequest(token, url);
+                    const res = await authedRequest(token, url, initOf(route, inFolder[reads].id));
                     expect(res.status).toBeLessThan(400);
                     expect(res.headers.get('cache-control')).not.toBe('no-store');
                     expect(res.headers.get('x-robots-tag')).toBeNull();
@@ -214,7 +227,7 @@ describe('files and folders without a login', () => {
                 await withPublicLinks(false);
                 const opens = spyOn(home, 'getHome');
                 try {
-                    await expectRefused(route, await visit(urlOf(route, inFolder[reads].id)));
+                    await expectRefused(route, await visitRoute(route, inFolder[reads].id));
                     expect(opens).not.toHaveBeenCalled();
                 } finally {
                     opens.mockRestore();
@@ -285,7 +298,7 @@ describe('files and folders without a login', () => {
             process.env['EIGEN_DEMO'] = '1';
             try {
                 for (const { route, reads } of LINK_ROUTES) {
-                    await expectRefused(route, await visit(urlOf(route, inFolder[reads].id)));
+                    await expectRefused(route, await visitRoute(route, inFolder[reads].id));
                 }
             } finally {
                 delete process.env['EIGEN_DEMO'];
@@ -335,7 +348,7 @@ describe('files and folders without a login', () => {
         test('no answer names the private folder above the public path', async () => {
             for (const { route, reads, bytes } of LINK_ROUTES) {
                 if (bytes) continue;
-                const body = await (await visit(urlOf(route, inFolder[reads].id))).text();
+                const body = await (await visitRoute(route, inFolder[reads].id)).text();
                 expect(body).not.toContain(privateParent.name);
             }
             expect(await (await visit(urlOf(LINK_ROUTES[0].route, loneFile.id))).text()).not.toContain(
@@ -470,7 +483,9 @@ describe('files and folders without a login', () => {
     describe('every other route', () => {
         // A route with a schema refuses a request without a body, query or valid param with 422 before it asks who calls.
         test('answers 401, or 422 before that, without a login', async () => {
-            const linkRoutes = new Set<string>(LINK_ROUTES.map(({ route }) => `GET ${route}`));
+            const linkRoutes = new Set<string>(
+                LINK_ROUTES.map(({ route }) => `${initOf(route, '').method ?? 'GET'} ${route}`),
+            );
             const served: string[] = [];
             const found = new Set<string>();
             for (const { method, path } of app.routes) {
@@ -482,7 +497,7 @@ describe('files and folders without a login', () => {
                 // The collab socket is not a request this test can send.
                 if (method === 'WS' || method === 'OPTIONS' || OPEN_BY_DESIGN.test(path)) continue;
                 const url = urlOf(path, loneFile.id).replace(/:\w+\??|\*/g, 'x');
-                const { status } = await visit(url, method);
+                const { status } = await visit(url, { method });
                 if (status !== 401 && status !== 422) served.push(`${name} → ${status}`);
             }
             expect(served).toEqual([]);
@@ -514,7 +529,7 @@ describe('files and folders without a login', () => {
             await driveTrash(token, aliceId, mountId, [loneFile.id]);
             await driveTrash(token, aliceId, mountId, [folder.id]);
             for (const { route, reads } of LINK_ROUTES) {
-                await expectRefused(route, await visit(urlOf(route, inFolder[reads].id)));
+                await expectRefused(route, await visitRoute(route, inFolder[reads].id));
             }
             expect((await visit(urlOf(LINK_ROUTES[0].route, loneFile.id))).status).toBe(403);
             expect((await visit(urlOf(LINK_ROUTES[3].route, loneFile.id))).status).toBe(403);

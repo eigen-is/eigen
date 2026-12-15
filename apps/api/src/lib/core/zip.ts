@@ -13,6 +13,8 @@ export const MAX_DECOMPRESSED_BYTES = 200 * 1024 * 1024;
 export const MAX_ZIP_ENTRIES = 10_000;
 // A zip without ZIP64 holds no part, and no archive, of this many bytes or more.
 export const MAX_ZIP_BYTES = 0xffffffff;
+// The longest name of an entry, its folders included.
+export const MAX_ZIP_NAME_BYTES = 0xffff;
 
 export type ZipErrorCode =
     | 'no-end'
@@ -282,7 +284,7 @@ export type ZipWriteEntry = {
     store?: boolean;
 };
 
-// A name that ends in / is an empty folder, with no data.
+// A name that ends in / is a folder, with no data.
 export type ZipStreamEntry = {
     name: string;
     modified: Date;
@@ -339,7 +341,7 @@ export function writeZip(files: Iterable<ZipWriteEntry>): Uint8Array {
         const compressedSize = body.reduce((sum, chunk) => sum + chunk.length, 0);
         const localSize = 30 + name.length + compressedSize;
         if (
-            name.length > MAX16 ||
+            name.length > MAX_ZIP_NAME_BYTES ||
             size >= MAX_ZIP_BYTES ||
             offset + localSize >= MAX_ZIP_BYTES ||
             names.size >= MAX16
@@ -409,7 +411,7 @@ export async function* streamZip(entries: AsyncIterable<ZipStreamEntry>): AsyncG
             if (names.has(name)) throw new Error(`${name} is zipped twice`);
             names.add(name);
             const nameBytes = utf8Encoder.encode(name);
-            if (nameBytes.length > MAX16) throw new Error('A name is too long for a zip');
+            if (nameBytes.length > MAX_ZIP_NAME_BYTES) throw new Error('A name is too long for a zip');
             const common = { name: nameBytes, ...dosDate(modified), unixMode: name.endsWith('/') ? 0o40755 : 0o100644 };
             const start = offset;
             if (source instanceof Uint8Array) {

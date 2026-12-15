@@ -43,6 +43,11 @@ export class LinkDrive {
         return children.filter((child) => canReadByLink([...chain, child]) !== null).map(withoutAcl);
     }
 
+    // Holding the owner's home has no access check of its own: the caller checks access before it holds.
+    public async holdHome(onClosing?: () => void): Promise<() => void> {
+        return (await this.openDrive()).holdHome(onClosing);
+    }
+
     // Every read starts here, so this is where a refusal is thrown.
     private async readable(mountId: string, pathId: string): Promise<PublicChain> {
         const found = await this.publicChain(mountId, pathId);
