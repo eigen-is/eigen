@@ -148,6 +148,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Keyboard shortcuts in Space** — a click on the words turns them on too, where only the switch itself worked
 - **Screen readers** — switches, menus and copy fields that had no name, such as a team drive's switch and Calendar's view choice, say what they are
 - **Clicking in a text box** — a click anywhere in the email signature, the onboarding text in Admin or a card's description starts typing, where only a click on its first lines did
+- **Description of a new card** — its box starts about five lines high instead of two, and still grows as you type
 - **Tall text in Sheets** — text taller than its row shows its first lines on screen, as in Google Sheets, where a short row cut off its top
 - **About page** — scrolling stops at the footer, where it went on into empty space below it
 
