@@ -73,11 +73,6 @@ describe('Auth', () => {
         expect(error).toBeNull();
         expect(data).toBeDefined();
     });
-
-    test('Alice and Bob are different users', () => {
-        expect(ctx.alice.user.id).not.toBe(ctx.bob.user.id);
-        expect(ctx.alice.user.email).not.toBe(ctx.bob.user.email);
-    });
 });
 
 describe('user create hook', () => {

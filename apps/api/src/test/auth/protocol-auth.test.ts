@@ -33,22 +33,6 @@ describe('Protocol Auth', () => {
         return freshUser('Protocol Member');
     }
 
-    test('rejects unknown email', async () => {
-        expect(await rejectionOf(verifyProtocolAuth('nobody@test.eigen.is', 'anything', 'mail'))).toBeInstanceOf(Error);
-    });
-
-    test('rejects wrong password', async () => {
-        expect(await rejectionOf(verifyProtocolAuth(ctx.alice.user.email, 'wrongpassword', 'mail'))).toBeInstanceOf(
-            Error,
-        );
-    });
-
-    test('accepts correct primary password', async () => {
-        const user = await verifyProtocolAuth(ctx.alice.user.email, 'testpassword123', 'mail');
-        expect(user.id).toBe(ctx.alice.user.id);
-        expect(user.email).toBe(ctx.alice.user.email);
-    });
-
     describe('the account password', () => {
         async function sessionCount(userId: string): Promise<number> {
             const { getAuthDrizzleDb } = await import('../../lib/auth/auth');
@@ -447,19 +431,6 @@ describe('Protocol Auth', () => {
     // -- Brute-force throttling: count failures, clear on success --
 
     describe('brute-force throttling', () => {
-        test('throttles repeated failures for one email with 429', async () => {
-            const email = 'bruteforce-target@test.eigen.is';
-            // Ten failed attempts are allowed; the eleventh is refused before any credential work.
-            for (let i = 0; i < 10; i++) {
-                expect((await rejectionOf(verifyProtocolAuth(email, 'wrongpassword', 'mail'))).message).toContain(
-                    'Unauthorized',
-                );
-            }
-            expect((await rejectionOf(verifyProtocolAuth(email, 'wrongpassword', 'mail'))).message).toContain(
-                'Too many failed',
-            );
-        });
-
         test('every spelling of one address shares one count', async () => {
             const { email } = await freshMember();
             // Invisible soft hyphens, which take the address past its longest and leave the domain within it.

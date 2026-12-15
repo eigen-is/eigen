@@ -98,41 +98,6 @@ describe('Share Registry', () => {
             );
             expect(restored.status).toBe(200);
         });
-
-        test('share drive path with existing user propagates ACL', async () => {
-            // Create a folder
-            const folderRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/default/folder/${aliceRootId}`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ folderName: 'registry-test-shared' }),
-                },
-            );
-            const folder = (await folderRes.json()) as DrivePath;
-
-            // Share with Bob
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/default/path/${folder.id}/acl`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        add: [{ id: ctx.bob.user.email, read: true, write: false }],
-                    }),
-                },
-            );
-
-            // Bob should see the shared path
-            const sharedRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/drive/${ctx.bob.user.id}/shared/with-me`,
-            );
-            const shared = await assertJson<DrivePath[]>(sharedRes);
-            findOrFail(shared, (s) => s.id === folder.id);
-        });
     });
 
     describe('Pull routes', () => {

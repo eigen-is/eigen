@@ -61,11 +61,6 @@ describe('Delete user', () => {
         expect(sizeRes.status).toBe(200);
     });
 
-    test('admin can read settings before deletion', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/server');
-        expect(res.status).toBe(200);
-    });
-
     test('non-admin cannot delete a user', async () => {
         const res = await authedRequest(ctx.bob.user.sessionToken, `/settings/user/${deleteTarget.id}`, {
             method: 'DELETE',

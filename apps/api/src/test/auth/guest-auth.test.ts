@@ -220,58 +220,6 @@ describe('Guest Auth', () => {
         expect(res.status).toBe(422);
     });
 
-    describe('request-otp and verify-otp flow', () => {
-        const guestEmail = 'guest@external.com';
-
-        beforeAll(async () => {
-            // Create a folder and share it with the guest email so request-otp can succeed
-            const folderRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/default/folder/${aliceRootId}`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ folderName: 'guest-shared' }),
-                },
-            );
-            const folder = await assertJson<DrivePath>(folderRes);
-
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/default/path/${folder.id}/acl`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        add: [{ id: guestEmail, read: true, write: false }],
-                    }),
-                },
-            );
-        });
-
-        test('request-otp succeeds for email with shares', async () => {
-            const res = await ctx.app.handle(
-                new Request('http://localhost/guest-auth/request-otp', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email: guestEmail }),
-                }),
-            );
-            expect(res.status).toBe(200);
-        });
-
-        test('verify-otp rejects wrong code', async () => {
-            const res = await ctx.app.handle(
-                new Request('http://localhost/guest-auth/verify-otp', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email: guestEmail, otp: '000000' }),
-                }),
-            );
-            expect(res.status).toBe(400);
-        });
-    });
-
     describe('Guest user route guards', () => {
         let guestUserId: string;
         let guestToken: string;

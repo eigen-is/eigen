@@ -87,12 +87,6 @@ describe('Sharing Restricted', () => {
             );
             expect<unknown[] | null>(path.acl).toContainEqual({ id: ctx.charlie.user.id, read: true, write: false });
         });
-
-        test('cleanup: remove charlie, restore bob-only ACL', async () => {
-            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderId}/acl`, {
-                remove: [ctx.charlie.user.id],
-            });
-        });
     });
 
     describe('owner restricts sharing', () => {
