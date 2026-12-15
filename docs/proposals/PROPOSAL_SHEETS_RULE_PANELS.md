@@ -75,7 +75,7 @@ So `DocumentPanel`, `useCommentsColumn` and `CommentsColumn` stay as every other
 
 ### The column is `DetailColumn`
 
-A rules panel draws in `DetailColumn` at `small`, the comments list's width, so it needs no shell of its own: the title ("Conditional formatting", "Data validation"), the "‹" back from the editor to the list (`onBack`), actions such as **Add rule**, the X, Esc, and the phone's "‹" are its props. `FloatingObjectPanel` keeps the properties panel's own frame.
+A rules panel draws in a `panel`-wide `DetailColumn`, the comments list's width, so it needs no shell of its own: the title ("Conditional formatting", "Data validation"), the "‹" back from the editor to the list (`onBack`), actions such as **Add rule**, the X, Esc, and the phone's "‹" are its props. `FloatingObjectPanel` keeps the properties panel's own frame.
 
 ### Who opens a panel
 
