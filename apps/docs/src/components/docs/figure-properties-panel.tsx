@@ -254,11 +254,11 @@ export function FigurePropertiesPanel({ editor, onReplaceImage }: FigureProperti
     return (
         <PropertiesPanel title="Image">
             {previewUrl && (
-                <div className="app-section">
+                <PropertySection>
                     <div className="rounded border overflow-hidden">
                         <img src={previewUrl} alt="" className="max-h-24 mx-auto object-contain" />
                     </div>
-                </div>
+                </PropertySection>
             )}
 
             <FigureSizeSection

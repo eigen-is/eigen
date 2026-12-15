@@ -75,8 +75,8 @@ function Column({ id, width, toolbar, toolbarBorder = 'auto', onBack, children, 
             {(toolbar || backButton) && (
                 <div
                     className={cn(
-                        'app-toolbar flex items-center app-gutter-x shrink-0 transition-colors duration-200',
-                        toolbarBorder === 'always' || scrolled ? 'border-b-border' : 'border-b-transparent',
+                        'app-toolbar transition-colors duration-200',
+                        toolbarBorder === 'auto' && !scrolled && 'border-b-transparent',
                     )}
                 >
                     {backButton}

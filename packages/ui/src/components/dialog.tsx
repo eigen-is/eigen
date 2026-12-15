@@ -137,7 +137,7 @@ function DialogFooter({
                 // A row too wide for the box moves the right-hand buttons to the next line as one group. Text buttons
                 // are at least 80px wide, and icon buttons stay square.
                 'flex flex-wrap items-center gap-2 [&_[data-slot=button]:not([data-size^=icon])]:min-w-20',
-                'group-data-[size=lg]/dialog:sticky group-data-[size=lg]/dialog:bottom-0 group-data-[size=lg]/dialog:-mx-6 group-data-[size=lg]/dialog:px-6 group-data-[size=lg]/dialog:py-4 group-data-[size=lg]/dialog:border-t group-data-[size=lg]/dialog:bg-background',
+                'group-data-[size=lg]/dialog:sticky group-data-[size=lg]/dialog:bottom-0 group-data-[size=lg]/dialog:-mx-(--app-dialog-p) group-data-[size=lg]/dialog:px-(--app-dialog-p) group-data-[size=lg]/dialog:py-4 group-data-[size=lg]/dialog:border-t group-data-[size=lg]/dialog:bg-background',
                 className,
             )}
             {...props}

@@ -23,7 +23,7 @@ export function LabelFilterHeader({ labels, labelId }: LabelFilterHeaderProps) {
 
     return (
         <>
-            <div className="app-toolbar flex items-center justify-between app-gutter-x">
+            <div className="app-toolbar justify-between">
                 <h1 className="eigen-toolbar-title flex items-center gap-2">
                     <span className="h-3 w-3 rounded-full" style={{ backgroundColor: label.color }} />
                     {label.name}

@@ -36,6 +36,8 @@
 
         --app-dialog-sm-w: 28rem;
         --app-dialog-lg-w: 42rem;
+        /* What runs edge to edge in a dialog cancels it, such as the footer or a picker's browser. */
+        --app-dialog-p: 1.5rem;
 
         /* The one content gutter. Every list, toolbar, header and pane takes its horizontal inset from it. */
         --app-gutter-x: 1rem;
@@ -62,19 +64,30 @@
 
 @layer components {
     .app-topbar {
+        flex-shrink: 0;
         height: var(--app-topbar-h);
         background-color: var(--topbar-bg);
     }
 
     .app-toolbar {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
         height: var(--app-toolbar-h);
+        padding-inline: var(--app-gutter-x);
         border-bottom: 1px solid var(--border);
     }
 
+    /* How it lines up its content is each bar's own. */
     .app-statusbar {
+        display: flex;
+        flex-shrink: 0;
         height: var(--app-statusbar-h);
+        padding-inline: var(--app-gutter-x);
         border-top: 1px solid var(--border);
         background-color: var(--muted);
+        color: var(--muted-foreground);
+        @apply text-xs;
     }
 
     .app-main {
@@ -82,6 +95,8 @@
         min-width: 0;
     }
 
+    /* The four side columns set a width alone: Docs' probes and the two levels of the comments column carry them too, so
+       a fill or a line here would be drawn there as well. */
     .app-sidebar {
         flex-shrink: 0;
         width: var(--app-sidebar-w);
@@ -139,7 +154,7 @@
     /* Both dialog sizes. Below the sm breakpoint each leaves 1rem of the screen free at either side. */
     .app-dialog {
         max-width: calc(100% - 2rem);
-        padding: 1.5rem;
+        padding: var(--app-dialog-p);
         border-radius: var(--radius);
         @apply shadow-lg;
     }

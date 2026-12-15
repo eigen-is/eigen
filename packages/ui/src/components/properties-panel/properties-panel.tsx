@@ -15,7 +15,7 @@ export function PropertiesPanel({ title, children }: PropertiesPanelProps) {
     return (
         <div className="app-panel app-right-slot bg-background h-full flex flex-col overflow-hidden">
             {title && (
-                <div className="app-toolbar flex items-center app-gutter-x shrink-0">
+                <div className="app-toolbar">
                     <ToolbarTitle>{title}</ToolbarTitle>
                 </div>
             )}
@@ -29,14 +29,14 @@ export function PropertiesPanel({ title, children }: PropertiesPanelProps) {
 }
 
 type PropertySectionProps = {
-    title: string;
+    title?: string;
     children: ReactNode;
 };
 
 export function PropertySection({ title, children }: PropertySectionProps) {
     return (
         <div className="app-section">
-            <h4 className="eigen-section-label mb-2.5">{title}</h4>
+            {title && <h4 className="eigen-section-label mb-2.5">{title}</h4>}
             <div className="space-y-2">{children}</div>
         </div>
     );
