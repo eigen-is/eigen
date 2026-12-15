@@ -117,7 +117,8 @@ test('a heading in mail takes its weight from the type scale', () => {
     cleanup();
 });
 
-const LINK = (address: string) => `<a href="${address}" target="_blank" rel="noopener noreferrer">${address}</a>`;
+const LINK = (address: string) =>
+    `<a class="bare-address" href="${address}" target="_blank" rel="noopener noreferrer">${address}</a>`;
 
 test.each([
     [
@@ -145,6 +146,17 @@ test.each([
     const { body, cleanup } = render(content);
     expect(body.innerHTML).toBe(expected);
     cleanup();
+});
+
+test('a bare address takes the color of the text around it only in a formatted mail', () => {
+    for (const [scheme, colored] of [
+        ['light', true],
+        ['theme', false],
+    ] as const) {
+        const { rules, cleanup } = render('<p style="color:#fff">https://example.com/a</p>', scheme);
+        expect(rules.some((text) => /^a\.bare-address .*color: inherit/.test(text))).toBe(colored);
+        cleanup();
+    }
 });
 
 test.each([

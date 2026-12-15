@@ -13,8 +13,8 @@ type ShadowContentProps = {
     content: string;
     className?: string;
     contentType?: 'html' | 'text';
-    // 'light' is for a formatted mail, which is written for a light background but rarely sets one. 'theme' is for
-    // content that sets no colors of its own.
+    // 'light' is for a formatted mail, which is written for a light background but rarely sets one, so its own dark
+    // text would be unreadable on a dark canvas. 'theme' is for content that sets no colors of its own.
     scheme?: 'light' | 'theme';
     // The term a ?q= link lands with. The highlight lives here because the shadow root is closed.
     highlightTerm?: string;
@@ -92,6 +92,7 @@ export function ShadowContent({
       }
       a { color: #2563eb; text-decoration: none; }
       a:hover { text-decoration: underline; }
+      ${scheme === 'light' ? 'a.bare-address { color: inherit; text-decoration: underline; }' : ''}
       img { max-width: 100%; height: auto; }
       mark.search-highlight { background-color: #fde047; color: #1f2937; border-radius: 2px; }
 
@@ -154,10 +155,12 @@ function dropColorSchemeRules(parent: CSSStyleSheet | CSSGroupingRule, scheme: '
     }
 }
 
-// Text in a control or a drawing is left alone: a link would break the one and not show in the other.
+// Text in a control or a drawing is left alone: a link would break the one and not show in the other. The class gives a
+// link in a formatted mail the color of the text around it, since the sender chose that text's background.
 function linkAddresses(root: HTMLElement) {
     wrapText(root, 'a,style,script,title,textarea,button,select,svg,math', findWebLinks, (address, { href }) => {
         const link = document.createElement('a');
+        link.className = 'bare-address';
         link.setAttribute('href', href);
         link.textContent = address;
         link.setAttribute('target', '_blank');
