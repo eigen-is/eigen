@@ -32,7 +32,14 @@ import { isHostedAddress } from '../config/server-config';
 import { ApiError, inChunks, isEnoent, isSafePathSegment, LocalFilesystem } from '../core';
 import type { Home } from '../home';
 import { indexedEmailOf, parseEml, parseEmlBytes, parseEmlForReader } from './mail-parse';
-import type { MailFlag, MailSearchOptions, MailStoreEvents, RenamedMessage } from './mail-store';
+import type {
+    MailExportItem,
+    MailExportMessage,
+    MailFlag,
+    MailSearchOptions,
+    MailStoreEvents,
+    RenamedMessage,
+} from './mail-store';
 import type { EmailFileRow } from './maildb';
 import { MailDB, RECEIVED_AT_MISSING, readMailIndexSize } from './maildb';
 import {
@@ -90,6 +97,16 @@ function safeFileId(id: string): string {
     const name = id.normalize('NFC');
     if (!isSafePathSegment(name)) throw new ApiError(400, `Invalid mail id: ${id}`);
     return name;
+}
+
+// A file or folder another program deleted or renamed meanwhile, which a walk over the Maildir passes by.
+async function unlessGone<T>(read: Promise<T>): Promise<T | null> {
+    try {
+        return await read;
+    } catch (e: unknown) {
+        if (isEnoent(e)) return null;
+        throw e;
+    }
 }
 
 // What a batch changed, and the messages whose file it could not change.
@@ -348,6 +365,67 @@ export class MaildirStore {
             }
         }
         return null;
+    }
+
+    // Every folder directory, those Eigen can't address included: the root, which is the inbox, the other standard ones,
+    // then the rest in code-unit order, so a parent comes before its children.
+    public async exportFolders(): Promise<string[]> {
+        const dirs: string[] = [];
+        for (const entry of await this.storage.readdir(this.basePath, { withFileTypes: true })) {
+            if (entry.isDirectory() && entry.name.startsWith('.')) dirs.push(entry.name);
+        }
+        const root = maildirFolder('', MAILBOX_INBOX);
+        const standard = STANDARD_MAILBOXES.map((mailbox) => maildirFolder('', mailbox)).filter(
+            (dir) => dir === root || dirs.includes(dir),
+        );
+        return [...standard, ...dirs.filter((dir) => !standard.includes(dir)).sort()];
+    }
+
+    // Each folder and then its messages, read from disk rather than the index, so a message that doesn't parse or waits
+    // in new/ goes in too. It moves nothing and takes no lock, so a long download blocks no change.
+    public async *exportMessages(dirs: readonly string[]): AsyncGenerator<MailExportItem> {
+        for (const dir of dirs) {
+            const folder = path.join(this.basePath, dir);
+            const stat = await unlessGone(this.storage.stat(folder));
+            if (!stat) continue;
+            yield { dir, modified: stat.mtime };
+            const fromNew = new Set<string>();
+            const renamed = new Set<string>();
+            for (const subdir of [PATHS.MAIL.NEW, PATHS.MAIL.CUR]) {
+                for (const name of await this.filesIn(path.join(folder, subdir))) {
+                    const id = getMailIDfromFileName(name);
+                    // Dovecot or a sync can move a file from new/ to cur/ between the two listings.
+                    if (subdir === PATHS.MAIL.CUR && fromNew.has(id)) continue;
+                    yield this.exportMessage(dir, path.join(folder, subdir, name), (read) => {
+                        if (!read) renamed.add(id);
+                        else if (subdir === PATHS.MAIL.NEW) fromNew.add(id);
+                        else renamed.delete(id);
+                    });
+                }
+            }
+            if (renamed.size === 0) continue;
+            for (const subdir of [PATHS.MAIL.CUR, PATHS.MAIL.NEW]) {
+                for (const name of await this.filesIn(path.join(folder, subdir))) {
+                    if (renamed.delete(getMailIDfromFileName(name))) {
+                        yield this.exportMessage(dir, path.join(folder, subdir, name), () => {});
+                    }
+                }
+            }
+        }
+    }
+
+    // The bytes are read only when asked for, so whoever walks can check its access between two messages.
+    private exportMessage(dir: string, file: string, settled: (read: boolean) => void): MailExportMessage {
+        return {
+            dir,
+            id: getMailIDfromFileName(path.basename(file)),
+            read: async () => {
+                const stat = await unlessGone(this.storage.stat(file));
+                const bytes = stat && (await unlessGone(this.storage.file(file).bytes()));
+                settled(bytes !== null);
+                return stat && bytes ? { modified: stat.mtime, bytes } : null;
+            },
+        };
     }
 
     // Files any message but a draft into cur/ with its row, as a draft save does; bytes with no parse get no row and
@@ -901,6 +979,12 @@ export class MaildirStore {
             if (isEnoent(e)) return [];
             throw e;
         }
+    }
+
+    // A walk's listing: only files, as a name starting with a dot is no message.
+    private async filesIn(dir: string): Promise<string[]> {
+        const entries = (await unlessGone(this.storage.readdir(dir, { withFileTypes: true }))) ?? [];
+        return entries.filter((entry) => entry.isFile() && !entry.name.startsWith('.')).map((entry) => entry.name);
     }
 
     private curOf(mailbox: string): string {
