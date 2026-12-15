@@ -360,6 +360,22 @@ describe('Contacts', () => {
     });
 
     describe('Cross-user isolation', () => {
+        test("another user's list holds her own cards and none of Alice's", async () => {
+            const alicesCard = await createContact({ firstName: 'Only', lastName: 'Alices' });
+            const other = await freshUser('Contacts Isolation');
+            const url = `/contacts/${other.id}/contacts`;
+            const created = await authedRequest(
+                other.sessionToken,
+                url,
+                json('POST', { firstName: 'Only', lastName: 'Others', email: [], phone: [] }),
+            );
+            expect(created.status).toBe(200);
+            const othersCard = (await created.text()).replace(/^"|"$/g, '');
+
+            const listed = (await assertJson<Contact[]>(await authedRequest(other.sessionToken, url))).map((c) => c.id);
+            expect(listed.filter((id) => id === alicesCard || id === othersCard)).toEqual([othersCard]);
+        });
+
         test('ownerId spoofing is rejected with 403', async () => {
             const spoofRes = await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.alice.user.id}/contacts`);
             expect(spoofRes.status).toBe(403);

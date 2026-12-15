@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { ChatMatch } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -281,16 +281,21 @@ describe('Chat wizard — by-members matching', () => {
     });
 
     test('orders writable matches before read-only matches', async () => {
-        // The read-only chat is made first, so an order by age alone would list it first.
-        const sharedReadonlyId = await sharedChat([reader(bobEmail)]);
-        const sharedWritableId = await sharedChat([writer(bobEmail)]);
+        // The read-only chat is the middle one by age, so no order by age alone puts it last.
+        const start = Date.now();
+        const made: string[] = [];
+        try {
+            for (const [i, share] of [writer(bobEmail), reader(bobEmail), writer(bobEmail)].entries()) {
+                setSystemTime(start + i * 10_000);
+                made.push(await sharedChat([share]));
+            }
+        } finally {
+            setSystemTime();
+        }
 
         const matches = await byMembers(ctx.bob.user.sessionToken, ctx.bob.user.id, aliceEmail);
-        const writableIndex = matches.findIndex((m) => m.path.id === sharedWritableId);
-        const readonlyIndex = matches.findIndex((m) => m.path.id === sharedReadonlyId);
-        expect(writableIndex).toBeGreaterThanOrEqual(0);
-        expect(readonlyIndex).toBeGreaterThanOrEqual(0);
-        expect(writableIndex).toBeLessThan(readonlyIndex);
+        const [oldest, readonly, newest] = made;
+        expect(matches.map((m) => m.path.id).filter((id) => made.includes(id))).toEqual([newest, oldest, readonly]);
 
         // Every read-only match sorts after every writable one.
         const lastWritable = matches.reduce((acc, m, i) => (m.canWrite ? i : acc), -1);

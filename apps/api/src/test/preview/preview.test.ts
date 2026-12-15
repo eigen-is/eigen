@@ -78,12 +78,16 @@ describe('Preview', () => {
     }
 
     // A thumbnail is made in the background after the upload answers, so the stored row is polled for it.
-    async function thumbnailed(pathId: string): Promise<DrivePath> {
+    async function thumbnailed(pathId: string, timeoutMs?: number): Promise<DrivePath> {
         const drive = (await getHome(ownerId)).drive;
-        return eventually(async () => {
-            const { path } = await drive.resolveFile(mountId, pathId);
-            return path.thumbnail ? path : undefined;
-        }, `the thumbnail of ${pathId}`);
+        return eventually(
+            async () => {
+                const { path } = await drive.resolveFile(mountId, pathId);
+                return path.thumbnail ? path : undefined;
+            },
+            `the thumbnail of ${pathId}`,
+            timeoutMs,
+        );
     }
 
     test('text file returns json body preview', async () => {
@@ -209,7 +213,8 @@ describe('Preview', () => {
         const bytes = await fs.readFile(fixturePath);
         const file = new File([new Uint8Array(bytes)], 'clip.mp4', { type: 'video/mp4' });
         const uploaded = await driveUpload(token, ownerId, mountId, rootId, file);
-        const path = await thumbnailed(uploaded.id);
+        // ffmpeg runs as a child process, so this one may take longer than the image.
+        const path = await thumbnailed(uploaded.id, 4_000);
 
         expect(path.thumbnail).toBe(`${uploaded.id}.webp`);
         expect({ width: path.details?.width, height: path.details?.height }).toEqual({ width: 160, height: 120 });

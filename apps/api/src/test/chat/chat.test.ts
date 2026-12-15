@@ -866,8 +866,12 @@ describe('Chat', () => {
         test('mentioned user gets mention notification but not chat-message', async () => {
             const name = `Mention ${crypto.randomUUID()}`;
             const chatId = await newChat([canWrite(ctx.bob.user), canWrite(ctx.charlie.user)], name);
-            // Charlie writes first, so the mention's activity notice reaches him and fences the check on Bob.
+            // Bob and Charlie both wrote here, so a post notifies both: the mention takes Bob out, and Charlie's notice,
+            // delivered after Bob's would be, fences the check on him.
+            await postOk(ctx.bob.user, chatId, { content: 'Bob was here' });
             await postOk(ctx.charlie.user, chatId, { content: 'Charlie was here' });
+            const activity = chatActivityTag(thread(chatId));
+            await noticesWhen(ctx.bob.user, activity, (rows) => rows.length > 0, "the notice of Charlie's post");
             const content = `Hey ${formatMention(testRef(ctx.bob.user.id))} check this out`;
             await postOk(alice(), chatId, { content });
 
@@ -881,9 +885,9 @@ describe('Chat', () => {
                 type: 'mention-chat',
                 title: `Alice Test mentioned you in "${name}"`,
             });
-            const activity = chatActivityTag(thread(chatId));
             await noticesWhen(ctx.charlie.user, activity, (rows) => rows.some((n) => n.body === content), 'Charlie');
-            expect(await noticesNow(ctx.bob.user, activity)).toEqual([]);
+            // Charlie's own post told Bob once; the mention told him nothing more.
+            expect((await noticesNow(ctx.bob.user, activity)).map((n) => n.body)).toEqual(['Charlie was here']);
         });
 
         // The message is stored before its notifications go out. A lookup that fails then costs only
