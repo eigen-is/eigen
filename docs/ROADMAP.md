@@ -76,7 +76,7 @@ The mail basics people expect on day one.
 - **Make, rename and delete mail folders in the web app** (S–M, route): Today only an IMAP client can.
 - **Forwarding, an away reply and filter rules** (M–L, package): Space writes one Sieve script per user from three simple forms. Forwarding outside the server also needs SRS, or the receiver refuses it.
 - **Conversation view** (M, migration): Group the list by thread and read the whole thread in the reader.
-- **Extra addresses for a team or a person** ([proposal](proposals/PROPOSAL_MAIL_ALIASES.md), [#35](https://github.com/eigen-is/eigen/issues/35)) (M–L, migration, route): An admin gives a team or a person more addresses, whose mail goes wherever the main address's goes. Teams first, then writing from an extra address, then people.
+- **Writing from an extra address, and extra addresses for a person** ([proposal](proposals/PROPOSAL_MAIL_ALIASES.md), [#35](https://github.com/eigen-is/eigen/issues/35)) (M, route): A team's extra addresses are built. Next a team mailbox writes from one of them, so `press@` answers as `press@`, and then an admin gives a person extra addresses too.
 - **Autoconfig on the mail domain, and Autodiscover for Outlook** (S–M): The `autoconfig.` record that setup suggests reaches no site when mail has a domain of its own, and Outlook finds nothing. Serve both, or drop the record from setup and its article.
 
 ### Admin pack
