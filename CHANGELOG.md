@@ -10,6 +10,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Team mail addresses** — under **Team mail** in a team's settings, an admin picks **Copy to every member**, for a copy in each member's own inbox, or **Team mailbox**. **Internal only** keeps mail from other servers out of the copies. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Team mailboxes in Mail** — members read a team's mail in one shared mailbox and answer from the team's address. Switch between your own mail and your teams' at the top of the sidebar
 - **Team mailboxes in mail apps** — add one to Thunderbird, Apple Mail or a phone with the team's address and an app password of your own. A member who leaves the team is signed out of it
+- **Extra addresses for a team** — under **Extra addresses** in a team's settings in Admin, add up to 30 more, such as `contact@` or `press@`. Their mail goes wherever the team's mail goes. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Mark as unread in Mail** — right-click a message or a selection, or open a message's **⋮** menu, for **Mark as unread** or **Mark as read**
 - **Linked documents in mail to a team** — a document you link and share with **Share & send** opens for every member. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Outside guests on a team's event** — a team with a mailbox invites them from its own address, and their answers show on the event. Thanks to [Tobias Sattler](https://github.com/seitsu)
