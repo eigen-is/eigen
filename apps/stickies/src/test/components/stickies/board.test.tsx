@@ -423,6 +423,7 @@ test("the toolbar's Activity pushes ?panel=activity and shows the list under the
     expect(history.location.state.__TSR_index).toBe(1);
     expect(seen.toolbar?.activityOpen).toBe(true);
     expect(column()?.classList.contains('app-panel')).toBe(true);
+    expect(column()?.classList.contains('app-right-slot')).toBe(true);
     expect(column()?.querySelector('.eigen-toolbar-title')?.textContent).toBe('Activity');
     expect(slotRow()?.querySelector('[data-testid="board-column"]')).not.toBeNull();
     expect(slotRow()?.querySelector('[data-testid="toolbar"]')).toBeNull();

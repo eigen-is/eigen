@@ -159,7 +159,7 @@ export function StickiesBoard({
     );
     const activityOpen = panel === 'activity';
     const activityColumn = activityOpen ? (
-        <DetailColumn width="panel" title="Activity" onClose={close} fill>
+        <DetailColumn width="panel" rightSlot title="Activity" onClose={close} fill>
             <div className="h-full overflow-y-auto">
                 <ActivityPanel path={path} onOpenCard={setOpenCardId} onOpenChat={openChat} />
             </div>

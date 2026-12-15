@@ -52,7 +52,7 @@ On a tablet `list` and `detail` step down, so a 1024 tablet keeps a 640 main bes
 
 JS reads a size only where it computes with one. `layoutPx` (`packages/ui/src/lib/layout-px.ts`) answers a variable in px, for an event such as the comments column saying how far it is about to grow. A layout that has to follow a width measures an element that carries the class, as the Docs overlay does ([DOCS.md](DOCS.md#the-page-keeps-its-width-and-slides-then-scales-clear-of-a-panel)). The rest is CSS, such as the find bar, which stands left of the right slot by the slot's role ([IN_DOCUMENT_SEARCH.md](IN_DOCUMENT_SEARCH.md)).
 
-A detail column has no line at its left: the space between two columns and the toolbar above them part them (the owner's ruling). A tool beside a document keeps one, drawn once by the tool, such as the Docs outline's `border-r` or the `app-right-slot` class `PropertiesPanel` takes. A `Column`'s bar draws only its bottom edge.
+What holds the right slot beside a document or a board has a line at its left, whatever its width: the properties panel, the comments list, a thread and the activity all take the `app-right-slot` class, a `DetailColumn` through its `rightSlot` prop (the owner, 15 Dec 2026). Any other detail column, such as Drive's, a list's or the calendar's event, has none: the space between two columns and the toolbar above them part them. The Docs outline, at the other side, draws its own `border-r`. A `Column`'s bar draws only its bottom edge.
 
 Slides' slide rail is the one side column with its own width: 208 (`w-52`), and 256 from 1920 wide, where it matches the properties panel across from it. Its thumbnails read no better wider, so the slide keeps the room.
 

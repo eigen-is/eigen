@@ -117,7 +117,8 @@
         width: var(--app-panel-w);
     }
 
-    /* Beside a width class, on what holds the right slot of a document app. */
+    /* Beside a width class, on what holds the right slot of a document app, whatever its width: a properties panel, the
+       comments or the activity. */
     .app-right-slot {
         border-left: 1px solid var(--border);
     }

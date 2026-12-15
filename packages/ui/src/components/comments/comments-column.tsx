@@ -91,6 +91,7 @@ export function CommentsColumn({
             {(thread) => (
                 <DetailColumn
                     width={column.width}
+                    rightSlot
                     title={showComments ? 'Comments' : 'Activity'}
                     onBack={threadOpen ? column.back : undefined}
                     actions={threadOpen ? thread?.actions : listActions}

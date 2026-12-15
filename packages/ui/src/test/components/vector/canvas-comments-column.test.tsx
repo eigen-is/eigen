@@ -298,6 +298,7 @@ test("the toolbar's toggle pushes ?panel=comments, and closing goes back over th
     expect(search().get('panel')).toBe('comments');
     expect(historyIndex()).toBe(1);
     expect(columnRole()).toBe('app-panel');
+    expect(document.querySelector('[data-slot="detail-column"] > .app-right-slot')).not.toBeNull();
     await act(async () => toggleComments());
     await settle();
     expect(search().get('panel')).toBeNull();

@@ -19,6 +19,8 @@ import { useLayout } from './layout-context';
 
 type DetailColumnProps = {
     width: ColumnWidth;
+    // Beside a document or a board, where a line parts the two. Beside a list the space alone does.
+    rightSlot?: boolean;
     // Only over a list, such as the comments list: an item names itself in its body.
     title?: string;
     // Back from an item to the list it was opened from inside the column.
@@ -31,7 +33,7 @@ type DetailColumnProps = {
     children: ReactNode;
 };
 
-export function DetailColumn({ width, title, onBack, actions, onClose, fill, children }: DetailColumnProps) {
+export function DetailColumn({ width, rightSlot, title, onBack, actions, onClose, fill, children }: DetailColumnProps) {
     const { isMobile } = useLayout();
     const dialogOpen = useDialogOpen();
     const menuOpen = useMenuOpen();
@@ -56,6 +58,7 @@ export function DetailColumn({ width, title, onBack, actions, onClose, fill, chi
                 width={width}
                 className={cn(
                     'bg-background',
+                    rightSlot && 'app-right-slot',
                     !isMobile && 'transition-[width] duration-200 ease-out motion-reduce:transition-none',
                 )}
                 toolbar={
