@@ -7,6 +7,7 @@ import { TEAM_ALIASES_MAX } from '@workspace/lib/constants/settings';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress, TeamAliasChange, TeamMail } from '@workspace/lib/types/settings';
 import {
+    addressInUseMessage,
     addressLocalPart,
     memberAddress,
     validateAliasLocalPart,
@@ -117,7 +118,7 @@ async function saveAddress(
                     .onConflictDoNothing()
                     .returning({ address: mailAddress.address })
                     .get();
-                if (!inserted) throw new ApiError(409, `${extra} is already in use`);
+                if (!inserted) throw new ApiError(409, addressInUseMessage(extra));
                 return inserted.address;
             });
         const extras = tx.select({ rows: count() }).from(mailAddress).where(ofTeam(true)).get();
@@ -146,7 +147,7 @@ async function refuseUnusable(teamId: string, address: string, add: readonly str
     for (const candidate of [address, ...add]) {
         const owner = await addressOwner(candidate);
         if (owner.kind === 'user' || (owner.kind === 'team' && owner.teamId !== teamId)) {
-            throw new ApiError(409, candidate === address ? IN_USE : `${candidate} is already in use`);
+            throw new ApiError(409, candidate === address ? IN_USE : addressInUseMessage(candidate));
         }
     }
 }

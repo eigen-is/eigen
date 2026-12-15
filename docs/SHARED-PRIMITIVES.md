@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2704 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2705 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1297,7 +1297,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1443)
+## Utilities & constants (1444)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2269,6 +2269,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `toAttachmentReference` | `@workspace/lib/types/drive-reference` | packages/lib/src/types/drive-reference.ts |
 | `SECURITY_LOG_KINDS` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `addressDomain` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
+| `addressInUseMessage` | `@workspace/lib/validation` | packages/lib/src/validation/field-messages.ts |
 | `addressLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `ALIAS_LOCAL_PART_MAX_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `BACKUP_ARTIFACT_EXTENSION` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |

@@ -21,7 +21,7 @@ import type { OrgTeam } from '@workspace/lib/types/admin';
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
 import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import { FIELD_MESSAGES, memberAddress, quotaProblem } from '@workspace/lib/validation';
+import { addressInUseMessage, FIELD_MESSAGES, memberAddress, quotaProblem } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { Button } from '@workspace/ui/components/button';
 import { PageForm, SettingRow, SettingsRows, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
@@ -242,9 +242,9 @@ function TeamSettingsForm({
         } catch (e) {
             // The hook toasted every other failure.
             if (!isTeamAddressTaken(e)) throw e;
-            // The server names a taken extra address first in its message.
             const alias =
-                mailDomain && draft.aliases.find((each) => e.message.startsWith(`${memberAddress(each, mailDomain)} `));
+                mailDomain &&
+                draft.aliases.find((each) => e.message === addressInUseMessage(memberAddress(each, mailDomain)));
             setTaken(
                 alias
                     ? { field: 'alias', value: alias, message: e.message }
