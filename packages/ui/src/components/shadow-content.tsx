@@ -156,9 +156,9 @@ function dropColorSchemeRules(parent: CSSStyleSheet | CSSGroupingRule, scheme: '
 
 // Text in a control or a drawing is left alone: a link would break the one and not show in the other.
 function linkAddresses(root: HTMLElement) {
-    wrapText(root, 'a,style,script,title,textarea,button,select,svg,math', findWebLinks, (address) => {
+    wrapText(root, 'a,style,script,title,textarea,button,select,svg,math', findWebLinks, (address, { href }) => {
         const link = document.createElement('a');
-        link.setAttribute('href', address);
+        link.setAttribute('href', href);
         link.textContent = address;
         link.setAttribute('target', '_blank');
         link.setAttribute('rel', 'noopener noreferrer');
@@ -184,30 +184,33 @@ function highlightMatches(root: HTMLElement, term: string) {
 
 // Puts each range `find` answers for a text node into the element `wrap` makes of it, and returns those elements in
 // order. Text under a `skip` element stays: sanitized mail keeps its <style>, and an element in a rule breaks the CSS.
-function wrapText(
+function wrapText<Range extends { start: number; end: number }>(
     root: HTMLElement,
     skip: string,
-    find: (text: string) => { start: number; end: number }[],
-    wrap: (text: string) => HTMLElement,
+    find: (text: string) => Range[],
+    wrap: (text: string, range: Range) => HTMLElement,
 ): HTMLElement[] {
+    // A rejected element takes its whole subtree out of the walk, so deep nesting costs nothing per text node.
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (node) =>
+        node instanceof Element && node.matches(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    );
     const nodes: Text[] = [];
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (node instanceof Text && !node.parentElement?.closest(skip)) nodes.push(node);
-    }
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node instanceof Text) nodes.push(node);
     const elements: HTMLElement[] = [];
     for (const node of nodes) {
-        const ranges = find(node.data);
+        // Read once, because Firefox copies the whole text on each read of `data`.
+        const text = node.data;
+        const ranges = find(text);
         if (ranges.length === 0) continue;
         const fragment = document.createDocumentFragment();
         let at = 0;
-        for (const { start, end } of ranges) {
-            const element = wrap(node.data.slice(start, end));
+        for (const range of ranges) {
+            const element = wrap(text.slice(range.start, range.end), range);
             elements.push(element);
-            fragment.append(node.data.slice(at, start), element);
-            at = end;
+            fragment.append(text.slice(at, range.start), element);
+            at = range.end;
         }
-        fragment.append(node.data.slice(at));
+        fragment.append(text.slice(at));
         node.replaceWith(fragment);
     }
     return elements;

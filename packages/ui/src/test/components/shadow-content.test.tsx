@@ -136,6 +136,11 @@ test.each([
         '<p>one<br>https://example.com/a<br>https://example.com/b\ntwo</p>',
         `<p>one<br>${LINK('https://example.com/a')}<br>${LINK('https://example.com/b')}\ntwo</p>`,
     ],
+    [
+        'a skipped element ends only itself',
+        '<p><button>Go</button> https://example.com/a</p>',
+        `<p><button>Go</button> ${LINK('https://example.com/a')}</p>`,
+    ],
 ])('a bare web address in an HTML mail is a link: %s', (_name, content, expected) => {
     const { body, cleanup } = render(content);
     expect(body.innerHTML).toBe(expected);
