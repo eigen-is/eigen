@@ -19,7 +19,7 @@ The file saves to your computer's downloads folder. A file open in the preview h
 
 ## Download a folder or several items
 
-Drive puts a folder, or everything you select, in one zip file.
+Drive puts a folder, or everything you select, in one zip file. Select items from the same drive: a selection that mixes your own files and a team's has no **Download**.
 
 1. For a folder, right-click it or click its **⋮** button. For several items, hold Shift and click to select a range, or hold Ctrl (Cmd on a Mac) and click to add items one at a time. Then right-click the selection.
 2. Choose **Download**. For a selection, the menu counts the items, as in **Download 3 items**.

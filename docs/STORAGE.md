@@ -69,7 +69,7 @@ An id key never moves, so on `local-key` and `s3` a rename, a move or a trash ch
 
 Every name check is one lookup on the unique index on names (`Mount.hasLiveChild`), which compares with SQLite's `LOWER()` and so folds ASCII only. That keeps a create or a move into a folder of thousands of items at one row read. On `local` the disk is the truth: a case-insensitive disk such as APFS folds further, so `Ä.txt` beside `ä.txt` or `straße` beside `strasse` passes the table, and the write's disk check finds the sibling's file at its key and answers 409 before any byte moves ([SOFT-DELETE.md](SOFT-DELETE.md#on-local-the-bytes-move-first-and-what-is-on-disk-decides-after-a-crash)).
 
-Accepted: names that differ only in a non-ASCII letter's case follow the disk. On a case-sensitive disk, such as Linux in Docker, `Ä.txt` and `ä.txt` sit side by side, as they do on `local-key` and `s3`. On APFS an upload, a copy or a restore of the second one answers 409 instead of a numbered name, and WebDAV finds neither under the other's name. The free-name pick compares its numbered names by `LOWER(name)` too, so on APFS `STRASSE (2).txt` beside `Straße.txt` makes a second upload, a copy, a duplicate or a restore of `Straße.txt` answer 409 instead of going on to ` (3)`. Only a stored folded name with its own index would close it, which is a migration. Reopen if people report the 409.
+Accepted: names that differ only in a non-ASCII letter's case follow the disk. On a case-sensitive disk, such as Linux in Docker, `Ä.txt` and `ä.txt` sit side by side, as they do on `local-key` and `s3`. On APFS an upload, a copy or a restore of the second one answers 409 instead of a numbered name, and WebDAV finds neither under the other's name. The free-name pick compares its numbered names by `LOWER(name)` too, so on APFS `STRASSE (2).txt` beside `Straße.txt` makes a second upload, a copy, a duplicate or a restore of `Straße.txt` answer 409 instead of going on to ` (3)`. A folder's zip holds both such files, and unpacking it on a Mac keeps only one of them. Only a stored folded name with its own index would close it, which is a migration. Reopen if people report the 409.
 
 `read()` returns a `StorageFile`, a lazy `BunFile` or `S3File` that holds no bytes yet. A local file goes into a `Response` as is, which keeps serving zero-copy. An `S3File` goes in as `file.stream()`, since it takes no `ResponseInit` options. Both local backends resolve every key through `resolveWithinBase` (`apps/api/src/lib/core/path-utils.ts`), and `S3Storage` validates key segments, so no key escapes its base.
 
@@ -278,9 +278,13 @@ What can't go in is named in `Not in this download.txt`, the last entry, which i
 
 Accepted: the zip is no snapshot. A file moved during the download can be missing without a line in the note, when it goes from a folder not listed yet to one already listed, or be in twice the other way round. Holding the tree still would block every change in the drive for as long as the slowest browser takes. Reopen if people report a file missing.
 
+Accepted: a server that can't be reached gives a message in Chrome only, which loads its own error page in the hidden frame. Firefox and Safari load nothing there, so Eigen says nothing, the same as for a single file's **Download**. Reopen if people report a **Download** that does nothing.
+
+Accepted: a download that breaks while Bun (1.4.5) is still sending the chunk before can take about 60 s to fail in the browser, because Bun now and then sends neither an end nor a reset. It hits 1 of 18 broken streams over a local socket, a plain `ReadableStream` does it too, and the server's `idleTimeout` doesn't change it. The download still fails and never looks complete. Reopen when Bun fixes it, or if people report downloads that hang.
+
 Accepted: files go in one at a time, each on `s3` with a GET of its own, so 2,000 small files at 30 ms a request take a minute. Reading ahead would need a bound on open files and memory per download. Reopen if people find folders on S3 too slow.
 
-Accepted: a visitor with a public link can send 10,000 ids, which costs about 0.7 s of CPU, with a turn of the event loop after each id. Reopen if such requests show up in the server's load.
+Accepted: a visitor with a public link can send 10,000 ids, which costs about a second of CPU, with a turn of the event loop after each id. Reopen if such requests show up in the server's load.
 
 Accepted: documents, boards and chats stay out, also when picked by hand, and a toast counts those. Reopen when a document has a form that can go in a zip.
 
