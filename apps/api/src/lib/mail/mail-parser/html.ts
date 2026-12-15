@@ -4,6 +4,7 @@
 import { escapeHtml } from '@workspace/lib/html';
 import type { Attachment, EmailAddress } from '@workspace/lib/types/mail';
 import { truncateText } from '@workspace/lib/validation';
+import { decodeHTMLAttribute } from 'entities';
 import { compile } from 'html-to-text';
 import { findLinks } from './linkify';
 
@@ -82,7 +83,7 @@ export function inlineCidImages(html: string, attachments: Attachment[]): string
 
 // A `cid:` URL writes its id percent-encoded (RFC 2392), and an attribute may write any character of it as an entity.
 function decodeReference(written: string): string {
-    const url = wordsOf(written);
+    const url = decodeHTMLAttribute(written);
     try {
         return decodeURIComponent(url);
     } catch {
