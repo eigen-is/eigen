@@ -108,4 +108,18 @@ describe('textToHtml', () => {
             '<p>Plain &quot;text&quot;</p><p>second paragraph</p>',
         );
     });
+
+    test('spaces go at the end of a line and stay within one', () => {
+        expect(textToHtml(' one  two \t\r\nthree  \n \nfour ')).toBe('<p>one  two<br/>three</p><p>four</p>');
+    });
+
+    test('a long run of spaces within a line costs no more than words do', async () => {
+        const read = (run: string) => () => {
+            for (let round = 0; round < 12_500; round++) textToHtml(`a${run}b`);
+        };
+
+        // About 2 when the run is tried once; about 35 when it is tried again from each space.
+        const ratio = await costRatio({ run: read(' '.repeat(400)) }, { run: read('a'.repeat(400)) });
+        expect(ratio).toBeLessThan(8);
+    });
 });

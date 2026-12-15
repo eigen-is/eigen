@@ -30,10 +30,9 @@ export function textToHtml(str: string): string {
     const body = linkifyText(truncateText(str, HTML_TEXT_MAX_LENGTH))
         .replace(/\r?\n/g, '\n')
         .trim()
-        .replace(/[ \t]+$/gm, '')
-        .trim()
+        // The lookbehind tries a run of spaces once, not again from each space in it.
+        .replace(/(?<![ \t])[ \t]+$/gm, '')
         .replace(/\n\n+/g, '</p><p>')
-        .trim()
         .replace(/\n/g, '<br/>');
     return `<p>${body}</p>`;
 }
