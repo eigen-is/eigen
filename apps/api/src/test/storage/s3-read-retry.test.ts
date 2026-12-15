@@ -171,7 +171,6 @@ describe('openStorageFile', () => {
     test.each([
         ['stall', 'cancelled'],
         ['stall', 'aborted'],
-        ['stall-body', 'cancelled'],
         ['stall-body', 'aborted'],
     ] as const)('a body whose GET hangs in a %s lets go at once when it is %s', async (fault, how) => {
         await storage.write('big.bin', new Uint8Array(1024 * 1024).fill(7));

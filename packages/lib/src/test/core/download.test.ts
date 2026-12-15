@@ -162,6 +162,7 @@ describe('submitDownload', () => {
     test.each([
         ['plain text', 'text/plain', 'No access', 'No access'],
         ['JSON', 'application/json', '{"message":"Nope"}', 'Nope'],
+        ['JSON with only a summary', 'application/json', '{"summary":"Too many ids"}', 'Too many ids'],
         ['JSON without words', 'application/json', '{"type":"validation"}', 'The download could not start'],
         ['an empty body', 'text/plain', '', 'The download could not start'],
         ["a proxy's HTML page", 'text/html', '502 Bad Gateway', 'The download could not start'],

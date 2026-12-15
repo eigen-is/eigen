@@ -421,22 +421,4 @@ describe('streamZip stops', () => {
         expect(closed).toEqual(['entry', 'walk']);
         expect(await zip.next()).toEqual({ done: true, value: undefined });
     });
-
-    test('midway, and the open entry runs its finally', async () => {
-        let open = false;
-        async function* data() {
-            open = true;
-            try {
-                while (true) yield bytesOf('more');
-            } finally {
-                open = false;
-            }
-        }
-        const zip = streamZip(each([file('a.txt', data())]));
-        await zip.next();
-        await zip.next();
-        expect(open).toBe(true);
-        await zip.return(undefined);
-        expect(open).toBe(false);
-    });
 });

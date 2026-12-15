@@ -504,18 +504,6 @@ describe('who gets what', () => {
             expect(await res.text()).toBe('No read permission');
         });
 
-        test('turning public links off during a download closes the folders it has not reached', async () => {
-            const open = await alice.folder(await alice.fresh(), 'Open');
-            const sub = await alice.folder(open, 'Sub');
-            await alice.file(sub, 'secret.txt');
-            await alice.share(open, { visibility: 'link' });
-            const off = () => updateServerSettings({ sharing: { publicLinks: false } });
-            afterListing(await getHome(alice.ownerId), open, off);
-            const { files, raw } = await unzip(await alice.zip([open], null));
-            expect(files).toEqual({ 'Open/': '', [NOTE]: noteOf(`Open/Sub: ${GONE}`) });
-            expect(raw).not.toContain('secret');
-        });
-
         // A version keeps text an author deleted, so only someone who has the document by name reads one.
         test('a versions folder and a raw database give a reader through a link no database', async () => {
             const open = await alice.fresh();
@@ -565,6 +553,22 @@ describe('who gets what', () => {
             const { files, raw } = await unzip(res);
             expect(files).toEqual({ 'Open/': '', [NOTE]: noteOf(`Open/a.txt: ${GONE}`) });
             expect(raw).not.toContain('written');
+        });
+
+        test.each([
+            ['a share withdrawn', 'a sharee', withdraw],
+            ['public links switched off', 'a visitor', switchOff],
+        ] as const)('%s closes the folders the download has not reached to %s', async (_, who, end) => {
+            const open = await alice.folder(await alice.fresh(), 'Open');
+            const sub = await alice.folder(open, 'Sub');
+            await alice.file(sub, 'secret.txt');
+            await alice.share(open, who === 'a sharee' ? reader(ctx.bob.user.id) : { visibility: 'link' });
+            afterListing(await getHome(alice.ownerId), open, () => end(open));
+            const { files, raw } = await unzip(
+                await alice.zip([open], who === 'a visitor' ? null : ctx.bob.user.sessionToken),
+            );
+            expect(files).toEqual({ 'Open/': '', [NOTE]: noteOf(`Open/Sub: ${GONE}`) });
+            expect(raw).not.toContain('secret');
         });
 
         const signOut = async ({ sessionToken }: TestUser) => {
@@ -644,17 +648,6 @@ describe('who gets what', () => {
                 ? { 'Open/': '', 'Open/kept.txt': 'kept.txt' }
                 : { 'kept.txt': 'kept.txt', [NOTE]: noteOf(`gone.txt: ${GONE}`) },
         );
-    });
-
-    test('a share withdrawn during a download closes the folders it has not reached', async () => {
-        const shared = await alice.folder(await alice.fresh(), 'Shared');
-        const sub = await alice.folder(shared, 'Sub');
-        await alice.file(sub, 'secret.txt');
-        await alice.share(shared, reader(ctx.bob.user.id));
-        afterListing(await getHome(alice.ownerId), shared, () => alice.share(shared, { remove: [ctx.bob.user.id] }));
-        const { files, raw } = await unzip(await alice.zip([shared], ctx.bob.user.sessionToken));
-        expect(files).toEqual({ 'Shared/': '', [NOTE]: noteOf(`Shared/Sub: ${GONE}`) });
-        expect(raw).not.toContain('secret');
     });
 });
 
