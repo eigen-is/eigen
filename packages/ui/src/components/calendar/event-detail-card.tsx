@@ -1,8 +1,8 @@
 // One event as it reads when nobody is editing it, such as a stored occurrence in the calendar's detail column or an
 // event an .ics file holds in its quick look: its title and time as plain rows, with no block, a meta line the surface
-// may give, such as its calendar, then its place, guests and description, each under its caption. It is data alone:
-// the surface around it owns answering, editing and deleting, and may add sections of its own, such as the reply to
-// an invitation.
+// may give, such as its calendar, then its place, guests and description, each under its caption. A web address in the
+// place or description is a link. It is data alone: the surface around it owns answering, editing and deleting, and may
+// add sections of its own, such as the reply to an invitation.
 
 import { formatEventWhen, rruleToText, viewerTimeZone } from '@workspace/lib/calendar';
 import { remainingLine } from '@workspace/lib/transfer';
@@ -10,6 +10,7 @@ import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/ca
 import type { ReactNode } from 'react';
 import { Badge } from '../badge';
 import { DetailMeta, DetailSection } from '../layout/app/detail-item';
+import { LinkedText } from '../linked-text';
 import { AttendeeList } from './attendee-list';
 
 // `remainingAttendees` counts the guests a payload capped away.
@@ -70,7 +71,9 @@ export function EventDetailCard({
 
             {location && (
                 <DetailSection label="Location">
-                    <p className="break-words">{location}</p>
+                    <p className="break-words">
+                        <LinkedText text={location} truncate />
+                    </p>
                 </DetailSection>
             )}
 
@@ -87,7 +90,9 @@ export function EventDetailCard({
 
             {description && (
                 <DetailSection label="Description">
-                    <p className="whitespace-pre-wrap break-words">{description}</p>
+                    <p className="whitespace-pre-wrap break-words">
+                        <LinkedText text={description} truncate />
+                    </p>
                 </DetailSection>
             )}
 

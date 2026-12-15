@@ -3,13 +3,11 @@
 
 import { escapeHtml } from '@workspace/lib/html';
 import type { EmailAddress } from '@workspace/lib/types/mail';
-import { truncateText } from '@workspace/lib/validation';
+import { findLinks, truncateText } from '@workspace/lib/validation';
 import { convert } from 'html-to-text';
-import { findLinks } from './linkify';
 
-// Both derivations (html→text in htmlToText, text→html in textToHtml) run synchronously on the shared event
-// loop, on every message open and every sync pass, so a multi-MB body is a DoS lever. Only the derived output
-// is cut off past this cap; the stored source part is never touched.
+// htmlToText and textToHtml run on the server's event loop, so a body of many megabytes would block it. What lies past
+// this many characters is left out of their result, never out of the stored message.
 const HTML_TEXT_MAX_LENGTH = 2 * 1024 * 1024;
 
 export type CidImage = { cid: string; contentType: string; content: Buffer };
@@ -30,10 +28,9 @@ export function textToHtml(str: string): string {
     const body = linkifyText(truncateText(str, HTML_TEXT_MAX_LENGTH))
         .replace(/\r?\n/g, '\n')
         .trim()
-        .replace(/[ \t]+$/gm, '')
-        .trim()
+        // The lookbehind tries a run of spaces once, not again from each space in it.
+        .replace(/(?<![ \t])[ \t]+$/gm, '')
         .replace(/\n\n+/g, '</p><p>')
-        .trim()
         .replace(/\n/g, '<br/>');
     return `<p>${body}</p>`;
 }

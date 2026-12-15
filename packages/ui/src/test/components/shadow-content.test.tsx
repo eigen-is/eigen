@@ -34,7 +34,8 @@ function ruleTexts(root: ShadowRoot): string[] {
 function render(
     content: string,
     scheme?: 'light' | 'theme',
-): { rules: string[]; styleTexts: string[]; cleanup: () => void } {
+    props: { contentType?: 'html' | 'text'; highlightTerm?: string } = {},
+): { body: Element; rules: string[]; styleTexts: string[]; cleanup: () => void } {
     const attach = HTMLElement.prototype.attachShadow;
     const captured: { root: ShadowRoot | null } = { root: null };
     HTMLElement.prototype.attachShadow = function attachShadowSpy(init: ShadowRootInit) {
@@ -45,13 +46,16 @@ function render(
     document.body.append(container);
     const root = createRoot(container);
     try {
-        act(() => root.render(createElement(ShadowContent, { content, scheme })));
+        act(() => root.render(createElement(ShadowContent, { content, scheme, ...props })));
     } finally {
         HTMLElement.prototype.attachShadow = attach;
     }
     const shadowRoot = captured.root;
     if (!shadowRoot) throw new Error('the component attached no shadow root');
+    const body = shadowRoot.querySelector('.shadow-content-container');
+    if (!body) throw new Error('the shadow root holds no content');
     return {
+        body,
         rules: ruleTexts(shadowRoot),
         styleTexts: [...shadowRoot.querySelectorAll('.shadow-content-container style')].map(
             (style) => style.textContent ?? '',
@@ -110,5 +114,65 @@ test('a heading in mail takes its weight from the type scale', () => {
     const { rules, cleanup } = render('<h2>Heading</h2>');
     const heading = rules.find((text) => text.startsWith('h1, h2'));
     expect(heading).toContain('font-weight: var(--font-weight-medium)');
+    cleanup();
+});
+
+const LINK = (address: string) => `<a href="${address}" target="_blank" rel="noopener noreferrer">${address}</a>`;
+
+test.each([
+    [
+        'sentence punctuation stays outside',
+        '<p>See https://example.com/a.</p>',
+        `<p>See ${LINK('https://example.com/a')}.</p>`,
+    ],
+    ['so do brackets around it', '<p>(http://example.com/a)</p>', `<p>(${LINK('http://example.com/a')})</p>`],
+    [
+        'and angle brackets, as Teams writes them',
+        '<p>Join &lt;https://example.com/a&gt;</p>',
+        `<p>Join &lt;${LINK('https://example.com/a')}&gt;</p>`,
+    ],
+    [
+        'line breaks end an address',
+        '<p>one<br>https://example.com/a<br>https://example.com/b\ntwo</p>',
+        `<p>one<br>${LINK('https://example.com/a')}<br>${LINK('https://example.com/b')}\ntwo</p>`,
+    ],
+])('a bare web address in an HTML mail is a link: %s', (_name, content, expected) => {
+    const { body, cleanup } = render(content);
+    expect(body.innerHTML).toBe(expected);
+    cleanup();
+});
+
+test.each([
+    ['another scheme', '<p>javascript:alert(1) data:text/html,x mailto:a@example.com</p>'],
+    ['a www. host, an email address or a handle', '<p>www.example.com a@example.com @reinder.bsky.social</p>'],
+    ['an address that is a link already', '<p><a href="https://example.com/x"><b>https://example.com/a</b></a></p>'],
+    ['a style rule', '<style>/* https://example.com/a */ p { color: red; }</style><p>hi</p>'],
+    ['a button', '<button>https://example.com/a</button>'],
+    ['a text box', '<textarea>https://example.com/a</textarea>'],
+    ['a drawing', '<svg><text>https://example.com/a</text></svg>'],
+])('no link is made of %s', (_name, content) => {
+    const { body, cleanup } = render(content);
+    expect(body.innerHTML).toBe(content);
+    cleanup();
+});
+
+test('plain-text content is drawn as it is', () => {
+    const { body, cleanup } = render('https://example.com/a', undefined, { contentType: 'text' });
+    expect(body.innerHTML).toBe('https://example.com/a');
+    cleanup();
+});
+
+test('a search term is marked inside an address and in the text, and never in a style', () => {
+    const { body, styleTexts, cleanup } = render(
+        '<style>.report { color: red; }</style><p>The Report: https://example.com/report/1</p>',
+        undefined,
+        { highlightTerm: 'report' },
+    );
+    expect([...body.querySelectorAll('mark')].map((mark) => mark.textContent)).toEqual(['Report', 'report']);
+    const link = body.querySelector('a');
+    expect(link?.getAttribute('href')).toBe('https://example.com/report/1');
+    expect(link?.querySelector('mark')?.textContent).toBe('report');
+    expect(link?.textContent).toBe('https://example.com/report/1');
+    expect(styleTexts).toEqual(['.report { color: red; }']);
     cleanup();
 });

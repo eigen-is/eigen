@@ -174,3 +174,29 @@ test('what the event does not carry draws nothing', async () => {
     expect(text).toContain('Bring a bag.');
     expect(text).not.toContain('guest');
 });
+
+test('web addresses in the location and description are links on one line, with the whole address in the DOM', async () => {
+    const meeting = `https://meet.example.com/${'room'.repeat(40)}`;
+    const description = `Agenda: https://example.com/agenda.\n<${meeting}>\r\njavascript:alert(1) data:text/html,x www.example.com`;
+    const { container, unmount } = await renderInDocument(
+        createElement(EventDetailCard, {
+            title: 'Standup',
+            start: new Date('2026-09-20T09:00:00Z'),
+            end: new Date('2026-09-20T10:00:00Z'),
+            allDay: false,
+            location: `Room 4, ${meeting}`,
+            description,
+        }),
+    );
+    const links = [...container.querySelectorAll('a')];
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([meeting, 'https://example.com/agenda', meeting]);
+    for (const link of links) {
+        expect(link.getAttribute('href')).toBe(link.textContent);
+        expect(link.title).toBe(link.textContent ?? '');
+        expect(link.classList.contains('truncate')).toBe(true);
+        expect(link.target).toBe('_blank');
+        expect(link.rel).toBe('noopener noreferrer');
+    }
+    expect(container.querySelector('.whitespace-pre-wrap')?.textContent).toBe(description);
+    await unmount();
+});
