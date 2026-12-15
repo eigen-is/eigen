@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2699 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2702 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (343)
+## Components (346)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -352,6 +352,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `UserDetailHero` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-detail-hero.tsx |
 | `UserItem` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-item.tsx |
 | `UserNameCard` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-name-card.tsx |
+| `RemoveRowButton` | `@workspace/ui/components/value-rows` | packages/ui/src/components/value-rows.tsx |
+| `RepeatableField` | `@workspace/ui/components/value-rows` | packages/ui/src/components/value-rows.tsx |
+| `ValueRows` | `@workspace/ui/components/value-rows` | packages/ui/src/components/value-rows.tsx |
 | `CanvasDocumentShell` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/canvas-document-shell.tsx |
 | `CanvasEditor` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/canvas-editor.tsx |
 | `CanvasPropertiesPanel` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/canvas-properties-panel.tsx |
