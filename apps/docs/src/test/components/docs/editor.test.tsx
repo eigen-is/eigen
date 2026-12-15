@@ -2090,6 +2090,7 @@ test.each([
     async (motion, behavior) => {
         window.happyDOM.settings.device.prefersReducedMotion = motion;
         document.documentElement.style.setProperty('--app-toolbar-h', '48px');
+        document.documentElement.style.setProperty('--app-gutter-y', '12px');
         write('default', 'Hello', { comment: { cardId: 'c1' } });
         writeCard();
         await render({ ...WRITER, chatFolderId: 'chat' });
@@ -2103,7 +2104,7 @@ test.each([
         await waitUntil(() => listRow() !== undefined, 'the list row');
         await inBrowserFrames(() => listRow()?.click());
         expect(scrollTo).toHaveBeenCalledTimes(1);
-        expect(scrollTo).toHaveBeenCalledWith({ top: 300 + 700 - 100 - (48 + 4), behavior });
+        expect(scrollTo).toHaveBeenCalledWith({ top: 300 + 700 - 100 - (48 + 12), behavior });
     },
 );
 

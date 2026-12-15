@@ -28,9 +28,9 @@ import { CommentPanel } from './comment-panel';
 import type { CommentLifecycleBundle } from './use-comment-host';
 import type { CommentsColumnState } from './use-comments-column';
 
-// The open thread's colored block sits this far below the column's top: under the bar and the card body's pt-1.
+// The open thread's colored block sits this far below the column's top: under the bar and one gutter.
 export function threadBlockTopPx(): number {
-    return layoutPx('--app-toolbar-h') + 4;
+    return layoutPx('--app-toolbar-h') + layoutPx('--app-gutter-y');
 }
 
 type CommentsColumnProps = {

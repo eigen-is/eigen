@@ -3,7 +3,7 @@
 // dev the stylesheet loads after some modules.
 
 // Only a size layout.css registers as a length answers in px.
-type LayoutSize = '--app-toolbar-h' | '--app-panel-w' | '--app-detail-w';
+type LayoutSize = '--app-toolbar-h' | '--app-gutter-y' | '--app-panel-w' | '--app-detail-w';
 
 export function layoutPx(size: LayoutSize): number {
     return Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(size));
