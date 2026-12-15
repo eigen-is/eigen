@@ -4,6 +4,7 @@
 
 import DOMPurify from 'isomorphic-dompurify';
 import { timeSync } from '../../utils/timing';
+import { MAIL_HTML_MAX_BYTES } from './mail-parser/html';
 
 // The rule for every surface that renders a message: `target` keeps an attachment pill out of the mail view, and a
 // <form> DOMPurify would keep by default can post the reader's input anywhere.
@@ -20,5 +21,10 @@ export function sanitizeMailHtml(html: string, config: typeof READER_SANITIZE_CO
 }
 
 export function sanitizeForReader(html: string): string {
-    return sanitizeMailHtml(html).replace(/\s+/g, ' ').trim();
+    const clean = sanitizeMailHtml(html);
+    // A parser repeats what a message left open, and the API's event loop pays for every byte of the result.
+    if (Buffer.byteLength(clean) > Buffer.byteLength(html) + MAIL_HTML_MAX_BYTES) {
+        throw new Error("A message's HTML grew too large as it was cleaned");
+    }
+    return clean.replace(/\s+/g, ' ').trim();
 }
