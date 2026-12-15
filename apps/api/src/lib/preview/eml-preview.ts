@@ -17,10 +17,9 @@ import { truncateText } from '@workspace/lib/validation';
 import DOMPurify from 'isomorphic-dompurify';
 import { ApiError } from '../core/errors';
 import { READER_SANITIZE_CONFIG, sanitizeMailHtml } from '../mail/mail-parse';
-import { parseMail } from '../mail/mail-parser';
+import { inlineCidImages, parseMail } from '../mail/mail-parser';
 
-// What one `.eml` preview may carry. The parser bounds none of them: it leaves the body unbounded and
-// copies an inlined `cid:` image once per reference, so the builder is where the payload is bounded.
+// What one `.eml` preview may carry.
 export const EML_PREVIEW_MAX_ATTACHMENTS = 50;
 export const EML_PREVIEW_MAX_HTML_BYTES = 2 * 1024 * 1024;
 // A character count, like the parser's own body ceilings.
@@ -91,7 +90,7 @@ export function buildEmlPreviewPayload(data: ArrayBuffer): EmlPreview {
         to: parsed.to ?? null,
         cc: parsed.cc ?? null,
         date: parsed.date ?? null,
-        html: parsed.html === null ? null : boundedHtml(parsed.html),
+        html: parsed.html === null ? null : boundedHtml(inlineCidImages(parsed.html, parsed.attachments)),
         text: parsed.text == null ? null : truncateText(parsed.text, EML_PREVIEW_TEXT_MAX_LENGTH),
         attachments: files
             .slice(0, EML_PREVIEW_MAX_ATTACHMENTS)

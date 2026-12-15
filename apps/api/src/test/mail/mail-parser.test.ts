@@ -313,6 +313,40 @@ describe('#11 htmlToText DoS cap', () => {
     });
 });
 
+describe('The text of an HTML mail is its words', () => {
+    const textOf = (html: string) =>
+        parseMail(Buffer.from(`From: a@example.com\r\nContent-Type: text/html\r\n\r\n${html}`)).text;
+
+    test.each([
+        [
+            'a quote',
+            '<p>Yes</p><blockquote><p>Lunch?</p><p>Noon</p></blockquote><p>Ann</p>',
+            'Yes\n\nLunch?\n\nNoon\n\nAnn',
+        ],
+        [
+            'a list',
+            '<p>Bring</p><ul><li>bread</li><li>milk<ol><li>whole</li></ol></li></ul>',
+            'Bring\n\nbread\nmilk\nwhole',
+        ],
+        ['a heading', '<h1>Big News</h1><p>We moved</p>', 'Big News\n\nWe moved'],
+        ['a rule', 'above<hr>below', 'above\nbelow'],
+    ])('%s', (_name, html, text) => {
+        expect(textOf(html)).toBe(text);
+    });
+
+    test.each(['<blockquote>x', '<ul><li>x', '<ol><li>x', '<hr>', '<table><tr><td>x'])(
+        '%s many times over gives no more text than the mail holds',
+        (tag) => {
+            const html = tag.repeat(400);
+            expect(textOf(html)?.length).toBeLessThanOrEqual(html.length);
+        },
+    );
+
+    test('a body nested too deep for the converter still parses', () => {
+        expect(textOf(`Hello<div>${'<blockquote>'.repeat(20_000)}deep`)?.trim()).toBe('Hello');
+    });
+});
+
 describe('An inline forwarded message', () => {
     test('its Date row reads day-month-year on a 24-hour UTC clock', () => {
         const bytes = Buffer.from(

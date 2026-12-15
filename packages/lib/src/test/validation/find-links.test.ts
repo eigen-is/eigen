@@ -30,6 +30,35 @@ describe('findLinks', () => {
         expect(hrefs('Mail first.last+tag@sub.example.com today')).toEqual(['mailto:first.last+tag@sub.example.com']);
     });
 
+    test.each([
+        "sean.o'brien@example.com",
+        'r&d@example.com',
+        'müller@example.com',
+        'josé@example.com',
+        'иван@пример.рф',
+        'info@example.xn--p1ai',
+    ])('%s links whole, bare and after mailto:', (address) => {
+        expect(hrefs(`Mail '${address}', or *${address}*.`)).toEqual([`mailto:${address}`, `mailto:${address}`]);
+        expect(hrefs(`<mailto:${address}?subject=Hi>`)).toEqual([`mailto:${address}?subject=Hi`]);
+    });
+
+    test.each([
+        'a=bob@example.com',
+        'ann/bob@example.com',
+        'o’brien@example.com',
+        '張@example.com',
+        'bob@example.com_old',
+        'bob@mail.example.com-old',
+        'bob@example.みんな',
+        `${'a'.repeat(250)}@example.com`,
+    ])('%s makes no link, since only a part of it could', (address) => {
+        expect(findLinks(`Mail ${address} today`)).toEqual([]);
+    });
+
+    test('an address between words of a script without spaces still links', () => {
+        expect(linked('メールはinfo@example.comまで')).toEqual(['info@example.com']);
+    });
+
     test('www. hosts get an http:// href; bare domains are not guessed', () => {
         expect(findLinks('Docs: www.example.com/docs#top, not example.com or mail.example.com')).toEqual([
             { start: 6, end: 30, href: 'http://www.example.com/docs#top' },
@@ -63,6 +92,17 @@ describe('findLinks', () => {
         ).toEqual(['https://example.com/a', 'https://en.wikipedia.org/wiki/Foo_(bar)', 'https://example.com/b']);
     });
 
+    test.each([
+        ['[https://example.com/a](https://example.com/b)', ['https://example.com/a', 'https://example.com/b']],
+        ['(https://example.com/a),(https://example.com/b)', ['https://example.com/a', 'https://example.com/b']],
+        ['https://example.com/a)(b', ['https://example.com/a']],
+        ['https://example.com/(a.b).)', ['https://example.com/(a.b)']],
+        ['https://example.com/[a](b)', ['https://example.com/[a](b)']],
+        ['{www.example.com/a}?', ['www.example.com/a']],
+    ])('the link in %s ends at a bracket it did not open', (text, links) => {
+        expect(linked(text)).toEqual(links);
+    });
+
     test('quotes and angle brackets delimit a URL', () => {
         expect(linked('<https://example.com/a> "https://example.com/b" \'https://example.com/c\'')).toEqual([
             'https://example.com/a',
@@ -87,16 +127,21 @@ describe('findLinks', () => {
         expect(ratio).toBeLessThan(4);
     });
 
-    test('a long run of closing brackets is trimmed in linear time', async () => {
-        const url = 'https://example.com/a';
-        const trim = (tail: string) => () => {
-            for (let round = 0; round < 40_000; round++) findLinks(url + tail);
+    test.each([
+        ['links that brackets hold together', '(https://example.com/a),'],
+        ['a word with no end', "a'"],
+    ])('reading %s takes linear time', async (_name, unit) => {
+        const read = (text: string) => () => {
+            for (let round = 0; round < 12; round++) findLinks(text);
         };
-        expect(linked(url + ')'.repeat(60))).toEqual([url]);
+        const length = 60_000;
 
-        // About 2 with one count of the brackets; about 60 when each dropped bracket counts them again.
-        const ratio = await costRatio({ run: trim(')'.repeat(60)) }, { run: trim('.'.repeat(60)) });
-        expect(ratio).toBeLessThan(12);
+        // About 1 in one pass; 36 and up when the text is read again from each link or letter.
+        const ratio = await costRatio(
+            { run: read(unit.repeat(length / unit.length)) },
+            { run: read('https://example.com/a '.repeat(length / 22)) },
+        );
+        expect(ratio).toBeLessThan(6);
     });
 });
 

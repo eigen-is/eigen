@@ -2,30 +2,39 @@
 // links from a plain-text one, inline images put in place of their `cid:` links, and address lists as HTML.
 
 import { escapeHtml } from '@workspace/lib/html';
-import type { EmailAddress } from '@workspace/lib/types/mail';
+import type { Attachment, EmailAddress } from '@workspace/lib/types/mail';
 import { findLinks, truncateText } from '@workspace/lib/validation';
 import { convert } from 'html-to-text';
 
-// htmlToText and textToHtml run on the server's event loop, so a body of many megabytes would block it. What lies past
-// this many characters is left out of their result, never out of the stored message.
-const HTML_TEXT_MAX_LENGTH = 2 * 1024 * 1024;
+// Either conversion runs on the event loop at every delivery and every open, so a longer body is cut off first.
+const MAX_LENGTH = 2 * 1024 * 1024;
 
-export type CidImage = { cid: string; contentType: string; content: Buffer };
+// How far an HTML body may grow past one copy of each of its inline images, counted in characters.
+const REPEATED_IMAGES_MAX_LENGTH = 8 * 1024 * 1024;
 
-// The words alone: this text is the snippet and the search index, where a tracking pixel's or a link's url is noise.
+// The words alone, for the snippet and the search index. A quote's or list's prefix on every line at every level would
+// also let nested ones outgrow the mail.
 const HTML_TO_TEXT_OPTIONS = {
     selectors: [
         { selector: 'img', format: 'skip' },
         { selector: 'a', options: { ignoreHref: true } },
+        { selector: 'hr', format: 'lineBreak' },
+        { selector: 'li', format: 'block', options: { leadingLineBreaks: 1, trailingLineBreaks: 1 } },
+        ...['blockquote', 'ol', 'ul', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].map((selector) => ({
+            selector,
+            format: 'block',
+        })),
     ],
+    // The converter recurses per element, and text nested deeper than any real mail would overflow the stack.
+    limits: { maxDepth: 500, ellipsis: '' },
 };
 
 export function htmlToText(html: string): string {
-    return convert(truncateText(html, HTML_TEXT_MAX_LENGTH), HTML_TO_TEXT_OPTIONS);
+    return convert(truncateText(html, MAX_LENGTH), HTML_TO_TEXT_OPTIONS);
 }
 
 export function textToHtml(str: string): string {
-    const body = linkifyText(truncateText(str, HTML_TEXT_MAX_LENGTH))
+    const body = linkifyText(truncateText(str, MAX_LENGTH))
         .replace(/\r?\n/g, '\n')
         .trim()
         // The lookbehind tries a run of spaces once, not again from each space in it.
@@ -49,12 +58,32 @@ function linkifyText(str: string): string {
     return parts.join('');
 }
 
-// Rewrites `cid:` references to the matching inline image into data URIs.
-export function inlineCidImages(html: string, images: CidImage[]): string {
-    return html.replace(/\bcid:([^'"\s]{1,256})/g, (match, cid: string) => {
-        const image = images.find((img) => img.cid === cid && /^image\/[\w]+$/i.test(img.contentType));
-        return image ? `data:${image.contentType};base64,${image.content.toString('base64')}` : match;
+// Puts an inline image in place of each `cid:` reference to it. A reference past the budget stays as it is.
+export function inlineCidImages(html: string, attachments: Attachment[]): string {
+    const images = new Map<string, string>();
+    let budget = REPEATED_IMAGES_MAX_LENGTH;
+    for (const { contentId, contentType, content } of attachments) {
+        if (!contentId || images.has(contentId) || !/^image\/\w+$/i.test(contentType)) continue;
+        const image = `data:${contentType};base64,${Buffer.from(content).toString('base64')}`;
+        images.set(contentId, image);
+        budget += image.length;
+    }
+    return html.replace(/\bcid:([^'"\s]{1,256})/g, (reference, written: string) => {
+        const image = images.get(written) ?? images.get(decodeReference(written));
+        if (!image || image.length > budget) return reference;
+        budget -= image.length;
+        return image;
     });
+}
+
+// A `cid:` URL writes its id percent-encoded (RFC 2392), and an attribute writes an & in it as `&amp;`.
+function decodeReference(written: string): string {
+    const url = written.replaceAll('&amp;', '&');
+    try {
+        return decodeURIComponent(url);
+    } catch {
+        return url; // a bare %
+    }
 }
 
 export function addressesHtml(list: EmailAddress[]): string {
