@@ -1,13 +1,15 @@
+// A Contacts over a temp home with no booted app, the way the contacts store tests build one, and what they share:
+// a card's stored bytes, a valid contact to start from and an avatar staged as the REST upload stages it.
+
 import { join } from 'node:path';
 import type { CreateContactInput } from '@workspace/lib/types/contact';
 import { Contacts } from '../lib/contacts/contacts';
 import type { TestHome } from './home-test-helpers';
 import { makeTestHome } from './home-test-helpers';
 
-// One scratch root per test run, wiped by each test file's beforeAll.
-export const CONTACTS_TEST_ROOT = join(import.meta.dir, `../../../../data-test/test-contacts-${Date.now()}`);
+// One scratch root per worker, wiped by each test file's beforeAll.
+export const CONTACTS_TEST_ROOT = join(import.meta.dir, `../../../../data-test/test-contacts-${crypto.randomUUID()}`);
 
-// Isolated Contacts instance over a temp home dir — see home-test-helpers.ts for the stub Home under it.
 export function makeContacts(email?: string): Promise<TestHome<Contacts>> {
     return makeTestHome((home) => new Contacts(home), CONTACTS_TEST_ROOT, email);
 }

@@ -1,28 +1,13 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { COLLAB_AWARENESS_MESSAGE } from '@workspace/lib/constants/collab';
-import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as encoding from 'lib0/encoding';
 
 import { getHome } from '../../lib/home/get-home';
+import { makeSpyConn } from '../collab-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
 
 // A ServerWebSocket stand-in the CollabDocument can subscribe/broadcast on, mirroring collab.test.ts.
-type SpyConn = ServerWebSocket<undefined> & { readyState: number; sent: unknown[] };
-
-function makeSpyConn(): SpyConn {
-    const conn = {
-        readyState: 1, // OPEN
-        sent: [] as unknown[],
-        send(data: unknown) {
-            conn.sent.push(data);
-        },
-        close() {
-            conn.readyState = 3; // CLOSED
-        },
-    };
-    return conn as unknown as SpyConn;
-}
 
 // Encode an awareness frame with full control over the entries on the wire — the layout
 // y-protocols' encodeAwarenessUpdate produces: len, then per entry clientId, clock, JSON state.

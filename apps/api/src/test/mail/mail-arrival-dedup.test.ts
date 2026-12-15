@@ -21,15 +21,7 @@ import {
     setMessageFlags,
 } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import {
-    assertJson,
-    authedRequest,
-    collectSSE,
-    createTestUser,
-    eventually,
-    findOrFail,
-    getTestContext,
-} from '../setup';
+import { assertJson, authedRequest, collectSSE, eventually, findOrFail, freshUser, getTestContext } from '../setup';
 
 let ctx: TestContext;
 
@@ -68,7 +60,7 @@ describe('Mail-arrival notification dedupe', () => {
 describe('Mail-arrival notification read state', () => {
     // A user of its own per test: reading every unread message, the welcome mail included, is what each test acts on.
     function newUser(): Promise<TestUser> {
-        return createTestUser(`mail-read-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Mail Read');
+        return freshUser('Mail Read');
     }
 
     async function unreadInbox(user: TestUser): Promise<EmailSummary[]> {
@@ -141,7 +133,7 @@ describe('Mail-arrival notification read state', () => {
 
 describe('Mail read in bulk by another mail app', () => {
     test('reads the notification once, not once per message of the sync', async () => {
-        const user = await createTestUser(`mail-bulk-read-${Date.now()}@test.eigen.is`, 'testpassword123', 'Bulk');
+        const user = await freshUser('Bulk');
         await deliverEmail(user.email, 'bulk@external.com', 'Bulk', 'bulk');
         // More than one chunk of the sync, and few enough for one list page.
         const count = 400;
@@ -199,7 +191,7 @@ describe('Mail read in another mail app', () => {
     }
 
     test('while an Eigen tab is open reads the notification without anyone opening Mail', async () => {
-        const user = await createTestUser(`mail-tab-${Date.now()}@test.eigen.is`, 'testpassword123', 'Mail Tab');
+        const user = await freshUser('Mail Tab');
         // A fresh home whose mail nobody listed; the open tab is only an event stream.
         await evictHome(user.id);
         const tab = await collectSSE(user.id);
@@ -225,7 +217,7 @@ describe('Mail read in another mail app', () => {
     });
 
     test('before any Eigen tab is open reads the notification once one opens', async () => {
-        const user = await createTestUser(`mail-notab-${Date.now()}@test.eigen.is`, 'testpassword123', 'Mail No Tab');
+        const user = await freshUser('Mail No Tab');
         await evictHome(user.id);
         await deliverEmail(user.email, 'phone@external.com', 'Read on the phone', 'body');
         readOnThePhone(user);

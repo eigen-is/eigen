@@ -11,6 +11,7 @@ import * as Y from 'yjs';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import * as schema from '../../lib/collab/schema';
 import { updateServerSettings } from '../../lib/config/server-settings';
+import { eventLoopTurn } from '../../lib/core';
 import { ApiError } from '../../lib/core/errors';
 import * as collabSource from '../../lib/document/transform/collab-source';
 import type { TransformPriority } from '../../lib/document/transform/runner';
@@ -19,6 +20,8 @@ import * as drive from '../../lib/drive';
 import { getDataEpoch } from '../../lib/home/data-epoch';
 import { getHome } from '../../lib/home/get-home';
 import { CONTAINER_DATA_DB } from '../../lib/mount/container-dbs';
+import { restoreEnvAfterEach } from '../env-test-helpers';
+import { statusOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     app,
@@ -182,7 +185,7 @@ function watchAccessReads(pathId: string) {
         settled: async (count: number) => {
             await eventually(async () => (reads.length >= count ? true : undefined), `${count} access reads`);
             await Promise.all(reads);
-            await new Promise((resolve) => setImmediate(resolve));
+            await eventLoopTurn();
         },
         restore: () => spy.mockRestore(),
     };
@@ -294,7 +297,7 @@ describe('the body is the merged state', () => {
         const errors = spyOn(console, 'error').mockImplementation(() => {});
         try {
             expect((await docOf(await visit(doc.id))).getText('probe').toString()).toBe('kept');
-            await expect(serverDoc(doc.id)).rejects.toMatchObject({ status: 410 });
+            expect(await statusOf(serverDoc(doc.id))).toBe(410);
         } finally {
             errors.mockRestore();
             // The home is the whole suite's, and a later backup fails a home holding a document it cannot read.
@@ -658,6 +661,7 @@ describe('who is served', () => {
 });
 
 describe('what is refused, as the routes beside it refuse', () => {
+    restoreEnvAfterEach(['EIGEN_DEMO']);
     test('a private document and an unknown id: 403 for a visitor and for a signed-in non-member', async () => {
         const doc = await newDoc();
         for (const pathId of [doc.id, crypto.randomUUID()]) {
@@ -723,11 +727,8 @@ describe('what is refused, as the routes beside it refuse', () => {
     test('on a demo server a public document is refused', async () => {
         const doc = await newPublicDoc();
         process.env['EIGEN_DEMO'] = '1';
-        try {
-            expect((await visit(doc.id)).status).toBe(403);
-        } finally {
-            delete process.env['EIGEN_DEMO'];
-        }
+        expect((await visit(doc.id)).status).toBe(403);
+        delete process.env['EIGEN_DEMO'];
         expect((await visit(doc.id)).status).toBe(200);
     });
 

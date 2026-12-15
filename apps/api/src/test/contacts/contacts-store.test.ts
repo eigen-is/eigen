@@ -7,6 +7,7 @@ import type { Contacts } from '../../lib/contacts/contacts';
 import * as contactsSchema from '../../lib/contacts/schema';
 import { CONTACTS_TEST_ROOT, cardTextOf, makeContacts, validContact } from '../contacts-test-helpers';
 import { breakTransaction } from '../db-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import { ensureServer, present } from '../setup';
 
 const rowOf = (db: Contacts['db'], id: string) =>
@@ -27,12 +28,20 @@ describe('a write that does not commit', () => {
 
         const restore = breakTransaction(contacts);
         try {
-            await expect(
-                contacts.updateContact(
-                    id,
-                    validContact({ firstName: 'After', email: ['before@example.com'], notes: 'never committed' }),
-                ),
-            ).rejects.toThrow('transaction boom');
+            expect(
+                (
+                    await rejectionOf(
+                        contacts.updateContact(
+                            id,
+                            validContact({
+                                firstName: 'After',
+                                email: ['before@example.com'],
+                                notes: 'never committed',
+                            }),
+                        ),
+                    )
+                ).message,
+            ).toContain('transaction boom');
         } finally {
             restore();
         }
@@ -54,9 +63,13 @@ describe('a write that does not commit', () => {
 
         const restore = breakTransaction(contacts);
         try {
-            await expect(
-                contacts.addContact(validContact({ firstName: 'Orphan', email: ['orphan@example.com'] })),
-            ).rejects.toThrow('transaction boom');
+            expect(
+                (
+                    await rejectionOf(
+                        contacts.addContact(validContact({ firstName: 'Orphan', email: ['orphan@example.com'] })),
+                    )
+                ).message,
+            ).toContain('transaction boom');
         } finally {
             restore();
         }

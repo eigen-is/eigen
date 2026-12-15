@@ -472,7 +472,7 @@ describe('a copy', () => {
 });
 
 describe('the sweep on s3', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-sweep-s3-${Date.now()}`);
+    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-sweep-s3-${crypto.randomUUID()}`);
     const S3_MOUNT = 'sweep-s3';
     let s3: FakeS3Mount;
 

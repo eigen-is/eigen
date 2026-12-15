@@ -24,6 +24,7 @@ import { LocalStorage } from '../../lib/storage/local-storage';
 import { runCli } from '../cli-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { FakeS3Server } from '../fake-s3-server';
+import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../setup';
 
 // The routes answer differently only while setup is pending, which this worker's own server is past as soon as
@@ -442,10 +443,10 @@ describe('the /setup routes before setup', () => {
             proc.kill('SIGTERM');
             await proc.exited;
             const started = startApi({ MAIL_DOMAIN: 'elsewhere.example', PRODUCTION: '1' });
-            await expect(started).rejects.toThrow(
+            expect((await rejectionOf(started)).message).toContain(
                 `MAIL_DOMAIN is elsewhere.example, but the accounts Eigen made are on ${MAIL_DOMAIN}.`,
             );
-            await expect(started).rejects.toThrow(`Set MAIL_DOMAIN=${MAIL_DOMAIN} in .env.production`);
+            expect((await rejectionOf(started)).message).toContain(`Set MAIL_DOMAIN=${MAIL_DOMAIN} in .env.production`);
             expect(proc.exitCode).toBe(1);
         },
         LISTEN_TIMEOUT_MS + 5_000,

@@ -16,10 +16,11 @@ import {
     provisionDoc,
     settleContainer,
 } from '../fault-storage-helpers';
+import { statusOf } from '../rejection-test-helpers';
 
 // A version snapshot on an s3 mount whose only source is the stored object, and that object's GET fails.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-version-snapshot-failure-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-version-snapshot-failure-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
 const docSchema = { items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }) };
@@ -67,9 +68,7 @@ describe('A version snapshot whose read fails', () => {
         const staged = new Set(readdirSync(mount.stagingDir));
         fake.faults.set(await mount.getStorageKey(dataDbId), fault);
 
-        await expect(snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION)).rejects.toMatchObject({
-            status: 503,
-        });
+        expect(await statusOf(snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION))).toBe(503);
 
         const versions = await mount.getChildByName(containerId, VERSIONS_FOLDER_NAME);
         expect(versions ? await mount.listFolder(versions.id) : []).toEqual([]);

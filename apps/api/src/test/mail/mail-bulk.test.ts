@@ -25,13 +25,13 @@ import {
     setMessageFlags,
 } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
-import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer } from '../setup';
+import { app, assertJson, authedRequest, collectSSE, ensureServer, freshUser } from '../setup';
 
 let user: TestUser;
 
 beforeAll(async () => {
     await ensureServer();
-    user = await createTestUser(`bulk-${Date.now()}@test.eigen.is`, 'testpassword123', 'Bulk Mail');
+    user = await freshUser('Bulk Mail');
 });
 
 async function deliver(subject: string, to = user): Promise<string> {
@@ -57,7 +57,7 @@ async function deliverMany(prefix: string, count: number): Promise<string[]> {
 async function seededFolder(name: string, count: number): Promise<{ box: string; ids: string[] }> {
     // Loaded first: a home whose Maildir already exists makes none of the standard folders.
     const mail = (await getHome(user.id)).mail;
-    const box = `${name}-${Date.now()}`;
+    const box = `${name}-${crypto.randomUUID()}`;
     seedMaildirFolder(user.id, box);
     for (let i = 0; i < count; i++) seedMaildirFile(user.id, box, `${Date.now()}.${name}${i}`, makeEml(`${name} ${i}`));
     const { emails } = await mail.mailboxGet(box, { limit: 500 });
@@ -239,7 +239,7 @@ describe('A bulk flag change', () => {
 // next sync. No tab is open for this user, so no watcher syncs between the rename and the request.
 describe('A file an IMAP client renamed before a sync saw it', () => {
     test('still takes a flag change and a move', async () => {
-        const reader = await createTestUser(`bulk-renamed-${Date.now()}@test.eigen.is`, 'testpassword123', 'Renamed');
+        const reader = await freshUser('Renamed');
         const id = await deliver('Read in a mail app', reader);
         const inbox = join(boxDir(reader.id, MAILBOX_INBOX), 'cur');
         const archive = join(boxDir(reader.id, MAILBOX_ARCHIVE), 'cur');
@@ -261,7 +261,7 @@ describe('A file an IMAP client renamed before a sync saw it', () => {
 
     test('takes a flag change it already has, and its row, event and count follow', async () => {
         const mail = (await getHome(user.id)).mail;
-        const box = `Read-elsewhere-${Date.now()}`;
+        const box = `Read-elsewhere-${crypto.randomUUID()}`;
         seedMaildirFolder(user.id, box);
         const file = seedMaildirFile(user.id, box, `${Date.now()}.unread`, makeEml('Read in a mail app'), {
             flags: '',
@@ -288,7 +288,7 @@ describe('A file an IMAP client renamed before a sync saw it', () => {
     });
 
     test('is still deleted, and no sync brings it back', async () => {
-        const reader = await createTestUser(`bulk-unlinked-${Date.now()}@test.eigen.is`, 'testpassword123', 'Unlinked');
+        const reader = await freshUser('Unlinked');
         await deliver('Keeps the inbox indexed', reader);
         const id = await deliver('Read, then deleted', reader);
         const inbox = join(boxDir(reader.id, MAILBOX_INBOX), 'cur');
@@ -377,7 +377,7 @@ describe('A message whose file is not where its row says', () => {
 describe('A batch whose index write fails partway', () => {
     test('still counts the chunks it finished, and answers the rest as failed', async () => {
         const { ids } = await seededFolder('Half-written', 300);
-        const target = `Half-target-${Date.now()}`;
+        const target = `Half-target-${crypto.randomUUID()}`;
         seedMaildirFolder(user.id, target);
         const tab = await collectSSE(user.id);
         let res: Response;
@@ -420,7 +420,7 @@ describe('A message whose folder is gone', () => {
 
     test('a move into a folder deleted between chunks fails the rest, and the folder stays gone', async () => {
         const { box, ids } = await seededFolder('Before-gone', 300);
-        const target = `Deleted-target-${Date.now()}`;
+        const target = `Deleted-target-${crypto.randomUUID()}`;
         seedMaildirFolder(user.id, target);
 
         const res = await moveWatchingWrites(ids, target, (write) => {

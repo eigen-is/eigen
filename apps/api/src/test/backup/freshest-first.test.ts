@@ -26,15 +26,8 @@ import {
     unregisterFaultMount,
 } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
-import {
-    createTestUser,
-    findOrFail,
-    getTestContext,
-    present,
-    rejectionOf,
-    TEST_DATA_DIR,
-    TEST_PNG_BYTES,
-} from '../setup';
+import { rejectionOf } from '../rejection-test-helpers';
+import { findOrFail, freshUser, getTestContext, present, TEST_DATA_DIR, TEST_PNG_BYTES } from '../setup';
 import { MARKER_DB_CONFIG, MARKER_SCHEMA, readMarkers, snapshotInto } from './backup-test-helpers';
 
 const STALE_MOUNT_ID = 'backup-s3-stale';
@@ -135,11 +128,7 @@ beforeAll(async () => {
     // A home of its own: every snapshot below walks the whole home, and alice's has by now
     // collected what every earlier test file left in it — seconds per walk on CI, times the eight
     // snapshots the storage-failure test takes.
-    const user = await createTestUser(
-        `backup-freshest-${crypto.randomUUID()}@test.eigen.is`,
-        'testpassword123',
-        'Backup Freshest',
-    );
+    const user = await freshUser('Backup Freshest');
     home = await getHome(user.id);
     backingRoot = mkdtempSync(join(TEST_DATA_DIR, 'backup-s3-backing-'));
 

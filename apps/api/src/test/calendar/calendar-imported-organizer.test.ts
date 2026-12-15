@@ -10,7 +10,7 @@ import { receiveMailed } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail } from '../setup';
+import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail, freshUser } from '../setup';
 
 const PASSWORD = 'testpassword123';
 
@@ -20,8 +20,8 @@ let calendarId: string;
 
 beforeAll(async () => {
     await ensureServer();
-    mira = await createTestUser(`imported-mira-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Mira Imported');
-    olivia = await createTestUser(`imported-olivia-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Olivia');
+    mira = await freshUser('Mira Imported');
+    olivia = await freshUser('Olivia');
     const calendars = await assertJson<CalendarItem[]>(
         await authedRequest(mira.sessionToken, `/calendar/${mira.id}/calendars`),
     );
@@ -106,7 +106,7 @@ describe('an imported organizer', () => {
     });
 
     test("is claimed by a delegate's save in the stamped member's calendar", async () => {
-        const pia = await createTestUser(`imported-pia-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Pia');
+        const pia = await freshUser('Pia');
         const uid = await imported(olivia.email);
         const { calendar } = await getHome(olivia.id);
         const oliviasCalendar = findOrFail(await calendar.getCalendars(), (c) => c.isDefault);
@@ -128,14 +128,14 @@ describe('an imported organizer', () => {
     });
 
     test('is not claimed by a sender whose message names the stamped member', async () => {
-        const pia = await createTestUser(`imported-pia-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Pia');
+        const pia = await freshUser('Pia');
         const uid = await imported(olivia.email);
         await relayed(uid, { email: olivia.email, ref: testRef(olivia.id) }, pia.id, testRef(pia.id));
         expect(await claimed(uid)).toBe(false);
     });
 
     test('is not claimed by the next holder of the address by mail, whatever stamp the mail carries', async () => {
-        const anna = await createTestUser(`imported-mailer-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna');
+        const anna = await freshUser('Anna');
         const uid = await imported(anna.email);
         await deleteUserCompletely(anna.id);
         await createTestUser(anna.email, PASSWORD, 'New Anna');
@@ -149,7 +149,7 @@ describe('an imported organizer', () => {
     });
 
     test('is not claimed by the next holder of the address', async () => {
-        const anna = await createTestUser(`imported-anna-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna');
+        const anna = await freshUser('Anna');
         const uid = await imported(anna.email);
         await deleteUserCompletely(anna.id);
         const newAnna = await createTestUser(anna.email, PASSWORD, 'New Anna');

@@ -17,8 +17,10 @@ import { arePublicLinksEnabled, updateServerSettings } from '../../lib/config/se
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { getUserById } from '../../lib/user';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
+    addMember,
     app,
     assertJson,
     authedRequest,
@@ -40,7 +42,6 @@ import {
     firstMountId,
     getTestContext,
     present,
-    rejectionOf,
     TEST_PNG_BYTES,
 } from '../setup';
 import { webdavRequest } from '../webdav/setup';
@@ -2888,11 +2889,7 @@ describe('Drive', () => {
             teamId = team.id;
             teamOwner = teamOwnerId(teamId);
 
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: ctx.alice.user.id }),
-            });
+            await addMember(ctx, teamId, ctx.alice.user.id);
 
             await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwner}/mount`, {
                 method: 'POST',
@@ -3340,11 +3337,7 @@ describe('Drive', () => {
             const team = (await teamRes.json()) as OrgTeam;
             teamOwner = teamOwnerId(team.id);
 
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId: team.id, userId: ctx.alice.user.id }),
-            });
+            await addMember(ctx, team.id, ctx.alice.user.id);
 
             await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwner}/mount`, {
                 method: 'POST',
@@ -3496,11 +3489,7 @@ describe('Drive', () => {
             const team = (await teamRes.json()) as OrgTeam;
             teamOwner = teamOwnerId(team.id);
 
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId: team.id, userId: ctx.alice.user.id }),
-            });
+            await addMember(ctx, team.id, ctx.alice.user.id);
 
             await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwner}/mount`, {
                 method: 'POST',
@@ -3606,11 +3595,7 @@ describe('Drive', () => {
             const team = (await teamRes.json()) as OrgTeam;
             teamOwner = teamOwnerId(team.id);
 
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId: team.id, userId: ctx.alice.user.id }),
-            });
+            await addMember(ctx, team.id, ctx.alice.user.id);
 
             await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwner}/mount`, {
                 method: 'POST',

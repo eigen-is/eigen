@@ -16,7 +16,7 @@ import {
     waitFor,
 } from '../fault-storage-helpers';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-two-queues-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-two-queues-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
 const docSchema = {

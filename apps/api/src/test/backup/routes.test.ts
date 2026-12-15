@@ -20,7 +20,7 @@ import { SSEventType } from '@workspace/lib/types/sse';
 import { BACKUP_ARTIFACT_EXTENSION, FAILED_RESTORE_SUFFIX, PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
 import { and, eq } from 'drizzle-orm';
 import { member as memberSchema, user as userScheme } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { packFolder } from '../../lib/backup/archive';
 import { landUpload } from '../../lib/backup/artifacts';
 import { withHomeSlot } from '../../lib/backup/jobs';
@@ -29,7 +29,8 @@ import { snapshotHome } from '../../lib/backup/snapshot-home';
 import * as verifyModule from '../../lib/backup/verify';
 import { getServerConfig } from '../../lib/config/server-config';
 import { atHome, getHome } from '../../lib/home/get-home';
-import type { TestContext } from '../setup';
+import { rejectionOf } from '../rejection-test-helpers';
+import type { TestContext, TestUser } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -38,15 +39,14 @@ import {
     driveGetList,
     driveUpload,
     eventually,
-    extractSessionToken,
     findOrFail,
+    freshUser,
     getTestContext,
-    rejectionOf,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { waitForJob } from './backup-test-helpers';
 
-type TestUser = { id: string; email: string; sessionToken: string };
 type ArtifactList = { artifacts: BackupArtifact[]; safetyCopies: BackupSafetyCopy[] };
 // node:fs/promises seen through the one readdir shape a safety copy's walk calls, so a spy on it needs no cast.
 // Other callers pass other options, which the spy hands on to the real readdir as they came.
@@ -54,11 +54,8 @@ type WalkedFs = {
     readdir: (path: PathLike, options: ObjectEncodingOptions & { withFileTypes: true }) => Promise<Dirent[]>;
 };
 
-const PASSWORD = 'testpassword123';
 // The home every job in this file works on: its own user, because a restore replaces the folder
 // wholesale and the shared context users are still in use by the rest of the suite.
-const TARGET_EMAIL = `backup-routes-target-${crypto.randomUUID()}@test.eigen.is`;
-const GUEST_EMAIL = `backup-routes-guest-${crypto.randomUUID()}@test.eigen.is`;
 
 let ctx: TestContext;
 let target: TestUser;
@@ -67,12 +64,6 @@ let mountId: string;
 let rootId: string;
 let artifactName: string;
 let finishedJobId: string;
-
-async function createUser(email: string, name: string): Promise<TestUser> {
-    const signUp = await auth.api.signUpEmail({ body: { email, password: PASSWORD, name } });
-    const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password: PASSWORD } });
-    return { id: signUp.user.id, email, sessionToken: extractSessionToken(signIn.headers) };
-}
 
 function adminRequest(path: string, options?: RequestInit): Promise<Response> {
     return authedRequest(ctx.alice.user.sessionToken, path, options);
@@ -86,21 +77,16 @@ function adminJson(path: string, body: Record<string, unknown>): Promise<Respons
     });
 }
 
-function waitForJob(jobId: string): Promise<BackupJob> {
-    return eventually(
-        async () => {
-            const job = await assertJson<BackupJob>(await adminRequest(`/admin/backup/jobs/${jobId}`));
-            return job.state === 'running' ? undefined : job;
-        },
-        `job ${jobId} to finish`,
-        25_000,
-    );
+// Waits in process, so the poll spends none of the rate limit, then reads the job as the admin's route reports it.
+async function finishedJob(jobId: string): Promise<BackupJob> {
+    await waitForJob(jobId);
+    return assertJson<BackupJob>(await adminRequest(`/admin/backup/jobs/${jobId}`));
 }
 
 async function startAndFinish(path: string, body?: Record<string, unknown>): Promise<BackupJob> {
     const res = body ? await adminJson(path, body) : await adminRequest(path, { method: 'POST' });
     const { jobId } = await assertJson<{ jobId: string }>(res);
-    return waitForJob(jobId);
+    return finishedJob(jobId);
 }
 
 function listArtifacts(ownerId: string): Promise<ArtifactList> {
@@ -144,8 +130,8 @@ function uploadRequest(name: string, bytes: Uint8Array<ArrayBuffer>, contentLeng
 describe('Backup routes', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
-        target = await createUser(TARGET_EMAIL, 'Backup Target');
-        const guest = await createUser(GUEST_EMAIL, 'Backup Guest');
+        target = await freshUser('Backup Target');
+        const guest = await freshUser('Backup Guest');
         guestId = guest.id;
         getAuthDrizzleDb().update(userScheme).set({ role: 'guest' }).where(eq(userScheme.id, guest.id)).run();
 
@@ -236,7 +222,7 @@ describe('Backup routes', () => {
         expect(artifact.verify.status).toBe('verified');
         expect(artifact.verify.failures).toEqual([]);
         expect(artifact.manifest?.ownerId).toBe(target.id);
-        expect(artifact.manifest?.email).toBe(TARGET_EMAIL);
+        expect(artifact.manifest?.email).toBe(target.email);
         expect(artifact.bytes).toBe(statSync(join(getBackupsDir(), artifactName)).size);
 
         const jobs = await assertJson<BackupJob[]>(await adminRequest(`/admin/backup/jobs?ownerId=${target.id}`));
@@ -252,7 +238,7 @@ describe('Backup routes', () => {
         expect(statuses).toEqual([200, 409]);
         const started = first.status === 200 ? first : second;
         const { jobId } = await assertJson<{ jobId: string }>(started);
-        expect((await waitForJob(jobId)).state).toBe('done');
+        expect((await finishedJob(jobId)).state).toBe('done');
     });
 
     test('refuses an artifact name that leaves the backups folder', async () => {
@@ -311,7 +297,7 @@ describe('Backup routes', () => {
             await adminRequest(`/admin/backup/artifacts/${name}/verify`, { method: 'POST' }),
         );
         expect((await adminRequest(`/admin/backup/artifacts/${name}`, { method: 'DELETE' })).status).toBe(409);
-        expect((await waitForJob(jobId)).state).toBe('done');
+        expect((await finishedJob(jobId)).state).toBe('done');
 
         expect((await adminRequest(`/admin/backup/artifacts/${name}`, { method: 'DELETE' })).status).toBe(200);
         expect(existsSync(join(getBackupsDir(), `${name}.manifest.json`))).toBe(false);
@@ -492,7 +478,7 @@ describe('Backup routes', () => {
         );
         const busy = await adminRequest(`/admin/backup/safety/${target.id}/${copy.name}/restore`, { method: 'POST' });
         expect(busy.status).toBe(409);
-        const running = await waitForJob(jobId);
+        const running = await finishedJob(jobId);
         expect(running.state).toBe('done');
         expect((await adminRequest(`/admin/backup/artifacts/${running.artifact}`, { method: 'DELETE' })).status).toBe(
             200,
@@ -527,7 +513,7 @@ describe('Backup routes', () => {
         );
         const refused = await adminRequest(`/admin/backup/safety/${target.id}/${copyName}`, { method: 'DELETE' });
         expect(refused.status).toBe(409);
-        expect((await waitForJob(jobId)).state).toBe('done');
+        expect((await finishedJob(jobId)).state).toBe('done');
         expect((await listArtifacts(target.id)).safetyCopies.map((entry) => entry.name)).toContain(copyName);
 
         // And the other way round: a delete holds the same one-per-home slot while it runs.
@@ -643,7 +629,7 @@ describe('Backup routes', () => {
     test("refuses to restore a deleted team's archive, which still lists and deletes", async () => {
         const organizationId = getServerConfig()?.orgId ?? '';
         await adminJson('/auth/organization/set-active', { organizationId });
-        const teamId = await createTeam(ctx, organizationId, `Backup Routes Gone ${Date.now()}`);
+        const teamId = await createTeam(ctx, organizationId, `Backup Routes Gone ${crypto.randomUUID()}`);
         const ownerId = teamOwnerId(teamId);
         await getHome(ownerId);
         const backup = await startAndFinish(`/admin/backup/home/${ownerId}`);
@@ -775,7 +761,7 @@ describe('Backup routes', () => {
                 ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
             });
             const { jobId } = await assertJson<{ jobId: string }>(res);
-            return waitForJob(jobId);
+            return finishedJob(jobId);
         }
 
         async function preRestoreCopy(ownerId: string): Promise<string> {
@@ -785,7 +771,7 @@ describe('Backup routes', () => {
         }
 
         beforeAll(async () => {
-            admin = await createUser(`backup-routes-admin-${crypto.randomUUID()}@test.eigen.is`, 'Backup Admin');
+            admin = await freshUser('Backup Admin');
             await getAuthDrizzleDb().update(memberSchema).set({ role: 'admin' }).where(membership(admin.id));
             await getHome(ctx.alice.user.id);
         });
@@ -880,7 +866,9 @@ describe('Backup routes', () => {
             const owner = ctx.alice.user;
             const organizationId = getServerConfig()?.orgId ?? '';
             await adminJson('/auth/organization/set-active', { organizationId });
-            const teamOwner = teamOwnerId(await createTeam(ctx, organizationId, `Backup Routes Team ${Date.now()}`));
+            const teamOwner = teamOwnerId(
+                await createTeam(ctx, organizationId, `Backup Routes Team ${crypto.randomUUID()}`),
+            );
             await getHome(teamOwner);
             const backup = `/admin/backup/home/${teamOwner}`;
             expect((await authedRequest(admin.sessionToken, backup, { method: 'POST' })).status).toBe(403);

@@ -32,6 +32,7 @@ import {
     ensureServer,
     eventually,
     findOrFail,
+    freshUser,
 } from '../setup';
 
 // createTestUser hits the auth DB directly, so the setup wizard must have run first.
@@ -203,7 +204,7 @@ describe('A folder with a folder nested under it', () => {
     let token: string;
 
     beforeAll(async () => {
-        const user = await createTestUser(`nested-${Date.now()}@test.eigen.is`, 'testpassword123', 'Nested Test');
+        const user = await freshUser('Nested Test');
         userId = user.id;
         token = user.sessionToken;
         expect((await authedRequest(token, `/home/${userId}/size`)).status).toBe(200);
@@ -238,7 +239,7 @@ describe('A folder name outside the ASCII letters and digits', () => {
         authedRequest(token, `/mail/${userId}/mailbox/${encodeURIComponent(name)}`).then((res) => mailboxRows(res));
 
     beforeAll(async () => {
-        email = `oddname-${Date.now()}@test.eigen.is`;
+        email = `oddname-${crypto.randomUUID()}@test.eigen.is`;
         const user = await createTestUser(email, 'testpassword123', 'Odd Name Test');
         userId = user.id;
         token = user.sessionToken;
@@ -291,7 +292,7 @@ describe('A folder name that cannot address a directory', () => {
     let messageId: string;
 
     beforeAll(async () => {
-        const email = `badname-${Date.now()}@test.eigen.is`;
+        const email = `badname-${crypto.randomUUID()}@test.eigen.is`;
         const user = await createTestUser(email, 'testpassword123', 'Bad Name Test');
         userId = user.id;
         token = user.sessionToken;
@@ -331,7 +332,7 @@ describe('A .INBOX folder is the Maildir root, not a mailbox of its own', () => 
     let email: string;
 
     beforeAll(async () => {
-        email = `inboxalias-${Date.now()}@test.eigen.is`;
+        email = `inboxalias-${crypto.randomUUID()}@test.eigen.is`;
         const user = await createTestUser(email, 'testpassword123', 'Inbox Alias Test');
         userId = user.id;
         token = user.sessionToken;
@@ -489,7 +490,7 @@ describe('A standard folder an IMAP client removes gets its watcher back', () =>
     let token: string;
 
     beforeAll(async () => {
-        const user = await createTestUser(`rewatch-${Date.now()}@test.eigen.is`, 'testpassword123', 'Rewatch Test');
+        const user = await freshUser('Rewatch Test');
         userId = user.id;
         token = user.sessionToken;
         // The first listing attaches the standard folders' watchers.
@@ -507,8 +508,8 @@ describe('A standard folder an IMAP client removes gets its watcher back', () =>
         const sse = await collectSSE(userId);
         try {
             rmSync(boxDir(userId, MAILBOX_JUNK), { recursive: true });
-            // An IMAP client's DELETE and CREATE are two round trips. A sleep, not a wait: on macOS the removal
-            // mostly fires no watcher event to await.
+            // A sleep, not a fence: the gap between an IMAP client's DELETE and CREATE is what lets the old watcher die
+            // first, and on macOS the removal mostly fires no event to await. Without the listing's re-attach it fails.
             await Bun.sleep(100);
             seedMaildirFolder(userId, MAILBOX_JUNK);
             await listMailboxes(token, userId);

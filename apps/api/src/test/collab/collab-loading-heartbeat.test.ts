@@ -1,11 +1,11 @@
 import type { Mock } from 'bun:test';
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { COLLAB_AWARENESS_MESSAGE } from '@workspace/lib/constants/collab';
-import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as decoding from 'lib0/decoding';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { startLoadingHeartbeat } from '../../lib/collab/loading-heartbeat';
+import { makeSpyConn } from '../collab-test-helpers';
 
 // The WS route speaks BEFORE the doc load: y-websocket hard-closes after 30s
 // without a message (a hardcoded client constant) and retries on a ~2.5s backoff,
@@ -14,19 +14,6 @@ import { startLoadingHeartbeat } from '../../lib/collab/loading-heartbeat';
 // heartbeat is the unit the route wires in open(); the upgrade itself can't
 // complete under app.handle(), so it is pinned here at its seam. A test runs
 // the interval's callback by hand, with no wait.
-
-type SpyConn = ServerWebSocket<undefined> & { readyState: number; sent: Uint8Array[] };
-
-function makeSpyConn(): SpyConn {
-    const conn = {
-        readyState: 1, // OPEN
-        sent: [] as Uint8Array[],
-        send(data: Uint8Array) {
-            conn.sent.push(data);
-        },
-    };
-    return conn as unknown as SpyConn;
-}
 
 describe('startLoadingHeartbeat', () => {
     let intervals: Mock<typeof setInterval>;
@@ -78,7 +65,7 @@ describe('startLoadingHeartbeat', () => {
     test('stops sending once the socket is no longer open', () => {
         const conn = makeSpyConn();
         const stop = startLoadingHeartbeat(conn);
-        conn.readyState = 3; // CLOSED
+        conn.readyState = WebSocket.CLOSED;
         tick();
         expect(conn.sent.length).toBe(1);
         stop();

@@ -18,7 +18,8 @@ import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
 import { MaildirStore, readMailTotalSize } from '../../lib/mail/maildir-store';
 import { boxDir, makeEml, seedMaildirFolder } from '../mail-test-helpers';
-import { createTestUser, ensureServer, eventually, present, rejectionOf, TEST_DATA_DIR } from '../setup';
+import { rejectionOf } from '../rejection-test-helpers';
+import { ensureServer, eventually, freshUser, present, TEST_DATA_DIR } from '../setup';
 
 // Durability can only be proven by killing the machine, so what these tests pin is the protocol that buys
 // it: the bytes are fsynced before the rename that publishes them, and every directory whose entries the
@@ -33,11 +34,7 @@ beforeAll(async () => {
 
 // A user per test: a fault test leaves files in new/ or tmp/ that another test's listing or directory read sees.
 async function mailUser() {
-    const user = await createTestUser(
-        `durability-${crypto.randomUUID()}@test.eigen.is`,
-        'testpassword123',
-        'Durability',
-    );
+    const user = await freshUser('Durability');
     // The welcome mail is filed straight into cur/ with its row, so new/ is empty below.
     const home = await getHome(user.id);
     const box = (mailbox: string) => boxDir(user.id, mailbox);

@@ -143,14 +143,14 @@ export async function restoreHome(
 }
 
 // A remote mount needs no work: every restore takes fresh keys, so the objects the copy points at are still there.
+// The route has judged the copy a pre-restore one before it starts the job.
 export async function restoreSafetyCopy(
     ownerId: string,
     name: string,
     jobId: string,
     onProgress?: BackupProgress,
 ): Promise<void> {
-    const { folder, homeDir, kind } = await resolveSafetyCopy(ownerId, name);
-    if (kind !== 'pre-restore') throw new ApiError(400, `${name} is not a pre-restore copy of this home`);
+    const { folder, homeDir } = await resolveSafetyCopy(ownerId, name);
     if (!fs.existsSync(folder)) throw new ApiError(404, `${name} is not beside this home`);
     // A safety copy of a home whose owner is gone is a delete candidate, not a restore: the folder on its own leaves a
     // home nobody can sign in to. Restoring a deleted user goes through an artifact, which carries their auth rows.

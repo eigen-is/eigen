@@ -21,6 +21,7 @@ import {
 import { FakeS3Server } from '../fake-s3-server';
 import { pendingUploadCount } from '../fault-storage-helpers';
 import { overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
+import { statusOf } from '../rejection-test-helpers';
 
 // Live-S3 suite (audit test-gap 1): pins the network-touching S3Storage surface and the S3-mount
 // trash lifecycle against a real S3 — the scripts/s3-local MinIO harness. Opt-in: set
@@ -52,7 +53,7 @@ if (!endpoint) {
     }
 }
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-s3-minio-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-s3-minio-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
 function createGetLocalDatabase(baseDir: string) {
@@ -348,7 +349,10 @@ describe('hardenS3Bucket reason mapping', () => {
 // S3 namespace, others in none or their own (GCS), and Go's encoder (MinIO) writes an apostrophe as `&#39;`.
 const S3_XMLNS = 'http://s3.amazonaws.com/doc/2006-03-01/';
 const GCS_XMLNS = 'http://doc.s3.amazonaws.com/2006-03-01';
-const BUCKET_CONFIG_DIR = join(import.meta.dir, `../../../../../data-test/test-s3-bucket-config-${Date.now()}`);
+const BUCKET_CONFIG_DIR = join(
+    import.meta.dir,
+    `../../../../../data-test/test-s3-bucket-config-${crypto.randomUUID()}`,
+);
 
 function ourRule(prefix: string, days = 30): string {
     return (
@@ -599,9 +603,7 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
 
     test('a copy of an object that is gone answers 410', async () => {
         const storage = new S3Storage(s3Config);
-        await expect(storage.copy('direct/never-written.txt', 'direct/never-copied.txt')).rejects.toMatchObject({
-            status: 410,
-        });
+        expect(await statusOf(storage.copy('direct/never-written.txt', 'direct/never-copied.txt'))).toBe(410);
         expect(await storage.exists('direct/never-copied.txt')).toBe(false);
     });
 

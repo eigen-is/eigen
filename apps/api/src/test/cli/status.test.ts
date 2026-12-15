@@ -5,11 +5,7 @@ import pkg from '../../../../../package.json' with { type: 'json' };
 import { buildServerArchiveName } from '../../lib/backup/paths';
 import type { ControlStatus } from '../../lib/config/server-status';
 import { runCli } from '../cli-test-helpers';
-import { TEST_DATA_DIR } from '../test-env';
-
-// The --running timeout is a constant of ten seconds, so the test that waits it out runs on CI and locally only on
-// request.
-const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
+import { runSlow, TEST_DATA_DIR } from '../test-env';
 
 const status = (...flags: string[]) =>
     runCli(['status', '--services=', ...flags], {
@@ -327,7 +323,7 @@ describe('the Backup row', () => {
     });
 
     // A hung API would otherwise hold every stop, since the control socket sets no timeout of its own. Without the
-    // CLI's timeout the question hangs past the test's.
+    // CLI's timeout the question hangs past the test's. Slow: it waits out that timeout, a constant of ten seconds.
     test.skipIf(!runSlow)('--running gives up on a socket that takes the question and never answers', async () => {
         const hung = Bun.listen({ unix: join(TEST_DATA_DIR, 'hung.sock'), socket: { data: () => {} } });
         try {

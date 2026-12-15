@@ -1751,7 +1751,7 @@ const V1_SQL = `
             `;
 
 describe('Chat room-db schema migrations', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-chat-mig-${Date.now()}`);
+    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-chat-mig-${crypto.randomUUID()}`);
     let counter = 0;
     const nextDbPath = () => join(TEST_DIR, `chatroom-${counter++}.db`);
 

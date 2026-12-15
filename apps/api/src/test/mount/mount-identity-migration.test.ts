@@ -6,6 +6,7 @@ import { openLocalDatabase } from '../../lib/core/managed-database';
 import { MOUNT_DB_CONFIG, mountDbConfig } from '../../lib/mount/db-config';
 import { accountsFrom, NotConvertedError } from '../../lib/user/update-accounts';
 import { readRows, schemaVersionAt, writeDatabaseAt } from '../db-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../setup';
 
 const DIR = join(TEST_DATA_DIR, 'mount-identity-migration');
@@ -161,7 +162,7 @@ describe('metadata.db v11, the share entries', () => {
         const filePath = writeV9((db) => addPath(db, { id: 'member', acl: [share('anna@acme.test')] }));
 
         for (const _attempt of [1, 2]) {
-            const refused = await openLocalDatabase(MOUNT_DB_CONFIG, filePath).catch((error: unknown) => error);
+            const refused = await rejectionOf(openLocalDatabase(MOUNT_DB_CONFIG, filePath));
             expect(refused).toBeInstanceOf(NotConvertedError);
             // Listing the sheets needs no accounts, so that migration stays done.
             expect(schemaVersionAt(filePath)).toBe(10);
@@ -294,7 +295,7 @@ describe('metadata.db v12, the history', () => {
         const filePath = writeV11((db) => addEvent(db, 'member', ANNA));
 
         for (const _attempt of [1, 2]) {
-            const refused = await openLocalDatabase(MOUNT_DB_CONFIG, filePath).catch((error: unknown) => error);
+            const refused = await rejectionOf(openLocalDatabase(MOUNT_DB_CONFIG, filePath));
             expect(refused).toBeInstanceOf(NotConvertedError);
             expect(schemaVersionAt(filePath)).toBe(11);
             expect(readRows(filePath, 'SELECT actorUserId, actorEmail FROM file_events')).toEqual([

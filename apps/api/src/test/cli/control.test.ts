@@ -1,4 +1,15 @@
-import { afterAll, afterEach, beforeAll, describe, expect, jest, setSystemTime, spyOn, test } from 'bun:test';
+import {
+    afterAll,
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    jest,
+    setSystemTime,
+    spyOn,
+    test,
+} from 'bun:test';
 import {
     copyFileSync,
     existsSync,
@@ -44,10 +55,13 @@ import {
     removeServerRecords,
     serverManifestOf,
     serverRecords,
+    waitForJob,
     writeServerRecord,
 } from '../backup/backup-test-helpers';
 import * as cli from '../cli-test-helpers';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import { CLEARED_S3, DUMMY_S3 } from '../fault-storage-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import {
     collectSSE,
@@ -57,10 +71,10 @@ import {
     getTestContext,
     hasSession,
     present,
-    rejectionOf,
     signsIn,
     TEST_DATA_DIR,
 } from '../setup';
+import { runSlow } from '../test-env';
 import { turnOnTwoFactor, twoFactorState } from '../two-factor-test-helpers';
 
 const FIXTURE_CERT = join(import.meta.dir, '../fixtures/control/expires-2036.crt');
@@ -69,9 +83,6 @@ const SOCKET = join(TEST_DATA_DIR, 'c.sock');
 const OLD_PASSWORD = 'old-password-1';
 // Nothing listens there; the secret is one no output may carry.
 const UNREACHABLE = { ...DUMMY_S3, secretAccessKey: 'backup-secret-never-shown' };
-// The CLI's give-up timeouts are constants of ten seconds and Bun's idle check takes seconds to pass, so the tests that
-// wait them out run on CI and locally only on request.
-const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
 
 // Each run its own address, so a rerun of the file finds no account left by the last.
 const uniqueEmail = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
@@ -99,6 +110,11 @@ const runInTerminal = (args: string[], env: cli.CliEnv, answers: { when: string;
 
 let socket: ReturnType<typeof startControlSocket>;
 
+restoreEnvAfterEach(['EIGEN_CONTROL_SOCKET']);
+beforeEach(() => {
+    process.env['EIGEN_CONTROL_SOCKET'] = SOCKET;
+});
+
 beforeAll(async () => {
     await ensureServer();
     process.env['EIGEN_CONTROL_SOCKET'] = SOCKET;
@@ -107,7 +123,6 @@ beforeAll(async () => {
 
 afterAll(() => {
     socket.stop(true);
-    delete process.env['EIGEN_CONTROL_SOCKET'];
 });
 
 describe('control socket', () => {
@@ -116,7 +131,6 @@ describe('control socket', () => {
         writeFileSync(path, 'left over by a killed process');
         process.env['EIGEN_CONTROL_SOCKET'] = path;
         const server = startControlSocket();
-        process.env['EIGEN_CONTROL_SOCKET'] = SOCKET;
         try {
             expect(statSync(path).isSocket()).toBe(true);
             expect(statSync(path).mode & 0o777).toBe(0o600);
@@ -130,13 +144,9 @@ describe('control socket', () => {
 
     test('a folder it cannot bind in is named, with who must be able to write it', () => {
         process.env['EIGEN_CONTROL_SOCKET'] = join(TEST_DATA_DIR, 'no-such-folder', 'c.sock');
-        try {
-            expect(() => startControlSocket()).toThrow(
-                `Could not open the control socket ${join(TEST_DATA_DIR, 'no-such-folder', 'c.sock')}: its folder must be writable by the API user (uid 1000).`,
-            );
-        } finally {
-            process.env['EIGEN_CONTROL_SOCKET'] = SOCKET;
-        }
+        expect(() => startControlSocket()).toThrow(
+            `Could not open the control socket ${join(TEST_DATA_DIR, 'no-such-folder', 'c.sock')}: its folder must be writable by the API user (uid 1000).`,
+        );
     });
 
     test('a call keeps the fetch idle timeout, so a hung API fails it instead of hanging it', async () => {
@@ -786,17 +796,6 @@ function getJob(id: string): Promise<Response> {
     return controlRouter.handle(new Request(`http://eigen/backup/jobs/${id}`));
 }
 
-function waitForControlJob(id: string): Promise<ControlBackupJob> {
-    return eventually(
-        async () => {
-            const job: ControlBackupJob = await (await getJob(id)).json();
-            return job.state === 'running' ? undefined : job;
-        },
-        `server backup ${id} to end`,
-        25_000,
-    );
-}
-
 // A start that asked to wait has reached the wait for the org's slot: resolves then, with the wait itself.
 function parkedStarts(): { parked: Promise<{ wait: Promise<unknown> }>; restore(): void } {
     const orgSlot = orgOwnerId(getPublicConfig().orgId);
@@ -834,7 +833,8 @@ describe('the server backup on the control socket', () => {
             const started: ControlBackupJob = await res.json();
             expect(started.state).toBe('running');
             expect(started.artifact).toStartWith('server-manual-full-');
-            const job = await waitForControlJob(started.id);
+            await waitForJob(started.id);
+            const job: ControlBackupJob = await (await getJob(started.id)).json();
             expect(job.error).toBeUndefined();
             expect(job).toMatchObject({ state: 'done', artifact: started.artifact });
             const artifact = present(started.artifact, 'the archive name');
@@ -866,7 +866,7 @@ describe('the server backup on the control socket', () => {
                 const second: ControlBackupJob = await res.json();
                 expect(backupJobs.getBackupJob(first.id)?.state).toBe('done');
                 expect(second.artifact).toStartWith('server-pre-update-full-');
-                expect((await waitForControlJob(second.id)).state).toBe('done');
+                expect((await waitForJob(second.id)).state).toBe('done');
             } finally {
                 held.restore();
                 starts.restore();
@@ -1123,7 +1123,7 @@ describe('the server backup on the control socket', () => {
                 caller.abort();
                 expect(await waiting).toBeNull();
                 held.release();
-                expect((await waitForControlJob(running.id)).state).toBe('done');
+                expect((await waitForJob(running.id)).state).toBe('done');
                 // The parked start settles once the slot frees: refused, since its caller is gone.
                 expect((await rejectionOf(parked.wait)).name).toBe('AbortError');
                 expect(serverRecords().filter((name) => name.startsWith('server-pre-update-'))).toEqual([]);

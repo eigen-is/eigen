@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { eventLoopTurn } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import type { User } from '../../lib/user';
 import { STALL_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
@@ -19,8 +20,6 @@ import {
 } from '../setup';
 
 type DriveT = Awaited<ReturnType<typeof getHome>>['drive'];
-
-const macrotask = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 describe('chat restore racing message posts', () => {
     let ctx: TestContext;
@@ -59,7 +58,7 @@ describe('chat restore racing message posts', () => {
                         body: JSON.stringify({ content: `during-${i}-${j}` }),
                     });
                     statuses.push(res.status);
-                    if (j % 2 === 0) await macrotask();
+                    if (j % 2 === 0) await eventLoopTurn();
                 }
             })();
             const [restoreRes] = await Promise.allSettled([

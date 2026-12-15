@@ -9,11 +9,12 @@ import { LocalStorage } from '../../lib/storage/local-storage';
 import { FakeS3Server } from '../fake-s3-server';
 import { createGetLocalDatabase, createS3MountConfig, openFaultMount, waitFor } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 
 // A folder's delete and an emptied trash remove their objects in batches: one DeleteObjects per thousand keys on S3,
 // one statement for the pending uploads of every key, and a thumbnail only where a row names one.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-batch-delete-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-batch-delete-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
 type Seeded = { folderId: string; files: { id: string; key: string }[] };
@@ -197,9 +198,9 @@ describe('Batch delete on S3', () => {
         const cancel = spyOn(mount.uploadQueue, 'cancel').mockRejectedValue(new Error('database closed'));
         const warn = spyOn(console, 'warn').mockImplementation(() => {});
         try {
-            const failure = await mount
-                .removeObjects(files.map(({ id, key }) => ({ id, file: key, thumbnail: null })))
-                .catch((error: unknown) => error);
+            const failure = await rejectionOf(
+                mount.removeObjects(files.map(({ id, key }) => ({ id, file: key, thumbnail: null }))),
+            );
             expect(failure).toBeInstanceOf(Error);
             expect(warn.mock.calls.filter((call) => call.join(' ').includes('stays behind'))).toHaveLength(3);
         } finally {

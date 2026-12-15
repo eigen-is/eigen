@@ -17,6 +17,7 @@ import {
     stageAvatar,
     validContact,
 } from '../contacts-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 
 // The avatar cache's files; the folder appears with the first write or the open's background sweep.
 const avatarFilesOf = (dir: string) => (existsSync(avatarsDirOf(dir)) ? readdirSync(avatarsDirOf(dir)) : []);
@@ -268,12 +269,20 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
         // A non-empty avatar URL that differs from the stored cache URL but points at no staged file — the
         // shape cleanupAvatarImages leaves when it sweeps a freshly-staged-but-unsaved file. Silently clearing
         // the existing photo would lose it, so the save must hard-fail.
-        await expect(
-            contacts.updateContact(
-                id,
-                validContact({ firstName: 'Hold', lastName: 'Photo', avatar: `contacts/${user.id}/avatar/gone.webp` }),
-            ),
-        ).rejects.toThrow('Avatar upload could not be found');
+        expect(
+            (
+                await rejectionOf(
+                    contacts.updateContact(
+                        id,
+                        validContact({
+                            firstName: 'Hold',
+                            lastName: 'Photo',
+                            avatar: `contacts/${user.id}/avatar/gone.webp`,
+                        }),
+                    ),
+                )
+            ).message,
+        ).toContain('Avatar upload could not be found');
 
         // The throw is before the file write: the PHOTO line and the projection URL are untouched.
         expect(photoBlock(await cardTextOf(contacts, `${id}.vcf`))).toBe(photoBefore);
@@ -297,9 +306,15 @@ describe('Contacts inline PHOTO / derived avatar cache', () => {
         const db = contacts.db;
         const before = db.select().from(contactsSchema.contacts).all().length;
 
-        await expect(
-            contacts.addContact(validContact({ firstName: 'NoPic', avatar: `contacts/${user.id}/avatar/gone.webp` })),
-        ).rejects.toThrow('Avatar upload could not be found');
+        expect(
+            (
+                await rejectionOf(
+                    contacts.addContact(
+                        validContact({ firstName: 'NoPic', avatar: `contacts/${user.id}/avatar/gone.webp` }),
+                    ),
+                )
+            ).message,
+        ).toContain('Avatar upload could not be found');
 
         // The guard fires before the commit, so no row and no blob exist for it.
         expect(db.select().from(contactsSchema.contacts).all().length).toBe(before);

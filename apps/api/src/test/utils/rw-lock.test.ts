@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { RWLock } from '../../utils/rw-lock';
+import { rejectionOf } from '../rejection-test-helpers';
 
 // Pure deferreds: a grant the lock withholds either reorders `order` or deadlocks the test.
 describe('RWLock', () => {
@@ -95,7 +96,7 @@ describe('RWLock', () => {
             throw new Error('boom');
         });
         const next = lock.exclusive(async () => 'next');
-        await expect(failing).rejects.toThrow('boom');
+        expect((await rejectionOf(failing)).message).toContain('boom');
         expect(await next).toBe('next');
     });
 

@@ -6,9 +6,11 @@ import { organization } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { PATHS } from '../../lib/config/paths';
 import type { DatabaseConfig, SchemaType } from '../../lib/core';
+import { eventLoopTurn } from '../../lib/core';
 import { Drive } from '../../lib/drive';
 import { SHARED_DB_CONFIG } from '../../lib/drive/db-config';
 import { atHome, evictHome, getHome, getUserHome } from '../../lib/home/get-home';
+import { rejectionOf } from '../rejection-test-helpers';
 import { getTestContext } from '../setup';
 
 // getHome must not open a replacement Home on the same database files while the outgoing home is
@@ -110,7 +112,7 @@ describe('getHome teardown race', () => {
         const home = await getHome(userId);
 
         await home.close();
-        await expect(home.getLocalDatabase(SHARED_DB_CONFIG, PATHS.DRIVE.SHARED_DB)).rejects.toThrow(
+        expect((await rejectionOf(home.getLocalDatabase(SHARED_DB_CONFIG, PATHS.DRIVE.SHARED_DB))).message).toContain(
             'Reloading. Try again in a moment.',
         );
     });
@@ -121,7 +123,7 @@ describe('getHome teardown race', () => {
         const home = await getHome(userId);
 
         const closing = home.close();
-        await expect(home.getLocalDatabase(SHARED_DB_CONFIG, 'probe.db')).rejects.toThrow(
+        expect((await rejectionOf(home.getLocalDatabase(SHARED_DB_CONFIG, 'probe.db'))).message).toContain(
             'Reloading. Try again in a moment.',
         );
         await closing;
@@ -129,7 +131,7 @@ describe('getHome teardown race', () => {
 
     test('an owner whose home fails to build is not left in the cache', async () => {
         const ownerId = 'abcdefghijklmnopqrstuvwxyz012345';
-        await expect(getHome(ownerId)).rejects.toThrow('User not found');
+        expect((await rejectionOf(getHome(ownerId))).message).toContain('User not found');
         expect(atHome(ownerId)).toBe(false);
     });
 
@@ -155,7 +157,7 @@ describe('getHome teardown race', () => {
         const old = await getUserHome(userId);
         await old.close();
 
-        await expect(old.settings.set({ theme: 'dark' })).rejects.toMatchObject({
+        expect(await rejectionOf(old.settings.set({ theme: 'dark' }))).toMatchObject({
             status: 503,
             message: 'Reloading. Try again in a moment.',
         });
@@ -169,7 +171,7 @@ describe('getHome teardown race', () => {
 
         const first = home.settings.set({ celebrations: false });
         const closing = home.close();
-        await expect(home.settings.set({ theme: 'dark' })).rejects.toMatchObject({
+        expect(await rejectionOf(home.settings.set({ theme: 'dark' }))).toMatchObject({
             status: 503,
             message: 'Reloading. Try again in a moment.',
         });
@@ -196,7 +198,7 @@ describe('getHome teardown race', () => {
             const closing = home.close().then(() => {
                 closed = true;
             });
-            await Bun.sleep(0);
+            await eventLoopTurn();
             expect(write).toHaveBeenCalledTimes(1);
             expect(closed).toBe(false);
 
@@ -253,8 +255,12 @@ describe('getHome teardown race', () => {
                 },
             ],
         };
-        await expect(home.getLocalDatabase(broken, 'broken-probe.db')).rejects.toThrow('broken migration');
-        await expect(home.getLocalDatabase(broken, 'broken-probe.db')).rejects.toThrow('broken migration');
+        expect((await rejectionOf(home.getLocalDatabase(broken, 'broken-probe.db'))).message).toContain(
+            'broken migration',
+        );
+        expect((await rejectionOf(home.getLocalDatabase(broken, 'broken-probe.db'))).message).toContain(
+            'broken migration',
+        );
         expect(opens).toBe(2);
         const errors = spyOn(console, 'error').mockImplementation(() => {});
         try {
@@ -365,7 +371,7 @@ describe('getHome teardown race', () => {
                 closingMidWork = home.closing;
                 throw new Error('work failed');
             });
-            await expect(work).rejects.toThrow('work failed');
+            expect((await rejectionOf(work)).message).toContain('work failed');
             expect(closingMidWork).toBe(false);
             jest.advanceTimersByTime(USER_IDLE_MS + 60_000);
             expect(home.closing).toBe(true);

@@ -13,7 +13,7 @@ import { assertJson, authedRequest, collectSSE, getTestContext, TEST_PNG_BYTES }
 
 // A docx import into a doc on an S3 mount: its image goes through Drive into the bucket and reads back from it.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-doc-import-s3-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-doc-import-s3-${crypto.randomUUID()}`);
 const MOUNT_ID = 'import-s3';
 
 let ctx: TestContext;

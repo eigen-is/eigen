@@ -344,11 +344,7 @@ describe('Share Registry', () => {
             expect(preDriveFound).toBeUndefined();
 
             // Add the new user to the team — triggers teamMember.create.after hook
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: teamUserId }),
-            });
+            await addMember(ctx, teamId, teamUserId);
 
             // After joining team: should have the shared calendar
             const postCalRes = await authedRequest(teamUserToken, `/calendar/${teamUserId}/shared`);
@@ -397,11 +393,7 @@ describe('Share Registry', () => {
             const teamOwner = teamOwnerId(team.id);
 
             // Alice must be a team member to write to the team drive.
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId: team.id, userId: ctx.alice.user.id }),
-            });
+            await addMember(ctx, team.id, ctx.alice.user.id);
 
             await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwner}/mount`, {
                 method: 'POST',
@@ -534,11 +526,7 @@ describe('Share Registry', () => {
             });
             const team = (await teamRes.json()) as { id: string; name: string };
             const teamOwner = teamOwnerId(team.id);
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId: team.id, userId: ctx.alice.user.id }),
-            });
+            await addMember(ctx, team.id, ctx.alice.user.id);
             await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwner}/mount`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },

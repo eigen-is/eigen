@@ -1,3 +1,7 @@
+// A Calendar over a temp home with no booted app, the way the calendar store tests build one, and the reads they
+// assert with: a resource's stored bytes, its row, the projected events and the bytes the rows hold. The owner is a
+// real row in the server's users database, since a write looks up the people it adds.
+
 import { join } from 'node:path';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import { and, eq, sql } from 'drizzle-orm';
@@ -9,14 +13,12 @@ import type { ParsedEvent } from '../lib/ical/ical-parse';
 import type { TestHome } from './home-test-helpers';
 import { openTestHome } from './home-test-helpers';
 import { testRef } from './reference-test-helpers';
-import { ensureServer } from './setup';
+import { ensureServer, present } from './setup';
 
-// One scratch root per test run, wiped by each test file's beforeAll.
-export const CALENDAR_TEST_ROOT = join(import.meta.dir, `../../../../data-test/test-calendar-${Date.now()}`);
+// One scratch root per worker, wiped by each test file's beforeAll.
+export const CALENDAR_TEST_ROOT = join(import.meta.dir, `../../../../data-test/test-calendar-${crypto.randomUUID()}`);
 
-// Isolated Calendar instance over a temp home dir — see home-test-helpers.ts for the stub Home under it, and
-// `reopen()` on the harness for the restart simulation. A write looks up the people it adds, so the owner is a member
-// in the server's users database, as every calendar's owner is.
+// `reopen()` on what it returns simulates a restart.
 export async function makeCalendar(): Promise<TestHome<Calendar>> {
     await ensureServer();
     const id = crypto.randomUUID().replaceAll('-', '');
@@ -64,18 +66,24 @@ export async function defaultCalendarId(harness: TestHome<Calendar>): Promise<st
 }
 
 export const resourceRowOf = (calendar: Calendar, calendarId: string, uri: string) =>
-    calendar.db
-        .select()
-        .from(schema.resources)
-        .where(and(eq(schema.resources.calendarId, calendarId), eq(schema.resources.uri, uri)))
-        .get()!;
+    present(
+        calendar.db
+            .select()
+            .from(schema.resources)
+            .where(and(eq(schema.resources.calendarId, calendarId), eq(schema.resources.uri, uri)))
+            .get(),
+        `the row of ${calendarId}/${uri}`,
+    );
 
 // The bytes the rows really hold, which the running counter must agree with.
 export const storedBytes = (calendar: Calendar): number =>
-    calendar.db
-        .select({ total: sql<number>`COALESCE(SUM(length(${schema.resources.ics})), 0)` })
-        .from(schema.resources)
-        .get()!.total;
+    present(
+        calendar.db
+            .select({ total: sql<number>`COALESCE(SUM(length(${schema.resources.ics})), 0)` })
+            .from(schema.resources)
+            .get(),
+        'the sum of the stored bytes',
+    ).total;
 
 // A REQUEST as inbound mail hands it over: one event, linked by its verified sender and its UID alone.
 export const receiveMailed = (calendar: Calendar, parsed: ParsedEvent, sender: string): Promise<void> =>

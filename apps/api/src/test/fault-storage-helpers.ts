@@ -1,3 +1,8 @@
+// The storage double the drive resilience suites share, such as the upload queue and mutation sync tests: a
+// StorageBackend over a real LocalStorage whose writes can fail, stall, hang or be parked, whose exists() probes can
+// fail, and whose reads can fail for chosen keys. The test holds and releases every fault, and a Mount over it
+// drives its upload retries by hand.
+
 import { Database } from 'bun:sqlite';
 import { jest, spyOn } from 'bun:test';
 import { join } from 'node:path';
@@ -20,10 +25,6 @@ import { STORAGE_TIMEOUT_MS, UPLOAD_PUT_TIMEOUT_MS } from '../lib/storage/deadli
 import { LocalStorage } from '../lib/storage/local-storage';
 import * as timing from '../utils/timing';
 import { FakeS3Server } from './fake-s3-server';
-
-// Shared storage double for the resilience suites (upload queue, mutation sync, create/open paths):
-// a StorageBackend over a real LocalStorage whose writes can fail, be delayed, hang or be parked,
-// whose exists() probes can fail, and whose reads can fail for chosen keys.
 
 export type ParkedWrite = {
     key: string;
@@ -79,12 +80,13 @@ export class FaultStorage implements StorageBackend {
         match: (p: ParkedWrite) => boolean | Promise<boolean>,
         timeoutMs = 3_000,
     ): Promise<ParkedWrite> {
-        const end = Date.now() + timeoutMs;
+        // A timer, not a clock read: a test may hold Date still while it waits.
+        const deadline = AbortSignal.timeout(timeoutMs);
         for (;;) {
             for (const p of this.parked) {
                 if (!p.landed && (await match(p))) return p;
             }
-            if (Date.now() > end) throw new Error('waitForParked timeout');
+            if (deadline.aborted) throw new Error(`No parked write matched within ${timeoutMs}ms`);
             await new Promise<void>((r) => {
                 this.parkWaiters.push(r);
                 setTimeout(r, 25);
@@ -356,9 +358,10 @@ export async function countBackingRows(mount: Mount, id: string, tmpDir: string)
 }
 
 export async function waitFor(cond: () => boolean | Promise<boolean>, timeoutMs = 2_000): Promise<void> {
-    const deadline = Date.now() + timeoutMs;
+    // A timer, not a clock read, as in waitForParked.
+    const deadline = AbortSignal.timeout(timeoutMs);
     while (!(await cond())) {
-        if (Date.now() > deadline) throw new Error('waitFor timed out');
+        if (deadline.aborted) throw new Error(`The condition did not hold within ${timeoutMs}ms`);
         await Bun.sleep(5);
     }
 }

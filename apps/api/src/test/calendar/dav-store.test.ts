@@ -8,6 +8,7 @@ import * as schema from '../../lib/calendar/schema';
 import { CALENDAR_TEST_ROOT, makeCalendar, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
 
 const event = (uid: string, summary: string, extra: string[] = []): string[] => [
     'BEGIN:VEVENT',
@@ -43,7 +44,7 @@ describe('putResource', () => {
             allDay: false,
         });
 
-        expect(write).rejects.toMatchObject({ status: 413 });
+        expect(await statusOf(write)).toBe(413);
         await write.catch(() => {});
         expect(await harness.instance.listResources(calendarId)).toHaveLength(0);
         expect(await harness.instance.size()).toBe(0);
@@ -344,16 +345,20 @@ describe('an override names its parent', () => {
         await put(harness.instance, source, 'series.ics', recurring('parented@eigen'));
         const parent = storedEvents(harness.instance, source)[0];
 
-        await expect(
-            harness.instance.createEvent(other, {
-                title: 'Moved occurrence',
-                startTime: new Date('2026-04-08T12:00:00Z'),
-                endTime: new Date('2026-04-08T13:00:00Z'),
-                allDay: false,
-                parentEventId: parent.id,
-                recurrenceDate: '2026-04-08',
-            }),
-        ).rejects.toThrow('Event not found');
+        expect(
+            (
+                await rejectionOf(
+                    harness.instance.createEvent(other, {
+                        title: 'Moved occurrence',
+                        startTime: new Date('2026-04-08T12:00:00Z'),
+                        endTime: new Date('2026-04-08T13:00:00Z'),
+                        allDay: false,
+                        parentEventId: parent.id,
+                        recurrenceDate: '2026-04-08',
+                    }),
+                )
+            ).message,
+        ).toContain('Event not found');
         expect(await harness.instance.listResources(other)).toHaveLength(0);
     });
 

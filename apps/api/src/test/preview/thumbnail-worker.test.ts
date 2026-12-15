@@ -6,9 +6,10 @@ import * as path from 'node:path';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
 import { generateImagePreview } from '../../lib/shared/thumbnails';
+import { rejectionOf } from '../rejection-test-helpers';
 
 const execFileAsync = promisify(execFile);
-const TMP_DIR = path.join(os.tmpdir(), `eigen-thumbnail-worker-test-${Date.now()}`);
+const TMP_DIR = path.join(os.tmpdir(), `eigen-thumbnail-worker-test-${crypto.randomUUID()}`);
 
 // exiftool-vendored ships the binary the worker's fallback shells out to.
 const { exiftool } = await import('exiftool-vendored');
@@ -50,8 +51,8 @@ describe('thumbnail worker scratch files', () => {
         const red = await thumbnailOnlyJpeg('red', { r: 220, g: 20, b: 20 });
         const blue = await thumbnailOnlyJpeg('blue', { r: 20, g: 20, b: 220 });
         // If sharp could decode these the conversions would never reach the fallback and prove nothing.
-        await expect(sharp(red).metadata()).rejects.toThrow();
-        await expect(sharp(blue).metadata()).rejects.toThrow();
+        expect(await rejectionOf(sharp(red).metadata())).toBeInstanceOf(Error);
+        expect(await rejectionOf(sharp(blue).metadata())).toBeInstanceOf(Error);
 
         fs.writeFileSync(path.join(TMP_DIR, 'red.source'), red);
         fs.writeFileSync(path.join(TMP_DIR, 'blue.source'), blue);

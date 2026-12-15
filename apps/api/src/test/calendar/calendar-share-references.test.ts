@@ -4,7 +4,7 @@ import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { lyingReferences } from '../lying-references';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer } from '../setup';
+import { assertJson, authedRequest, createTestUser, ensureServer, freshUser } from '../setup';
 
 const PASSWORD = 'testpassword123';
 
@@ -12,7 +12,7 @@ let bob: TestUser;
 
 beforeAll(async () => {
     await ensureServer();
-    bob = await createTestUser(`share-bob-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Bob Share');
+    bob = await freshUser('Bob Share');
 });
 
 async function newCalendar(name: string): Promise<CalendarItem> {
@@ -45,7 +45,7 @@ async function reads(user: TestUser, calendar: CalendarItem): Promise<boolean> {
 
 describe('a calendar share', () => {
     test('names a member typed by address by their id, and gives them the calendar', async () => {
-        const mira = await createTestUser(`share-mira-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Mira');
+        const mira = await freshUser('Mira');
         const calendar = await newCalendar('Shared by address');
         const saved = await assertJson<CalendarItem>(await saveCalendar(calendar, { shares: [read(mira.email)] }));
         expect<string[] | undefined>(saved.shares?.map((share) => share.targetId)).toEqual([mira.id]);
@@ -53,7 +53,7 @@ describe('a calendar share', () => {
     });
 
     test("refuses a member twice, by id and by today's address", async () => {
-        const mira = await createTestUser(`share-mira-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Mira');
+        const mira = await freshUser('Mira');
         const calendar = await newCalendar('Mira twice');
         const res = await saveCalendar(calendar, {
             shares: [read(mira.id), { targetId: mira.email, permission: 'write' }],
@@ -63,7 +63,7 @@ describe('a calendar share', () => {
     });
 
     test('refuses a member it holds already, typed by address', async () => {
-        const mira = await createTestUser(`share-mira-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Mira');
+        const mira = await freshUser('Mira');
         const calendar = await assertJson<CalendarItem>(
             await saveCalendar(await newCalendar('Mira again'), { shares: [read(mira.id)] }),
         );
@@ -96,7 +96,7 @@ describe('a calendar shared with a member who was deleted', () => {
     let calendar: CalendarItem;
 
     beforeAll(async () => {
-        anna = await createTestUser(`share-anna-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna');
+        anna = await freshUser('Anna');
         calendar = await assertJson<CalendarItem>(
             await saveCalendar(await newCalendar('With Anna'), { shares: [read(anna.email)] }),
         );

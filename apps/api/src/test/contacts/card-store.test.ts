@@ -9,6 +9,7 @@ import * as contactsSchema from '../../lib/contacts/schema';
 import { computeResourceEtag } from '../../lib/core';
 import { createVCard, parseVCard } from '../../lib/vcard';
 import { CONTACTS_TEST_ROOT, cardTextOf, makeContacts, validContact } from '../contacts-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 
 beforeAll(() => {
     rmSync(CONTACTS_TEST_ROOT, { recursive: true, force: true });
@@ -101,7 +102,9 @@ describe('CARD_MAX_BYTES', () => {
             const before = db.select().from(contactsSchema.contacts).all().length;
 
             // One more ORG character is one more byte on the card.
-            await expect(contacts.addContact({ ...exact, company: `${exact.company}c` })).rejects.toThrow(/too large/i);
+            expect(
+                (await rejectionOf(contacts.addContact({ ...exact, company: `${exact.company}c` }))).message,
+            ).toMatch(/too large/i);
 
             expect(db.select().from(contactsSchema.contacts).all().length).toBe(before);
         },
@@ -114,9 +117,16 @@ describe('CARD_MAX_BYTES', () => {
         const id = await contacts.addContact(validContact({ firstName: 'Grower' }));
         const row = db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get()!;
 
-        await expect(
-            contacts.updateContact(id, validContact({ firstName: 'Grower', notes: 'n'.repeat(CARD_MAX_BYTES) })),
-        ).rejects.toThrow(/too large/i);
+        expect(
+            (
+                await rejectionOf(
+                    contacts.updateContact(
+                        id,
+                        validContact({ firstName: 'Grower', notes: 'n'.repeat(CARD_MAX_BYTES) }),
+                    ),
+                )
+            ).message,
+        ).toMatch(/too large/i);
 
         const after = db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get()!;
         expect(after.vcard).toEqual(row.vcard);
@@ -327,9 +337,9 @@ describe('Contacts label membership (CATEGORIES)', () => {
         // A second label already holding the new name: the rename's UPDATE trips labels.nameKey, and the
         // transaction rolls the member rewrite back with it.
         await contacts.addLabel({ name: 'Taken', color: '#222222' });
-        await expect(contacts.updateLabel(labelId, { name: 'Taken', color: '#111111' })).rejects.toThrow(
-            'A label with this name already exists',
-        );
+        expect(
+            (await rejectionOf(contacts.updateLabel(labelId, { name: 'Taken', color: '#111111' }))).message,
+        ).toContain('A label with this name already exists');
 
         expect(db.select().from(contactsSchema.labels).where(eq(contactsSchema.labels.id, labelId)).get()).toEqual(
             labelBefore,
@@ -380,9 +390,9 @@ describe('Contacts label membership (CATEGORIES)', () => {
         const { instance: contacts, broadcasts } = await makeContacts();
         broadcasts.length = 0;
 
-        await expect(contacts.updateLabel(crypto.randomUUID(), { name: 'Ghost', color: '#000000' })).rejects.toThrow(
-            'Label not found',
-        );
+        expect(
+            (await rejectionOf(contacts.updateLabel(crypto.randomUUID(), { name: 'Ghost', color: '#000000' }))).message,
+        ).toContain('Label not found');
 
         expect(broadcasts).toEqual([]);
     });

@@ -41,9 +41,10 @@ import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { createGetLocalDatabase, FaultStorage, openMountMetadata, waitFor } from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { testRef } from '../reference-test-helpers';
-import { present, rejectionOf } from '../setup';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
+import { present } from '../setup';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
 function sha256(content: string): string {
@@ -145,7 +146,7 @@ describe('downloadToTemp', () => {
         mkdirSync(join(mount.getTempPath(tempId), 'blocker'), { recursive: true });
         const before = readdirSync(mount.tmpDir);
 
-        const error = await mount.downloadToTemp(fileId, tempId).catch((e: unknown) => e);
+        const error = await rejectionOf(mount.downloadToTemp(fileId, tempId));
         expect(error).toBeInstanceOf(Error);
         expect(error).not.toBeInstanceOf(ApiError);
         expect(readdirSync(mount.tmpDir)).toEqual(before);
@@ -295,12 +296,12 @@ describe('Mount (local-key storage)', () => {
 
     test('duplicate name throws 409', async () => {
         await mount.createFolder(rootId, 'UniqueFolder');
-        await expect(mount.createFolder(rootId, 'UniqueFolder')).rejects.toMatchObject({ status: 409 });
+        expect(await statusOf(mount.createFolder(rootId, 'UniqueFolder'))).toBe(409);
     });
 
     test('case-insensitive duplicate name throws 409', async () => {
         await mount.createFolder(rootId, 'CaseSensitive');
-        await expect(mount.createFolder(rootId, 'casesensitive')).rejects.toMatchObject({ status: 409 });
+        expect(await statusOf(mount.createFolder(rootId, 'casesensitive'))).toBe(409);
     });
 
     // Id-keyed backends keep SQLite's ASCII-only fold: non-ASCII case pairs are distinct
@@ -331,8 +332,8 @@ describe('Mount (local-key storage)', () => {
     test('an update of a path deleted for good answers 404', async () => {
         const fileId = await seedFile(mount, rootId, 'gone.txt', 'text/plain', 1, Buffer.from('g'));
         await mount.deletePath(fileId);
-        await expect(mount.updatePath(fileId, { thumbnail: 'gone.webp' })).rejects.toMatchObject({ status: 404 });
-        await expect(mount.updatePath(fileId, { name: 'renamed.txt' })).rejects.toMatchObject({ status: 404 });
+        expect(await statusOf(mount.updatePath(fileId, { thumbnail: 'gone.webp' }))).toBe(404);
+        expect(await statusOf(mount.updatePath(fileId, { name: 'renamed.txt' }))).toBe(404);
     });
 
     test('delete file', async () => {
@@ -435,7 +436,7 @@ describe('Mount (local-key storage)', () => {
         const folderId = await mount.createFolder(rootId, 'TrashedWithFolder');
         const fileId = await seedFile(mount, folderId, 'inside.txt', 'text/plain', 3, Buffer.from('old'));
         await mount.trashPath(folderId);
-        await expect(overwriteFile(mount, fileId, Buffer.from('new'))).rejects.toMatchObject({
+        expect(await rejectionOf(overwriteFile(mount, fileId, Buffer.from('new')))).toMatchObject({
             status: 404,
             message: 'File is in trash',
         });
@@ -453,7 +454,7 @@ describe('Mount (local-key storage)', () => {
         hold.resolve();
         await held;
 
-        await expect(write).rejects.toMatchObject({ status: 404, message: 'File is in trash' });
+        expect(await rejectionOf(write)).toMatchObject({ status: 404, message: 'File is in trash' });
         expect(await (await mount.readFile(fileId))?.text()).toBe('old');
         expect(await mount.getPath(fileId)).toMatchObject({ size: 3, hash: sha256('old') });
     });
@@ -601,7 +602,7 @@ describe('Mount (local path-based storage)', () => {
             throw new Error('EIO');
         });
         try {
-            await expect(mount.updatePath(fileId, { name: 'B.txt' })).rejects.toThrow('EIO');
+            expect((await rejectionOf(mount.updatePath(fileId, { name: 'B.txt' }))).message).toContain('EIO');
         } finally {
             spy.mockRestore();
         }
@@ -624,7 +625,7 @@ describe('Mount (local path-based storage)', () => {
             ),
         );
         try {
-            await expect(mount.updatePath(fileId, { parentId: toId })).rejects.toMatchObject({
+            expect(await rejectionOf(mount.updatePath(fileId, { parentId: toId }))).toMatchObject({
                 cause: { message: 'disk I/O error' },
             });
         } finally {
@@ -651,9 +652,9 @@ describe('Mount (local path-based storage)', () => {
                 ),
             );
             try {
-                await expect(
-                    op === 'trash' ? mount.trashPath(fileId) : mount.restorePath(fileId),
-                ).rejects.toMatchObject({
+                expect(
+                    await rejectionOf(op === 'trash' ? mount.trashPath(fileId) : mount.restorePath(fileId)),
+                ).toMatchObject({
                     cause: { message: 'disk I/O error' },
                 });
             } finally {
@@ -672,7 +673,7 @@ describe('Mount (local path-based storage)', () => {
         const folderId = await mount.createFolder(rootId, 'MoveIntoSelf');
         const childId = await mount.createFolder(folderId, 'Child');
 
-        await expect(mount.updatePath(folderId, { parentId: childId })).rejects.toMatchObject({ status: 400 });
+        expect(await statusOf(mount.updatePath(folderId, { parentId: childId }))).toBe(400);
 
         expect((await mount.getPath(folderId))?.parentId).toBe(rootId);
         expect(existsSync(join(mount.dataDir, 'MoveIntoSelf', 'Child'))).toBe(true);
@@ -703,15 +704,15 @@ describe('Mount (local path-based storage)', () => {
         const folderId = await mount.createFolder(rootId, 'DeletedParent');
         await mount.deletePath(folderId);
 
-        await expect(
-            seedFile(mount, folderId, 'notes.txt', 'text/plain', 6, Buffer.from('orphan')),
-        ).rejects.toMatchObject({ status: 404 });
+        expect(await statusOf(seedFile(mount, folderId, 'notes.txt', 'text/plain', 6, Buffer.from('orphan')))).toBe(
+            404,
+        );
         expect(await (await mount.readFile(rootFileId))?.text()).toBe('root-text');
     });
 
     test('duplicate name in same folder throws 409', async () => {
         await mount.createFolder(rootId, 'Unique');
-        await expect(mount.createFolder(rootId, 'Unique')).rejects.toMatchObject({ status: 409 });
+        expect(await statusOf(mount.createFolder(rootId, 'Unique'))).toBe(409);
     });
 
     test('same name in different folders is allowed', async () => {
@@ -772,72 +773,80 @@ describe('Name validation', () => {
     });
 
     test('rejects .. as folder name', async () => {
-        await expect(mount.createFolder(rootId, '..')).rejects.toThrow('Invalid file or folder name');
+        expect((await rejectionOf(mount.createFolder(rootId, '..'))).message).toContain('Invalid file or folder name');
     });
 
     test('rejects . as folder name', async () => {
-        await expect(mount.createFolder(rootId, '.')).rejects.toThrow('Invalid file or folder name');
+        expect((await rejectionOf(mount.createFolder(rootId, '.'))).message).toContain('Invalid file or folder name');
     });
 
     test('rejects empty name', async () => {
-        await expect(mount.createFolder(rootId, '')).rejects.toThrow('Invalid file or folder name');
+        expect((await rejectionOf(mount.createFolder(rootId, ''))).message).toContain('Invalid file or folder name');
     });
 
     test('rejects name with slash', async () => {
-        await expect(mount.createFolder(rootId, 'a/b')).rejects.toThrow('Invalid file or folder name');
+        expect((await rejectionOf(mount.createFolder(rootId, 'a/b'))).message).toContain('Invalid file or folder name');
     });
 
     test('rejects name with backslash', async () => {
-        await expect(mount.createFolder(rootId, 'a\\b')).rejects.toThrow('Invalid file or folder name');
+        expect((await rejectionOf(mount.createFolder(rootId, 'a\\b'))).message).toContain(
+            'Invalid file or folder name',
+        );
     });
 
     test('rejects name with control character', async () => {
-        await expect(mount.createFolder(rootId, 'a\x01b')).rejects.toThrow('Invalid file or folder name');
+        expect((await rejectionOf(mount.createFolder(rootId, 'a\x01b'))).message).toContain(
+            'Invalid file or folder name',
+        );
     });
 
     test('rejects .. as file name', async () => {
-        await expect(mount.touchFile(rootId, '..', 'text/plain')).rejects.toThrow('Invalid file or folder name');
+        expect((await rejectionOf(mount.touchFile(rootId, '..', 'text/plain'))).message).toContain(
+            'Invalid file or folder name',
+        );
     });
 
     test('rejects .. on rename', async () => {
         const id = await mount.createFolder(rootId, 'ValidName');
-        await expect(mount.updatePath(id, { name: '..' })).rejects.toThrow('Invalid file or folder name');
+        expect((await rejectionOf(mount.updatePath(id, { name: '..' }))).message).toContain(
+            'Invalid file or folder name',
+        );
     });
 
     test('rejects .trash as folder name', async () => {
-        await expect(mount.createFolder(rootId, '.trash')).rejects.toThrow('reserved name');
+        expect((await rejectionOf(mount.createFolder(rootId, '.trash'))).message).toContain('reserved name');
     });
 
     test('rejects .trash case-insensitively', async () => {
-        await expect(mount.createFolder(rootId, '.TRASH')).rejects.toThrow('reserved name');
-        await expect(mount.createFolder(rootId, '.Trash')).rejects.toThrow('reserved name');
+        expect((await rejectionOf(mount.createFolder(rootId, '.TRASH'))).message).toContain('reserved name');
+        expect((await rejectionOf(mount.createFolder(rootId, '.Trash'))).message).toContain('reserved name');
     });
 
     test('rejects .trash compatibility-character aliases', async () => {
         // U+017F LATIN SMALL LETTER LONG S: '.traſh' is the '.trash' dir under APFS case folding,
         // though toLowerCase keeps it apart. foldName folds it onto s.
-        await expect(mount.createFolder(rootId, '.traſh')).rejects.toThrow('reserved name');
+        expect((await rejectionOf(mount.createFolder(rootId, '.traſh'))).message).toContain('reserved name');
     });
 
     test('rejects .trash as file name', async () => {
-        await expect(mount.touchFile(rootId, '.trash', 'text/plain')).rejects.toThrow('reserved name');
+        expect((await rejectionOf(mount.touchFile(rootId, '.trash', 'text/plain'))).message).toContain('reserved name');
     });
 
     test('rejects .trash on rename', async () => {
         const id = await mount.createFolder(rootId, 'NotTrash');
-        await expect(mount.updatePath(id, { name: '.trash' })).rejects.toThrow('reserved name');
+        expect((await rejectionOf(mount.updatePath(id, { name: '.trash' }))).message).toContain('reserved name');
     });
 
     test('rejects name longer than 255 bytes', async () => {
         // Must be the 400 guard, not a raw fs ENAMETOOLONG 500.
-        await expect(mount.createFolder(rootId, 'a'.repeat(300))).rejects.toThrow(
+        expect((await rejectionOf(mount.createFolder(rootId, 'a'.repeat(300)))).message).toContain(
             'File or folder name too long (max 255 bytes)',
         );
     });
 
     test('length cap counts bytes, not characters', async () => {
         // 130 chars but 260 UTF-8 bytes — over the ENAMETOOLONG byte limit.
-        await expect(mount.createFolder(rootId, 'ä'.repeat(130))).rejects.toThrow(
+        expect((await rejectionOf(mount.createFolder(rootId, 'ä'.repeat(130)))).message).toContain(
             'File or folder name too long (max 255 bytes)',
         );
     });
@@ -966,7 +975,7 @@ describe('Trash query filtering', () => {
 
         await mount.trashPath(fileId);
 
-        await expect(mount.getActivePath(fileId)).rejects.toThrow('File is in trash');
+        expect((await rejectionOf(mount.getActivePath(fileId))).message).toContain('File is in trash');
     });
 
     test('getActivePath returns active items normally', async () => {
@@ -980,11 +989,11 @@ describe('Trash query filtering', () => {
     });
 
     test('getActivePath throws 404 for non-existent path', async () => {
-        await expect(mount.getActivePath('nonexistent-id')).rejects.toThrow('Path not found');
+        expect((await rejectionOf(mount.getActivePath('nonexistent-id'))).message).toContain('Path not found');
     });
 
     test('deletePath throws 400 when trying to delete root folder', async () => {
-        await expect(mount.deletePath(rootId)).rejects.toThrow('Cannot delete root folder');
+        expect((await rejectionOf(mount.deletePath(rootId))).message).toContain('Cannot delete root folder');
     });
 
     test('getPathsWithACL under a folder returns the shared paths below it, at any depth, trashed ones included', async () => {
@@ -1208,11 +1217,11 @@ describe('trashPath (local-key storage)', () => {
     });
 
     test('trash root folder throws 400', async () => {
-        await expect(mount.trashPath(rootId)).rejects.toThrow('Cannot trash root folder');
+        expect((await rejectionOf(mount.trashPath(rootId))).message).toContain('Cannot trash root folder');
     });
 
     test('trash non-existent path throws 404', async () => {
-        await expect(mount.trashPath('nonexistent-id')).rejects.toThrow('Path not found');
+        expect((await rejectionOf(mount.trashPath('nonexistent-id'))).message).toContain('Path not found');
     });
 
     test('listTrash returns only trashedFrom IS NOT NULL items, ordered by trashedAt desc', async () => {
@@ -1351,8 +1360,8 @@ describe('trashPath (local path-based storage)', () => {
         const trashKey = buildStorageKey(fileId, 'survive.txt');
         expect(existsSync(join(mount.dataDir, '.trash', trashKey))).toBe(true);
 
-        await expect(mount.createFolder(rootId, '.trash')).rejects.toThrow('reserved name');
-        await expect(mount.createFolder(rootId, '.Trash')).rejects.toThrow('reserved name');
+        expect((await rejectionOf(mount.createFolder(rootId, '.trash'))).message).toContain('reserved name');
+        expect((await rejectionOf(mount.createFolder(rootId, '.Trash'))).message).toContain('reserved name');
 
         expect(existsSync(join(mount.dataDir, '.trash', trashKey))).toBe(true);
         const restored = await mount.restorePath(fileId);
@@ -1365,7 +1374,7 @@ describe('trashPath (local path-based storage)', () => {
         const fileId = await seedFile(mount, rootId, 'row-fails.txt', 'text/plain', data.length, data);
 
         await withFailingTrashedAtWrite(mount, async () => {
-            await expect(mount.trashPath(fileId)).rejects.toThrow('disk I/O error');
+            expect((await rejectionOf(mount.trashPath(fileId))).message).toContain('disk I/O error');
         });
 
         expect((await mount.getPath(fileId))?.trashedAt).toBeNull();
@@ -1410,7 +1419,7 @@ describe('trashPath (local path-based storage)', () => {
         const fileId = await seedFile(mount, folderId, 'twice.txt', 'text/plain', 5, Buffer.from('twice'));
 
         await mount.trashPath(fileId);
-        await expect(mount.trashPath(fileId)).rejects.toMatchObject({ status: 404 });
+        expect(await statusOf(mount.trashPath(fileId))).toBe(404);
 
         const restored = await mount.restorePath(fileId);
         expect(restored.parentId).toBe(folderId);
@@ -1442,7 +1451,7 @@ describe('trashPath (local path-based storage)', () => {
         });
         try {
             await withFailingTrashedAtWrite(mount, async () => {
-                await expect(mount.trashPath(fileId)).rejects.toThrow('disk I/O error');
+                expect((await rejectionOf(mount.trashPath(fileId))).message).toContain('disk I/O error');
             });
         } finally {
             spy.mockRestore();
@@ -1492,7 +1501,7 @@ describe('trashPath (local path-based storage)', () => {
         await moveQueued;
         release.resolve();
         await Promise.all([held, trash]);
-        await expect(move).rejects.toMatchObject({ status: 404 });
+        expect(await statusOf(move)).toBe(404);
 
         expect((await mount.getPath(fileId))?.parentId).toBe(rootId);
         const restored = await mount.restorePath(fileId);
@@ -1679,7 +1688,7 @@ describe('restorePath (local-key storage)', () => {
         const data = Buffer.from('not-trashed');
         const fileId = await seedFile(mount, rootId, 'not-trashed.txt', 'text/plain', data.length, data);
 
-        await expect(mount.restorePath(fileId)).rejects.toThrow('Item is not in trash');
+        expect((await rejectionOf(mount.restorePath(fileId))).message).toContain('Item is not in trash');
     });
 });
 
@@ -1783,7 +1792,7 @@ describe('restorePath (local path-based storage)', () => {
         await mount.trashPath(fileId);
 
         await withFailingTrashedAtWrite(mount, async () => {
-            await expect(mount.restorePath(fileId)).rejects.toThrow('disk I/O error');
+            expect((await rejectionOf(mount.restorePath(fileId))).message).toContain('disk I/O error');
         });
 
         expect((await mount.getPath(fileId))?.trashedAt).toEqual(trashedAt);
@@ -1840,7 +1849,7 @@ describe('restorePath (local path-based storage)', () => {
         renameSync(join(mount.dataDir, 'HeldTarget', 'other.txt'), join(mount.dataDir, 'HeldTarget', 'held.txt'));
         await mount.db.update(paths).set({ file: 'held.txt' }).where(eq(paths.id, liveId));
 
-        await expect(mount.restorePath(trashedId)).rejects.toMatchObject({ status: 409 });
+        expect(await statusOf(mount.restorePath(trashedId))).toBe(409);
 
         expect(await (await mount.readFile(liveId))?.text()).toBe('live');
         expect((await mount.getPath(trashedId))?.trashedAt).toEqual(trashedAt);
@@ -1926,7 +1935,9 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
         await mount.trashPath(midId);
 
         // The move that once left a trash root's original folder inside the root itself.
-        await expect(mount.updatePath(outerId, { parentId: midSubId })).rejects.toThrow('Folder not found');
+        expect((await rejectionOf(mount.updatePath(outerId, { parentId: midSubId }))).message).toContain(
+            'Folder not found',
+        );
 
         await mount.trashPath(outerId);
         await mount.restorePath(outerId);
@@ -2163,25 +2174,15 @@ describe('a write under a folder deleted meanwhile (local-key storage)', () => {
             return write(key, data);
         });
         try {
-            const outcome = seedFile(
-                mount,
-                folderId,
-                'late.bin',
-                'application/octet-stream',
-                5,
-                Buffer.from('hello'),
-            ).then(
-                () => null,
-                (e: unknown) => e,
+            const outcome = statusOf(
+                seedFile(mount, folderId, 'late.bin', 'application/octet-stream', 5, Buffer.from('hello')),
             );
             await inWrite.promise;
             await mount.trashPath(folderId);
             await mount.permanentlyDeleteFromTrash(folderId);
             release.resolve();
 
-            const err = await outcome;
-            expect(err).toBeInstanceOf(ApiError);
-            expect(err).toMatchObject({ status: 404 });
+            expect(await outcome).toBe(404);
         } finally {
             spy.mockRestore();
         }
@@ -2202,14 +2203,12 @@ describe('a write under a folder deleted meanwhile (local-key storage)', () => {
             return write(writeKey, data);
         });
         try {
-            const outcome = overwriteFile(mount, fileId, Buffer.from('new')).catch((e: unknown) => e);
+            const outcome = statusOf(overwriteFile(mount, fileId, Buffer.from('new')));
             await inWrite.promise;
             await mount.deletePath(folderId);
             release.resolve();
 
-            const err = await outcome;
-            expect(err).toBeInstanceOf(ApiError);
-            expect(err).toMatchObject({ status: 404 });
+            expect(await outcome).toBe(404);
         } finally {
             spy.mockRestore();
         }
@@ -2217,7 +2216,7 @@ describe('a write under a folder deleted meanwhile (local-key storage)', () => {
     });
 
     test('a folder answers 404', async () => {
-        const err = await mount.createFolder('no-such-folder', 'Child').catch((e: unknown) => e);
+        const err = await rejectionOf(mount.createFolder('no-such-folder', 'Child'));
         expect(err).toBeInstanceOf(ApiError);
         expect(err).toMatchObject({ status: 404 });
     });
@@ -2229,7 +2228,7 @@ describe('a write under a folder deleted meanwhile (local-key storage)', () => {
         await mount.trashPath(folderId);
         await mount.permanentlyDeleteFromTrash(folderId);
 
-        const err = await mount.updatePath(fileId, { parentId: folderId }).catch((e: unknown) => e);
+        const err = await rejectionOf(mount.updatePath(fileId, { parentId: folderId }));
         expect(err).toBeInstanceOf(ApiError);
         expect(err).toMatchObject({ status: 404 });
         expect((await mount.getPath(fileId))?.parentId).toBe(rootId);
@@ -2251,7 +2250,7 @@ describe('a write under a folder deleted meanwhile (local-key storage)', () => {
         });
         let err: unknown;
         try {
-            err = await mount.restorePath(fileId).catch((e: unknown) => e);
+            err = await rejectionOf(mount.restorePath(fileId));
         } finally {
             spy.mockRestore();
         }
@@ -2269,7 +2268,7 @@ describe('a write under a folder deleted meanwhile (local-key storage)', () => {
         await mount.trashPath(folderId);
 
         for (const target of [folderId, subId]) {
-            const err = await mount.updatePath(fileId, { parentId: target }).catch((e: unknown) => e);
+            const err = await rejectionOf(mount.updatePath(fileId, { parentId: target }));
             expect(err).toBeInstanceOf(ApiError);
             expect(err).toMatchObject({ status: 404 });
         }
@@ -2293,7 +2292,7 @@ describe('a write under a folder deleted meanwhile (local-key storage)', () => {
         });
         let err: unknown;
         try {
-            err = await mount.restorePath(fileId).catch((e: unknown) => e);
+            err = await rejectionOf(mount.restorePath(fileId));
         } finally {
             spy.mockRestore();
         }
@@ -2863,7 +2862,7 @@ describe('Managed-db open vs create', () => {
 
         // Pre-condition: touchFile creates the metadata row but no storage
         // object — an open must reject.
-        await expect(mount.withDatabase(minimalConfig, dataDbId, async () => {})).rejects.toThrow(
+        expect((await rejectionOf(mount.withDatabase(minimalConfig, dataDbId, async () => {}))).message).toContain(
             'Stored data not found',
         );
 
@@ -2880,7 +2879,9 @@ describe('Managed-db open vs create', () => {
         const dataDbId = await mount.touchFile(containerId, 'data.db', 'application/x-sqlite3');
 
         await mount.createDatabase(minimalConfig, dataDbId);
-        await expect(mount.createDatabase(minimalConfig, dataDbId)).rejects.toThrow('already in cache');
+        expect((await rejectionOf(mount.createDatabase(minimalConfig, dataDbId))).message).toContain(
+            'already in cache',
+        );
         await mount.closeDatabase(dataDbId);
     });
 
@@ -2904,7 +2905,7 @@ describe('Managed-db open vs create', () => {
             throw new Error('injected write failure');
         };
         try {
-            await expect(failMount.closeDatabase(dataDbId)).rejects.toThrow('injected write failure');
+            expect((await rejectionOf(failMount.closeDatabase(dataDbId))).message).toContain('injected write failure');
         } finally {
             storage.write = realWrite;
         }
@@ -2921,7 +2922,7 @@ describe('LocalStorage safety', () => {
     });
 
     test('rename throws when source does not exist', async () => {
-        await expect(storage.rename('nonexistent', 'target')).rejects.toThrow('source path not found');
+        expect((await rejectionOf(storage.rename('nonexistent', 'target'))).message).toContain('source path not found');
     });
 });
 
@@ -3025,14 +3026,14 @@ describe('content index dirty marks', () => {
     test('a write from a missing temp file fails, and an overwrite keeps the stored bytes and the row', async () => {
         const kept = await seedFile(mount, rootId, 'kept.txt', 'text/plain', 4, Buffer.from('good'));
 
-        const overwrite = await mount.writeFileFromTemp(kept, 'never-written', 0, 'hash-c').catch((e: unknown) => e);
+        const overwrite = await rejectionOf(mount.writeFileFromTemp(kept, 'never-written', 0, 'hash-c'));
         expect(isEnoent(overwrite)).toBe(true);
         expect(await (await mount.readFile(kept))?.text()).toBe('good');
         expect((await mount.getPath(kept))?.size).toBe(4);
 
-        const create = await mount
-            .createFileFromTemp(rootId, 'never.txt', 'text/plain', 0, 'hash-d', 'never-written')
-            .catch((e: unknown) => e);
+        const create = await rejectionOf(
+            mount.createFileFromTemp(rootId, 'never.txt', 'text/plain', 0, 'hash-d', 'never-written'),
+        );
         expect(isEnoent(create)).toBe(true);
         expect(await mount.getChildByName(rootId, 'never.txt')).toBeNull();
     });
@@ -3256,7 +3257,7 @@ describe('the root cannot be renamed or moved', () => {
             await mount.init();
             const root = await mount.getRootFolder();
 
-            const error = await mount.updatePath(root.id, { name: 'renamed' }).catch((e: unknown) => e);
+            const error = await rejectionOf(mount.updatePath(root.id, { name: 'renamed' }));
 
             expect(error).toBeInstanceOf(ApiError);
             expect((await mount.getRootFolder()).name).toBe(root.name);

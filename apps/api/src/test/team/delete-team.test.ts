@@ -20,6 +20,7 @@ import { getTeamExists } from '../../lib/team';
 import { teardownTeamData } from '../../lib/team/delete-team';
 import { FakeS3Server } from '../fake-s3-server';
 import { testRef } from '../reference-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     addMember,
@@ -194,7 +195,7 @@ describe('Delete team', () => {
         expect(await getTeamExists(teamId)).toBe(true);
 
         expect((await authedRequest(ctx.alice.user.sessionToken, `/drive/${ownerId}/mounts`)).status).toBe(404);
-        await expect(getTeamHome(ownerId)).rejects.toThrow('Home is being deleted');
+        expect((await rejectionOf(getTeamHome(ownerId))).message).toContain('Home is being deleted');
         expect(existsSync(getTeamHomePath(teamId))).toBe(false);
         expect((await removeTeam(teamId)).status).toBe(200);
     });

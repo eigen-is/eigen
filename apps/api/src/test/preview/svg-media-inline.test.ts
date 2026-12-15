@@ -15,7 +15,7 @@ import { embeddedSliceFiles, sliceFileOf } from '../fixtures/font-slices';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
 import { authedRequest, driveGet, drivePost, driveUpload, findOrFail, getTestContext, TEST_PNG_BYTES } from '../setup';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-svg-inline-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-svg-inline-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 const SVG_MIME = 'image/svg+xml';
 
@@ -167,7 +167,7 @@ describe('inlineSvgMediaRefs', () => {
 // Outside a document's media folder the names are whoever authored the svg's choice, so nothing is read.
 describe('inlineSvgMediaRefs outside a document', () => {
     let mount: Mount;
-    const dir = join(import.meta.dir, `../../../../../data-test/test-svg-loose-${Date.now()}`);
+    const dir = join(import.meta.dir, `../../../../../data-test/test-svg-loose-${crypto.randomUUID()}`);
     const svg = Buffer.from(svgReferencing('pic.png', 'secret.txt', 'keys.pdf'));
 
     async function seedSiblings(folderId: string): Promise<void> {
@@ -215,7 +215,7 @@ describe('inlineSvgMediaRefs outside a document', () => {
 describe('inlineSvgMediaRefs font injection', () => {
     let mount: Mount;
     let folderId: string;
-    const dir = join(import.meta.dir, `../../../../../data-test/test-svg-fonts-${Date.now()}`);
+    const dir = join(import.meta.dir, `../../../../../data-test/test-svg-fonts-${crypto.randomUUID()}`);
 
     beforeAll(async () => {
         mkdirSync(dir, { recursive: true });
@@ -360,7 +360,7 @@ describe('export media path (prepareMedia, then sanitizeExportMedia in the trans
     let mount: Mount;
     let containerId: string;
     const pngBytes = Buffer.from(TEST_PNG_BYTES);
-    const dir = join(import.meta.dir, `../../../../../data-test/test-svg-inline-export-${Date.now()}`);
+    const dir = join(import.meta.dir, `../../../../../data-test/test-svg-inline-export-${crypto.randomUUID()}`);
 
     beforeAll(async () => {
         mkdirSync(dir, { recursive: true });

@@ -9,7 +9,8 @@ import { getHome } from '../../lib/home';
 import { parseVCard, splitVCards } from '../../lib/vcard';
 import { CONTACTS_TEST_ROOT, makeContacts, stageAvatar, validContact } from '../contacts-test-helpers';
 import { waitFor } from '../fault-storage-helpers';
-import { createTestUser, getTestContext } from '../setup';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
+import { freshUser, getTestContext } from '../setup';
 
 // The fixtures are built as text, LF-terminated, the way every desktop client writes an export — the
 // importer's own transcode/normalization is what the tests are pinning. The domain takes the file's
@@ -281,7 +282,7 @@ describe('Contacts import', () => {
 
     test('text that is not a vCard file throws 400', async () => {
         const { instance: contacts } = await makeContacts();
-        await expect(contacts.importCards(fileBytes('just some notes\n'))).rejects.toMatchObject({ status: 400 });
+        expect(await statusOf(contacts.importCards(fileBytes('just some notes\n')))).toBe(400);
     });
 
     test('a whole file broadcasts one batched event, not one per card', async () => {
@@ -339,7 +340,7 @@ describe('Contacts import', () => {
             card30(`Card${i} Many`, `many-${i}@example.com`, crypto.randomUUID()),
         ).join('');
 
-        await expect(contacts.importCards(fileBytes(text))).rejects.toMatchObject({ status: 413 });
+        expect(await statusOf(contacts.importCards(fileBytes(text)))).toBe(413);
     });
 });
 
@@ -350,7 +351,7 @@ describe('Contacts import quota', () => {
     test('a quota refusal stops the import with a 507 naming the cards already committed', async () => {
         const MB = 1024 * 1024;
         await getTestContext();
-        const user = await createTestUser('vcard-import@test.eigen.is', 'testpassword123', 'VCard Import');
+        const user = await freshUser('VCard Import');
         const home = await getHome(user.id);
         const originalMaxMB = getServerSettings().quotas.homeDataMaxMB;
 
@@ -364,7 +365,7 @@ describe('Contacts import quota', () => {
                 card30('Small Card', 'small@example.com', crypto.randomUUID()) +
                 card30('Fat Card', 'fat@example.com', crypto.randomUUID(), [`NOTE:${'n'.repeat(3 * MB)}`]);
 
-            await expect(home.contacts.importCards(fileBytes(text))).rejects.toMatchObject({
+            expect(await rejectionOf(home.contacts.importCards(fileBytes(text)))).toMatchObject({
                 status: 507,
                 message: 'Not enough storage left',
             });

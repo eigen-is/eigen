@@ -20,6 +20,7 @@ import type { Snapshot } from '@workspace/lib/types/versioning';
 import { app } from '../app';
 import { auth } from '../lib/auth/auth';
 import { createGuestUser } from '../lib/auth/guest-auth';
+import { getPublicConfig } from '../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../lib/config/server-settings';
 import { getHome } from '../lib/home';
 import { drainHomeDeliveries } from '../lib/home/home-relay';
@@ -172,14 +173,20 @@ export async function createTestUser(email: string, password: string, name: stri
     };
 }
 
+// A signed-in user with an address no other test or run has used, and the password every test user has.
+export async function freshUser(name: string): Promise<TestUser> {
+    await ensureServer();
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    return createTestUser(`${slug}-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', name);
+}
+
 // A fresh user whose Home opened while the server's default mount storage was `storageType`.
 export async function createTestUserOnStorage(storageType: ServerStorageType, name: string): Promise<TestUser> {
     await ensureServer();
     const before = getServerSettings().defaults.mount.storageType;
     await updateServerSettings({ defaults: { mount: { storageType } } });
     try {
-        const slug = name.toLowerCase().replaceAll(' ', '-');
-        const user = await createTestUser(`${slug}-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', name);
+        const user = await freshUser(name);
         await getHome(user.id);
         return user;
     } finally {
@@ -293,14 +300,12 @@ export async function setMaxUploadSizeMB(sessionToken: string, mb: number): Prom
     expect(res.status).toBe(200);
 }
 
+// The body of a response that answered `expectedStatus`, parsed as the treaty parses it. Any other status fails with
+// the body in the message, which names what the route refused.
 export async function assertJson<T>(res: Response, expectedStatus = 200): Promise<T> {
-    expect(res.status).toBe(expectedStatus);
-    return revivedJson(res);
-}
-
-// The body parsed as the treaty parses it, so a timestamp is the Date its type says.
-async function revivedJson<T>(res: Response): Promise<T> {
-    return JSON.parse(await res.text(), reviveTimestamp);
+    const body = await res.text();
+    expect(res.status, `${res.status} ${body}`).toBe(expectedStatus);
+    return JSON.parse(body, reviveTimestamp);
 }
 
 // A value the test's own setup guarantees, such as a row it just wrote; throws naming `what` when it is missing.
@@ -318,12 +323,14 @@ export function findOrFail<T>(arr: T[], pred: (t: T) => boolean, msg?: string): 
 // A cross-home fan-out (an invitation, a share) lands a moment after the call that triggered it answers: the receiving
 // Home writes its own file. So does background work, such as a preview regeneration served stale. Poll for what it
 // promises rather than reading once or sleeping a guess; work that spawns a child (a document transform) gets a longer
-// budget, and `diagnostics`, such as the child's log, goes into the error.
+// budget, and `diagnostics`, such as the child's log, goes into the error. A read that costs a request of a child's
+// rate limit asks less often.
 export async function eventually<T>(
     read: () => Promise<T | undefined>,
     what = 'the expected state',
     timeoutMs = 2_000,
     diagnostics?: () => string,
+    intervalMs = 20,
 ): Promise<T> {
     // A timer, not a clock read: a test may hold Date still with setSystemTime while it waits.
     let expired = false;
@@ -335,23 +342,12 @@ export async function eventually<T>(
             const found = await read();
             if (found !== undefined) return found;
             if (expired) break;
-            await new Promise((resolve) => setTimeout(resolve, 20));
+            await new Promise((resolve) => setTimeout(resolve, intervalMs));
         }
     } finally {
         clearTimeout(deadline);
     }
     throw new Error(`Timed out after ${timeoutMs}ms waiting for ${what}${diagnostics ? `:\n${diagnostics()}` : ''}`);
-}
-
-// The error a promise rejects with, for one that settles after an event-loop turn, such as a backup or a restore.
-// Handed such a promise, `expect(...).rejects` sleeps until the next timer fires, often past the test's timeout.
-export async function rejectionOf(promise: Promise<unknown>): Promise<Error> {
-    const outcome = await promise.then(
-        () => undefined,
-        (error: unknown) => error,
-    );
-    if (!(outcome instanceof Error)) throw new Error(`Expected a rejection with an Error, got ${String(outcome)}`);
-    return outcome;
 }
 
 // Counts event-loop turns with a setImmediate chain rather than time, so a slow disk or a busy machine changes nothing.
@@ -399,8 +395,7 @@ export async function driveGet<T = DrivePath>(
     mountId: string,
     ...parts: string[]
 ): Promise<T> {
-    const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/${parts.join('/')}`);
-    return res.status !== 200 ? ([] as T) : revivedJson(res);
+    return assertJson(await authedRequest(token, `/drive/${ownerId}/${mountId}/${parts.join('/')}`));
 }
 
 export async function listVersions(
@@ -459,7 +454,7 @@ export async function drivePost<T = DrivePath>(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
     });
-    return revivedJson(res);
+    return assertJson(res);
 }
 
 export async function drivePut<T = { success: boolean }>(
@@ -474,7 +469,7 @@ export async function drivePut<T = { success: boolean }>(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
     });
-    return revivedJson(res);
+    return assertJson(res);
 }
 
 // Drive's bulk routes, each a list of ids in one request.
@@ -530,7 +525,7 @@ export async function driveUpload<T = DrivePath>(
         method: 'POST',
         body: formData,
     });
-    const data = await revivedJson<T | T[]>(res);
+    const data = await assertJson<T | T[]>(res);
     return Array.isArray(data) ? data[0] : data;
 }
 
@@ -547,7 +542,7 @@ export async function driveUploadMultiple<T = DrivePath>(
         method: 'POST',
         body: formData,
     });
-    return revivedJson(res);
+    return assertJson(res);
 }
 
 // Team admin actions run as alice.
@@ -561,20 +556,23 @@ export async function createTeam(ctx: TestContext, orgId: string, name: string):
     return (await assertJson<OrgTeam>(res)).id;
 }
 
+// Names the org, so it needs no active organization on alice's session.
 export async function addMember(ctx: TestContext, teamId: string, userId: string): Promise<void> {
-    await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
+    const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teamId, userId }),
+        body: JSON.stringify({ teamId, userId, organizationId: getPublicConfig().orgId }),
     });
+    await assertJson(res);
 }
 
 export async function addTeamMount(ctx: TestContext, teamId: string, name: string): Promise<void> {
-    await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/mount`, {
+    const res = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/mount`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, storageType: 'local', maxSizeMB: 500 }),
     });
+    await assertJson(res);
 }
 
 // A user's drive meets the larger of its own cap and the server default, so a test that fills a drive lowers both.
@@ -608,11 +606,11 @@ export function chatPost<T = unknown>(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-    }).then(revivedJson<T>);
+    }).then(assertJson<T>);
 }
 
 export function chatGet<T = unknown>(token: string, ownerId: string, mountId: string, path: string): Promise<T> {
-    return authedRequest(token, `/chat/${ownerId}/${mountId}/${path}`).then(revivedJson<T>);
+    return authedRequest(token, `/chat/${ownerId}/${mountId}/${path}`).then(assertJson<T>);
 }
 
 // Read-write although tests only read: a read-only open of a WAL database with no -shm beside it, as a closed home

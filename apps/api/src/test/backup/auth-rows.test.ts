@@ -20,8 +20,9 @@ import { snapshotHome } from '../../lib/backup/snapshot-home';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { getHome } from '../../lib/home/get-home';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { authedRequest, createTeam, createTestUser, getTestContext, rejectionOf, TEST_DATA_DIR } from '../setup';
+import { authedRequest, createTeam, createTestUser, getTestContext, TEST_DATA_DIR } from '../setup';
 
 const PASSWORD = 'testpassword123';
 const PLANTED_ID = 'plantedattackerrowAAAAAAAAAAAAAA';
@@ -84,7 +85,7 @@ describe('Backup restore of the identity an archive carries', () => {
                 headers: { cookie: `better-auth.session_token=${owner.sessionToken}` },
             })
         ).id;
-        twoFactorId = `auth-rows-2fa-${Date.now()}`;
+        twoFactorId = `auth-rows-2fa-${crypto.randomUUID()}`;
         getAuthDrizzleDb()
             .insert(twoFactorScheme)
             .values({ id: twoFactorId, secret: 'seeded', backupCodes: 'seeded', userId: owner.id })
@@ -118,7 +119,7 @@ describe('Backup restore of the identity an archive carries', () => {
         });
 
         await deleteOwner();
-        await restoreHome(artifact, owner.id, `auth-rows-planted-${Date.now()}`);
+        await restoreHome(artifact, owner.id, `auth-rows-planted-${crypto.randomUUID()}`);
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         const db = getAuthDrizzleDb();
@@ -145,7 +146,7 @@ describe('Backup restore of the identity an archive carries', () => {
         const artifact = await backupWithAuthRows(owner.id, new Date());
         await deleteOwner();
         expect(formerRows().length).toBe(1);
-        await restoreHome(artifact, owner.id, `auth-rows-former-${Date.now()}`);
+        await restoreHome(artifact, owner.id, `auth-rows-former-${crypto.randomUUID()}`);
         rmSync(join(getBackupsDir(), artifact), { force: true });
         expect(formerRows()).toEqual([]);
     });
@@ -174,7 +175,7 @@ describe('Backup restore of the identity an archive carries', () => {
             });
         });
         await deleteOwner();
-        await restoreHome(artifact, owner.id, `auth-rows-foreign-key-${Date.now()}`);
+        await restoreHome(artifact, owner.id, `auth-rows-foreign-key-${crypto.randomUUID()}`);
         rmSync(join(getBackupsDir(), artifact), { force: true });
         expect(getAuthDrizzleDb().select().from(apikeyScheme).where(eq(apikeyScheme.id, plantedKey)).all()).toEqual([]);
     });
@@ -191,7 +192,7 @@ describe('Backup restore of the identity an archive carries', () => {
             });
         });
         expect((await authedRequest(admin, `/settings/user/${person.id}`, { method: 'DELETE' })).status).toBe(200);
-        await restoreHome(artifact, person.id, `auth-rows-banned-${Date.now()}`);
+        await restoreHome(artifact, person.id, `auth-rows-banned-${crypto.randomUUID()}`);
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         const restored = getAuthDrizzleDb().select().from(userScheme).where(eq(userScheme.id, person.id)).get();
@@ -210,7 +211,9 @@ describe('Backup restore of the identity an archive carries', () => {
 
         const res = await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' });
         expect(res.status).toBe(200);
-        const failed = await rejectionOf(restoreHome(artifact, stranger.id, `auth-rows-stranger-${Date.now()}`));
+        const failed = await rejectionOf(
+            restoreHome(artifact, stranger.id, `auth-rows-stranger-${crypto.randomUUID()}`),
+        );
         expect(failed instanceof ApiError && failed.status).toBe(400);
         expect(failed.message).toBe(`auth.json does not hold exactly one ${stranger.id} row for ${stranger.email}`);
         rmSync(join(getBackupsDir(), artifact), { force: true });
@@ -235,7 +238,7 @@ describe('Backup restore of the identity an archive carries', () => {
         const refused = async (role: string): Promise<void> => {
             db.update(userScheme).set({ role }).where(eq(userScheme.id, holder.id)).run();
             const failed = await rejectionOf(
-                restoreHome(artifact, deleted.id, `auth-rows-taken-${role}-${Date.now()}`),
+                restoreHome(artifact, deleted.id, `auth-rows-taken-${role}-${crypto.randomUUID()}`),
             );
             expect(failed instanceof ApiError && failed.status).toBe(409);
             expect(failed.message).toBe(`Another account now uses ${email}, the email in this backup of ${deleted.id}`);
@@ -249,7 +252,7 @@ describe('Backup restore of the identity an archive carries', () => {
             .set({ email: emailOf('moved') })
             .where(eq(userScheme.id, holder.id))
             .run();
-        await restoreHome(artifact, deleted.id, `auth-rows-taken-retry-${Date.now()}`);
+        await restoreHome(artifact, deleted.id, `auth-rows-taken-retry-${crypto.randomUUID()}`);
         rmSync(join(getBackupsDir(), artifact), { force: true });
         expect(db.select().from(userScheme).where(eq(userScheme.id, deleted.id)).get()?.email).toBe(email);
     });
@@ -263,7 +266,7 @@ describe('Backup restore of the identity an archive carries', () => {
         const teamId = await createTeam(await getTestContext(), orgId, 'Auth Rows Team');
         getAuthDrizzleDb().insert(mailAddressScheme).values({ address: email, teamId }).run();
 
-        const failed = await rejectionOf(restoreHome(artifact, deleted.id, `auth-rows-team-${Date.now()}`));
+        const failed = await rejectionOf(restoreHome(artifact, deleted.id, `auth-rows-team-${crypto.randomUUID()}`));
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         expect(failed instanceof ApiError && failed.status).toBe(409);
@@ -281,7 +284,9 @@ describe('Backup restore of the identity an archive carries', () => {
             manifest.email = outside;
         });
         expect((await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' })).status).toBe(200);
-        const failed = await rejectionOf(restoreHome(artifact, stranger.id, `auth-rows-outside-${Date.now()}`));
+        const failed = await rejectionOf(
+            restoreHome(artifact, stranger.id, `auth-rows-outside-${crypto.randomUUID()}`),
+        );
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         expect(failed instanceof ApiError && failed.status).toBe(400);
@@ -301,7 +306,9 @@ describe('Backup restore of the identity an archive carries', () => {
         });
         expect((await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' })).status).toBe(200);
 
-        const failed = await rejectionOf(restoreHome(artifact, stranger.id, `auth-rows-unreadable-${Date.now()}`));
+        const failed = await rejectionOf(
+            restoreHome(artifact, stranger.id, `auth-rows-unreadable-${crypto.randomUUID()}`),
+        );
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         expect(failed instanceof ApiError && failed.status).toBe(400);
@@ -319,7 +326,7 @@ describe('Backup restore of the identity an archive carries', () => {
             manifest.email = role;
         });
         expect((await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' })).status).toBe(200);
-        const failed = await rejectionOf(restoreHome(artifact, stranger.id, `auth-rows-role-${Date.now()}`));
+        const failed = await rejectionOf(restoreHome(artifact, stranger.id, `auth-rows-role-${crypto.randomUUID()}`));
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         expect(failed instanceof ApiError && failed.status).toBe(400);
@@ -338,7 +345,7 @@ describe('Backup restore of the identity an archive carries', () => {
             manifest.email = reserved;
         });
         expect((await authedRequest(admin, `/settings/user/${holder.id}`, { method: 'DELETE' })).status).toBe(200);
-        await restoreHome(artifact, holder.id, `auth-rows-info-${Date.now()}`);
+        await restoreHome(artifact, holder.id, `auth-rows-info-${crypto.randomUUID()}`);
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         expect(getAuthDrizzleDb().select().from(userScheme).where(eq(userScheme.id, holder.id)).get()?.email).toBe(
@@ -355,7 +362,9 @@ describe('Backup restore of the identity an archive carries', () => {
             delete manifest.email;
         });
         expect((await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' })).status).toBe(200);
-        const failed = await rejectionOf(restoreHome(artifact, stranger.id, `auth-rows-noemail-${Date.now()}`));
+        const failed = await rejectionOf(
+            restoreHome(artifact, stranger.id, `auth-rows-noemail-${crypto.randomUUID()}`),
+        );
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         expect(failed instanceof ApiError && failed.status).toBe(400);

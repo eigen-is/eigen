@@ -6,7 +6,7 @@ import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { getServerConfig } from '../../lib/config/server-config';
 import { vcal } from '../ics-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, getTestContext } from '../setup';
+import { addMember, assertJson, authedRequest, getTestContext } from '../setup';
 
 const vevent = (uid: string, summary: string) => [
     'BEGIN:VEVENT',
@@ -82,11 +82,7 @@ describe('Calendar transfer into a team calendar', () => {
             body: JSON.stringify({ calendar: { enabled: true } }),
         });
         for (const member of [ctx.alice.user, ctx.bob.user]) {
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId: team.id, userId: member.id }),
-            });
+            await addMember(ctx, team.id, member.id);
         }
 
         writable = await createCalendar('Team import target', 'write');

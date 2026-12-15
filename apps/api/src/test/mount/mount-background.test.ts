@@ -15,7 +15,7 @@ import { getTestContext, TEST_PNG_BYTES } from '../setup';
 // What a mount runs in the background, such as a thumbnail or the purge of expired trash, ends before
 // its databases close. Nothing of it is left to run against a closed metadata.db.
 describe('the background jobs of a mount', () => {
-    const MOUNT_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-background-${Date.now()}`);
+    const MOUNT_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-background-${crypto.randomUUID()}`);
     const homeDirs: string[] = [];
 
     beforeAll(async () => {
@@ -147,7 +147,7 @@ describe('the background jobs of a mount', () => {
     });
 
     test('a mount close waits for the trash purge in flight and stops it before the next item', async () => {
-        const config = createTestMountConfig(`purge-${Date.now()}`, 'local-key');
+        const config = createTestMountConfig(`purge-${crypto.randomUUID()}`, 'local-key');
         const first = await Mount.open('owner-background', MOUNT_DIR, config, createGetLocalDatabase(MOUNT_DIR));
         await first.init();
         const root = await first.getRootFolder();
@@ -193,7 +193,7 @@ describe('the background jobs of a mount', () => {
     });
 
     test('a mount close waits for a job that a running job starts', async () => {
-        const config = createTestMountConfig(`chained-${Date.now()}`, 'local-key');
+        const config = createTestMountConfig(`chained-${crypto.randomUUID()}`, 'local-key');
         const mount = await Mount.open('owner-background', MOUNT_DIR, config, createGetLocalDatabase(MOUNT_DIR));
         await mount.init();
         const first = Promise.withResolvers<void>();

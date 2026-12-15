@@ -37,6 +37,7 @@ import {
     driveTrash,
     driveUpload,
     firstMountId,
+    freshUser,
     getTestContext,
 } from '../setup';
 
@@ -508,7 +509,7 @@ describe('A bulk trash', () => {
     });
 
     test('keeps the event loop turning between the files it trashes', async () => {
-        const user = await createTestUser(`bulk-trash-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Bulk');
+        const user = await freshUser('Bulk');
         const home = await getHome(user.id);
         const [mount] = home.drive.getMounts();
         const root = (await driveGet<DrivePath>(user.sessionToken, user.id, mount.id, 'root')).id;

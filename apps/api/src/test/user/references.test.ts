@@ -19,8 +19,9 @@ import {
 } from '../../lib/user/references';
 import type { LyingReference } from '../lying-references';
 import { lyingReferences } from '../lying-references';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { createTeam, createTestGuest, createTestUser, getTestContext, rejectionOf } from '../setup';
+import { createTeam, createTestGuest, createTestUser, freshUser, getTestContext } from '../setup';
 
 const NO_ACCOUNT = 'No account with this address yet. Ask an admin to create it, or share with a team.';
 
@@ -43,7 +44,7 @@ describe('references', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         guest = await createTestGuest('Reference Guest');
-        leaver = await createTestUser(`ref-leaver-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Leaver');
+        leaver = await freshUser('Leaver');
         await deleteUserCompletely(leaver.id);
         lying = await lyingReferences();
         defaultTeam = `team_${getServerConfig()?.defaultTeamId}`;
@@ -133,7 +134,7 @@ describe('references', () => {
     });
 
     test("stampForAddress gives a team's address no stamp, even one a deleted member held", async () => {
-        const held = await createTestUser(`ref-held-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Held');
+        const held = await freshUser('Held');
         await deleteUserCompletely(held.id);
         expect<string | null>(await stampForAddress(held.email)).toBe(held.id);
         const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Stamp Team');

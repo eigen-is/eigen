@@ -7,8 +7,9 @@ import { evictHome, getHome } from '../../lib/home/get-home';
 import { runUpdatePass } from '../../lib/home/update-pass';
 import { NotConvertedError } from '../../lib/user/update-accounts';
 import { readRows, schemaVersionAt } from '../db-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { createTeam, createTestUser, drivePut, getTestContext, TEST_DATA_DIR } from '../setup';
+import { createTeam, createTestUser, drivePut, freshUser, getTestContext, TEST_DATA_DIR } from '../setup';
 import {
     addOldHistoryRow,
     ageMountToV9,
@@ -124,7 +125,7 @@ describe('a drive from before 0.5.0 that the update pass never saw', () => {
     });
 
     test('at v11 with a history row, the home opens without that drive and the row stays', async () => {
-        const user = await createTestUser('copied-in-history@test.eigen.is', 'testpassword123', 'History');
+        const user = await freshUser('History');
         const [mount] = (await getHome(user.id)).drive.getMounts();
         await evictHome(user.id);
         const metadata = mountDbPath(TEST_DATA_DIR, 'home', user.id, mount.id);
@@ -151,7 +152,7 @@ describe('notifications from before 0.5.0 that the update pass never saw', () =>
     });
 
     test("with an actor's address in them, the home is refused at every open and the row stays", async () => {
-        const user = await createTestUser('copied-in-notices@test.eigen.is', 'testpassword123', 'Notices');
+        const user = await freshUser('Notices');
         await getHome(user.id);
         await evictHome(user.id);
         const notifications = notificationsDbPath(TEST_DATA_DIR, 'home', user.id);
@@ -159,7 +160,7 @@ describe('notifications from before 0.5.0 that the update pass never saw', () =>
         writeOldNotifications(notifications, [{ id: 'old', type: 'share', actorEmail: 'alice@test.eigen.is' }]);
 
         for (const _open of [1, 2]) {
-            const refusal = await getHome(user.id).catch((error: unknown) => error);
+            const refusal = await rejectionOf(getHome(user.id));
             expect(refusal).toBeInstanceOf(NotConvertedError);
             expect(schemaVersionAt(notifications)).toBe(2);
         }

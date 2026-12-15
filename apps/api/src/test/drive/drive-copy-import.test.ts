@@ -35,6 +35,7 @@ import {
     driveUpload,
     eventually,
     findOrFail,
+    freshUser,
     getTestContext,
     present,
     setMaxUploadSizeMB,
@@ -272,11 +273,7 @@ describe('Drive — /copy and /import-from-drive', () => {
 
             // The drive holds 100 MB: its own cap and the server default both, as the larger of the two applies.
             beforeAll(async () => {
-                user = await createTestUser(
-                    `copy-size-${crypto.randomUUID()}@test.eigen.is`,
-                    'testpassword123',
-                    'Copy',
-                );
+                user = await freshUser('Copy');
                 await getHome(user.id);
                 restoreDrive = await capUserDrive(user.id, mountId, 100);
                 rootId = (await driveGet(user.sessionToken, user.id, mountId, 'root')).id;

@@ -4,12 +4,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkDatabases, UnopenableDatabaseError } from '../../lib/backup/materialize-mount';
 import { SHARE_REGISTRY_DB_CONFIG } from '../../lib/share/db-config';
-import { countLoopTurns, rejectionOf, TEST_DATA_DIR } from '../setup';
+import { rejectionOf } from '../rejection-test-helpers';
+import { countLoopTurns, TEST_DATA_DIR } from '../setup';
+import { runSlow } from '../test-env';
 import { holdLock } from './backup-test-helpers';
 
 const dir = mkdtempSync(join(TEST_DATA_DIR, 'check-databases-'));
-// A lock that outlasts the check's five-second busy wait holds a test past bun's 5 s default, so those run on CI.
-const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 function stampedDatabase(name: string, version: number): string {
@@ -48,6 +48,7 @@ describe('checkDatabases', () => {
     });
 
     // A rollback reads this as a check that could not run, so it keeps today's data rather than put a backup back.
+    // Slow: the lock outlasts the check's five-second busy wait.
     test.skipIf(!runSlow)('calls a lock held past the wait no verdict', async () => {
         const busy = stampedDatabase('busy.db', SHARE_REGISTRY_DB_CONFIG.currentVersion);
         const lock = await holdLock(busy, 7000);
@@ -58,7 +59,7 @@ describe('checkDatabases', () => {
     });
 
     // The stamp and the quick_check are read on one open, so a lock that outlasts the wait for the stamp fails the
-    // check there. It must not read as version 0 and let a newer database through once the lock is gone.
+    // check there. It must not read as version 0 and let a newer database through once the lock is gone. Slow, as above.
     test.skipIf(!runSlow)('a newer database whose writer outlasts one wait is not passed', async () => {
         const newer = stampedDatabase('newer-busy.db', SHARE_REGISTRY_DB_CONFIG.currentVersion + 1);
         const lock = await holdLock(newer, 7000);

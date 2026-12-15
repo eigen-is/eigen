@@ -17,6 +17,7 @@ import { toTransferableBuffer } from '../../lib/document/transform/protocol';
 import { writePptx } from '../../lib/export/slides/pptx/to-pptx';
 import { classifyPptx, runRoundtrip } from '../../scripts/pptx-audit';
 import { PIXEL_PNG } from '../fixtures/pptx';
+import { rejectionOf } from '../rejection-test-helpers';
 
 // The pptx writer's gate: what it compares, and that a writer that moves, changes or drops anything fails it.
 
@@ -102,9 +103,9 @@ describe('round trip', () => {
         expect(new TextDecoder().decode(fs.readFileSync(path.join(dump, 'dumped/deck.pptx.pptx')).subarray(0, 2))).toBe(
             'PK',
         );
-        await expect(runRoundtrip({ corpora: [dir], out: path.join(scratch, 'out-dumped'), dump })).rejects.toThrow(
-            `${dump} is not empty`,
-        );
+        expect(
+            (await rejectionOf(runRoundtrip({ corpora: [dir], out: path.join(scratch, 'out-dumped'), dump }))).message,
+        ).toContain(`${dump} is not empty`);
     });
 
     test('a writer that moves a box, changes a run and drops a picture fails the gate', async () => {

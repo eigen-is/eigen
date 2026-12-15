@@ -19,6 +19,7 @@ import { readTotalSize } from '../../lib/mount/sizes';
 import { saveThumbnail } from '../../lib/shared/thumbnails';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { provisionDoc } from '../fault-storage-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
 import {
     assertJson,
@@ -29,7 +30,6 @@ import {
     findOrFail,
     getTestContext,
     present,
-    rejectionOf,
     TEST_PNG_BYTES,
 } from '../setup';
 import { MARKER_DB_CONFIG, MARKER_SCHEMA, snapshotInto, waitForJob } from './backup-test-helpers';
@@ -251,7 +251,7 @@ describe('Backup of a home whose drive holds a name no path can hold', () => {
             ).id,
         );
         expect(job.error).toBeUndefined();
-        await restoreHome(present(job.artifact, 'the archive'), user.id, `restore-unusable-${Date.now()}`);
+        await restoreHome(present(job.artifact, 'the archive'), user.id, `restore-unusable-${crypto.randomUUID()}`);
         const restored = findOrFail((await getHome(user.id)).drive.getMounts(), (m) => m.id === mountId);
         const [{ bytes }] = restored.db
             .select({ bytes: sql<number>`COALESCE(SUM(${paths.size}), 0)` })
@@ -334,7 +334,7 @@ describe('Backup of a home whose drive lost files', () => {
         expect(artifact.verify.status).toBe('verified');
         expect(artifact.manifest?.warnings?.[0]).toStartWith(`mount ${mountId}: ${LOST_WARNING}`);
 
-        await restoreHome(artifact.name, user.id, `restore-lost-${Date.now()}`);
+        await restoreHome(artifact.name, user.id, `restore-lost-${crypto.randomUUID()}`);
         const restored = findOrFail((await getHome(user.id)).drive.getMounts(), (m) => m.id === mountId);
         for (const id of lost.values()) {
             expect((await restored.getPath(id))?.id).toBe(id);

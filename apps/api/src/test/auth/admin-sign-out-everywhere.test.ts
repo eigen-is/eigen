@@ -3,14 +3,19 @@ import { account } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getUserByEmail } from '../../lib/user';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { authedRequest, createTestGuest, createTestUser, getTestContext, hasSession, signsIn } from '../setup';
+import {
+    authedRequest,
+    createTestGuest,
+    createTestUser,
+    freshUser,
+    getTestContext,
+    hasSession,
+    signsIn,
+} from '../setup';
 import { loginsOf, mark, setOrgRole } from '../sso-test-helpers';
 import { PASSWORD, trustDevice, trustedDevices, turnOnTwoFactor, twoFactorState } from '../two-factor-test-helpers';
-
-function address(local: string): string {
-    return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-}
 
 function signOutAs(sessionToken: string, userId: string): Promise<Response> {
     return authedRequest(sessionToken, `/settings/user/${userId}/sign-ins`, { method: 'DELETE' });
@@ -29,12 +34,12 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        admin = await createTestUser(address('ada'), PASSWORD, 'Ada Admin');
+        admin = await freshUser('Ada Admin');
         setOrgRole(admin.id, 'admin');
     });
 
     test('ends every session, app password and trusted browser, and keeps the password and 2FA', async () => {
-        const dana = await createTestUser(address('dana'), PASSWORD, 'Dana');
+        const dana = await freshUser('Dana');
         const second = await createTestUser(dana.email, PASSWORD, 'Dana');
         const appPassword = await appPasswordOf(dana);
         trustDevice(dana.id);
@@ -45,7 +50,9 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
         expect(await res.json()).toEqual({ success: true });
 
         expect([await hasSession(dana.sessionToken), await hasSession(second.sessionToken)]).toEqual([false, false]);
-        await expect(verifyProtocolAuth(dana.email, appPassword.key, 'mail')).rejects.toThrow('Unauthorized');
+        expect((await rejectionOf(verifyProtocolAuth(dana.email, appPassword.key, 'mail'))).message).toContain(
+            'Unauthorized',
+        );
         expect(trustedDevices(dana.id)).toEqual([]);
         expect(twoFactorState(dana.id)).toEqual({ enabled: true, secrets: 1 });
         expect(await hasSession(admin.sessionToken)).toBe(true);
@@ -53,14 +60,14 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
 
     // What the confirm warns of: the account password still signs in, in a browser and in a mail app.
     test('the password still signs in and still opens mail', async () => {
-        const erin = await createTestUser(address('erin'), PASSWORD, 'Erin');
+        const erin = await freshUser('Erin');
         expect((await signOutAs(admin.sessionToken, erin.id)).status).toBe(200);
         expect(await signsIn(erin.email, PASSWORD)).toBe(true);
         expect((await verifyProtocolAuth(erin.email, PASSWORD, 'mail')).id).toBe(erin.id);
     });
 
     test('keeps the SSO login and the mark, unlike a reset', async () => {
-        const finn = await createTestUser(address('finn'), PASSWORD, 'Finn');
+        const finn = await freshUser('Finn');
         mark(finn.id);
         const now = new Date();
         getAuthDrizzleDb()
@@ -114,14 +121,14 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
     });
 
     test('a member who is no admin is refused', async () => {
-        const ivy = await createTestUser(address('ivy'), PASSWORD, 'Ivy');
+        const ivy = await freshUser('Ivy');
         expect((await signOutAs(ctx.bob.user.sessionToken, ivy.id)).status).toBe(403);
         expect(await hasSession(ivy.sessionToken)).toBe(true);
     });
 
     test('a guest is refused', async () => {
         const guest = await createTestGuest('Hal');
-        const jo = await createTestUser(address('jo'), PASSWORD, 'Jo');
+        const jo = await freshUser('Jo');
         expect((await signOutAs(guest.sessionToken, jo.id)).status).toBe(403);
         expect(await hasSession(jo.sessionToken)).toBe(true);
     });

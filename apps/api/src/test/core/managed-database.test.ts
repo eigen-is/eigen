@@ -20,8 +20,9 @@ import { shareRegistryDbConfig } from '../../lib/share/db-config';
 import { NO_ACCOUNTS } from '../../lib/user/update-accounts';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
 import { WAITLIST_DB_CONFIG } from '../../lib/waitlist/db-config';
+import { rejectionOf } from '../rejection-test-helpers';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-managed-db-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-managed-db-${crypto.randomUUID()}`);
 const items = sqliteTable('items', { id: integer('id').primaryKey({ autoIncrement: true }), v: text('v') });
 type Schema = { items: typeof items };
 
@@ -53,7 +54,7 @@ describe('ManagedDatabase open-vs-create intent', () => {
         // The caller knows from metadata.db that the db exists, so a missing file throws instead of
         // opening as a new empty database.
         const db = new ManagedDatabase(makeConfig(1000), nextDbPath(), {}, true);
-        await expect(db.open(0)).rejects.toThrow();
+        expect(await rejectionOf(db.open(0))).toBeInstanceOf(Error);
     });
 
     test('mustExist refuses an existing-but-empty (0-byte) database', async () => {
@@ -62,7 +63,7 @@ describe('ManagedDatabase open-vs-create intent', () => {
         const dbPath = nextDbPath();
         writeFileSync(dbPath, '');
         const db = new ManagedDatabase(makeConfig(1000), dbPath, {}, true);
-        await expect(db.open(0)).rejects.toThrow();
+        expect(await rejectionOf(db.open(0))).toBeInstanceOf(Error);
     });
 });
 
@@ -144,7 +145,7 @@ describe('ManagedDatabase migration rollback', () => {
             ],
         };
         const v2 = new ManagedDatabase(failing, dbPath, {}, true);
-        await expect(v2.open(0)).rejects.toThrow('migration boom');
+        expect((await rejectionOf(v2.open(0))).message).toContain('migration boom');
         // A failed open releases its own raw handle — inspecting the file below needs no close().
 
         // On-disk state is untouched v1: version stayed 1, no v2 row, no v2 column.
@@ -180,7 +181,7 @@ describe('ManagedDatabase future-version guard', () => {
         raw.close();
 
         const db = new ManagedDatabase(makeConfig(1000), dbPath, {}, true);
-        await expect(db.open(0)).rejects.toThrow(/newer/);
+        expect((await rejectionOf(db.open(0))).message).toMatch(/newer/);
     });
 
     test('refuses a schema stamp that is not an integer', async () => {
@@ -194,7 +195,7 @@ describe('ManagedDatabase future-version guard', () => {
         raw.close();
 
         const db = new ManagedDatabase(makeConfig(1000), dbPath, {}, true);
-        await expect(db.open(0)).rejects.toThrow(/schema stamp/);
+        expect((await rejectionOf(db.open(0))).message).toMatch(/schema stamp/);
     });
 
     test('opens a database sitting at exactly currentVersion', async () => {
@@ -378,7 +379,7 @@ describe('ManagedDatabase close teardown', () => {
         await db.open(0);
         db.db.insert(items).values({ v: 'x' }).run();
 
-        await expect(db.close({ skipFinalSnapshot: true })).rejects.toThrow('sync boom');
+        expect((await rejectionOf(db.close({ skipFinalSnapshot: true }))).message).toContain('sync boom');
 
         expect(onCloseRan).toBe(true);
         expect(() => db.db).toThrow('Database not open');

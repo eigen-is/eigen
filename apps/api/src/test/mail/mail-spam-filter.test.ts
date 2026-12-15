@@ -16,13 +16,14 @@ import type { Notification } from '@workspace/lib/types/notification';
 import { SSEventType } from '@workspace/lib/types/sse';
 import * as imip from '../../lib/calendar/imip';
 import { getMailDomain } from '../../lib/config/server-config';
+import { eventLoopTurn } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { boxDir, mailboxRows, moveMessages } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
-import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer, eventually } from '../setup';
+import { app, assertJson, authedRequest, collectSSE, ensureServer, eventually, freshUser } from '../setup';
 
 const RSPAMD = 'http://rspamd:11334';
 const PASSWORD = 'test-rspamd-password';
@@ -39,7 +40,7 @@ restoreEnvAfterEach(['COMPOSE_PROFILES', 'RSPAMD_PASSWORD']);
 
 beforeAll(async () => {
     await ensureServer();
-    user = await createTestUser(`spam-${Date.now()}@test.eigen.is`, 'testpassword123', 'Spam Filter');
+    user = await freshUser('Spam Filter');
 });
 
 beforeEach(() => {
@@ -621,7 +622,7 @@ describe('Closing a home', () => {
             const closing = evictHome(user.id).then(() => {
                 closed = true;
             });
-            for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setImmediate(resolve));
+            for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
             expect(closed).toBe(false);
             release();
             await closing;

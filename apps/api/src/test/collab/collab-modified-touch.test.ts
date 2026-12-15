@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import { COLLAB_AWARENESS_MESSAGE, COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as encoding from 'lib0/encoding';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as syncProtocol from 'y-protocols/sync';
@@ -9,27 +8,12 @@ import * as Y from 'yjs';
 import { CollabDocument } from '../../lib/collab/collab-document';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
+import { makeSpyConn } from '../collab-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 
 // A document's Modified time moves for a content change only: opening and closing it leaves
 // the row alone, and an edit the 60 s throttle skipped is stamped at close with its own time.
-
-type SpyConn = ServerWebSocket<undefined> & { readyState: number; sent: Uint8Array[] };
-
-function makeSpyConn(): SpyConn {
-    const conn = {
-        readyState: 1, // OPEN
-        sent: [] as Uint8Array[],
-        send(data: Uint8Array) {
-            conn.sent.push(data);
-        },
-        close() {
-            conn.readyState = 3;
-        },
-    };
-    return conn as unknown as SpyConn;
-}
 
 // A sync frame as a y-websocket client sends it.
 function syncFrame(write: (encoder: encoding.Encoder) => void): Uint8Array {

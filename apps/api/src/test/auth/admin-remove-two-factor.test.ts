@@ -5,8 +5,9 @@ import { account, member, twoFactor, user as userSchema } from '../../../auth-sc
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import * as mailer from '../../lib/mailer/mailer';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, getTestContext, hasSession } from '../setup';
+import { assertJson, authedRequest, freshUser, getTestContext, hasSession } from '../setup';
 import { setOrgRole } from '../sso-test-helpers';
 import type { Browser } from '../two-factor-test-helpers';
 import {
@@ -18,10 +19,6 @@ import {
     turnOnTwoFactor,
     twoFactorState,
 } from '../two-factor-test-helpers';
-
-function address(local: string): string {
-    return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-}
 
 function removeAs(sessionToken: string, userId: string): Promise<Response> {
     return authedRequest(sessionToken, `/settings/user/${userId}/two-factor`, { method: 'DELETE' });
@@ -40,7 +37,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        admin = await createTestUser(address('ada'), PASSWORD, 'Ada Admin');
+        admin = await freshUser('Ada Admin');
         setOrgRole(admin.id, 'admin');
     });
 
@@ -48,14 +45,14 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
 
     test('turns 2FA off, keeps sessions and app passwords', async () => {
         sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        const dana = await createTestUser(address('dana'), PASSWORD, 'Dana');
+        const dana = await freshUser('Dana');
         const appPassword = await auth.api.createApiKey({
             body: { name: 'phone' },
             headers: { cookie: `better-auth.session_token=${dana.sessionToken}` },
         });
         turnOnTwoFactor(dana.id);
         expect(await signsInWithoutCode(dana.email)).toBe(false);
-        await expect(verifyProtocolAuth(dana.email, PASSWORD, 'mail')).rejects.toThrow();
+        expect(await rejectionOf(verifyProtocolAuth(dana.email, PASSWORD, 'mail'))).toBeInstanceOf(Error);
 
         const res = await removeAs(admin.sessionToken, dana.id);
         expect(res.status).toBe(200);
@@ -70,7 +67,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
 
     test('a browser the person trusted asks for the code once they set 2FA up again', async () => {
         sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        const ida = await createTestUser(address('ida'), PASSWORD, 'Ida');
+        const ida = await freshUser('Ida');
         const desk = signedInBrowser(ida);
         const secret = await setUpTotp(desk);
         const laptop: Browser = new Map();
@@ -85,7 +82,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
     // Else an admin could remove a peer admin's 2FA, set their password and sign in as them.
     test("another admin's is not an admin's to remove, nor the owner's", async () => {
         sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        const eve = await createTestUser(address('eve'), PASSWORD, 'Eve');
+        const eve = await freshUser('Eve');
         setOrgRole(eve.id, 'admin');
         turnOnTwoFactor(eve.id);
         for (const remover of [admin, ctx.alice.user]) {
@@ -101,7 +98,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
 
     test("an account outside the org is not an admin's to remove", async () => {
         sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        const otto = await createTestUser(address('otto'), PASSWORD, 'Otto');
+        const otto = await freshUser('Otto');
         getAuthDrizzleDb().delete(member).where(eq(member.userId, otto.id)).run();
         turnOnTwoFactor(otto.id);
         const res = await removeAs(admin.sessionToken, otto.id);
@@ -112,7 +109,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
 
     test('tells the person who removed it, by address, and when, in a mail with no link', async () => {
         sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        const fay = await createTestUser(address('fay'), PASSWORD, 'Fay');
+        const fay = await freshUser('Fay');
         turnOnTwoFactor(fay.id);
         await removeAs(admin.sessionToken, fay.id);
 
@@ -134,9 +131,9 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
 
     test("an admin's name that holds a link stays out of the mail", async () => {
         sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        const mallory = await createTestUser(address('mallory'), PASSWORD, 'Mallory https://evil.example/x');
+        const mallory = await freshUser('Mallory https://evil.example/x');
         setOrgRole(mallory.id, 'admin');
-        const kai = await createTestUser(address('kai'), PASSWORD, 'Kai');
+        const kai = await freshUser('Kai');
         turnOnTwoFactor(kai.id);
         await removeAs(mallory.sessionToken, kai.id);
 
@@ -150,7 +147,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
 
     test('a failed send still removes it', async () => {
         sent = spyOn(mailer, 'sendMail').mockResolvedValue(false);
-        const gus = await createTestUser(address('gus'), PASSWORD, 'Gus');
+        const gus = await freshUser('Gus');
         turnOnTwoFactor(gus.id);
         const res = await removeAs(admin.sessionToken, gus.id);
         expect(res.status).toBe(200);
@@ -160,7 +157,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
 
     test('a second call changes nothing and sends no second mail', async () => {
         sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        const hal = await createTestUser(address('hal'), PASSWORD, 'Hal');
+        const hal = await freshUser('Hal');
         turnOnTwoFactor(hal.id);
         expect((await removeAs(admin.sessionToken, hal.id)).status).toBe(200);
         expect((await removeAs(admin.sessionToken, hal.id)).status).toBe(200);
@@ -169,7 +166,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
 
     test("an admin may not remove their own; Space's disable asks for the password", async () => {
         sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        const ben = await createTestUser(address('ben'), PASSWORD, 'Ben');
+        const ben = await freshUser('Ben');
         setOrgRole(ben.id, 'admin');
         turnOnTwoFactor(ben.id);
         const res = await removeAs(ben.sessionToken, ben.id);
@@ -204,7 +201,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
     });
 
     test('a non-admin is refused', async () => {
-        const ivy = await createTestUser(address('ivy'), PASSWORD, 'Ivy');
+        const ivy = await freshUser('Ivy');
         turnOnTwoFactor(ivy.id);
         const res = await removeAs(ctx.bob.user.sessionToken, ivy.id);
         expect(res.status).toBe(403);
@@ -220,10 +217,10 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
 describe('the 2FA of each row on the users page', () => {
     test('is on, off, or sso for an account without a password', async () => {
         const ctx = await getTestContext();
-        const on = await createTestUser(address('jo'), PASSWORD, 'Jo');
+        const on = await freshUser('Jo');
         turnOnTwoFactor(on.id);
-        const off = await createTestUser(address('kim'), PASSWORD, 'Kim');
-        const passwordless = await createTestUser(address('lea'), PASSWORD, 'Lea');
+        const off = await freshUser('Kim');
+        const passwordless = await freshUser('Lea');
         getAuthDrizzleDb().delete(account).where(eq(account.userId, passwordless.id)).run();
 
         const rows = await assertJson<AdminUserRow[]>(

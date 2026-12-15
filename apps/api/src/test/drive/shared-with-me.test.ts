@@ -17,9 +17,9 @@ import {
     assertJson,
     authedRequest,
     createTeam,
-    createTestUser,
     driveGet,
     firstMountId,
+    freshUser,
     getTestContext,
 } from '../setup';
 
@@ -219,7 +219,7 @@ describe('Shared with me reads each row from its owner', () => {
     });
 
     test('a home nobody shared with reads no memberships', async () => {
-        const loner = await createTestUser('shared-with-me-loner@test.eigen.is', 'testpassword123', 'Loner');
+        const loner = await freshUser('Loner');
         const home = await getHome(loner.id);
         const memberships = spyOn(user, 'getMemberships');
         try {

@@ -21,8 +21,9 @@ import {
     validContact,
 } from '../contacts-test-helpers';
 import { breakTransaction } from '../db-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, getTestContext } from '../setup';
+import { assertJson, authedRequest, freshUser, getTestContext } from '../setup';
 
 async function addMany(contacts: Contacts, count: number, prefix: string): Promise<string[]> {
     const ids: string[] = [];
@@ -251,7 +252,7 @@ describe('a bulk label change', () => {
         const { instance: contacts } = await makeContacts();
         const ids = await addMany(contacts, 1, 'nolabel');
 
-        const error = await contacts.setContactLabel(ids, 'no-such-label', true).catch((e: unknown) => e);
+        const error = await rejectionOf(contacts.setContactLabel(ids, 'no-such-label', true));
 
         expect(error).toBeInstanceOf(ApiError);
         expect(error instanceof ApiError && error.status).toBe(404);
@@ -433,7 +434,7 @@ describe('the bulk routes', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        user = await createTestUser('contacts-bulk@test.eigen.is', 'testpassword123', 'Bulk Contacts');
+        user = await freshUser('Bulk Contacts');
     });
 
     test('a delete answers which cards it could not delete', async () => {

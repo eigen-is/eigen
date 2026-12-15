@@ -14,7 +14,7 @@ import { pushToHomes } from '../../lib/home/home-relay';
 import { createMember } from '../../lib/user/member';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
-import { addMember, assertJson, authedRequest, createTeam, createTestUser, findOrFail, getTestContext } from '../setup';
+import { addMember, assertJson, authedRequest, createTeam, findOrFail, freshUser, getTestContext } from '../setup';
 
 let ctx: TestContext;
 
@@ -101,21 +101,13 @@ describe('A calendar read for an owner without a calendar of theirs to see', () 
         expect(await answersFor(missing)).toEqual(NO_ACCESS);
         expect(atHome(missing)).toBe(false);
         // Other tests share alice's calendars with bob, so the user without a share has a home of its own.
-        const existing = await createTestUser(
-            `owner-kind-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Owner',
-        );
+        const existing = await freshUser('Owner');
         await getHome(existing.id);
         expect(await answersFor(existing.id)).toEqual(NO_ACCESS);
     });
 
     test('a user who signed in and was then made a guest answers as no access', async () => {
-        const demoted = await createTestUser(
-            `owner-kind-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Owner',
-        );
+        const demoted = await freshUser('Owner');
         await getHome(demoted.id);
         getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, demoted.id)).run();
         await evictHome(demoted.id);

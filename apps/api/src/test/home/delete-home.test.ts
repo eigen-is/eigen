@@ -3,11 +3,13 @@ import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:
 import * as fsp from 'node:fs/promises';
 import { join } from 'node:path';
 import { PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
+import { eventLoopTurn } from '../../lib/core';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { sizeUserHome } from '../../lib/home/home-jobs';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { authedRequest, createTestUser, eventually, getTestContext, rejectionOf, TEST_DATA_DIR } from '../setup';
+import { authedRequest, createTestUser, eventually, getTestContext, TEST_DATA_DIR } from '../setup';
 
 // Enough files that a delete of the folder spans many turns of the event loop, few enough to stay fast.
 const FILES = 3_000;
@@ -80,7 +82,7 @@ describe('Deleting a home', () => {
             gate.release();
             const seen: number[] = [];
             while (!settled) {
-                await new Promise((resolve) => setImmediate(resolve));
+                await eventLoopTurn();
                 seen.push(filesIn(join(removing, 'mail-files')));
             }
             expect(seen.some((left) => left > 0 && left < FILES)).toBe(true);

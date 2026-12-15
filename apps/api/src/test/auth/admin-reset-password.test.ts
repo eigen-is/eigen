@@ -4,6 +4,7 @@ import { member as memberSchema, user as userSchema } from '../../../auth-schema
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getServerConfig } from '../../lib/config/server-config';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import { authedRequest, createTestUser, getTestContext, hasSession, signsIn } from '../setup';
 import { trustDevice, trustedDevices } from '../two-factor-test-helpers';
@@ -40,7 +41,9 @@ describe('PUT /settings/user/:userId/password', () => {
         expect(res.status).toBe(200);
 
         expect(await hasSession(dana.sessionToken)).toBe(false);
-        await expect(verifyProtocolAuth(dana.email, appPassword.key, 'mail')).rejects.toThrow('Unauthorized');
+        expect((await rejectionOf(verifyProtocolAuth(dana.email, appPassword.key, 'mail'))).message).toContain(
+            'Unauthorized',
+        );
         expect(await signsIn(dana.email, OLD_PASSWORD)).toBe(false);
         expect(await signsIn(dana.email, 'new-password-1')).toBe(true);
         expect(getAuthDrizzleDb().select().from(userSchema).where(danaRow).get()?.emailVerified).toBe(false);

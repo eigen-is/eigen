@@ -6,7 +6,7 @@ import * as snapshotModule from '../../lib/backup/snapshot-home';
 import { atHome, evictHome, getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import { snapshotHomeHeld } from '../../lib/home/home-jobs';
-import { createTestUser, getTestContext } from '../setup';
+import { freshUser, getTestContext } from '../setup';
 
 const snapshotHome = snapshotModule.snapshotHome;
 const USER_IDLE_MS = 5 * 60_000;
@@ -21,7 +21,7 @@ describe('snapshotHomeHeld', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        ownerId = (await createTestUser(`pull-snapshot-${Date.now()}@test.eigen.is`, 'testpassword123', 'Puller')).id;
+        ownerId = (await freshUser('Puller')).id;
         await getHome(ownerId);
     });
 

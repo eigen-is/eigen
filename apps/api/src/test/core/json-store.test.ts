@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JsonStore, LocalFilesystem } from '../../lib/core';
+import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../setup';
 
 const TEST_DIR = join(TEST_DATA_DIR, 'json-store');
@@ -117,7 +118,7 @@ describe('JsonStore', () => {
 
         // A corrupt/half-written existing file is unrecoverable in place, not a fresh install: it
         // must reject rather than silently reset to defaults (which the next set() would persist).
-        await expect(store.load()).rejects.toThrow();
+        expect(await rejectionOf(store.load())).toBeInstanceOf(Error);
     });
 
     test('a failed load never lets a later set() overwrite the existing file with defaults', async () => {
@@ -175,7 +176,7 @@ describe('JsonStore', () => {
         await store.set({ name: 'kept' });
         const writeAtomic = spyOn(fs, 'writeAtomic').mockRejectedValueOnce(new Error('disk full'));
         try {
-            await expect(store.set({ count: 1 })).rejects.toThrow('disk full');
+            expect((await rejectionOf(store.set({ count: 1 }))).message).toContain('disk full');
             expect(store.get().count).toBe(0);
             await store.set({ count: 2 });
             expect(store.get()).toMatchObject({ name: 'kept', count: 2 });
@@ -194,7 +195,7 @@ describe('JsonStore', () => {
 
         const first = store.set({ name: 'first' });
         late = true;
-        await expect(store.set({ name: 'late' })).rejects.toThrow('too late');
+        expect((await rejectionOf(store.set({ name: 'late' }))).message).toContain('too late');
         await store.settled();
 
         expect(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf-8')).name).toBe('first');

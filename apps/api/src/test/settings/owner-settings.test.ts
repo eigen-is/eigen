@@ -21,7 +21,7 @@ import { FakeS3Server } from '../fake-s3-server';
 import { CLEARED_S3 } from '../fault-storage-helpers';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, getTestContext, present } from '../setup';
+import { assertJson, authedRequest, freshUser, getTestContext, present } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -43,7 +43,7 @@ describe('owner-only settings', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        admin = await createTestUser('ada-owner-settings@test.eigen.is', 'testpassword123', 'Ada Admin');
+        admin = await freshUser('Ada Admin');
         await getAuthDrizzleDb().update(memberSchema).set({ role: 'admin' }).where(membership(admin.id));
     });
 

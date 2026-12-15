@@ -70,11 +70,11 @@ import {
     assertJson,
     authedRequest,
     createTeam,
-    createTestUser,
     driveTrash,
     driveUpload,
     eventually,
     findOrFail,
+    freshUser,
     getTestContext,
     openMountMetadata,
     present,
@@ -439,7 +439,7 @@ beforeAll(async () => {
     ctx = await getTestContext();
     alice = ctx.alice.user;
     for (const user of [ctx.alice.user, ctx.bob.user, ctx.charlie.user]) await getHome(user.id);
-    teamName = `Restore CLI Team ${Date.now()}`;
+    teamName = `Restore CLI Team ${crypto.randomUUID()}`;
     teamOwner = teamOwnerId(await createTeam(ctx, present(getServerConfig(), 'the server config').orgId, teamName));
     await getHome(teamOwner);
     realShape = await realShapeHome();
@@ -471,7 +471,7 @@ beforeAll(async () => {
     }
 
     // The s3 home: one upload still waiting in staging/, its PUT parked, which a Full archive carries.
-    s3User = await createTestUser(`restore-cli-s3-${Date.now()}@test.eigen.is`, 'testpassword123', 'Restore S3');
+    s3User = await freshUser('Restore S3');
     const s3Home = await getHome(s3User.id);
     s3Backing = mkdtempSync(join(TEST_DATA_DIR, 'restore-s3-backing-'));
     ({ mount: s3Mount, fault: s3Fault } = await createHomeFaultMount(s3Home, S3_MOUNT_ID, s3Backing));

@@ -10,7 +10,7 @@ import { overwriteFile, seedFile } from '../mount-test-helpers';
 // An overwrite of a file whose upload is still queued, as every file of a restore onto an s3 mount is until the
 // queue drains. The older pending bytes must never land over the overwrite, nor be read in its place.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-overwrite-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-overwrite-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 const RESTORED = Buffer.from('restored-bytes');
 const OVERWRITE = Buffer.from('the-user-overwrite');

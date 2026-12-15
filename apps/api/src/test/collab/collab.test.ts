@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { COLLAB_AWARENESS_MESSAGE, COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
-import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import * as awarenessProtocol from 'y-protocols/awareness';
@@ -10,6 +9,7 @@ import * as Y from 'yjs';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import { docUpdates } from '../../lib/collab/schema';
 import { getHome } from '../../lib/home/get-home';
+import { makeSpyConn, syncUpdateMessage } from '../collab-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -22,37 +22,6 @@ import {
     listenOnPort,
     stopListening,
 } from '../setup';
-
-// A socket stand-in a CollabDocument subscribes, broadcasts to and closes: it records every frame and the close.
-class SpyConn {
-    public readyState: number = WebSocket.OPEN;
-    public closedWith: { code?: number; reason?: string } | null = null;
-    public readonly sent: unknown[] = [];
-
-    public constructor(private readonly onSend?: () => void) {}
-
-    public send(data: unknown): void {
-        this.onSend?.();
-        this.sent.push(data);
-    }
-
-    public close(code?: number, reason?: string): void {
-        this.closedWith = { code, reason };
-        this.readyState = WebSocket.CLOSED;
-    }
-}
-
-// The document calls only send, readyState and close, so the rest of ServerWebSocket is left out, which takes a cast.
-function makeSpyConn(onSend?: () => void): SpyConn & ServerWebSocket<undefined> {
-    return new SpyConn(onSend) as unknown as SpyConn & ServerWebSocket<undefined>;
-}
-
-function syncUpdateMessage(doc: Y.Doc): Uint8Array {
-    const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-    syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
-    return encoding.toUint8Array(encoder);
-}
 
 function awarenessMessage(awareness: awarenessProtocol.Awareness, clientId: number): Uint8Array {
     const encoder = encoding.createEncoder();

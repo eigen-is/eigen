@@ -18,8 +18,8 @@ import {
     authedRequest,
     createTeam,
     createTestGuest,
-    createTestUser,
     findOrFail,
+    freshUser,
     getTestContext,
 } from '../setup';
 
@@ -95,16 +95,8 @@ describe('home: my-teams', () => {
         teamId = teamData.id;
 
         // Add alice and bob to team
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, userId: ctx.alice.user.id }),
-        });
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, userId: ctx.bob.user.id }),
-        });
+        await addMember(ctx, teamId, ctx.alice.user.id);
+        await addMember(ctx, teamId, ctx.bob.user.id);
     });
 
     test("returns teams with each member's reference and today's address", async () => {
@@ -181,7 +173,7 @@ describe('home: my-teams', () => {
 
 describe('Home init', () => {
     test("sweeps a settings file's staged copy a crash left a day ago, and keeps a young one", async () => {
-        const user = await createTestUser(`sweep-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Sweep');
+        const user = await freshUser('Sweep');
         await getHome(user.id);
         await evictHome(user.id);
         const staged = join(getUserHomePath(user.id), `.settings.json.tmp-${crypto.randomUUID()}`);
@@ -204,7 +196,7 @@ describe('Home init', () => {
     });
 
     test('a fresh user home saves its default mount in settings.json and opens it', async () => {
-        const user = await createTestUser(`fresh-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Fresh');
+        const user = await freshUser('Fresh');
         const home = await getHome(user.id);
 
         const saved: HomeSettings = JSON.parse(readFileSync(join(getUserHomePath(user.id), 'settings.json'), 'utf8'));
@@ -213,7 +205,7 @@ describe('Home init', () => {
     });
 
     test('a default mount switched off in settings.json stays off', async () => {
-        const user = await createTestUser(`mount-off-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Off');
+        const user = await freshUser('Off');
         const home = await getHome(user.id);
         await home.settings.set({ mounts: { default: { enabled: false } } });
         await evictHome(user.id);
@@ -223,7 +215,7 @@ describe('Home init', () => {
     });
 
     test('the size route answers the same for an open home as for the same home read cold', async () => {
-        const user = await createTestUser(`size-live-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Live');
+        const user = await freshUser('Live');
         const home = await getHome(user.id);
         const root = await home.drive.getRootFolder('default');
         if (!root) throw new Error('The default mount has no root folder');
@@ -249,7 +241,7 @@ describe('Home init', () => {
     });
 
     test('a user home whose default mount is off still answers its size, files included', async () => {
-        const user = await createTestUser(`size-off-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Size');
+        const user = await freshUser('Size');
         const home = await getHome(user.id);
         const root = await home.drive.getRootFolder('default');
         if (!root) throw new Error('The default mount has no root folder');

@@ -20,9 +20,9 @@ import type { TestUser } from '../setup';
 import {
     assertJson,
     authedRequest,
-    createTestUser,
     ensureServer,
     eventually,
+    freshUser,
     putDraft,
     uploadDraftAttachment,
 } from '../setup';
@@ -48,7 +48,7 @@ describe('Mail — a draft file is the only copy of the draft', () => {
 
     beforeAll(async () => {
         await ensureServer();
-        user = await createTestUser(`draft-file-${Date.now()}@test.eigen.is`, 'testpassword123', 'Draft File');
+        user = await freshUser('Draft File');
         expect((await authedRequest(user.sessionToken, `/home/${user.id}/size`)).status).toBe(200);
     });
 

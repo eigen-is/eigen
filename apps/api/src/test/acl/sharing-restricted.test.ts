@@ -4,6 +4,7 @@ import { teamOwnerId } from '@workspace/lib/types';
 import { getServerConfig } from '../../lib/config/server-config';
 import type { TestContext } from '../setup';
 import {
+    addMember,
     assertJson,
     authedRequest,
     bulkFailures,
@@ -483,11 +484,7 @@ describe('Sharing Restricted', () => {
 
             // Add alice and bob to team
             for (const userId of [ctx.alice.user.id, ctx.bob.user.id]) {
-                await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ teamId, userId }),
-                });
+                await addMember(ctx, teamId, userId);
             }
 
             // Create team mount

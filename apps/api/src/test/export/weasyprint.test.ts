@@ -2,16 +2,15 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { eventLoopTurn } from '../../lib/core';
 import { htmlToPdf, shebangPython } from '../../lib/export/weasyprint';
 import renderScript from '../../lib/export/weasyprint-render.py' with { type: 'file' };
 import { weasyPrintPython } from '../pdf-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 
 const suite = weasyPrintPython ? describe : describe.skip;
 
 const HTML = '<!DOCTYPE html><html><body>x</body></html>';
-
-// One macrotask: htmlToPdf has spawned WeasyPrint.
-const rendering = () => new Promise((resolve) => setImmediate(resolve));
 
 describe('shebangPython', () => {
     test.each([
@@ -233,11 +232,12 @@ suite('htmlToPdf', () => {
         const spawn = spyOn(Bun, 'spawn');
         try {
             const pending = htmlToPdf(HTML);
-            await rendering();
+            // A turn later htmlToPdf has spawned WeasyPrint.
+            await eventLoopTurn();
             // SIGTERM is what the spawn timeout sends.
             const spawned = spawn.mock.results.at(-1);
             if (spawned?.type === 'return') spawned.value.kill();
-            await expect(pending).rejects.toMatchObject({
+            expect(await rejectionOf(pending)).toMatchObject({
                 status: 413,
                 message: 'Export failed: the document is too big, or it used too much memory',
             });

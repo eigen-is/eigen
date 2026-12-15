@@ -9,6 +9,7 @@ import { buildRestoreStagingDir } from '../../lib/backup/paths';
 import type { Admin, ApiProcess } from '../api-process-helpers';
 import { apiFetch, completeSetup, json, killSpawnedApis, signIn, startApi, stopApi } from '../api-process-helpers';
 import { eventually, TEST_DATA_DIR } from '../setup';
+import { runSlow } from '../test-env';
 
 // The restore has to still be running when the SIGTERM lands. 48 MB of incompressible bytes puts
 // seconds of extract, hash and copy between the job's start and its end, so the poll below sees it
@@ -17,11 +18,8 @@ const SEED_FILES = 12;
 const SEED_FILE_BYTES = 4 * 1024 * 1024;
 // Under CI's 30 s test ceiling, so a stuck job fails with the child's log.
 const JOB_TIMEOUT_MS = 25_000;
-// eventually reads every 20 ms and the API takes 1000 requests a minute, so the job is asked on every eighth read.
-const ASK_EVERY = 8;
-// A 48 MB backup and restore in a spawned API, two restarts and a kill: about 5 s here and several times that on a CI
-// runner, so it runs on CI and on request.
-const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
+// The API takes 1000 requests a minute, so the job is asked every 160 ms.
+const ASK_EVERY_MS = 160;
 
 // Incompressible bytes, so the archive is as big as the home and the restore has real work to do.
 // crypto.getRandomValues fills at most 64 KiB per call.
@@ -65,17 +63,15 @@ async function startJob(api: ApiProcess, admin: Admin, path: string, body?: Reco
     return (await json<{ jobId: string }>(res)).jobId;
 }
 
-function waitForJob(
+function waitForSpawnedJob(
     api: ApiProcess,
     admin: Admin,
     jobId: string,
     until: (job: BackupJob) => boolean,
     what: string,
 ): Promise<BackupJob> {
-    let reads = 0;
     return eventually(
         async () => {
-            if (reads++ % ASK_EVERY) return undefined;
             const job = await json<BackupJob>(await apiFetch(api, `/admin/backup/jobs/${jobId}`, admin.token));
             if (until(job)) return job;
             if (job.state !== 'running') {
@@ -86,6 +82,7 @@ function waitForJob(
         `job ${jobId} to have ${what}`,
         JOB_TIMEOUT_MS,
         api.log,
+        ASK_EVERY_MS,
     );
 }
 
@@ -96,6 +93,8 @@ const settled = (job: BackupJob) => job.state !== 'running';
 
 afterAll(killSpawnedApis);
 
+// A 48 MB backup and restore in a spawned API, two restarts and a kill: about 5 s here and several times that on a CI
+// runner, so it runs on CI and on request.
 describe.skipIf(!runSlow)('Backup across signals', () => {
     const runDir = mkdtempSync(join(TEST_DATA_DIR, 'process-signals-'));
     const dataRoot = join(runDir, 'data');
@@ -120,7 +119,7 @@ describe.skipIf(!runSlow)('Backup across signals', () => {
             await upload(first, admin, mountId, rootId, `seed-${index}.bin`, incompressibleBytes(SEED_FILE_BYTES));
         }
 
-        const backup = await waitForJob(
+        const backup = await waitForSpawnedJob(
             first,
             admin,
             await startJob(first, admin, `/admin/backup/home/${admin.id}`),
@@ -139,7 +138,7 @@ describe.skipIf(!runSlow)('Backup across signals', () => {
         const restore = await startJob(first, admin, `/admin/backup/artifacts/${artifact}/restore`, {
             ownerId: admin.id,
         });
-        await waitForJob(first, admin, restore, working, 'started working');
+        await waitForSpawnedJob(first, admin, restore, working, 'started working');
         await stopApi(first, 'SIGTERM');
 
         // The shutdown waited the restore out: exit 0, the drain line for the job that was in
@@ -164,7 +163,7 @@ describe.skipIf(!runSlow)('Backup across signals', () => {
     test('a SIGKILL during a backup leaves no half-written artifact behind', async () => {
         const killed = await signIn(live);
         const job = await startJob(live, killed, `/admin/backup/home/${killed.id}`);
-        await waitForJob(live, killed, job, working, 'started working');
+        await waitForSpawnedJob(live, killed, job, working, 'started working');
         await stopApi(live, 'SIGKILL');
         expect(live.proc.signalCode).toBe('SIGKILL');
 
