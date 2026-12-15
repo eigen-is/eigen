@@ -23,6 +23,10 @@ async function giveTeam(
     return teamId;
 }
 
+function giveExtra(address: string, teamId: string): void {
+    getAuthDrizzleDb().insert(mailAddress).values({ address, teamId, alias: true }).run();
+}
+
 const fresh = (name: string) => `${name}-${crypto.randomUUID()}@test.eigen.is`;
 
 // One answer to who owns an address: on the mail domain a team, an account, a role mailbox or nobody, in that order, and
@@ -47,21 +51,32 @@ describe('addressOwner', () => {
         expect(await addressOwner(open)).toEqual({
             kind: 'team',
             teamId: openTeam,
+            address: open,
             mailbox: false,
             internalOnly: false,
+            alias: false,
         });
         expect(await addressOwner(internal.toUpperCase())).toEqual({
             kind: 'team',
             teamId: internalTeam,
+            address: internal,
             mailbox: false,
             internalOnly: true,
+            alias: false,
         });
     });
 
     test("a team mailbox's address says so", async () => {
         const address = fresh('support');
         const teamId = await giveTeam(ctx, address, { mailbox: true });
-        expect(await addressOwner(address)).toEqual({ kind: 'team', teamId, mailbox: true, internalOnly: false });
+        expect(await addressOwner(address)).toEqual({
+            kind: 'team',
+            teamId,
+            address,
+            mailbox: true,
+            internalOnly: false,
+            alias: false,
+        });
     });
 
     test('a role address is a role, and a reserved name nobody holds is free', async () => {
@@ -111,6 +126,52 @@ describe('addressOwner', () => {
     test('an account and a live team row on one address: the team owns it', async () => {
         const holder = await createTestUser(fresh('late'), 'testpassword123', 'Late Holder');
         const teamId = await giveTeam(ctx, holder.email);
-        expect(await addressOwner(holder.email)).toEqual({ kind: 'team', teamId, mailbox: false, internalOnly: false });
+        expect(await addressOwner(holder.email)).toEqual({
+            kind: 'team',
+            teamId,
+            address: holder.email,
+            mailbox: false,
+            internalOnly: false,
+            alias: false,
+        });
+    });
+
+    test("an extra address is its team's, with the main address and the main address's choices", async () => {
+        const cases = [{}, { internalOnly: true }, { mailbox: true }];
+        for (const row of cases) {
+            const main = fresh('support');
+            const extra = fresh('press');
+            const teamId = await giveTeam(ctx, main, row);
+            giveExtra(extra, teamId);
+            expect(await addressOwner(extra.toUpperCase())).toEqual({
+                kind: 'team',
+                teamId,
+                address: main,
+                mailbox: row.mailbox ?? false,
+                internalOnly: row.internalOnly ?? false,
+                alias: true,
+            });
+        }
+    });
+
+    test('an account keeps its address beside an extra address of a team', async () => {
+        const holder = await createTestUser(fresh('anna_b'), 'testpassword123', 'Extra Holder');
+        giveExtra(holder.email, await giveTeam(ctx, fresh('desk')));
+        const owner = await addressOwner(holder.email);
+        expect(owner.kind === 'user' && owner.user.id).toBe(holder.id);
+    });
+
+    // As a marked row left behind, which the save never writes.
+    test('an extra address of a team with no main address is free', async () => {
+        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'No Main Address');
+        const extra = fresh('orphan');
+        giveExtra(extra, teamId);
+        expect(await addressOwner(extra)).toEqual({ kind: 'free' });
+    });
+
+    test("an extra address off the mail domain is nobody's", async () => {
+        const extra = `press-${crypto.randomUUID()}@other.org`;
+        giveExtra(extra, await giveTeam(ctx, fresh('desk')));
+        expect(await addressOwner(extra)).toEqual({ kind: 'free' });
     });
 });

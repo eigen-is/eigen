@@ -173,6 +173,18 @@ describe('A team mailbox', () => {
         expect(await getTeamHome(teamOwnerId(teamId))).toBe(home);
     });
 
+    test('writes from the main address, not from an extra one', async () => {
+        const teamId = await makeTeam();
+        const main = fresh('main');
+        const db = getAuthDrizzleDb();
+        db.insert(mailAddress)
+            .values({ address: fresh('press'), teamId, alias: true })
+            .run();
+        db.insert(mailAddress).values({ address: main, teamId, mailbox: true }).run();
+        const { mail } = await getTeamHome(teamOwnerId(teamId));
+        expect((await mail.messageHandleDraft({ subject: 'Answer' })).from?.value[0].address).toBe(main);
+    });
+
     test("sends a draft with a crafted From as the team, by the team's name and address", async () => {
         const teamId = await makeTeam();
         const address = fresh('answers');

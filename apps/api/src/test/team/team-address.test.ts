@@ -53,7 +53,14 @@ describe("A team's mail address", () => {
             mailbox: false,
             internalOnly: false,
         });
-        expect(await addressOwner(address)).toEqual({ kind: 'team', teamId, mailbox: false, internalOnly: false });
+        expect(await addressOwner(address)).toEqual({
+            kind: 'team',
+            teamId,
+            address,
+            mailbox: false,
+            internalOnly: false,
+            alias: false,
+        });
 
         expect(
             await assertJson<TeamAddress>(
@@ -71,9 +78,23 @@ describe("A team's mail address", () => {
     test('an address is open until the admin makes it internal only', async () => {
         const address = fresh('desk');
         await assertJson<TeamAddress>(await putAddress(teamId, { address, mailbox: false, internalOnly: false }));
-        expect(await addressOwner(address)).toEqual({ kind: 'team', teamId, mailbox: false, internalOnly: false });
+        expect(await addressOwner(address)).toEqual({
+            kind: 'team',
+            teamId,
+            address,
+            mailbox: false,
+            internalOnly: false,
+            alias: false,
+        });
         await assertJson<TeamAddress>(await putAddress(teamId, { address, mailbox: false, internalOnly: true }));
-        expect(await addressOwner(address)).toEqual({ kind: 'team', teamId, mailbox: false, internalOnly: true });
+        expect(await addressOwner(address)).toEqual({
+            kind: 'team',
+            teamId,
+            address,
+            mailbox: false,
+            internalOnly: true,
+            alias: false,
+        });
     });
 
     test('an admin gives the team a mailbox, and back to copies, at the same address', async () => {
@@ -82,7 +103,14 @@ describe("A team's mail address", () => {
             const wanted = { address, mailbox, internalOnly: false };
             expect(await assertJson<TeamAddress>(await putAddress(teamId, wanted))).toEqual(wanted);
             expect(getTeamAddress(teamId)).toEqual(wanted);
-            expect(await addressOwner(address)).toEqual({ kind: 'team', teamId, mailbox, internalOnly: false });
+            expect(await addressOwner(address)).toEqual({
+                kind: 'team',
+                teamId,
+                address,
+                mailbox,
+                internalOnly: false,
+                alias: false,
+            });
         };
         await set(true);
         await set(false);
@@ -151,7 +179,14 @@ describe("A team's mail address", () => {
     test('a team may take support@', async () => {
         const address = 'support@test.eigen.is';
         await assertJson<TeamAddress>(await putAddress(teamId, { address, mailbox: false, internalOnly: false }));
-        expect(await addressOwner(address)).toEqual({ kind: 'team', teamId, mailbox: false, internalOnly: false });
+        expect(await addressOwner(address)).toEqual({
+            kind: 'team',
+            teamId,
+            address,
+            mailbox: false,
+            internalOnly: false,
+            alias: false,
+        });
         await assertJson<TeamAddress>(await putAddress(teamId, { address: null, mailbox: false, internalOnly: false }));
     });
 
@@ -169,7 +204,14 @@ describe("A team's mail address", () => {
         await refused('postmaster@test.eigen.is', 400, 'This address is reserved');
         await refused('admin@test.eigen.is', 400, 'This address is reserved');
         await refused('a..b@test.eigen.is', 400, 'The address cannot contain consecutive dots');
-        expect(await addressOwner(held)).toEqual({ kind: 'team', teamId: other, mailbox: false, internalOnly: false });
+        expect(await addressOwner(held)).toEqual({
+            kind: 'team',
+            teamId: other,
+            address: held,
+            mailbox: false,
+            internalOnly: false,
+            alias: false,
+        });
     });
 
     test('an address off the mail domain is refused', async () => {
@@ -189,8 +231,10 @@ describe("A team's mail address", () => {
         expect(await addressOwner(address)).toEqual({
             kind: 'team',
             teamId: defaultTeamId,
+            address,
             mailbox: false,
             internalOnly: false,
+            alias: false,
         });
         await assertJson<TeamAddress>(
             await putAddress(defaultTeamId, { address: null, mailbox: false, internalOnly: false }),
