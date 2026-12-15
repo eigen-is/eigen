@@ -1,8 +1,8 @@
-// ShadowContent draws HTML that someone else wrote, such as a mail message, inside a closed shadow root, so the
-// sender's CSS can't reach the app and the app's can't reach the message. It follows the app theme or forces a light
-// canvas, scales a too-wide layout down to fit, makes bare web addresses links, opens links in a new tab and highlights
-// a search term. Every caller, such as the mail reading pane, passes a body the API sanitized, so scripts are the
-// server's concern. The HTML text is never rewritten here, only the parsed tree.
+// ShadowContent draws what someone else wrote, such as a mail message, inside a closed shadow root, so the sender's CSS
+// can't reach the app and the app's can't reach the message. It scales a too-wide layout down to fit, makes bare
+// addresses links, opens links in a new tab and highlights a search term. Every caller, such as the mail reading pane,
+// passes HTML the API sanitized, so scripts are the server's concern. The HTML text is never rewritten here, only the
+// parsed tree.
 
 import { findLinks, findWebLinks } from '@workspace/lib/validation';
 import type React from 'react';
@@ -12,10 +12,9 @@ import { cn } from '../lib/utils';
 type ShadowContentProps = {
     content: string;
     className?: string;
-    contentType?: 'html' | 'text';
-    // 'light' is for a formatted mail, which is written for a light background but rarely sets one, so its own dark
-    // text would be unreadable on a dark canvas. 'theme' is for content that sets no colors of its own.
-    scheme?: 'light' | 'theme';
+    // HTML gets a light canvas: a formatted mail is written for a light background but rarely sets one, so its own dark
+    // text would be unreadable on a dark one. Plain text has no colors of its own and follows the app theme.
+    contentType: 'html' | 'text';
     // The term a ?q= link lands with. The highlight lives here because the shadow root is closed.
     highlightTerm?: string;
 };
@@ -23,8 +22,7 @@ type ShadowContentProps = {
 export function ShadowContent({
     content,
     className,
-    contentType = 'html',
-    scheme = 'theme',
+    contentType,
     highlightTerm,
     ...props
 }: ShadowContentProps & React.HTMLAttributes<HTMLDivElement>) {
@@ -35,7 +33,7 @@ export function ShadowContent({
         const hostElement = shadowHostRef.current;
         if (!hostElement) return;
 
-        if (scheme === 'light') {
+        if (contentType === 'html') {
             hostElement.style.colorScheme = 'light';
             return;
         }
@@ -50,7 +48,7 @@ export function ShadowContent({
         const observer = new MutationObserver(syncTheme);
         observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
         return () => observer.disconnect();
-    }, [scheme]);
+    }, [contentType]);
 
     useEffect(() => {
         const hostElement = shadowHostRef.current;
@@ -90,11 +88,11 @@ export function ShadowContent({
         min-width: 100%;
         box-sizing: border-box;
         overflow-wrap: anywhere;
-        ${scheme === 'light' ? 'background: #fff; padding: var(--shadow-card-padding, 0px); border-radius: var(--shadow-card-radius, 0px);' : ''}
+        ${contentType === 'html' ? 'background: #fff; padding: var(--shadow-card-padding, 0px); border-radius: var(--shadow-card-radius, 0px);' : ''}
       }
       a { color: #2563eb; text-decoration: none; }
       a:hover { text-decoration: underline; }
-      ${scheme === 'light' ? 'a.bare-address { color: inherit; text-decoration: underline; }' : ''}
+      ${contentType === 'html' ? 'a.bare-address { color: inherit; text-decoration: underline; }' : ''}
       img { max-width: 100%; height: auto; }
       mark.search-highlight { background-color: #fde047; color: #1f2937; border-radius: 2px; }
 
@@ -106,9 +104,8 @@ export function ShadowContent({
         shadowRoot.appendChild(contentContainer);
 
         // This runs only now, because a style element parses no sheet until it is in a tree.
-        const renderDark = scheme === 'theme' && document.documentElement.classList.contains('dark');
         for (const style of contentContainer.querySelectorAll('style')) {
-            if (style.sheet) dropColorSchemeRules(style.sheet, renderDark ? 'light' : 'dark');
+            if (style.sheet) dropDarkRules(style.sheet);
         }
 
         // The offset* sizes ignore the transform, so the observer never triggers itself. The negative margin takes
@@ -136,24 +133,20 @@ export function ShadowContent({
         resizeObserver.observe(hostElement);
         resizeObserver.observe(contentContainer);
         return () => resizeObserver.disconnect();
-    }, [content, contentType, scheme, highlightTerm]);
+    }, [content, contentType, highlightTerm]);
 
     return <div ref={shadowHostRef} className={cn('shadow-host', className)} {...props} />;
 }
 
-const COLOR_SCHEME_CONDITION = {
-    light: /prefers-color-scheme\s*:\s*light/i,
-    dark: /prefers-color-scheme\s*:\s*dark/i,
-};
+const DARK_CONDITION = /prefers-color-scheme\s*:\s*dark/i;
 
 // A prefers-color-scheme query reads the OS setting, not the canvas the mail draws on. The rules go through the CSSOM,
 // because cutting a span out of the sanitized text can join its neighbors into a token the server refused.
-function dropColorSchemeRules(parent: CSSStyleSheet | CSSGroupingRule, scheme: 'light' | 'dark') {
+function dropDarkRules(parent: CSSStyleSheet | CSSGroupingRule) {
     for (let i = parent.cssRules.length - 1; i >= 0; i--) {
         const rule = parent.cssRules[i];
-        if (rule instanceof CSSMediaRule && COLOR_SCHEME_CONDITION[scheme].test(rule.conditionText))
-            parent.deleteRule(i);
-        else if (rule instanceof CSSGroupingRule) dropColorSchemeRules(rule, scheme);
+        if (rule instanceof CSSMediaRule && DARK_CONDITION.test(rule.conditionText)) parent.deleteRule(i);
+        else if (rule instanceof CSSGroupingRule) dropDarkRules(rule);
     }
 }
 

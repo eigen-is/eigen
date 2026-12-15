@@ -118,7 +118,6 @@ export function MessageView({
                 <ShadowContent
                     content={shownHtml || truncateText(text ?? '', SHOWN_TEXT_MAX_LENGTH)}
                     contentType={shownHtml ? 'html' : 'text'}
-                    scheme={shownHtml ? 'light' : 'theme'}
                     className="w-full"
                     highlightTerm={highlightTerm}
                 />

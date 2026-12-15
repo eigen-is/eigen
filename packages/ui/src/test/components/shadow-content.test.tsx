@@ -33,7 +33,6 @@ function ruleTexts(root: ShadowRoot): string[] {
 
 function render(
     content: string,
-    scheme?: 'light' | 'theme',
     props: { contentType?: 'html' | 'text'; highlightTerm?: string } = {},
 ): { body: Element; rules: string[]; styleTexts: string[]; cleanup: () => void } {
     const attach = HTMLElement.prototype.attachShadow;
@@ -46,7 +45,7 @@ function render(
     document.body.append(container);
     const root = createRoot(container);
     try {
-        act(() => root.render(createElement(ShadowContent, { content, scheme, ...props })));
+        act(() => root.render(createElement(ShadowContent, { content, contentType: 'html', ...props })));
     } finally {
         HTMLElement.prototype.attachShadow = attach;
     }
@@ -81,28 +80,10 @@ test('the CSS text of a sanitized <style> is handed through untouched', () => {
     }
 });
 
-test('theme-native content keeps the color-scheme rules that agree with the app theme', () => {
-    const content =
-        '<style>@media (prefers-color-scheme: dark){p{color:#fff}}@media (prefers-color-scheme: light){p{color:#000}}</style><p>hi</p>';
-
-    const light = render(content);
-    expect(light.rules.some((text) => text.includes('prefers-color-scheme: light'))).toBe(true);
-    expect(light.rules.some((text) => text.includes('prefers-color-scheme: dark'))).toBe(false);
-    light.cleanup();
-
-    document.documentElement.classList.add('dark');
-    const dark = render(content);
-    expect(dark.rules.some((text) => text.includes('prefers-color-scheme: dark'))).toBe(true);
-    expect(dark.rules.some((text) => text.includes('prefers-color-scheme: light'))).toBe(false);
-    dark.cleanup();
-    document.documentElement.classList.remove('dark');
-});
-
-test('a forced-light canvas drops the dark rules whatever the app theme, nested ones included', () => {
+test('an HTML mail draws on a light canvas and drops its dark rules whatever the app theme, nested ones included', () => {
     document.documentElement.classList.add('dark');
     const { rules, cleanup } = render(
         '<style>@supports (display:grid){@media (prefers-color-scheme: dark){p{color:#fff}}}@media (prefers-color-scheme: light){p{color:#000}}</style><p>hi</p>',
-        'light',
     );
     expect(rules.some((text) => text.includes('prefers-color-scheme: dark'))).toBe(false);
     expect(rules.some((text) => text.includes('prefers-color-scheme: light'))).toBe(true);
@@ -143,11 +124,11 @@ test.each([
 });
 
 test('a bare address takes the color of the text around it only in a formatted mail', () => {
-    for (const [scheme, colored] of [
-        ['light', true],
-        ['theme', false],
+    for (const [contentType, colored] of [
+        ['html', true],
+        ['text', false],
     ] as const) {
-        const { rules, cleanup } = render('<p style="color:#fff">https://example.com/a</p>', scheme);
+        const { rules, cleanup } = render('https://example.com/a', { contentType });
         expect(rules.some((text) => /^a\.bare-address .*color: inherit/.test(text))).toBe(colored);
         cleanup();
     }
@@ -203,7 +184,7 @@ test('a formula keeps its shape and is no link, since a browser would open it in
 
 test('a plain-text mail keeps its lines and blank lines, and links every kind of address', () => {
     const content = 'Hi <b>Ann</b>,\n\n\n  see www.example.com or mail ann@example.com.\n';
-    const { body, cleanup } = render(content, undefined, { contentType: 'text' });
+    const { body, cleanup } = render(content, { contentType: 'text' });
     expect(body.textContent).toBe(content);
     expect([...body.querySelectorAll('a')].map((link) => [link.href, link.textContent, link.target])).toEqual([
         ['http://www.example.com/', 'www.example.com', '_blank'],
@@ -214,7 +195,7 @@ test('a plain-text mail keeps its lines and blank lines, and links every kind of
 });
 
 test('a search term is marked in a plain-text mail, inside a link too', () => {
-    const { body, cleanup } = render('A report: https://example.com/report', undefined, {
+    const { body, cleanup } = render('A report: https://example.com/report', {
         contentType: 'text',
         highlightTerm: 'report',
     });
@@ -225,7 +206,6 @@ test('a search term is marked in a plain-text mail, inside a link too', () => {
 test('a search term is marked inside an address and in the text, and never in a style', () => {
     const { body, styleTexts, cleanup } = render(
         '<style>.report { color: red; }</style><p>The Report: https://example.com/report/1</p>',
-        undefined,
         { highlightTerm: 'report' },
     );
     expect([...body.querySelectorAll('mark')].map((mark) => mark.textContent)).toEqual(['Report', 'report']);
