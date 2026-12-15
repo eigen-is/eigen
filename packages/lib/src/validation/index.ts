@@ -65,6 +65,7 @@ export {
     truncateToBytes,
 } from './text';
 export {
+    ALIAS_LOCAL_PART_MAX_LENGTH,
     ROLE_MAILBOX_LOCAL_PARTS,
     reservedLocalPart,
     validateAliasLocalPart,

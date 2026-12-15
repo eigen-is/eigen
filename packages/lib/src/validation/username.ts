@@ -52,7 +52,7 @@ const USERNAME_REGEX = /^[a-z0-9][a-z0-9.-]*[a-z0-9]$/;
 const ALIAS_LOCAL_PART_REGEX = new RegExp(`^${SSO_LOCAL_PART}$`);
 
 // RFC 5321's limit on a local part.
-const ALIAS_LOCAL_PART_MAX_LENGTH = 64;
+export const ALIAS_LOCAL_PART_MAX_LENGTH = 64;
 
 export function reservedLocalPart(localPart: string): 'everyone' | 'users' | null {
     const name = localPart.toLowerCase();
