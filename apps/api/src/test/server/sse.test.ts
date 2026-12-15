@@ -494,6 +494,22 @@ describe('SSE', () => {
             await keepsRunning(secondStream, tick);
         });
 
+        // So a tab hears of a restore of another home it reads, such as a team's, without a reconnect.
+        test('a keepalive sends the data epochs again', async () => {
+            const { firstStream, secondStream, tick } = await twoStreams();
+            await readOpeningFrames(firstStream);
+            await tick();
+
+            let resent = false;
+            (async () => {
+                for (let read = await firstStream.read(); !read.done; read = await firstStream.read())
+                    if (String(read.value).includes('home:data-epochs')) resent = true;
+            })();
+            expect(await eventually(async () => resent || undefined, 'the data epochs of the keepalive')).toBe(true);
+            await firstStream.cancel();
+            await secondStream.cancel();
+        });
+
         function authPost(): RequestInit {
             return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' };
         }

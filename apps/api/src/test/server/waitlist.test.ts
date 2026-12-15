@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import type { ServerSettings } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
@@ -202,6 +202,18 @@ describe('Waitlist', () => {
         expect((await inviteInfo('nonexistent-token')).valid).toBe(false);
     });
 
+    test('an invite past its expiry no longer opens or registers', async () => {
+        const { entry, token } = await invite('expired');
+        const expiresAt = present(present(await entryOf(entry.email), 'the entry').inviteExpiresAt, 'the expiry');
+        setSystemTime(new Date(expiresAt.getTime() + 1000));
+        try {
+            expect((await inviteInfo(token)).valid).toBe(false);
+            expect((await registerAs(token, newUsername('late'))).status).toBe(400);
+        } finally {
+            setSystemTime();
+        }
+    });
+
     // -- Resend invite --
 
     test('the owner can resend an invite', async () => {
@@ -265,6 +277,13 @@ describe('Waitlist', () => {
         const registered = findOrFail(await entries('registered'), (e) => e.id === entry.id);
         expect(registered.status).toBe('registered');
         expect(registered.registeredAt).toBeInstanceOf(Date);
+    });
+
+    test('a registered entry cannot be accepted again', async () => {
+        const { entry, token } = await invite('accepted-after-registering');
+        expect((await registerAs(token, newUsername('done'))).status).toBe(200);
+        expect((await ownerCall(`${entry.id}/accept`)).status).toBe(400);
+        expect((await entryOf(entry.email))?.status).toBe('registered');
     });
 
     test('used token is no longer valid', async () => {

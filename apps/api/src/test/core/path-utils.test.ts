@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { isSafePathSegment } from '../../lib/core/path-utils';
+import { isSafePathSegment, resolveWithinBase } from '../../lib/core/path-utils';
 
 describe('isSafePathSegment', () => {
     test('accepts the ids clients send back: a uuid, a Maildir id, a resource name', () => {
@@ -47,5 +47,17 @@ describe('isSafePathSegment', () => {
         expect(isSafePathSegment('́abc')).toBe(false);
         expect(isSafePathSegment('café!')).toBe(false);
         expect(isSafePathSegment('🎉')).toBe(false);
+    });
+});
+
+describe('resolveWithinBase', () => {
+    test('resolves a key inside the base, and the base itself', () => {
+        expect(resolveWithinBase('/data/home/abc', 'drive/x')).toBe('/data/home/abc/drive/x');
+        expect(resolveWithinBase('/data/home/abc', '.')).toBe('/data/home/abc');
+    });
+
+    test('refuses a parent, and a sibling whose name starts with the name of the base', () => {
+        expect(() => resolveWithinBase('/data/home/abc', '..')).toThrow('path traversal');
+        expect(() => resolveWithinBase('/data/home/abc', '../abc-other/x')).toThrow('path traversal');
     });
 });

@@ -342,6 +342,28 @@ describe('getHome teardown race', () => {
         await home.close();
     });
 
+    test('a release called twice lets go of its own hold only', async () => {
+        const home = await getHome((await freshUser('release-twice')).id);
+        jest.useFakeTimers();
+        try {
+            home.touch();
+            const release = home.hold();
+            const releaseOther = home.hold();
+            release();
+            release();
+            // A request arms the idle close again, unless a hold is still counted.
+            home.touch();
+            jest.advanceTimersByTime(2 * USER_IDLE_MS);
+            expect(home.closing).toBe(false);
+            releaseOther();
+            jest.advanceTimersByTime(1);
+            expect(home.closing).toBe(true);
+        } finally {
+            jest.useRealTimers();
+        }
+        await home.close();
+    });
+
     test('a release two minutes after a request closes the Home three minutes later', async () => {
         const home = await getHome((await freshUser('release-two-minutes')).id);
         jest.useFakeTimers();

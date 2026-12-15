@@ -41,3 +41,19 @@ test("the unread count is the owner's alone, and counts only the unread rows", a
     expect(await assertJson<{ count: number }>(await authedRequest(owner.sessionToken, path))).toEqual({ count: 2 });
     expect((await authedRequest(bob.user.sessionToken, path)).status).toBe(403);
 });
+
+test("nobody else lists, marks read or deletes the owner's notifications", async () => {
+    const { bob } = await getTestContext();
+    const owner = await freshUser('Guarded');
+    const { notifications } = await getHome(owner.id);
+    notifications.persist({ type: 'share', title: 'Share', tag: 'share:guarded' });
+    const { id } = notifications.list(1)[0];
+
+    const asBob = async (path: string, method: string) =>
+        (await authedRequest(bob.user.sessionToken, `/notifications/${owner.id}${path}`, { method })).status;
+    expect(await asBob('', 'GET')).toBe(403);
+    expect(await asBob(`/${id}/read`, 'PATCH')).toBe(403);
+    expect(await asBob('/mark-all-read', 'POST')).toBe(403);
+    expect(await asBob(`/${id}`, 'DELETE')).toBe(403);
+    expect(notifications.unreadCount()).toBe(1);
+});
