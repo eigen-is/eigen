@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { TCPSocketListener } from 'bun';
+import { mailAddress } from '../../../auth-schema';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
+import { getServerConfig } from '../../lib/config/server-config';
 import * as recipientLookup from '../../lib/mail/recipient-lookup';
 import { mailLookupSocket } from '../../routes/mail-lookup';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext } from '../setup';
-import { getTestContext } from '../setup';
+import { createTeam, getTestContext } from '../setup';
 
 const netstring = (payload: string) => `${Buffer.byteLength(payload)}:${payload},`;
 
@@ -94,6 +97,20 @@ describe('the mail lookup socket', () => {
         const request = netstring(`mailbox ${ctx.bob.user.email}`);
         const { replies } = await exchange([request.slice(0, 2), request.slice(2, 9), request.slice(9)], 1);
         expect(replies).toEqual(['OK yes']);
+    });
+
+    test("answers an extra address of a team mailbox with the team's main address", async () => {
+        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `Socket Desk ${crypto.randomUUID()}`);
+        const main = `desk-${crypto.randomUUID()}@test.eigen.is`;
+        const extra = `press-${crypto.randomUUID()}@test.eigen.is`;
+        getAuthDrizzleDb()
+            .insert(mailAddress)
+            .values([
+                { address: main, teamId, mailbox: true },
+                { address: extra, teamId, alias: true },
+            ])
+            .run();
+        expect((await exchange([netstring(`alias ${extra}`)], 1)).replies).toEqual([`OK ${main}`]);
     });
 
     // Bun counts a socket's timeout from when it was set, not from its last read, so a busy connection would end too.

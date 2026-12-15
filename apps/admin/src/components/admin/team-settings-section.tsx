@@ -1,8 +1,9 @@
 // The settings section of a team's admin page: its name and avatar, whether it has a calendar and a mail address, and
 // the quota overrides that raise its members' storage limits above the server's defaults. Edit opens them on a
 // PageForm. The avatar saves as it changes; the rest saves through one Save, which toasts once, and a refused save is
-// toasted there, or shown under the address when it is taken, and keeps the form open with what was typed. The view
-// names the address with the way its mail goes, and says when that mail reaches no member.
+// toasted there, or shown under the address it names when that is taken, and keeps the form open with what was typed.
+// The view names the address with the way its mail goes and its extra addresses, and says when that mail reaches no
+// member.
 
 import { useCalendars } from '@workspace/lib/calendar';
 import { CALENDAR_PERMISSION_LABELS } from '@workspace/lib/constants/calendar';
@@ -20,7 +21,7 @@ import type { OrgTeam } from '@workspace/lib/types/admin';
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
 import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import { FIELD_MESSAGES, quotaProblem } from '@workspace/lib/validation';
+import { addressInUseMessage, FIELD_MESSAGES, memberAddress, quotaProblem } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { Button } from '@workspace/ui/components/button';
 import { PageForm, SettingRow, SettingsRows, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
@@ -29,7 +30,7 @@ import { TextField } from '@workspace/ui/components/text-field';
 import { UserDetailHero } from '@workspace/ui/components/user';
 import { useState } from 'react';
 import { DetailRow, DetailRows } from './detail-row';
-import type { TeamAddressDraft } from './team-address-fields';
+import type { TeamAddressDraft, TeamAddressTaken } from './team-address-fields';
 import {
     NO_MEMBERS_NOTE,
     TEAM_MAIL_LABELS,
@@ -37,6 +38,7 @@ import {
     teamAddressChange,
     teamAddressDraft,
     teamAddressProblem,
+    teamAliasProblems,
 } from './team-address-fields';
 
 const CALENDAR_PERMISSION_OPTIONS = CALENDAR_SHARE_PERMISSIONS.map((value) => ({
@@ -78,7 +80,7 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
     const { data: calendars = [], isLoading: calendarsLoading } = useCalendars(ownerId, !!settings && calendarEnabled);
     const homeDataLabel = useHomeDataLabel();
 
-    const savedAddress = teamAddressDraft(settings);
+    const savedAddress = teamAddressDraft(settings, mailDomain);
     const { mail } = savedAddress;
     // The list stays cached after the calendar is turned off.
     const defaultCal = calendarEnabled ? calendars.find((c) => c.isDefault) : undefined;
@@ -151,6 +153,9 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                                 : 'None'}
                         </DetailRow>
                     )}
+                    {mailDomain && settings?.aliases.length ? (
+                        <DetailRow label="Extra addresses">{settings.aliases.join(', ')}</DetailRow>
+                    ) : null}
                     <DetailRow label="Notify members">{notifyMembers ? 'Enabled' : 'Disabled'}</DetailRow>
                     {overridesText && <DetailRow label="Quota overrides">{overridesText}</DetailRow>}
                 </DetailRows>
@@ -183,11 +188,18 @@ function TeamSettingsForm({
     onDone,
 }: TeamSettingsFormProps) {
     const ownerId = teamOwnerId(team.id);
-    const [initial] = useState(saved);
+    const [initial, setInitial] = useState(saved);
     const [draft, setDraft] = useState(saved);
-    // The server's word that an address is taken, kept with the address it was about, so another address drops it.
-    const [taken, setTaken] = useState<{ address: string; message: string }>();
-    const save = useSaveTeamSettings(team.id, organizationId);
+    const [taken, setTaken] = useState<TeamAddressTaken>();
+    // A later write can fail after the address saved, so a retry diffs against what this form sent: the server's whole
+    // list would also hold another admin's change meanwhile, and the retry would undo it. Off removed every extra.
+    const save = useSaveTeamSettings(team.id, organizationId, (mail) =>
+        setInitial((prev) => ({
+            ...prev,
+            ...teamAddressDraft(mail, mailDomain),
+            aliases: mail.address ? draft.aliases : [],
+        })),
+    );
     const uploadAvatar = useUploadTeamAvatar(team.id);
     const removeAvatar = useRemoveTeamAvatar(team.id);
     const homeDataLabel = useHomeDataLabel();
@@ -199,6 +211,7 @@ function TeamSettingsForm({
         homeData: draft.homeDataMaxMB !== '' && quotaProblem(Number(draft.homeDataMaxMB)),
         mount: draft.mountMaxMB !== '' && quotaProblem(Number(draft.mountMaxMB)),
         address: mailDomain && teamAddressProblem(draft),
+        aliases: mailDomain ? teamAliasProblems(draft, initial) : [],
     };
 
     const changed = JSON.stringify(draft) !== JSON.stringify(initial);
@@ -208,7 +221,7 @@ function TeamSettingsForm({
             onDone();
             return;
         }
-        if (Object.values(problems).some(Boolean)) return false;
+        if (Object.values(problems).flat().some(Boolean)) return false;
         const existingShares = (defaultCalendar?.shares ?? []).filter((s) => s.targetId !== ownerId);
         // Members read their team's calendar without a share row, so Can view drops the team's row.
         const shares =
@@ -237,7 +250,14 @@ function TeamSettingsForm({
         } catch (e) {
             // The hook toasted every other failure.
             if (!isTeamAddressTaken(e)) throw e;
-            setTaken({ address: draft.address, message: e.message });
+            const alias =
+                mailDomain &&
+                draft.aliases.find((each) => e.message === addressInUseMessage(memberAddress(each, mailDomain)));
+            setTaken(
+                alias
+                    ? { field: 'alias', value: alias, message: e.message }
+                    : { field: 'address', value: draft.address, message: e.message },
+            );
             return false;
         }
         onDone();
@@ -285,7 +305,7 @@ function TeamSettingsForm({
                             onChange={update}
                             mailDomain={mailDomain}
                             noMembers={noMembers}
-                            taken={taken?.address === draft.address ? taken.message : undefined}
+                            taken={taken}
                         />
                     )}
                     <SwitchRow

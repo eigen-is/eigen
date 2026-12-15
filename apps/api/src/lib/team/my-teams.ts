@@ -1,5 +1,5 @@
 // The teams the signed-in user belongs to, each with its members by reference and today's address, its mailbox's
-// address, its enabled mounts and its calendars, for the apps' team lists and pickers. It asks each team's home for the
+// addresses, its enabled mounts and its calendars, for the apps' team lists and pickers. It asks each team's home for the
 // mounts and the calendars and reads the rest from the auth database, so a team whose home fails to answer still lists,
 // without those two. The my-teams route calls it.
 
@@ -10,7 +10,7 @@ import { getFromHomes } from '../home/home-relay';
 import { getMemberships } from '../user';
 import { referenceOfUser } from '../user/references';
 import { getTeam, getTeamMembers } from './team';
-import { teamMailboxAddress } from './team-address';
+import { getTeamAliases, teamMailboxAddress } from './team-address';
 
 export async function listMyTeams(userId: string): Promise<MyTeam[]> {
     const { teamIds } = await getMemberships(userId);
@@ -21,12 +21,16 @@ export async function listMyTeams(userId: string): Promise<MyTeam[]> {
         Promise.all(teamIds.map((teamId) => Promise.all([teamId, getTeam(teamId), getTeamMembers(teamId)]))),
     ]);
 
-    return teams.map(([teamId, team, members]) => ({
-        id: teamId,
-        name: team?.name ?? teamId,
-        members: members.map(({ user }) => ({ ref: referenceOfUser(user), email: user.email, name: user.name })),
-        mounts: mountsOf.get(teamOwnerId(teamId)) ?? [],
-        calendars: (calendarsOf.get(teamOwnerId(teamId)) ?? []).map(({ id, name, color }) => ({ id, name, color })),
-        mailAddress: teamMailboxAddress(teamId),
-    }));
+    return teams.map(([teamId, team, members]) => {
+        const mailAddress = teamMailboxAddress(teamId);
+        return {
+            id: teamId,
+            name: team?.name ?? teamId,
+            members: members.map(({ user }) => ({ ref: referenceOfUser(user), email: user.email, name: user.name })),
+            mounts: mountsOf.get(teamOwnerId(teamId)) ?? [],
+            calendars: (calendarsOf.get(teamOwnerId(teamId)) ?? []).map(({ id, name, color }) => ({ id, name, color })),
+            mailAddress,
+            mailAliases: mailAddress ? getTeamAliases(teamId) : [],
+        };
+    });
 }

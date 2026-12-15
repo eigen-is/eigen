@@ -24,7 +24,7 @@ async function openMenu(messageIds: string[], hasUnread = false) {
             AuthProvider,
             null,
             createElement(MailAccountProvider, {
-                account: { ownerId: 'team_sales', name: 'Sales', address: 'sales@example.com' },
+                account: { ownerId: 'team_sales', name: 'Sales', address: 'sales@example.com', aliases: [] },
                 children: createElement(ContextMenuAnchor, {
                     contextMenu: { isOpen: true, position: { x: 0, y: 0 }, close: noop, restoreFocus: noop },
                     children: createElement(EmailContextMenu, {

@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, teams, members, mail]
 related: [admin/manage-members, admin/team-membership, mail/team-mailbox]
 order: 30
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 A team groups members, so people can share files, folders, and calendars with all of them at once. You manage teams on the [**Teams**](/admin/teams) page in Admin. What members get from a team is in [How team membership and shared content work](/support/admin/team-membership).
@@ -68,9 +68,20 @@ With **Copy to every member**, mail goes to your organization's admins while no 
 
 With **Team mailbox**, every member reads all its mail, also what came in before they joined. To read it yourself, add yourself to the team. Members find out how it works in [Work from a team mailbox](/support/mail/team-mailbox).
 
+### Add extra addresses
+
+A team can take mail at more addresses than one, such as `contact@` and `press@` beside `support@`. Mail to them goes wherever the team's mail goes: into the team mailbox, or as a copy to every member.
+
+1. On the **Teams** page, click the team, then click **Edit**.
+2. Under **Extra addresses**, click **Add address** and type the part before the @. Add up to 30.
+3. To take one away, click the **Remove** button next to it.
+4. Click **Save**.
+
+An address that a person or another team already uses can't be added, and neither can names reserved for the server, such as `admin` or `postmaster`. Answers from a team mailbox go out from the team's main address, and a mail app signs in with that address too.
+
 ### Change it later
 
-You can switch at any time, and Admin tells you what changes before you save. When you turn a team mailbox off or switch it to copies, its mail stays on the server out of sight, and comes back when you choose **Team mailbox** again. A new address replaces the old one at once, so mail to the old address is refused.
+You can switch at any time, and Admin tells you what changes before you save. When you turn a team mailbox off or switch it to copies, its mail stays on the server out of sight, and comes back when you choose **Team mailbox** again. A new address replaces the old one at once, so mail to the old address is refused. To keep receiving it, add the old address under **Extra addresses** in the same save. Choosing **Off** removes the extra addresses too, and Admin tells you before you save.
 
 ### Use an address that is an account now
 

@@ -94,6 +94,22 @@ describe('Reserved mail addresses', () => {
         expect(await getUserByEmail(email)).toBeNull();
     });
 
+    test("an extra address of a team is refused with 409, as the team's own address is", async () => {
+        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Reserved Extra Team');
+        const email = `press-${crypto.randomUUID()}@test.eigen.is`;
+        getAuthDrizzleDb()
+            .insert(mailAddress)
+            .values([
+                { address: `desk-${crypto.randomUUID()}@test.eigen.is`, teamId },
+                { address: email, teamId, alias: true },
+            ])
+            .run();
+
+        const error = await rejectionOf(createMember({ email, password: 'testpassword123', name: 'Press Person' }));
+        expect(error).toMatchObject({ statusCode: 409, message: 'A team uses this address' });
+        expect(await getUserByEmail(email)).toBeNull();
+    });
+
     test('POST /guest-auth/request-otp refuses an address on the mail domain', async () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, '/guest-auth/request-otp', {
             method: 'POST',

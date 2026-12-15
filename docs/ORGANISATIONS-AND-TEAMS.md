@@ -88,21 +88,33 @@ A team has no mail until an org admin picks one of two kinds in the team's setti
 
 Both choices live on the address's row, because Postfix asks about the address for every message and must not open a team's Home for the answer. A Home decides once, as it opens, whether it has a mailbox, so turning a mailbox on or off closes the team's Home, and the team's open documents reconnect. Turning it off keeps the mail on disk, out of sight and counting toward the team's storage ([QUOTA.md](QUOTA.md#what-the-home-data-budget-counts)), and turning it on again shows it.
 
+A team's extra addresses ([§ A team's extra addresses are marked rows of the same table](#a-teams-extra-addresses-are-marked-rows-of-the-same-table)) follow the choice, since their mail goes wherever the main address's goes. Switching between copies and a mailbox keeps them, and Off removes them with the main address, which Admin says before the save.
+
 Accepted: an admin who changes the choice while that team is being backed up makes the backup fail, with an error in Admin, since the Home closes under it. Reopen if admins meet it.
 
 ## A team's mail address is a row in users3.db
 
 The address is a row of the `mail_address` table in `users3.db`, not a field of the team's `settings.json`, because whoever looks up an address, such as the account hook or a share, must read one server-wide index. A row names a team or a user, never both, its `mailbox` flag says whether it is a team mailbox, and its `internal_only` flag, off by default, whether it refuses mail from outside the server. `PUT /team/:ownerId/address` sets the address and both flags together, refuses Internal only on a mailbox with a 400, since a mailbox that writes to the world must hear its answers, and deletes the row for a null address, which frees it. Only setting an address needs hosted mail: clearing one works with mail off too, or an address left from before would keep an account of that name from being made. The settings route adds all three to what members read, with whether any member has a mailbox here (`teamMemberAddresses` in `apps/api/src/lib/team/team-address.ts`, which Postfix's expansion uses too), and none of them enters the file. The default team takes an address like any other team.
 
-`addressOwner` (`apps/api/src/lib/user/address-owner.ts`) is the one answer to who owns an address: on the mail domain a team row, then an account, then a role address; off it only an account. A team row comes first because an account can still end up beside one, through a sign-up racing the admin's save or a per-home restore, and it must not take the team's mail. A row counts only on the mail domain, so an outside person with the same address is not kept out of shares, guest lists and sign-up. A reserved name is no owner: whoever hands an address out refuses it, the account hook every name `username.ts` (`packages/lib/src/validation/`) reserves and a team's address only the names reserved for everyone. So a team may take `support@` and the other names reserved for people only, while the role addresses and the names certificate authorities mail to stay blocked for everyone.
+`addressOwner` (`apps/api/src/lib/user/address-owner.ts`) is the one answer to who owns an address: on the mail domain a team's main address, then an account, then a team's extra address, then a role address; off it only an account. A team's main address comes first because an account can still end up beside one, through a sign-up racing the admin's save or a per-home restore, and it must not take the team's mail. An extra address yields to an account, so nobody loses their own mail to a team. A row counts only on the mail domain, so an outside person with the same address is not kept out of shares, guest lists and sign-up. A reserved name is no owner: whoever hands an address out refuses it, the account hook every name `username.ts` (`packages/lib/src/validation/`) reserves and a team's address only the names reserved for everyone. So a team may take `support@` and the other names reserved for people only, while the role addresses and the names certificate authorities mail to stay blocked for everyone.
 
-Accepted: a team has one address, so a new one frees the old at once, and an outside guest's reply to the old address bounces. Keeping old addresses as extra ones is planned ([PROPOSAL_MAIL_ALIASES.md](proposals/PROPOSAL_MAIL_ALIASES.md)). Reopen if teams rename their addresses before that.
+A new main address frees the old one at once, so an outside guest's reply to it is refused, unless the admin keeps the old one as an extra address in the same save.
 
 Accepted: an org that runs `sales@` as a shared account can't turn it into a team address, since an account's address can't change and deleting the account deletes its mailbox. The admin moves the mail out over IMAP first and then deletes the account. Reopen if an admin asks for it.
 
-Accepted: an account that does end up beside a team's address, while the team's mail goes out as copies, can still send as that address, because Postfix lets a login send as itself. It takes a race or a restore. Reopen if one turns up.
+Accepted: an account that does end up beside a team's main address, while the team's mail goes out as copies, can still send as that address, because Postfix lets a login send as itself. It takes a race or a restore. Reopen if one turns up.
 
-Accepted: while hosted mail is off, Admin hides a team's address, so an address saved before can be cleared only through `PUT /team/:ownerId/address` with `address: null`. Turning hosted mail off on a running server is rare. Reopen if an admin gets stuck on it.
+Accepted: while hosted mail is off, Admin hides a team's addresses, so addresses saved before can be cleared only through `PUT /team/:ownerId/address` with `address: null`, which removes the extra ones too; removing only an extra address needs mail on, as setting one does. Turning hosted mail off on a running server is rare. Reopen if an admin gets stuck on it.
+
+## A team's extra addresses are marked rows of the same table
+
+A team can have up to 30 extra addresses (`TEAM_ALIASES_MAX`), such as `contact@` and `press@` beside `support@`, and mail to them goes wherever mail to the main address goes. Each is a row of `mail_address` marked `alias`, so the address, the table's primary key, still has one owner whichever kind of row holds it. The team's one unmarked row is its main address and alone holds `mailbox` and `internal_only`, which `addressOwner` reads from it for an extra address too; a partial unique index on `team_id` where `alias = 0`, made in `ensureAuthSchemaColumns`, keeps that row one. Only an org admin sets them, because an address speaks for the organization, and every member reads the list in the team's settings.
+
+`PUT /team/:ownerId/address` saves them with the main address, through an optional `aliases: { add, remove }` that names only what changes, as a share does ([ACL.md](ACL.md#acl-route)). So two admins don't undo each other's extra addresses, and adding one the team has or removing one it lacks does nothing, while naming one in both is refused, since its outcome would hang on what the team has. One transaction removes, updates the main row in place and then adds, so one save can make an extra address the main one and keep the old main as an extra; a main address that stays one of the team's extra ones is refused, and the cap counts after the save. An address in use is refused with a 409, whose message (`addressInUseMessage`) names the extra address it was, so the form shows it under that row. An extra address takes any local part an SSO account may have, underscores included, up to 64 characters and minus the names reserved for everyone (`validateAliasLocalPart` in `username.ts`), so a leaver's address can pass to a team once the leaver's account is deleted; a deactivated account still holds it.
+
+A removed extra address is free at once, and mail to it is refused. Deleting the team removes its rows, extra ones included. The account hook and a per-home restore refuse a team's extra address as they refuse its main one.
+
+Accepted: after a rollback an older build takes every team row for a main address, so mail to a team mailbox's extra address reaches the members as copies, a mail app signing in with it opens the mailbox for the same members, Internal only doesn't hold for extra addresses, and the next save of the team's address deletes them. Nothing leaks and nothing that arrived is lost. Reopen if a release has to be rolled back on servers that use extra addresses.
 
 ## A notification to a team goes to its members
 
@@ -170,7 +182,7 @@ A team's teardown reaches into no other home either, so recipients' **Shared wit
 
 ## What we could add next
 
-- A team could have more than one address, so mail to `contact@` and `press@` lands where mail to `support@` does.
+- A team mailbox could write from an extra address, so `press@` answers as `press@`.
 - An admin could turn a shared account such as `sales@` into a team's address in one step.
 
 The detail, sizes and decisions are in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack).

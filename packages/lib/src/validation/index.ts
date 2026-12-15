@@ -43,7 +43,7 @@ export {
     validateEmailAddress,
     wireAddress,
 } from './email';
-export { FIELD_MESSAGES } from './field-messages';
+export { addressInUseMessage, FIELD_MESSAGES } from './field-messages';
 export { findLinks, findWebLinks } from './find-links';
 export { isStringList, parseJson, parseStringRecord } from './json';
 export { cutOnTokenEdge, findMentions, formatMention, mentionsAsText, readMention } from './mention-token';
@@ -65,5 +65,12 @@ export {
     truncateText,
     truncateToBytes,
 } from './text';
-export { ROLE_MAILBOX_LOCAL_PARTS, reservedLocalPart, validateTeamLocalPart, validateUsername } from './username';
+export {
+    ALIAS_LOCAL_PART_MAX_LENGTH,
+    ROLE_MAILBOX_LOCAL_PARTS,
+    reservedLocalPart,
+    validateAliasLocalPart,
+    validateTeamLocalPart,
+    validateUsername,
+} from './username';
 export { resolveWebLink, webLinkHref } from './web-link';

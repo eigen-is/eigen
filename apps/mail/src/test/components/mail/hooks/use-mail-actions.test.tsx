@@ -9,6 +9,7 @@
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { QueryClient } from '@tanstack/react-query';
 import type { NavigateOptions } from '@tanstack/react-router';
+import type { MailAccount } from '@workspace/lib/mail';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
 import type { EmailSummary } from '@workspace/lib/types/mail';
@@ -73,6 +74,28 @@ const LETTER = {
     cc: { value: [{ name: 'Bob', address: 'bob@example.org' }], text: '' },
 };
 
+// A letter to an extra address of the team mailbox on screen, with the team's main address and a colleague on Cc.
+const TO_PRESS = {
+    ...message('press1', 'INBOX'),
+    attachments: [],
+    html: null,
+    from: { value: [{ name: 'Carl', address: 'carl@example.org' }], text: '' },
+    to: { value: [{ name: '', address: 'Press@test.eigen.is' }], text: '' },
+    cc: {
+        value: [
+            { name: 'Desk', address: 'desk@test.eigen.is' },
+            { name: 'Bob', address: 'bob@test.eigen.is' },
+        ],
+        text: '',
+    },
+};
+const DESK = {
+    ownerId: `team_${'de5c'.repeat(8)}`,
+    name: 'Desk',
+    address: 'desk@test.eigen.is',
+    aliases: ['press@test.eigen.is'],
+};
+
 // The server records each change's body. It fails a whole request that names broken1, answers stuck1 and m2 as
 // failed, and has no other route: an action asks for no message first.
 const changes: unknown[] = [];
@@ -82,6 +105,7 @@ globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
         const url = String(input);
         if (url.endsWith('/message/letter1')) return Response.json(LETTER);
+        if (url.endsWith('/message/press1')) return Response.json(TO_PRESS);
         const route = ['/message/move', '/message/delete', '/message/flags'].find((r) => url.endsWith(r));
         if (!route || init?.method === 'GET') throw new TypeError('A hook test has no network');
         const body: { ids: string[]; mailbox?: string } = JSON.parse(String(init?.body));
@@ -106,6 +130,7 @@ afterAll(() => {
 });
 
 const { AuthProvider } = await import('@workspace/lib/auth');
+const { MailAccountProvider } = await import('@workspace/lib/mail');
 const { useQueryClient } = await import('@tanstack/react-query');
 const { useMailActions } = await import('../../../../components/mail/hooks/use-mail-actions');
 const { ConfirmDialog } = await import('@workspace/ui/components/confirm-dialog');
@@ -125,7 +150,7 @@ const part: FileSubject = {
 // The query client the last render used, so a test can wait until its mutations have settled.
 let client: QueryClient | undefined;
 
-async function renderActions() {
+async function renderActions(account?: MailAccount) {
     navigations.length = 0;
     const seen: { actions?: ReturnType<typeof useMailActions> } = {};
     function Probe() {
@@ -133,7 +158,10 @@ async function renderActions() {
         client = useQueryClient();
         return null;
     }
-    ({ unmount } = await renderInDocument(createElement(AuthProvider, null, createElement(Probe))));
+    const probe = account
+        ? createElement(MailAccountProvider, { account, children: createElement(Probe) })
+        : createElement(Probe);
+    ({ unmount } = await renderInDocument(createElement(AuthProvider, null, probe)));
     if (!seen.actions) throw new Error('the actions never rendered');
     return seen.actions;
 }
@@ -167,6 +195,27 @@ test('Reply all leaves you out in either spelling of your domain', async () => {
         { name: 'Zoe', address: 'zoe@münchen.de' },
         { name: 'Bob', address: 'bob@example.org' },
     ]);
+});
+
+test("Reply all in a team mailbox leaves out the team's address and its extra addresses", async () => {
+    const actions = await renderActions(DESK);
+    await act(() => actions.handleReplyAllEmail('press1'));
+
+    const { state } = navigations[0] ?? {};
+    if (typeof state !== 'function') throw new Error('the reply opened no composer');
+    expect(state({ __TSR_index: 0 }).prefillDraft?.to?.value).toEqual([
+        { name: 'Carl', address: 'carl@example.org' },
+        { name: 'Bob', address: 'bob@test.eigen.is' },
+    ]);
+});
+
+test('Reply in a team mailbox answers the sender alone', async () => {
+    const actions = await renderActions(DESK);
+    await act(() => actions.handleReplyEmail('press1'));
+
+    const { state } = navigations[0] ?? {};
+    if (typeof state !== 'function') throw new Error('the reply opened no composer');
+    expect(state({ __TSR_index: 0 }).prefillDraft?.to?.value).toEqual([{ name: 'Carl', address: 'carl@example.org' }]);
 });
 
 function message(id: string, mailbox: string): EmailSummary {

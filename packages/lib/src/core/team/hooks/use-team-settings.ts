@@ -1,13 +1,13 @@
 // A team's own settings, such as whether it has a calendar, whether access requests notify its members and the quota
-// overrides it gives them. The admin's team page reads them here, with the team's mail address and whether it reaches
-// a member's mailbox, and saves them, with the address, the team's name and calendar access, through one Save.
+// overrides it gives them. The admin's team page reads them here, with the team's mail addresses and whether they reach
+// a member's mailbox, and saves them, with the addresses, the team's name and calendar access, through one Save.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { calendarApi, teamApi } from '@workspace/lib/api';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarShareInput } from '@workspace/lib/types/calendar';
-import type { TeamAddress, TeamSettings } from '@workspace/lib/types/settings';
+import type { TeamAddressSave, TeamMail, TeamSettings } from '@workspace/lib/types/settings';
 import { toast } from 'sonner';
 import { invalidateTeamLists } from '../../admin/hooks/keys';
 import { AppError, authFailure, onMutationError } from '../../api-error';
@@ -17,7 +17,7 @@ import { invalidateTeamSettings, teamKeys } from './keys';
 
 // A part left out is not written: the address or the name when unchanged, the calendar when the team has none to share.
 type TeamSettingsSave = {
-    address?: TeamAddress;
+    address?: TeamAddressSave;
     name?: string;
     calendar?: { id: string; shares: CalendarShareInput[] | null };
     settings: TeamSettings;
@@ -38,8 +38,8 @@ export function useTeamSettings(teamId: string) {
 
 // The writes go one after another, so a refusal stops the rest and leaves the form open. Each is idempotent, so a
 // retry sends them again, less the name once the renamed team has reloaded. The address goes first: it is the one an
-// admin may find taken.
-export function useSaveTeamSettings(teamId: string, organizationId: string) {
+// admin may find taken. onAddressSaved hears what the address write saved, before a later write can fail.
+export function useSaveTeamSettings(teamId: string, organizationId: string, onAddressSaved: (mail: TeamMail) => void) {
     const queryClient = useQueryClient();
     const ownerId = teamOwnerId(teamId);
 
@@ -48,6 +48,7 @@ export function useSaveTeamSettings(teamId: string, organizationId: string) {
             if (address) {
                 const res = await teamApi({ ownerId }).address.put(address);
                 if (res.error) throw res.status === 409 ? new TeamAddressTakenError(res) : new AppError(res);
+                onAddressSaved(res.data);
                 invalidateTeamSettings(queryClient, teamId);
             }
             if (name !== undefined) {

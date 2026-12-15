@@ -10,20 +10,15 @@ import { useFollowedFields } from '@workspace/lib/use-followed-fields';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
 import { Badge } from '@workspace/ui/components/badge';
-import { Button } from '@workspace/ui/components/button';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
-import { Label } from '@workspace/ui/components/label';
 import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
-import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { TextField } from '@workspace/ui/components/text-field';
 import { Textarea } from '@workspace/ui/components/textarea';
 import { PersonSection } from '@workspace/ui/components/user';
-import { cn } from '@workspace/ui/lib/utils';
-import { Plus, Trash2 } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { useId, useRef } from 'react';
-import { flushSync } from 'react-dom';
+import { RemoveRowButton, RepeatableField, ValueRows } from '@workspace/ui/components/value-rows';
+import { Trash2 } from 'lucide-react';
+import { useId } from 'react';
 
 type ContactEditProps = {
     contact: Contact;
@@ -188,66 +183,6 @@ function contactFields(contact: Contact) {
     };
 }
 
-type RepeatableFieldProps = {
-    label: string;
-    onAdd: () => void;
-    className?: string;
-    children: ReactNode;
-};
-
-function RepeatableField({ label, onAdd, className, children }: RepeatableFieldProps) {
-    const rowsRef = useRef<HTMLDivElement>(null);
-    // The new row is on the page before its field takes the focus.
-    const add = () => {
-        flushSync(onAdd);
-        rowsRef.current?.lastElementChild?.querySelector('input')?.focus();
-    };
-    return (
-        <div>
-            <div className="flex items-center justify-between">
-                <Label>{label}</Label>
-                <Button variant="outline" size="sm" className="h-7 gap-1" onClick={add}>
-                    <Plus className="h-3.5 w-3.5" />
-                    <span className="text-xs">Add</span>
-                </Button>
-            </div>
-            <div ref={rowsRef} className={cn('grid gap-3 mt-2', className)}>
-                {children}
-            </div>
-        </div>
-    );
-}
-
-type ValueRowsProps = {
-    label: string;
-    rowLabel: string;
-    values: string[];
-    onChange: (values: string[]) => void;
-    problems?: (string | false)[];
-};
-
-function ValueRows({ label, rowLabel, values, onChange, problems }: ValueRowsProps) {
-    return (
-        <RepeatableField label={label} onAdd={() => onChange([...values, ''])}>
-            {values.map((value, index) => (
-                <div key={index} className="relative flex items-start gap-2">
-                    <TextField
-                        label={rowLabel}
-                        labelClassName="sr-only"
-                        placeholder={rowLabel}
-                        value={value}
-                        onChange={(next) => onChange(values.with(index, next))}
-                        problem={problems?.[index]}
-                    />
-                    {values.length > 1 && (
-                        <RemoveRowButton className="mt-1" onClick={() => onChange(values.toSpliced(index, 1))} />
-                    )}
-                </div>
-            ))}
-        </RepeatableField>
-    );
-}
-
 type AddressRowProps = {
     title: string;
     address: Address;
@@ -284,8 +219,4 @@ function AddressRow({ title, address, onChange, onRemove }: AddressRowProps) {
             </div>
         </div>
     );
-}
-
-function RemoveRowButton({ onClick, className }: { onClick: () => void; className?: string }) {
-    return <TooltipButton icon={Trash2} tooltipText="Remove" className={cn('h-7 w-7', className)} onClick={onClick} />;
 }

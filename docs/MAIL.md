@@ -182,11 +182,15 @@ Postfix keeps no list of addresses. It asks the API over socketmap, Postfix's lo
 
 | Map | Postfix asks it for | Found |
 |---|---|---|
-| `alias` | Every recipient of every new message (`virtual_alias_maps`) | The address of a team on Copy to every member, answered with its members' addresses |
-| `mailbox` | Whether an address on the mail domain is a recipient (`virtual_mailbox_maps`) | A member's account, a team mailbox, or a role address such as `postmaster` while an admin has a mailbox here |
+| `alias` | Every recipient of every new message (`virtual_alias_maps`) | An address of a team on Copy to every member, answered with its members' addresses, and an extra address of a team mailbox, answered with the mailbox's main address |
+| `mailbox` | Whether an address on the mail domain is a recipient (`virtual_mailbox_maps`) | A member's account, a team mailbox's main address, or a role address such as `postmaster` while an admin has a mailbox here |
 | `internal` | Mail from another server on port 25 (`check_recipient_access`) | An internal-only team, answered with a 550 5.7.1 refusal |
 
 Each lookup reads `users3.db`, so a new team, member or account counts from the next message. A team on Copy to every member is found only through `alias`, so one that expands to nobody is refused at the door instead of reaching `eigen-deliver` and bouncing.
+
+A team's extra address ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#a-teams-extra-addresses-are-marked-rows-of-the-same-table)) is answered as its main address would be: rewritten to the main address of a mailbox, which `mailbox` then finds, or expanded to the members of a team on copies. So `eigen-deliver` and the Maildir never see an extra address, and the `internal` check refuses outside mail to every address of an internal-only team, since `addressOwner` reads Internal only from the team's main row.
+
+Accepted: after the rewrite nothing says which address a message was sent to. Its To or Cc line usually does, but not for Bcc or a mailing list. Without the rewrite a message to two addresses of one mailbox would arrive twice. Reopen if a team needs to sort mail by the address it came to.
 
 **A lookup that fails answers TEMP, never not found.** Not found refuses the mail for good, while TEMP makes Postfix answer 4xx and the sender try again. A map name the listener doesn't know answers PERM, which Postfix logs as a configuration error, since only a bug of ours sends one.
 
@@ -210,6 +214,8 @@ The dot means an inbox other than the one on screen has unread mail. So opening 
 
 **Only a team mailbox receives, keeps, sends or organizes anything as the team.** So there are three choices and not a fourth, copies plus sending as the team: an answer sent that way would sit in one member's Sent, where nobody else sees it, and two members would answer the same customer. A guest's answer to an event the team organizes lands in the mailbox and updates the team's calendar ([CALENDAR.md](CALENDAR.md#a-team-with-a-mailbox-organizes-its-events)).
 
+A team mailbox writes from its main address alone, also when a message came to one of its extra addresses, and a mail app signs in with that address too ([IMAP.md](IMAP.md#a-team-mailbox-opens-with-a-members-own-app-password)). The Mail app gets the extra addresses with the team (`MyTeam.mailAliases`), so Reply all leaves them out with the main one, or an answer to a mail for `press@` would go to `press@` again.
+
 Accepted: nothing records which member sent an answer, read a message or deleted one for good, since the Maildir keeps no such thing and a mail app would show the shared state anyway. Reopen if teams ask who answered, with a header in the Sent copy as `X-Eigen-Replied-To` is one.
 
 Accepted: a message waiting in Postfix's queue while the team's mailbox is turned off, or changed to copies, bounces to its sender, because it was already addressed to the mailbox. Reopen if an admin meets it.
@@ -220,7 +226,7 @@ Accepted: a renamed team keeps its old name on the From line until its Home next
 
 When a team has Copy to every member, Postfix rewrites its address into its members' addresses after the message arrives, and hands each to `eigen-deliver` alone, so every member gets a copy in their own INBOX with its own read state. Only members with a mailbox here count: a member on another domain gets none. A team with no such member expands to the org admins with a mailbox here, so its mail always reaches a person, and the team's page in Admin says so. With no admin either, the address is not found and refused.
 
-`enable_original_recipient = no` makes Postfix drop duplicates by the final address alone, compared without case and whatever DSN ORCPT or NOTIFY the sending server gave each recipient, so a member on Cc of a team mail, or in two teams it went to, gets one copy. Nothing in Eigen reads the original recipient.
+`enable_original_recipient = no` makes Postfix drop duplicates by the final address alone, compared without case and whatever DSN ORCPT or NOTIFY the sending server gave each recipient, so a member on Cc of a team mail, or in two teams it went to, gets one copy. A team mailbox sent its main and an extra address at once gets one copy too, because this duplicate elimination runs after `alias` has rewritten the extra address to the main one; the mail harness pins it (`docker/test-mail-hardening.sh`, probe 42). Nothing in Eigen reads the original recipient.
 
 Internal only, a switch of this choice alone, refuses mail from another server with 550 5.7.1. A team mailbox can't have it, since a mailbox that writes to the world must hear its answers. The `internal` check sits after `permit_mynetworks`, so the web app's mail passes, and the submission ports have their own restrictions without it. So everyone with a mailbox here can write to it, in the team or not.
 
@@ -313,14 +319,14 @@ Accepted: there is no setting to turn it off. Reopen if a self-hoster must keep 
 ## What we could add next
 
 - Make, rename and delete folders in the web app, which today only a mail client can.
-- Forwarding, an away reply and filter rules, a conversation view, and extra addresses for a person or a team.
+- Forwarding, an away reply and filter rules, a conversation view, extra addresses for a person, and a team mailbox writing from an extra address.
 - rspamd rejecting the worst spam at the door, where it only goes to Junk today. The score, and whether to greylist, wait until real servers have measured theirs, because a rejected good mail is lost for good ([#18](https://github.com/eigen-is/eigen/issues/18)).
 - rspamd learning from a move into or out of Junk in a mail client, through a Dovecot hook that applies the web app's rule.
 - rspamd signing outbound DKIM and ARC in place of OpenDKIM, with automatic key rotation, for a DNS change on every server. It may add no `Authentication-Results` above the one invitations rely on ([CALENDAR.md](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)).
 - rspamd on a network of its own: it parses every message other servers send, inside the subnet Postfix and the API trust ([#23](https://github.com/eigen-is/eigen/pull/23)).
 - JMAP, through Stalwart in place of Postfix and Dovecot, once a user asks for it ([PROPOSAL_STALWART_MAIL.md](proposals/PROPOSAL_STALWART_MAIL.md)).
 
-The folders, forwarding, conversation view and extra addresses are planned, with their sizes and decisions, in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack). The rspamd items are not planned.
+The folders, forwarding, conversation view and the next steps of extra addresses are planned, with their sizes and decisions, in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack). The rspamd items are not planned.
 
 ## See also
 

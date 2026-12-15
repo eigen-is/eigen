@@ -20,14 +20,19 @@ const { publicKeys } = await import('../../../../core/public/hooks/keys');
 const { useMailAccounts } = await import('../../../../core/mail');
 
 const JAN = { id: 'u1', name: 'Jan', email: 'jan@example.org' };
-const OWN = { ownerId: 'u1', name: 'Jan', address: 'jan@example.org' };
+const OWN = { ownerId: 'u1', name: 'Jan', address: 'jan@example.org', aliases: [] };
 // An id is 32 characters.
 const SALES_ID = '5a1e'.repeat(8);
 const HELP_ID = '8e1f'.repeat(8);
 const TEAMS = [
-    { id: SALES_ID, name: 'Sales', mailAddress: 'sales@example.org' },
-    { id: 'b0a4'.repeat(8), name: 'Board', mailAddress: null },
-    { id: HELP_ID, name: 'Help', mailAddress: 'help@example.org' },
+    { id: SALES_ID, name: 'Sales', mailAddress: 'sales@example.org', mailAliases: [] },
+    { id: 'b0a4'.repeat(8), name: 'Board', mailAddress: null, mailAliases: [] },
+    {
+        id: HELP_ID,
+        name: 'Help',
+        mailAddress: 'help@example.org',
+        mailAliases: ['contact@example.org', 'press@example.org'],
+    },
 ];
 
 function client({ mailEnabled = true, teams }: { mailEnabled?: boolean; teams?: object[] } = {}): QueryClient {
@@ -53,7 +58,12 @@ describe('useMailAccounts', () => {
         expect(isPending).toBe(false);
         expect(accounts.map((account) => account.name)).toEqual(['Jan', 'Sales', 'Help']);
         expect(accounts[0]).toEqual(OWN);
-        expect(accounts[2]).toEqual({ ownerId: `team_${HELP_ID}`, name: 'Help', address: 'help@example.org' });
+        expect(accounts[2]).toEqual({
+            ownerId: `team_${HELP_ID}`,
+            name: 'Help',
+            address: 'help@example.org',
+            aliases: ['contact@example.org', 'press@example.org'],
+        });
     });
 
     test('leaves the own account out when its address is elsewhere', async () => {

@@ -150,6 +150,32 @@ test("a team address's line says whether the address or only its kind changed, a
     }
 });
 
+test("a team address's line names the extra addresses it added and removed", () => {
+    const sales = 'sales@example.com';
+    const base = { at, kind: 'admin', by: ADA, action: 'team.address-changed', target: TEAM } as const;
+    const copies = { mailbox: false, internalOnly: false };
+    const press = 'press@example.com';
+    const contact = 'contact@example.com';
+    expect(
+        describeLine({ ...base, from: sales, to: sales, ...copies, added: [press], removed: [contact] }, nameOf),
+    ).toBe(
+        'Changed the mail of Support: copy to every member, from anyone; added press@example.com; removed contact@example.com',
+    );
+    expect(describeLine({ ...base, from: sales, to: sales, ...copies, removed: [contact, press] }, nameOf)).toBe(
+        'Changed the mail of Support: copy to every member, from anyone; removed contact@example.com, press@example.com',
+    );
+    // The line keeps no earlier kind, so a save that also switched to a mailbox still shows the kind it has now.
+    expect(
+        describeLine({ ...base, from: sales, to: sales, mailbox: true, internalOnly: false, added: [press] }, nameOf),
+    ).toBe('Changed the mail of Support: team mailbox; added press@example.com');
+    expect(
+        describeLine({ ...base, from: null, to: sales, mailbox: true, internalOnly: false, added: [press] }, nameOf),
+    ).toBe('Gave Support the address sales@example.com (team mailbox); added press@example.com');
+    expect(describeLine({ ...base, from: sales, to: null, ...copies, removed: [press] }, nameOf)).toBe(
+        'Removed the address of Support; removed press@example.com',
+    );
+});
+
 test('a home action whose archive names no home says what it did without a name', () => {
     expect(
         describeLine({ at, kind: 'admin', by: ADA, action: 'home.archive-deleted', archive: 'odd-name' }, nameOf),

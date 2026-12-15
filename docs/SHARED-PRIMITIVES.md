@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2702 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2712 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (344)
+## Components (347)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -353,6 +353,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `UserDetailHero` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-detail-hero.tsx |
 | `UserItem` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-item.tsx |
 | `UserNameCard` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-name-card.tsx |
+| `RemoveRowButton` | `@workspace/ui/components/value-rows` | packages/ui/src/components/value-rows.tsx |
+| `RepeatableField` | `@workspace/ui/components/value-rows` | packages/ui/src/components/value-rows.tsx |
+| `ValueRows` | `@workspace/ui/components/value-rows` | packages/ui/src/components/value-rows.tsx |
 | `CanvasDocumentShell` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/canvas-document-shell.tsx |
 | `CanvasEditor` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/canvas-editor.tsx |
 | `CanvasPropertiesPanel` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/canvas-properties-panel.tsx |
@@ -762,7 +765,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (526)
+## Types (529)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1052,6 +1055,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SsoProvider` | `@workspace/lib/types` | packages/lib/src/types/sso.ts |
 | `SsoProviderInput` | `@workspace/lib/types` | packages/lib/src/types/sso.ts |
 | `TeamAddress` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `TeamAddressSave` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `TeamAliasChange` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `TeamMail` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `TeamQuotaOverrides` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `TeamSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `TeamSettingsRead` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -1293,7 +1299,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1445)
+## Utilities & constants (1449)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1799,6 +1805,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `STORAGE_TYPE_LABELS` | `@workspace/lib/constants` | packages/lib/src/constants/mount.ts |
 | `SWEEP_GRACE_DAYS` | `@workspace/lib/constants` | packages/lib/src/constants/sweep.ts |
 | `SWEEP_GRACE_MS` | `@workspace/lib/constants` | packages/lib/src/constants/sweep.ts |
+| `TEAM_ALIASES_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `TEXT_FALLBACK_FAMILIES` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `TEXT_PREVIEW_MAX_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `THEME_COPY_KEY` | `@workspace/lib/constants` | packages/lib/src/constants/theme.ts |
@@ -2267,7 +2274,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `toAttachmentReference` | `@workspace/lib/types/drive-reference` | packages/lib/src/types/drive-reference.ts |
 | `SECURITY_LOG_KINDS` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `addressDomain` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
+| `addressInUseMessage` | `@workspace/lib/validation` | packages/lib/src/validation/field-messages.ts |
 | `addressLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
+| `ALIAS_LOCAL_PART_MAX_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `BACKUP_ARTIFACT_EXTENSION` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `BACKUP_FORMAT_VERSION` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `BACKUP_HOME_PREFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
@@ -2328,6 +2337,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SERVER_ARCHIVE_PREFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `truncateText` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `truncateToBytes` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
+| `validateAliasLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `validateCommand` | `@workspace/lib/validation` | packages/lib/src/validation/command.ts |
 | `validateDomainName` | `@workspace/lib/validation` | packages/lib/src/validation/domain.ts |
 | `validateEmailAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |

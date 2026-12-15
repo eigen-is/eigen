@@ -4,12 +4,16 @@
 // left out of the save, and Cancel, or Save with nothing changed, goes back unsaved. With hosted mail on, a choice gives
 // the team no address, copies to every member or a mailbox: each shows its own fields, keeps the typed address, sends
 // the address only when something changed and warns before Save of what a switch costs. A taken address is refused
-// under its field. The view names the address, its kind and whether its mail reaches anyone.
+// under its field. Extra addresses sit under the address while the team has one: rows added and removed are saved as
+// what changed, a bad row or one the server finds taken is refused under that row, a retry after a later write failed
+// diffs against what the address write saved, one on a former mail domain shows whole and can be removed, Add stops at
+// the cap, and Off warns that they go too. The view names the address, its kind, its extra addresses and whether its
+// mail reaches anyone.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
-import { AppError } from '@workspace/lib/api-error';
-import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
+import { AppError, onMutationError } from '@workspace/lib/api-error';
+import { QUOTA_MIN_MB, TEAM_ALIASES_MAX } from '@workspace/lib/constants/settings';
 import type { OrgTeam } from '@workspace/lib/types/admin';
-import type { TeamSettingsRead } from '@workspace/lib/types/settings';
+import type { TeamMail, TeamSettingsRead } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -22,11 +26,14 @@ const save = mock(async (_parts: object) => {});
 // The hook's own test pins which failure of its write is a taken address; here it is this one.
 const TAKEN = 'This address is already in use';
 const takenAddress = new AppError({ status: 409, error: { status: 409, value: TAKEN } });
+const TAKEN_EXTRA = 'press@test.eigen.is is already in use';
+const takenExtra = new AppError({ status: 409, error: { status: 409, value: TAKEN_EXTRA } });
 const NO_ADDRESS: TeamSettingsRead = {
     calendar: { enabled: false },
     address: null,
     mailbox: false,
     internalOnly: false,
+    aliases: [],
     noMemberMailbox: false,
 };
 let teamSettings: TeamSettingsRead | undefined = NO_ADDRESS;
@@ -34,6 +41,8 @@ let calendarList: { data?: object[]; isLoading: boolean } = { data: [], isLoadin
 let mailEnabled = true;
 const ADA = { userId: 'a'.repeat(32), ref: 'a'.repeat(32), email: 'ada@test.eigen.is', name: 'Ada' };
 let teamMembers = [ADA];
+// What the form gives the hook to hear that the address write went through.
+let addressSaved: (mail: TeamMail) => void = () => {};
 afterEach(() => {
     save.mockClear();
     teamMembers = [ADA];
@@ -48,8 +57,11 @@ mock.module('@workspace/lib/team', () => ({
     ...realTeam,
     useTeamSettings: () => ({ data: teamSettings }),
     useTeamMembers: () => ({ data: teamMembers }),
-    useSaveTeamSettings: () => ({ mutateAsync: save, isPending: false }),
-    isTeamAddressTaken: (error: unknown) => error === takenAddress,
+    useSaveTeamSettings: (_teamId: string, _organizationId: string, onAddressSaved: (mail: TeamMail) => void) => {
+        addressSaved = onAddressSaved;
+        return { mutateAsync: save, isPending: false };
+    },
+    isTeamAddressTaken: (error: unknown) => error === takenAddress || error === takenExtra,
     useUploadTeamAvatar: () => mutation,
     useRemoveTeamAvatar: () => mutation,
 }));
@@ -225,6 +237,7 @@ test('Off shows no address, and says what it does', async () => {
     expect(shown()).toContain(OFF_HINT);
     expect(() => field('Address')).toThrow();
     expect(() => field('Internal only')).toThrow();
+    expect(shown()).not.toContain('Extra addresses');
 });
 
 test('Copy to every member shows the address and Internal only, and says what it does', async () => {
@@ -352,18 +365,201 @@ test('a team mailbox stays one when its address is changed', async () => {
     });
 });
 
-test('with hosted mail off there is no Team mail choice', async () => {
+test('with hosted mail off there is no Team mail choice and no extra addresses', async () => {
     mailEnabled = false;
+    teamSettings = { ...SALES_MAILBOX, aliases: ['press@test.eigen.is'] };
     await openForm();
     expect(() => field('Team mail')).toThrow();
+    expect(shown()).not.toContain('Extra addresses');
+});
+
+const SALES_EXTRAS = { ...SALES_MAILBOX, aliases: ['contact@test.eigen.is', 'press@test.eigen.is'] };
+
+const extraRows = () =>
+    [...document.querySelectorAll('label')]
+        .filter((tag) => tag.textContent === 'Extra address')
+        .map((tag) => document.getElementById(tag.htmlFor))
+        .filter((input) => input instanceof HTMLInputElement);
+const extraRow = (index: number) => {
+    const input = extraRows()[index];
+    if (!input) throw new Error(`no extra address ${index}`);
+    return input;
+};
+const removeButtons = () =>
+    [...document.querySelectorAll('button')].filter((b) => b.getAttribute('aria-label') === 'Remove');
+const describedBy = (input: HTMLElement) => document.getElementById(input.getAttribute('aria-describedby') ?? '');
+
+test('extra addresses added and removed are saved as what changed, on the mail domain', async () => {
+    teamSettings = SALES_EXTRAS;
+    await openForm();
+    expect(extraRows().map((input) => input.value)).toEqual(['contact', 'press']);
+    await act(async () => removeButtons()[0]?.click());
+    await click('Add address');
+    expect(document.activeElement).toBe(extraRow(1));
+    await type(extraRow(1), ' Careers ');
+    await click('Save');
+    expect(save.mock.calls[0]?.[0]).toMatchObject({
+        address: {
+            address: 'sales@test.eigen.is',
+            mailbox: true,
+            internalOnly: false,
+            aliases: { add: ['careers@test.eigen.is'], remove: ['contact@test.eigen.is'] },
+        },
+    });
+});
+
+test('a list as saved, or with an empty row added, sends no extra addresses', async () => {
+    teamSettings = SALES_EXTRAS;
+    await openForm();
+    await click('Add address');
+    await type('Address', 'desk');
+    await click('Save');
+    expect(save.mock.calls[0]?.[0]).toMatchObject({
+        address: { address: 'desk@test.eigen.is', mailbox: true, internalOnly: false },
+    });
+    expect(save.mock.calls[0]?.[0]).not.toHaveProperty('address.aliases');
+});
+
+for (const [typed, message] of [
+    ['admin', 'This address is reserved'],
+    ['pr..ess', 'The address may have letters, digits, dots, hyphens and underscores, with dots only between them'],
+    ['Contact', 'Already in the list'],
+    ['Sales', "This is the team's address"],
+] as const) {
+    test(`an extra address "${typed}" is refused under its row, and nothing is written`, async () => {
+        teamSettings = SALES_EXTRAS;
+        await openForm();
+        await click('Add address');
+        await type(extraRow(2), typed);
+        await click('Save');
+        expect(save).not.toHaveBeenCalled();
+        const row = extraRow(2);
+        expect(row.getAttribute('aria-invalid')).toBe('true');
+        expect(describedBy(row)?.textContent).toBe(message);
+        expect(extraRow(0).getAttribute('aria-invalid')).not.toBe('true');
+        expect(document.activeElement).toBe(row);
+    });
+}
+
+test('an extra address the server finds taken is shown under its row, and the form stays', async () => {
+    save.mockImplementationOnce(async () => {
+        throw takenExtra;
+    });
+    teamSettings = { ...SALES_MAILBOX, aliases: ['contact@test.eigen.is'] };
+    await openForm();
+    await click('Add address');
+    await type(extraRow(1), 'press');
+    await click('Save');
+    const row = extraRow(1);
+    expect(row.getAttribute('aria-invalid')).toBe('true');
+    expect(describedBy(row)?.textContent).toBe(TAKEN_EXTRA);
+    expect(field('Address').getAttribute('aria-invalid')).not.toBe('true');
+    expect(document.activeElement).toBe(row);
+    expect(button('Edit')).toBeUndefined();
+    await type(extraRow(1), 'media');
+    expect(shown()).not.toContain(TAKEN_EXTRA);
+});
+
+test('a row added, saved by the address write before a later write failed, and removed again is sent as a remove', async () => {
+    const press = 'press@test.eigen.is';
+    save.mockImplementationOnce(async () => {
+        addressSaved({ ...SALES_MAILBOX, aliases: ['contact@test.eigen.is', press] });
+        // The hook toasts the failure of a later write, as onMutationError does.
+        const failure = new AppError({ status: 500, error: { status: 500, value: 'Settings failed' } });
+        onMutationError(failure);
+        throw failure;
+    });
+    teamSettings = { ...SALES_MAILBOX, aliases: ['contact@test.eigen.is'] };
+    await openForm();
+    await click('Add address');
+    await type(extraRow(1), 'press');
+    await click('Save');
+    expect(button('Edit')).toBeUndefined();
+    await act(async () => removeButtons()[1]?.click());
+    await click('Save');
+    expect(save.mock.calls[1]?.[0]).toMatchObject({
+        address: { address: 'sales@test.eigen.is', mailbox: true, internalOnly: false, aliases: { remove: [press] } },
+    });
+});
+
+test('a retry after a later write failed leaves an extra address another admin added meanwhile', async () => {
+    const press = 'press@test.eigen.is';
+    save.mockImplementationOnce(async () => {
+        addressSaved({ ...SALES_MAILBOX, aliases: ['contact@test.eigen.is', press, 'jobs@test.eigen.is'] });
+        const failure = new AppError({ status: 500, error: { status: 500, value: 'Settings failed' } });
+        onMutationError(failure);
+        throw failure;
+    });
+    teamSettings = { ...SALES_MAILBOX, aliases: ['contact@test.eigen.is'] };
+    await openForm();
+    await click('Add address');
+    await type(extraRow(1), 'press');
+    await click('Save');
+    await act(async () => removeButtons()[1]?.click());
+    await click('Save');
+    expect(save.mock.calls[1]?.[0]).toMatchObject({
+        address: { address: 'sales@test.eigen.is', mailbox: true, internalOnly: false, aliases: { remove: [press] } },
+    });
+});
+
+test('a retry after mail was saved Off and a later write failed adds the extra addresses back', async () => {
+    const press = 'press@test.eigen.is';
+    save.mockImplementationOnce(async () => {
+        addressSaved({ ...NO_ADDRESS });
+        const failure = new AppError({ status: 500, error: { status: 500, value: 'Settings failed' } });
+        onMutationError(failure);
+        throw failure;
+    });
+    teamSettings = { ...SALES_MAILBOX, aliases: [press] };
+    await openForm();
+    await choose('Off');
+    await click('Save');
+    await choose('Team mailbox');
+    await click('Save');
+    expect(save.mock.calls[1]?.[0]).toMatchObject({
+        address: { address: 'sales@test.eigen.is', mailbox: true, internalOnly: false, aliases: { add: [press] } },
+    });
+});
+
+test('an extra address on a mail domain the server had before shows whole, keeps a save open and is removed', async () => {
+    const old = 'contact@old.example';
+    teamSettings = { ...SALES_MAILBOX, aliases: [old, 'press@test.eigen.is'] };
+    await openForm();
+    expect(extraRows().map((input) => input.value)).toEqual([old, 'press']);
+    expect(extraRow(0).parentElement?.textContent).not.toContain('@test.eigen.is');
+    expect(extraRow(1).parentElement?.textContent).toContain('@test.eigen.is');
+    await type('Team name', 'Studio');
+    await click('Save');
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ address: undefined, name: 'Studio' });
+    await click('Edit');
+    await act(async () => removeButtons()[0]?.click());
+    await click('Save');
+    expect(save.mock.calls[1]?.[0]).toMatchObject({
+        address: { address: 'sales@test.eigen.is', mailbox: true, internalOnly: false, aliases: { remove: [old] } },
+    });
+});
+
+test(`Add stops at ${TEAM_ALIASES_MAX} extra addresses and says why`, async () => {
+    const full = Array.from({ length: TEAM_ALIASES_MAX }, (_, i) => `desk${i}@test.eigen.is`);
+    const note = `A team can have up to ${TEAM_ALIASES_MAX} extra addresses.`;
+    teamSettings = { ...SALES_MAILBOX, aliases: full };
+    await openForm();
+    expect(button('Add address')?.disabled).toBe(true);
+    expect(shown()).toContain(note);
+    await act(async () => removeButtons()[0]?.click());
+    expect(button('Add address')?.disabled).toBe(false);
+    expect(shown()).not.toContain(note);
 });
 
 const CLOSED_WARNING =
     "The mailbox's mail stays on this server out of sight, and comes back when the mailbox is turned on again. Until then members can't open it, and the team's events stop sending updates to guests outside this server.";
 const RENAMED_WARNING =
     "The old address is freed at once: mail to it is refused, and so is a guest's answer to an invitation already sent. Members must sign in again with the new address in their mail apps.";
+const KEPT_RENAMED_WARNING =
+    'Mail to the old address still arrives, as an extra address. Members must sign in again with the new address in their mail apps.';
 const OPENED_WARNING = 'Internal only turns off, so people outside this server can write to the team.';
 const NO_MEMBERS_NOTE = 'This team has no members, so nobody can read its mailbox.';
+const EXTRAS_WARNING = 'The extra addresses go too, and mail to them is refused.';
 
 const warnings = () => [...document.querySelectorAll('[role="alert"] p')].map((p) => p.textContent);
 
@@ -379,6 +575,17 @@ for (const choice of ['Copy to every member', 'Off']) {
     });
 }
 
+test('a team with extra addresses switched Off warns that they go too, hides them and sends none', async () => {
+    teamSettings = { ...SALES, aliases: ['press@test.eigen.is'] };
+    await openForm();
+    await choose('Off');
+    expect(warnings()).toEqual([EXTRAS_WARNING]);
+    expect(extraRows()).toEqual([]);
+    await click('Save');
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ address: { address: null, mailbox: false, internalOnly: false } });
+    expect(save.mock.calls[0]?.[0]).not.toHaveProperty('address.aliases');
+});
+
 test("a mailbox's new address warns about the old one, until the old one is typed back", async () => {
     teamSettings = SALES_MAILBOX;
     await openForm();
@@ -386,6 +593,15 @@ test("a mailbox's new address warns about the old one, until the old one is type
     expect(warnings()).toEqual([RENAMED_WARNING]);
     await type('Address', ' Sales ');
     expect(warnings()).toEqual([]);
+});
+
+test("a mailbox's new address that keeps the old one as an extra warns only about signing in again", async () => {
+    teamSettings = SALES_MAILBOX;
+    await openForm();
+    await type('Address', 'desk');
+    await click('Add address');
+    await type(extraRow(0), 'sales');
+    expect(warnings()).toEqual([KEPT_RENAMED_WARNING]);
 });
 
 test('an internal-only team warns that a mailbox opens it to people outside', async () => {
@@ -444,6 +660,12 @@ for (const [kind, settings] of [
         expect(shown()).not.toContain(NO_MEMBERS_NOTE);
     });
 }
+
+test('the view lists the extra addresses', async () => {
+    teamSettings = SALES_EXTRAS;
+    await renderPage(Section);
+    expect(shown()).toContain('Extra addressescontact@test.eigen.is, press@test.eigen.is');
+});
 
 test('copies that reach no member with a mailbox here say their mail goes to the admins', async () => {
     teamSettings = { ...SALES, noMemberMailbox: true };

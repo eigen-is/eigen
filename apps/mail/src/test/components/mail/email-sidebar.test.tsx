@@ -19,7 +19,7 @@ mock.module('@workspace/ui/components/layout/sidebar/droppable-sidebar-item', ()
 }));
 mock.module('@workspace/ui/components/home', () => ({ ...realHome, StorageUsage: () => null }));
 mock.module('../../../components/mail/email-compose-button', () => ({ EmailComposeButton: () => null }));
-const ACCOUNT = { ownerId: 'u1', name: 'Jan', address: 'jan@example.com' };
+const ACCOUNT = { ownerId: 'u1', name: 'Jan', address: 'jan@example.com', aliases: [] };
 // The last mailbox list the server sent, if any.
 let mailboxes: MaildirMailbox[] | undefined;
 mock.module('@workspace/lib/mail', () => ({

@@ -179,12 +179,13 @@ export const ssoProvider = sqliteTable('sso_provider', {
     domainVerified: integer('domain_verified', { mode: 'boolean' }),
 });
 
-// Eigen's own table: an address on the mail domain beyond a user's own and the role addresses, and who owns it. A row
-// names a team or a user, never both, and its address is in lower case, which the table's CHECKs hold.
+// Eigen's own table of addresses beyond a user's own and the role addresses: each names a team or a user, in lower case,
+// as its CHECKs hold. A team's one unmarked row is its main address, and a row marked `alias` an extra one.
 export const mailAddress = sqliteTable('mail_address', {
     address: text('address').primaryKey(),
     teamId: text('team_id').references(() => team.id, { onDelete: 'cascade' }),
     userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
     internalOnly: integer('internal_only', { mode: 'boolean' }).notNull().default(false),
     mailbox: integer('mailbox', { mode: 'boolean' }).notNull().default(false),
+    alias: integer('alias', { mode: 'boolean' }).notNull().default(false),
 });
