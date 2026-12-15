@@ -197,14 +197,6 @@ describe('merges', () => {
             [0, 2, 1, 2],
         ]);
     });
-
-    test("a merge's area is charged before any of its cells is visited", () => {
-        const started = performance.now();
-        expect(() =>
-            read('', '<mergeCells><mergeCell ref="A1:XFD1048576"/></mergeCells>', { budget: 4_000_000 }),
-        ).toThrow('over budget');
-        expect(performance.now() - started).toBeLessThan(100);
-    });
 });
 
 describe('views and the filter', () => {

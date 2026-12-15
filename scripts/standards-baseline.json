@@ -54,7 +54,6 @@
     "apps/api/src/test/ical/ical-parse.test.ts": 2,
     "apps/api/src/test/import/sheets-import.test.ts": 2,
     "apps/api/src/test/import/sheets/rules.test.ts": 2,
-    "apps/api/src/test/import/sheets/worksheet.test.ts": 2,
     "apps/api/src/test/mail/mail-draft-file.test.ts": 2,
     "apps/api/src/test/ooxml/ooxml-chart.test.ts": 2,
     "apps/api/src/test/preview/ics-preview.test.ts": 2,

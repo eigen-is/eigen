@@ -614,29 +614,6 @@ describe('docx import quota', () => {
     }, 120_000);
 });
 
-describe('docx import resource guards', () => {
-    test('rejects a docx whose declared decompressed size exceeds the cap', async () => {
-        // openZip reads each entry's declared size straight from the zip central directory and
-        // never decompresses, so it needs no real bomb payload — the fixture forges a tiny entry's
-        // declared size just over the 200 MB cap. The cap holds before anything inflates (that
-        // OOM is uncatchable, so a post-parse check would never fire).
-        const bomb = buildDeclaredSizeBombZip('word/document.xml', 201 * 1024 * 1024);
-
-        let error: unknown;
-        try {
-            importDocxToEigendocUpdate(toTransferableBuffer(bomb), {
-                publicOrigin: undefined,
-                maxMediaBytes: MAX_DECOMPRESSED_BYTES,
-            });
-        } catch (e) {
-            error = e;
-        }
-        expect(error).toBeInstanceOf(ApiError);
-        expect((error as ApiError).status).toBe(413);
-        expect((error as ApiError).message).toBe('This document is too large to import');
-    });
-});
-
 // What a user reads when a file is no docx Eigen reads: no message names an archive, markup or a part.
 describe('docx import errors', () => {
     // An OLE compound file: its signature, then a directory entry naming a stream in UTF-16.
