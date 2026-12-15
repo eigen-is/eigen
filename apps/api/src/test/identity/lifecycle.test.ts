@@ -34,7 +34,8 @@ import {
 const PASSWORD = 'testpassword123';
 
 // One world, built once through the routes: Bob owns it, Anna and Gus take part, and then Anna is deleted and new Anna
-// takes her address. A phone adds Anna's address to one of Bob's events between the two.
+// takes her address. A phone adds Anna's address to one of Bob's events between the two. A test that changes the
+// world works on things of its own (the second chat, the folder to unshare), so the tests run in any order.
 let bob: TestUser;
 let anna: TestUser;
 let gus: TestUser;
@@ -43,28 +44,35 @@ let mountId: string;
 let rootId: string;
 let teamId: string;
 let folder: DrivePath;
+let toUnshare: DrivePath;
 let file: DrivePath;
 let chatId: string;
 let annasMessage: ChatMessage;
 let gusMessage: ChatMessage;
 let mentionMessage: ChatMessage;
+let rejoinChatId: string;
+let rejoinMessage: ChatMessage;
 let whisper: ChatMessage;
 let card: { docId: string; chatName: string };
 let calendarId: string;
 let meeting: CalendarEvent;
 let standUp: CalendarEvent;
 
-// Every address a mail went to, in order, and where each phase began.
-const mailed: string[] = [];
+// Every address a mail went to with the mail's subject, in order, and where each phase began.
+const mailed: { to: string; subject: string }[] = [];
 let sent: Mock<typeof mailer.sendMail>;
 let mailedBeforeDelete: number;
 let mailedBeforeNewAnna: number;
 
 const drivePath = (pathId: string, rest = '') => `/drive/${bob.id}/${mountId}/path/${pathId}${rest}`;
-const chatPath = (rest: string) => `/chat/${bob.id}/${mountId}/${chatId}/messages${rest}`;
+const chatPath = (rest: string, chat = chatId) => `/chat/${bob.id}/${mountId}/${chat}/messages${rest}`;
 const eventsUrl = () => `/calendar/${bob.id}/calendars/${calendarId}/events`;
 const mention = (value: string) => formatMention(testRef(value));
-const mailsTo = (address: string, since = 0) => mailed.slice(since).filter((to) => to === address).length;
+const mailsTo = (address: string, since = 0) => mailed.slice(since).filter((mail) => mail.to === address).length;
+// Mails to old Anna's address, apart from the lunch new Anna, who has the address now, is invited to.
+const mailsToOldAnna = (since: number) =>
+    mailed.slice(since).filter((mail) => mail.to === anna.email && !mail.subject.includes('Lunch with new Anna'))
+        .length;
 
 async function share(pathId: string, ...people: string[]): Promise<void> {
     const add = people.map((id) => ({ id, read: true, write: true }));
@@ -89,8 +97,8 @@ async function noticesOf(user: TestUser): Promise<Notification[]> {
     return assertJson<Notification[]>(await call(user, 'GET', `/notifications/${user.id}`));
 }
 
-async function messagesFor(user: TestUser): Promise<ChatMessage[]> {
-    return assertJson<ChatMessage[]>(await call(user, 'GET', chatPath('')));
+async function messagesFor(user: TestUser, chat = chatId): Promise<ChatMessage[]> {
+    return assertJson<ChatMessage[]>(await call(user, 'GET', chatPath('', chat)));
 }
 
 async function commentRows(): Promise<CommentEntry[]> {
@@ -162,25 +170,29 @@ async function phoneAddsAnna(): Promise<void> {
 beforeAll(async () => {
     const ctx = await getTestContext();
     sent = spyOn(mailer, 'sendMail').mockImplementation(async (mail) => {
-        mailed.push(...mail.to.map((to) => to.address.toLowerCase()));
+        mailed.push(...mail.to.map((to) => ({ to: to.address.toLowerCase(), subject: mail.subject })));
         return true;
     });
     const slug = crypto.randomUUID();
-    bob = await createTestUser(`life-bob-${slug}@test.eigen.is`, PASSWORD, 'Bob Lifecycle');
-    anna = await createTestUser(`life-anna-${slug}@test.eigen.is`, PASSWORD, 'Anna Jansen');
-    gus = await createTestGuest('Gus Lifecycle');
-    teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `Lifecycle ${slug.slice(0, 8)}`);
-    await addMember(ctx, teamId, bob.id);
-    await addMember(ctx, teamId, anna.id);
+    // Independent steps run side by side: the whole world has to fit one hook's time.
+    [bob, anna, gus, teamId] = await Promise.all([
+        createTestUser(`life-bob-${slug}@test.eigen.is`, PASSWORD, 'Bob Lifecycle'),
+        createTestUser(`life-anna-${slug}@test.eigen.is`, PASSWORD, 'Anna Jansen'),
+        createTestGuest('Gus Lifecycle'),
+        createTeam(ctx, getServerConfig()?.orgId ?? '', `Lifecycle ${slug.slice(0, 8)}`),
+    ]);
+    await Promise.all([addMember(ctx, teamId, bob.id), addMember(ctx, teamId, anna.id)]);
     mountId = await firstMountId(bob.sessionToken, bob.id);
     rootId = (await driveGet<DrivePath>(bob.sessionToken, bob.id, mountId, 'root')).id;
 
-    folder = await drivePost<DrivePath>(bob.sessionToken, bob.id, mountId, `folder/${rootId}`, {
-        folderName: 'For Anna',
-    });
-    await share(folder.id, anna.email);
-    file = await createDoc('For Gus');
-    await share(file.id, gus.email);
+    const newFolder = (folderName: string) =>
+        drivePost<DrivePath>(bob.sessionToken, bob.id, mountId, `folder/${rootId}`, { folderName });
+    [folder, toUnshare, file] = await Promise.all([
+        newFolder('For Anna'),
+        newFolder('For Anna, to unshare'),
+        createDoc('For Gus'),
+    ]);
+    await Promise.all([share(folder.id, anna.email), share(toUnshare.id, anna.email), share(file.id, gus.email)]);
 
     const chat = await assertJson<DrivePath>(
         await call(bob, 'POST', `/chat/${bob.id}/${mountId}/rooms`, {
@@ -194,8 +206,22 @@ beforeAll(async () => {
     mentionMessage = await assertJson<ChatMessage>(
         await call(bob, 'POST', chatPath(''), { content: `thanks ${mention(anna.id)} and ${mention(gus.email)}` }),
     );
+    const rejoin = await assertJson<DrivePath>(
+        await call(bob, 'POST', `/chat/${bob.id}/${mountId}/rooms`, {
+            fileName: 'Lifecycle rejoin',
+            members: [anna.email],
+        }),
+    );
+    rejoinChatId = rejoin.id;
+    rejoinMessage = await assertJson<ChatMessage>(
+        await call(anna, 'POST', chatPath('', rejoinChatId), { content: 'from Anna' }),
+    );
     whisper = await assertJson<ChatMessage>(
-        await call(bob, 'POST', chatPath(''), { content: 'for Anna', type: 'whisper', whisperTo: anna.id }),
+        await call(bob, 'POST', chatPath('', rejoinChatId), {
+            content: 'for Anna',
+            type: 'whisper',
+            whisperTo: anna.id,
+        }),
     );
 
     card = await docWithCard();
@@ -234,7 +260,8 @@ describe('New Anna gets nothing of old Anna', () => {
     test('Drive: no share, no Shared with me row, no team, and Gus keeps his file', async () => {
         expect(await aclOf(folder.id)).toEqual([{ id: testRef(anna.id), read: true, write: true }]);
         expect(await canRead(newAnna, folder.id)).toBe(false);
-        expect(await sharedWithMe(newAnna)).toEqual([]);
+        const oldShares = [folder.id, toUnshare.id, file.id, card.docId];
+        expect((await sharedWithMe(newAnna)).filter((id) => oldShares.includes(id))).toEqual([]);
         const teams = await assertJson<{ id: string }[]>(await call(newAnna, 'GET', `/home/${newAnna.id}/my-teams`));
         expect(teams.map((team) => team.id)).not.toContain(teamId);
 
@@ -265,8 +292,9 @@ describe('New Anna gets nothing of old Anna', () => {
     });
 
     test('Calendar: no event copy, no invitation mail, and no answer of hers is taken', async () => {
-        expect(await eventsOf(newAnna)).toEqual([]);
-        expect(mailsTo(anna.email, mailedBeforeNewAnna)).toBe(0);
+        const oldEvents = [meeting.uid, standUp.uid];
+        expect((await eventsOf(newAnna)).filter((e) => oldEvents.includes(e.uid))).toEqual([]);
+        expect(mailsToOldAnna(mailedBeforeNewAnna)).toBe(0);
 
         await pushToHomes([bob.id], {
             type: 'calendar:rsvp',
@@ -294,7 +322,7 @@ describe('An address between two accounts', () => {
         const res = await call(bob, 'PUT', `${eventsUrl()}/${phoned.id}`, { title: 'Stand-up, renamed' });
         expect(res.status).toBe(200);
         await gusMailedAgain(since);
-        expect(mailsTo(anna.email, mailedBeforeDelete)).toBe(0);
+        expect(mailsToOldAnna(mailedBeforeDelete)).toBe(0);
         expect((await eventsOf(newAnna)).filter((e) => e.uid === standUp.uid)).toEqual([]);
     });
 
@@ -312,13 +340,14 @@ describe('An address between two accounts', () => {
         expect((await eventsOf(newAnna)).map((e) => e.uid)).toEqual([lunch.uid]);
 
         await assertJson(
-            await call(bob, 'POST', `/chat/${bob.id}/${mountId}/${chatId}/invite`, { member: newAnna.email }),
+            await call(bob, 'POST', `/chat/${bob.id}/${mountId}/${rejoinChatId}/invite`, { member: newAnna.email }),
         );
-        const hushed = findOrFail(await messagesFor(newAnna), (m) => m.id === whisper.id);
+        const hushed = findOrFail(await messagesFor(newAnna, rejoinChatId), (m) => m.id === whisper.id);
         expect(hushed.content).toEndWith('[a few hushed words]');
         expect(hushed.whisperTo).toBeNull();
-        expect((await call(newAnna, 'PATCH', chatPath(`/${annasMessage.id}`), { content: 'mine' })).status).toBe(404);
-        expect((await call(newAnna, 'DELETE', chatPath(`/${annasMessage.id}`))).status).toBe(404);
+        const annas = chatPath(`/${rejoinMessage.id}`, rejoinChatId);
+        expect((await call(newAnna, 'PATCH', annas, { content: 'mine' })).status).toBe(404);
+        expect((await call(newAnna, 'DELETE', annas)).status).toBe(404);
     });
 });
 
@@ -351,13 +380,13 @@ describe('A save that carries old Anna along works, and hands new Anna nothing',
             [gus.email, undefined],
         ]);
         await gusMailedAgain(since);
-        expect(mailsTo(anna.email, since)).toBe(0);
+        expect(mailsToOldAnna(since)).toBe(0);
         expect((await eventsOf(newAnna)).filter((e) => e.uid === meeting.uid)).toEqual([]);
     });
 
     test('Bob removes Anna (deleted) from the share', async () => {
-        await assertJson(await call(bob, 'PUT', drivePath(folder.id, '/acl'), { remove: [anna.id] }));
-        expect(await aclOf(folder.id)).toBeNull();
-        expect(await canRead(newAnna, folder.id)).toBe(false);
+        await assertJson(await call(bob, 'PUT', drivePath(toUnshare.id, '/acl'), { remove: [anna.id] }));
+        expect(await aclOf(toUnshare.id)).toBeNull();
+        expect(await canRead(newAnna, toUnshare.id)).toBe(false);
     });
 });

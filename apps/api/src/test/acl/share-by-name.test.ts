@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveAccessCheckResult } from '@workspace/lib/types/drive-access';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import * as mailer from '../../lib/mailer/mailer';
 import type { TestContext } from '../setup';
 import {
@@ -84,14 +84,7 @@ describe('changing sharing, moving and mailing collaborators need write held by 
         ctx = await getTestContext();
         mountId = await firstMountId(aliceToken(), ctx.alice.user.id);
         rootId = (await driveGet(aliceToken(), ctx.alice.user.id, mountId, 'root')).id;
-        const config = getServerConfig();
-        if (!config) throw new Error('setup not completed');
-        await authedRequest(aliceToken(), '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: config.orgId }),
-        });
-        teamId = await createTeam(ctx, config.orgId, `By Name Team ${crypto.randomUUID()}`);
+        teamId = await createTeam(ctx, getPublicConfig().orgId, `By Name Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.charlie.user.id);
     });
 
@@ -268,9 +261,14 @@ describe('changing sharing, moving and mailing collaborators need write held by 
         test('may mail the people the item is shared with', async () => {
             const sendMail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
             try {
-                for (const [token, path] of await sharers('Mails')) {
+                const paths = await sharers('Mails');
+                for (const [token, path] of paths) {
                     expect((await emailCollaborators(token, path.id, 'from a sharer')).status).toBe(200);
                 }
+                const toReader = sendMail.mock.calls.filter(
+                    ([mail]) => mail.text?.includes('from a sharer') && mail.to.some((t) => t.address === READER.id),
+                );
+                expect(toReader).toHaveLength(paths.length);
             } finally {
                 sendMail.mockRestore();
             }

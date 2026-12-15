@@ -23,7 +23,7 @@ describe('addressOwner', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Address Owner Team');
+        teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `Address Owner Team ${crypto.randomUUID()}`);
     });
 
     test("a member's address is theirs, in any case", async () => {

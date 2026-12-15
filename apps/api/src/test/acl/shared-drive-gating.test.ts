@@ -46,7 +46,9 @@ describe('SharedDrive gating enumeration', () => {
         const token = ctx.alice.user.sessionToken;
         const aliceId = ctx.alice.user.id;
         const root = await driveGet(token, aliceId, mountId, 'root');
-        const folder = await drivePost(token, aliceId, mountId, `folder/${root.id}`, { folderName: 'Gating Probe' });
+        const folder = await drivePost(token, aliceId, mountId, `folder/${root.id}`, {
+            folderName: `Gating Probe ${crypto.randomUUID()}`,
+        });
         folderId = folder.id;
         const file = await driveUpload(
             token,
@@ -57,7 +59,7 @@ describe('SharedDrive gating enumeration', () => {
         );
         fileId = file.id;
         const doc = await drivePost(token, aliceId, mountId, `folder/${folderId}/create/doc`, {
-            fileName: 'Gating Doc',
+            fileName: `Gating Doc ${crypto.randomUUID()}`,
         });
         docId = doc.id;
 
@@ -131,7 +133,7 @@ describe('SharedDrive gating enumeration', () => {
         lockManager: {
             gate: 'ungated-by-design',
             reason: 'lock state is per-user; path ACL already checked in the WebDAV route',
-            call: async (sd) => expect(sd.lockManager).toBeDefined(),
+            call: async (sd) => expect(sd.lockManager).toBe((await getHome(ctx.alice.user.id)).drive.lockManager),
         },
         holdHome: {
             gate: 'ungated-by-design',
@@ -390,7 +392,12 @@ describe('SharedDrive gating enumeration', () => {
         const home = await getHome(ctx.alice.user.id);
         const bob = await getUserById(ctx.bob.user.id);
         if (!bob) throw new Error('bob user not found');
-        const folder = await home.drive.createFolder(mountId, folderId, 'Read Only Probe', home.user);
+        const folder = await home.drive.createFolder(
+            mountId,
+            folderId,
+            `Read Only Probe ${crypto.randomUUID()}`,
+            home.user,
+        );
         const file = await home.drive.createFileFromData(
             mountId,
             folder.id,

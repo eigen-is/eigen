@@ -1,13 +1,15 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
-import type { DriveACL, DrivePath, MountInfo, OrgTeam } from '@workspace/lib/types';
+import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import type { DrivePath } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import type { TestContext } from '../setup';
 import {
     addMember,
+    addTeamMount,
     assertJson,
     authedRequest,
     bulkFailures,
+    createTeam,
     driveGet,
     driveGetPermission,
     driveMove,
@@ -88,23 +90,37 @@ describe('Sharing Restricted', () => {
             expect<unknown[] | null>(path.acl).toContainEqual({ id: ctx.charlie.user.id, read: true, write: false });
         });
 
-        test('cleanup: remove charlie, restore bob-only ACL', async () => {
-            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderId}/acl`, {
-                remove: [ctx.charlie.user.id],
+        test("an editor's sharingRestricted is dropped: the save answers 200 and the item stays unrestricted", async () => {
+            const own = await drivePost(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                `folder/${aliceRootId}`,
+                { folderName: `Editor Restricts ${crypto.randomUUID()}` },
+            );
+            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${own.id}/acl`, {
+                add: [{ id: BOB_EMAIL, read: true, write: true }],
             });
+
+            const res = await putACL(ctx.bob.user.sessionToken, ctx.alice.user.id, aliceMountId, own.id, {
+                sharingRestricted: true,
+            });
+            expect(res.status).toBe(200);
+            const path = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${own.id}`);
+            expect(path.sharingRestricted).toBe(false);
         });
     });
 
     describe('owner restricts sharing', () => {
         let folderId: string;
 
-        beforeAll(async () => {
+        beforeEach(async () => {
             const folder = await drivePost(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 aliceMountId,
                 `folder/${aliceRootId}`,
-                { folderName: 'Restricted Folder' },
+                { folderName: `Restricted Folder ${crypto.randomUUID()}` },
             );
             folderId = folder.id;
 
@@ -131,15 +147,13 @@ describe('Sharing Restricted', () => {
             });
             expect(res.status).toBe(403);
 
-            // ACL unchanged
             const path = await driveGet(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 aliceMountId,
                 `path/${folderId}`,
             );
-            const charlieEntry = path.acl?.find((e: DriveACL) => e.id === CHARLIE_EMAIL);
-            expect(charlieEntry).toBeUndefined();
+            expect<unknown>(path.acl).toEqual([{ id: ctx.bob.user.id, read: true, write: true }]);
         });
 
         test('editor is blocked from changing visibility', async () => {
@@ -229,10 +243,22 @@ describe('Sharing Restricted', () => {
         });
 
         test('editor can modify ACL after owner unrestricts', async () => {
+            const unrestrict = { sharingRestricted: false };
+            expect(
+                (await putACL(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, folderId, unrestrict))
+                    .status,
+            ).toBe(200);
             const res = await putACL(ctx.bob.user.sessionToken, ctx.alice.user.id, aliceMountId, folderId, {
-                remove: [ctx.charlie.user.id],
+                add: [{ id: CHARLIE_EMAIL, read: true, write: false }],
             });
             expect(res.status).toBe(200);
+            const path = await driveGet(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                `path/${folderId}`,
+            );
+            expect<unknown[] | null>(path.acl).toContainEqual({ id: ctx.charlie.user.id, read: true, write: false });
         });
     });
 
@@ -421,13 +447,13 @@ describe('Sharing Restricted', () => {
     describe('sharingRestricted shows in Shared with me', () => {
         let folderId: string;
 
-        beforeAll(async () => {
+        beforeEach(async () => {
             const folder = await drivePost(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 aliceMountId,
                 `folder/${aliceRootId}`,
-                { folderName: 'Propagation Test' },
+                { folderName: `Propagation Test ${crypto.randomUUID()}` },
             );
             folderId = folder.id;
 
@@ -457,57 +483,30 @@ describe('Sharing Restricted', () => {
     });
 
     describe('team-owned paths', () => {
-        let teamId: string;
         let teamOwner: string;
         let teamMountId: string;
         let teamRootId: string;
         let folderId: string;
 
         beforeAll(async () => {
-            const config = getServerConfig();
-            const orgId = config!.orgId;
-
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
-
-            const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Reshare Test Team', organizationId: orgId }),
-            });
-            const team = await assertJson<OrgTeam>(teamRes);
-            teamId = team.id;
+            const teamId = await createTeam(ctx, getPublicConfig().orgId, 'Reshare Test Team');
             teamOwner = teamOwnerId(teamId);
-
-            // Add alice and bob to team
             for (const userId of [ctx.alice.user.id, ctx.bob.user.id]) {
                 await addMember(ctx, teamId, userId);
             }
+            await addTeamMount(ctx, teamId, 'Reshare Team Drive');
+            teamMountId = await firstMountId(ctx.alice.user.sessionToken, teamOwner);
+            teamRootId = (await driveGet(ctx.alice.user.sessionToken, teamOwner, teamMountId, 'root')).id;
+        });
 
-            // Create team mount
-            await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwner}/mount`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Reshare Team Drive', storageType: 'local', maxSizeMB: 500 }),
-            });
-
-            const mountsRes = await authedRequest(ctx.alice.user.sessionToken, `/drive/${teamOwner}/mounts`);
-            const mounts = await assertJson<MountInfo[]>(mountsRes);
-            teamMountId = mounts[0].id;
-
-            const root = await driveGet(ctx.alice.user.sessionToken, teamOwner, teamMountId, 'root');
-            teamRootId = root.id;
-
-            // Create folder and share with Charlie (non-team-member), then restrict
+        // A folder shared with Charlie, who is no team member, then restricted.
+        beforeEach(async () => {
             const folder = await drivePost(
                 ctx.alice.user.sessionToken,
                 teamOwner,
                 teamMountId,
                 `folder/${teamRootId}`,
-                { folderName: 'Team Restricted Folder' },
+                { folderName: `Team Restricted Folder ${crypto.randomUUID()}` },
             );
             folderId = folder.id;
 
@@ -539,11 +538,6 @@ describe('Sharing Restricted', () => {
 
             const path = await driveGet(ctx.bob.user.sessionToken, teamOwner, teamMountId, `path/${folderId}`);
             expect(path.sharingRestricted).toBe(false);
-
-            // Re-restrict for next test
-            await putACL(ctx.alice.user.sessionToken, teamOwner, teamMountId, folderId, {
-                sharingRestricted: true,
-            });
         });
 
         test('non-team-member editor (charlie) is blocked on restricted team path', async () => {
@@ -569,7 +563,7 @@ describe('Sharing Restricted', () => {
                 teamOwner,
                 teamMountId,
                 `folder/${teamRootId}`,
-                { folderName: 'Team Move Target' },
+                { folderName: `Team Move Target ${crypto.randomUUID()}` },
             );
             await drivePut(ctx.alice.user.sessionToken, teamOwner, teamMountId, `path/${target.id}/acl`, {
                 add: [{ id: CHARLIE_EMAIL, read: true, write: true }],

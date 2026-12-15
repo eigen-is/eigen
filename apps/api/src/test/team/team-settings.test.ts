@@ -16,13 +16,13 @@ describe('Team settings', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const orgId = getServerConfig()!.orgId;
+        const orgId = getServerConfig()?.orgId ?? '';
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ organizationId: orgId }),
         });
-        teamId = await createTeam(ctx, orgId, 'Settings Team');
+        teamId = await createTeam(ctx, orgId, `Settings Team ${crypto.randomUUID()}`);
         ownerId = teamOwnerId(teamId);
         await addMember(ctx, teamId, ctx.bob.user.id);
     });
@@ -69,8 +69,10 @@ describe('Team settings', () => {
         };
         await home.settings.set({ mounts: { leak: { storageType: 's3', enabled: false, s3Config } } });
         const read = await authedRequest(ctx.bob.user.sessionToken, `/team/${ownerId}/settings`);
+        expect(read.status).toBe(200);
         expect(await read.text()).not.toContain('secret');
         const saved = await putSettings(ctx.alice.user.sessionToken, { notifyMembers: true });
+        expect(saved.status).toBe(200);
         expect(await saved.text()).not.toContain('secret');
         await home.settings.set({ mounts: { leak: undefined } });
     });
@@ -101,7 +103,11 @@ describe('Team settings', () => {
                 )
             ).noMemberMailbox;
         expect(await read(teamId)).toBe(false);
-        const outsiders = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Outsiders Team');
+        const outsiders = await createTeam(
+            ctx,
+            getServerConfig()?.orgId ?? '',
+            `Outsiders Team ${crypto.randomUUID()}`,
+        );
         expect(await read(outsiders)).toBe(true);
         const domain = `sso-${crypto.randomUUID()}.com`;
         await updateServerConfig({ memberDomains: { [domain]: true } });
@@ -127,6 +133,11 @@ describe('Team settings', () => {
     });
 
     test('a member who is not an org admin cannot change them', async () => {
-        expect((await putSettings(ctx.bob.user.sessionToken, { notifyMembers: true })).status).toBe(403);
+        expect((await putSettings(ctx.alice.user.sessionToken, { notifyMembers: true })).status).toBe(200);
+        expect((await putSettings(ctx.bob.user.sessionToken, { notifyMembers: false })).status).toBe(403);
+        const settings = await assertJson<TeamSettings>(
+            await authedRequest(ctx.alice.user.sessionToken, `/team/${ownerId}/settings`),
+        );
+        expect(settings.notifyMembers).toBe(true);
     });
 });

@@ -440,9 +440,11 @@ describe('a session that ends closes the sockets it opened at the next tick', ()
         const { first, doc, firstSocket, secondSocket } = await twoSessionsOnOwnDoc();
         const token = decodeURIComponent(first.sessionToken).split('.')[0] ?? '';
 
+        // Signed in an hour ago and expired a second ago, as a real expired session is: its expiry after its creation.
+        const signedIn = new Date(Date.now() - 60 * 60 * 1000);
         await getAuthDrizzleDb()
             .update(sessionTable)
-            .set({ expiresAt: new Date(Date.now() - 1000) })
+            .set({ createdAt: signedIn, updatedAt: signedIn, expiresAt: new Date(Date.now() - 1000) })
             .where(eq(sessionTable.token, token));
         await tick();
 

@@ -168,7 +168,7 @@ describe('signing in through a login system', () => {
         const email = `ida-${crypto.randomUUID()}@${domain}`;
         const ida = await createTestUser(email, 'testpassword123', 'Ida');
         const profile = { sub: crypto.randomUUID(), email, name: 'Ida' };
-        expect(refusal(await signInAs(providerId, profile))).not.toBeNull();
+        expect(refusal(await signInAs(providerId, profile))).toBe('account not linked');
         expect(loginsOf(ida.id).filter((login) => login.providerId === providerId)).toHaveLength(0);
         mark(ida.id);
         expect((await signInAs(providerId, profile)).headers.get('location')).toBe(LOGIN_PAGE);
@@ -239,7 +239,7 @@ describe('signing in through a login system', () => {
         const email = `Jan.Doe-1@${domain}`;
         const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Jan Doe' });
         expect(res.headers.get('location')).toBe(LOGIN_PAGE);
-        expect(await getUserByEmail(email.toLowerCase())).not.toBeNull();
+        expect((await getUserByEmail(email.toLowerCase()))?.email).toBe(email.toLowerCase());
     });
 
     test('an address in capitals from the login system signs in and links the marked account', async () => {

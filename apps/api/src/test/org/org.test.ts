@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getOrgRole } from '../../lib/user';
-import { authedRequest, ensureServer, freshUser, getTestContext } from '../setup';
+import { authedRequest, freshUser, getTestContext } from '../setup';
 
 // Eigen has one org, and no app code leaves or deletes it.
 describe("better-auth's ways out of the org", () => {
@@ -14,7 +14,6 @@ describe("better-auth's ways out of the org", () => {
     }
 
     test('leaving is closed', async () => {
-        await ensureServer();
         const member = await freshUser('Leave');
 
         const res = await call(member.sessionToken, 'leave');

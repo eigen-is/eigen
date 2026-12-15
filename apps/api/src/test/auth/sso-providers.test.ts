@@ -345,7 +345,7 @@ describe('the owner routes for sign-in providers', () => {
         const pia = await createTestUser(`pia-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pia');
         const pim = await createTestUser(`pim-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pim');
         const piaProfile = { sub: crypto.randomUUID(), email: pia.email, name: 'Pia' };
-        expect(refusal(await signInAs(providerId, piaProfile))).not.toBeNull();
+        expect(refusal(await signInAs(providerId, piaProfile))).toBe('account not linked');
 
         expect((await send(admin.sessionToken, 'PUT', MARK, { userIds: [pia.id, pim.id] })).status).toBe(200);
         expect([marked(pia.id), marked(pim.id)]).toEqual([true, true]);
@@ -414,7 +414,7 @@ describe('the owner routes for sign-in providers', () => {
 
         const guest = await createGuestUser(`gwen-${crypto.randomUUID()}@${newDomain()}`);
         const guestRows = await assertJson<AdminUserRow[]>(await owner('GET', '/settings/users/guests'));
-        expect(guestRows.find((row) => row.id === guest.id)).toBeDefined();
+        expect(guestRows.find((row) => row.id === guest.id)?.email).toBe(guest.email);
         expect(guestRows.every((row) => row.sso === undefined)).toBe(true);
     });
 
@@ -545,7 +545,7 @@ describe('the owner routes for sign-in providers', () => {
             lookup.mockRestore();
         }
         expect(isMemberDomainAddress(`x@${provider.domain}`)).toBe(false);
-        expect(await getUserById(guest.id)).not.toBeNull();
+        expect((await getUserById(guest.id))?.id).toBe(guest.id);
     });
 
     test('the record may also read name=token', async () => {
@@ -581,7 +581,7 @@ describe('the owner routes for sign-in providers', () => {
             logged.mockRestore();
         }
         expect(isMemberDomainAddress(`x@${domain}`)).toBe(false);
-        for (const guest of guests) expect(await getUserById(guest.id)).not.toBeNull();
+        for (const guest of guests) expect((await getUserById(guest.id))?.id).toBe(guest.id);
         const late = await createGuestUser(`lee-${crypto.randomUUID()}@${domain}`);
 
         const proven = await assertJson<SsoProvider>(await check(provider.providerId, token));
@@ -636,7 +636,7 @@ describe('the owner routes for sign-in providers', () => {
         const again = await prove(await add(domain));
         expect(again.providerId).toBe(providerId);
         const piaProfile = { sub: crypto.randomUUID(), email: pia.email, name: 'Pia' };
-        expect(refusal(await signInAs(providerId, piaProfile))).not.toBeNull();
+        expect(refusal(await signInAs(providerId, piaProfile))).toBe('account not linked');
         mark(pia.id);
         expect((await signInAs(providerId, piaProfile)).headers.get('location')).toBe(LOGIN_PAGE);
     });
