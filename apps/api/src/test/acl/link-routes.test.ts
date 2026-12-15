@@ -6,6 +6,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { eigenMediaHref } from '@workspace/lib/vector';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import * as home from '../../lib/home';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     app,
@@ -15,6 +16,7 @@ import {
     driveGet,
     driveGetList,
     drivePost,
+    driveRestore,
     driveTrash,
     driveUpload,
     eventually,
@@ -79,6 +81,7 @@ async function expectRefused(route: string, res: Response): Promise<void> {
 const OPEN_BY_DESIGN = /^\/(?:$|\*$|health$|p\/|setup\/|guest-auth\/|internal\/|mail\/deliver\/)/;
 
 describe('files and folders without a login', () => {
+    restoreEnvAfterEach(['EIGEN_DEMO']);
     let ctx: TestContext;
     let aliceId: string;
     let mountId: string;
@@ -283,12 +286,8 @@ describe('files and folders without a login', () => {
 
         test('on a demo server every route refuses', async () => {
             process.env['EIGEN_DEMO'] = '1';
-            try {
-                for (const { route, reads } of LINK_ROUTES) {
-                    await expectRefused(route, await visit(urlOf(route, inFolder[reads].id)));
-                }
-            } finally {
-                delete process.env['EIGEN_DEMO'];
+            for (const { route, reads } of LINK_ROUTES) {
+                await expectRefused(route, await visit(urlOf(route, inFolder[reads].id)));
             }
         });
 
@@ -387,7 +386,7 @@ describe('files and folders without a login', () => {
         test('a member with an ACL entry reads the path with its parent id', async () => {
             const path = await driveGet(ctx.charlie.user.sessionToken, aliceId, mountId, `path/${folder.id}`);
             expect(path.parentId).toBe(privateParent.id);
-            expect(path.acl).not.toBeNull();
+            expect<unknown>(path.acl).toEqual([{ id: ctx.charlie.user.id, read: true, write: false }]);
         });
 
         test('a signed-in non-member reads the public path as under signed-in view, and no sibling', async () => {
@@ -508,16 +507,22 @@ describe('files and folders without a login', () => {
     });
 
     describe('the trash', () => {
+        // The other tests read these paths, so this one puts them back.
         test('a public path in the trash, or under a trashed folder, is refused', async () => {
             const token = ctx.alice.user.sessionToken;
             expect((await visit(urlOf(LINK_ROUTES[0].route, loneFile.id))).status).toBe(200);
             await driveTrash(token, aliceId, mountId, [loneFile.id]);
             await driveTrash(token, aliceId, mountId, [folder.id]);
-            for (const { route, reads } of LINK_ROUTES) {
-                await expectRefused(route, await visit(urlOf(route, inFolder[reads].id)));
+            try {
+                for (const { route, reads } of LINK_ROUTES) {
+                    await expectRefused(route, await visit(urlOf(route, inFolder[reads].id)));
+                }
+                expect((await visit(urlOf(LINK_ROUTES[0].route, loneFile.id))).status).toBe(403);
+                expect((await visit(urlOf(LINK_ROUTES[3].route, loneFile.id))).status).toBe(403);
+            } finally {
+                await driveRestore(token, aliceId, mountId, [loneFile.id, folder.id]);
             }
-            expect((await visit(urlOf(LINK_ROUTES[0].route, loneFile.id))).status).toBe(403);
-            expect((await visit(urlOf(LINK_ROUTES[3].route, loneFile.id))).status).toBe(403);
+            expect((await visit(urlOf(LINK_ROUTES[0].route, loneFile.id))).status).toBe(200);
         });
     });
 });

@@ -4,7 +4,7 @@ import { ApiError } from '../../lib/core/errors';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
-import { rejectionOf } from '../rejection-test-helpers';
+import { statusOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, getTestContext } from '../setup';
 
@@ -56,10 +56,10 @@ describe('Shared with me around a trash', () => {
         const spy = spyOn(mount, 'trashPath').mockImplementationOnce(async () => {
             throw new ApiError(503, 'storage unavailable');
         });
-        const result = await rejectionOf(alice.drive.deletePath(MOUNT, folder.id, alice.user));
+        const status = await statusOf(alice.drive.deletePath(MOUNT, folder.id, alice.user));
         spy.mockRestore();
 
-        expect(result instanceof ApiError && result.status).toBe(503);
+        expect(status).toBe(503);
         expect((await mount.getPath(folder.id))?.trashedAt).toBeNull();
         expect(await inBobsList(folder.id)).toBe(true);
     });
@@ -81,13 +81,10 @@ describe('Shared with me around a trash', () => {
         );
         const { mount } = await alice.drive.resolveFile(MOUNT, folder.id);
         // The share passes its checks before the trash, and its row write waits until the trash is in.
-        let trashed!: () => void;
-        const trashDone = new Promise<void>((resolve) => {
-            trashed = resolve;
-        });
+        const trashDone = Promise.withResolvers<void>();
         const updatePath = mount.updatePath.bind(mount);
         const writeSpy = spyOn(mount, 'updatePath').mockImplementationOnce(async (...args) => {
-            await trashDone;
+            await trashDone.promise;
             return updatePath(...args);
         });
         const trashPath = mount.trashPath.bind(mount);
@@ -95,7 +92,7 @@ describe('Shared with me around a trash', () => {
         const trashSpy = spyOn(mount, 'trashPath').mockImplementationOnce(async (pathId) => {
             share = shareWithBob(inner.id).catch((e: unknown) => e);
             const trashedItem = await trashPath(pathId);
-            trashed();
+            trashDone.resolve();
             return trashedItem;
         });
         try {

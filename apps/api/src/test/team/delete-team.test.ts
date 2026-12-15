@@ -44,11 +44,12 @@ describe('Delete team', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         orgId = getPublicConfig().orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
+        const active = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ organizationId: orgId }),
         });
+        expect(active.status).toBe(200);
         fake = new FakeS3Server(new LocalStorage(backing));
         await updateServerSettings({ defaults: { mount: { s3Config: await fake.start() } } });
     });
@@ -69,7 +70,7 @@ describe('Delete team', () => {
 
     // A team with a local drive and a bucket drive, one photo on each; answers the bucket's object keys.
     async function teamWithFiles(name: string): Promise<{ teamId: string; keys: string[] }> {
-        const teamId = await createTeam(ctx, orgId, name);
+        const teamId = await createTeam(ctx, orgId, `${name} ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         const ownerId = teamOwnerId(teamId);
         const home = await getTeamHome(ownerId);
@@ -129,7 +130,7 @@ describe('Delete team', () => {
         const defaultTeamId = getServerConfig()?.defaultTeamId;
         if (!defaultTeamId) throw new Error('setup pins a default team');
         // A second team, so better-auth's own last-team guard (a 400) isn't what refuses.
-        const sibling = await createTeam(ctx, orgId, 'Sibling Team');
+        const sibling = await createTeam(ctx, orgId, `Sibling Team ${crypto.randomUUID()}`);
         const ownerId = teamOwnerId(defaultTeamId);
         const home = await getTeamHome(ownerId);
         const mount = await home.addMount({ name: 'Org Drive', storageType: 'local' });
@@ -161,8 +162,8 @@ describe('Delete team', () => {
     });
 
     test('deleting a team frees its address, and a deletion its busy home refuses keeps it', async () => {
-        const teamId = await createTeam(ctx, orgId, 'Addressed Team');
-        const kept = await createTeam(ctx, orgId, 'Other Addressed Team');
+        const teamId = await createTeam(ctx, orgId, `Addressed Team ${crypto.randomUUID()}`);
+        const kept = await createTeam(ctx, orgId, `Other Addressed Team ${crypto.randomUUID()}`);
         const address = `team-${crypto.randomUUID()}@test.eigen.is`;
         const other = `team-${crypto.randomUUID()}@test.eigen.is`;
         const db = getAuthDrizzleDb();

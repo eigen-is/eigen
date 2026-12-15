@@ -50,7 +50,7 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
         expect(await res.json()).toEqual({ success: true });
 
         expect([await hasSession(dana.sessionToken), await hasSession(second.sessionToken)]).toEqual([false, false]);
-        expect((await rejectionOf(verifyProtocolAuth(dana.email, appPassword.key, 'mail'))).message).toContain(
+        expect((await rejectionOf(verifyProtocolAuth(dana.email, appPassword.key, 'mail'))).message).toBe(
             'Unauthorized',
         );
         expect(trustedDevices(dana.id)).toEqual([]);
@@ -74,7 +74,7 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
             .insert(account)
             .values({
                 id: crypto.randomUUID(),
-                accountId: 'sub-finn',
+                accountId: `sub-${crypto.randomUUID()}`,
                 providerId: 'idp',
                 userId: finn.id,
                 createdAt: now,

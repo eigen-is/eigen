@@ -1,8 +1,3 @@
-// Space's Signed-in browsers page runs on better-auth's own session routes. A session of any age lists the account's
-// sessions, which needs better-auth's freshAge at 0; the revocations were already open to any session, so their cases
-// pin what the page relies on: a revoked session is out at its next request, since nothing caches it, and the
-// trusted browsers and app passwords stay, which is why the page's note exists. The last case pins the two routes
-// whose own age check freshAge 0 turns off: both stay closed.
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { session } from '../../../auth-schema';
@@ -72,6 +67,8 @@ function settingsOf(user: TestUser, token: string): Promise<Response> {
     return authedRequest(token, `/space/${user.id}/settings`);
 }
 
+// The page runs on better-auth's own session routes with freshAge 0, so a session of any age lists and revokes;
+// the last case pins the two routes whose own age check that turns off.
 describe('Signed-in browsers', () => {
     beforeAll(async () => {
         await getTestContext();
@@ -85,7 +82,7 @@ describe('Signed-in browsers', () => {
         const listed = await listSessions(ada.sessionToken);
         const laptopId = await sessionIdOf(laptop);
         const stored = getAuthDrizzleDb().select().from(session).where(eq(session.userId, ada.id)).all();
-        expect(stored.length).toBeGreaterThan(2);
+        expect(stored).toHaveLength(3);
         expect(listed.map((row) => row.id).sort()).toEqual(stored.map((row) => row.id).sort());
         expect(listed.find((row) => row.id === laptopId)).toMatchObject({
             ipAddress: '203.0.113.7',

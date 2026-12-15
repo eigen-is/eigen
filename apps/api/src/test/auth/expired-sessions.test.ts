@@ -1,6 +1,3 @@
-// better-auth never deletes an expired session row, and its revoke-other-sessions reads only the first 100 rows of
-// the account, expired ones included, so a live session past row 100 survived. The daily sweep deletes the expired
-// rows, which brings every live session back within reach, and touches no live session of anyone.
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { and, eq, gt, lt } from 'drizzle-orm';
 import { session } from '../../../auth-schema';
@@ -57,6 +54,8 @@ describe('Expired sessions', () => {
         ctx = await getTestContext();
     });
 
+    // better-auth never deletes an expired session row, and its revoke-other-sessions reads only an account's first
+    // 100 rows, expired ones included.
     test('signing out the others reaches a session past 100 expired rows once the sweep has run', async () => {
         const email = `gus-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
         const desk = await createTestUser(email, PASSWORD, 'Gus');

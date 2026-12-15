@@ -1,9 +1,9 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
 import { APP_PASSWORD_LENGTH } from '../../lib/auth/auth';
 import { updateServerConfig } from '../../lib/config/server-config';
 import { basicAuth } from '../dav-test-helpers';
-import { rejectionOf } from '../rejection-test-helpers';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -31,6 +31,23 @@ describe('Protocol Auth', () => {
     // The failure limiter lasts as long as the process, so a test that piles failures on an account makes its own.
     function freshMember(): Promise<TestUser> {
         return freshUser('Protocol Member');
+    }
+
+    // Where the count of failures is under test, not the hash each guess spends: ten real hashes can take past 5 s.
+    async function stubHashing(): Promise<() => void> {
+        const { password } = await auth.$context;
+        const spies = [
+            spyOn(password, 'hash').mockResolvedValue('not-a-hash'),
+            spyOn(password, 'verify').mockImplementation(async ({ password: typed }) => typed === 'testpassword123'),
+        ];
+        return () => {
+            for (const spy of spies) spy.mockRestore();
+        };
+    }
+
+    // The same holds for an IP's count, so a test that floods one makes its own.
+    function freshIp(): string {
+        return `2001:db8::${crypto.randomUUID().slice(0, 4)}:${crypto.randomUUID().slice(0, 4)}`;
     }
 
     describe('the account password', () => {
@@ -63,14 +80,19 @@ describe('Protocol Auth', () => {
 
         test('a wrong one is refused and counts toward the limit', async () => {
             const { email } = await freshMember();
-            for (let i = 0; i < 10; i++) {
-                expect((await rejectionOf(verifyProtocolAuth(email, 'wrongpassword', 'mail'))).message).toContain(
-                    'Unauthorized',
+            const restoreHashing = await stubHashing();
+            try {
+                for (let i = 0; i < 10; i++) {
+                    expect((await rejectionOf(verifyProtocolAuth(email, 'wrongpassword', 'mail'))).message).toContain(
+                        'Unauthorized',
+                    );
+                }
+                expect((await rejectionOf(verifyProtocolAuth(email, 'testpassword123', 'mail'))).message).toContain(
+                    'Too many failed',
                 );
+            } finally {
+                restoreHashing();
             }
-            expect((await rejectionOf(verifyProtocolAuth(email, 'testpassword123', 'mail'))).message).toContain(
-                'Too many failed',
-            );
         });
     });
 
@@ -143,14 +165,19 @@ describe('Protocol Auth', () => {
 
             test(`${name} counts toward the failure limit`, async () => {
                 const [email, password] = await credentials();
-                for (let i = 0; i < 10; i++) {
+                const restoreHashing = await stubHashing();
+                try {
+                    for (let i = 0; i < 10; i++) {
+                        expect((await rejectionOf(verifyProtocolAuth(email, password, 'mail'))).message).toContain(
+                            'Unauthorized',
+                        );
+                    }
                     expect((await rejectionOf(verifyProtocolAuth(email, password, 'mail'))).message).toContain(
-                        'Unauthorized',
+                        'Too many failed',
                     );
+                } finally {
+                    restoreHashing();
                 }
-                expect((await rejectionOf(verifyProtocolAuth(email, password, 'mail'))).message).toContain(
-                    'Too many failed',
-                );
             });
         }
 
@@ -198,7 +225,7 @@ describe('Protocol Auth', () => {
             },
         });
 
-        expect(await rejectionOf(verifyProtocolAuth(ctx.bob.user.email, created.key, 'mail'))).toBeInstanceOf(Error);
+        expect(await statusOf(verifyProtocolAuth(ctx.bob.user.email, created.key, 'mail'))).toBe(401);
     });
 
     test('internal auth endpoint accepts correct password', async () => {
@@ -258,7 +285,7 @@ describe('Protocol Auth', () => {
 
     // A Basic header carries the credentials as UTF-8 bytes, as clients send them, and a JSON body as UTF-8 text.
     describe('a password with accents', () => {
-        const email = 'protocol-utf8@test.eigen.is';
+        const email = `protocol-utf8-${crypto.randomUUID()}@test.eigen.is`;
         const password = 'wachtwoord-é-ü';
 
         beforeAll(async () => {
@@ -334,7 +361,7 @@ describe('Protocol Auth', () => {
     // Dovecot opens the Maildir after a login it was told is good, and its INBOX autocreate makes the missing
     // folders. So while a restore swaps the home's folder, or a deletion removes it, the check must not say yes.
     describe('the mail server check while the home is shut', () => {
-        const email = 'protocol-shut-home@test.eigen.is';
+        const email = `protocol-shut-home-${crypto.randomUUID()}@test.eigen.is`;
         const password = 'testpassword123';
         let owner: TestUser;
         let getHomeModule: typeof import('../../lib/home/get-home');
@@ -381,7 +408,7 @@ describe('Protocol Auth', () => {
     // -- 2FA hard-gate: primary password must never bypass 2FA over protocol auth --
 
     describe('2FA-enabled accounts', () => {
-        const email = 'twofa-protocol@test.eigen.is';
+        const email = `twofa-protocol-${crypto.randomUUID()}@test.eigen.is`;
         const primaryPassword = 'testpassword123';
         let userId: string;
         let appPassword: string;
@@ -393,11 +420,7 @@ describe('Protocol Auth', () => {
             const { user } = await import('../../../auth-schema');
             const { eq } = await import('drizzle-orm');
 
-            try {
-                await auth.api.signUpEmail({ body: { email, password: primaryPassword, name: 'TwoFA User' } });
-            } catch {
-                // Already created by an earlier run sharing this process' DB.
-            }
+            await auth.api.signUpEmail({ body: { email, password: primaryPassword, name: 'TwoFA User' } });
 
             // Mint the app password while 2FA is still off — createApiKey needs a live session.
             const signIn = await auth.api.signInEmail({
@@ -419,7 +442,7 @@ describe('Protocol Auth', () => {
         });
 
         test('rejects the primary password for a 2FA-enabled user (no bypass)', async () => {
-            expect(await rejectionOf(verifyProtocolAuth(email, primaryPassword, 'mail'))).toBeInstanceOf(Error);
+            expect(await statusOf(verifyProtocolAuth(email, primaryPassword, 'mail'))).toBe(401);
         });
 
         test('still accepts an app password for a 2FA-enabled user', async () => {
@@ -431,6 +454,12 @@ describe('Protocol Auth', () => {
     // -- Brute-force throttling: count failures, clear on success --
 
     describe('brute-force throttling', () => {
+        let restoreHashing = () => {};
+        beforeEach(async () => {
+            restoreHashing = await stubHashing();
+        });
+        afterEach(() => restoreHashing());
+
         test('every spelling of one address shares one count', async () => {
             const { email } = await freshMember();
             // Invisible soft hyphens, which take the address past its longest and leave the domain within it.
@@ -472,11 +501,14 @@ describe('Protocol Auth', () => {
         test('a successful auth does NOT clear the per-IP failure counter', async () => {
             // 49 failures from one IP, each a distinct email so none hits the per-email cap — the
             // brute-force signal lands entirely on the IP bucket (cap 50).
-            const ip = '203.0.113.7';
+            const ip = freshIp();
             for (let i = 0; i < 49; i++) {
                 expect(
-                    (await rejectionOf(verifyProtocolAuth(`spray-${i}@test.eigen.is`, 'wrongpassword', 'mail', ip)))
-                        .message,
+                    (
+                        await rejectionOf(
+                            verifyProtocolAuth(`spray-${i}-${ip}@test.eigen.is`, 'wrongpassword', 'mail', ip),
+                        )
+                    ).message,
                 ).toContain('Unauthorized');
             }
             // A valid login from the same IP clears only the EMAIL bucket. If it also cleared the IP
@@ -484,11 +516,13 @@ describe('Protocol Auth', () => {
             await verifyProtocolAuth(ctx.alice.user.email, 'testpassword123', 'mail', ip);
             // The 50th failure tips the IP bucket to the cap...
             expect(
-                (await rejectionOf(verifyProtocolAuth('spray-50@test.eigen.is', 'wrongpassword', 'mail', ip))).message,
+                (await rejectionOf(verifyProtocolAuth(`spray-50-${ip}@test.eigen.is`, 'wrongpassword', 'mail', ip)))
+                    .message,
             ).toContain('Unauthorized');
             // ...so the next attempt from that IP is refused before any credential work, fresh email or not.
             expect(
-                (await rejectionOf(verifyProtocolAuth('spray-51@test.eigen.is', 'wrongpassword', 'mail', ip))).message,
+                (await rejectionOf(verifyProtocolAuth(`spray-51-${ip}@test.eigen.is`, 'wrongpassword', 'mail', ip)))
+                    .message,
             ).toContain('Too many failed');
         });
 
@@ -496,7 +530,7 @@ describe('Protocol Auth', () => {
         // dovecot's `TCPREMOTEIP`, so a botnet spraying one submission port lands on the per-IP
         // bucket. Whether the shell script actually sends it is probe 11 of test-mail-hardening.sh.
         test('the internal verify endpoint threads its ip into the per-IP bucket', async () => {
-            const attackerIp = '198.51.100.10';
+            const attackerIp = freshIp();
             const verify = (email: string, password: string, ip?: string) =>
                 app.handle(
                     new Request('http://localhost/internal/auth/verify', {
@@ -508,16 +542,16 @@ describe('Protocol Auth', () => {
 
             // 50 failures from one IP, each a distinct email so none hits the per-email cap.
             for (let i = 0; i < 50; i++) {
-                const res = await verify(`sasl-spray-${i}@test.eigen.is`, 'wrongpassword', attackerIp);
+                const res = await verify(`sasl-spray-${i}-${attackerIp}@test.eigen.is`, 'wrongpassword', attackerIp);
                 expect(res.status).toBe(401);
             }
             // The IP bucket is at its cap: the next attempt from that IP is refused before any
             // credential work, fresh email or not.
-            const throttled = await verify('sasl-spray-50@test.eigen.is', 'wrongpassword', attackerIp);
+            const throttled = await verify(`sasl-spray-50-${attackerIp}@test.eigen.is`, 'wrongpassword', attackerIp);
             expect(throttled.status).toBe(429);
 
             // A different client IP is unaffected — the lockout is keyed on the flooding source.
-            const other = await verify(ctx.alice.user.email, 'testpassword123', '198.51.100.11');
+            const other = await verify(ctx.alice.user.email, 'testpassword123', freshIp());
             expect(other.status).toBe(200);
         });
 
@@ -596,10 +630,16 @@ describe('Protocol Auth', () => {
             const email = `typo-${crypto.randomUUID()}@test.eigen.is`;
             const password = `typed-${crypto.randomUUID()}`;
             const before = securityLogLines().length;
-            expect((await mailLogin(email, password, '198.51.100.23')).status).toBe(401);
+            const at = new Date();
+            setSystemTime(at);
+            try {
+                expect((await mailLogin(email, password, '198.51.100.23')).status).toBe(401);
+            } finally {
+                setSystemTime();
+            }
             const [line] = securityLogLinesSince(before, { ip: '198.51.100.23' });
             expect(line).toEqual({
-                at: expect.any(String),
+                at: at.toISOString(),
                 kind: 'sign-in',
                 via: 'mail',
                 outcome: 'failed',
@@ -657,12 +697,18 @@ describe('Protocol Auth', () => {
 
         test('a success writes nothing, and nor does a refusal by the failure limit', async () => {
             const member = await freshMember();
-            for (let i = 0; i < 10; i++) await mailLogin(member.email, 'wrongpassword', '198.51.100.26');
-            const before = securityLogLines().length;
-            expect((await mailLogin(member.email, 'wrongpassword', '198.51.100.26')).status).toBe(429);
-            expect((await davLogin(ctx.alice.user.email, 'testpassword123', '198.51.100.27')).status).not.toBe(401);
-            expect(securityLogLinesSince(before, { who: member.id })).toEqual([]);
-            expect(securityLogLinesSince(before, { ip: '198.51.100.27' })).toEqual([]);
+            const restoreHashing = await stubHashing();
+            try {
+                const ip = freshIp();
+                for (let i = 0; i < 10; i++) await mailLogin(member.email, 'wrongpassword', ip);
+                const before = securityLogLines().length;
+                expect((await mailLogin(member.email, 'wrongpassword', ip)).status).toBe(429);
+                expect((await davLogin(ctx.alice.user.email, 'testpassword123', '198.51.100.27')).status).toBe(207);
+                expect(securityLogLinesSince(before, { who: member.id })).toEqual([]);
+                expect(securityLogLinesSince(before, { ip: '198.51.100.27' })).toEqual([]);
+            } finally {
+                restoreHashing();
+            }
         });
     });
 });

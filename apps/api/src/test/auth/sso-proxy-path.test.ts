@@ -6,19 +6,10 @@ import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { ssoProvider } from '../../../auth-schema';
 import { SERVER_DATABASES } from '../../lib/config/paths';
 import type { Admin, ApiProcess } from '../api-process-helpers';
-import {
-    ADMIN_EMAIL,
-    apiFetch,
-    completeSetup,
-    json,
-    killSpawnedApis,
-    PROCESS_TEST_TIMEOUT_MS,
-    signIn,
-    startApi,
-} from '../api-process-helpers';
+import { ADMIN_EMAIL, apiFetch, completeSetup, json, killSpawnedApis, signIn, startApi } from '../api-process-helpers';
 import { TEST_DATA_DIR } from '../setup';
 import { codeFor, LOGIN_PAGE, startLoginSystem } from '../sso-test-helpers';
-import { SSO_STUB_ORIGIN } from '../test-env';
+import { runSlow, SSO_STUB_ORIGIN } from '../test-env';
 
 // An install serves the API under a path, such as /eigen, behind a proxy that strips it, as Caddy's handle_path does.
 // The API reads that path as it starts, so it is spawned with it, and every request here arrives as the proxy hands it
@@ -27,7 +18,8 @@ const RUN_DIR = join(TEST_DATA_DIR, 'sso-proxy-path');
 const DATA_ROOT = join(RUN_DIR, 'data');
 const PROXY_PATH = '/eigen';
 
-describe('the auth routes behind a proxy path', () => {
+// Spawning and setting up an API process takes longer than 5 s.
+describe.skipIf(!runSlow)('the auth routes behind a proxy path', () => {
     let api: ApiProcess;
     let admin: Admin;
     let stub: ReturnType<typeof Bun.serve>;
@@ -37,7 +29,7 @@ describe('the auth routes behind a proxy path', () => {
         api = await startApi(DATA_ROOT, join(RUN_DIR, 'backups'), 'sso-proxy-path', { VITE_API_HOST: PROXY_PATH });
         await completeSetup(api);
         admin = await signIn(api);
-    }, PROCESS_TEST_TIMEOUT_MS + 5_000);
+    });
 
     afterAll(async () => {
         stub.stop(true);

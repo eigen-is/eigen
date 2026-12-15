@@ -11,6 +11,11 @@ import { trustDevice, trustedDevices } from '../two-factor-test-helpers';
 
 const OLD_PASSWORD = 'old-password-1';
 
+// An address of the domain the suite's members have, unique to the run.
+function freshAddress(local: string): string {
+    return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
+}
+
 describe('PUT /settings/user/:userId/password', () => {
     let ctx: TestContext;
 
@@ -27,7 +32,7 @@ describe('PUT /settings/user/:userId/password', () => {
     }
 
     test('sets the new password, signs every session and app password out and clears the mark', async () => {
-        const dana = await createTestUser('dana-admin-reset@test.eigen.is', OLD_PASSWORD, 'Dana Reset');
+        const dana = await createTestUser(freshAddress('dana-admin-reset'), OLD_PASSWORD, 'Dana Reset');
         const danaRow = eq(userSchema.id, dana.id);
         getAuthDrizzleDb().update(userSchema).set({ emailVerified: true }).where(danaRow).run();
         const appPassword = await auth.api.createApiKey({
@@ -41,7 +46,7 @@ describe('PUT /settings/user/:userId/password', () => {
         expect(res.status).toBe(200);
 
         expect(await hasSession(dana.sessionToken)).toBe(false);
-        expect((await rejectionOf(verifyProtocolAuth(dana.email, appPassword.key, 'mail'))).message).toContain(
+        expect((await rejectionOf(verifyProtocolAuth(dana.email, appPassword.key, 'mail'))).message).toBe(
             'Unauthorized',
         );
         expect(await signsIn(dana.email, OLD_PASSWORD)).toBe(false);
@@ -52,8 +57,8 @@ describe('PUT /settings/user/:userId/password', () => {
 
     // The stored address has upper case, which a lookup by address lowercases and so misses.
     test('finds the account by its id, never again by its address', async () => {
-        const erin = await createTestUser('erin-admin-reset@test.eigen.is', OLD_PASSWORD, 'Erin Reset');
-        const stored = 'Erin-Admin-Reset@test.eigen.is';
+        const erin = await createTestUser(freshAddress('erin-admin-reset'), OLD_PASSWORD, 'Erin Reset');
+        const stored = `E${erin.email.slice(1)}`;
         getAuthDrizzleDb().update(userSchema).set({ email: stored }).where(eq(userSchema.id, erin.id)).run();
         const res = await resetAs(ctx.alice.user.sessionToken, erin.id, 'new-password-1');
         expect(res.status).toBe(200);
@@ -61,7 +66,7 @@ describe('PUT /settings/user/:userId/password', () => {
     });
 
     test('a guest has no password to reset', async () => {
-        const guest = await createTestUser('guest-admin-reset@test.eigen.is', OLD_PASSWORD, 'Guest Reset');
+        const guest = await createTestUser(freshAddress('guest-admin-reset'), OLD_PASSWORD, 'Guest Reset');
         getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, guest.id)).run();
         const res = await resetAs(ctx.alice.user.sessionToken, guest.id, 'new-password-1');
         expect(res.status).toBe(400);
@@ -70,7 +75,7 @@ describe('PUT /settings/user/:userId/password', () => {
     });
 
     test("the owner's password is not another admin's to reset", async () => {
-        const gil = await createTestUser('gil-admin-reset@test.eigen.is', OLD_PASSWORD, 'Gil Reset');
+        const gil = await createTestUser(freshAddress('gil-admin-reset'), OLD_PASSWORD, 'Gil Reset');
         const orgId = getServerConfig()?.orgId ?? '';
         const membership = and(eq(memberSchema.userId, gil.id), eq(memberSchema.organizationId, orgId));
         // The auth database is the whole suite's: the role goes back to 'member' at the end.
@@ -98,7 +103,7 @@ describe('PUT /settings/user/:userId/password', () => {
     });
 
     test('a non-admin is refused', async () => {
-        const erik = await createTestUser('erik-admin-reset@test.eigen.is', OLD_PASSWORD, 'Erik Reset');
+        const erik = await createTestUser(freshAddress('erik-admin-reset'), OLD_PASSWORD, 'Erik Reset');
         const res = await resetAs(ctx.bob.user.sessionToken, erik.id, 'new-password-1');
         expect(res.status).toBe(403);
         expect(await signsIn(erik.email, OLD_PASSWORD)).toBe(true);

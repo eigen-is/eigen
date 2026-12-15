@@ -85,10 +85,6 @@
     "packages/ui/src/test/hooks/use-keyboard-list-navigation.test.ts": 1
   },
   "test-wait": {
-    "apps/api/src/test/acl/access-request-email.test.ts": 4,
-    "apps/api/src/test/acl/access-request-team.test.ts": 1,
-    "apps/api/src/test/acl/acl-share-email.test.ts": 9,
-    "apps/api/src/test/acl/raw-databases.test.ts": 1,
     "apps/api/src/test/cli/control.test.ts": 1,
     "apps/api/src/test/core/managed-database.test.ts": 6,
     "apps/api/src/test/core/timing.test.ts": 2,
@@ -109,9 +105,6 @@
     "apps/api/src/test/webdav/lock-manager.test.ts": 2
   },
   "test-timeout-arg": {
-    "apps/api/src/test/acl/raw-databases.test.ts": 3,
-    "apps/api/src/test/auth/guest-auth.test.ts": 2,
-    "apps/api/src/test/auth/sso-proxy-path.test.ts": 1,
     "apps/api/src/test/caldav/caldav.test.ts": 1,
     "apps/api/src/test/calendar/calendar-transfer-routes.test.ts": 4,
     "apps/api/src/test/carddav/carddav.test.ts": 1,

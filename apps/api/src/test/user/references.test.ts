@@ -137,7 +137,7 @@ describe('references', () => {
         const held = await freshUser('Held');
         await deleteUserCompletely(held.id);
         expect<string | null>(await stampForAddress(held.email)).toBe(held.id);
-        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Stamp Team');
+        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `Stamp Team ${crypto.randomUUID()}`);
         getAuthDrizzleDb().insert(mailAddress).values({ address: held.email, teamId }).run();
         expect(await stampForAddress(held.email)).toBeNull();
         expect(await stampForAddress(held.email.toUpperCase())).toBeNull();

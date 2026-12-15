@@ -65,7 +65,8 @@ describe('the closed plugin routes', () => {
 
     test("a provider's callback and the sign-in start stay open", async () => {
         const callback = await app.handle(new Request(`http://localhost/auth/sso/callback/${crypto.randomUUID()}`));
-        expect(callback.status).not.toBe(404);
+        expect(callback.status).toBe(302);
+        expect(callback.headers.get('location')).toBe(`${LOGIN_PAGE}?error=state_not_found`);
         const start = await startSignIn(crypto.randomUUID());
         expect(await start.text()).toContain('No provider found');
     });

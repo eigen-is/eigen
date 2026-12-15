@@ -25,6 +25,7 @@ describe('POST /users/lookup', () => {
     let guest: TestUser;
     let leaver: TestUser;
     let teamRef: string;
+    const teamName = `Lookup Team ${crypto.randomUUID()}`;
     let goneTeamRef: string;
 
     beforeAll(async () => {
@@ -33,8 +34,8 @@ describe('POST /users/lookup', () => {
         leaver = await freshUser('Anna Jansen');
         await deleteUserCompletely(leaver.id);
         const orgId = getServerConfig()?.orgId ?? '';
-        teamRef = teamOwnerId(await createTeam(ctx, orgId, 'Lookup Team'));
-        const goneTeamId = await createTeam(ctx, orgId, 'Gone Team');
+        teamRef = teamOwnerId(await createTeam(ctx, orgId, teamName));
+        const goneTeamId = await createTeam(ctx, orgId, `Gone Team ${crypto.randomUUID()}`);
         goneTeamRef = teamOwnerId(goneTeamId);
         const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
             method: 'POST',
@@ -102,7 +103,7 @@ describe('POST /users/lookup', () => {
 
     test('a team gives its name, to a caller who is not in it too', async () => {
         const found = await answers(ctx.charlie.user.sessionToken, [teamRef]);
-        expect(found).toEqual({ [teamRef]: { kind: 'team', name: 'Lookup Team', avatar: `p/avatar/${teamRef}` } });
+        expect(found).toEqual({ [teamRef]: { kind: 'team', name: teamName, avatar: `p/avatar/${teamRef}` } });
     });
 
     test("a deleted team's ref and the org's ref are nobody", async () => {

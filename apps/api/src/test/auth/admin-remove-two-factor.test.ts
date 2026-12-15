@@ -5,7 +5,7 @@ import { account, member, twoFactor, user as userSchema } from '../../../auth-sc
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import * as mailer from '../../lib/mailer/mailer';
-import { rejectionOf } from '../rejection-test-helpers';
+import { statusOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { assertJson, authedRequest, freshUser, getTestContext, hasSession } from '../setup';
 import { setOrgRole } from '../sso-test-helpers';
@@ -52,7 +52,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
         });
         turnOnTwoFactor(dana.id);
         expect(await signsInWithoutCode(dana.email)).toBe(false);
-        expect(await rejectionOf(verifyProtocolAuth(dana.email, PASSWORD, 'mail'))).toBeInstanceOf(Error);
+        expect(await statusOf(verifyProtocolAuth(dana.email, PASSWORD, 'mail'))).toBe(401);
 
         const res = await removeAs(admin.sessionToken, dana.id);
         expect(res.status).toBe(200);
@@ -111,7 +111,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
         sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const fay = await freshUser('Fay');
         turnOnTwoFactor(fay.id);
-        await removeAs(admin.sessionToken, fay.id);
+        expect((await removeAs(admin.sessionToken, fay.id)).status).toBe(200);
 
         expect(sent).toHaveBeenCalledTimes(1);
         const mail = sent.mock.calls[0]?.[0];
@@ -135,7 +135,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
         setOrgRole(mallory.id, 'admin');
         const kai = await freshUser('Kai');
         turnOnTwoFactor(kai.id);
-        await removeAs(mallory.sessionToken, kai.id);
+        expect((await removeAs(mallory.sessionToken, kai.id)).status).toBe(200);
 
         const mail = sent.mock.calls[0]?.[0];
         for (const part of [mail?.text, mail?.html]) {

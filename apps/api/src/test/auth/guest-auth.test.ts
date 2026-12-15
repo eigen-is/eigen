@@ -1,15 +1,20 @@
+import type { Mock } from 'bun:test';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { existsSync } from 'node:fs';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { eq, like } from 'drizzle-orm';
 import { user as userSchema, verification as verificationSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { createGuestUser } from '../../lib/auth/guest-auth';
 import { MAX_OTP_GUESSES, MAX_OTP_REQUESTS_PER_EMAIL } from '../../lib/auth/otp-rate-limit';
+import { getGuestHomePath } from '../../lib/config/paths';
 import { updateServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getSharedDatabase } from '../../lib/drive/shared';
 import { sharedPaths } from '../../lib/drive/shared-schema';
 import { evictHome, getHome } from '../../lib/home/get-home';
+import * as mailer from '../../lib/mailer/mailer';
+import { addRegistryEntry, getEntriesForTarget, reconcileShares } from '../../lib/share';
 import { getOrgRole, getUserByEmail } from '../../lib/user';
 import { testRef } from '../reference-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
@@ -28,6 +33,17 @@ import { setDeactivatedAt } from '../sso-test-helpers';
 describe('Guest Auth', () => {
     let ctx: TestContext;
     let aliceRootId: string;
+
+    // A guest's code is hashed with bcrypt at its lowest cost, which Bun.password.verify reads from the hash, so the
+    // tests of the guess and request limits spend their time on the limits and not on argon2.
+    let codeHashes: Mock<typeof Bun.password.hash>;
+    beforeAll(() => {
+        const hash = Bun.password.hash;
+        codeHashes = spyOn(Bun.password, 'hash').mockImplementation((password) =>
+            hash(password, { algorithm: 'bcrypt', cost: 4 }),
+        );
+    });
+    afterAll(() => codeHashes.mockRestore());
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -228,18 +244,13 @@ describe('Guest Auth', () => {
             ({ id: guestUserId, sessionToken: guestToken } = await createTestGuest('Guard Guest'));
         });
 
-        test('guest cannot access mail routes', async () => {
-            const res = await authedRequest(guestToken, `/mail/${guestUserId}/mailboxes`);
-            expect(res.status).toBe(403);
-        });
-
-        test('guest cannot access contacts routes', async () => {
-            const res = await authedRequest(guestToken, `/contacts/${guestUserId}/contacts`);
-            expect(res.status).toBe(403);
-        });
-
-        test('guest cannot access calendar routes', async () => {
-            const res = await authedRequest(guestToken, `/calendar/${guestUserId}/calendars`);
+        test.each([
+            ['mail', (id: string) => `/mail/${id}/mailboxes`],
+            ['contacts', (id: string) => `/contacts/${id}/contacts`],
+            ['calendar', (id: string) => `/calendar/${id}/calendars`],
+            ['space', (id: string) => `/space/${id}/settings`],
+        ])('guest cannot access %s routes', async (_app, url) => {
+            const res = await authedRequest(guestToken, url(guestUserId));
             expect(res.status).toBe(403);
         });
 
@@ -257,35 +268,20 @@ describe('Guest Auth', () => {
             });
             expect(res.status).toBe(403);
         });
-
-        test('guest cannot access space routes', async () => {
-            const res = await authedRequest(guestToken, `/space/${guestUserId}/settings`);
-            expect(res.status).toBe(403);
-        });
     });
 
     describe('persistent share registry', () => {
         test('reconciliation does not consume registry entries', async () => {
-            const { addRegistryEntry, getEntriesForTarget } = await import('../../lib/share/registry');
-            const { reconcileShares } = await import('../../lib/share');
-            const { getUserByEmail } = await import('../../lib/user/user');
-
             const guestEmail = `reg-keep-${crypto.randomUUID()}@example.com`;
             await addRegistryEntry(ctx.alice.user.id, testRef(guestEmail));
             expect(await getEntriesForTarget(guestEmail)).toContain(ctx.alice.user.id);
 
-            await createGuestUser(guestEmail);
-            const guestUser = await getUserByEmail(guestEmail);
-            if (!guestUser) throw new Error('test setup');
-
-            await reconcileShares(guestUser);
+            await reconcileShares(await createGuestUser(guestEmail));
 
             expect(await getEntriesForTarget(guestEmail)).toContain(ctx.alice.user.id);
         });
 
         test('deleting a guest preserves registry entries', async () => {
-            const { addRegistryEntry, getEntriesForTarget } = await import('../../lib/share/registry');
-
             const guestEmail = `reg-survive-${crypto.randomUUID()}@example.com`;
             await addRegistryEntry(ctx.alice.user.id, testRef(guestEmail));
 
@@ -318,7 +314,7 @@ describe('Guest Auth', () => {
             const folder = await assertJson<DrivePath>(folderRes);
             folderId = folder.id;
 
-            await authedRequest(
+            const shared = await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/default/path/${folder.id}/acl`,
                 {
@@ -327,10 +323,10 @@ describe('Guest Auth', () => {
                     body: JSON.stringify({ add: [{ id: guestEmail, read: true, write: false }] }),
                 },
             );
+            expect(shared.status).toBe(200);
         });
 
         async function requestOtpAndCapture(email: string, sentTo = email): Promise<string> {
-            const mailer = await import('../../lib/mailer/mailer');
             const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
             spy.mockClear();
             const res = await ctx.app.handle(
@@ -482,27 +478,24 @@ describe('Guest Auth', () => {
             expect(retry.status).toBe(400);
         });
 
-        // Ten wrong guesses, each a hash verify, plus a sign-in: past the 5 s default on a loaded machine.
         test('a fresh code gets a fresh set of guesses', async () => {
             const email = `again-${crypto.randomUUID()}@external.com`;
             const first = await requestOtpAndCapture(email);
             for (let i = 0; i < MAX_OTP_GUESSES; i++) {
-                await verifyOtp(email, wrongCodeFor(first));
+                expect((await verifyOtp(email, wrongCodeFor(first))).status).toBe(400);
             }
+            expect((await verifyOtp(email, first)).status).toBe(429);
             const second = await requestOtpAndCapture(email);
-            const res = await verifyOtp(email, second);
-            expect(res.status).toBe(200);
-        }, 20_000);
+            expect((await verifyOtp(email, second)).status).toBe(200);
+        });
 
-        // Eleven full sign-ins, each a handful of password hashes: too close to the 5 s default.
         test('a successful sign-in does not count toward the request limit', async () => {
             const email = `regular-${crypto.randomUUID()}@external.com`;
             for (let i = 0; i < MAX_OTP_REQUESTS_PER_EMAIL + 1; i++) {
                 const otp = await requestOtpAndCapture(email);
-                const res = await verifyOtp(email, otp);
-                expect(res.status).toBe(200);
+                expect((await verifyOtp(email, otp)).status).toBe(200);
             }
-        }, 20_000);
+        });
 
         test('one code cannot mint two sessions', async () => {
             const email = `double-${crypto.randomUUID()}@external.com`;
@@ -563,7 +556,7 @@ describe('Guest Auth', () => {
                 },
             );
             const folder2 = await assertJson<DrivePath>(folder2Res);
-            await authedRequest(
+            const granted = await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/default/path/${folder2.id}/acl`,
                 {
@@ -572,6 +565,7 @@ describe('Guest Auth', () => {
                     body: JSON.stringify({ add: [{ id: email, read: true, write: false }] }),
                 },
             );
+            expect(granted.status).toBe(200);
 
             // First login.
             const otp1 = await requestOtpAndCapture(email);
@@ -622,22 +616,14 @@ describe('Guest Auth', () => {
 
     describe('guest deletion', () => {
         test('deleting a guest user removes their data directory', async () => {
-            const { existsSync } = await import('node:fs');
-            const { getGuestHomePath } = await import('../../lib/config/paths');
-
-            // Create a guest user with a home directory
-            const guestEmail = 'delete-test-guest@external.com';
-            const guestId = (await createGuestUser(guestEmail)).id;
-
-            // Initialize GuestHome so the data directory is created
-            const home = await getHome(guestId);
-            expect(home).toBeTruthy();
+            const guestId = (await createGuestUser(`delete-test-${crypto.randomUUID()}@external.com`)).id;
+            // Opening the guest's Home makes its data directory.
+            expect((await getHome(guestId)).user.id).toBe(guestId);
             await evictHome(guestId);
 
             const guestDir = getGuestHomePath(guestId);
             expect(existsSync(guestDir)).toBe(true);
 
-            // Delete the guest via the admin endpoint
             const res = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${guestId}`, {
                 method: 'DELETE',
             });

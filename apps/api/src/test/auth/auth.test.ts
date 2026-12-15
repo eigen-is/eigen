@@ -28,7 +28,7 @@ describe('Auth', () => {
 
     test('unauthenticated request to protected route fails', async () => {
         const response = await ctx.app.handle(new Request(`http://localhost/drive/${ctx.alice.user.id}/mounts`));
-        expect(response.status).not.toBe(200);
+        expect(response.status).toBe(401);
     });
 
     test('invalid session token cannot access protected route', async () => {
@@ -39,39 +39,29 @@ describe('Auth', () => {
                 },
             }),
         );
-        expect(response.status).not.toBe(200);
+        expect(response.status).toBe(401);
     });
 
     test('authenticated request for a malformed drive owner returns 400', async () => {
-        // 'non-existent-owner' isn't a valid ownerId shape (not a 32-char id / team_/org_ prefix),
-        // so parseOwnerId flags it invalid and the route rejects the bad request (was a 404 before
-        // the audit finding-26 fix, which made a malformed id a 400 instead of a not-found).
         const response = await authedRequest(ctx.alice.user.sessionToken, '/drive/non-existent-owner/mounts');
 
         expect(response.status).toBe(400);
     });
 
-    test('authenticated request for a well-formed but unowned drive owner is not a 400', async () => {
-        // A valid-shaped id Alice doesn't own passes parseOwnerId (so no 400) and is rejected by the
-        // access/existence check instead — confirms finding-26's 400 only catches malformed ids.
+    test('authenticated request for a well-formed but unknown drive owner returns 404', async () => {
         const response = await authedRequest(
             ctx.alice.user.sessionToken,
             '/drive/00000000000000000000000000000000/mounts',
         );
 
-        expect([403, 404]).toContain(response.status);
+        expect(response.status).toBe(404);
     });
 
-    test('Alice can access authenticated routes', async () => {
-        const { data, error } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
+    test.each(['alice', 'bob'] as const)('%s reads their own drive mounts', async (name) => {
+        const { user, api } = ctx[name];
+        const { data, error } = await api.drive({ ownerId: user.id }).mounts.get();
         expect(error).toBeNull();
-        expect(data).toBeDefined();
-    });
-
-    test('Bob can access authenticated routes', async () => {
-        const { data, error } = await ctx.bob.api.drive({ ownerId: ctx.bob.user.id }).mounts.get();
-        expect(error).toBeNull();
-        expect(data).toBeDefined();
+        expect(data?.map((mount) => mount.id)).toEqual(['default']);
     });
 });
 
@@ -85,10 +75,11 @@ describe('user create hook', () => {
         // The user.create.after hook auto-joins the default org via auth.api.addMember; make it fail.
         const spy = spyOn(auth.api, 'addMember').mockRejectedValue(new Error('boom'));
         try {
-            await expect(
-                auth.api.signUpEmail({ body: { email, password: 'testpassword123', name: 'Hook Fail' } }),
-            ).resolves.toBeDefined();
-            expect(await getUserByEmail(email)).not.toBeNull();
+            const created = await auth.api.signUpEmail({
+                body: { email, password: 'testpassword123', name: 'Hook Fail' },
+            });
+            expect(created.user.email).toBe(email);
+            expect((await getUserByEmail(email))?.id).toBe(created.user.id);
         } finally {
             spy.mockRestore();
         }
@@ -105,32 +96,27 @@ describe('sign-in org join', () => {
         // Sign up with every join attempt failing: the account lands outside the org, the state
         // (invisible in Admin -> Users, no other repair path) the sign-in join has to heal.
         const spy = spyOn(auth.api, 'addMember').mockRejectedValue(new Error('boom'));
-        try {
-            await auth.api.signUpEmail({ body: { email, password: 'testpassword123', name: 'Retry Join' } });
-        } finally {
-            spy.mockRestore();
-        }
-        const created = await getUserByEmail(email);
-        expect(created).not.toBeNull();
-        expect(await getOrgRole(created!.id)).toBeNull();
+        const created = await auth.api
+            .signUpEmail({ body: { email, password: 'testpassword123', name: 'Retry Join' } })
+            .finally(() => spy.mockRestore());
+        expect(await getOrgRole(created.user.id)).toBeNull();
 
         await auth.api.signInEmail({ body: { email, password: 'testpassword123' } });
 
-        expect(await getOrgRole(created!.id)).toBe('member');
+        expect(await getOrgRole(created.user.id)).toBe('member');
     });
 
     test('a sign-in by an existing member adds no second membership', async () => {
         const email = `signin-org-once-${crypto.randomUUID()}@test.eigen.is`;
-        await auth.api.signUpEmail({ body: { email, password: 'testpassword123', name: 'Join Once' } });
-        const created = await getUserByEmail(email);
-        expect(created).not.toBeNull();
+        const created = await auth.api.signUpEmail({ body: { email, password: 'testpassword123', name: 'Join Once' } });
+        expect(await getOrgRole(created.user.id)).toBe('member');
 
         await auth.api.signInEmail({ body: { email, password: 'testpassword123' } });
 
         const rows = await getAuthDrizzleDb()
             .select()
             .from(memberSchema)
-            .where(eq(memberSchema.userId, created!.id))
+            .where(eq(memberSchema.userId, created.user.id))
             .all();
         expect(rows.length).toBe(1);
     });

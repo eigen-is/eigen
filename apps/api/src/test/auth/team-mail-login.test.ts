@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { eq } from 'drizzle-orm';
@@ -65,6 +65,21 @@ describe('Signing a mail app in to a team mailbox', () => {
     }
 
     const statusOf = async (password: string, login = address) => (await verify(login, password)).status;
+
+    // An IP's count of failures lasts as long as the process, so a test that fills one makes its own.
+    function freshIp(): string {
+        return `2001:db8::${crypto.randomUUID().slice(0, 4)}:${crypto.randomUUID().slice(0, 4)}`;
+    }
+
+    // A flood is about the counts, not the hash each refusal spends, which takes seconds over tens of guesses.
+    async function withoutHashing(run: () => Promise<void>): Promise<void> {
+        const hash = spyOn((await auth.$context).password, 'hash').mockResolvedValue('not-a-hash');
+        try {
+            await run();
+        } finally {
+            hash.mockRestore();
+        }
+    }
 
     restoreEnvAfterEach(['MAIL_ENABLED', 'MAIL_DOMAIN']);
 
@@ -189,7 +204,7 @@ describe('Signing a mail app in to a team mailbox', () => {
 
     test('a team on copies, and an address the team gave up, are unknown logins', async () => {
         const before = securityLogLines().length;
-        const ip = '198.51.100.61';
+        const ip = freshIp();
         await setAddress({ address, mailbox: false, internalOnly: false });
         expect((await verify(address, appPassword, ip)).status).toBe(401);
         const moved = freshAddress('moved');
@@ -216,19 +231,21 @@ describe('Signing a mail app in to a team mailbox', () => {
     });
 
     test("a former member's stale phone fills the team's count, and locks out neither the team nor the office", async () => {
-        const office = '198.51.100.62';
-        const stale = 'x'.repeat(APP_PASSWORD_LENGTH);
-        const answers: number[] = [];
-        // A colleague signs in between its retries, from the same office.
-        for (let i = 0; i < 60; i++) {
-            answers.push((await verify(address, stale, office)).status);
-            if (i % 6 === 5) expect((await verify(address, appPassword, office)).status).toBe(200);
-        }
-        expect(answers).toEqual([...Array(10).fill(401), ...Array(50).fill(429)]);
+        await withoutHashing(async () => {
+            const office = freshIp();
+            const stale = 'x'.repeat(APP_PASSWORD_LENGTH);
+            const answers: number[] = [];
+            // A colleague signs in between its retries, from the same office.
+            for (let i = 0; i < 60; i++) {
+                answers.push((await verify(address, stale, office)).status);
+                if (i % 6 === 5) expect((await verify(address, appPassword, office)).status).toBe(200);
+            }
+            expect(answers).toEqual([...Array(10).fill(401), ...Array(50).fill(429)]);
 
-        expect((await verify(member.email, PASSWORD, office)).status).toBe(200);
-        // Full for a guess from anywhere, and still open to a valid app password.
-        expect((await verify(address, 'wrongpassword', '198.51.100.63')).status).toBe(429);
+            expect((await verify(member.email, PASSWORD, office)).status).toBe(200);
+            // Full for a guess from anywhere, and still open to a valid app password.
+            expect((await verify(address, 'wrongpassword', freshIp())).status).toBe(429);
+        });
     });
 
     test('every spelling of the address shares one count of failures', async () => {
@@ -239,21 +256,31 @@ describe('Signing a mail app in to a team mailbox', () => {
     });
 
     test('a guess at a team from a full IP is refused, and a valid app password from there is not', async () => {
-        const ip = '198.51.100.65';
-        const guesses = Array.from({ length: 50 }, (_, i) => verify(`spray-${i}@test.eigen.is`, 'wrongpassword', ip));
-        expect((await Promise.all(guesses)).map((res) => res.status)).toEqual(Array(50).fill(401));
-        expect((await verify(address, 'wrongpassword', ip)).status).toBe(429);
-        expect((await verify(address, appPassword, ip)).status).toBe(200);
+        const ip = freshIp();
+        await withoutHashing(async () => {
+            const guesses = Array.from({ length: 50 }, (_, i) =>
+                verify(`spray-${i}-${crypto.randomUUID()}@test.eigen.is`, 'wrongpassword', ip),
+            );
+            expect((await Promise.all(guesses)).map((res) => res.status)).toEqual(Array(50).fill(401));
+            expect((await verify(address, 'wrongpassword', ip)).status).toBe(429);
+            expect((await verify(address, appPassword, ip)).status).toBe(200);
+        });
     });
 
     test("a refusal is logged on the team's name and a success is not", async () => {
-        const ip = '198.51.100.64';
+        const ip = freshIp();
         const before = securityLogLines().length;
-        expect((await verify(address, 'wrongpassword', ip)).status).toBe(401);
-        expect((await verify(address, 'x'.repeat(APP_PASSWORD_LENGTH), ip)).status).toBe(401);
-        expect((await verify(address, appPassword, ip)).status).toBe(200);
+        const at = new Date();
+        setSystemTime(at);
+        try {
+            expect((await verify(address, 'wrongpassword', ip)).status).toBe(401);
+            expect((await verify(address, 'x'.repeat(APP_PASSWORD_LENGTH), ip)).status).toBe(401);
+            expect((await verify(address, appPassword, ip)).status).toBe(200);
+        } finally {
+            setSystemTime();
+        }
         const line = {
-            at: expect.any(String),
+            at: at.toISOString(),
             kind: 'sign-in',
             via: 'mail',
             outcome: 'failed',

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import type { CollabDocumentInfo } from '@workspace/lib/types/collab';
 import type { DrivePath, DrivePathType } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import * as encoding from 'lib0/encoding';
@@ -12,14 +13,17 @@ import type { User } from '../../lib/user';
 import { getUserByEmail } from '../../lib/user';
 import type { TestContext, TestUser } from '../setup';
 import {
+    assertJson,
     authedRequest,
     bulkFailures,
     chatPost,
     driveCopy,
     driveGet,
+    driveGetPermission,
     drivePost,
     drivePut,
     driveUpload,
+    eventually,
     firstMountId,
     getTestContext,
     listenOnPort,
@@ -60,9 +64,7 @@ type Fixture = {
 let fx: Fixture;
 
 async function childrenOf(token: string, folderId: string): Promise<DrivePath[]> {
-    const res = await authedRequest(token, drive('folder', folderId));
-    expect(res.status).toBe(200);
-    return res.json();
+    return assertJson<DrivePath[]>(await authedRequest(token, drive('folder', folderId)));
 }
 
 function named(children: readonly DrivePath[], name: string): DrivePath {
@@ -101,7 +103,8 @@ async function aliceEdits(docId: string, change: (doc: Y.Doc) => void): Promise<
         ws.send(new Uint8Array(encoding.toUint8Array(encoder)));
     });
     change(doc);
-    while (server.getText('probe').toString() !== doc.getText('probe').toString()) await Bun.sleep(5);
+    const held = () => server.getText('probe').toString() === doc.getText('probe').toString();
+    await eventually(async () => (held() ? true : undefined), "the server's document to hold Alice's edit");
 }
 
 beforeAll(async () => {
@@ -162,7 +165,7 @@ beforeAll(async () => {
         version,
     ];
     fx = { folder, doc, picture, png, chatFolder, thread, attachment, versions, databases };
-}, 60_000);
+});
 
 afterAll(async () => {
     for (const ws of sockets) ws.close();
@@ -176,10 +179,10 @@ describe('a reader who is not live', () => {
         expect(await childrenOf(charlie.sessionToken, fx.versions.id)).toEqual([]);
         const threadNames = (await childrenOf(charlie.sessionToken, fx.thread.id)).map((child) => child.name);
         expect(threadNames).toEqual(['media']);
-        const info = await (
-            await authedRequest(charlie.sessionToken, `/collab/${alice.id}/${mountId}/${fx.doc.id}/info`)
-        ).json();
-        expect(info.folderContents.map((child: DrivePath) => child.name).sort()).toEqual(['chat', 'media', 'versions']);
+        const info = await assertJson<CollabDocumentInfo>(
+            await authedRequest(charlie.sessionToken, `/collab/${alice.id}/${mountId}/${fx.doc.id}/info`),
+        );
+        expect(info.folderContents?.map((child) => child.name).sort()).toEqual(['chat', 'media', 'versions']);
     });
 
     test('is refused every read of a database, by id and over WebDAV', async () => {
@@ -196,11 +199,11 @@ describe('a reader who is not live', () => {
                 expect([route, res.status]).toEqual([route, 403]);
             }
             const crumbs = await authedRequest(charlie.sessionToken, drive('path', db.id, 'breadcrumb'));
-            expect(await crumbs.json()).toEqual([]);
-            const permissions = await (
-                await authedRequest(charlie.sessionToken, drive('path', db.id, 'permissions'))
-            ).json();
-            expect(permissions.canRead).toBe(false);
+            expect(await assertJson(crumbs)).toEqual([]);
+            expect(await driveGetPermission(charlie.sessionToken, alice.id, mountId, db.id)).toEqual({
+                canRead: false,
+                canWrite: false,
+            });
         }
         const dav = `/webdav/${alice.id}/${mountId}/${fx.folder.name}/${fx.doc.name}`;
         expect((await webdavRequest(charlie.email, 'GET', `${dav}/data.db`)).status).toBe(404);
@@ -277,7 +280,7 @@ describe('a reader who is not live', () => {
         expect(trash.map((path) => path.name)).not.toContain('keep.txt');
     });
 
-    test('still opens the document, its pictures, comments, threads, history, export and members', async () => {
+    test('still opens the document, its pictures, comments, threads, history and members', async () => {
         const as = (route: string) => authedRequest(charlie.sessionToken, route);
         const state = await as(`/collab/${alice.id}/${mountId}/${fx.doc.id}/state`);
         expect(state.status).toBe(200);
@@ -289,14 +292,17 @@ describe('a reader who is not live', () => {
         ]);
         const messages = await as(`/chat/${alice.id}/${mountId}/${fx.thread.id}/messages`);
         expect(messages.status).toBe(200);
-        expect(JSON.stringify(await messages.json())).toContain('a reply');
+        expect(JSON.stringify(await assertJson(messages))).toContain('a reply');
         expect((await as(drive('file', fx.attachment.id, 'preview'))).status).toBe(200);
         expect((await as(drive('file', fx.doc.id, 'versions'))).status).toBe(200);
-        const exported = await as(drive('file', fx.doc.id, 'export', 'html'));
+        expect((await as(drive('path', fx.doc.id, 'effective-members'))).status).toBe(200);
+    });
+
+    test('still exports the document, without the text its author deleted', async () => {
+        const exported = await authedRequest(charlie.sessionToken, drive('file', fx.doc.id, 'export', 'html'));
         expect(exported.status).toBe(200);
         expect((await exported.text()).includes(SECRET)).toBe(false);
-        expect((await as(drive('path', fx.doc.id, 'effective-members'))).status).toBe(200);
-    }, 30_000);
+    });
 });
 
 describe('a live reader keeps the databases', () => {
@@ -309,7 +315,7 @@ describe('a live reader keeps the databases', () => {
         const home = await driveGet(bob.sessionToken, bob.id, await firstMountId(bob.sessionToken, bob.id), 'root');
         const to = { targetOwnerId: bob.id, targetMountId: home.mountId, targetParentId: home.id };
         expect(await bulkFailures(await driveCopy(bob.sessionToken, alice.id, mountId, [fx.doc.id], to))).toEqual([]);
-    }, 30_000);
+    });
 
     test('someone who may write it reads them, an ACL entry granting write alone included', async () => {
         const doc = await drivePost(alice.sessionToken, alice.id, mountId, `folder/${fx.folder.id}/create/doc`, {

@@ -10,66 +10,79 @@ import {
 } from '../../lib/auth/otp-rate-limit';
 
 // The limiter's state lasts as long as the process, so every test counts on emails and IPs of its own.
+function freshNames(): { at: string; ip: (n: number) => string } {
+    const tag = crypto.randomUUID().slice(0, 8);
+    return { at: `${tag}.example`, ip: (n) => `2001:db8:${tag.slice(0, 4)}:${tag.slice(4)}::${n}` };
+}
+
 describe('OTP rate limiter', () => {
     test('allows up to the per-email limit for one email', () => {
+        const { at, ip } = freshNames();
         for (let i = 0; i < MAX_OTP_REQUESTS_PER_EMAIL; i++) {
-            expect(() => checkOtpRateLimit('a@t1.example', '192.0.2.1')).not.toThrow();
+            expect(() => checkOtpRateLimit(`a@${at}`, ip(1))).not.toThrow();
         }
     });
 
     test('rejects the request past the per-email limit', () => {
+        const { at, ip } = freshNames();
         for (let i = 0; i < MAX_OTP_REQUESTS_PER_EMAIL; i++) {
-            checkOtpRateLimit('a@t2.example', `198.51.2.${i}`);
+            checkOtpRateLimit(`a@${at}`, ip(100 + i));
         }
-        expect(() => checkOtpRateLimit('a@t2.example', '203.0.113.2')).toThrow(/Too many/);
+        expect(() => checkOtpRateLimit(`a@${at}`, ip(1))).toThrow('Too many requests for this email — try again later');
     });
 
     test('allows different emails from the same IP up to the per-IP limit', () => {
+        const { at, ip } = freshNames();
         for (let i = 0; i < MAX_OTP_REQUESTS_PER_IP; i++) {
-            checkOtpRateLimit(`u${i}@t3.example`, '192.0.2.3');
+            checkOtpRateLimit(`u${i}@${at}`, ip(1));
         }
-        expect(() => checkOtpRateLimit('one-more@t3.example', '192.0.2.3')).toThrow(/Too many/);
+        expect(() => checkOtpRateLimit(`one-more@${at}`, ip(1))).toThrow(
+            'Too many requests from this network — try again later',
+        );
     });
 
     test('different IPs are tracked independently', () => {
+        const { at, ip } = freshNames();
         for (let i = 0; i < MAX_OTP_REQUESTS_PER_IP; i++) {
-            checkOtpRateLimit(`u${i}@t4.example`, '192.0.2.4');
+            checkOtpRateLimit(`u${i}@${at}`, ip(1));
         }
-        expect(() => checkOtpRateLimit('v@t4.example', '203.0.113.4')).not.toThrow();
+        expect(() => checkOtpRateLimit(`v@${at}`, ip(2))).not.toThrow();
     });
 
     test("a refund hands back the email and the slots it took from the network, not other emails'", () => {
+        const { at, ip } = freshNames();
         const fromHere = MAX_OTP_REQUESTS_PER_EMAIL - 1;
         for (let i = 0; i < fromHere; i++) {
-            checkOtpRateLimit('a@t6.example', '192.0.2.6');
+            checkOtpRateLimit(`a@${at}`, ip(1));
         }
-        checkOtpRateLimit('a@t6.example', '203.0.113.6');
+        checkOtpRateLimit(`a@${at}`, ip(2));
         for (let i = 0; i < MAX_OTP_REQUESTS_PER_IP - fromHere; i++) {
-            checkOtpRateLimit(`u${i}@t6.example`, '192.0.2.6');
+            checkOtpRateLimit(`u${i}@${at}`, ip(1));
         }
-        expect(() => checkOtpRateLimit('late@t6.example', '192.0.2.6')).toThrow(/network/);
-        expect(() => checkOtpRateLimit('a@t6.example', '198.51.100.6')).toThrow(/email/);
+        expect(() => checkOtpRateLimit(`late@${at}`, ip(1))).toThrow(/network/);
+        expect(() => checkOtpRateLimit(`a@${at}`, ip(3))).toThrow(/email/);
 
-        refundOtpRequests('a@t6.example', '192.0.2.6');
-        expect(() => checkOtpRateLimit('a@t6.example', '198.51.100.6')).not.toThrow();
+        refundOtpRequests(`a@${at}`, ip(1));
+        expect(() => checkOtpRateLimit(`a@${at}`, ip(3))).not.toThrow();
         for (let i = 0; i < fromHere; i++) {
-            checkOtpRateLimit(`late${i}@t6.example`, '192.0.2.6');
+            checkOtpRateLimit(`late${i}@${at}`, ip(1));
         }
-        expect(() => checkOtpRateLimit('later@t6.example', '192.0.2.6')).toThrow(/network/);
+        expect(() => checkOtpRateLimit(`later@${at}`, ip(1))).toThrow(/network/);
     });
 
     test('a refund keeps the network under its cap when strangers asked after the email', () => {
+        const { at, ip } = freshNames();
         const start = Date.now();
         try {
-            for (let i = 0; i < MAX_OTP_REQUESTS_PER_EMAIL; i++) checkOtpRateLimit('a@t10.example', '192.0.2.10');
+            for (let i = 0; i < MAX_OTP_REQUESTS_PER_EMAIL; i++) checkOtpRateLimit(`a@${at}`, ip(1));
             setSystemTime(new Date(start + 59 * 60 * 1000));
             const strangers = MAX_OTP_REQUESTS_PER_IP - MAX_OTP_REQUESTS_PER_EMAIL;
-            for (let i = 0; i < strangers; i++) checkOtpRateLimit(`u${i}@t10.example`, '192.0.2.10');
-            refundOtpRequests('a@t10.example', '192.0.2.10');
-            for (let i = 0; i < MAX_OTP_REQUESTS_PER_EMAIL; i++) checkOtpRateLimit(`v${i}@t10.example`, '192.0.2.10');
+            for (let i = 0; i < strangers; i++) checkOtpRateLimit(`u${i}@${at}`, ip(1));
+            refundOtpRequests(`a@${at}`, ip(1));
+            for (let i = 0; i < MAX_OTP_REQUESTS_PER_EMAIL; i++) checkOtpRateLimit(`v${i}@${at}`, ip(1));
 
             setSystemTime(new Date(start + 60 * 60 * 1000));
-            expect(() => checkOtpRateLimit('late@t10.example', '192.0.2.10')).toThrow(/network/);
+            expect(() => checkOtpRateLimit(`late@${at}`, ip(1))).toThrow(/network/);
         } finally {
             setSystemTime();
         }
@@ -92,21 +105,24 @@ describe('OTP rate limiter', () => {
 
     describe('guesses per code', () => {
         test('allows the full set of guesses, then refuses', () => {
+            const { at } = freshNames();
             for (let i = 0; i < MAX_OTP_GUESSES; i++) {
-                expect(countOtpGuess('a@t7.example')).toBe(true);
+                expect(countOtpGuess(`a@${at}`)).toBe(true);
             }
-            expect(countOtpGuess('a@t7.example')).toBe(false);
+            expect(countOtpGuess(`a@${at}`)).toBe(false);
         });
 
         test('emails are counted independently', () => {
-            for (let i = 0; i < MAX_OTP_GUESSES; i++) countOtpGuess('a@t8.example');
-            expect(countOtpGuess('b@t8.example')).toBe(true);
+            const { at } = freshNames();
+            for (let i = 0; i < MAX_OTP_GUESSES; i++) countOtpGuess(`a@${at}`);
+            expect(countOtpGuess(`b@${at}`)).toBe(true);
         });
 
         test('a reset gives a new code its own guesses', () => {
-            for (let i = 0; i <= MAX_OTP_GUESSES; i++) countOtpGuess('a@t9.example');
-            resetOtpGuesses('a@t9.example');
-            expect(countOtpGuess('a@t9.example')).toBe(true);
+            const { at } = freshNames();
+            for (let i = 0; i <= MAX_OTP_GUESSES; i++) countOtpGuess(`a@${at}`);
+            resetOtpGuesses(`a@${at}`);
+            expect(countOtpGuess(`a@${at}`)).toBe(true);
         });
     });
 });
