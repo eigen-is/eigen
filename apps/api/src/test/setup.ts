@@ -308,11 +308,6 @@ export async function assertJson<T>(res: Response, expectedStatus = 200): Promis
     return JSON.parse(body, reviveTimestamp);
 }
 
-// The body parsed as the treaty parses it, so a timestamp is the Date its type says.
-async function revivedJson<T>(res: Response): Promise<T> {
-    return JSON.parse(await res.text(), reviveTimestamp);
-}
-
 // A value the test's own setup guarantees, such as a row it just wrote; throws naming `what` when it is missing.
 export function present<T>(value: T | null | undefined, what: string): T {
     if (value === null || value === undefined) throw new Error(`Expected ${what}`);
@@ -459,12 +454,7 @@ export async function drivePost<T = DrivePath>(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
     });
-    const text = await res.text();
-    try {
-        return JSON.parse(text, reviveTimestamp);
-    } catch {
-        throw new Error(`POST ${path} answered ${res.status}: ${text}`);
-    }
+    return assertJson(res);
 }
 
 export async function drivePut<T = { success: boolean }>(
@@ -535,7 +525,7 @@ export async function driveUpload<T = DrivePath>(
         method: 'POST',
         body: formData,
     });
-    const data = await revivedJson<T | T[]>(res);
+    const data = await assertJson<T | T[]>(res);
     return Array.isArray(data) ? data[0] : data;
 }
 
@@ -552,7 +542,7 @@ export async function driveUploadMultiple<T = DrivePath>(
         method: 'POST',
         body: formData,
     });
-    return revivedJson(res);
+    return assertJson(res);
 }
 
 // Team admin actions run as alice.
@@ -616,11 +606,11 @@ export function chatPost<T = unknown>(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-    }).then(revivedJson<T>);
+    }).then(assertJson<T>);
 }
 
 export function chatGet<T = unknown>(token: string, ownerId: string, mountId: string, path: string): Promise<T> {
-    return authedRequest(token, `/chat/${ownerId}/${mountId}/${path}`).then(revivedJson<T>);
+    return authedRequest(token, `/chat/${ownerId}/${mountId}/${path}`).then(assertJson<T>);
 }
 
 // Read-write although tests only read: a read-only open of a WAL database with no -shm beside it, as a closed home
