@@ -70,7 +70,7 @@ export function CalendarInviteWidget({ invite, held }: CalendarInviteWidgetProps
                 {organizer && <p className="text-xs text-muted-foreground">Organizer: {organizer}</p>}
                 {invite.senderUnverified && (
                     <p className="text-xs font-medium text-destructive">
-                        Not added to your calendar, because the sender could not be verified.
+                        Not automatically added to your calendar, because the sender could not be verified.
                     </p>
                 )}
                 {heldInSpam && (

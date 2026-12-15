@@ -51,7 +51,7 @@ test('an invitation kept off the calendar for its sender says why and offers no 
         const container = await card(held, { senderUnverified: true });
         expect(container.querySelector('a')).toBeNull();
         expect(container.textContent).toContain(
-            'Not added to your calendar, because the sender could not be verified.',
+            'Not automatically added to your calendar, because the sender could not be verified.',
         );
         expect(container.textContent).not.toContain('Not spam');
         await unmount();
