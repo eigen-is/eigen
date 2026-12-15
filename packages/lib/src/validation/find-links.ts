@@ -1,7 +1,7 @@
-// Finds the links in plain text and answers with their positions, so each caller builds its own markup. The mail parser
-// takes all of them for a plain-text body: http, https and mailto addresses, bare email addresses, www. hosts and
-// Bluesky handles. The interface, such as a chat message or an event's description, takes web addresses alone. A bare
-// `example.com` stays text, because guessing it takes a list of every top-level domain and still links plain words.
+// Finds the links in plain text and answers with their positions, so each caller builds its own markup. A plain-text
+// mail takes all of them: http, https and mailto addresses, bare email addresses, www. hosts and Bluesky handles.
+// Other text, such as a chat message or an event's description, takes web addresses alone. A bare `example.com` stays
+// text, because guessing it takes a list of every top-level domain and still links plain words.
 
 import { validateEmailAddress } from './email';
 

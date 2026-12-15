@@ -154,7 +154,6 @@ export function EmailDetail({
                     bcc={email.bcc}
                     date={email.date}
                     html={email.html}
-                    textAsHtml={email.textAsHtml}
                     text={email.text}
                     isSent={email.mailbox === MAILBOX_SENT}
                     highlightTerm={highlightTerm}

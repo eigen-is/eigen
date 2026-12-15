@@ -1,9 +1,9 @@
-// The HTML work of the mail parser: words from an HTML mail for the snippet and the search index, a readable body with
-// links from a plain-text one, inline images put in place of their `cid:` links, and address lists as HTML.
+// The HTML work of the mail parser: words from an HTML mail for the snippet and the search index, plain text made ready
+// to go into an HTML body, inline images put in place of their `cid:` links, and address lists as HTML.
 
 import { escapeHtml } from '@workspace/lib/html';
 import type { Attachment, EmailAddress } from '@workspace/lib/types/mail';
-import { findLinks, truncateText } from '@workspace/lib/validation';
+import { truncateText } from '@workspace/lib/validation';
 import { convert } from 'html-to-text';
 
 // Either conversion runs on the event loop at every delivery and every open, so a longer body is cut off first.
@@ -34,7 +34,7 @@ export function htmlToText(html: string): string {
 }
 
 export function textToHtml(str: string): string {
-    const body = linkifyText(truncateText(str, MAX_LENGTH))
+    const body = escapeHtml(truncateText(str, MAX_LENGTH))
         .replace(/\r?\n/g, '\n')
         .trim()
         // The lookbehind tries a run of spaces once, not again from each space in it.
@@ -42,20 +42,6 @@ export function textToHtml(str: string): string {
         .replace(/\n\n+/g, '</p><p>')
         .replace(/\n/g, '<br/>');
     return `<p>${body}</p>`;
-}
-
-function linkifyText(str: string): string {
-    const parts: string[] = [];
-    let last = 0;
-    for (const { start, end, href } of findLinks(str)) {
-        parts.push(
-            escapeHtml(str.slice(last, start)),
-            `<a href="${escapeHtml(href)}">${escapeHtml(str.slice(start, end))}</a>`,
-        );
-        last = end;
-    }
-    parts.push(escapeHtml(str.slice(last)));
-    return parts.join('');
 }
 
 // Puts an inline image in place of each `cid:` reference to it. A reference past the budget stays as it is.

@@ -3,13 +3,10 @@ import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { textToHtml } from '../../lib/mail/mail-parser/html';
 
 describe('textToHtml', () => {
-    test('encodes the href and the surrounding text', () => {
+    test('the text is encoded, and an address in it stays text for the browser to link', () => {
         expect(textToHtml('A & B: https://example.com/?x=1&y=2 <ok>')).toBe(
-            '<p>A &amp; B: <a href="https://example.com/?x=1&amp;y=2">https://example.com/?x=1&amp;y=2</a> &lt;ok&gt;</p>',
+            '<p>A &amp; B: https://example.com/?x=1&amp;y=2 &lt;ok&gt;</p>',
         );
-    });
-
-    test('a body without links is only encoded', () => {
         expect(textToHtml('Plain "text"\n\nsecond paragraph')).toBe(
             '<p>Plain &quot;text&quot;</p><p>second paragraph</p>',
         );
@@ -21,11 +18,11 @@ describe('textToHtml', () => {
 
     test('a long run of spaces within a line costs no more than words do', async () => {
         const read = (run: string) => () => {
-            for (let round = 0; round < 12_500; round++) textToHtml(`a${run}b`);
+            for (let round = 0; round < 30_000; round++) textToHtml(`a${run}b`);
         };
 
-        // About 2 when the run is tried once; about 35 when it is tried again from each space.
-        const ratio = await costRatio({ run: read(' '.repeat(400)) }, { run: read('a'.repeat(400)) });
-        expect(ratio).toBeLessThan(8);
+        // About 1.3 when the run is tried once; about 110 when it is tried again from each space.
+        const ratio = await costRatio({ run: read(' '.repeat(400)) }, { run: read('a '.repeat(200)) });
+        expect(ratio).toBeLessThan(12);
     });
 });

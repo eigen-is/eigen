@@ -140,7 +140,6 @@ function parseBytes(bytes: Buffer): ParsedMail {
         attachments,
         html: html.length ? html.join('<br/>\n') : null,
         text: text.length ? text.join('\n') : undefined,
-        textAsHtml: text.length ? text.map(textToHtml).join('<br/>\n') : undefined,
         subject: headers.subject,
         date: headers.date,
         from: headers.from,

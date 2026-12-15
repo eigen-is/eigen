@@ -21,6 +21,5 @@
   },
   "text": "Visit https://example.com/path?q=1 or email us at hello@example.com.\nFollow @reinder.bsky.social on Bluesky.\n",
   "html": null,
-  "textAsHtml": "<p>Visit <a href=\"https://example.com/path?q=1\">https://example.com/path?q=1</a> or email us at <a href=\"mailto:hello@example.com\">hello@example.com</a>.<br/>Follow <a href=\"https://bsky.app/profile/reinder.bsky.social\">@reinder.bsky.social</a> on Bluesky.</p>",
   "attachments": []
 }

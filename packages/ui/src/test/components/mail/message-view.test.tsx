@@ -112,6 +112,28 @@ test('a body the .eml preview served, stripped on the server, shows no line', as
     expect(document.body.textContent).not.toContain('Remote images are hidden.');
 });
 
+test('a message of text alone shows its own lines, with its addresses as links', async () => {
+    const text = 'Agenda:\n\n- www.example.com\n- ann@example.com';
+    ({ unmount } = await renderInDocument(createElement(MessageView, { subject: 'Text', text })));
+
+    const body = shadowRoot?.querySelector('.shadow-content-container');
+    expect(body?.textContent).toBe(text);
+    expect([...(body?.querySelectorAll('a') ?? [])].map((link) => link.getAttribute('href'))).toEqual([
+        'http://www.example.com',
+        'mailto:ann@example.com',
+    ]);
+});
+
+test('a very long text is shown up to a limit, so the page still opens', async () => {
+    const text = 'word '.repeat(500_000);
+    ({ unmount } = await renderInDocument(createElement(MessageView, { subject: 'Text', text })));
+
+    const shown = shadowRoot?.querySelector('.shadow-content-container')?.textContent ?? '';
+    expect(shown.length).toBeGreaterThan(1_000_000);
+    expect(shown.length).toBeLessThan(text.length);
+    expect(text.startsWith(shown)).toBe(true);
+});
+
 const address = (name: string, email: string) => ({ value: [{ name, address: email }], text: `${name} <${email}>` });
 
 test('the header details name each field in sentence case', async () => {

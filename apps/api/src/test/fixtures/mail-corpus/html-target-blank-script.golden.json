@@ -21,6 +21,5 @@
   },
   "text": "link",
   "html": "<p><a target=_blank href=\"https://example.com\">link</a></p><script>alert(1)</script>\n",
-  "textAsHtml": "<p>link</p>",
   "attachments": []
 }

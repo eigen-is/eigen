@@ -21,6 +21,5 @@
   },
   "text": "Default text/plain body with no content-type header.\n",
   "html": null,
-  "textAsHtml": "<p>Default text/plain body with no content-type header.</p>",
   "attachments": []
 }

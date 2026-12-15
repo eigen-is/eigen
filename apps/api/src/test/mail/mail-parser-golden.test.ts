@@ -39,7 +39,6 @@ function project(mail: ParsedMail): unknown {
         references: mail.references,
         text: mail.text,
         html: mail.html && inlineCidImages(mail.html, mail.attachments),
-        textAsHtml: mail.textAsHtml,
         attachments: mail.attachments.map(projectAttachment),
     };
 }

@@ -72,7 +72,6 @@ export type ParsedMail = {
     attachments: Attachment[];
     html: string | null;
     text?: string | undefined;
-    textAsHtml?: string | undefined;
     subject?: string | undefined;
     references?: string[] | string | undefined;
     date?: Date | undefined;

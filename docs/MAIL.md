@@ -34,7 +34,7 @@ Sanitizing the HTML costs more than parsing, and almost nothing that parses a me
 
 The parser leaves a body's `cid:` references as written, and only those two put the images in (`inlineCidImages`). Every reference is a full copy of its image, so a body may hold each image once plus `REPEATED_IMAGES_MAX_LENGTH` of repeats, and any reference past that stays a `cid:`, which shows as a missing image.
 
-The text of an HTML mail is its words alone, with no `>`, bullets, list numbers or ruled lines. It only feeds the list's snippet and the search, and a prefix on every line at every level would let nested quotes outgrow the mail many times over.
+The text of an HTML mail is its words alone, with no `>`, bullets, list numbers or ruled lines. It only feeds the list's snippet and the search, and a prefix on every line at every level would let nested quotes outgrow the mail many times over. The other way round, a plain part that sits beside an HTML one, such as the footer a mailing list adds, goes into the HTML body escaped, and the browser links only its web addresses ([PREVIEWS.md](PREVIEWS.md#a-message-body-is-never-rewritten-as-text)).
 
 ## The reader holds back what a message would fetch until Load images
 

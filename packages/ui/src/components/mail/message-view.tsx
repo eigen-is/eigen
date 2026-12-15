@@ -9,6 +9,7 @@ import { usePerson } from '@workspace/lib/public';
 import type { AddressObject } from '@workspace/lib/types/mail';
 import type { Reference } from '@workspace/lib/types/owner';
 import { emailReference } from '@workspace/lib/types/owner';
+import { truncateText } from '@workspace/lib/validation';
 import { ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
@@ -18,6 +19,9 @@ import { Separator } from '../separator';
 import { ShadowContent } from '../shadow-content';
 import { MailComposeLink } from '../user/mail-compose-link';
 import { UserAvatar } from '../user/user-avatar';
+
+// A browser lays out a longer text too slowly. The stored message keeps all of it.
+const SHOWN_TEXT_MAX_LENGTH = 2 * 1024 * 1024;
 
 // A repeated header parses to a list, a single one to an object.
 type AddressField = AddressObject | AddressObject[] | null | undefined;
@@ -35,8 +39,7 @@ type MessageViewProps = {
     bcc?: AddressField;
     date?: Date | null | undefined;
     html?: string | null | undefined;
-    // What the parser derived from a text-only body; a preview carries none, so its `text` shows as text.
-    textAsHtml?: string | null | undefined;
+    // Shown when there is no HTML.
     text?: string | null | undefined;
     // A message the viewer sent reads as its recipients: the primary line names who it went to.
     isSent?: boolean;
@@ -63,7 +66,6 @@ export function MessageView({
     bcc,
     date,
     html,
-    textAsHtml,
     text,
     isSent,
     highlightTerm,
@@ -78,7 +80,6 @@ export function MessageView({
         [html, remoteImagesLoaded],
     );
     const shownHtml = stripped ? stripped.html : html;
-    const body = shownHtml || textAsHtml || text || '';
     const header: HeaderFields = { ownerId, subject, from, replyTo, to, cc, bcc, formattedDate };
 
     return (
@@ -114,17 +115,13 @@ export function MessageView({
             )}
 
             <div className="prose prose-sm max-w-4xl">
-                {shownHtml || textAsHtml ? (
-                    <ShadowContent
-                        content={body}
-                        contentType="html"
-                        scheme={shownHtml ? 'light' : 'theme'}
-                        className="w-full"
-                        highlightTerm={highlightTerm}
-                    />
-                ) : (
-                    <div style={{ whiteSpace: 'pre-wrap' }}>{body}</div>
-                )}
+                <ShadowContent
+                    content={shownHtml || truncateText(text ?? '', SHOWN_TEXT_MAX_LENGTH)}
+                    contentType={shownHtml ? 'html' : 'text'}
+                    scheme={shownHtml ? 'light' : 'theme'}
+                    className="w-full"
+                    highlightTerm={highlightTerm}
+                />
             </div>
 
             {footer}

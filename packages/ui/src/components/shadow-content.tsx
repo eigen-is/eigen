@@ -4,7 +4,7 @@
 // a search term. Every caller, such as the mail reading pane, passes a body the API sanitized, so scripts are the
 // server's concern. The HTML text is never rewritten here, only the parsed tree.
 
-import { findWebLinks } from '@workspace/lib/validation';
+import { findLinks, findWebLinks } from '@workspace/lib/validation';
 import type React from 'react';
 import { useEffect, useRef } from 'react';
 import { cn } from '../lib/utils';
@@ -69,10 +69,11 @@ export function ShadowContent({
 
         if (contentType === 'html') {
             contentContainer.innerHTML = content;
-            linkAddresses(contentContainer);
+            linkAddresses(contentContainer, findWebLinks);
         } else {
             contentContainer.textContent = content;
             contentContainer.style.whiteSpace = 'pre-wrap';
+            linkAddresses(contentContainer, findLinks);
         }
         openLinksInNewTab(contentContainer);
 
@@ -158,8 +159,8 @@ function dropColorSchemeRules(parent: CSSStyleSheet | CSSGroupingRule, scheme: '
 
 // Text in a control or a drawing is left alone: a link would break the one and not show in the other. The class gives a
 // link in a formatted mail the color of the text around it, since the sender chose that text's background.
-function linkAddresses(root: HTMLElement) {
-    wrapText(root, 'a,style,script,title,textarea,button,select,svg,math', findWebLinks, (address, { href }) => {
+function linkAddresses(root: HTMLElement, find: typeof findLinks) {
+    wrapText(root, 'a,style,script,title,textarea,button,select,svg,math', find, (address, { href }) => {
         const link = document.createElement('a');
         link.className = 'bare-address';
         link.setAttribute('href', href);

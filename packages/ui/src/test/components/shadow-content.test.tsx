@@ -201,9 +201,24 @@ test('a formula keeps its shape and is no link, since a browser would open it in
     cleanup();
 });
 
-test('plain-text content is drawn as it is', () => {
-    const { body, cleanup } = render('https://example.com/a', undefined, { contentType: 'text' });
-    expect(body.innerHTML).toBe('https://example.com/a');
+test('a plain-text mail keeps its lines and blank lines, and links every kind of address', () => {
+    const content = 'Hi <b>Ann</b>,\n\n\n  see www.example.com or mail ann@example.com.\n';
+    const { body, cleanup } = render(content, undefined, { contentType: 'text' });
+    expect(body.textContent).toBe(content);
+    expect([...body.querySelectorAll('a')].map((link) => [link.href, link.textContent, link.target])).toEqual([
+        ['http://www.example.com/', 'www.example.com', '_blank'],
+        ['mailto:ann@example.com', 'ann@example.com', '_blank'],
+    ]);
+    expect(body.getAttribute('style')).toContain('white-space: pre-wrap');
+    cleanup();
+});
+
+test('a search term is marked in a plain-text mail, inside a link too', () => {
+    const { body, cleanup } = render('A report: https://example.com/report', undefined, {
+        contentType: 'text',
+        highlightTerm: 'report',
+    });
+    expect([...body.querySelectorAll('mark')].map((mark) => mark.parentElement?.localName)).toEqual(['div', 'a']);
     cleanup();
 });
 

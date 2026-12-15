@@ -24,6 +24,5 @@
   "references": ["<m1@example.com>", "<m2@example.com>", "<m3@example.com>"],
   "text": "Two References header lines.\n",
   "html": null,
-  "textAsHtml": "<p>Two References header lines.</p>",
   "attachments": []
 }
