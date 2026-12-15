@@ -1,9 +1,10 @@
 // ShadowContent draws HTML that someone else wrote, such as a mail message, inside a closed shadow root, so the
-// sender's CSS can't reach the app and the app's can't reach the message. It sets a readable base style in the app's
-// font, follows the app theme or forces a light canvas, scales a too-wide layout down to fit, and highlights a search
-// term. Every caller, such as the mail reading pane, passes a body the API sanitized with DOMPurify, so scripts are
-// the server's concern. The text is never rewritten here: the theme rules and the highlight change the parsed tree.
+// sender's CSS can't reach the app and the app's can't reach the message. It follows the app theme or forces a light
+// canvas, scales a too-wide layout down to fit, makes bare web addresses links and highlights a search term. Every
+// caller, such as the mail reading pane, passes a body the API sanitized, so scripts are the server's concern. The
+// HTML text is never rewritten here, only the parsed tree.
 
+import { findWebLinks } from '@workspace/lib/validation';
 import type React from 'react';
 import { useEffect, useRef } from 'react';
 import { cn } from '../lib/utils';
@@ -12,9 +13,8 @@ type ShadowContentProps = {
     content: string;
     className?: string;
     contentType?: 'html' | 'text';
-    // A formatted mail is written for a light background but rarely sets one, so its own text colors would
-    // draw dark on dark in the dark theme. 'light' draws it on a light canvas whatever the app theme, as mail
-    // clients do. 'theme' follows the app theme, for content that sets no colors of its own.
+    // 'light' is for a formatted mail, which is written for a light background but rarely sets one. 'theme' is for
+    // content that sets no colors of its own.
     scheme?: 'light' | 'theme';
     // The term a ?q= link lands with. The highlight lives here because the shadow root is closed.
     highlightTerm?: string;
@@ -69,6 +69,7 @@ export function ShadowContent({
 
         if (contentType === 'html') {
             contentContainer.innerHTML = content;
+            linkAddresses(contentContainer);
         } else {
             contentContainer.textContent = content;
             contentContainer.style.whiteSpace = 'pre-wrap';
@@ -101,17 +102,14 @@ export function ShadowContent({
         shadowRoot.appendChild(styleElement);
         shadowRoot.appendChild(contentContainer);
 
-        // A forced-light canvas drops the mail's dark rules whatever the app theme. Content that follows the
-        // theme drops the rules of the other side. This runs only now, because a style element parses no
-        // sheet until it is in a tree.
+        // This runs only now, because a style element parses no sheet until it is in a tree.
         const renderDark = scheme === 'theme' && document.documentElement.classList.contains('dark');
         for (const style of contentContainer.querySelectorAll('style')) {
             if (style.sheet) dropColorSchemeRules(style.sheet, renderDark ? 'light' : 'dark');
         }
 
-        // Content wider than the host is scaled down to fit instead of overflowing, as on the doc canvas.
-        // The offset* sizes ignore the transform, so the observer never triggers itself. The negative
-        // margin takes back the height the scale removed.
+        // The offset* sizes ignore the transform, so the observer never triggers itself. The negative margin takes
+        // back the height the scale removed.
         const fitToHost = () => {
             // All reads before all writes: an offset* read after a style write forces a layout flush.
             const hostWidth = hostElement.offsetWidth;
@@ -127,8 +125,7 @@ export function ShadowContent({
                 hostElement.style.marginBottom = '';
             }
         };
-        // Fit before the highlight scrolls, so scrollIntoView sees the scaled layout and not the one the
-        // observer is about to shrink.
+        // Fit before the highlight scrolls, so scrollIntoView sees the scaled layout.
         fitToHost();
         if (highlightTerm) highlightMatches(contentContainer, highlightTerm);
 
@@ -146,9 +143,8 @@ const COLOR_SCHEME_CONDITION = {
     dark: /prefers-color-scheme\s*:\s*dark/i,
 };
 
-// A prefers-color-scheme query reads the OS setting, not the canvas the mail draws on. So the rules for the other
-// scheme are deleted, through the CSSOM and never in the style text. Cutting a span out of sanitized text can join
-// its neighbors into a token the server refused.
+// A prefers-color-scheme query reads the OS setting, not the canvas the mail draws on. The rules go through the CSSOM,
+// because cutting a span out of the sanitized text can join its neighbors into a token the server refused.
 function dropColorSchemeRules(parent: CSSStyleSheet | CSSGroupingRule, scheme: 'light' | 'dark') {
     for (let i = parent.cssRules.length - 1; i >= 0; i--) {
         const rule = parent.cssRules[i];
@@ -158,42 +154,61 @@ function dropColorSchemeRules(parent: CSSStyleSheet | CSSGroupingRule, scheme: '
     }
 }
 
+// Text in a control or a drawing is left alone: a link would break the one and not show in the other.
+function linkAddresses(root: HTMLElement) {
+    wrapText(root, 'a,style,script,title,textarea,button,select,svg,math', findWebLinks, (address) => {
+        const link = document.createElement('a');
+        link.setAttribute('href', address);
+        link.textContent = address;
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noopener noreferrer');
+        return link;
+    });
+}
+
 const REGEX_SPECIALS = /[.*+?^${}()|[\]\\]/g;
 
-// Wraps each match of `term` under `root` in <mark class="search-highlight"> and scrolls the first into view. A match
-// ignores case and reads the term literally, because mail's ?q= landing has no find bar with options. App CSS can't
-// reach into the shadow root, so the mark's look is in the style element ShadowContent adds beside the content.
+// Reads the term literally and ignores case, because mail's ?q= landing has no find bar with options.
 function highlightMatches(root: HTMLElement, term: string) {
     const regex = new RegExp(term.replace(REGEX_SPECIALS, '\\$&'), 'gi');
-    // Sanitized mail keeps its <style> elements, and a <mark> inside a rule would break the mail's CSS. So text under
-    // an element that draws nothing is skipped.
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-        acceptNode: (n) =>
-            n.parentElement?.closest('style,script,title') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    const findTerm = (text: string) =>
+        [...text.matchAll(regex)].map((match) => ({ start: match.index, end: match.index + match[0].length }));
+    const marks = wrapText(root, 'style,script,title', findTerm, (match) => {
+        const mark = document.createElement('mark');
+        mark.className = 'search-highlight';
+        mark.textContent = match;
+        return mark;
     });
-    const targets: Text[] = [];
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        if (n instanceof Text && n.nodeValue && regex.test(n.nodeValue)) targets.push(n);
-        regex.lastIndex = 0;
+    marks[0]?.scrollIntoView({ block: 'center' });
+}
+
+// Puts each range `find` answers for a text node into the element `wrap` makes of it, and returns those elements in
+// order. Text under a `skip` element stays: sanitized mail keeps its <style>, and an element in a rule breaks the CSS.
+function wrapText(
+    root: HTMLElement,
+    skip: string,
+    find: (text: string) => { start: number; end: number }[],
+    wrap: (text: string) => HTMLElement,
+): HTMLElement[] {
+    const nodes: Text[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node instanceof Text && !node.parentElement?.closest(skip)) nodes.push(node);
     }
-    let first: HTMLElement | null = null;
-    for (const textNode of targets) {
-        const text = textNode.nodeValue ?? '';
-        const frag = document.createDocumentFragment();
-        let last = 0;
-        regex.lastIndex = 0;
-        for (let m = regex.exec(text); m; m = regex.exec(text)) {
-            if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
-            const mark = document.createElement('mark');
-            mark.className = 'search-highlight';
-            mark.textContent = m[0];
-            if (!first) first = mark;
-            frag.appendChild(mark);
-            last = m.index + m[0].length;
-            if (m[0].length === 0) regex.lastIndex++;
+    const elements: HTMLElement[] = [];
+    for (const node of nodes) {
+        const ranges = find(node.data);
+        if (ranges.length === 0) continue;
+        const fragment = document.createDocumentFragment();
+        let at = 0;
+        for (const { start, end } of ranges) {
+            const element = wrap(node.data.slice(start, end));
+            elements.push(element);
+            fragment.append(node.data.slice(at, start), element);
+            at = end;
         }
-        if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
-        textNode.parentNode?.replaceChild(frag, textNode);
+        fragment.append(node.data.slice(at));
+        node.replaceWith(fragment);
     }
-    first?.scrollIntoView({ block: 'center' });
+    return elements;
 }
