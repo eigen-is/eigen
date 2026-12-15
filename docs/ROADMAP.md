@@ -97,7 +97,7 @@ Calendar does what people do in Google Calendar every day.
 - **A peek for events beside the block, and quick create** (M): The owner likes Google's small card, and rules on both after seeing previews, since no other Eigen app opens an item beside it. A phone keeps the column.
 - **More drags in the calendar views** (S–M): Drag between the all-day lane and the hours, and over days in the month to create an event.
 - **Drag events on a touch screen** (S–M): A long press starts the drag; today a finger only scrolls and taps.
-- **A video meeting link on an event** ([proposal](proposals/PROPOSAL_VIDEO_CALLS.md#meetings-in-the-calendar)) (S–M): Links in an event become links, invitations from Google and Outlook get a Join button, and an admin can set a Jitsi or BigBlueButton address for new ones.
+- **A video meeting link on an event** ([proposal](proposals/PROPOSAL_VIDEO_CALLS.md#meetings-in-the-calendar)) (S–M): Invitations from Google and Outlook get a Join button, and an admin can set a Jitsi or BigBlueButton address for new ones.
 - **Private and free events** (M): Private hides the details from readers, and Free keeps the time open. CalDAV clients already write both.
 - **See colleagues' free time when planning** (M, route): Show it in the guest picker. First question: does everyone see everyone's, as with Google, or only what is shared?
 - **Working hours and a week-start setting** (S–M): Weeks always start on Monday, and nothing warns about an invitation at night.

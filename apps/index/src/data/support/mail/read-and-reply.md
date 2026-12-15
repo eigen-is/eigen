@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, email, reply, forward]
 related: [mail/compose-and-send, mail/get-started]
 order: 20
-updated: 2026-12-13
+updated: 2026-12-15
 ---
 
 Read a message, then write back to the sender, to everyone on it, or pass it on to someone new. Each of these opens a draft for you to finish: nothing goes out until you click **Send**.
@@ -14,6 +14,8 @@ Read a message, then write back to the sender, to everyone on it, or pass it on 
 ## Open a message
 
 Click a message in the list to open it in the reading pane. Opening it marks it as read. Attachments appear above the text: click one to preview it, or see [Save an attachment to Drive](/support/mail/save-attachments).
+
+Links in a message open in a new tab. A web address the sender typed as plain text is a link too.
 
 Images the message loads from the internet are hidden, so the sender can't tell when you read it. Click **Load images** to show them for that message.
 

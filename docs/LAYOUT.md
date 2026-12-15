@@ -399,7 +399,7 @@ The rule is who started the navigation, not where it points, so a user can predi
 
 **A navigation affordance opens in the same tab**: a notification row, a Drive row, the quick-look's Open, creating a document. `openDocument()` (`packages/lib/src/core/api.ts`) has no new-tab branch. Prefer a real `<a href>` where the markup allows, so Cmd-click and middle-click still open a new tab. A link isn't checked for access before it is shown: the destination knows the answer, and the drive route redirects a 403 with `?pid=` to the item's share URL ([ACTIVITY-ROWS.md](ACTIVITY-ROWS.md)).
 
-**A link or chip inside content opens a new tab, whatever it points at.** A URL in a chat message, a comment, a card or an email is an aside, and following it must not abandon what the user is reading. The sanitizer (`core/html-dom.ts`), chat's linkifier, sheet hyperlinks, the Tiptap links and the drive-reference chip all enforce it.
+**A link or chip inside content opens a new tab, whatever it points at.** A URL in a chat message, a comment, a card or an email is an aside, and following it must not abandon what the user is reading. The sanitizer (`core/html-dom.ts`), the shared `LinkedText`, mail's `ShadowContent`, sheet hyperlinks, the Tiptap links and the drive-reference chip all enforce it.
 
 Two cases leave the same-tab side: the user asked for a new tab (Open in new tab), or the destination is outside the app (downloads, the marketing site, exported HTML, mail). Mail is deliberate: a share email is read in other clients as often as in Eigen, and opening a stranger's URL in place is where a phishing host would replace the reader's inbox.
 

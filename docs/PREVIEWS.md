@@ -169,7 +169,7 @@ Drive's inline editor shows the same body read-only and loads Tiptap or CodeMirr
 
 ## A message body is never rewritten as text
 
-`MessageView` (`packages/ui/src/components/mail/message-view.tsx`) draws the header and body for the mail reader and the `.eml` quick look alike, so a saved message reads as the message it was. Unlike the other bodies, it goes into `ShadowContent`'s closed shadow root. It drops the color-scheme rules that disagree with its canvas through the CSSOM, once the sheet is parsed, and never over the text: a text deletion could splice the halves around it into the `url(` the server refused. Search highlights and the links for bare web addresses are wrapped on the parsed tree too, and only an address that starts with `http://` or `https://` becomes a link.
+`MessageView` (`packages/ui/src/components/mail/message-view.tsx`) draws the header and body for the mail reader and the `.eml` quick look alike, so a saved message reads as the message it was. Unlike the other bodies, it goes into `ShadowContent`'s closed shadow root. It drops the color-scheme rules that disagree with its canvas through the CSSOM, once the sheet is parsed, and never over the text: a text deletion could splice the halves around it into the `url(` the server refused. Search highlights and the links for bare web addresses are wrapped on the parsed tree too, and only an address that starts with `http://` or `https://` becomes a link. Accepted: an address the sender's markup splits is a link only up to the split, and a searched phrase that runs across a link's edge is not marked.
 
 ## A file subject stores identity, everything else is derived
 
