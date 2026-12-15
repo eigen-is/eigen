@@ -1582,6 +1582,8 @@ team_people() {
     fi
 }
 
+no_teams() { fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"; }
+
 ##############################################################################
 header "Probe 29 — a name nobody holds on the mail domain is refused at RCPT, and the API's lookup port is not published"
 ##############################################################################
@@ -1627,7 +1629,7 @@ if should_run 30; then
     carol=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$subject")
     alice=$(copies_of "$JAR" "$ADMIN_ID" "$subject")
     if [ "$TEAMS" != ready ]; then
-        fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
+        no_teams
     elif ! printf '%s\n' "$sent" | grep -q '^250 2\.1\.5'; then
         fail "another server's RCPT TO:<$SALES> was not taken: $(oneline "$sent")"
     elif [ "$bob" != 1 ] || [ "$carol" != 1 ]; then
@@ -1662,7 +1664,7 @@ if should_run 31 && [ "$HAVE_LOGIN" = 1 ]; then
     carol_app=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$app_subject")
     carol_smtp=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$smtp_subject")
     if [ "$TEAMS" != ready ]; then
-        fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
+        no_teams
     elif ! printf '%s\n' "$outside" | grep -q "^550 5\.7\.1 <$BILLING>: .*This address only takes mail from inside the organization"; then
         fail "another server's RCPT TO:<$BILLING> was not refused with 550 5.7.1 and the sentence: $(oneline "$outside")"
     elif [ "$(printf '%s\n' "$outside" | grep -c '^250 2\.1\.5' || true)" != 1 ]; then
@@ -1713,7 +1715,7 @@ if should_run 32; then
         if [ "$bob" != 1 ] || [ "$carol" != 1 ]; then wrong+="$subject: Bob $bob, Carol $carol; "; fi
     done
     if [ "$TEAMS" != ready ]; then
-        fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
+        no_teams
     elif [ "$(printf '%s\n' "$sent" | grep -c '^250 2\.1\.5' || true)" != 10 ]; then
         fail "another server's ten recipients were not all taken: $(oneline "$sent")"
     elif [ -n "$wrong" ]; then
@@ -2326,12 +2328,10 @@ else
     skip "probe 41 not selected"
 fi
 
-# team_extra <team ID> <its address> <copy|internal|mailbox> <add|remove> <extra address>: Alice adds that extra address
-# to the team or removes it, keeping the team's address as it is; prints the team's extra addresses after the save.
+# team_extra <team ID> <add|remove> <extra address>: Alice adds that extra address to the team or removes it; prints the
+# team's extra addresses after it.
 team_extra() {
-    local body
-    body=$(address_body "$2" "$3")
-    api PUT "/team/team_$1/address" "${body%\}},\"aliases\":{\"$4\":[\"$5\"]}}" | grep -o '"aliases":\[[^]]*\]' || true
+    api PUT "/team/team_$1/address" "{\"$2\":\"$3\"}" | grep -o '"aliases":\[[^]]*\]' || true
 }
 
 ##############################################################################
@@ -2343,7 +2343,7 @@ if should_run 42; then
     deliver_mail
     team_mailbox
     desk_extra="desk-extra-$RUN@$MAIL_DOMAIN"
-    extras=$(team_extra "$DESK_ID" "$DESK" mailbox add "$desk_extra")
+    extras=$(team_extra "$DESK_ID" add "$desk_extra")
     extra_subject="extra-mailbox-probe-$RUN"
     both_subject="extra-and-main-mailbox-probe-$RUN"
     extra_sent=$(outside_dialog "$extra_subject" "$desk_extra")
@@ -2375,7 +2375,7 @@ if should_run 43; then
     deliver_mail
     team_people
     sales_extra="sales-extra-$RUN@$MAIL_DOMAIN"
-    extras=$(team_extra "$SALES_ID" "$SALES" copy add "$sales_extra")
+    extras=$(team_extra "$SALES_ID" add "$sales_extra")
     extra_subject="extra-copy-probe-$RUN"
     both_subject="extra-and-main-copy-probe-$RUN"
     sent=$(
@@ -2390,7 +2390,7 @@ if should_run 43; then
         if [ "$found" != "$expected" ]; then wrong+="$subject in '$found'; "; fi
     done
     if [ "$TEAMS" != ready ]; then
-        fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
+        no_teams
     elif ! printf '%s' "$extras" | grep -qF "\"$sales_extra\""; then
         fail "Sales did not get the extra address <$sales_extra>: $(oneline "$extras")"
     elif [ "$(printf '%s\n' "$sent" | grep -c '^250 2\.1\.5' || true)" != 3 ]; then
@@ -2410,10 +2410,10 @@ header "Probe 44 — an internal-only team's extra address refuses outside mail 
 if should_run 44; then
     team_people
     billing_extra="billing-extra-$RUN@$MAIL_DOMAIN"
-    extras=$(team_extra "$BILLING_ID" "$BILLING" internal add "$billing_extra")
+    extras=$(team_extra "$BILLING_ID" add "$billing_extra")
     outside=$(outside_dialog '' "$billing_extra" "$BILLING" "$ALICE_EMAIL")
     if [ "$TEAMS" != ready ]; then
-        fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
+        no_teams
     elif ! printf '%s' "$extras" | grep -qF "\"$billing_extra\""; then
         fail "Billing did not get the extra address <$billing_extra>: $(oneline "$extras")"
     elif ! printf '%s\n' "$outside" | grep -q "^550 5\.7\.1 <$billing_extra>" ||
@@ -2441,7 +2441,7 @@ smtp587() {
 if should_run 45; then
     team_mailbox
     desk_extra="desk-extra-$RUN@$MAIL_DOMAIN"
-    extras=$(team_extra "$DESK_ID" "$DESK" mailbox add "$desk_extra")
+    extras=$(team_extra "$DESK_ID" add "$desk_extra")
     read -r key _ <<<"$(app_password "$BOB_JAR")"
     imap_extra=$(imap_session "$desk_extra" "$key")
     imap_main=$(imap_session "$DESK" "$key")
@@ -2471,12 +2471,12 @@ header "Probe 46 — an extra address removed through the API is refused at RCPT
 if should_run 46; then
     team_people
     gone_extra="sales-gone-$RUN@$MAIL_DOMAIN"
-    added=$(team_extra "$SALES_ID" "$SALES" copy add "$gone_extra")
+    added=$(team_extra "$SALES_ID" add "$gone_extra")
     before=$(outside_dialog '' "$gone_extra")
-    removed=$(team_extra "$SALES_ID" "$SALES" copy remove "$gone_extra")
+    removed=$(team_extra "$SALES_ID" remove "$gone_extra")
     after=$(outside_dialog '' "$gone_extra")
     if [ "$TEAMS" != ready ]; then
-        fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
+        no_teams
     elif ! printf '%s' "$added" | grep -qF "\"$gone_extra\"" || ! printf '%s\n' "$before" | grep -q '^250 2\.1\.5'; then
         fail "Sales's extra address <$gone_extra> was not added and taken before the removal: $(oneline "$added $before")"
     elif [ -z "$removed" ] || printf '%s' "$removed" | grep -qF "\"$gone_extra\""; then

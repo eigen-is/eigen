@@ -495,19 +495,16 @@ test("my teams name a team mailbox's address, and none for a team on copies or w
 });
 
 test("my teams list a team mailbox's extra addresses, and none for a team on copies", async () => {
-    const [main, copiesMain] = [fresh('desk'), fresh('copies')];
     const [press, contact] = [fresh('press'), fresh('contact')];
-    const desk = await makeTeam(main, true, [member]);
-    const copies = await makeTeam(copiesMain, false, [member]);
-    const addExtra = (team: string, address: string, mailbox: boolean, extra: string) =>
-        call(ctx.alice.user, 'PUT', `/team/${teamOwnerId(team)}/address`, {
-            address,
-            mailbox,
-            internalOnly: false,
-            aliases: { add: [extra] },
-        });
-    expect((await addExtra(desk, main, true, press)).status).toBe(200);
-    expect((await addExtra(copies, copiesMain, false, contact)).status).toBe(200);
+    const desk = await makeTeam(fresh('desk'), true, [member]);
+    const copies = await makeTeam(fresh('copies'), false, [member]);
+    for (const [team, extra] of [
+        [desk, press],
+        [copies, contact],
+    ] as const) {
+        const added = await call(ctx.alice.user, 'PUT', `/team/${teamOwnerId(team)}/address`, { add: extra });
+        expect(added.status).toBe(200);
+    }
 
     const teams = await assertJson<MyTeam[]>(await call(member, 'GET', `/home/${member.id}/my-teams`));
 

@@ -3,7 +3,7 @@
 // owner of the server can change them or read the mounts, and each change goes into the security log. The team data
 // lives in the Home of the team, its address in users3.db.
 
-import { QUOTA_MIN_MB, TEAM_ALIASES_MAX } from '@workspace/lib/constants/settings';
+import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
 import { MOUNT_STORAGE_TYPES, s3ConfigView } from '@workspace/lib/types/mount';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
@@ -26,8 +26,8 @@ import { logAdmin, settingChanges } from '../lib/security-log/security-log';
 import { generateImagePreview } from '../lib/shared/thumbnails';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getTeamExists, getTeamMembers } from '../lib/team';
-import { setTeamAddress } from '../lib/team/set-team-address';
-import { getTeamAddress, getTeamAliases, teamMembersWithMailbox } from '../lib/team/team-address';
+import { addTeamAlias, removeTeamAlias, setTeamAddress } from '../lib/team/set-team-address';
+import { getTeamAddress, getTeamMail, teamMembersWithMailbox } from '../lib/team/team-address';
 import { writeTeamAvatar } from '../lib/user/profile';
 import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
@@ -74,8 +74,7 @@ export const teamRouter = new Elysia({ name: 'team' })
             await requireTeamAccess(user.id, id);
             const home = await getTeamHome(params.ownerId);
             const noMemberMailbox = (await teamMembersWithMailbox(id)).every((member) => member.deactivatedAt);
-            const aliases = getTeamAliases(id);
-            return { ...membersView(home.settings.get()), ...getTeamAddress(id), aliases, noMemberMailbox };
+            return { ...membersView(home.settings.get()), ...getTeamMail(id), noMemberMailbox };
         },
         { auth: true },
     )
@@ -125,42 +124,45 @@ export const teamRouter = new Elysia({ name: 'team' })
         async ({ params, body, user }): Promise<TeamMail> => {
             const id = teamId(params.ownerId);
             await requireTeamAdmin(user.id, id);
-            if (body.address !== null) requireMailEnabled();
             if (!(await getTeamExists(id))) throw new ApiError(404, 'Team not found');
-            const { aliases, ...wanted } = body;
-            const { before, added, removed, ...saved } = await setTeamAddress(id, wanted, aliases);
+            const target = teamOwnerId(id);
+            if ('add' in body) {
+                requireMailEnabled();
+                const address = await addTeamAlias(id, body.add);
+                if (address) logAdmin(user, { action: 'team.address-added', target, address });
+                return getTeamMail(id);
+            }
+            if ('remove' in body) {
+                const address = removeTeamAlias(id, body.remove);
+                if (address) logAdmin(user, { action: 'team.address-removed', target, address });
+                return getTeamMail(id);
+            }
+            if (body.address !== null) requireMailEnabled();
+            const before = getTeamAddress(id);
+            const { removed, ...saved } = await setTeamAddress(id, body);
             if (
                 saved.address !== before.address ||
                 saved.mailbox !== before.mailbox ||
-                saved.internalOnly !== before.internalOnly ||
-                added.length > 0 ||
-                removed.length > 0
+                saved.internalOnly !== before.internalOnly
             ) {
                 logAdmin(user, {
                     action: 'team.address-changed',
-                    target: teamOwnerId(id),
+                    target,
                     from: before.address,
                     to: saved.address,
                     mailbox: saved.mailbox,
                     internalOnly: saved.internalOnly,
-                    ...(added.length > 0 && { added }),
                     ...(removed.length > 0 && { removed }),
                 });
             }
-            return saved;
+            return getTeamMail(id);
         },
         {
-            body: t.Object({
-                address: t.Nullable(emailSchema),
-                mailbox: t.Boolean(),
-                internalOnly: t.Boolean(),
-                aliases: t.Optional(
-                    t.Object({
-                        add: t.Optional(t.Array(emailSchema, { maxItems: TEAM_ALIASES_MAX })),
-                        remove: t.Optional(t.Array(emailSchema, { maxItems: TEAM_ALIASES_MAX })),
-                    }),
-                ),
-            }),
+            body: t.Union([
+                t.Object({ add: emailSchema }),
+                t.Object({ remove: emailSchema }),
+                t.Object({ address: t.Nullable(emailSchema), mailbox: t.Boolean(), internalOnly: t.Boolean() }),
+            ]),
             auth: true,
         },
     )

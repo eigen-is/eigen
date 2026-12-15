@@ -30,7 +30,7 @@ export async function lookupRecipient(map: string, key: string): Promise<string>
     if (map === 'internal') {
         return owner.internalOnly ? 'OK 550 5.7.1 This address only takes mail from inside the organization' : NOTFOUND;
     }
-    if (owner.mailbox) return owner.alias ? `OK ${owner.address}` : NOTFOUND;
+    if (owner.mailbox) return owner.alias ? `OK ${owner.mainAddress}` : NOTFOUND;
     const members = await teamMembersWithMailbox(owner.teamId);
     const admins = members.every((member) => member.deactivatedAt) ? await hostedAdmins() : [];
     const people = new Set([...members, ...admins].map((person) => person.email));

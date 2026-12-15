@@ -51,7 +51,7 @@ describe('addressOwner', () => {
         expect(await addressOwner(open)).toEqual({
             kind: 'team',
             teamId: openTeam,
-            address: open,
+            mainAddress: open,
             mailbox: false,
             internalOnly: false,
             alias: false,
@@ -59,7 +59,7 @@ describe('addressOwner', () => {
         expect(await addressOwner(internal.toUpperCase())).toEqual({
             kind: 'team',
             teamId: internalTeam,
-            address: internal,
+            mainAddress: internal,
             mailbox: false,
             internalOnly: true,
             alias: false,
@@ -72,7 +72,7 @@ describe('addressOwner', () => {
         expect(await addressOwner(address)).toEqual({
             kind: 'team',
             teamId,
-            address,
+            mainAddress: address,
             mailbox: true,
             internalOnly: false,
             alias: false,
@@ -129,7 +129,7 @@ describe('addressOwner', () => {
         expect(await addressOwner(holder.email)).toEqual({
             kind: 'team',
             teamId,
-            address: holder.email,
+            mainAddress: holder.email,
             mailbox: false,
             internalOnly: false,
             alias: false,
@@ -146,7 +146,7 @@ describe('addressOwner', () => {
             expect(await addressOwner(extra.toUpperCase())).toEqual({
                 kind: 'team',
                 teamId,
-                address: main,
+                mainAddress: main,
                 mailbox: row.mailbox ?? false,
                 internalOnly: row.internalOnly ?? false,
                 alias: true,

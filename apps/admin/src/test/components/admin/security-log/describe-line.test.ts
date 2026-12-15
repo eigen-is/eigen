@@ -150,29 +150,19 @@ test("a team address's line says whether the address or only its kind changed, a
     }
 });
 
-test("a team address's line names the extra addresses it added and removed", () => {
-    const sales = 'sales@example.com';
-    const base = { at, kind: 'admin', by: ADA, action: 'team.address-changed', target: TEAM } as const;
-    const copies = { mailbox: false, internalOnly: false };
-    const press = 'press@example.com';
-    const contact = 'contact@example.com';
-    expect(
-        describeLine({ ...base, from: sales, to: sales, ...copies, added: [press], removed: [contact] }, nameOf),
-    ).toBe(
-        'Changed the mail of Support: copy to every member, from anyone; added press@example.com; removed contact@example.com',
+test("a team's extra addresses are named as they come, go and leave with the team's address", () => {
+    const base = { at, kind: 'admin', by: ADA, target: TEAM } as const;
+    const address = 'press@example.com';
+    expect(describeLine({ ...base, action: 'team.address-added', address }, nameOf)).toBe(
+        'Gave Support the extra address press@example.com',
     );
-    expect(describeLine({ ...base, from: sales, to: sales, ...copies, removed: [contact, press] }, nameOf)).toBe(
-        'Changed the mail of Support: copy to every member, from anyone; removed contact@example.com, press@example.com',
+    expect(describeLine({ ...base, action: 'team.address-removed', address }, nameOf)).toBe(
+        'Removed the extra address press@example.com of Support',
     );
-    // The line keeps no earlier kind, so a save that also switched to a mailbox still shows the kind it has now.
-    expect(
-        describeLine({ ...base, from: sales, to: sales, mailbox: true, internalOnly: false, added: [press] }, nameOf),
-    ).toBe('Changed the mail of Support: team mailbox; added press@example.com');
-    expect(
-        describeLine({ ...base, from: null, to: sales, mailbox: true, internalOnly: false, added: [press] }, nameOf),
-    ).toBe('Gave Support the address sales@example.com (team mailbox); added press@example.com');
-    expect(describeLine({ ...base, from: sales, to: null, ...copies, removed: [press] }, nameOf)).toBe(
-        'Removed the address of Support; removed press@example.com',
+    const off = { from: 'sales@example.com', to: null, mailbox: false, internalOnly: false };
+    const removed = ['contact@example.com', address];
+    expect(describeLine({ ...base, action: 'team.address-changed', ...off, removed }, nameOf)).toBe(
+        'Removed the address of Support and its extra addresses: contact@example.com, press@example.com',
     );
 });
 

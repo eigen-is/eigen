@@ -168,7 +168,8 @@ describe('A team mailbox', () => {
 
         expect(await senderOf()).toBe(second);
         expect((await deliver(second, makeEml('To the new address'))).status).toBe(200);
-        expect((await deliver(first, makeEml('To the old address'))).status).toBe(404);
+        // The old address stayed on as an extra one.
+        expect((await deliver(first, makeEml('To the old address'))).status).toBe(200);
         // Only a switch of the mailbox closes the Home.
         expect(await getTeamHome(teamOwnerId(teamId))).toBe(home);
     });

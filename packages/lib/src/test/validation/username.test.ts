@@ -59,7 +59,7 @@ describe('the reserved names', () => {
     });
 });
 
-// An extra address may have any local part an account signed in through SSO may, so a leaver's address can pass on.
+// An extra address may have the local parts an account signed in through SSO may, but no leading hyphen, so a leaver's address can pass on.
 describe('the local part of an extra address', () => {
     const FORMAT = 'The address may have letters, digits, dots, hyphens and underscores, with dots only between them';
 
@@ -68,8 +68,8 @@ describe('the local part of an extra address', () => {
             expect(validateAliasLocalPart(name)).toBeNull();
     });
 
-    test('takes a leading underscore or hyphen, as an SSO account may have one', () => {
-        for (const name of ['_anna', '-x', 'anna_', 'x-']) expect(validateAliasLocalPart(name)).toBeNull();
+    test('takes an underscore at either end and a hyphen at the end', () => {
+        for (const name of ['_anna', 'anna_', 'x-']) expect(validateAliasLocalPart(name)).toBeNull();
     });
 
     test('takes the names a team may have but a person may not', () => {
@@ -82,12 +82,24 @@ describe('the local part of an extra address', () => {
     });
 
     test('refuses a dot at either end or two in a row, a tag, a quote and a letter past ASCII', () => {
-        for (const name of ['.a', 'a.', 'a..b', 'a+b', '"a"', 'ä', 'a b', 'a@b'])
+        for (const name of ['.a', 'a.', 'a..b', 'a+b', '"a"', 'ä', 'a b'])
             expect(validateAliasLocalPart(name)).toBe(FORMAT);
+    });
+
+    test('refuses a leading hyphen, to which Postfix takes no mail', () => {
+        for (const name of ['-', '-press']) {
+            expect(validateAliasLocalPart(name)).toBe("The address can't start with a hyphen");
+        }
     });
 
     test('refuses an empty name and one longer than 64 characters', () => {
         expect(validateAliasLocalPart('')).toBe('The address must be 1-64 characters');
         expect(validateAliasLocalPart('a'.repeat(65))).toBe('The address must be 1-64 characters');
     });
+});
+
+test('a whole address where only its local part goes is told so, whoever the address is for', () => {
+    for (const problem of [validateUsername, validateTeamLocalPart, validateAliasLocalPart]) {
+        expect(problem('press@example.com')).toBe('Enter only the part before the @');
+    }
 });

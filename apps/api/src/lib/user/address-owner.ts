@@ -13,7 +13,7 @@ import { getUserByEmail } from './user';
 
 export type AddressOwner =
     | { kind: 'user'; user: User }
-    | { kind: 'team'; teamId: string; address: string; mailbox: boolean; internalOnly: boolean; alias: boolean }
+    | { kind: 'team'; teamId: string; mainAddress: string; mailbox: boolean; internalOnly: boolean; alias: boolean }
     | { kind: 'role' }
     | { kind: 'free' };
 
@@ -21,26 +21,24 @@ export type AddressOwner =
 // an account, so nobody loses their own mail to a team. Off the mail domain no row counts.
 export async function addressOwner(address: string): Promise<AddressOwner> {
     const stored = memberAddress(address, getMailDomain());
-    const main = aliasedTable(mailAddress, 'main');
-    // The address's row joined to its team's main row, which alone holds where the team's mail goes.
-    const row = isInternalAddress(stored)
-        ? getAuthDrizzleDb()
-              .select({
-                  teamId: main.teamId,
-                  address: main.address,
-                  mailbox: main.mailbox,
-                  internalOnly: main.internalOnly,
-                  alias: mailAddress.alias,
-              })
-              .from(mailAddress)
-              .innerJoin(main, and(eq(main.teamId, mailAddress.teamId), eq(main.alias, false)))
-              .where(eq(mailAddress.address, stored))
-              .get()
-        : undefined;
-    const team = row?.teamId ? { kind: 'team' as const, ...row, teamId: row.teamId } : null;
-    if (team && !team.alias) return team;
     const user = await getUserByEmail(stored);
+    if (isInternalAddress(stored)) {
+        // The team's main row alone holds where its mail goes.
+        const main = aliasedTable(mailAddress, 'main');
+        const row = getAuthDrizzleDb()
+            .select({
+                teamId: main.teamId,
+                mainAddress: main.address,
+                mailbox: main.mailbox,
+                internalOnly: main.internalOnly,
+                alias: mailAddress.alias,
+            })
+            .from(mailAddress)
+            .innerJoin(main, and(eq(main.teamId, mailAddress.teamId), eq(main.alias, false)))
+            .where(eq(mailAddress.address, stored))
+            .get();
+        if (row?.teamId && !(row.alias && user)) return { kind: 'team', ...row, teamId: row.teamId };
+    }
     if (user) return { kind: 'user', user };
-    if (team) return team;
     return isRoleAddress(stored) ? { kind: 'role' } : { kind: 'free' };
 }

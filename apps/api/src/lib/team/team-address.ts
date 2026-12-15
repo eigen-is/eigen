@@ -3,7 +3,7 @@
 // browser as an account to switch to, and Postfix's lookup expands it to the members. It is the team's one unmarked
 // row in users3.db, beside any extra addresses, and setTeamAddress writes it.
 
-import type { TeamAddress } from '@workspace/lib/types/settings';
+import type { TeamAddress, TeamMail } from '@workspace/lib/types/settings';
 import { and, eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../auth/auth';
@@ -20,6 +20,10 @@ export function getTeamAddress(teamId: string): TeamAddress {
         .where(and(eq(mailAddress.teamId, teamId), eq(mailAddress.alias, false)))
         .get();
     return row ?? NO_ADDRESS;
+}
+
+export function getTeamMail(teamId: string): TeamMail {
+    return { ...getTeamAddress(teamId), aliases: getTeamAliases(teamId) };
 }
 
 export function getTeamAliases(teamId: string): string[] {

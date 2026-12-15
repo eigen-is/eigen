@@ -642,39 +642,27 @@ describe('the security log of admin actions', () => {
         await as('PUT', path, { address: null, mailbox: false, internalOnly: false });
     });
 
-    test("a save of a team's extra addresses names what it added and removed, and a save of nothing writes nothing", async () => {
-        const path = `/team/${teamOwnerId(teamId)}/address`;
+    test("adding and removing a team's extra address is logged by address, and doing it again writes nothing", async () => {
+        const target = teamOwnerId(teamId);
+        const path = `/team/${target}/address`;
         const fresh = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@${getMailDomain()}`;
         const [main, press, contact] = [fresh('main'), fresh('press'), fresh('contact')];
-        const save = (address: string | null, aliases?: { add?: string[]; remove?: string[] }) =>
-            as('PUT', path, { address, mailbox: false, internalOnly: false, aliases });
-        await save(main, { add: [contact] });
+        await as('PUT', path, { address: main, mailbox: false, internalOnly: false });
         const before = securityLogLines().length;
-        await save(main, { add: [press, contact], remove: [contact] });
-        await save(main, { add: [press], remove: [contact] });
-        await save(null);
-        const lines = securityLogLinesSince(before, { action: 'team.address-changed', target: teamOwnerId(teamId) });
-        expect(lines.map((row) => [row['from'], row['to'], row['added'], row['removed']])).toEqual([
-            [main, main, [press], [contact]],
-            [main, null, undefined, [press]],
-        ]);
-    });
-
-    test("setting a team's address with extra addresses names them, and a change of the address alone names none", async () => {
-        const path = `/team/${teamOwnerId(teamId)}/address`;
-        const fresh = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@${getMailDomain()}`;
-        const [first, second, extra] = [fresh('first'), fresh('second'), fresh('extra')];
-        const before = securityLogLines().length;
-        await as('PUT', path, { address: first, mailbox: false, internalOnly: false, aliases: { add: [extra] } });
-        await as('PUT', path, { address: second, mailbox: false, internalOnly: false });
+        await as('PUT', path, { add: press.toUpperCase() });
+        await as('PUT', path, { add: press });
+        await as('PUT', path, { remove: press });
+        await as('PUT', path, { remove: press });
+        await as('PUT', path, { add: contact });
         await as('PUT', path, { address: null, mailbox: false, internalOnly: false });
-        const lines = securityLogLinesSince(before, { action: 'team.address-changed', target: teamOwnerId(teamId) });
-        expect(lines).toEqual([
-            expect.objectContaining({ from: null, to: first, added: [extra] }),
-            expect.not.objectContaining({ added: expect.anything() }),
-            expect.objectContaining({ from: second, to: null, removed: [extra] }),
+        const line = { at: expect.any(String), kind: 'admin', by: owner.id, target };
+        const off = { to: null, mailbox: false, internalOnly: false, removed: [contact] };
+        expect(securityLogLinesSince(before, { target })).toEqual([
+            { ...line, action: 'team.address-added', address: press },
+            { ...line, action: 'team.address-removed', address: press },
+            { ...line, action: 'team.address-added', address: contact },
+            { ...line, action: 'team.address-changed', from: main, ...off },
         ]);
-        expect(lines[1]).not.toHaveProperty('removed');
     });
 
     test('a harden that changed nothing on the bucket writes nothing', async () => {
