@@ -2,6 +2,7 @@ import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
+import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { processInboundImip } from '../../lib/calendar/imip';
@@ -52,10 +53,13 @@ async function controlMailed(address: string): Promise<void> {
     await eventually(async () => mailsTo(address) || undefined, 'the mail to the control guest');
 }
 
-// A fresh address the default team holds.
+// A fresh address the default team holds, in place of the one it had.
 function teamAddress(): string {
     const address = `former-team-${crypto.randomUUID()}@test.eigen.is`;
-    getAuthDrizzleDb().insert(mailAddress).values({ address, teamId: getServerConfig()?.defaultTeamId }).run();
+    const teamId = getServerConfig()?.defaultTeamId ?? '';
+    const db = getAuthDrizzleDb();
+    db.delete(mailAddress).where(eq(mailAddress.teamId, teamId)).run();
+    db.insert(mailAddress).values({ address, teamId }).run();
     return address;
 }
 

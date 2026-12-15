@@ -124,7 +124,9 @@ describe("A team's mail address", () => {
         const address = fresh('again');
         await assertJson<TeamAddress>(await putAddress(teamId, { address, mailbox: false, internalOnly: false }));
         await assertJson<TeamAddress>(await putAddress(teamId, { address, mailbox: false, internalOnly: true }));
-        expect(rowsOf(teamId)).toEqual([{ address, teamId, userId: null, mailbox: false, internalOnly: true }]);
+        expect(rowsOf(teamId)).toEqual([
+            { address, teamId, userId: null, mailbox: false, internalOnly: true, alias: false },
+        ]);
     });
 
     test('a new address frees the old one, which another team can then take', async () => {

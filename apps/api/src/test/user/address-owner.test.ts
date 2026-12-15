@@ -8,9 +8,19 @@ import { deleteUserCompletely } from '../../lib/user/delete-user';
 import type { TestContext } from '../setup';
 import { createTeam, createTestGuest, createTestUser, getTestContext } from '../setup';
 
-// A team's row stands in for the route that sets an address, so each case starts from the table as it would be.
-function giveTeam(address: string, teamId: string, internalOnly = false): void {
-    getAuthDrizzleDb().insert(mailAddress).values({ address, teamId, internalOnly }).run();
+// A team's row stands in for the route that sets an address, so each case starts from the table as it would be. A
+// team has one main address, so each gets a team of its own.
+async function giveTeam(
+    ctx: TestContext,
+    address: string,
+    row: { internalOnly?: boolean; mailbox?: boolean } = {},
+): Promise<string> {
+    const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `Owner ${crypto.randomUUID()}`);
+    getAuthDrizzleDb()
+        .insert(mailAddress)
+        .values({ address, teamId, ...row })
+        .run();
+    return teamId;
 }
 
 const fresh = (name: string) => `${name}-${crypto.randomUUID()}@test.eigen.is`;
@@ -19,11 +29,9 @@ const fresh = (name: string) => `${name}-${crypto.randomUUID()}@test.eigen.is`;
 // off it an account or nobody.
 describe('addressOwner', () => {
     let ctx: TestContext;
-    let teamId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Address Owner Team');
     });
 
     test("a member's address is theirs, in any case", async () => {
@@ -34,12 +42,17 @@ describe('addressOwner', () => {
     test("a team's address is the team's, with whether it is internal only", async () => {
         const open = fresh('sales');
         const internal = fresh('billing');
-        giveTeam(open, teamId);
-        giveTeam(internal, teamId, true);
-        expect(await addressOwner(open)).toEqual({ kind: 'team', teamId, mailbox: false, internalOnly: false });
+        const openTeam = await giveTeam(ctx, open);
+        const internalTeam = await giveTeam(ctx, internal, { internalOnly: true });
+        expect(await addressOwner(open)).toEqual({
+            kind: 'team',
+            teamId: openTeam,
+            mailbox: false,
+            internalOnly: false,
+        });
         expect(await addressOwner(internal.toUpperCase())).toEqual({
             kind: 'team',
-            teamId,
+            teamId: internalTeam,
             mailbox: false,
             internalOnly: true,
         });
@@ -47,7 +60,7 @@ describe('addressOwner', () => {
 
     test("a team mailbox's address says so", async () => {
         const address = fresh('support');
-        getAuthDrizzleDb().insert(mailAddress).values({ address, teamId, mailbox: true }).run();
+        const teamId = await giveTeam(ctx, address, { mailbox: true });
         expect(await addressOwner(address)).toEqual({ kind: 'team', teamId, mailbox: true, internalOnly: false });
     });
 
@@ -75,8 +88,8 @@ describe('addressOwner', () => {
     test("a team row off the mail domain is nobody's, and an account there keeps its address", async () => {
         const stray = `sales-${crypto.randomUUID()}@other.org`;
         const guest = await createTestGuest('Old Domain Guest');
-        giveTeam(stray, teamId);
-        giveTeam(guest.email, teamId);
+        await giveTeam(ctx, stray);
+        await giveTeam(ctx, guest.email);
         expect(await addressOwner(stray)).toEqual({ kind: 'free' });
         const owner = await addressOwner(guest.email);
         expect(owner.kind === 'user' && owner.user.id).toBe(guest.id);
@@ -97,7 +110,7 @@ describe('addressOwner', () => {
 
     test('an account and a live team row on one address: the team owns it', async () => {
         const holder = await createTestUser(fresh('late'), 'testpassword123', 'Late Holder');
-        giveTeam(holder.email, teamId);
+        const teamId = await giveTeam(ctx, holder.email);
         expect(await addressOwner(holder.email)).toEqual({ kind: 'team', teamId, mailbox: false, internalOnly: false });
     });
 });
