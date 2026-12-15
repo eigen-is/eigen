@@ -30,7 +30,8 @@ import { Column, LeaveGuard } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-provider';
 import { Redo, Undo } from 'lucide-react';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { ConflictDialog } from './conflict-dialog';
 import { EditToolbar } from './editor-toolbar';
 import { useCodeMirrorSearchController } from './use-codemirror-search-controller';
@@ -71,7 +72,7 @@ function getLanguageExtension(language: string | null) {
     }
 }
 
-export function getLanguageFromName(name: string): string | null {
+function getLanguageFromName(name: string): string | null {
     const ext = name.slice(name.lastIndexOf('.')).toLowerCase();
     switch (ext) {
         case '.json':
@@ -158,21 +159,21 @@ function cmBaseExtensions(language: string | null) {
     ];
 }
 
-export type CodeEditorViewHandle = {
+type CodeEditorViewHandle = {
     undo: () => void;
     redo: () => void;
 };
 
-export const CodeEditorView = forwardRef<
-    CodeEditorViewHandle,
-    {
-        content: string;
-        language: string | null;
-        onChange?: (value: string) => void;
-        // Publishes the live view (null on teardown) so a parent can drive the find bar over it.
-        onViewReady?: (view: EditorView | null) => void;
-    }
->(function CodeEditorView({ content, language, onChange, onViewReady }, ref) {
+type CodeEditorViewProps = {
+    content: string;
+    language: string | null;
+    onChange?: (value: string) => void;
+    // Publishes the live view (null on teardown) so a parent can drive the find bar over it.
+    onViewReady?: (view: EditorView | null) => void;
+    ref?: Ref<CodeEditorViewHandle>;
+};
+
+export function CodeEditorView({ content, language, onChange, onViewReady, ref }: CodeEditorViewProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const viewRef = useRef<EditorView | null>(null);
     // The theme sits in its own compartment, so a light or dark switch reconfigures the live view and keeps its
@@ -212,7 +213,7 @@ export const CodeEditorView = forwardRef<
     }, [isDark]);
 
     return <div ref={containerRef} className="h-full overflow-hidden" />;
-});
+}
 
 type CodeEditorProps = {
     content: string;

@@ -9,8 +9,7 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { cn } from '@workspace/ui/lib/utils';
 import { ChevronsLeft, ChevronsRight, LayoutGrid, Plus } from 'lucide-react';
-import type React from 'react';
-import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { calcSelectionInfo, cancelNormalSelected, changeSheet, deselectFloatingObject } from '../../state';
 import { addSheet } from '../../state/writers/layout';
@@ -21,7 +20,7 @@ const SCROLL_DELTA = 150;
 const iconButtonClass =
     'inline-flex w-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-background hover:text-foreground';
 
-export const SheetTab: React.FC = () => {
+export function SheetTab() {
     const { context, setContext } = useContext(WorkbookContext);
     const tabContainerRef = useRef<HTMLDivElement>(null);
     const [overflows, setOverflows] = useState(false);
@@ -30,7 +29,7 @@ export const SheetTab: React.FC = () => {
     // biome-ignore lint/correctness/useExhaustiveDependencies: the sum reads the selection's cells, which only these two change
     const selectionInfo = useMemo(() => calcSelectionInfo(context), [context.selections, context.book]);
 
-    const scrollBy = useCallback((amount: number) => {
+    const scrollBy = (amount: number) => {
         const container = tabContainerRef.current;
         if (!container) return;
 
@@ -39,7 +38,7 @@ export const SheetTab: React.FC = () => {
             left: amount,
             behavior: 'smooth',
         });
-    }, []);
+    };
 
     // The buttons show while the tabs overflow the strip: the strip resizes with the window and the stats beside it, and
     // a tab with its name. A version of the book can add a tab, which is then observed too.
@@ -167,4 +166,4 @@ export const SheetTab: React.FC = () => {
             )}
         </div>
     );
-};
+}
