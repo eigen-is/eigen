@@ -81,6 +81,7 @@ export function buildEmlPreviewPayload(data: ArrayBuffer): EmlPreview {
         throw new ApiError(422, 'Could not read this file');
     }
 
+    const html = parsed.html === null ? null : boundedHtml(inlineCidImages(parsed.html, parsed.attachments));
     const files = parsed.attachments.filter(isListedFile);
     return {
         subject: parsed.subject ?? '',
@@ -88,7 +89,8 @@ export function buildEmlPreviewPayload(data: ArrayBuffer): EmlPreview {
         to: parsed.to ?? null,
         cc: parsed.cc ?? null,
         date: parsed.date ?? null,
-        html: parsed.html === null ? null : boundedHtml(inlineCidImages(parsed.html, parsed.attachments)),
+        html,
+        htmlOmitted: parsed.html !== null && html === null,
         text: parsed.text == null ? null : truncateText(parsed.text, EML_PREVIEW_TEXT_MAX_LENGTH),
         attachments: files
             .slice(0, EML_PREVIEW_MAX_ATTACHMENTS)

@@ -303,6 +303,7 @@ describe('buildEmlPreviewPayload', () => {
 
         expect(payload.html).toContain('Logo:');
         expect(payload.html).not.toContain('data:');
+        expect(payload.htmlOmitted).toBe(false);
     });
 
     // A 12 MiB part costs 4.4 GB of RSS inside DOMPurify, so the ceiling binds the sanitizer's input, not its
@@ -316,7 +317,7 @@ describe('buildEmlPreviewPayload', () => {
         try {
             const payload = payloadOf(htmlMessage(filler.repeat(Math.ceil(MAIL_HTML_MAX_BYTES / filler.length) + 512)));
 
-            expect(payload.html).toBeNull();
+            expect(payload).toMatchObject({ html: null, htmlOmitted: true });
             expect(payload.text).toContain('word');
             expect(nodesSanitized).toBe(0);
         } finally {
@@ -336,6 +337,7 @@ describe('buildEmlPreviewPayload', () => {
         );
 
         expect(payload.text?.length).toBe(EML_PREVIEW_TEXT_MAX_LENGTH);
+        expect(payload).toMatchObject({ html: null, htmlOmitted: false });
     });
 
     test('the parts a message carries are listed by name, type and size, and the rest are counted', () => {

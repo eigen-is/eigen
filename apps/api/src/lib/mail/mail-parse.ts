@@ -47,13 +47,16 @@ export async function parseEmlForReader(
     const parsedMail = parseMail(bytes);
     const draft = isDraft ? cutDraftReferences(parsedMail.html ?? '') : undefined;
     if (draft) parsedMail.html = draft.html;
+    let htmlOmitted = false;
     if (parsedMail.html) {
         const html = isOversizeHtml(parsedMail.html) ? null : await runMailBody(parsedMail.html, signal);
         // The composer would save the text over the draft's HTML, so it never gets the one without the other.
         if (html === null && isDraft) throw new ApiError(422, UNREADABLE_DRAFT);
+        htmlOmitted = html === null;
         parsedMail.html = html && inlineCidImages(html, parsedMail.attachments);
     }
-    return { ...toEmail(messageId, mailbox, parsedMail, bytes.length), driveReferences: draft?.driveReferences };
+    const email = toEmail(messageId, mailbox, parsedMail, bytes.length);
+    return { ...email, htmlOmitted, driveReferences: draft?.driveReferences };
 }
 
 function toEmail(messageId: string, mailbox: string, parsedMail: ParsedMail, size: number): ParsedEmail {

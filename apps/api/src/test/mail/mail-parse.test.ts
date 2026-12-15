@@ -26,6 +26,7 @@ describe('parseEmlBytes', () => {
         const mail = await parseEmlBytes('m1', 'INBOX', bytes);
 
         expect(mail.html).toBeNull();
+        expect(mail.htmlOmitted).toBeUndefined();
         expect(mail.subject).toBe('t');
         expect(mail.text).toContain('Hi');
     });
@@ -172,18 +173,18 @@ describe('parseEmlForReader', () => {
     test('a message without HTML needs no child', async () => {
         const run = spyOnRun();
         const mail = await open(Buffer.from('From: a@example.com\r\n\r\nHello'));
-        expect(mail).toMatchObject({ html: null, text: 'Hello' });
+        expect(mail).toMatchObject({ html: null, htmlOmitted: false, text: 'Hello' });
         expect(run).not.toHaveBeenCalled();
     });
 
     test('only HTML past the limit without its images is too large', async () => {
         const run = spyOnRun().mockResolvedValue({ ok: true, result: { html: 'cleaned' }, warnings: [] });
         const photo = `<img src="data:image/png;base64,${'A'.repeat(MAIL_HTML_MAX_BYTES)}">`;
-        expect((await open(eml(`<p>Hello</p>${photo}`))).html).toBe('cleaned');
+        expect(await open(eml(`<p>Hello</p>${photo}`))).toMatchObject({ html: 'cleaned', htmlOmitted: false });
         expect(run).toHaveBeenCalledTimes(1);
 
         const large = await open(eml(`<p>Hello</p>${'<i>x</i>'.repeat(MAIL_HTML_MAX_BYTES / 8)}`));
-        expect(large.html).toBeNull();
+        expect(large).toMatchObject({ html: null, htmlOmitted: true });
         expect(large.text).toStartWith('Hello');
         expect(run).toHaveBeenCalledTimes(1);
     });
@@ -192,7 +193,7 @@ describe('parseEmlForReader', () => {
         const run = spyOnRun();
         const grows = `<p><b title="${'a'.repeat(2_000)}">Hello</p>${'<p>x</p>'.repeat(1_500)}`;
         const mail = await open(eml(grows));
-        expect(mail.html).toBeNull();
+        expect(mail).toMatchObject({ html: null, htmlOmitted: true });
         expect(mail.text).toStartWith('Hello');
         expect(await run.mock.results[0]?.value).toMatchObject({ ok: false, error: { code: 'transform-failed' } });
     });
@@ -207,7 +208,7 @@ describe('parseEmlForReader', () => {
         'HTML whose cleaning ends in %s reads as its text, and a draft is refused',
         async (code) => {
             spyOnRun().mockResolvedValue({ ok: false, error: { code, message: code } });
-            expect(await open(eml('<p>Hello</p>'))).toMatchObject({ html: null, text: 'Hello' });
+            expect(await open(eml('<p>Hello</p>'))).toMatchObject({ html: null, htmlOmitted: true, text: 'Hello' });
             expect(await rejectionOf(open(eml('<p>Hello</p>'), true))).toMatchObject({ status: 422 });
         },
     );
