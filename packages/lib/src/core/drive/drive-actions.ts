@@ -17,9 +17,10 @@ import {
     Trash2,
     UserRoundPlus,
 } from 'lucide-react';
+import { MAX_BULK_IDS } from '../../constants/bulk';
 import { DELETE_HOTKEY } from '../../constants/hotkeys';
 import type { DrivePath } from '../../types/drive';
-import { exportFormatsFor } from '../../types/drive';
+import { exportFormatsFor, isDocumentType, isFolderType } from '../../types/drive';
 import type { DriveAction, DriveActionSubject } from '../../types/drive-actions';
 import { isOpenable } from '../../types/file-kinds';
 import { getDriveItemUrl } from '../api';
@@ -84,6 +85,19 @@ const DRIVE_ACTIONS: readonly DriveAction[] = [
         icon: Copy,
         group: 'organize',
         applies: () => true,
+    },
+    {
+        id: 'download',
+        label: 'Download',
+        pluralLabel: 'Download {n} items',
+        icon: FileDown,
+        group: 'output',
+        // One zip of one drive. A lone file has the file action's Download, and documents and chats can't go in.
+        applies: ({ items }) =>
+            items.length <= MAX_BULK_IDS &&
+            !movesAcrossDrives(items, items[0]) &&
+            (items.length === 1 ? isFolderType(items[0].type) : items.some((item) => !isDocumentType(item.type))),
+        visitorAllowed: true,
     },
     {
         id: 'download-as',

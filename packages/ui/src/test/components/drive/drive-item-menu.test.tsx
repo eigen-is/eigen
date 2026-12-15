@@ -31,6 +31,7 @@ let unmount = async () => {};
 afterEach(() => unmount());
 
 const doc = drivePath({ name: 'Plan.eigendoc', mimeType: 'application/eigendoc', type: 'doc', parentId: 'root' });
+const folder = drivePath({ id: 'path-3', name: 'Photos', mimeType: 'folder', type: 'folder', parentId: 'root' });
 const pdf = drivePath({ id: 'path-2', name: 'Report.pdf', mimeType: 'application/pdf', parentId: 'root' });
 
 // A runner drawn by hand, as a host's hooks would build it for a viewer on a server with mail.
@@ -142,6 +143,8 @@ test('a multi-selection counts its items in every row and can be mailed', async 
         'Move 2 items to…',
         'Copy 2 items to…',
         '—',
+        'Download 2 items',
+        '—',
         'Mail 2 items to…',
         '—',
         'Move 2 items to trash',
@@ -153,6 +156,24 @@ test('a multi-selection counts its items in every row and can be mailed', async 
 test('a multi-selection shared with the viewer is removed', async () => {
     await openMenu([doc, pdf], DRIVE_CAPABILITIES.browse, true);
     expect(menuRows().at(-1)).toBe('Remove 2 shared items');
+});
+
+// One file, one document and one folder each have a Download of their own kind, so two lists must never both add one.
+test('every item has one Download, and a folder or a selection runs the zip', async () => {
+    for (const [items, label, zips] of [
+        [[pdf], 'Download', false],
+        [[doc], 'Download', false],
+        [[folder], 'Download', true],
+        [[folder, pdf], 'Download 2 items', true],
+    ] as const) {
+        const ran = await openMenu([...items], DRIVE_CAPABILITIES.browse);
+        expect(menuRows().filter((row) => row?.startsWith('Download'))).toEqual([label]);
+        if (zips) {
+            await clickRow(label);
+            expect(ran).toEqual(['download']);
+        }
+        await unmount();
+    }
 });
 
 const shortcutHints = () => [...document.querySelectorAll('[data-slot="dropdown-menu-shortcut"]')];

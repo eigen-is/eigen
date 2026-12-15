@@ -1,58 +1,51 @@
+// The security headers every app's HTML carries as <meta> tags: the Content-Security-Policy and the referrer policy.
+// The shared Vite config injects them, with the inline theme script, into each app shell in dev and in a build, so every
+// way to deploy Eigen inherits one policy. The index app's prerender pins the scripts it adds to a finished page.
+
 import { createHash } from 'node:crypto';
 import { THEME_COPY_KEY } from './packages/lib/src/constants/theme';
 
-// The inline theme-flash script injected into every app's <head> by vite.shared.config.ts.
-// It is the single source: the CSP script-src hash below is computed from these exact bytes,
-// so the two can never drift. It reads the copy useTheme writes, and draws it as ThemeProvider's
-// applyTheme does. With no copy it follows the computer's setting, as useTheme does.
+// Sets the theme before the first paint: the copy useTheme keeps, or without one the computer's setting.
 export const THEME_FLASH_SCRIPT = `try{var t=localStorage.getItem(${JSON.stringify(THEME_COPY_KEY)});var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme:dark)").matches);if(d)document.documentElement.classList.add("dark")}catch{}`;
 
-// CSP source expression for the inline theme script, hashed over its exact textContent.
 export function themeScriptCspSource(): string {
     return `'sha256-${createHash('sha256').update(THEME_FLASH_SCRIPT).digest('base64')}'`;
 }
 
 type SecurityPolicyOptions = {
-    // Vite serve (dev) vs build (prod). In dev each app is served from its own :30xx origin and the
-    // API is a separate cross-origin http://localhost:8000; in prod the API is same-origin under /eigen.
+    // In dev each app has an origin of its own and the API another; in production they share one.
     dev: boolean;
     // The client's VITE_API_HOST. Absolute in dev, relative ("/eigen") or empty in prod.
     apiHost: string;
 };
 
-// Build the Content-Security-Policy served as a <meta> in every app shell, so every deployment shape
-// (edge Caddy, static bundle, host proxies, dev) inherits one policy. Prod stays tight: same-origin
-// scripts pinned by the theme-script hash, no inline script. Dev opens only what Vite's dev server and
-// the cross-origin API demand — see the per-directive notes below.
 export function buildContentSecurityPolicy({ dev, apiHost }: SecurityPolicyOptions): string {
-    // 'self' + hashed theme script in prod. In dev, Vite's react-refresh preamble and HMR client are
-    // inline scripts; a hash cannot cover them, and adding 'unsafe-inline' alongside a hash makes the
-    // browser ignore 'unsafe-inline'. So dev drops the hash and allows inline instead.
+    // Vite's dev scripts are inline and unknown up front, so dev allows inline. It names no hash, since a browser
+    // ignores 'unsafe-inline' beside one.
     const script = dev ? "'self' 'unsafe-inline'" : `'self' ${themeScriptCspSource()}`;
-    // https: lets sanitized mail bodies (rendered in a shadow root under this policy) load remote
-    // images; data:/blob: cover generated thumbnails, avatars and object URLs.
+    // A mail's body loads its remote images over https:, and generated thumbnails and avatars are data: or blob:.
     const img = ["'self'", 'data:', 'blob:', 'https:'];
     const media = ["'self'", 'blob:', 'data:'];
     // Preview iframes.
     const frame = ["'self'", 'blob:'];
     // xhr, SSE and the ws collab socket. All same-origin in prod ('self' covers ws to the same origin).
     const connect = ["'self'"];
+    // The form a zip download posts.
+    const form = ["'self'"];
 
     if (dev && /^https?:\/\//.test(apiHost)) {
         const { origin } = new URL(apiHost);
-        // The cross-origin dev API must be reachable for xhr/SSE (connect), the ws collab socket
-        // (connect), preview iframes (frame), thumbnails/avatars (img) and audio/video embeds (media).
         connect.push(origin, origin.replace(/^http/, 'ws'));
         frame.push(origin);
         img.push(origin);
         media.push(origin);
+        form.push(origin);
     }
 
     return [
         "default-src 'self'",
         `script-src ${script}`,
-        // <style> tags and style="" attributes: Vite injects styles inline in dev, and runtime UI libs
-        // inject <style> in prod. React's style={{}} sets the CSSOM, which style-src does not govern.
+        // Vite in dev and some UI libraries in production add <style> tags at runtime.
         "style-src 'self' 'unsafe-inline'",
         `img-src ${img.join(' ')}`,
         `media-src ${media.join(' ')}`,
@@ -62,32 +55,26 @@ export function buildContentSecurityPolicy({ dev, apiHost }: SecurityPolicyOptio
         "worker-src 'self' blob:",
         "object-src 'none'",
         "base-uri 'self'",
-        "form-action 'self'",
+        `form-action ${form.join(' ')}`,
     ].join('; ');
 }
 
-// The <meta> tags injected into every app's <head>. frame-ancestors is deliberately absent — it is
-// ignored in a meta CSP; the edge X-Frame-Options header covers clickjacking instead.
+// The policy has no frame-ancestors, which a browser ignores in a <meta>: the proxy's X-Frame-Options covers it.
 export function buildSecurityMetaTags(options: SecurityPolicyOptions): string {
     const csp = buildContentSecurityPolicy(options);
     return `<meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="strict-origin-when-cross-origin">`;
 }
 
-// Executable inline scripts: no src, and no type other than a JavaScript one. JSON and ld+json
-// script blocks are data, which script-src does not govern.
+// script-src governs no data block, such as JSON, so only a script with no type or a JavaScript one counts.
 const INLINE_SCRIPT = /<script(?![^>]*\ssrc=)([^>]*)>([\s\S]*?)<\/script>/g;
 const NON_JS_TYPE = /\stype=["'](?!(?:module|text\/javascript|application\/javascript)["'])/i;
 
-// Pin every executable inline script in an assembled page to the page's CSP meta. The index app's
-// prerender appends TanStack Router's dehydration scripts, whose content differs per page, so the
-// hashes can only be computed once the page is final. Hashes already present (the theme script) are
-// kept; a page without a CSP meta is returned unchanged.
-// The browser hashes the parsed text: the parser turns CR and CRLF into LF and NUL into U+FFFD, and
-// TanStack's dehydration writes NUL into match ids on purpose. Assumes the page decodes as UTF-8.
+// Runs once the page is final, since the router's data scripts in it differ per page.
 export function withInlineScriptHashes(html: string): string {
     const hashes: string[] = [];
     for (const [, attrs, body] of html.matchAll(INLINE_SCRIPT)) {
         if (NON_JS_TYPE.test(attrs)) continue;
+        // The browser hashes the text its parser hands on, and the router writes NUL into match ids on purpose.
         const parsed = body.replace(/\r\n?/g, '\n').replaceAll('\0', '\uFFFD');
         hashes.push(`'sha256-${createHash('sha256').update(parsed).digest('base64')}'`);
     }

@@ -44,7 +44,8 @@ export function DriveItemMenuItems({ items, actions, runner, shortcuts = false }
     );
     const rowsIn = (group: DriveActionGroup) => rows.filter((action) => action.group === group).map(rowFor);
 
-    // Download picks a format, and one item's sharing rows sit together in a Share submenu.
+    // A document's Download picks a format, and one item's sharing rows sit together in a Share submenu.
+    const download = rows.find((action) => action.id === 'download');
     const downloadAs = rows.find((action) => action.id === 'download-as');
     const shareRows = rows.filter((action) => action.group === 'collaborate');
 
@@ -61,6 +62,7 @@ export function DriveItemMenuItems({ items, actions, runner, shortcuts = false }
             convert={<FileActionMenuItems runner={runner} group="convert" />}
             output={
                 <>
+                    {download && rowFor(download)}
                     {downloadAs && (
                         <DropdownMenuSub>
                             <DropdownMenuSubTrigger>
