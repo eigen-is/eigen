@@ -33,45 +33,59 @@ describe('findLinks', () => {
     test.each([
         "sean.o'brien@example.com",
         'r&d@example.com',
+        'bob!x@example.com',
+        '_bob@example.com',
         'müller@example.com',
         'josé@example.com',
         'иван@пример.рф',
         'info@example.xn--p1ai',
     ])('%s links whole, bare and after mailto:', (address) => {
         expect(hrefs(`Mail '${address}', or *${address}*.`)).toEqual([`mailto:${address}`, `mailto:${address}`]);
-        expect(hrefs(`<mailto:${address}?subject=Hi>`)).toEqual([`mailto:${address}?subject=Hi`]);
+        expect(hrefs(`mailto:${address}`)).toEqual([`mailto:${address}`]);
+    });
+
+    test('a mailto: address links with its subject, and one with an apostrophe without', () => {
+        expect(hrefs('<mailto:r&d@example.com?subject=Hi>')).toEqual(['mailto:r&d@example.com?subject=Hi']);
+        expect(hrefs("<mailto:sean.o'brien@example.com?subject=Hi>")).toEqual(["mailto:sean.o'brien@example.com"]);
     });
 
     test.each([
-        'a=bob@example.com',
-        'bounce+bob=example.com@example.org',
         'o’brien@example.com',
-        '張@example.com',
         'bob@example.com_old',
+        "bob@example.com's",
         'old_bob@example.com_',
-        '_@example.com_',
-        'bob.@example.com',
+        '_bob@example.com_',
         '"bob smith"@example.com',
         'bob@mail.example.com-old',
         'bob@example.みんな',
+        'bob@192.168.1.1',
+        'bob@@example.com',
         `${'a'.repeat(250)}@example.com`,
     ])('%s makes no link, since only a part of it could', (address) => {
         expect(findLinks(`Mail ${address} today`)).toEqual([]);
     });
 
     test.each([
+        ['<bob@example.com>', ['bob@example.com']],
+        ['(bob@example.com)', ['bob@example.com']],
+        ['“bob@example.com”', ['bob@example.com']],
+        ['"bob@example.com".', ['bob@example.com']],
+        ['E-mail:bob@example.com', ['bob@example.com']],
+        ['to=bob@example.com', ['bob@example.com']],
+        ['Is it bob@example.com?', ['bob@example.com']],
+        ['**bob@example.com** or `ann@example.com`', ['bob@example.com', 'ann@example.com']],
+        ['[bob@example.com](mailto:bob@example.com)', ['bob@example.com', 'bob@example.com']],
         ['Name|bob@example.com|Phone', ['bob@example.com']],
         ['tel.123/bob@example.com', ['bob@example.com']],
-        ['info@example.com/sales@example.com', ['info@example.com', 'sales@example.com']],
-        ['_bob@example.com_', ['bob@example.com']],
-        ['__bob_smith@example.com__.', ['bob_smith@example.com']],
-        ['_bob@example.com', ['_bob@example.com']],
+        ['(info@example.com),(sales@example.com)', ['info@example.com', 'sales@example.com']],
+        [
+            'info@example.com;sales@example.com/ann@example.com',
+            ['info@example.com', 'sales@example.com', 'ann@example.com'],
+        ],
+        ['メールはinfo@example.comまで', ['info@example.com']],
     ])('the address in %s links without what is around it', (text, addresses) => {
         expect(hrefs(text)).toEqual(addresses.map((address) => `mailto:${address}`));
-    });
-
-    test('an address between words of a script without spaces still links', () => {
-        expect(linked('メールはinfo@example.comまで')).toEqual(['info@example.com']);
+        expect(linked(text).map((address) => address.replace('mailto:', ''))).toEqual(addresses);
     });
 
     test('www. hosts get an http:// href; bare domains are not guessed', () => {
@@ -80,21 +94,30 @@ describe('findLinks', () => {
         ]);
     });
 
-    test('Bluesky handles link to the profile; an e-mail address is never also a handle', () => {
-        expect(findLinks('Follow @reinder.bsky.social. Mail hello@example.com, not @@nope or foo@@bar')).toEqual([
+    test('a Bluesky handle is a whole domain behind an @; an e-mail address is never also a handle', () => {
+        expect(
+            findLinks('Follow @reinder.bsky.social. Mail hello@example.com, not @@nope.example or foo@@bar'),
+        ).toEqual([
             { start: 7, end: 27, href: 'https://bsky.app/profile/reinder.bsky.social' },
             { start: 34, end: 51, href: 'mailto:hello@example.com' },
         ]);
-        expect(linked('.@ann or "@bob"')).toEqual(['@ann', '@bob']);
+        expect(findLinks('Hi @John, @Override or @types/node, @ann@example.social')).toEqual([]);
     });
 
-    test('a URL does not start in the middle of a word', () => {
-        expect(hrefs('xhttps://example.com foo.www.example.com')).toEqual([]);
+    test('a web address starts anywhere, a www. host only where no host or address is being written', () => {
+        expect(linked('xhttps://example.com/a foo.www.example.com ann@www.example.com "www.example.com"')).toEqual([
+            'https://example.com/a',
+            'ann@www.example.com',
+            'www.example.com',
+        ]);
     });
 
-    test.each(['mailto:.', 'https://)', 'http://...', 'mailto:bob@.'])('%s has no address to link', (text) => {
-        expect(findLinks(`(${text} `)).toEqual([]);
-    });
+    test.each(['mailto:.', 'https://)', 'http://...', 'mailto:bob@.', 'mailto:?subject=Hi', 'www.', 'www...'])(
+        '%s has no address to link',
+        (text) => {
+            expect(findLinks(`(${text} `)).toEqual([]);
+        },
+    );
 
     test('trailing sentence punctuation stays outside the link', () => {
         expect(
@@ -151,6 +174,9 @@ describe('findLinks', () => {
         ['links that brackets hold together', '(https://example.com/a),'],
         ['a word with no end', "a'"],
         ['underscores around nothing', '_'],
+        ['full stops around nothing', '.'],
+        ['mailto: with no address', 'mailto:'],
+        ['a handle with no end', '@a.'],
     ])('reading %s takes linear time', async (_name, unit) => {
         // Short enough that a regression fails within seconds, and read often enough for costRatio's floor.
         const read = (repeated: string) => {

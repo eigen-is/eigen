@@ -216,3 +216,42 @@ test('a search term is marked inside an address and in the text, and never in a 
     expect(styleTexts).toEqual(['.report { color: red; }']);
     cleanup();
 });
+
+test('a search term is marked before the mail is attached, and the first mark is scrolled to once', () => {
+    const attach = HTMLElement.prototype.attachShadow;
+    const scroll = Element.prototype.scrollIntoView;
+    const changes = new MutationObserver(() => {});
+    const scrolled: Element[] = [];
+    HTMLElement.prototype.attachShadow = function observeShadow(init: ShadowRootInit) {
+        const root = attach.call(this, init);
+        changes.observe(root, { childList: true, subtree: true });
+        return root;
+    };
+    Element.prototype.scrollIntoView = function recordScroll() {
+        scrolled.push(this);
+    };
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+        act(() =>
+            root.render(
+                createElement(ShadowContent, {
+                    content: 'A report: https://example.com/report',
+                    contentType: 'text',
+                    highlightTerm: 'report',
+                }),
+            ),
+        );
+    } finally {
+        HTMLElement.prototype.attachShadow = attach;
+        Element.prototype.scrollIntoView = scroll;
+    }
+
+    // A browser lays the mail out again for each node that changes once it is attached.
+    const inside = changes.takeRecords().filter((record) => !(record.target instanceof ShadowRoot));
+    expect(inside.map((record) => record.target.nodeName)).toEqual([]);
+    expect(scrolled.map((element) => [element.localName, element.parentElement?.localName])).toEqual([['mark', 'div']]);
+    act(() => root.unmount());
+    container.remove();
+});

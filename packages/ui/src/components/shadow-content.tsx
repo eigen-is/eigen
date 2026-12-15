@@ -74,6 +74,8 @@ export function ShadowContent({
             linkAddresses(contentContainer, findLinks);
         }
         openLinksInNewTab(contentContainer);
+        // Marked before the content is attached: once it is, Firefox lays a long mail out again for each mark.
+        const firstMark = highlightTerm ? highlightMatches(contentContainer, highlightTerm) : undefined;
 
         const styleElement = document.createElement('style');
         styleElement.textContent = `
@@ -125,9 +127,9 @@ export function ShadowContent({
                 hostElement.style.marginBottom = '';
             }
         };
-        // Fit before the highlight scrolls, so scrollIntoView sees the scaled layout.
+        // Fit before the scroll, so scrollIntoView sees the scaled layout.
         fitToHost();
-        if (highlightTerm) highlightMatches(contentContainer, highlightTerm);
+        firstMark?.scrollIntoView({ block: 'center' });
 
         const resizeObserver = new ResizeObserver(fitToHost);
         resizeObserver.observe(hostElement);
@@ -182,13 +184,13 @@ function highlightMatches(root: HTMLElement, term: string) {
     const regex = new RegExp(term.replace(REGEX_SPECIALS, '\\$&'), 'gi');
     const findTerm = (text: string) =>
         [...text.matchAll(regex)].map((match) => ({ start: match.index, end: match.index + match[0].length }));
-    const marks = wrapText(root, 'style,script,title', findTerm, (match) => {
+    const [firstMark] = wrapText(root, 'style,script,title', findTerm, (match) => {
         const mark = document.createElement('mark');
         mark.className = 'search-highlight';
         mark.textContent = match;
         return mark;
     });
-    marks[0]?.scrollIntoView({ block: 'center' });
+    return firstMark;
 }
 
 // Puts each range `find` answers for a text node into the element `wrap` makes of it, and returns those elements in
