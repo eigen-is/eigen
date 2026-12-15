@@ -15,6 +15,7 @@ import { NEW_MAIL_TAG } from '@workspace/lib/notification/tags';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type {
     Attachment,
+    CalendarInvite,
     DraftAttachmentUpload,
     DraftUpdateOptions,
     Email,
@@ -64,6 +65,12 @@ import { learn } from './rspamd';
 import { draftToOutboundMail } from './sender';
 import { buildMailAccountChangedEvent, buildMailDeletedEvent, buildMailEvent } from './sse-events';
 import { welcomeMail } from './welcome';
+
+// Read from our own MTA's header, so it holds only for mail this server delivered.
+function senderVerdict(mail: ParsedMail): { verified: boolean; reason: string } {
+    const from = mail.from?.value?.[0]?.address;
+    return verifyImipSender(mail.authenticationResults, getMailDomain(), from ? addressDomain(from) : null);
+}
 
 // An answer to the browser names a part and its size. The bytes come from the part's own route, because the browser's
 // query cache keeps the answer, and the body already holds the images it names by Content-ID.
@@ -287,7 +294,11 @@ export class Mail {
         // Summarize invite parts while the parsed content is still in memory, then blank it.
         for (const a of message.attachments) {
             if (isCalendarPart(a)) {
-                a.calendarInvite = summarizeCalendarInvite(a, calendarPersonOf(this.home.user));
+                const invite = summarizeCalendarInvite(a, calendarPersonOf(this.home.user));
+                a.calendarInvite = invite && {
+                    ...invite,
+                    senderUnverified: await this.isKeptOffCalendar(message, invite),
+                };
             }
         }
         blankAttachmentBytes(message);
@@ -370,16 +381,16 @@ export class Mail {
         }
     }
 
-    // The verdict is read from our own MTA's header, so it holds only for mail this server delivered.
     private async actOnInvitation(parsed: ParsedMail): Promise<void> {
         if (!this.home.hasCalendar || !parsed.attachments.some(isCalendarPart)) return;
-        const from = parsed.from?.value?.[0]?.address;
-        const verdict = verifyImipSender(
-            parsed.authenticationResults,
-            getMailDomain(),
-            from ? addressDomain(from) : null,
-        );
-        await processInboundImip(this.home, parsed, verdict);
+        await processInboundImip(this.home, parsed, senderVerdict(parsed));
+    }
+
+    // The calendar is asked too, since an event can arrive another way, such as from a member here or an import.
+    private async isKeptOffCalendar(mail: ParsedMail, invite: CalendarInvite): Promise<boolean> {
+        if (!this.home.hasCalendar || invite.method !== 'REQUEST' || !invite.forRecipient) return false;
+        if (senderVerdict(mail).verified) return false;
+        return (await this.home.calendar.getEventsByUid(invite.uid)).length === 0;
     }
 
     public async messagesSetFlags(

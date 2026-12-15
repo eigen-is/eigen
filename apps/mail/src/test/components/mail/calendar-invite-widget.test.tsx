@@ -46,6 +46,18 @@ test('a held invitation says Not spam adds it, and offers no meeting to open', a
     expect(container.textContent).toContain('In Spam. Not spam adds it to your calendar.');
 });
 
+test('an invitation kept off the calendar for its sender says why and offers no meeting to open, held or not', async () => {
+    for (const held of [false, true]) {
+        const container = await card(held, { senderUnverified: true });
+        expect(container.querySelector('a')).toBeNull();
+        expect(container.textContent).toContain(
+            'Not added to your calendar, because the sender could not be verified.',
+        );
+        expect(container.textContent).not.toContain('Not spam');
+        await unmount();
+    }
+});
+
 test('an invitation that is not for the reader offers neither, held or not', async () => {
     for (const held of [false, true]) {
         const container = await card(held, { forRecipient: false });

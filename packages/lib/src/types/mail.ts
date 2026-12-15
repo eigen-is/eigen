@@ -23,6 +23,9 @@ export type CalendarInvite = {
     method: ImipMethod;
     // The message lists the reader as an attendee, or is a CANCEL that lists nobody, so delivery acts on it for them.
     forRecipient: boolean;
+    // Delivery kept a REQUEST off the calendar because it could not verify the sender, and the calendar holds no event
+    // with its UID from elsewhere. Only a message's detail fills this.
+    senderUnverified?: boolean;
     uid: string;
     summary: string;
     startTime: Date;

@@ -1,7 +1,8 @@
 // The card Mail draws under a message that carries a calendar invitation: the event's title, time, place and
 // organizer, whether it was canceled or is an answer, and View in Calendar to open it there. The message view draws
 // one per calendar attachment, from the summary the server read out of the file. An invitation the spam filter held
-// has no event to open yet, so its card says that Not spam adds it, and one that isn't for the reader offers neither.
+// has no event to open yet, so its card says that Not spam adds it. One whose sender could not be verified has none
+// either, and its card says why. One that isn't for the reader offers nothing.
 
 import { getCalendarAppUrl } from '@workspace/lib/api';
 import { calendarEventLink, formatEventWhen, viewerTimeZone } from '@workspace/lib/calendar';
@@ -32,7 +33,7 @@ export function CalendarInviteWidget({ invite, held }: CalendarInviteWidgetProps
     const isCancelled = invite.method === 'CANCEL';
     const isReply = invite.method === 'REPLY';
     // A cancel or an answer concerns an event already on the calendar.
-    const heldInSpam = held && invite.forRecipient && !isCancelled && !isReply;
+    const heldInSpam = held && invite.forRecipient && !invite.senderUnverified && !isCancelled && !isReply;
     const address = invite.organizer && cleanAddress(invite.organizer.email);
     const organizer = invite.organizer?.name ? `${invite.organizer.name} <${address}>` : address;
 
@@ -67,11 +68,16 @@ export function CalendarInviteWidget({ invite, held }: CalendarInviteWidgetProps
                     </p>
                 )}
                 {organizer && <p className="text-xs text-muted-foreground">Organizer: {organizer}</p>}
+                {invite.senderUnverified && (
+                    <p className="text-xs text-muted-foreground">
+                        Not added to your calendar, because the sender could not be verified.
+                    </p>
+                )}
                 {heldInSpam && (
                     <p className="text-xs text-muted-foreground">In Spam. Not spam adds it to your calendar.</p>
                 )}
             </div>
-            {invite.forRecipient && !heldInSpam && (
+            {invite.forRecipient && !heldInSpam && !invite.senderUnverified && (
                 <Button variant="outline" size="sm" className="shrink-0" asChild>
                     <a
                         href={

@@ -103,7 +103,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Sending while a file uploads** — **Send** in Mail waits until every attachment is in, where a quick send went out without the file
 - **Reloading while you write an email** — Mail opens the saved draft with its text and attachments, where it opened an empty email and typing on made a second draft
 - **Your own copy of a team's event** — when you change a team's event you are a guest of, the event in your own calendar changes too
-- **Invitations in Mail** — an invitation that doesn't list you, such as a forwarded one, stays an email and no longer lands on your calendar. A cancellation that names only other guests leaves your event in place
+- **Invitations in Mail** — an invitation that doesn't list you, such as a forwarded one, stays an email and no longer lands on your calendar. A cancellation that names only other guests leaves your event in place.
+- **Invitations from a sender Eigen can't verify** — Mail says that the event is not in your calendar, where **View in Calendar** opened on nothing
 - **Dates of an event in Calendar** — clearing the start date no longer replaces the page with an error and loses what you typed. A new start date moves the end along, so an event past midnight or over several days keeps its length
 - **End time of an event in Calendar** — clicking into the end time of an event over several days and out again no longer ends it on its first day
 - **Calendar before 1970** — a day, week or month before 1970 shows its events, where Calendar showed none
