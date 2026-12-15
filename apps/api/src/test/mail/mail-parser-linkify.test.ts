@@ -146,18 +146,16 @@ describe('findLinks', () => {
     test.each([
         ['links that brackets hold together', '(https://example.com/a),'],
         ['a word with no end', "a'"],
+        ['underscores around nothing', '_'],
     ])('reading %s takes linear time', async (_name, unit) => {
-        const read = (text: string) => () => {
-            for (let round = 0; round < 12; round++) findLinks(text);
+        // Short enough that a regression fails within seconds, and read often enough for costRatio's floor.
+        const read = (repeated: string) => {
+            const text = repeated.repeat(600 / repeated.length);
+            return { run: () => Array.from({ length: 5000 }, () => findLinks(text).length) };
         };
-        const length = 60_000;
 
-        // About 1 in one pass; 36 and up when the text is read again from each link or letter.
-        const ratio = await costRatio(
-            { run: read(unit.repeat(length / unit.length)) },
-            { run: read('https://example.com/a '.repeat(length / 22)) },
-        );
-        expect(ratio).toBeLessThan(6);
+        // About 1 in one pass; 16 and up when the text is read again from each link or letter.
+        expect(await costRatio(read(unit), read('https://example.com/a '))).toBeLessThan(4);
     });
 });
 
@@ -183,8 +181,8 @@ describe('textToHtml', () => {
             for (let round = 0; round < 12_500; round++) textToHtml(`a${run}b`);
         };
 
-        // About 2 when the run is tried once; about 35 when it is tried again from each space.
+        // About 1 when the run is tried once; 11 and up when it is tried again from each space.
         const ratio = await costRatio({ run: read(' '.repeat(400)) }, { run: read('a'.repeat(400)) });
-        expect(ratio).toBeLessThan(8);
+        expect(ratio).toBeLessThan(4);
     });
 });
