@@ -157,6 +157,17 @@ test('a multi-selection offers the rows that act on a set, and no file actions',
     expect(ids).not.toContain('quick-look');
 });
 
+test('a folder and a multi-selection offer Download once, as the zip of what is selected', async () => {
+    for (const items of [[folder], [folder, csv]]) {
+        const { ids, rows, ran } = await publish(items);
+        expect(ids.filter((id) => id === 'download')).toEqual(['download']);
+        rows.find(({ action }) => action.id === 'download')?.run();
+        expect(ran).toEqual([['download', items]]);
+    }
+    // A file's one Download is the file action's, which the Drive runner never sees.
+    expect((await publish([text])).ids.filter((id) => id === 'download')).toEqual(['download']);
+});
+
 test('Email collaborators only for an item someone else can see', async () => {
     expect((await publish([text])).ids).not.toContain('email-collaborators');
     expect((await publish([shared])).ids).toContain('email-collaborators');

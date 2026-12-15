@@ -12,6 +12,7 @@ export type DriveActionId =
     | 'duplicate'
     | 'move-to'
     | 'copy-to'
+    | 'download'
     | 'download-as'
     | 'share'
     | 'email-collaborators'

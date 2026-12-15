@@ -18,6 +18,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Sign out everywhere in Admin** — ends a person's browser sessions and app passwords, makes trusted browsers ask for the 2FA code again, and closes their open mail connections, without a new password. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Deactivate a user in Admin** — locks a person out of the browser, SSO and their mail, calendar and file apps at once, and keeps their files and incoming mail. **Reactivate** lets them back in as before. A rollback to an older version lets them in again, so deactivate them again after updating. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Signed-in browsers in Space** — see each browser signed in to your account, where and on which day it signed in, and the day it was last used. Sign out one or all the others. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Download a folder or a selection in Drive** — right-click a folder, or several items you selected, and choose **Download** for one zip, also in a public folder. Documents, boards and chats stay out, and a note in the zip names them
 - **Area charts** — pick **Area** as a chart's **Type** in Docs, Sheets, Slides and Vector, plain, stacked or 100%. Area charts in Excel, Word and PowerPoint files come in, and export, as area charts
 - **Team members in Contacts** — right-click another member in a team's list, or click **⋮**, to send them an email or start a chat. Select several members to reach them at once
 

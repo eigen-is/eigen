@@ -1,7 +1,9 @@
 // A guest may not mail people through the server, so Drive offers Email collaborators on a shared item
 // to an editor and hides it from a guest editor. A drop the server refuses ends in its toast, not an
 // unhandled rejection, and a delete that only partly goes through still updates the view for what it trashed.
-import { afterEach, expect, mock, test } from 'bun:test';
+// Download hands the items to the zip download once, and does nothing for a lone file, which has its own Download.
+import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveActionRunner } from '../../../components/drive/drive-action-runner';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
@@ -15,6 +17,14 @@ const ME = 'user1'.padEnd(32, '0');
 const session = { user: { id: ME, email: 'editor@example.com' } };
 const realAuth = await import('@workspace/lib/auth');
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => isGuest }));
+
+const zips: (readonly DrivePath[])[] = [];
+const downloadPaths = (items: readonly DrivePath[]) => zips.push(items);
+const realDrive = { ...(await import('@workspace/lib/drive')) };
+mock.module('@workspace/lib/drive', () => ({ ...realDrive, useDownloadPaths: () => downloadPaths }));
+afterAll(() => {
+    mock.module('@workspace/lib/drive', () => realDrive);
+});
 
 const { act, createElement } = await import('react');
 const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = await import('@tanstack/react-router');
@@ -125,4 +135,15 @@ test('a delete that only partly goes through runs the after-delete step for the 
         ['delete', 'good'],
         ['delete', 'other'],
     ]);
+});
+
+test('Download zips a folder or a selection once, and leaves a lone file to the file action', async () => {
+    isGuest = false;
+    const folder = drivePath({ id: 'photos', name: 'Photos', mimeType: 'folder', type: 'folder', ownerId: ME });
+    const file = drivePath({ id: 'a', name: 'a.txt', mimeType: 'text/plain', ownerId: ME });
+    const runner = await renderRunner();
+    runner.run('download', [folder]);
+    runner.run('download', [folder, file]);
+    runner.run('download', [file]);
+    expect(zips).toEqual([[folder], [folder, file]]);
 });

@@ -5,9 +5,9 @@ import { parseA1Range } from '@workspace/formula/text';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import type { XmlElement } from '../../lib/core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlChildren, xmlElements, xmlText, xmlTrimmedText } from '../../lib/core/xml';
+import type { ZipReader } from '../../lib/core/zip';
 import { C_NS, parseOoxml, R_NS } from '../../lib/ooxml/ooxml';
 import { relationshipsOf, relsPathOf, relTarget } from '../../lib/ooxml/opc';
-import type { ZipReader } from '../../lib/ooxml/zip';
 import { importedSheets } from './imported-sheets';
 
 // A docx's or pptx's chart part and the first sheet of the workbook its c:externalData names, as the xlsx import reads

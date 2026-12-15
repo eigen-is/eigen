@@ -56,26 +56,24 @@ export async function withFreeName<T>(
     }
 }
 
+// How many numbers are tried, so a folder with thousands of copies of one name never holds the server.
+const MAX_TRIES = 10_000;
+
 // The first numbered name that is not taken, such as `photo (2).jpg`.
 export function getUniqueFileName(name: string, isTaken: (candidate: string) => boolean): string {
     // A leading dot starts a dotfile, not an extension, the same as in buildStorageKey.
     const dotIndex = name.lastIndexOf('.');
     const ext = dotIndex > 0 ? name.slice(dotIndex) : '';
-    let base = dotIndex > 0 ? name.slice(0, dotIndex) : name;
+    const stem = dotIndex > 0 ? name.slice(0, dotIndex) : name;
 
-    const suffixMatch = base.match(/ \((\d+)\)$/);
-    let counter = suffixMatch ? parseInt(suffixMatch[1], 10) : 1;
-    if (suffixMatch) {
-        base = base.slice(0, -suffixMatch[0].length);
-    }
+    // A number of more digits is part of the name, as adding one to it can give the same number.
+    const numbered = stem.match(/ \((\d{1,15})\)$/);
+    const base = numbered ? stem.slice(0, numbered.index) : stem;
+    const first = numbered ? Number(numbered[1]) + 1 : 2;
 
-    do {
-        counter++;
+    for (let counter = first; counter < first + MAX_TRIES; counter++) {
         const candidate = fitName(base, ` (${counter})${ext}`);
-        if (!isTaken(candidate)) {
-            return candidate;
-        }
-    } while (counter < 10000);
-
+        if (!isTaken(candidate)) return candidate;
+    }
     return fitName(base, ` (${Date.now()})${ext}`);
 }

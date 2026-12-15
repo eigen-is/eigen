@@ -888,6 +888,15 @@ describe('getUniqueFileName', () => {
         expect(getUniqueFileName('file.txt', (name) => used.has(name))).toBe('file (52).txt');
     });
 
+    test.each([
+        ['a number past ten thousand', 'Scan (20240101).pdf', 'Scan (20240104).pdf'],
+        ['a number too long to count with', 'Scan (20240101093000123456).pdf', 'Scan (20240101093000123456) (4).pdf'],
+    ])('%s counts on past the names that are taken', (_, name, expected) => {
+        const used = new Set([name]);
+        for (let i = 0; i < 2; i++) used.add(getUniqueFileName(name, (candidate) => used.has(candidate)));
+        expect(getUniqueFileName(name, (candidate) => used.has(candidate))).toBe(expected);
+    });
+
     test('dotfile has no extension — suffix goes at the end', () => {
         const used = new Set(['.trash']);
         expect(getUniqueFileName('.trash', (name) => used.has(name))).toBe('.trash (2)');

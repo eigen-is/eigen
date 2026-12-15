@@ -20,6 +20,7 @@ import { enforceMountQuota } from '../config/enforcement';
 import { getPublicOrigin } from '../config/server-config';
 import { getMaxUploadSize } from '../config/server-settings';
 import { ApiError, payloadTooLarge } from '../core/errors';
+import { MAX_DECOMPRESSED_BYTES } from '../core/zip';
 import { commitEigendocImport } from '../document/doc';
 import { resetSheetsCompactionFailures } from '../document/sheets-compaction';
 import { insertSlidesIntoYjs, readSlidesUpdate, replaceSlidesInYjs } from '../document/slides';
@@ -47,7 +48,6 @@ import { documentTransformRunner } from '../document/transform/runner';
 import type { DriveLike } from '../drive/get-drive';
 import type { Mount } from '../mount';
 import { CONTAINER_MEDIA_FOLDER } from '../mount/container-dbs';
-import { MAX_DECOMPRESSED_BYTES } from '../ooxml/zip';
 import type { User } from '../user';
 import { IMPORT_MESSAGES, PRESENTATION_EMPTY } from './messages';
 

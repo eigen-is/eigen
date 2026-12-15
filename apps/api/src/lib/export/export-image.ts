@@ -2,10 +2,10 @@
 // the docx, pptx and xlsx writers the PNG an SVG falls back to and the media parts of one package.
 
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
+import type { ZipWriteEntry } from '../core/zip';
 import type { ExportMedia } from '../document/transform/protocol';
 import { toTransferableBuffer } from '../document/transform/protocol';
 import { IMAGE_EXTENSION_BY_MIME } from '../ooxml/drawingml';
-import type { ZipWriteEntry } from '../ooxml/zip';
 import { THUMBNAIL_TIMEOUT_SECONDS } from '../shared/thumbnail-timeout';
 import type { ImageResult, WorkerInput } from '../shared/thumbnail-worker';
 

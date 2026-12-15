@@ -21,6 +21,7 @@ import {
 } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../lib/core/xml';
 import { trimXmlSpace, XML_NAMESPACE, xmlAttr, xmlChild, xmlChildren, xmlElements, xmlText } from '../lib/core/xml';
+import { openZip } from '../lib/core/zip';
 import { cssColorToHex } from '../lib/document/colors';
 import { docSchema } from '../lib/document/doc-schema';
 import { readStoredEquation } from '../lib/document/equation';
@@ -59,7 +60,6 @@ import {
     PAGE_SECTION_TYPES,
     STYLE_NAMES,
 } from '../lib/ooxml/wordml';
-import { openZip } from '../lib/ooxml/zip';
 import type {
     DifferenceGroup,
     Listed,

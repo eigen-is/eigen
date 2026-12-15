@@ -207,6 +207,9 @@ export const getCalendarImportUrl = (ownerId: string, calendarId: string) =>
 export const getCalendarExportUrl = (ownerId: string) => `${API_HOST}/calendar/${ownerId}/export`;
 export const getDriveDownloadUrl = (ownerId: string, mountId: string, pathId: string, updatedAt?: Date) =>
     `${API_HOST}/drive/${ownerId}/${mountId}/file/${pathId}/download${updatedAt ? `?v=${updatedAt.getTime()}` : ''}`;
+// One zip of the items a form posts as `ids`, so it is a submit rather than an Eden call.
+export const getDriveZipUrl = (ownerId: string, mountId: string) =>
+    `${API_HOST}/drive/${ownerId}/${mountId}/path/download`;
 export const getDriveExportUrl = (ownerId: string, mountId: string, pathId: string, format: string) =>
     `${API_HOST}/drive/${ownerId}/${mountId}/file/${pathId}/export/${format}`;
 export const getDriveImportUrl = (

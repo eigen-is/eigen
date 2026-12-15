@@ -4,8 +4,8 @@
 
 import { ApiError, isOutOfMemory } from '../core/errors';
 import { XmlError } from '../core/xml';
+import { ZipError } from '../core/zip';
 import type { ImportTransformJob } from '../document/transform/protocol';
-import { ZipError } from '../ooxml/zip';
 
 type ImportFormat = ImportTransformJob['sourceFormat'];
 

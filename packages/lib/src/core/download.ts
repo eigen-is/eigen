@@ -1,26 +1,20 @@
-// Saving a response to the user's disk. Browser-only (it needs `document` and `URL.createObjectURL`),
-// so the backend never imports this module.
+// Saving something to the user's disk: bytes the page holds, a URL the browser fetches itself, a response the page
+// reads first, or the answer to a form, such as Drive's zip of a selection. Menus, toolbars and the export hooks call
+// it. Browser-only, as it needs `document`, so the backend never imports this module.
 
 import { useCallback, useState } from 'react';
 import type { DrivePath } from '../types/drive';
 import { getDriveDownloadUrl } from './api';
-import { appErrorFrom, onMutationError } from './api-error';
+import { appErrorFrom, messageFromBody, onMutationError } from './api-error';
 
 export function downloadBlob(blob: Blob, filename: string): void {
     const objectUrl = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = objectUrl;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    triggerDownload(objectUrl, filename);
     URL.revokeObjectURL(objectUrl);
 }
 
-// A download the browser cannot do from an `<a href>` alone — the response's own Content-Disposition
-// names the file, and a POST carries the selection. There is no mutation to carry a failure, so this
-// reports its own; the flag drives the caller's spinner. A saved download resolves to the response's
-// headers, for a caller that reads more of them; a failed one to null.
+// For a download whose headers the caller reads, or that shows a spinner. A failure is toasted here, as no mutation
+// carries it, and resolves to null.
 export function useFileDownload(): {
     download: (url: string, fallbackName: string, init?: RequestInit) => Promise<Headers | null>;
     isDownloading: boolean;
@@ -56,15 +50,55 @@ function filenameFromDisposition(header: string | null, fallback: string): strin
     return plain?.[1] || plain?.[2]?.trim() || fallback;
 }
 
-// `download = ''` leaves the name to Content-Disposition (production is same-origin, where the
-// attribute would otherwise win).
-export function triggerDownload(url: string): void {
+// With no filename the name is left to Content-Disposition, which a same-origin `download` attribute would overrule.
+export function triggerDownload(url: string, filename = ''): void {
     const a = document.createElement('a');
     a.href = url;
-    a.download = '';
-    document.body.appendChild(a);
+    a.download = filename;
+    document.body.append(a);
     a.click();
     a.remove();
+}
+
+// Posts the fields as a form into a hidden frame, so the browser saves the answer straight to disk, however big. A
+// download loads nothing in the frame, so what does load there is a refusal.
+export function submitDownload(url: string, fields: Record<string, string>, onRefused: (error: Error) => void): void {
+    // A frame of its own: a second submit into the same one would cancel a download that has not begun.
+    const frame = document.createElement('iframe');
+    frame.name = `download-${crypto.randomUUID()}`;
+    frame.hidden = true;
+    frame.addEventListener('load', () => {
+        const page = frame.contentDocument;
+        // Some browsers also report the empty page a new frame starts with.
+        if (page?.URL === 'about:blank') return;
+        // Read first, since the page goes with its frame.
+        const message = refusalIn(page) ?? 'The download could not start';
+        frame.remove();
+        onRefused(new Error(message));
+    });
+
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.action = url;
+    form.target = frame.name;
+    for (const [name, value] of Object.entries(fields)) {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        form.append(input);
+    }
+    document.body.append(frame, form);
+    form.submit();
+    form.remove();
+}
+
+// The server's own words. A proxy's HTML page has none, and a page of another origin can't be read, such as the API's in
+// dev or Chrome's for a server it can't reach. Firefox and Safari load no page at all for that one.
+function refusalIn(page: Document | null): string | undefined {
+    if (!page || page.contentType === 'text/html') return undefined;
+    const text = page.body.textContent;
+    return messageFromBody(page.contentType === 'application/json' ? JSON.parse(text) : text);
 }
 
 // The file's original bytes, never the resized preview an embedded image renders from.

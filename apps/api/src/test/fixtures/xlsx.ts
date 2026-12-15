@@ -1,6 +1,7 @@
 import { sheetFinder } from '@workspace/formula/text';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Book } from '@workspace/sheet/engine';
+import { openZip, writeZip } from '../../lib/core/zip';
 import type { Lost, TransformWarning } from '../../lib/document/transform/protocol';
 import { lossCounter } from '../../lib/document/transform/protocol';
 import type { OfficeMedia } from '../../lib/export/export-image';
@@ -9,7 +10,6 @@ import { sheetNames } from '../../lib/export/sheets/xlsx/package';
 import { sharedStringTable } from '../../lib/export/sheets/xlsx/strings';
 import { styleRegistry } from '../../lib/export/sheets/xlsx/styles';
 import { writeXlsx } from '../../lib/export/sheets/xlsx/to-xlsx';
-import { openZip, writeZip } from '../../lib/ooxml/zip';
 
 // An xlsx built from raw SpreadsheetML on writeZip, so a test states exactly the XML a reader meets.
 

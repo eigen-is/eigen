@@ -12,6 +12,7 @@ import type { ImageRecord, SheetContent } from '@workspace/lib/sheets/ops';
 import { serializeFill, solidFill } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../../lib/core/xml';
 import { hasXmlName, xmlElements, xmlTrimmedText } from '../../../../lib/core/xml';
+import { MAX_DECOMPRESSED_BYTES, openZip } from '../../../../lib/core/zip';
 import type { CountedWarningCode, TransformWarning } from '../../../../lib/document/transform/protocol';
 import { toTransferableBuffer, toTransferableText } from '../../../../lib/document/transform/protocol';
 import type { OfficeImages, OfficeMedia } from '../../../../lib/export/export-image';
@@ -22,7 +23,6 @@ import { A_NS, EMU_PER_PX, parseOoxml, XDR_NS } from '../../../../lib/ooxml/ooxm
 import { CHART_CONTENT_TYPE } from '../../../../lib/ooxml/ooxml-chart';
 import type { PackagePart } from '../../../../lib/ooxml/opc';
 import { DRAWING_CONTENT_TYPE, pxToColumnWidth } from '../../../../lib/ooxml/spreadsheetml';
-import { MAX_DECOMPRESSED_BYTES, openZip } from '../../../../lib/ooxml/zip';
 import { seriesIdsByPlace } from '../../../../scripts/office-audit';
 import { withDataLabels } from '../../../fixtures/chart-parts';
 import { importedSheets } from '../../../fixtures/imported-sheets';
