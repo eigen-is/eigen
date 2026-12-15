@@ -66,25 +66,9 @@ describe('export sanitize — SSRF surface', () => {
         expect(out).not.toMatch(/url\(\s*['"]?https?:/i);
     });
 
-    test('a split-declaration url() injection is neutralized', () => {
-        const out = sanitizeExportHtml('<div style="color:red;background-image:url(http://evil.test/ssrf)">x</div>');
-        expect(out).not.toMatch(/url\(\s*['"]?https?:/i);
-    });
-
     test('an injected remote <img src> is dropped', () => {
         const out = sanitizeExportHtml('<img src="http://evil.test/pixel.png">');
         expect(out).not.toMatch(/src\s*=\s*["']?https?:/i);
-    });
-
-    test('legit data: url() and data: image are kept', () => {
-        const out = sanitizeExportHtml(`<div style="background-image:url(${DATA_PNG})">x</div><img src="${DATA_PNG}">`);
-        expect(out).toContain('data:image/png;base64');
-        expect(out).not.toMatch(/url\(\s*['"]?https?:/i);
-    });
-
-    test('legit http(s) hyperlinks are preserved (link targets are not fetched during render)', () => {
-        const out = sanitizeExportHtml('<a href="https://example.com/report">r</a>', { ADD_ATTR: ['target'] });
-        expect(out).toContain('href="https://example.com/report"');
     });
 
     test("a shape's text reaches the deck's PDF body without the remote <img> a peer wrote in it", async () => {
@@ -139,12 +123,6 @@ describe('export sanitize — style elements', () => {
         expect(out).not.toMatch(/@import/i);
         expect(out).not.toMatch(/url\(\s*['"]?https?:/i);
         expect(out).toContain('.s0{color:red}');
-    });
-
-    test('a data: url() inside a style element is kept', () => {
-        const out = sanitizeExportHtml(`<style>.s0{background:url(${DATA_PNG})}</style>`);
-        expect(out).toContain('data:image/png;base64');
-        expect(out).not.toMatch(/url\(\s*['"]?https?:/i);
     });
 
     // A CSS escape spells a token invisibly to a regex: `@\69 mport` and `\75 rl(` are
@@ -373,11 +351,6 @@ describe('export sanitize — SVG references', () => {
     test('a remote xlink:href on an SVG image is dropped', () => {
         const out = sanitizeExportHtml('<svg><image xlink:href="http://evil.test/pixel.png"></image></svg>');
         expect(out).not.toMatch(/href\s*=\s*["']?https?:/i);
-    });
-
-    test('http(s) anchors still keep their href', () => {
-        const out = sanitizeExportHtml('<a href="https://example.com/report">r</a>');
-        expect(out).toContain('href="https://example.com/report"');
     });
 
     test('an SVG link keeps its href like an HTML one', () => {

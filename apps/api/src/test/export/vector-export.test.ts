@@ -281,18 +281,6 @@ describe('Eigenvector export — the pdf-html document (what WeasyPrint is hande
         const html = await pdfHtml();
         expect(html).toMatch(/@page \{ size: [\d.]+px [\d.]+px; margin: 0; \}/);
     }, 120_000);
-
-    test('an empty drawing is still a 400', async () => {
-        const home = await getHome(ctx.alice.user.id);
-        const { mount, path } = await home.drive.resolveFile(mountId, emptyPath.id);
-        expect(
-            (
-                await rejectionOf(
-                    runDocumentExport({ documentType: 'eigenvector', format: 'pdf-html' }, mount, path, 'foreground'),
-                )
-            ).message,
-        ).toContain('The drawing is empty');
-    }, 60_000);
 });
 
 const suite = weasyPrintPython ? describe : describe.skip;

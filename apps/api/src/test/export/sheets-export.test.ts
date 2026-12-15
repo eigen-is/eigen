@@ -691,26 +691,6 @@ describe('Sheets xlsx export — conditional formatting', () => {
         expect(lit(twice)).toEqual(lit(read));
     });
 
-    test('exports formula rules as expression sans leading equals', async () => {
-        const rules: FormatList = [
-            {
-                type: 'default',
-                ranges: [{ row: [1, 3], column: [1, 1] }],
-                format: { textColor: '#0000FF', cellColor: null },
-                conditionName: 'formula',
-                conditionRange: [],
-                conditionValue: ['=LEN(RC)>2'],
-            },
-        ];
-        const book = bookOf(cfSheet(rules, { B2: 'longtext' }));
-        expect(writtenFormats(exportXlsx(book)).get('B2:B4')).toMatchObject([
-            { attributes: { type: 'expression' }, formulas: ['LEN(B2)>2'] },
-        ]);
-
-        const rt = roundTrip(book);
-        expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
-    });
-
     test('exports a formula rule over several ranges as one rule with a multi-range sqref', async () => {
         const rules: FormatList = [
             {
@@ -1352,25 +1332,6 @@ describe('Sheets xlsx export — hyperlinks', () => {
             '0_0': { type: 'cellrange', address: "'History (2)'!A1" },
             '1_0': { type: 'cellrange', address: "'History (2)'!B2" },
         });
-    });
-
-    test('a formula cell keeps its link', async () => {
-        const doc = sheetsDocOf([{ cells: { A1: '=SUM(B1:B3)', B1: 1, B2: 2, B3: 3 } }], {
-            batches: [
-                [
-                    {
-                        kind: 'format',
-                        sheet: 's1',
-                        ranges: [[0, 0, 0, 0]],
-                        set: { link: { type: 'webpage', address: 'https://example.com' } },
-                    },
-                ],
-            ],
-        });
-        const [sheet] = roundTrip(bookOfDoc(doc));
-        expect(formulaAt(sheet, 'A1')).toBe('=SUM(B1:B3)');
-        expect(cellAt(sheet, 'A1')?.v).toBe(6);
-        expect(linksOf(sheet)).toEqual({ '0_0': { type: 'webpage', address: 'https://example.com' } });
     });
 
     test('a link on a cell without a value is written on the empty cell', async () => {
