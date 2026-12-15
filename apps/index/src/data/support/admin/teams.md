@@ -72,16 +72,21 @@ With **Team mailbox**, every member reads all its mail, also what came in before
 
 A team can take mail at more addresses than one, such as `contact@` and `press@` beside `support@`. Mail to them goes wherever the team's mail goes: into the team mailbox, or as a copy to every member.
 
-1. On the **Teams** page, click the team, then click **Edit**.
-2. Under **Extra addresses**, click **Add address** and type the part before the @. Add up to 30.
-3. To take one away, click the **Remove** button next to it.
-4. Click **Save**.
+The **Extra addresses** section shows once the team has an address, so choose another **Team mail** than **Off** first.
+
+1. On the **Teams** page, click the team.
+2. In the **Extra addresses** section, click **Add**.
+3. Type the part before the @ and click **Add**. A team can have up to 30.
+
+To take one away, click the **×** button to the right of it, then click **Remove**. Mail to it is refused from then on, and someone else can get the address.
 
 An address that a person or another team already uses can't be added, and neither can names reserved for the server, such as `admin` or `postmaster`. Answers from a team mailbox go out from the team's main address, and a mail app signs in with that address too.
 
 ### Change it later
 
-You can switch at any time, and Admin tells you what changes before you save. When you turn a team mailbox off or switch it to copies, its mail stays on the server out of sight, and comes back when you choose **Team mailbox** again. A new address replaces the old one at once, so mail to the old address is refused. To keep receiving it, add the old address under **Extra addresses** in the same save. Choosing **Off** removes the extra addresses too, and Admin tells you before you save.
+You can switch at any time, and Admin tells you what changes before you save. When you turn a team mailbox off or switch it to copies, its mail stays on the server out of sight, and comes back when you choose **Team mailbox** again. Choosing **Off** removes the extra addresses for good.
+
+When you change the address, the old one stays under **Extra addresses**, so its mail still arrives. Remove it there when you no longer need it. Members who open the team mailbox in a mail app sign in again with the new address.
 
 ### Use an address that is an account now
 

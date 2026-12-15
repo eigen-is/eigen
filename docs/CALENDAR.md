@@ -349,7 +349,7 @@ A message names the address the mailbox has now, while the file keeps the addres
 
 An answer that arrives while the team's calendar is off stays a mail in the mailbox and is not applied later. One the spam filter held applies when a member moves it out of Junk ([MAIL.md § Not spam lets through the invitation delivery held back](MAIL.md#not-spam-lets-through-the-invitation-delivery-held-back)).
 
-Accepted: after the team's address changes, a guest's calendar app may show the next update as a new event, since it comes from an organizer it doesn't know, and an answer to the old address bounces. Reopen if teams change addresses often.
+Accepted: after the team's address changes, a guest's calendar app may show the next update as a new event, since it comes from an organizer it doesn't know. An answer to the old address still arrives, because that address stays with the team as an extra one until an admin removes it. Reopen if teams change addresses often.
 
 ## An occurrence message names the series
 

@@ -1,9 +1,7 @@
-// Answers Postfix's questions about an address on the mail domain, one answer per lookup in socketmap's words. The
-// alias map expands a team's address to its members with a mailbox here, with the admins while no active member has one,
-// and rewrites an extra address of a team mailbox to the main one; the mailbox map takes a member's account, a team
-// mailbox's main address, and a role address while an admin is there to take its mail; the internal map refuses
-// outside mail to an internal-only team. Postfix asks over the lookup socket while a message arrives; for any other
-// address the answer is that none is found.
+// Answers Postfix's questions about an address on the mail domain, which it asks over the lookup socket while a message
+// arrives, in socketmap's words. The alias map turns a team's address into its members', or a team mailbox's extra
+// address into its main one; the mailbox map says whether an address gets mail here, such as a member's; the internal
+// map refuses outside mail to an internal-only team.
 
 import { isInternalAddress } from '../config/server-config';
 import { teamMembersWithMailbox } from '../team/team-address';

@@ -38,20 +38,20 @@ Postfix asks the API's `alias` map about every recipient (`lookupRecipient`). Fo
 
 Accepted: after the rewrite nothing says which address a message was sent to. Its To or Cc line usually does, but not for Bcc or a mailing list. Without the rewrite a message to two addresses of one mailbox would arrive twice.
 
-Accepted: after a rollback the older build takes every team row for a main address. Mail to an extra address of a team mailbox then reaches the members as copies, Internal only doesn't hold for the extra addresses, and saving the team's address deletes them. A person's extra address is refused. Nothing that arrived is lost. Reopen if a release has to be rolled back on servers that use extra addresses.
-
 ## Step 1: teams
 
 This is what #35 asks for.
 
-- **One save, which sends only what changed.** `PUT /team/:ownerId/address` gains an optional `aliases: { add, remove }`, and the team's settings answer gains the list, so there is no new route. A share sends its changes the same way ([ACL.md](../ACL.md#acl-route)), so two admins can't undo each other's extra addresses, and an Admin tab from before the update removes nothing. Adding an address the team has, or removing one it doesn't have, does nothing.
+- **One request per change.** `PUT /team/:ownerId/address` takes the main address, or `{ add }` or `{ remove }` with one extra address, so there is no new route, and the team's settings answer gains the list. Two admins can't undo each other's extra addresses, and an Admin tab from before the update removes nothing. Adding an address the team has, or removing one it doesn't have, does nothing.
+- **A section of its own.** Admin lists them under the team's settings, where Add opens a dialog for one address and a button on each row removes it after a question.
+- **A renamed address stays as an extra one**, so its mail still arrives until an admin removes it. Making an extra address the main one swaps the two.
 - **The mode doesn't touch the list.** Switching between a mailbox and copies keeps the extra addresses. Turning the team's mail off removes them, and Admin says so before the save.
-- **Both team functions assume one row.** `getTeamAddress` reads the team's first row, and `setTeamAddress` deletes all of them on every save. Both must look at the unmarked row. In one transaction a save removes extra addresses, updates the main row in place, then adds. A main address that is still one of the team's extra ones is refused.
-- **An address in use is refused both ways.** `setTeamAddress` already asks `addressOwner`, and the refusal names the address. The account hook and a restore already refuse a team's address, so they refuse its extra ones too.
+- **One unmarked row per team.** `getTeamAddress` reads it, and `setTeamAddress` marks the old main row as extra and writes the new one in one transaction.
+- **An address in use is refused both ways.** `setTeamAddress` already asks `addressOwner`, and the dialog shows the refusal under its field. The account hook and a restore already refuse a team's address, so they refuse its extra ones too.
 - **Signing in stays with the main address.** `verifyMailLogin` must refuse an extra one, which it would otherwise accept.
 - **Reply all in a team mailbox leaves the extra addresses out**, or an answer to a mail for `press@` goes to `press@` again. `MyTeam` carries them to the Mail app.
-- **The security log names them.** `team.address-changed` gets the extra addresses the save added and removed, also when nothing else changed and when the team's mail is turned off. Otherwise an admin could point a leaver's address at anyone, themselves included, without a trace.
-- **A team has at most 30**, counted after the save.
+- **The security log names them.** `team.address-added` and `team.address-removed` name one each, and `team.address-changed` names those that go when the team's mail is turned off. Otherwise an admin could point a leaver's address at anyone, themselves included, without a trace.
+- **A team has at most 30**, which only adding one checks, so a rename always works.
 - **The calendar needs nothing.** An invitation to a team stays a plain message, whichever address it was sent to, and a team still organizes as its main address.
 
 ## Step 2: writing from an extra address
@@ -101,7 +101,7 @@ Mail to a removed address is refused, and the address is free for anyone. Deleti
 
 ## Not now
 
-Changing a main address. The old one could stay behind as an extra address, but [other things break too](../IDENTITY.md#an-address-cannot-change) when an address changes. A column that says who proved an address, an admin or a sign-in provider, belongs to that work.
+Changing a person's main address. The old one could stay behind as an extra address, but [other things break too](../IDENTITY.md#an-address-cannot-change) when an address changes. A column that says who proved an address, an admin or a sign-in provider, belongs to that work.
 
 ## Size and order
 

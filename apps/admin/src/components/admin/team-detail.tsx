@@ -1,6 +1,7 @@
 // The detail of one team on the Admin app's teams page: its name, picture and settings, then groups such as its extra
-// mail addresses, its mounts and its members, and a danger zone at the foot that deletes the team. The organization's default team, which every user joins,
-// can't be deleted, so it has no danger zone. A user's detail has the same groups, so the two read as one design.
+// mail addresses, its mounts and its members, and a danger zone at the foot that deletes the team. The organization's
+// default team, which every user joins, can't be deleted, so it has no danger zone. A user's detail has the same
+// groups, so the two read as one design.
 
 import { useNavigate } from '@tanstack/react-router';
 import { useRemoveTeam } from '@workspace/lib/admin';
