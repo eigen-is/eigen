@@ -141,6 +141,12 @@ describe('Mail — forwarding a message with its attachments', () => {
         expect((await partBytes(sent.id, 1, 'invoice.pdf')).toString()).toBe(PDF_BYTES);
     });
 
+    test('an opened message names its parts without their Content-ID', async () => {
+        const original = await messageBySubject('inbox', SUBJECT);
+        expect(original.html).toContain('<img src="data:image/png;base64,');
+        expect(original.attachments.map((a) => a.contentId)).toEqual([undefined, undefined]);
+    });
+
     test('a part removed in the composer is not sent', async () => {
         const original = await messageBySubject('inbox', SUBJECT);
         const invoice = findOrFail(original.attachments, (a) => a.filename === 'invoice.pdf');

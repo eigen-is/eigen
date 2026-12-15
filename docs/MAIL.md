@@ -32,9 +32,9 @@ The row the list, the search and the live events return (`EmailSummary`) leaves 
 
 Sanitizing the HTML costs more than parsing, and almost nothing that parses a message wants its body. So `parseEml`, used by the index, the sync and attachment reads, returns `html: null` by type. Only `parseEmlForReader` sanitizes, and only `MaildirStore.getMessage` calls it; the `.eml` preview sanitizes on its own ([PREVIEWS.md](PREVIEWS.md#the-eml-payload-is-where-a-message-is-made-safe)). A caller that never asked for a body can't get an unsanitized one.
 
-The parser leaves a body's `cid:` references as written, and only those two put the images in (`inlineCidImages`). Every reference is a full copy of its image, so a body may hold each image once plus `REPEATED_IMAGES_MAX_LENGTH` of repeats, and any reference past that stays a `cid:`, which shows as a missing image.
+The parser leaves a body's `cid:` references as written, and only those two put the images in (`inlineCidImages`). Every reference is a full copy of its image, so a body may hold each image once plus `REPEATED_IMAGES_MAX_LENGTH` of repeats. The first copy of an image is always placed, and a repeat past the limit stays a `cid:`, which shows as a missing image.
 
-The text of an HTML mail is its words alone, with no `>`, bullets, list numbers or ruled lines. It only feeds the list's snippet and the search, and a prefix on every line at every level would let nested quotes outgrow the mail many times over.
+The text of an HTML mail is its words alone, with no `>`, bullets, list numbers or ruled lines. It feeds the list's snippet and the search, the `text` of an `.eml` preview (`EmlPreview`), and the composer's plain text (`bodyText` in `initFields`, `use-draft.ts`) when a draft is HTML only. A prefix on every line at every level would let nested quotes outgrow the mail many times over.
 
 ## The reader holds back what a message would fetch until Load images
 
