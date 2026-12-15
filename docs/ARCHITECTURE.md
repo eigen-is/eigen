@@ -75,7 +75,7 @@ Paths are under `apps/api/src/` unless they say otherwise.
 | **Home relay** | `lib/home/home-relay.ts` | Every call from one Home into another: `pushToHomes()` to deliver a message, `getFromHomes()` for a read across many, and `broadcastToHomes()` for the open tabs of loaded Homes. It opens with `getHomeInTurn()`, so at most four closed Homes build at once ([SCALABILITY.md](SCALABILITY.md#every-cross-home-call-goes-through-the-relay)) |
 | **Data epoch** | `lib/home/data-epoch.ts` | Changes on a restore or update, so a stale tab reloads ([SSE.md](SSE.md#a-restore-reloads-every-tab-of-the-home)) |
 | **Scheduler** | `lib/scheduler/` | In-process periodic jobs, registered in `jobs.ts` |
-| **Document transforms** | `lib/document/transform/` | Every CPU-heavy transform in a bounded child process ([DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md)) |
+| **Document transforms** | `lib/document/transform/` | Every CPU-heavy transform, and the cleaning of a mail's HTML, in a bounded child process ([DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md)) |
 | **Previews** | `lib/preview/` | Version-keyed preview cache and thumbnails ([PREVIEWS.md](PREVIEWS.md)) |
 | **Upload pipeline** | `lib/mount/upload-queue.ts` | Write-behind uploads of an `s3` mount's databases, one queue per mount ([SYNC.md](SYNC.md)) |
 | **Versioning** | `lib/versioning/` | Opt-in snapshots inside the container ([STORAGE.md](STORAGE.md#version-snapshots-live-inside-the-container)) |

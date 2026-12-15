@@ -152,12 +152,16 @@ export type SheetsRestoreJob = {
 // The parts one document's state names.
 export type ReferencesJob = { kind: 'references'; documentType: DriveCollabType; source: YjsStatePayload };
 
+// The HTML of a message someone opens, cleaned for the reader. Its inline images are left out and named by `cid:`.
+export type MailBodyJob = { kind: 'mail-body'; documentType: 'mail'; html: string };
+
 export type DocumentTransformRequest =
     | (CollabTransformJob & { source: YjsStatePayload })
     | (BytesTransformJob & { data: ArrayBuffer })
     | SheetsCompactionJob
     | SheetsRestoreJob
-    | ReferencesJob;
+    | ReferencesJob
+    | MailBodyJob;
 
 // The warnings that count what a read skipped, an import left out or an export cut.
 export const COUNTED_WARNING_CODES = [
@@ -281,6 +285,7 @@ export type SheetsCompactionResult = { snapshot: ArrayBuffer; folded: number };
 export type SheetsRestoreResult = { snapshot: ArrayBuffer };
 // The media files and comment threads the job's document names.
 export type ReferencesResult = { references: DocumentReferences };
+export type MailBodyResult = { html: string };
 
 export type TransformResult =
     | PreviewResult
@@ -293,12 +298,19 @@ export type TransformResult =
     | SlidesImportTransformResult
     | SheetsCompactionResult
     | SheetsRestoreResult
-    | ReferencesResult;
+    | ReferencesResult
+    | MailBodyResult;
 
 // Which result a job kind produces, keyed off the job discriminants, so a captured request (job + source) resolves the
 // same. A future arm resolves to `never` and fails to compile at its callsite.
 export type TransformResultFor<
-    R extends CollabTransformJob | BytesTransformJob | SheetsCompactionJob | SheetsRestoreJob | ReferencesJob,
+    R extends
+        | CollabTransformJob
+        | BytesTransformJob
+        | SheetsCompactionJob
+        | SheetsRestoreJob
+        | ReferencesJob
+        | MailBodyJob,
 > = R extends { kind: 'preview' }
     ? PreviewResult
     : R extends { kind: 'extract-text' }
@@ -313,15 +325,17 @@ export type TransformResultFor<
               ? SheetsRestoreResult
               : R extends { kind: 'references' }
                 ? ReferencesResult
-                : R extends SheetsInsertJob
-                  ? SheetsInsertTransformResult
-                  : R extends { targetType: 'eigensheets' }
-                    ? SheetsImportTransformResult
-                    : R extends { targetType: 'eigendoc' }
-                      ? DocImportTransformResult
-                      : R extends { targetType: 'eigenslides' }
-                        ? SlidesImportTransformResult
-                        : never;
+                : R extends { kind: 'mail-body' }
+                  ? MailBodyResult
+                  : R extends SheetsInsertJob
+                    ? SheetsInsertTransformResult
+                    : R extends { targetType: 'eigensheets' }
+                      ? SheetsImportTransformResult
+                      : R extends { targetType: 'eigendoc' }
+                        ? DocImportTransformResult
+                        : R extends { targetType: 'eigenslides' }
+                          ? SlidesImportTransformResult
+                          : never;
 
 export type DocumentTransformResponse =
     | { ok: true; result: TransformResult; warnings: TransformWarning[] }
@@ -352,6 +366,7 @@ export function inputBytesOf(request: DocumentTransformRequest): number {
     if (request.kind === 'compact' || request.kind === 'restore') {
         return textBytes([request.snapshot, ...request.entries, request.kind === 'restore' ? request.current : null]);
     }
+    if (request.kind === 'mail-body') return textBytes([request.html]);
     let bytes = request.source.snapshot?.data.byteLength ?? 0;
     for (const update of request.source.updates) bytes += update.data.byteLength;
     return bytes;
@@ -364,6 +379,7 @@ function textBytes(texts: readonly (string | null | undefined)[]): number {
 export function resultBytes(result: TransformResult): number {
     if ('body' in result) return Buffer.byteLength(result.body);
     if ('text' in result) return Buffer.byteLength(result.text);
+    if ('html' in result) return Buffer.byteLength(result.html);
     if ('data' in result) return result.data.byteLength;
     if ('snapshot' in result) return result.snapshot.byteLength;
     if ('references' in result) return Buffer.byteLength(JSON.stringify(result.references));

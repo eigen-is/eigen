@@ -4,6 +4,7 @@
 // shortcuts.
 
 import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router';
+import { AppError, isRefusal } from '@workspace/lib/api-error';
 import { JUNK_MAX_AGE_DAYS } from '@workspace/lib/constants/mail';
 import { canonicalMailbox, MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import { usePathInfos } from '@workspace/lib/drive';
@@ -14,8 +15,9 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import { isEmailDraft } from '@workspace/lib/types/mail';
 import { cleanAddress } from '@workspace/lib/validation';
+import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
-import { EmptyState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
+import { EmptyState, ErrorState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmailDetail, EmailDetailToolbar } from '../components/mail/email-detail';
@@ -58,7 +60,13 @@ function MailRoute() {
     // starts a new compose session, which remounts the composer.
     const { prefillDraft, forwardedParts, composeSessionKey } = useLocation().state;
 
-    const { data: selectedEmail = null, isPending: isEmailPending, isFetching: isEmailFetching } = useEmail(mailId);
+    const {
+        data: selectedEmail = null,
+        isPending: isEmailPending,
+        isFetching: isEmailFetching,
+        error: emailError,
+        refetch: refetchEmail,
+    } = useEmail(mailId);
     // The composer reads its draft only as it mounts, so after a reload it waits too. The id auto-save adds mid-session
     // comes with the saved draft already in the cache, so it never waits here.
     const isMissing = !!mailId && !selectedEmail;
@@ -257,7 +265,7 @@ function MailRoute() {
         isEmailPending ? (
             <LoadingState />
         ) : (
-            <EmptyState message="Email not found" />
+            <UnopenedEmail error={emailError} onRetry={() => refetchEmail()} />
         )
     ) : isComposing ? (
         <EmailDraft
@@ -369,6 +377,18 @@ function MailRoute() {
                 </ListDetailLayout>
             </div>
         </>
+    );
+}
+
+// The server says why a message doesn't open, such as a busy moment or a draft too large for the composer.
+function UnopenedEmail({ error, onRetry }: { error: Error | null; onRetry: () => void }) {
+    if (!error || (error instanceof AppError && error.status === 404)) return <EmptyState message="Email not found" />;
+    return (
+        <ErrorState
+            message="Could not open this email."
+            detail={error.message}
+            action={!isRefusal(error) && <Button onClick={onRetry}>Try again</Button>}
+        />
     );
 }
 

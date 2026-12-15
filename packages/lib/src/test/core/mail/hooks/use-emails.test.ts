@@ -27,7 +27,7 @@ import { installTransferHarness, OWNER, toasts } from '../../../transfer-harness
 installTransferHarness();
 
 const { act } = await import('react');
-const { useDeleteEmails, useEmail, useEmails, useMoveEmails, useSetEmailFlags } = await import(
+const { useDeleteEmails, useEmail, useEmailById, useEmails, useMoveEmails, useSetEmailFlags } = await import(
     '../../../../core/mail/hooks/use-emails'
 );
 const { handleMailSSEvent } = await import('../../../../core/mail/sse-handlers');
@@ -73,6 +73,10 @@ const server = {
     inJunk: new Set<string>(),
     inbox: [FIRST, SECOND],
     refuseMoves: false,
+    // What opening a message answers instead of it, and the signal of the last one left without an answer.
+    refuseOpen: undefined as { status: number; message: string } | undefined,
+    holdOpen: false,
+    openSignal: undefined as AbortSignal | null | undefined,
     // Messages whose file the server can't move, which a move answers as failed.
     stuck: new Set<string>(),
     waitingLists: [] as (() => void)[],
@@ -95,6 +99,9 @@ afterEach(() => {
     server.inJunk.clear();
     server.inbox = [FIRST, SECOND];
     server.refuseMoves = false;
+    server.refuseOpen = undefined;
+    server.holdOpen = false;
+    server.openSignal = undefined;
     server.stuck.clear();
     server.waitingLists.length = 0;
     server.listRequests = 0;
@@ -159,7 +166,12 @@ function installServer(): void {
                 return Response.json({ failed: [] });
             }
             const opened = server.inbox.find((e) => url.endsWith(`/message/${e.id}`));
-            if (method === 'GET' && opened) return Response.json(opened);
+            if (method === 'GET' && opened) {
+                server.openSignal = init?.signal;
+                if (server.holdOpen) return new Promise<Response>(() => {});
+                if (server.refuseOpen) return new Response(server.refuseOpen.message, server.refuseOpen);
+                return Response.json(opened);
+            }
             if (method === 'PUT' && url.endsWith('/message/flags')) {
                 const { ids, read }: { ids: string[]; read: boolean } = JSON.parse(String(init?.body));
                 return new Promise<Response>((resolve) =>
@@ -261,7 +273,7 @@ async function openMessage() {
     const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
     server.tab = queryClient;
     const { latest, unmount } = await renderHook(
-        () => ({ open: useEmail(FIRST.id), remove: useDeleteEmails() }),
+        () => ({ open: useEmail(FIRST.id), remove: useDeleteEmails(), getById: useEmailById() }),
         queryClient,
     );
     await settle();
@@ -548,6 +560,37 @@ describe('mail that arrives', () => {
         await answerAllLists();
         expect(server.listRequests).toBe(before + 1);
         expect(cachedIds(queryClient, INBOX)).toEqual([LATE.id, FIRST.id, SECOND.id]);
+        await unmount();
+    });
+});
+
+describe('a message that opens', () => {
+    test('is no longer asked for once its reader leaves', async () => {
+        server.holdOpen = true;
+        const { unmount } = await openMessage();
+        expect(server.openSignal?.aborted).toBe(false);
+        await unmount();
+        expect(server.openSignal?.aborted).toBe(true);
+    });
+
+    test.each([
+        [503, 2],
+        [422, 1],
+    ])('answered with a %i is asked for %i times', async (status, requests) => {
+        server.refuseOpen = { status, message: 'No' };
+        const { queryClient, unmount } = await openMessage();
+        await afterTheRefetchWaits();
+        expect(server.requests).toHaveLength(requests);
+        expect(queryClient.getQueryState(emailKeys.detail(OWNER, FIRST.id))?.error?.message).toBe('No');
+        await unmount();
+    });
+
+    test('says why when a reply or a forward cannot read it', async () => {
+        server.refuseOpen = { status: 503, message: 'Busy' };
+        const { latest, unmount } = await openMessage();
+        await afterTheRefetchWaits();
+        expect(await latest.getById(FIRST.id)).toBeNull();
+        expect(toasts).toEqual(['error: Busy']);
         await unmount();
     });
 });

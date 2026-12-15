@@ -106,7 +106,7 @@ function parseBytes(bytes: Buffer): ParsedMail {
             );
             html.push(`<table class="mp_head">${cells.join('\n')}</table>`);
         }
-        if (hasText) text.push(`\n${rows.map((row) => `${row.key}: ${row.text}`).join('\n')}\n`);
+        if (hasText || hasHtml) text.push(`\n${rows.map((row) => `${row.key}: ${row.text}`).join('\n')}\n`);
     };
 
     const render = (part: MimePart, alternative: boolean): void => {
@@ -114,7 +114,7 @@ function parseBytes(bytes: Buffer): ParsedMail {
         const body = bodies.get(part);
         if (body) {
             if (part.contentType === 'text/html') {
-                if ((!alternative && hasText) || (part.parent === null && !hasText)) text.push(htmlToText(body));
+                if (!alternative || !hasText) text.push(htmlToText(body));
                 html.push(body);
             } else {
                 text.push(body);

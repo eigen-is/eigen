@@ -44,15 +44,30 @@ describe('findLinks', () => {
 
     test.each([
         'a=bob@example.com',
-        'ann/bob@example.com',
+        'bounce+bob=example.com@example.org',
         'o’brien@example.com',
         '張@example.com',
         'bob@example.com_old',
+        'old_bob@example.com_',
+        '_@example.com_',
+        'bob.@example.com',
+        '"bob smith"@example.com',
         'bob@mail.example.com-old',
         'bob@example.みんな',
         `${'a'.repeat(250)}@example.com`,
     ])('%s makes no link, since only a part of it could', (address) => {
         expect(findLinks(`Mail ${address} today`)).toEqual([]);
+    });
+
+    test.each([
+        ['Name|bob@example.com|Phone', ['bob@example.com']],
+        ['tel.123/bob@example.com', ['bob@example.com']],
+        ['info@example.com/sales@example.com', ['info@example.com', 'sales@example.com']],
+        ['_bob@example.com_', ['bob@example.com']],
+        ['__bob_smith@example.com__.', ['bob_smith@example.com']],
+        ['_bob@example.com', ['_bob@example.com']],
+    ])('the address in %s links without what is around it', (text, addresses) => {
+        expect(hrefs(text)).toEqual(addresses.map((address) => `mailto:${address}`));
     });
 
     test('an address between words of a script without spaces still links', () => {
@@ -70,10 +85,15 @@ describe('findLinks', () => {
             { start: 7, end: 27, href: 'https://bsky.app/profile/reinder.bsky.social' },
             { start: 34, end: 51, href: 'mailto:hello@example.com' },
         ]);
+        expect(linked('.@ann or "@bob"')).toEqual(['@ann', '@bob']);
     });
 
     test('a URL does not start in the middle of a word', () => {
         expect(hrefs('xhttps://example.com foo.www.example.com')).toEqual([]);
+    });
+
+    test.each(['mailto:.', 'https://)', 'http://...', 'mailto:bob@.'])('%s has no address to link', (text) => {
+        expect(findLinks(`(${text} `)).toEqual([]);
     });
 
     test('trailing sentence punctuation stays outside the link', () => {
@@ -130,18 +150,16 @@ describe('findLinks', () => {
     test.each([
         ['links that brackets hold together', '(https://example.com/a),'],
         ['a word with no end', "a'"],
+        ['underscores around nothing', '_'],
     ])('reading %s takes linear time', async (_name, unit) => {
-        const read = (text: string) => () => {
-            for (let round = 0; round < 12; round++) findLinks(text);
+        // Short enough that a regression fails within seconds, and read often enough for costRatio's floor.
+        const read = (repeated: string) => {
+            const text = repeated.repeat(600 / repeated.length);
+            return { run: () => Array.from({ length: 5000 }, () => findLinks(text).length) };
         };
-        const length = 60_000;
 
-        // About 1 in one pass; 36 and up when the text is read again from each link or letter.
-        const ratio = await costRatio(
-            { run: read(unit.repeat(length / unit.length)) },
-            { run: read('https://example.com/a '.repeat(length / 22)) },
-        );
-        expect(ratio).toBeLessThan(6);
+        // About 1 in one pass; 16 and up when the text is read again from each link or letter.
+        expect(await costRatio(read(unit), read('https://example.com/a '))).toBeLessThan(4);
     });
 });
 

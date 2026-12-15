@@ -11,19 +11,21 @@ type TextLink = { start: number; end: number; href: string };
 // letters beside an address are the sentence around it.
 const LETTER = String.raw`a-z\u0300-\u036f\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}`;
 const LOCAL_CHAR = String.raw`[${LETTER}\d_+\-]`;
-// What else a local part may hold. With one of these inside, an address links only when it is a plain ' or &.
-const LOCAL_SYMBOL = "[.!#$%&'’*/=?^`{|}~]";
+// What else a local part may hold. With one of these inside, an address links only when it is a plain ' or &. A | or /
+// may stand there too, but in text it separates one address from the next.
+const LOCAL_SYMBOL = "[.!#$%&'’*=?^`{}~]";
 const LOCAL_PART = `${LOCAL_CHAR}+(?:[.'&]${LOCAL_CHAR}+)*`;
 const EMAIL_DOMAIN = String.raw`(?:[${LETTER}\d\-]+\.)+(?:xn--[a-z\d\-]*[a-z\d]|[${LETTER}]{2,})`;
 const DOMAIN = String.raw`(?:[a-z0-9\-]+\.)+[a-z]{2,}`;
 
-// An address is found whole or not at all, since a part of one is somebody else's. A URL is found by its start.
+// An address is found whole or not at all, since a part of one is somebody else's, and underscores on both sides of it
+// are emphasis. A URL is found by its start.
 const LINK_RE = new RegExp(
     [
         String.raw`(?<url>(?<![\w@])(?:https?://|mailto:(?:${LOCAL_PART}@)?)(?=[^\s<>"']))`,
-        String.raw`(?<email>(?=${LOCAL_CHAR})(?<!${LOCAL_CHAR}${LOCAL_SYMBOL}*|[.@])${LOCAL_PART}@${EMAIL_DOMAIN}(?!\.?-*[${LETTER}\d_]|\.\p{L}))`,
+        String.raw`(?=${LOCAL_CHAR})(?<!${LOCAL_CHAR}${LOCAL_SYMBOL}*|[.@])(?<emphasis>_+(?!_))?(?<email>${LOCAL_PART}@${EMAIL_DOMAIN})\k<emphasis>(?!\.?-*[${LETTER}\d_]|\.\p{L})`,
         String.raw`(?<www>(?<![\w@./\-])www\.${DOMAIN}(?::\d+)?(?<path>[/?#])?)`,
-        String.raw`(?<handle>(?<![\p{L}\p{M}\w@])@[a-z0-9_][a-z0-9._\-]*[a-z0-9](?![${LETTER}\d_]))`,
+        String.raw`(?<handle>(?<![\p{L}\p{M}\w][."]?|@)@[a-z0-9_][a-z0-9._\-]*[a-z0-9](?![${LETTER}\d_]))`,
     ].join('|'),
     'giu',
 );
@@ -43,10 +45,11 @@ export function findLinks(text: string): TextLink[] {
     let match: RegExpExecArray | null;
     LINK_RE.lastIndex = 0;
     while ((match = LINK_RE.exec(text)) !== null) {
-        const { url, email, www, path, handle } = match.groups ?? {};
+        const { url, emphasis = '', email, www, path, handle } = match.groups ?? {};
         if (email && !validateEmailAddress(email)) continue;
-        const start = match.index;
-        const end = url || path ? urlEnd(text, LINK_RE.lastIndex) : LINK_RE.lastIndex;
+        const start = match.index + emphasis.length;
+        const end = url || path ? urlEnd(text, LINK_RE.lastIndex) : LINK_RE.lastIndex - emphasis.length;
+        if (url && end <= LINK_RE.lastIndex) continue; // nothing behind the scheme
         const linked = text.slice(start, end);
         let href = linked; // http(s):// and mailto: link as written
         if (email) href = `mailto:${linked}`;
