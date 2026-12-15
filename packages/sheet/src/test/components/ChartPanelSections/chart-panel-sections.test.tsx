@@ -156,7 +156,7 @@ test('a selected chart shows the shared sections, its data range rows inside the
         'Shape',
         'Sketch',
     ]);
-    const section = field('input[aria-label="Data range"]').closest('.border-b');
+    const section = field('input[aria-label="Data range"]').closest('.app-section');
     expect(section?.querySelector('h4')?.textContent).toBe('Chart');
 });
 
