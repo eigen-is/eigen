@@ -12,6 +12,7 @@ import { AppError, authFailure, onMutationError } from '../../api-error';
 import { authClient } from '../../auth/hooks/use-auth-client';
 import { useIsGuest } from '../../auth/hooks/use-is-guest';
 import { usePublicConfig } from '../../public/hooks/use-public';
+import { invalidateTeams } from '../../team';
 import { adminKeys, invalidateAdminMembers, invalidateAdminUsers } from './keys';
 
 const MEMBERS_PAGE_SIZE = 100;
@@ -135,7 +136,8 @@ export function useSignOutEverywhere() {
     });
 }
 
-// The users list shows Deactivated and Last active, which this changes, so it reads them again however it ends.
+// The users list shows Deactivated and Last active, and each team's settings whether an active member has a mailbox
+// here, so both are read again however it ends.
 export function useSetUserActive() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -144,7 +146,10 @@ export function useSetUserActive() {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onSettled: () => invalidateAdminUsers(queryClient),
+        onSettled: () => {
+            invalidateAdminUsers(queryClient);
+            invalidateTeams(queryClient);
+        },
         onError: onMutationError,
     });
 }

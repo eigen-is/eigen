@@ -1,3 +1,6 @@
+// The query keys of a team's data, such as its settings, members and mounts, with the invalidations that other
+// domains share, such as the admin hooks that change who is in a team.
+
 import type { QueryClient } from '@tanstack/react-query';
 
 export const teamKeys = {
@@ -7,6 +10,10 @@ export const teamKeys = {
     members: (teamId: string) => [...teamKeys.owner(teamId), 'members'] as const,
     mounts: (teamId: string) => [...teamKeys.owner(teamId), 'mounts'] as const,
 };
+
+export function invalidateTeams(queryClient: QueryClient): void {
+    queryClient.invalidateQueries({ queryKey: teamKeys.all });
+}
 
 export function invalidateTeamSettings(queryClient: QueryClient, teamId: string): void {
     queryClient.invalidateQueries({ queryKey: teamKeys.settings(teamId) });

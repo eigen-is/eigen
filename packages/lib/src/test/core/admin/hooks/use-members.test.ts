@@ -126,6 +126,7 @@ afterAll(() => {
 const { act } = await import('react');
 const { QueryClient } = await import('@tanstack/react-query');
 const { adminKeys } = await import('../../../../core/admin/hooks/keys');
+const { teamKeys } = await import('../../../../core/team/hooks/keys');
 const { wasToasted } = await import('../../../../core/api-error');
 const {
     useAllowSso,
@@ -313,5 +314,21 @@ test('Deactivate and Reactivate each send one write, toast nothing, and read the
     expect(wasToasted(failed.failure)).toBe(true);
     for (const { invalidated } of [deactivated, reactivated, failed]) {
         expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+    }
+});
+
+// The settings say whether any active member has a mailbox here, and a person may be in any team.
+test("Deactivate and Reactivate read every team's settings again", async () => {
+    for (const active of [false, true]) {
+        const { queryClient } = trackingClient();
+        for (const teamId of ['t1', 't2']) queryClient.setQueryData(teamKeys.settings(teamId), {});
+        const { latest, unmount } = await renderHook(() => useSetUserActive(), queryClient);
+        await act(async () => {
+            await latest.mutateAsync({ userId: 'u1', active });
+        });
+        await unmount();
+        for (const teamId of ['t1', 't2']) {
+            expect(queryClient.getQueryState(teamKeys.settings(teamId))?.isInvalidated).toBe(true);
+        }
     }
 });
