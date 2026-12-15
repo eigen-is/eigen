@@ -1,20 +1,19 @@
 // The one loop that reads a stream chunk by chunk, such as a request body or a storage read, and the event
-// loop turn it gives every 2 MiB, so a large local file never holds the API while it is read. A storage
-// read runs it with an idle deadline; a request body or a local file runs it without one. Other long
-// loops, such as a backup's walk over a drive or a bulk change of messages or contacts, take the same turn
+// loop turn it gives every 2 MiB, so a large local file never holds the API while it is read. The chunks are
+// pulled, so a slow consumer, such as a browser taking a download through `streamBody`, slows the read. Other
+// long loops, such as a backup's walk over a drive or a bulk change of messages or contacts, take the same turn
 // between steps, and `inChunks` gives a batch that turn between its chunks, such as a storage delete's.
 
 import { ApiError, payloadTooLarge, storageUnavailable } from './errors';
 
 const YIELD_EVERY_BYTES = 2 * 1024 * 1024;
 
-// Answers the total, and a 413 past maxBytes. With idleMs it is a storage read: silence for idleMs, an aborted
-// signal or a failed read cancels it and answers 503.
-export async function consumeStream(
+// A 413 past maxBytes. With idleMs it is a storage read: a read silent for idleMs, an aborted signal or a failed
+// read cancels it and answers 503. The time a consumer takes between two reads does not count.
+export async function* readChunks(
     stream: ReadableStream<Uint8Array>,
-    onChunk: (chunk: Uint8Array) => void,
     opts: { idleMs?: number; maxBytes?: number; signal?: AbortSignal } = {},
-): Promise<number> {
+): AsyncGenerator<Uint8Array> {
     const { idleMs, maxBytes = Number.POSITIVE_INFINITY, signal } = opts;
     let reader: ReadableStreamDefaultReader<Uint8Array>;
     try {
@@ -25,42 +24,71 @@ export async function consumeStream(
         throw storageUnavailable(error);
     }
     let stopped = false;
-    const stop = () => {
-        stopped = true;
+    const cancel = () => {
         reader.cancel().catch(() => {});
     };
-    const timer = idleMs === undefined ? undefined : setTimeout(stop, idleMs);
+    const stop = () => {
+        stopped = true;
+        cancel();
+    };
     signal?.addEventListener('abort', stop);
     if (signal?.aborted) stop();
     let size = 0;
     let unyielded = 0;
     try {
         while (true) {
-            timer?.refresh();
+            const timer = idleMs === undefined ? undefined : setTimeout(stop, idleMs);
+            const { done, value } = await reader
+                .read()
+                .catch((error: unknown) => {
+                    if (idleMs === undefined || error instanceof ApiError) throw error;
+                    console.error('Storage read failed:', error);
+                    throw storageUnavailable(error);
+                })
+                .finally(() => clearTimeout(timer));
             // A read pending when cancel() runs resolves done rather than throwing, hence the flag.
-            const { done, value } = await reader.read().catch((error: unknown) => {
-                if (idleMs === undefined || error instanceof ApiError) throw error;
-                console.error('Storage read failed:', error);
-                throw storageUnavailable(error);
-            });
             if (stopped) throw storageUnavailable();
-            if (done) return size;
+            if (done) return;
             size += value.byteLength;
             if (size > maxBytes) throw payloadTooLarge();
-            onChunk(value);
+            yield value;
             unyielded += value.byteLength;
             if (unyielded >= YIELD_EVERY_BYTES) {
                 unyielded = 0;
                 await eventLoopTurn();
             }
         }
-    } catch (error) {
-        reader.cancel().catch(() => {});
-        throw error;
     } finally {
-        clearTimeout(timer);
         signal?.removeEventListener('abort', stop);
+        cancel();
     }
+}
+
+// A response body, at most one chunk ahead of its reader. An abort errors it at once and ends the generator, and a
+// cancel aborts. The reads behind the generator take the same controller's signal, as return() waits for one that hangs.
+export function streamBody(chunks: AsyncGenerator<Uint8Array>, abort: AbortController): ReadableStream<Uint8Array> {
+    const { signal } = abort;
+    const push = async (controller: ReadableStreamDefaultController<Uint8Array>) => {
+        const { done, value } = await chunks.next();
+        if (done) controller.close();
+        else controller.enqueue(value);
+    };
+    return new ReadableStream({
+        start(controller) {
+            const stop = () => {
+                controller.error(signal.reason);
+                chunks.return(undefined).catch(() => {});
+            };
+            // Asked for at once, even for a client that left already: return() on a generator that never started runs
+            // no `finally`. It also fills the stream's default queue of one chunk.
+            const first = push(controller);
+            if (signal.aborted) stop();
+            else signal.addEventListener('abort', stop, { once: true });
+            return first;
+        },
+        pull: push,
+        cancel: () => abort.abort(),
+    });
 }
 
 export function eventLoopTurn(): Promise<void> {

@@ -1,11 +1,19 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, spyOn, test } from 'bun:test';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { eventLoopTurn } from '../../lib/core';
-import { readStorageFile, STORAGE_TIMEOUT_MS, streamStorageFile } from '../../lib/storage/deadline';
+import { eventLoopTurn, streamBody } from '../../lib/core';
+import {
+    isMissingObjectCause,
+    openStorageFile,
+    readStorageFile,
+    STORAGE_TIMEOUT_MS,
+    streamStorageFile,
+} from '../../lib/storage/deadline';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { S3Storage } from '../../lib/storage/s3-storage';
 import { FakeS3Server } from '../fake-s3-server';
+import { STALL_BOUND_MS, settlesWithin, waitFor } from '../fault-storage-helpers';
+import { rejectionOf } from '../setup';
 
 // The real S3Storage against a fake S3 that answers 503 SlowDown, as Hetzner does under load. Bun's S3Client never
 // retries a read itself.
@@ -113,6 +121,79 @@ describe('S3 reads do not retry a definite answer', () => {
         await expect(read).rejects.toMatchObject({ status: 503 });
         expect(received).toBeGreaterThan(0);
         expect(fake.gets.get(bigKey)).toBe(1);
+    });
+});
+
+describe('openStorageFile', () => {
+    test('retries a throttled GET before it hands out the file', async () => {
+        fake.slowDowns.set(key, 1);
+        const chunks = await openStorageFile(storage.read('image.png'));
+        expect(fake.gets.get(key)).toBe(2);
+        const received: Uint8Array[] = [];
+        for await (const chunk of chunks) received.push(chunk);
+        expect(new Uint8Array(Bun.concatArrayBuffers(received))).toEqual(BYTES);
+        expect(fake.gets.get(key)).toBe(2);
+    });
+
+    test('a GET that keeps failing throws before there is a file to read', async () => {
+        fake.slowDowns.set(key, 3);
+        expect(await rejectionOf(openStorageFile(storage.read('image.png')))).toMatchObject({ status: 503 });
+        expect(fake.gets.get(key)).toBe(3);
+    });
+
+    test('a GET cut off after its first bytes fails the read and is not sent again', async () => {
+        await storage.write('big.bin', new Uint8Array(1024 * 1024).fill(7));
+        const bigKey = storage.getKey('big.bin');
+        fake.faults.set(bigKey, 'cut');
+        const chunks = await openStorageFile(storage.read('big.bin'));
+        let received = 0;
+        const drained = (async () => {
+            for await (const chunk of chunks) received += chunk.byteLength;
+        })();
+        expect(await rejectionOf(drained)).toMatchObject({ status: 503 });
+        expect(received).toBeGreaterThan(0);
+        expect(fake.gets.get(bigKey)).toBe(1);
+    });
+
+    test('a gone object throws as missing, and a refused one does not', async () => {
+        expect(isMissingObjectCause(await rejectionOf(openStorageFile(storage.read('missing.png'))))).toBe(true);
+        fake.faults.set(key, 'deny');
+        expect(isMissingObjectCause(await rejectionOf(openStorageFile(storage.read('image.png'))))).toBe(false);
+    });
+
+    test('an empty object has no chunks', async () => {
+        await storage.write('empty.bin', new Uint8Array());
+        const chunks = await openStorageFile(storage.read('empty.bin'));
+        expect(await chunks.next()).toEqual({ done: true, value: undefined });
+    });
+
+    // The generator waits for its GET, which only the abort ends before the 30 s idle deadline.
+    test.each([
+        ['stall', 'cancelled'],
+        ['stall', 'aborted'],
+        ['stall-body', 'cancelled'],
+        ['stall-body', 'aborted'],
+    ] as const)('a body whose GET hangs in a %s lets go at once when it is %s', async (fault, how) => {
+        await storage.write('big.bin', new Uint8Array(1024 * 1024).fill(7));
+        fake.faults.set(storage.getKey('big.bin'), fault);
+        const controller = new AbortController();
+        const ended = Promise.withResolvers<void>();
+        async function* chunks(): AsyncGenerator<Uint8Array> {
+            try {
+                yield* await openStorageFile(storage.read('big.bin'), { signal: controller.signal });
+            } finally {
+                ended.resolve();
+            }
+        }
+        const reader = streamBody(chunks(), controller).getReader();
+        const drained = (async () => {
+            while (!(await reader.read()).done);
+        })().catch(() => {});
+        await waitFor(() => fake.heldCount > 0);
+        if (how === 'cancelled') await reader.cancel();
+        else controller.abort();
+        expect(await settlesWithin([ended.promise, drained], STALL_BOUND_MS)).toBe(true);
+        await waitFor(() => fake.abandoned === 1);
     });
 });
 
