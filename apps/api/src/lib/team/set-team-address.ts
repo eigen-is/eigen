@@ -28,12 +28,13 @@ const ALSO_EXTRA = "The team's address can't also be an extra address";
 
 type Changed = { added: string[]; removed: string[] };
 
-// Besides what the team has now, it answers which extra addresses the save added and removed, for the security log.
+// Besides what the team has now, it answers what it had before and which extra addresses the save added and removed,
+// for the security log.
 export async function setTeamAddress(
     teamId: string,
     wanted: TeamAddress,
     aliases: TeamAliasChange = {},
-): Promise<TeamMail & Changed> {
+): Promise<TeamMail & Changed & { before: TeamAddress }> {
     const before = getTeamAddress(teamId);
     const { added, removed, ...saved } = await saveAddress(teamId, wanted, aliases);
     const ownerId = teamOwnerId(teamId);
@@ -42,7 +43,7 @@ export async function setTeamAddress(
     }
     // A Home decides once, when it opens, whether it has a mailbox.
     if (saved.mailbox !== before.mailbox) await evictHome(ownerId);
-    return { ...saved, aliases: getTeamAliases(teamId), added, removed };
+    return { ...saved, aliases: getTeamAliases(teamId), before, added, removed };
 }
 
 async function saveAddress(
