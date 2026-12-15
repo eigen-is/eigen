@@ -73,8 +73,12 @@ export function TeamAddressFields({
         draft.mail === 'mailbox' &&
         memberAddress(draft.address, mailDomain) !== memberAddress(saved.address, mailDomain)
     ) {
+        const old = memberAddress(saved.address, mailDomain);
+        const keptAsExtra = draft.aliases.some((alias) => alias.trim() && memberAddress(alias, mailDomain) === old);
         warnings.push(
-            "The old address is freed at once: mail to it is refused, and so is a guest's answer to an invitation already sent. Members must sign in again with the new address in their mail apps.",
+            keptAsExtra
+                ? 'Mail to the old address still arrives, as an extra address. Members must sign in again with the new address in their mail apps.'
+                : "The old address is freed at once: mail to it is refused, and so is a guest's answer to an invitation already sent. Members must sign in again with the new address in their mail apps.",
         );
     }
     if (saved.internalOnly && draft.mail === 'mailbox') {

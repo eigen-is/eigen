@@ -536,6 +536,8 @@ const CLOSED_WARNING =
     "The mailbox's mail stays on this server out of sight, and comes back when the mailbox is turned on again. Until then members can't open it, and the team's events stop sending updates to guests outside this server.";
 const RENAMED_WARNING =
     "The old address is freed at once: mail to it is refused, and so is a guest's answer to an invitation already sent. Members must sign in again with the new address in their mail apps.";
+const KEPT_RENAMED_WARNING =
+    'Mail to the old address still arrives, as an extra address. Members must sign in again with the new address in their mail apps.';
 const OPENED_WARNING = 'Internal only turns off, so people outside this server can write to the team.';
 const NO_MEMBERS_NOTE = 'This team has no members, so nobody can read its mailbox.';
 const EXTRAS_WARNING = 'The extra addresses go too, and mail to them is refused.';
@@ -572,6 +574,15 @@ test("a mailbox's new address warns about the old one, until the old one is type
     expect(warnings()).toEqual([RENAMED_WARNING]);
     await type('Address', ' Sales ');
     expect(warnings()).toEqual([]);
+});
+
+test("a mailbox's new address that keeps the old one as an extra warns only about signing in again", async () => {
+    teamSettings = SALES_MAILBOX;
+    await openForm();
+    await type('Address', 'desk');
+    await click('Add address');
+    await type(extraRow(0), 'sales');
+    expect(warnings()).toEqual([KEPT_RENAMED_WARNING]);
 });
 
 test('an internal-only team warns that a mailbox opens it to people outside', async () => {
