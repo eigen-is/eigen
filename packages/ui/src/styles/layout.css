@@ -63,6 +63,7 @@
 @layer components {
     .app-topbar {
         height: var(--app-topbar-h);
+        background-color: var(--topbar-bg);
     }
 
     .app-toolbar {
@@ -72,6 +73,8 @@
 
     .app-statusbar {
         height: var(--app-statusbar-h);
+        border-top: 1px solid var(--border);
+        background-color: var(--muted);
     }
 
     .app-main {

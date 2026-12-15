@@ -254,7 +254,7 @@ export function Topbar({ rootRoute }: TopbarProps) {
     }, [appName, documentTitle, unreadCount]);
 
     return (
-        <header className="app-topbar shrink-0" style={{ backgroundColor: 'var(--topbar-bg)' }}>
+        <header className="app-topbar shrink-0">
             {/* 1fr·auto·1fr grid keeps the title / command palette at the bar's true
                 center, independent of the left (logo) and right (actions) block widths */}
             <div className="grid h-full items-center" style={{ gridTemplateColumns: '1fr auto 1fr' }}>

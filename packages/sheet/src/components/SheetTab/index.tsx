@@ -62,7 +62,7 @@ export function SheetTab() {
 
     return (
         <div
-            className="app-statusbar flex select-none items-stretch gap-1 border-t bg-muted app-gutter-x text-xs text-muted-foreground"
+            className="app-statusbar flex select-none items-stretch gap-1 app-gutter-x text-xs text-muted-foreground"
             onContextMenu={(e) => e.preventDefault()}
         >
             {context.allowEdit && (
