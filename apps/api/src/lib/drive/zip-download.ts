@@ -30,7 +30,7 @@ const NOTE_NAME = 'Not in this download.txt';
 // The longest path in the zip. A Mac can't unpack one past 1,024 bytes, and the writer keeps every path in memory.
 const MAX_PATH_BYTES = 900;
 
-// One line for a path that is gone and one closed to the caller, so the note never says which.
+// `gone` covers both a deleted path and one closed to the caller, so the note never says which.
 const LEFT_OUT = {
     gone: 'removed or no longer shared with you.',
     lost: 'its contents are missing on the server.',
@@ -155,14 +155,16 @@ async function* zipEntries(
             yield { name: `${name}/`, modified: path.updatedAt };
             for (const child of children.reverse()) rest.push({ path: child, name: `${name}/${child.name}` });
         } else {
-            const file = await openFile(drive, mount, path.id, name, signal);
-            if (typeof file !== 'string') {
+            const file = await unlessRefused(openFile(drive, mount, path.id, name, signal));
+            if (!file) {
+                note.push(`${name}: ${LEFT_OUT.gone}`);
+            } else if (file === 'lost') {
+                lost++;
+                note.push(`${name}: ${LEFT_OUT.lost}`);
+            } else {
                 if (file.data) read++;
                 yield file;
-                continue;
             }
-            if (file === 'lost') lost++;
-            note.push(`${name}: ${LEFT_OUT[file]}`);
         }
     }
     // A disk that is not mounted looks like a drive whose every file is missing.
@@ -204,24 +206,19 @@ function openFile(
     id: string,
     name: string,
     signal: AbortSignal,
-): Promise<ZipStreamEntry | keyof typeof LEFT_OUT> {
+): Promise<ZipStreamEntry | 'lost'> {
     return mount.withTreeShared(async () => {
+        // Through the drive again, as the listing can be a while ago and the access can have ended since.
+        const { size, updatedAt: modified } = (await drive.resolveFile(mount.id, id)).path;
+        const storageKey = await mount.getStorageKey(id);
         try {
-            // Through the drive again, as the listing can be a while ago and the access can have ended since.
-            const { size, updatedAt: modified } = (await drive.resolveFile(mount.id, id)).path;
-            const storageKey = await mount.getStorageKey(id);
-            try {
-                const data = await readFreshest(mount, storageKey, (file) => openStorageFile(file, { signal }));
-                return { name, modified, size, data };
-            } catch (error) {
-                if (!(error instanceof ApiError) || error.status !== 410) throw error;
-                // Off `local` a delete for good can take the row and its object during the open.
-                await mount.getActivePath(id);
-                return size === 0 ? { name, modified } : 'lost';
-            }
+            const data = await readFreshest(mount, storageKey, (file) => openStorageFile(file, { signal }));
+            return { name, modified, size, data };
         } catch (error) {
-            if (isRefusal(error)) return 'gone';
-            throw error;
+            if (!(error instanceof ApiError) || error.status !== 410) throw error;
+            // Off `local` a delete for good can take the row and its object during the open.
+            await mount.getActivePath(id);
+            return size === 0 ? { name, modified } : 'lost';
         }
     });
 }

@@ -8,6 +8,7 @@ import {
     ArrowRight,
     Copy,
     CopyPlus,
+    Download,
     ExternalLink,
     FileDown,
     FolderInput,
@@ -90,7 +91,7 @@ const DRIVE_ACTIONS: readonly DriveAction[] = [
         id: 'download',
         label: 'Download',
         pluralLabel: 'Download {n} items',
-        icon: FileDown,
+        icon: Download,
         group: 'output',
         // One zip of one drive. A lone file has the file action's Download, and documents and chats can't go in.
         applies: ({ items }) =>

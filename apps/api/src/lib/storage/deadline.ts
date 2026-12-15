@@ -67,9 +67,8 @@ const TRANSIENT_S3_CODES = new Set([
     'ConnectionClosed',
 ]);
 
-// Bun's S3Client never retries a read (its `retry` covers only multipart parts), and a provider shedding load
-// (Hetzner's 503 SlowDown) answers the same request a second later. A wait stops at the signal, and the last failure
-// is what the caller sees.
+// Bun's S3Client never retries a read, while a provider that sheds load answers the same request a second later. A
+// wait stops at the signal, and the last failure is what the caller sees.
 async function retryStorageRequest<T>(
     op: string,
     key: string,

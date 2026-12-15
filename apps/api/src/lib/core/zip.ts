@@ -11,8 +11,6 @@ import { ApiError, isOutOfMemory } from './errors';
 export const MAX_DECOMPRESSED_BYTES = 200 * 1024 * 1024;
 // Far more entries than a real document holds.
 export const MAX_ZIP_ENTRIES = 10_000;
-// A zip without ZIP64 holds no part, and no archive, of this many bytes or more.
-export const MAX_ZIP_BYTES = 0xffffffff;
 
 export type ZipErrorCode =
     | 'no-end'
@@ -64,6 +62,8 @@ const DESCRIPTOR = 0x08074b50;
 const ZIP64_EXTRA = 0x0001;
 const MAX16 = 0xffff;
 const MAX32 = 0xffffffff;
+// A zip without ZIP64 holds no part, and no archive, of this many bytes or more.
+export const MAX_ZIP_BYTES = MAX32;
 // Traditional and strong encryption.
 const ENCRYPTED_FLAGS = 0x0001 | 0x0040;
 const DESCRIPTOR_FLAG = 0x0008;

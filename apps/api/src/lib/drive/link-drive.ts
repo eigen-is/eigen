@@ -5,6 +5,7 @@
 // the code that serves it stays whole, so a visitor gets the same preview as a reader by name.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { createAsyncSingleton } from '../../utils/singleton';
 import { arePublicLinksEnabled } from '../config/server-settings';
 import { ApiError } from '../core';
 import type { Mount } from '../mount';
@@ -15,12 +16,11 @@ import type { Drive } from './drive';
 type PublicChain = { drive: Drive; chain: DrivePath[] };
 
 export class LinkDrive {
-    private readonly openDrive: () => Promise<Drive>;
     // Kept once opened: a second open would wait for a Home that closes, which can wait for a lock the reader holds.
-    private drive: Promise<Drive> | undefined;
+    private readonly ownerDrive: () => Promise<Drive>;
 
     public constructor(openDrive: () => Promise<Drive>) {
-        this.openDrive = openDrive;
+        this.ownerDrive = createAsyncSingleton(openDrive);
     }
 
     public async canRead(mountId: string, pathId: string): Promise<boolean> {
@@ -48,10 +48,6 @@ export class LinkDrive {
     // Holding the owner's home has no access check of its own: the caller checks access before it holds.
     public async holdHome(onClosing?: () => void): Promise<() => void> {
         return (await this.ownerDrive()).holdHome(onClosing);
-    }
-
-    private ownerDrive(): Promise<Drive> {
-        return (this.drive ??= this.openDrive());
     }
 
     // Every read starts here, so this is where a refusal is thrown.

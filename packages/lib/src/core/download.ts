@@ -5,8 +5,7 @@
 import { useCallback, useState } from 'react';
 import type { DrivePath } from '../types/drive';
 import { getDriveDownloadUrl } from './api';
-import { appErrorFrom, onMutationError } from './api-error';
-import { isRecord } from './guards';
+import { appErrorFrom, messageFromBody, onMutationError } from './api-error';
 
 export function downloadBlob(blob: Blob, filename: string): void {
     const objectUrl = URL.createObjectURL(blob);
@@ -94,14 +93,12 @@ export function submitDownload(url: string, fields: Record<string, string>, onRe
     form.remove();
 }
 
-// The server's own words. A page of another origin, such as the API's in dev or the browser's own error page, can't be
-// read, and a proxy's HTML page holds no message.
+// The server's own words. A proxy's HTML page has none, and a page of another origin can't be read, such as the API's in
+// dev or Chrome's for a server it can't reach. Firefox and Safari load no page at all for that one.
 function refusalIn(page: Document | null): string | undefined {
     if (!page || page.contentType === 'text/html') return undefined;
-    const text = page.body.textContent.trim();
-    if (page.contentType !== 'application/json') return text || undefined;
-    const value: unknown = JSON.parse(text);
-    return isRecord(value) && typeof value.message === 'string' ? value.message : undefined;
+    const text = page.body.textContent;
+    return messageFromBody(page.contentType === 'application/json' ? JSON.parse(text) : text);
 }
 
 // The file's original bytes, never the resized preview an embedded image renders from.
