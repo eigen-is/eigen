@@ -117,8 +117,8 @@ test('a heading in mail takes its weight from the type scale', () => {
     cleanup();
 });
 
-const LINK = (address: string) =>
-    `<a class="bare-address" href="${address}" target="_blank" rel="noopener noreferrer">${address}</a>`;
+const OUT = 'target="_blank" rel="noopener noreferrer"';
+const LINK = (address: string) => `<a class="bare-address" href="${address}" ${OUT}>${address}</a>`;
 
 test.each([
     [
@@ -162,7 +162,10 @@ test('a bare address takes the color of the text around it only in a formatted m
 test.each([
     ['another scheme', '<p>javascript:alert(1) data:text/html,x mailto:a@example.com</p>'],
     ['a www. host, an email address or a handle', '<p>www.example.com a@example.com @reinder.bsky.social</p>'],
-    ['an address that is a link already', '<p><a href="https://example.com/x"><b>https://example.com/a</b></a></p>'],
+    [
+        'an address that is a link already',
+        `<p><a href="https://example.com/x" ${OUT}><b>https://example.com/a</b></a></p>`,
+    ],
     ['a style rule', '<style>/* https://example.com/a */ p { color: red; }</style><p>hi</p>'],
     ['a button', '<button>https://example.com/a</button>'],
     ['a text box', '<textarea>https://example.com/a</textarea>'],
@@ -170,6 +173,31 @@ test.each([
 ])('no link is made of %s', (_name, content) => {
     const { body, cleanup } = render(content);
     expect(body.innerHTML).toBe(content);
+    cleanup();
+});
+
+test.each([
+    ['a link without a target', '<a href="https://example.com/">x</a>', `<a href="https://example.com/" ${OUT}>x</a>`],
+    [
+        'a link with a target of its own',
+        '<a href="https://example.com/" target="_top" rel="opener">x</a>',
+        `<a href="https://example.com/" ${OUT}>x</a>`,
+    ],
+    [
+        'an area of an image map',
+        '<map name="m"><area href="https://example.com/"></map>',
+        `<map name="m"><area href="https://example.com/" ${OUT}></map>`,
+    ],
+    ['an email address', '<a href="mailto:a@example.com">x</a>', `<a href="mailto:a@example.com" ${OUT}>x</a>`],
+])("the sender's link never opens in the Mail tab: %s", (_name, content, expected) => {
+    const { body, cleanup } = render(content);
+    expect(body.innerHTML).toBe(expected);
+    cleanup();
+});
+
+test('a link to a part of the mail itself opens no new tab', () => {
+    const { body, cleanup } = render('<a href="#part">x</a>');
+    expect(body.innerHTML).toBe('<a href="#part">x</a>');
     cleanup();
 });
 

@@ -1,8 +1,8 @@
 // ShadowContent draws HTML that someone else wrote, such as a mail message, inside a closed shadow root, so the
 // sender's CSS can't reach the app and the app's can't reach the message. It follows the app theme or forces a light
-// canvas, scales a too-wide layout down to fit, makes bare web addresses links and highlights a search term. Every
-// caller, such as the mail reading pane, passes a body the API sanitized, so scripts are the server's concern. The
-// HTML text is never rewritten here, only the parsed tree.
+// canvas, scales a too-wide layout down to fit, makes bare web addresses links, opens links in a new tab and highlights
+// a search term. Every caller, such as the mail reading pane, passes a body the API sanitized, so scripts are the
+// server's concern. The HTML text is never rewritten here, only the parsed tree.
 
 import { findWebLinks } from '@workspace/lib/validation';
 import type React from 'react';
@@ -74,6 +74,7 @@ export function ShadowContent({
             contentContainer.textContent = content;
             contentContainer.style.whiteSpace = 'pre-wrap';
         }
+        openLinksInNewTab(contentContainer);
 
         const styleElement = document.createElement('style');
         styleElement.textContent = `
@@ -163,10 +164,16 @@ function linkAddresses(root: HTMLElement) {
         link.className = 'bare-address';
         link.setAttribute('href', href);
         link.textContent = address;
-        link.setAttribute('target', '_blank');
-        link.setAttribute('rel', 'noopener noreferrer');
         return link;
     });
+}
+
+// A link in the Mail tab would put a stranger's page in place of the inbox. Only a #part of the mail itself stays here.
+function openLinksInNewTab(root: HTMLElement) {
+    for (const link of root.querySelectorAll('a:not([href^="#"]), area:not([href^="#"])')) {
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noopener noreferrer');
+    }
 }
 
 const REGEX_SPECIALS = /[.*+?^${}()|[\]\\]/g;
