@@ -174,6 +174,11 @@ function openLinksInNewTab(root: HTMLElement) {
         link.setAttribute('target', '_blank');
         link.setAttribute('rel', 'noopener noreferrer');
     }
+    // Firefox follows a link on any part of a formula and ignores its target.
+    for (const part of root.querySelectorAll('math, math *')) {
+        part.removeAttribute('href');
+        part.removeAttribute('xlink:href');
+    }
 }
 
 const REGEX_SPECIALS = /[.*+?^${}()|[\]\\]/g;

@@ -193,6 +193,14 @@ test('a link to a part of the mail itself opens no new tab', () => {
     cleanup();
 });
 
+test('a formula keeps its shape and is no link, since a browser would open it in the Mail tab', () => {
+    const { body, cleanup } = render(
+        '<math href="https://example.com/"><mi href="https://example.com/">x</mi><mi xlink:href="https://example.com/">y</mi></math>',
+    );
+    expect(body.innerHTML).toBe('<math><mi>x</mi><mi>y</mi></math>');
+    cleanup();
+});
+
 test('plain-text content is drawn as it is', () => {
     const { body, cleanup } = render('https://example.com/a', undefined, { contentType: 'text' });
     expect(body.innerHTML).toBe('https://example.com/a');
