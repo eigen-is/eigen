@@ -753,6 +753,22 @@
     left: -1px;
 }
 
+@layer components {
+    /* A Field (field.tsx) stacks its label, control and hint. These are classes and not utilities, so the rows of a settings
+       page below can lay them out another way. */
+    .eigen-field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        width: 100%;
+    }
+
+    /* A hint with an error under it moves up to the control. */
+    .eigen-field-description:nth-last-child(2) {
+        margin-top: -0.25rem;
+    }
+}
+
 /* The rows of a settings page (SettingsRows): each has its label and hint left and its control right, or the control
    under them where the page is narrow. The page's own width decides, not the screen's, since the sidebar takes
    its share. Out of any layer, so it wins over the stacked look a Field has everywhere else. */
