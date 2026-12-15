@@ -123,8 +123,8 @@ export const mailRouter = new Elysia({ name: 'mail' })
     )
     .get(
         '/mail/:ownerId/export',
-        async ({ params, user }): Promise<Response> => {
-            return serveMailExport(await resolveMail(user, params.ownerId));
+        async ({ params, user, session }): Promise<Response> => {
+            return serveMailExport(await resolveMail(user, params.ownerId), params.ownerId, session.id);
         },
         { auth: true },
     )

@@ -1,14 +1,16 @@
 // Answers a download of a whole mailbox, a person's or a team's, as one zip that is streamed while it is made: a
 // folder in the zip for each Maildir folder on disk and one `.eml` per message, its file as it is. The export route
-// calls serveMailExport once the caller may open the mailbox. Each name is made safe for the computers that unpack
+// calls serveMailExport once the caller may open the mailbox, and the download ends with that access. Each name is made safe for the computers that unpack
 // it, so no separator, no character Windows refuses and no two names a Mac or Windows would take for one.
 
 import { MAILBOX_INBOX, mailboxDisplayName, SIDEBAR_MAILBOXES } from '@workspace/lib/constants/mailboxes';
-import { eventLoopTurn } from '../core';
+import { requireSelfOrMember } from '../auth/access';
+import { ApiError, eventLoopTurn } from '../core';
 import type { ZipStreamEntry } from '../core/zip';
 import { zipResponse } from '../core/zip-response';
 import { getUniqueFileName } from '../drive/naming';
 import { foldName } from '../mount/names';
+import { getSessionUser } from '../user';
 import type { Mail } from './mail-domain';
 import { maildirFolder } from './mailutils';
 
@@ -21,22 +23,31 @@ const REFUSED_CHARACTERS = /[/\\:*?"<>|\p{Cc}]/gu;
 const TRAILING_DOTS_AND_SPACES = /[. ]+$/;
 const WINDOWS_DEVICE = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?=\.|$)/i;
 
-export async function serveMailExport(mail: Mail): Promise<Response> {
+export async function serveMailExport(mail: Mail, ownerId: string, sessionId: string): Promise<Response> {
     const dirs = await mail.exportFolders();
     return zipResponse(
         `${mail.home.mailAddress}.zip`,
         (onClosing) => mail.home.hold(onClosing),
         'The mailbox closed during a download',
-        () => mailEntries(mail, dirs),
+        () => mailEntries(mail, dirs, ownerId, sessionId),
     );
 }
 
-// One folder and one message at a time, so a slow browser slows the reads.
-async function* mailEntries(mail: Mail, dirs: readonly string[]): AsyncGenerator<ZipStreamEntry> {
+// One folder and one message at a time, so a slow browser slows the reads. The session, and for a team the membership,
+// is checked before each one is read, so a sign-out or a removal from the team ends the download.
+async function* mailEntries(
+    mail: Mail,
+    dirs: readonly string[],
+    ownerId: string,
+    sessionId: string,
+): AsyncGenerator<ZipStreamEntry> {
     const folderPath = zipFolderPaths(dirs);
     const messagePath = zipMessagePaths();
     for await (const item of mail.exportMessages(dirs)) {
         await eventLoopTurn();
+        const user = await getSessionUser(sessionId);
+        if (!user) throw new ApiError(401, 'The session ended during a download');
+        await requireSelfOrMember(ownerId, user.id);
         if (!('id' in item)) {
             yield { name: `${folderPath(item.dir)}/`, modified: item.modified };
             continue;

@@ -1,16 +1,31 @@
-import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { getServerConfig } from '../../lib/config/server-config';
 import { LocalFilesystem } from '../../lib/core';
 import { openZip } from '../../lib/core/zip';
+import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
+import { evictHome } from '../../lib/home/get-home';
 import { zipFolderPaths, zipMessagePaths, zipSafeName } from '../../lib/mail/mail-export';
+import { deleteUserCompletely } from '../../lib/user/delete-user';
+import { STALL_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
 import { boxDir, mailboxRows, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { addMember, app, authedRequest, call, createTeam, createTestUser, eventually, getTestContext } from '../setup';
+import {
+    addMember,
+    app,
+    authedRequest,
+    call,
+    createTeam,
+    createTestUser,
+    eventually,
+    getTestContext,
+    present,
+    rejectionOf,
+} from '../setup';
 
 const STANDARD_DIRS = ['', '.Sent', '.Drafts', '.Trash', '.Junk', '.Archive'];
 
@@ -173,6 +188,28 @@ function zipDates(zip: Buffer): Map<string, Date> {
     return dates;
 }
 
+async function setAddress(teamId: string, address: string, mailbox: boolean): Promise<void> {
+    const body: TeamAddress = { address, mailbox, internalOnly: false };
+    expect((await call(ctx.alice.user, 'PUT', `/team/${teamOwnerId(teamId)}/address`, body)).status).toBe(200);
+}
+
+// A team with a mailbox of its own and `member` in it.
+async function teamMailbox(member: TestUser): Promise<{ teamId: string; ownerId: string; address: string }> {
+    const orgId = getServerConfig()?.orgId ?? '';
+    await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
+    const teamId = await createTeam(ctx, orgId, `Export ${crypto.randomUUID().slice(0, 8)}`);
+    await addMember(ctx, teamId, member.id);
+    const address = fresh('export');
+    await setAddress(teamId, address, true);
+    return { teamId, ownerId: teamOwnerId(teamId), address };
+}
+
+async function deliver(to: string, eml: string): Promise<string> {
+    const res = await app.handle(new Request(`http://localhost/mail/deliver/${to}`, { method: 'POST', body: eml }));
+    expect(res.status).toBe(200);
+    return res.text();
+}
+
 describe('what goes in', () => {
     test('a fresh mailbox holds its six folders and the welcome mail', async () => {
         const names = await namesOf(await mailUser('Fresh'));
@@ -250,8 +287,8 @@ describe('what goes in', () => {
         const stat = LocalFilesystem.prototype.stat;
         let moved = false;
         spyOn(LocalFilesystem.prototype, 'stat').mockImplementation(function (this: LocalFilesystem, path: string) {
-            if (!moved && path.endsWith(join('new', 'moved.1,S=' + readFileSync(file).length))) {
-                renameSync(file, join(boxDir(user.id, 'INBOX'), 'cur', `${file.split('/').at(-1)}:2,`));
+            if (!moved && path.endsWith(join('new', basename(file)))) {
+                renameSync(file, join(boxDir(user.id, 'INBOX'), 'cur', `${basename(file)}:2,`));
                 moved = true;
             }
             return stat.call(this, path);
@@ -264,7 +301,7 @@ describe('what goes in', () => {
     test('a message in new/ and cur/ at once, as while Dovecot moves it, goes in once', async () => {
         const user = await mailUser('Linked');
         const file = seedMaildirFile(user.id, 'INBOX', 'linked.1', makeEml('Linked'), { dir: 'new' });
-        linkSync(file, join(boxDir(user.id, 'INBOX'), 'cur', `${file.split('/').at(-1)}:2,`));
+        linkSync(file, join(boxDir(user.id, 'INBOX'), 'cur', `${basename(file)}:2,`));
         const names = await namesOf(user);
         expect(names.filter((name) => name.includes('linked.1'))).toEqual(['Inbox/linked.1.eml']);
     });
@@ -276,7 +313,7 @@ describe('what goes in', () => {
         const stat = LocalFilesystem.prototype.stat;
         let renamed = false;
         spyOn(LocalFilesystem.prototype, 'stat').mockImplementation(function (this: LocalFilesystem, path: string) {
-            if (!renamed && path.endsWith(file.split('/').at(-1) ?? '')) {
+            if (!renamed && path.endsWith(basename(file))) {
                 renameSync(file, `${file}F`);
                 renamed = true;
             }
@@ -336,20 +373,171 @@ describe('what goes in', () => {
     });
 
     test("a member gets the team mailbox's zip, named after the team's address", async () => {
-        const orgId = getServerConfig()?.orgId ?? '';
-        await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
         const member = await mailUser('Member');
-        const teamId = await createTeam(ctx, orgId, `Export ${crypto.randomUUID().slice(0, 8)}`);
-        await addMember(ctx, teamId, member.id);
-        const address = fresh('export');
-        const body: TeamAddress = { address, mailbox: true, internalOnly: false };
-        expect((await call(ctx.alice.user, 'PUT', `/team/${teamOwnerId(teamId)}/address`, body)).status).toBe(200);
-        const delivered = await app.handle(
-            new Request(`http://localhost/mail/deliver/${address}`, { method: 'POST', body: makeEml('For the team') }),
-        );
-        const id = await delivered.text();
-        const res = await download(member, teamOwnerId(teamId));
+        const { ownerId, address } = await teamMailbox(member);
+        const id = await deliver(address, makeEml('For the team'));
+        const res = await download(member, ownerId);
         expect(res.headers.get('content-disposition')).toContain(`${address}.zip`);
         expect((await zipOf(res)).zip.names()).toContain(`Inbox/${id}.eml`);
+    });
+});
+
+// The downloads that hold the home: the holders that asked to hear of its close.
+function countDownloads(home: Home): { open: number; taken: number } {
+    const count = { open: 0, taken: 0 };
+    const hold = home.hold.bind(home);
+    spyOn(home, 'hold').mockImplementation((onClosing) => {
+        const release = hold(onClosing);
+        if (!onClosing) return release;
+        count.open++;
+        count.taken++;
+        let released = false;
+        return () => {
+            if (!released) count.open--;
+            released = true;
+            release();
+        };
+    });
+    return count;
+}
+
+// Runs `act` when the walk opens the first of these messages, and records every message file it reads.
+function onFirstMessage(ids: readonly string[], act: () => Promise<unknown>): { read: string[] } {
+    const isMessage = (path: string) => ids.some((id) => basename(path).startsWith(`${id},`));
+    const stat = LocalFilesystem.prototype.stat;
+    const file = LocalFilesystem.prototype.file;
+    const seen = { read: [] as string[] };
+    spyOn(LocalFilesystem.prototype, 'stat').mockImplementation(async function (this: LocalFilesystem, path: string) {
+        if (isMessage(path) && seen.read.length === 0) await act();
+        return stat.call(this, path);
+    });
+    spyOn(LocalFilesystem.prototype, 'file').mockImplementation(function (this: LocalFilesystem, path: string) {
+        if (isMessage(path)) seen.read.push(basename(path));
+        return file.call(this, path);
+    });
+    return seen;
+}
+
+// Reads the whole body, keeping what was sent before it failed.
+async function readUntilFailed(res: Response): Promise<{ sent: string; error: Error }> {
+    const body = present(res.body, 'a body').getReader();
+    let sent = '';
+    const readAll = async () => {
+        for (let next = await body.read(); !next.done; next = await body.read()) {
+            sent += Buffer.from(next.value).toString('latin1');
+        }
+    };
+    const error = await rejectionOf(readAll());
+    return { sent, error };
+}
+
+const BODIES = ['first body', 'second body', 'third body'];
+
+describe('a download and its access', () => {
+    const signOut = async ({ sessionToken }: TestUser) => {
+        expect((await authedRequest(sessionToken, '/auth/sign-out', { method: 'POST' })).status).toBe(200);
+    };
+    const deleteAccount = ({ id }: TestUser) => deleteUserCompletely(id);
+
+    // A deleted account's own Home closes with it, so its download ends there; a team's Home stays open.
+    test.each([
+        ['a sign-out', 'their own mailbox', signOut],
+        ['a deleted account', 'a team mailbox', deleteAccount],
+    ] as const)('%s ends the download of %s before the next message is read', async (_, where, end) => {
+        const user = await mailUser('Session');
+        let ownerId = user.id;
+        const ids: string[] = [];
+        if (where === 'a team mailbox') {
+            const team = await teamMailbox(user);
+            ownerId = team.ownerId;
+            for (const body of BODIES) ids.push(await deliver(team.address, makeEml('Team', { body })));
+        } else {
+            for (const [i, body] of BODIES.entries()) {
+                ids.push(`three.${i}`);
+                seedMaildirFile(user.id, 'Archive', `three.${i}`, makeEml('Three', { body }));
+            }
+        }
+        const seen = onFirstMessage(ids, () => end(user));
+        const { sent, error } = await readUntilFailed(await download(user, ownerId));
+        expect(error).toMatchObject({ status: 401 });
+        expect(seen.read).toHaveLength(1);
+        expect(BODIES.filter((body) => sent.includes(body))).toHaveLength(1);
+    });
+
+    test('a member removed from the team gets no later message', async () => {
+        const member = await mailUser('Leaver');
+        const { teamId, ownerId, address } = await teamMailbox(member);
+        const ids = [];
+        for (const body of BODIES) ids.push(await deliver(address, makeEml('Team', { body })));
+        const remove = () =>
+            call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', { teamId, userId: member.id });
+        const seen = onFirstMessage(ids, remove);
+        const { sent, error } = await readUntilFailed(await download(member, ownerId));
+        expect(error).toMatchObject({ status: 403, message: 'Not a member of this team' });
+        expect(seen.read).toHaveLength(1);
+        expect(BODIES.filter((body) => sent.includes(body))).toHaveLength(1);
+    });
+
+    test('a team switched to copies ends the download', async () => {
+        const member = await mailUser('Copies');
+        const { teamId, ownerId, address } = await teamMailbox(member);
+        const ids = [];
+        for (const body of BODIES) ids.push(await deliver(address, makeEml('Team', { body })));
+        onFirstMessage(ids, () => setAddress(teamId, address, false));
+        const { error } = await readUntilFailed(await download(member, ownerId));
+        expect(error).toMatchObject({ message: 'The mailbox closed during a download' });
+    });
+});
+
+describe('a download and the Home it holds', () => {
+    let user: TestUser;
+    let downloads: { open: number; taken: number };
+
+    beforeAll(async () => {
+        user = await mailUser('Hold');
+        // Past what a stream and a socket hold between them, so a download nobody reads can't finish.
+        const big = makeEml('Big', { body: 'x'.repeat(4 * 1024 * 1024) });
+        for (let i = 0; i < 6; i++) seedMaildirFile(user.id, 'Archive', `big.${i}`, big);
+    });
+
+    beforeEach(async () => {
+        downloads = countDownloads(await getHome(user.id));
+    });
+
+    test('a download read to its end comes whole and lets go', async () => {
+        const { zip } = await zipOf(await download(user));
+        expect(zip.names()).toContain('Archive/big.5.eml');
+        expect(downloads).toEqual({ open: 0, taken: 1 });
+    });
+
+    test.each([0, 3])('a cancel after %i reads lets go', async (reads) => {
+        const body = present((await download(user)).body, 'a body').getReader();
+        for (let i = 0; i < reads; i++) await body.read();
+        expect(downloads.open).toBe(1);
+        await body.cancel();
+        expect(downloads.open).toBe(0);
+    });
+
+    test('a close of the Home ends the paused download at once', async () => {
+        const body = present((await download(user)).body, 'a body').getReader();
+        await body.read();
+        expect(downloads.open).toBe(1);
+        expect(await settlesWithin([evictHome(user.id)], 10 * STALL_BOUND_MS)).toBe(true);
+        expect(downloads.open).toBe(0);
+        expect(await rejectionOf(body.read())).toMatchObject({ message: 'The mailbox closed during a download' });
+    });
+
+    test('a read that fails ends the download, and the zip never looks whole', async () => {
+        const stat = LocalFilesystem.prototype.stat;
+        spyOn(LocalFilesystem.prototype, 'stat').mockImplementation(function (this: LocalFilesystem, path: string) {
+            if (basename(path).startsWith('big.2,')) {
+                return Promise.reject(Object.assign(new Error('EIO: i/o error'), { code: 'EIO' }));
+            }
+            return stat.call(this, path);
+        });
+        const { sent, error } = await readUntilFailed(await download(user));
+        expect(error.message).toContain('EIO');
+        expect(() => openZip(Buffer.from(sent, 'latin1'))).toThrow();
+        expect(downloads).toEqual({ open: 0, taken: 1 });
     });
 });
