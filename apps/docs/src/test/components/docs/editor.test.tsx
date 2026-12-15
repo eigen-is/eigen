@@ -131,6 +131,7 @@ const WRITER = { canWrite: true, isMobile: false };
 async function render({
     canWrite,
     isMobile,
+    isTablet = false,
     mediaFolderId = null,
     chatFolderId = null,
     chat,
@@ -138,6 +139,7 @@ async function render({
 }: {
     canWrite: boolean;
     isMobile: boolean;
+    isTablet?: boolean;
     mediaFolderId?: string | null;
     chatFolderId?: string | null;
     // A `?chat=` landing, such as a notification's link.
@@ -171,7 +173,7 @@ async function render({
             component: () =>
                 createElement(
                     LayoutContext,
-                    { value: { ...LAYOUT, isMobile } },
+                    { value: { ...LAYOUT, isMobile, isTablet } },
                     createElement(
                         PreviewProvider,
                         null,
@@ -351,12 +353,12 @@ test('the outline over the left of a page-less doc narrows its column, at Wide a
     expect(await pagelessColumnAt(1920)).toEqual({ left: 432, width: 1056 });
 });
 
-test('the comments list over the right of a page-less doc narrows its column, and a thread narrows it more', async () => {
+test("the comments list over the right of a page-less doc narrows its column, and a tablet's thread narrows it more", async () => {
     doc.getMap(PAGE_ROOT).set('pageless', true);
     localStorage.setItem(`eigen-docs-text-width:${WRITER_ID}`, 'full');
     write('default', 'Hello', { comment: { cardId: 'c1' } });
     writeCard();
-    await render({ ...WRITER, chatFolderId: 'chat' });
+    await render({ ...WRITER, isTablet: true, chatFolderId: 'chat' });
     expect(await pagelessColumnAt(1440)).toEqual({ left: 48, width: 1344 });
     await act(async () => button('Comments')?.click());
     // The list covers the scroll box's 16 px gutter too, so it takes 240 px of the room.
@@ -657,7 +659,7 @@ test("a link opens its comment's thread and selects its text, and closing the co
     await render({ ...WRITER, chatFolderId: 'chat', chat: 'thread-1.eigenchat' });
     await waitUntil(() => threadText().includes('Check this'), 'the thread');
     expect(threadText()).not.toContain('This comment was deleted');
-    expect(detailColumn()?.classList.contains('app-detail')).toBe(true);
+    expect(detailColumn()?.classList.contains('app-panel')).toBe(true);
     await waitUntil(() => bodyEditor().state.selection.from === 8, 'the anchor selected');
     await act(async () => columnButton('Close')?.click());
     await waitUntil(() => chatParam() === null, 'the URL without ?chat=');
@@ -2052,7 +2054,7 @@ test("a click on a comment's text opens its thread and leaves the caret; a list 
     await clickCommentText();
     await waitUntil(() => threadText().includes('Check this'), 'the thread');
     expect(chatParam()).toBe('thread-1.eigenchat');
-    expect(detailColumn()?.classList.contains('app-detail')).toBe(true);
+    expect(detailColumn()?.classList.contains('app-panel')).toBe(true);
     expect(bodyEditor().state.selection.from).toBe(3);
     expect(bodyEditor().state.selection.empty).toBe(true);
 
@@ -2133,7 +2135,7 @@ test('the editor is never rebuilt or remounted as the column opens, drills into 
 test("the find bar keeps clear of the right slot: none empty, a panel's or the list's width, a thread's", async () => {
     write('default', 'Hello', { comment: { cardId: 'c1' } });
     writeCard();
-    await render({ ...WRITER, chatFolderId: 'chat' });
+    await render({ ...WRITER, isTablet: true, chatFolderId: 'chat' });
     await inBrowserFrames(() => button(`Find in document (${formatForDisplay('Mod+F')})`)?.click());
     const bar = () => document.querySelector<HTMLElement>('.absolute.z-10.max-sm\\:inset-x-2');
     expect(bar()?.classList.contains('right-4')).toBe(true);

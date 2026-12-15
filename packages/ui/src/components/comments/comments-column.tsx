@@ -111,7 +111,12 @@ export function CommentsColumn({
                             {list}
                         </div>
                         {threadOpen && (
-                            <div className="app-detail absolute inset-y-0 left-0 flex flex-col bg-background">
+                            <div
+                                className={cn(
+                                    column.width === 'detail' ? 'app-detail' : 'app-panel',
+                                    'absolute inset-y-0 left-0 flex flex-col bg-background',
+                                )}
+                            >
                                 {!thread ? (
                                     <LoadingState />
                                 ) : thread.deleted ? (

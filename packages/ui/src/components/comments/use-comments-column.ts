@@ -47,14 +47,16 @@ export function useCommentsColumn({ reveal, ...hostArgs }: CommentsColumnArgs): 
 } {
     const { user } = useAuth();
     const { panel, chat } = useEigenDocEditorSearch();
-    const { isMobile } = useLayout();
+    const { isMobile, isTablet } = useLayout();
+    // A tablet's panel is too narrow to read a conversation in, so only there a thread widens the column.
+    const threadWidth = isTablet ? 'detail' : 'panel';
     const listPanel = panel ?? 'comments';
     const { lifecycle, clicked, showList, close } = useCommentHost({ ...hostArgs, listPanel });
     const open = !!panel || !!chat;
 
     // A phone's column covers the document, where a reveal would move a view nobody sees.
     const openThread = (cardId: string) => {
-        if (!isMobile) reveal?.(cardId, layoutPx('--app-detail-w') - layoutPx('--app-panel-w'));
+        if (!isMobile) reveal?.(cardId, layoutPx(`--app-${threadWidth}-w`) - layoutPx('--app-panel-w'));
         lifecycle.setOpenCardId(cardId);
     };
 
@@ -74,7 +76,7 @@ export function useCommentsColumn({ reveal, ...hostArgs }: CommentsColumnArgs): 
             open,
             listPanel,
             threadOpen: !!chat,
-            width: chat ? 'detail' : 'panel',
+            width: chat ? threadWidth : 'panel',
             commentsOpen: open && listPanel === 'comments',
             activityOpen: open && listPanel === 'activity',
             toggleComments: () => toggle('comments'),

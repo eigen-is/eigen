@@ -310,6 +310,7 @@ async function renderEditor(
     entries = ['/'],
     {
         isMobile = false,
+        isTablet = false,
         rows = [] as CommentEntry[] | null,
         mediaFolderId = null as string | null,
         canWrite = true,
@@ -352,7 +353,7 @@ async function renderEditor(
         sidebarHidden: false,
         setSidebarHidden: () => {},
         isMobile,
-        isTablet: false,
+        isTablet,
     };
     ({ unmount } = await renderInDocument(
         createElement(
@@ -435,7 +436,7 @@ test.each([
     await renderEditor();
     await run(open);
     expect(search().get('chat')).toBe('chat-1.eigenchat');
-    expect(columnRole()).toBe('app-detail');
+    expect(columnRole()).toBe('app-panel');
     expect(threadShown()).toBe('chat-1.eigenchat');
     expect(calls).toEqual([]);
 });
@@ -478,7 +479,7 @@ test("a list row jumps to the card's first cell and opens its thread, and ‹ Co
     expect(calls).toEqual([['reveal', FIRST_CELL]]);
     expect(search().get('chat')).toBe('chat-1.eigenchat');
     expect(historyIndex()).toBe(1);
-    expect(columnRole()).toBe('app-detail');
+    expect(columnRole()).toBe('app-panel');
     await click(button('Comments'));
     expect(search().get('chat')).toBeNull();
     expect(search().get('panel')).toBe('comments');
@@ -487,7 +488,7 @@ test("a list row jumps to the card's first cell and opens its thread, and ‹ Co
 
 test('a ?chat= landing opens the thread at its width and jumps to its cell', async () => {
     await renderEditor(['/?chat=chat-1.eigenchat']);
-    expect(columnRole()).toBe('app-detail');
+    expect(columnRole()).toBe('app-panel');
     expect(threadShown()).toBe('chat-1.eigenchat');
     expect(calls).toEqual([['reveal', FIRST_CELL]]);
 });
@@ -508,7 +509,7 @@ test("a deleted comment's ?chat= opens it as deleted", async () => {
     };
     await renderEditor(['/?chat=chat-1.eigenchat'], { rows: [row] });
     expect(search().get('chat')).toBe('chat-1.eigenchat');
-    expect(columnRole()).toBe('app-detail');
+    expect(columnRole()).toBe('app-panel');
     expect(column()?.textContent).toContain('This comment was deleted');
 });
 
@@ -525,7 +526,7 @@ test('a palette hit in comments opens its thread from a closed column, jumps to 
     expect(seen.search?.commentSearch?.docKey).toBe('owner-1:m1:x1');
     await run(() => seen.search?.commentSearch?.reveal('chat-1.eigenchat'));
     expect(search().get('chat')).toBe('chat-1.eigenchat');
-    expect(columnRole()).toBe('app-detail');
+    expect(columnRole()).toBe('app-panel');
     expect(calls).toEqual([['reveal', FIRST_CELL]]);
 });
 
@@ -565,8 +566,8 @@ test('a phone shows no image panel', async () => {
     expect(propertiesTitle()).toBeUndefined();
 });
 
-test("the find bar's inset follows the slot: none empty, the panel's or the list's width, a thread's", async () => {
-    const grid = await renderEditor();
+test("the find bar's inset follows the slot: none empty, the panel's or the list's width, a tablet's thread's", async () => {
+    const grid = await renderEditor(['/'], { isTablet: true });
     expect(seen.search?.rightSlot).toBeUndefined();
     await run(() => grid.hooks.onActiveObjectChange(image));
     expect(seen.search?.rightSlot).toBe('panel');
