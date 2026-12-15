@@ -1,8 +1,9 @@
 // Add extra address keeps the dialog contract and adds the typed name on the mail domain. A name no extra address may
-// have, or one the team already has, is refused under the field before anything is sent. An address the server finds taken is refused there too, with
-// the typed text kept, until other text is typed.
+// have, or one the team already has, is refused under the field before anything is sent. An address the server finds
+// taken is refused there too, with the typed text kept, until other text is typed.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -90,10 +91,11 @@ test('a taken address says so under the field and keeps the text, until other te
     ({ unmount } = await renderInDocument(createElement(Section)));
     await type('Address', 'press');
     await clickAdd();
-    expect(fieldError()).toBe(TAKEN);
+    // A mutation's error reaches the form through a timer, after the click's own work is done.
+    await waitUntil(() => fieldError() === TAKEN, 'the refusal');
     expect(field('Address')).toHaveProperty('value', 'press');
     await type('Address', 'media');
-    expect(fieldError()).toBeUndefined();
+    await waitUntil(() => fieldError() === undefined, 'the refusal to go');
     await clickAdd();
     expect(add.mock.calls.at(-1)).toEqual(['media@test.eigen.is']);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
