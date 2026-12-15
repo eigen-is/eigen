@@ -64,5 +64,11 @@ export {
     truncateText,
     truncateToBytes,
 } from './text';
-export { ROLE_MAILBOX_LOCAL_PARTS, reservedLocalPart, validateTeamLocalPart, validateUsername } from './username';
+export {
+    ROLE_MAILBOX_LOCAL_PARTS,
+    reservedLocalPart,
+    validateAliasLocalPart,
+    validateTeamLocalPart,
+    validateUsername,
+} from './username';
 export { resolveWebLink, webLinkHref } from './web-link';
