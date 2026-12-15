@@ -1,14 +1,14 @@
 // Answers a download of several Drive paths, such as a folder or a selection, as one zip that is streamed while it is
-// made. The route hands serveZip the drive its caller may read. Every pick is resolved and every folder listed through
-// that drive, so nobody gets a file or a name they can't open, and the mount only gives the bytes of a file the drive
-// answered. What can't go in, such as an Eigen document, is named in a note at the end of the zip.
+// made. The route hands serveZip the drive its caller may read. Every folder is listed and every file resolved through
+// that drive right before it goes in, so nobody gets a file they can't open, and the mount only gives the bytes of a
+// file the drive answered. What can't go in, such as an Eigen document, is named in a note at the end of the zip.
 
 import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_FOLDER, exportFormatsFor, isDocumentType, stripEigenExtension } from '@workspace/lib/types/drive';
 import { ApiError, eventLoopTurn, storageUnavailable, streamBody } from '../core';
 import { contentDisposition, servedFileHeaders } from '../core/http';
 import type { ZipStreamEntry } from '../core/zip';
-import { MAX_ZIP_NAME_BYTES, streamZip } from '../core/zip';
+import { streamZip } from '../core/zip';
 import type { Mount } from '../mount';
 import { foldName } from '../mount/names';
 import { readFreshest } from '../mount/temp-files';
@@ -25,8 +25,12 @@ type ZipItem = { path: DrivePath; name: string };
 const ZIP_TYPE = 'application/zip';
 const NOTE_NAME = 'Not in this download.txt';
 
+// The longest path in the zip. A Mac can't unpack one past 1,024 bytes, and the writer keeps every path in memory.
+const MAX_PATH_BYTES = 900;
+
+// One line for a path that is gone and one closed to the caller, so the note never says which.
 const LEFT_OUT = {
-    gone: 'removed before it could be added.',
+    gone: 'removed or no longer shared with you.',
     lost: 'its contents are missing on the server.',
 };
 
@@ -87,10 +91,13 @@ async function withoutNested(drive: ReadDrive, mountId: string, picks: DrivePath
     const covered = new Map<string | null, boolean>();
     for (const { id, parentId } of picks) {
         if (covered.has(parentId)) continue;
-        const above = (await drive.breadCrumb(mountId, id)).slice(0, -1);
-        const nearest = above.findLast((crumb) => picked.has(crumb.id) || crumb.type !== DRIVE_TYPE_FOLDER);
-        covered.set(parentId, nearest?.type === DRIVE_TYPE_FOLDER);
+        const crumbs = await unlessRefused(drive.breadCrumb(mountId, id));
         await eventLoopTurn();
+        if (!crumbs) continue;
+        const nearest = crumbs
+            .slice(0, -1)
+            .findLast((crumb) => picked.has(crumb.id) || crumb.type !== DRIVE_TYPE_FOLDER);
+        covered.set(parentId, nearest?.type === DRIVE_TYPE_FOLDER);
     }
     return picks.filter((path) => !covered.get(path.parentId));
 }
@@ -121,20 +128,21 @@ async function* zipEntries(
     for (let item = rest.pop(); item; item = rest.pop()) {
         const { path, name } = item;
         await eventLoopTurn();
-        if (Buffer.byteLength(name) >= MAX_ZIP_NAME_BYTES) {
-            note.push(`${name}: its path is too long for a zip.`);
+        if (Buffer.byteLength(name) > MAX_PATH_BYTES) {
+            const below = path.type === DRIVE_TYPE_FOLDER ? ', and so is everything in it' : '';
+            note.push(`${name}: its path is too long for a zip${below}.`);
         } else if (isDocumentType(path.type)) {
             note.push(documentLine(name, path.type));
         } else if (path.type === DRIVE_TYPE_FOLDER) {
             const children = await unlessRefused(drive.getFolderContents(mount.id, path.id));
             if (!children) {
-                note.push(`${name}: you can't open this folder any more.`);
+                note.push(`${name}: ${LEFT_OUT.gone}`);
                 continue;
             }
             yield { name: `${name}/`, modified: path.updatedAt };
             for (const child of children.reverse()) rest.push({ path: child, name: `${name}/${child.name}` });
         } else {
-            const file = await openFile(mount, path.id, name, signal);
+            const file = await openFile(drive, mount, path.id, name, signal);
             if (typeof file !== 'string') {
                 if (file.data) read++;
                 yield file;
@@ -178,15 +186,18 @@ function documentLine(name: string, type: EigenDocType): string {
 
 // The tree lock covers the open alone, as on `local` a rename of a folder above would make the file look gone.
 function openFile(
+    drive: ReadDrive,
     mount: Mount,
     id: string,
     name: string,
     signal: AbortSignal,
 ): Promise<ZipStreamEntry | keyof typeof LEFT_OUT> {
     return mount.withTreeShared(async () => {
+        // A visitor's drive waits for a Home that closes, whose own jobs can wait for this lock.
+        signal.throwIfAborted();
         try {
-            // Read again, as the listing can be a while ago.
-            const { size, updatedAt: modified } = await mount.getActivePath(id);
+            // Through the drive again, as the listing can be a while ago and the access can have ended since.
+            const { size, updatedAt: modified } = (await drive.resolveFile(mount.id, id)).path;
             const storageKey = await mount.getStorageKey(id);
             try {
                 const data = await readFreshest(mount, storageKey, (file) => openStorageFile(file, { signal }));

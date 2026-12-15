@@ -20,7 +20,7 @@ import {
     STALL_BOUND_MS,
     settlesWithin,
 } from '../fault-storage-helpers';
-import { seedFile } from '../mount-test-helpers';
+import { overwriteFile, seedFile } from '../mount-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -29,12 +29,14 @@ import {
     assertJson,
     authedRequest,
     call,
+    countLoopTurns,
     createTeam,
     createTestGuest,
     createTestUserOnStorage,
     driveDeleteForever,
     driveGet,
     driveGetList,
+    driveMove,
     drivePost,
     drivePut,
     driveTrash,
@@ -50,7 +52,7 @@ import {
 
 const NOTE = 'Not in this download.txt';
 const AN_EIGEN_DOCUMENT = 'an Eigen document. Open it and use Download to save it as a file.';
-const CANT_OPEN = "you can't open this folder any more.";
+const GONE = 'removed or no longer shared with you.';
 const SQLITE_HEADER = 'SQLite format 3';
 const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
 
@@ -112,6 +114,10 @@ class Place {
                 paths.map(({ id }) => id),
             ),
         );
+    }
+
+    public async move(path: DrivePath, to: DrivePath): Promise<void> {
+        await assertJson(await driveMove(this.token, this.ownerId, this.mountId, [path.id], to.id));
     }
 
     public async rename(path: DrivePath, newName: string): Promise<void> {
@@ -314,22 +320,49 @@ describe('what goes in', () => {
         expect(raw).not.toContain(SQLITE_HEADER);
     });
 
-    test('a path too long for a zip is named in the note, and the rest goes in', async () => {
-        const mount = present(
-            (await getHome(alice.ownerId)).drive.getMounts().find(({ id }) => id === alice.mountId),
-            'the mount',
+    test('a path past 900 bytes is named in the note with all below it, and the rest goes in', async () => {
+        let deepest = await alice.folder(await alice.fresh(), 'Top');
+        const top = deepest;
+        for (const letter of ['a', 'b', 'c']) deepest = await alice.folder(deepest, letter.repeat(250));
+        // Two bytes a letter, as the limit counts bytes.
+        const room =
+            900 - Buffer.byteLength(`${['Top', 'a'.repeat(250), 'b'.repeat(250), 'c'.repeat(250)].join('/')}/`);
+        const fits = `${'é'.repeat(Math.floor(room / 2))}${'x'.repeat(room % 2)}`;
+        await alice.file(deepest, fits, 'fits');
+        await alice.file(deepest, `${fits}x`, 'long');
+        await alice.file(await alice.folder(deepest, 'y'.repeat(200)), 'below.txt', 'below');
+        const { files, raw } = await unzip(await alice.zip([top]));
+        const path = `Top/${'a'.repeat(250)}/${'b'.repeat(250)}/${'c'.repeat(250)}`;
+        expect(files[`${path}/${fits}`]).toBe('fits');
+        expect(Object.keys(files)).toHaveLength(4 + 2);
+        expect(files[NOTE].trimEnd().split('\n').slice(2).sort()).toEqual(
+            [
+                `${path}/${fits}x: its path is too long for a zip.`,
+                `${path}/${'y'.repeat(200)}: its path is too long for a zip, and so is everything in it.`,
+            ].sort(),
         );
-        const longName = 'x'.repeat(255);
-        const top = await alice.folder(alice.root, longName);
-        await alice.file(top, 'a.txt');
-        // The deepest a drive goes. The last folder's path and its slash are one byte more than a zip can name.
-        let deepest = top.id;
-        for (let level = 0; level < 255; level++) deepest = await mount.createFolder(deepest, longName);
-        const { files } = await unzip(await alice.zip([top]));
-        const deepName = Array.from({ length: 256 }, () => longName).join('/');
-        expect(files[`${top.name}/a.txt`]).toBe('a.txt');
-        expect(files[NOTE]).toBe(noteOf(`${deepName}: its path is too long for a zip.`));
-        expect(Object.keys(files)).toHaveLength(1 + 254 + 2);
+        expect(raw).not.toContain('below');
+    });
+
+    // Nothing else in this walk waits for I/O, so without its own turns it would hold the event loop.
+    test('the event loop turns between one folder and the next', async () => {
+        const folder = await alice.fresh();
+        for (const name of ['a', 'b', 'c', 'd']) await alice.folder(folder, name);
+        const { drive } = await getHome(alice.ownerId);
+        const turns = countLoopTurns();
+        const samples: number[] = [];
+        const list = drive.getFolderContents.bind(drive);
+        spyOn(drive, 'getFolderContents').mockImplementation((mountId, pathId) => {
+            samples.push(turns.read());
+            return list(mountId, pathId);
+        });
+        try {
+            await unzip(await alice.zip([folder]));
+        } finally {
+            turns.stop();
+        }
+        expect(samples).toHaveLength(5);
+        expect(new Set(samples).size).toBe(5);
     });
 
     test('more ids than a bulk takes answer 422', async () => {
@@ -478,7 +511,7 @@ describe('who gets what', () => {
             const off = () => updateServerSettings({ sharing: { publicLinks: false } });
             afterListing(await getHome(alice.ownerId), open, off);
             const { files, raw } = await unzip(await alice.zip([open], null));
-            expect(files).toEqual({ 'Open/': '', [NOTE]: noteOf(`Open/Sub: ${CANT_OPEN}`) });
+            expect(files).toEqual({ 'Open/': '', [NOTE]: noteOf(`Open/Sub: ${GONE}`) });
             expect(raw).not.toContain('secret');
         });
 
@@ -501,6 +534,61 @@ describe('who gets what', () => {
         });
     });
 
+    describe('access that ends during a download', () => {
+        afterEach(() => updateServerSettings({ sharing: { publicLinks: true } }));
+
+        const withdraw = (open: DrivePath) => alice.share(open, { remove: [ctx.bob.user.id] });
+        const makePrivate = (open: DrivePath) => alice.share(open, { visibility: 'private' });
+        const switchOff = () => updateServerSettings({ sharing: { publicLinks: false } });
+        const moveAway = async (_open: DrivePath, file: DrivePath) => alice.move(file, await alice.fresh());
+
+        test.each([
+            ['a share withdrawn', 'a sharee', withdraw],
+            ['a file moved to a private folder', 'a sharee', moveAway],
+            ['a file moved to a private folder', 'a visitor', moveAway],
+            ['a link set to private', 'a reader through the link', makePrivate],
+            ['a link set to private', 'a visitor', makePrivate],
+            ['public links switched off', 'a reader through the link', switchOff],
+            ['public links switched off', 'a visitor', switchOff],
+        ] as const)('%s keeps a file already listed from %s', async (_, who, end) => {
+            const home = await getHome(alice.ownerId);
+            const open = await alice.folder(await alice.fresh(), 'Open');
+            const file = await alice.file(open, 'a.txt', 'written before');
+            await alice.share(open, who === 'a sharee' ? reader(ctx.bob.user.id) : { visibility: 'link' });
+            const mount = findOrFail(home.drive.getMounts(), ({ id }) => id === alice.mountId);
+            afterListing(home, open, async () => {
+                await end(open, file);
+                await overwriteFile(mount, file.id, Buffer.from('written after'));
+            });
+            const res = await alice.zip([open], who === 'a visitor' ? null : ctx.bob.user.sessionToken);
+            const { files, raw } = await unzip(res);
+            expect(files).toEqual({ 'Open/': '', [NOTE]: noteOf(`Open/a.txt: ${GONE}`) });
+            expect(raw).not.toContain('written');
+        });
+    });
+
+    test.each([
+        ['is named', false],
+        ['sends no file beside it in twice', true],
+    ])("a visitor's pick that goes while the picks are compared %s", async (_, withFolder) => {
+        const open = await alice.folder(await alice.fresh(), 'Open');
+        const [gone, kept] = [await alice.file(open, 'gone.txt'), await alice.file(open, 'kept.txt')];
+        await alice.share(open, { visibility: 'link' });
+        const { drive } = await getHome(alice.ownerId);
+        const resolve = drive.resolveFile.bind(drive);
+        spyOn(drive, 'resolveFile').mockImplementation(async (mountId, pathId) => {
+            const found = await resolve(mountId, pathId);
+            if (pathId === gone.id) await alice.trash(gone);
+            return found;
+        });
+        const { files } = await unzip(await alice.zip([gone, kept, ...(withFolder ? [open] : [])], null));
+        expect(files).toEqual(
+            withFolder
+                ? { 'Open/': '', 'Open/kept.txt': 'kept.txt' }
+                : { 'kept.txt': 'kept.txt', [NOTE]: noteOf(`gone.txt: ${GONE}`) },
+        );
+    });
+
     test('a share withdrawn during a download closes the folders it has not reached', async () => {
         const shared = await alice.folder(await alice.fresh(), 'Shared');
         const sub = await alice.folder(shared, 'Sub');
@@ -508,7 +596,7 @@ describe('who gets what', () => {
         await alice.share(shared, reader(ctx.bob.user.id));
         afterListing(await getHome(alice.ownerId), shared, () => alice.share(shared, { remove: [ctx.bob.user.id] }));
         const { files, raw } = await unzip(await alice.zip([shared], ctx.bob.user.sessionToken));
-        expect(files).toEqual({ 'Shared/': '', [NOTE]: noteOf(`Shared/Sub: ${CANT_OPEN}`) });
+        expect(files).toEqual({ 'Shared/': '', [NOTE]: noteOf(`Shared/Sub: ${GONE}`) });
         expect(raw).not.toContain('secret');
     });
 });
@@ -538,9 +626,9 @@ describe.each(['local-fullnames', 'local-id'] as const)('on a %s drive', (storag
         const { files } = await unzip(await place.zip([folder]));
         expect(Object.keys(files).sort()).toEqual([NOTE, 'Photos/', `Photos/${kept.name}`]);
         expect(files[NOTE].trimEnd().split('\n').slice(2).sort()).toEqual([
-            `Photos/Sub: ${CANT_OPEN}`,
-            'Photos/gone.txt: removed before it could be added.',
-            'Photos/trashed.txt: removed before it could be added.',
+            `Photos/Sub: ${GONE}`,
+            `Photos/gone.txt: ${GONE}`,
+            `Photos/trashed.txt: ${GONE}`,
         ]);
     });
 
@@ -656,7 +744,7 @@ describe('on an s3 drive', () => {
             return found;
         });
         const { files } = await unzip(await place.zip([folder]));
-        expect(files[NOTE]).toBe(noteOf('Photos/gone.bin: removed before it could be added.'));
+        expect(files[NOTE]).toBe(noteOf(`Photos/gone.bin: ${GONE}`));
         expect(await read(key).exists()).toBe(false);
     });
 
@@ -674,13 +762,14 @@ describe('on an s3 drive', () => {
         },
     );
 
-    // Reads until the file's first bytes, so the rest hangs in its GET.
+    // Reads all the server sent, so the next read hangs in its GET.
     async function stalledDownload() {
         const { key } = await stored('a.bin');
         s3.fake.faults.set(key, 'stall-body');
         const body = present((await place.zip([folder])).body, 'a body').getReader();
-        for (let i = 0; i < 3; i++) expect((await body.read()).done).toBe(false);
-        await eventually(async () => s3.fake.heldCount > 0 || undefined, 'the GET to hang');
+        // The folder's header and the file's header come first.
+        for (let i = 0; i < 2; i++) await body.read();
+        for (let left = 128 * 1024; left > 0; ) left -= present((await body.read()).value, 'a chunk').length;
         return body;
     }
 
@@ -765,6 +854,31 @@ describe('a download and the Home it holds', () => {
         expect(await settlesWithin([evictHome(place.ownerId)], 10 * STALL_BOUND_MS)).toBe(true);
         expect(downloads.open).toBe(0);
         expect(await rejectionOf(body.read())).toMatchObject({ message: 'The drive closed during a download' });
+    });
+
+    test('a close of the Home ends while the download of a visitor waits for the tree lock', async () => {
+        const local = await Place.of(await createTestUserOnStorage('local-fullnames', 'Zip Close'));
+        const open = await local.fresh();
+        await local.file(open, 'a.txt');
+        await local.share(open, { visibility: 'link' });
+        const closing = await getHome(local.ownerId);
+        const mount = closing.drive.getMounts()[0];
+        const [rename, asked] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+        const renaming = mount.withTreeExclusive(() => rename.promise);
+        const share = mount.withTreeShared.bind(mount);
+        spyOn(mount, 'withTreeShared').mockImplementation((fn) => {
+            const opened = share(fn);
+            asked.resolve();
+            return opened;
+        });
+        const ended = rejectionOf((await local.zip([open], null)).bytes());
+        await asked.promise;
+        // As the purge of the trash, which the close waits for, with its turn after the download's.
+        mount.runInBackground('a purge', () => mount.withTreeExclusive(async () => {}));
+        const closed = evictHome(local.ownerId);
+        rename.resolve();
+        expect(await settlesWithin([closed, renaming], 10 * STALL_BOUND_MS)).toBe(true);
+        expect(await ended).toMatchObject({ message: 'The drive closed during a download' });
     });
 
     describe('over a socket', () => {
