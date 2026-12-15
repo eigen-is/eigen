@@ -32,6 +32,8 @@ The row the list, the search and the live events return (`EmailSummary`) leaves 
 
 Sanitizing the HTML costs more than parsing, and almost nothing that parses a message wants its body. So `parseEml`, used by the index, the sync and attachment reads, returns `html: null` by type. Only `parseEmlForReader` sanitizes, and only `MaildirStore.getMessage` calls it; the `.eml` preview sanitizes on its own ([PREVIEWS.md](PREVIEWS.md#the-eml-payload-is-where-a-message-is-made-safe)). A caller that never asked for a body can't get an unsanitized one.
 
+The text of an HTML mail is its words alone, with no `>`, bullets, list numbers or ruled lines. It only feeds the list's snippet and the search, and a prefix on every line at every level would let nested quotes outgrow the mail many times over.
+
 ## The reader holds back what a message would fetch until Load images
 
 A remote image tells its sender that the message was opened. The sanitize keeps remote references so that Load images can show them, so the browser strips them before it draws: `stripRemoteContent` (`packages/lib/src/core/mail/remote-content.ts`) removes everything that would fetch, except raster images the parser already inlined. An inlined SVG waits for the click too, since an SVG is a document of its own. A link keeps its `href`, because only a click follows it. The strip runs before the HTML reaches `ShadowContent`, because an `<img>` fetches as soon as its `src` is set.

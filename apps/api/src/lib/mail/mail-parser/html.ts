@@ -7,27 +7,34 @@ import { truncateText } from '@workspace/lib/validation';
 import { convert } from 'html-to-text';
 import { findLinks } from './linkify';
 
-// Both derivations (html→text in htmlToText, text→html in textToHtml) run synchronously on the shared event
-// loop, on every message open and every sync pass, so a multi-MB body is a DoS lever. Only the derived output
-// is cut off past this cap; the stored source part is never touched.
-const HTML_TEXT_MAX_LENGTH = 2 * 1024 * 1024;
+// Either conversion runs on the event loop at every delivery and every open, so a longer body is cut off first.
+const MAX_LENGTH = 2 * 1024 * 1024;
 
 export type CidImage = { cid: string; contentType: string; content: Buffer };
 
-// The words alone: this text is the snippet and the search index, where a tracking pixel's or a link's url is noise.
+// The words alone, for the snippet and the search index. A quote's or list's prefix on every line at every level would
+// also let nested ones outgrow the mail.
 const HTML_TO_TEXT_OPTIONS = {
     selectors: [
         { selector: 'img', format: 'skip' },
         { selector: 'a', options: { ignoreHref: true } },
+        { selector: 'hr', format: 'lineBreak' },
+        { selector: 'li', format: 'block', options: { leadingLineBreaks: 1, trailingLineBreaks: 1 } },
+        ...['blockquote', 'ol', 'ul', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].map((selector) => ({
+            selector,
+            format: 'block',
+        })),
     ],
+    // The converter recurses per element, and text nested deeper than any real mail would overflow the stack.
+    limits: { maxDepth: 500, ellipsis: '' },
 };
 
 export function htmlToText(html: string): string {
-    return convert(truncateText(html, HTML_TEXT_MAX_LENGTH), HTML_TO_TEXT_OPTIONS);
+    return convert(truncateText(html, MAX_LENGTH), HTML_TO_TEXT_OPTIONS);
 }
 
 export function textToHtml(str: string): string {
-    const body = linkifyText(truncateText(str, HTML_TEXT_MAX_LENGTH))
+    const body = linkifyText(truncateText(str, MAX_LENGTH))
         .replace(/\r?\n/g, '\n')
         .trim()
         // The lookbehind tries a run of spaces once, not again from each space in it.
