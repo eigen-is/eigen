@@ -302,6 +302,7 @@ export function SlideEditor({
                 <UnsyncedEditsGuard active={doc.unsyncedEdits} />
                 <PresentMode
                     frame={frame}
+                    nextFrame={doc.frames.at(frameIndex + 1)}
                     elements={doc.elements}
                     onNext={() => presentTo(1)}
                     onPrev={() => presentTo(-1)}

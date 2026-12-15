@@ -16,13 +16,11 @@ import type { EmlPreview } from '@workspace/lib/types/preview';
 import { truncateText } from '@workspace/lib/validation';
 import DOMPurify from 'isomorphic-dompurify';
 import { ApiError } from '../core/errors';
-import { READER_SANITIZE_CONFIG, sanitizeMailHtml } from '../mail/mail-parse';
-import { parseMail } from '../mail/mail-parser';
+import { inlineCidImages, MAIL_HTML_MAX_BYTES, parseMail, withoutDataUris } from '../mail/mail-parser';
+import { READER_SANITIZE_CONFIG, sanitizeMailHtml } from '../mail/mail-sanitize';
 
-// What one `.eml` preview may carry. The parser bounds none of them: it leaves the body unbounded and
-// copies an inlined `cid:` image once per reference, so the builder is where the payload is bounded.
+// What one `.eml` preview may carry.
 export const EML_PREVIEW_MAX_ATTACHMENTS = 50;
-export const EML_PREVIEW_MAX_HTML_BYTES = 2 * 1024 * 1024;
 // A character count, like the parser's own body ceilings.
 export const EML_PREVIEW_TEXT_MAX_LENGTH = 1024 * 1024;
 
@@ -47,7 +45,6 @@ const FORBID_TAGS = [
 ];
 
 const LINK_SCHEME = /^(?:https?:|mailto:)/i;
-const DATA_URI = /data:[^\s"'<>)]+/g;
 
 function restrictNode(node: Element): void {
     stripRemoteRefs(node, REF_ATTRS);
@@ -84,6 +81,7 @@ export function buildEmlPreviewPayload(data: ArrayBuffer): EmlPreview {
         throw new ApiError(422, 'Could not read this file');
     }
 
+    const html = parsed.html === null ? null : boundedHtml(inlineCidImages(parsed.html, parsed.attachments));
     const files = parsed.attachments.filter(isListedFile);
     return {
         subject: parsed.subject ?? '',
@@ -91,7 +89,8 @@ export function buildEmlPreviewPayload(data: ArrayBuffer): EmlPreview {
         to: parsed.to ?? null,
         cc: parsed.cc ?? null,
         date: parsed.date ?? null,
-        html: parsed.html === null ? null : boundedHtml(parsed.html),
+        html,
+        htmlOmitted: parsed.html !== null && html === null,
         text: parsed.text == null ? null : truncateText(parsed.text, EML_PREVIEW_TEXT_MAX_LENGTH),
         attachments: files
             .slice(0, EML_PREVIEW_MAX_ATTACHMENTS)
@@ -103,8 +102,8 @@ export function buildEmlPreviewPayload(data: ArrayBuffer): EmlPreview {
 // One ceiling, measured on the way in: an oversize body is measured again without its inlined images, so a
 // heavier message never shows less than a lighter one and nothing over the ceiling reaches the sanitizer.
 function boundedHtml(html: string): string | null {
-    const body = Buffer.byteLength(html) > EML_PREVIEW_MAX_HTML_BYTES ? html.replace(DATA_URI, '') : html;
-    if (Buffer.byteLength(body) > EML_PREVIEW_MAX_HTML_BYTES) return null;
+    const body = Buffer.byteLength(html) > MAIL_HTML_MAX_BYTES ? withoutDataUris(html) : html;
+    if (Buffer.byteLength(body) > MAIL_HTML_MAX_BYTES) return null;
     const sanitized = sanitizeEmlHtml(body);
-    return Buffer.byteLength(sanitized) > EML_PREVIEW_MAX_HTML_BYTES ? null : sanitized;
+    return Buffer.byteLength(sanitized) > MAIL_HTML_MAX_BYTES ? null : sanitized;
 }

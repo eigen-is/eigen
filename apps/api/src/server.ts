@@ -9,9 +9,9 @@ import { app } from './app';
 import { releaseInstanceLock } from './instance-lock';
 import { drainBackupJobs } from './lib/backup/jobs';
 import { recoverRestoresAfterRestart, recoverServerBackupsAfterRestart } from './lib/backup/recovery';
-import { isBundledMailServer, isProduction } from './lib/config/env';
+import { isBundledMailServer, isMailAppEnabled, isProduction } from './lib/config/env';
 import { assertMailDomainUnchanged, getPublicConfig, isSetupRequired } from './lib/config/server-config';
-import { documentTransformRunner } from './lib/document/transform/runner';
+import { documentTransformRunner, mailTransformRunner } from './lib/document/transform/runner';
 import { beginShutdown, shutdownAllHomes } from './lib/home';
 import { drainHomeDeliveries } from './lib/home/home-relay';
 import { runUpdatePass } from './lib/home/update-pass';
@@ -64,6 +64,8 @@ const controlSocket = startControlSocket();
 
 const mailLookup = isBundledMailServer() ? startMailLookup() : null;
 
+if (isMailAppEnabled()) mailTransformRunner.keepSpare();
+
 // `bun run dev` has no ./eigen setup to print the link.
 if (!isProduction() && isSetupRequired()) console.log(`Finish the setup at ${createSetupLink().setupUrl}`);
 
@@ -90,7 +92,7 @@ async function gracefulShutdown(signal: string) {
     mailLookup?.stop(true);
     // The transforms stop before the mounts and databases close below: a job holds no database, but its result must not
     // land during the teardown.
-    await documentTransformRunner.close();
+    await Promise.all([documentTransformRunner.close(), mailTransformRunner.close()]);
     // A running snapshot reads databases shutdownAllHomes is about to close, and a half-done restore would leave a user
     // with no home folder. So the backup jobs settle before the S3 drain time starts counting.
     await drainBackupJobs();

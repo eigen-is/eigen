@@ -21,6 +21,5 @@
   },
   "text": "This is a flowed paragraph that continues on the next line and wraps softly.\nThis is a fixed line.",
   "html": null,
-  "textAsHtml": "<p>This is a flowed paragraph that continues on the next line and wraps softly.<br/>This is a fixed line.</p>",
   "attachments": []
 }

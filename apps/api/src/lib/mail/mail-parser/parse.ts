@@ -7,19 +7,33 @@ import { IMIP_METHODS } from '@workspace/lib/types/calendar';
 import { isIcsFile } from '@workspace/lib/types/file-kinds';
 import type { AddressObject, Attachment, ParsedMail } from '@workspace/lib/types/mail';
 import { isCalendarPart } from '@workspace/lib/types/mail';
+import { truncateText } from '@workspace/lib/validation';
 import libmime from 'libmime';
 import { timeSync } from '../../../utils/timing';
 import { decodeText, decodeTransfer } from './decode';
-import type { CidImage } from './html';
-import { addressesHtml, htmlToText, inlineCidImages, textToHtml } from './html';
+import { addressesHtml, htmlToText, textToHtml } from './html';
 import type { MimePart } from './split';
 import { splitMime } from './split';
 
 // Parts rendered into the message body when inline; everything else is an attachment.
 const TEXT_TYPES = new Set(['text/plain', 'text/html', 'message/delivery-status']);
 
+// What each conversion between text and HTML reads of one message. Both run on the event loop at every delivery and every
+// open, so the parts of a message share it.
+const CONVERTED_MAX_LENGTH = 2 * 1024 * 1024;
+
 // RFC 2045 token: the sender writes the charset and it ends up in a Content-Type header.
 const CHARSET_TOKEN = /^[\w.:+-]+$/;
+
+// Cuts the texts it gets, in turn, to one length in all.
+function sharedLimit(max: number): (text: string) => string {
+    let left = max;
+    return (text) => {
+        const kept = truncateText(text, left);
+        left -= kept.length;
+        return kept;
+    };
+}
 
 export function parseMail(bytes: Buffer): ParsedMail {
     return timeSync('parseMail', () => parseBytes(bytes));
@@ -28,7 +42,6 @@ export function parseMail(bytes: Buffer): ParsedMail {
 function parseBytes(bytes: Buffer): ParsedMail {
     const root = splitMime(bytes);
     const attachments: Attachment[] = [];
-    const cidImages: CidImage[] = [];
     const calendarBodies: Attachment[] = [];
     const bodies = new Map<MimePart, string>();
     let hasText = false;
@@ -60,6 +73,7 @@ function parseBytes(bytes: Buffer): ParsedMail {
                     index: attachments.length,
                     content,
                     size: content.length,
+                    contentId: headers.contentId?.replace(/^<|>$/g, '').trim(),
                     ...(charset && CHARSET_TOKEN.test(charset) && { charset }),
                 };
                 if (isCalendarPart(attachment)) {
@@ -69,13 +83,6 @@ function parseBytes(bytes: Buffer): ParsedMail {
                     if (declared !== 'attachment') calendarBodies.push(attachment);
                 }
                 attachments.push(attachment);
-                if (headers.contentId) {
-                    cidImages.push({
-                        cid: headers.contentId.replace(/^<|>$/g, '').trim(),
-                        contentType: attachment.contentType,
-                        content,
-                    });
-                }
             }
         }
         for (const child of part.children) collect(child);
@@ -83,6 +90,8 @@ function parseBytes(bytes: Buffer): ParsedMail {
 
     const text: string[] = [];
     const html: string[] = [];
+    const limitHtml = sharedLimit(CONVERTED_MAX_LENGTH);
+    const limitText = sharedLimit(CONVERTED_MAX_LENGTH);
 
     // An inline forwarded message shows its own envelope above its body.
     const renderMessageMeta = (headers: MimePart['headers']): void => {
@@ -114,7 +123,7 @@ function parseBytes(bytes: Buffer): ParsedMail {
             );
             html.push(`<table class="mp_head">${cells.join('\n')}</table>`);
         }
-        if (hasText) text.push(`\n${rows.map((row) => `${row.key}: ${row.text}`).join('\n')}\n`);
+        if (hasText || hasHtml) text.push(`\n${rows.map((row) => `${row.key}: ${row.text}`).join('\n')}\n`);
     };
 
     const render = (part: MimePart, alternative: boolean): void => {
@@ -122,11 +131,11 @@ function parseBytes(bytes: Buffer): ParsedMail {
         const body = bodies.get(part);
         if (body) {
             if (part.contentType === 'text/html') {
-                if ((!alternative && hasText) || (part.parent === null && !hasText)) text.push(htmlToText(body));
+                if (!alternative || !hasText) text.push(htmlToText(limitHtml(body)));
                 html.push(body);
             } else {
                 text.push(body);
-                if (!alternative && hasHtml) html.push(textToHtml(body));
+                if (!alternative && hasHtml) html.push(textToHtml(limitText(body)));
             }
         }
         const inAlternative = alternative || part.contentType === 'multipart/alternative';
@@ -146,9 +155,8 @@ function parseBytes(bytes: Buffer): ParsedMail {
     const { headers } = root;
     return {
         attachments,
-        html: html.length ? inlineCidImages(html.join('<br/>\n'), cidImages) : null,
+        html: html.length ? html.join('<br/>\n') : null,
         text: text.length ? text.join('\n') : undefined,
-        textAsHtml: text.length ? text.map(textToHtml).join('<br/>\n') : undefined,
         subject: headers.subject,
         date: headers.date,
         from: headers.from,

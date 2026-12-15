@@ -21,6 +21,5 @@
   },
   "text": "Plain version of the body.",
   "html": "<p>HTML version of the <i>body</i>.</p>",
-  "textAsHtml": "<p>Plain version of the body.</p>",
   "attachments": []
 }

@@ -9,6 +9,7 @@ import { usePerson } from '@workspace/lib/public';
 import type { AddressObject } from '@workspace/lib/types/mail';
 import type { Reference } from '@workspace/lib/types/owner';
 import { emailReference } from '@workspace/lib/types/owner';
+import { truncateText } from '@workspace/lib/validation';
 import { ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
@@ -18,6 +19,9 @@ import { Separator } from '../separator';
 import { ShadowContent } from '../shadow-content';
 import { MailComposeLink } from '../user/mail-compose-link';
 import { UserAvatar } from '../user/user-avatar';
+
+// A browser lays out a longer text too slowly. The stored message keeps all of it.
+const SHOWN_TEXT_MAX_LENGTH = 2 * 1024 * 1024;
 
 // A repeated header parses to a list, a single one to an object.
 type AddressField = AddressObject | AddressObject[] | null | undefined;
@@ -35,9 +39,11 @@ type MessageViewProps = {
     bcc?: AddressField;
     date?: Date | null | undefined;
     html?: string | null | undefined;
-    // What the parser derived from a text-only body; a preview carries none, so its `text` shows as text.
-    textAsHtml?: string | null | undefined;
+    // Shown when there is no HTML.
     text?: string | null | undefined;
+    // The message has HTML that can't be shown, which a line says above its text.
+    htmlOmitted?: boolean;
+    onDownloadOriginal?: () => void;
     // A message the viewer sent reads as its recipients: the primary line names who it went to.
     isSent?: boolean;
     // A ?q= landing term, highlighted in the rendered body.
@@ -63,8 +69,9 @@ export function MessageView({
     bcc,
     date,
     html,
-    textAsHtml,
     text,
+    htmlOmitted,
+    onDownloadOriginal,
     isSent,
     highlightTerm,
     attachments,
@@ -78,7 +85,6 @@ export function MessageView({
         [html, remoteImagesLoaded],
     );
     const shownHtml = stripped ? stripped.html : html;
-    const body = shownHtml || textAsHtml || text || '';
     const header: HeaderFields = { ownerId, subject, from, replyTo, to, cc, bcc, formattedDate };
 
     return (
@@ -94,41 +100,50 @@ export function MessageView({
             {attachments}
 
             {stripped?.blocked && (
-                <p className="text-xs text-muted-foreground">
-                    Remote images are hidden.
-                    {onLoadRemoteImages && (
-                        <>
-                            {' '}
-                            <Button
-                                type="button"
-                                variant="link"
-                                size="xs"
-                                className="h-auto px-0 text-foreground"
-                                onClick={onLoadRemoteImages}
-                            >
-                                Load images
-                            </Button>
-                        </>
-                    )}
-                </p>
+                <BodyNotice text="Remote images are hidden." action="Load images" onAction={onLoadRemoteImages} />
+            )}
+            {htmlOmitted && (
+                <BodyNotice
+                    text="This message is shown without its formatting."
+                    action="Download original"
+                    onAction={onDownloadOriginal}
+                />
             )}
 
             <div className="prose prose-sm max-w-4xl">
-                {shownHtml || textAsHtml ? (
-                    <ShadowContent
-                        content={body}
-                        contentType="html"
-                        scheme={shownHtml ? 'light' : 'theme'}
-                        className="w-full"
-                        highlightTerm={highlightTerm}
-                    />
-                ) : (
-                    <div style={{ whiteSpace: 'pre-wrap' }}>{body}</div>
-                )}
+                <ShadowContent
+                    content={shownHtml || truncateText(text ?? '', SHOWN_TEXT_MAX_LENGTH)}
+                    contentType={shownHtml ? 'html' : 'text'}
+                    className="w-full"
+                    highlightTerm={highlightTerm}
+                />
             </div>
 
             {footer}
         </div>
+    );
+}
+
+// A muted line above the body on what it leaves out, with the way to the rest where the host has one.
+function BodyNotice({ text, action, onAction }: { text: string; action: string; onAction?: () => void }) {
+    return (
+        <p className="text-xs text-muted-foreground">
+            {text}
+            {onAction && (
+                <>
+                    {' '}
+                    <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        className="h-auto px-0 text-foreground"
+                        onClick={onAction}
+                    >
+                        {action}
+                    </Button>
+                </>
+            )}
+        </p>
     );
 }
 

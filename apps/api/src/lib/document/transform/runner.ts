@@ -1,8 +1,8 @@
-// The API's one runner of document-transform child processes: it admits jobs into a bounded queue with two priorities
-// and runs one child at a time, so one Yjs heap exists at once. Each child serves one job and is killed after it. An
-// overloaded or failing runner refuses with a 503 and never falls back to the main thread, whose event-loop freeze it
-// exists to remove. The previews, exports, imports and the search reindex, for example, run their documents through it,
-// and a heavy process of the API's own, such as the PDF render, holds the same one slot.
+// Runs the API's document transforms in child processes: a runner admits jobs into a bounded queue with two priorities
+// and gives each a child of its own, killed after it. An overloaded or failing runner refuses with a 503 and never falls
+// back to the main thread, whose event-loop freeze it exists to remove. There are two. The document runner, for work
+// such as previews, exports and imports, runs one child at a time, so one Yjs heap exists at once, and a heavy process
+// of the API's own, such as the PDF render, holds its slot. The mail runner cleans the HTML of a message someone opens.
 
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -46,9 +46,10 @@ export const TRANSFORM_LIMITS: Record<
     // A read of what a document's current state names, before a sweep. It is a materialize and a walk, so it gets a
     // preview's cost and room for a large document.
     references: { deadlineMs: 60_000, admissionCostMs: 15_000 },
+    // A message opens as plain text once its HTML takes longer, so its reader waits for neither.
+    'mail-body': { deadlineMs: 5_000, admissionCostMs: 1_000 },
 };
 
-const MAX_ACTIVE_CHILDREN = 1;
 const MAX_QUEUED_JOBS = 16;
 // Background work may hold only part of the queue, so a mass reindex can't 503 the jobs someone waits for.
 const MAX_QUEUED_BACKGROUND = 8;
@@ -112,6 +113,16 @@ type Job = ChildJob | HeldJob;
 type RunnerKill = 'timeout' | 'canceled' | 'shutdown';
 type ChildOutcome = RunnerKill | 'out-of-memory' | 'crashed';
 
+// A child process and who hears from it: its job, or while it is a spare the runner. A child's end is read once it both
+// exited and closed its channel, since Bun can deliver its last message after the exit.
+type Child = {
+    process: Subprocess;
+    exited: boolean;
+    onMessage: (message: ChildMessage) => void;
+    onEnd: () => void;
+};
+type ChildMessage = Partial<ChildAck & ChildMediaRequest & ChildResponseEnvelope> | null;
+
 type ActiveJob = {
     kill: (reason: RunnerKill) => void;
     settle: (response: DocumentTransformResponse) => void;
@@ -130,8 +141,9 @@ function errorResponse(code: TransformError['code'], message: string): DocumentT
     return { ok: false, error: { code, message } };
 }
 
-function failed(outcome: ChildOutcome): DocumentTransformResponse {
-    return errorResponse(outcome, OUTCOME_MESSAGES[outcome]);
+function failed(outcome: ChildOutcome, acked = true): DocumentTransformResponse {
+    const message = OUTCOME_MESSAGES[outcome];
+    return { ok: false, error: { code: outcome, message, ...(!acked && { beforeAck: true }) } };
 }
 
 // How a child that ended without a reply ended. A death after it took the job is the job's memory; one before it, or
@@ -172,18 +184,33 @@ function formatWarning(warning: TransformWarning): string {
     return warning.code;
 }
 
+// `memoryLimitKiB` is never more than the machine has. `preload` names the kind every child loads its modules for as it
+// starts, which is what a spare waits with.
+type RunnerOptions = {
+    entry?: string;
+    maxActiveChildren?: number;
+    memoryLimitKiB?: number;
+    preload?: 'mail-body';
+};
+
 export class DocumentTransformRunner {
     private readonly entry: string;
-    // The machine's memory. Only the memory-limit suite lowers it, so a child fails past 1 GiB and not past all of RAM.
-    private readonly memoryLimitKiB = MACHINE_MEMORY_KIB;
+    private readonly maxActiveChildren: number;
+    private readonly memoryLimitKiB: number;
+    private readonly preload: RunnerOptions['preload'];
     private foreground: Job[] = [];
     private background: Job[] = [];
     private readonly active = new Map<number, ActiveJob>();
     private nextJobId = 1;
     private closing = false;
+    private keepsSpare = false;
+    private spare: Child | undefined;
 
-    public constructor(opts: { entry?: string } = {}) {
+    public constructor(opts: RunnerOptions = {}) {
         this.entry = opts.entry ?? fileURLToPath(new URL('./child', import.meta.url));
+        this.maxActiveChildren = opts.maxActiveChildren ?? 1;
+        this.memoryLimitKiB = Math.min(opts.memoryLimitKiB ?? MACHINE_MEMORY_KIB, MACHINE_MEMORY_KIB);
+        this.preload = opts.preload;
     }
 
     // Callable ahead of run(), so a caller can refuse before it pays for an expensive input.
@@ -267,8 +294,17 @@ export class DocumentTransformRunner {
         });
     }
 
+    // From now on one started child waits for the next job, which then pays for no start.
+    public keepSpare(): void {
+        this.keepsSpare = true;
+        this.startSpare();
+    }
+
     public async close(): Promise<void> {
         this.closing = true;
+        const spare = this.spare;
+        this.spare = undefined;
+        spare?.process.kill('SIGKILL');
         const queued = [...this.foreground, ...this.background];
         this.foreground = [];
         this.background = [];
@@ -300,7 +336,7 @@ export class DocumentTransformRunner {
     }
 
     private startNext(): void {
-        while (this.active.size < MAX_ACTIVE_CHILDREN && !this.closing) {
+        while (this.active.size < this.maxActiveChildren && !this.closing) {
             const job = this.foreground.shift() ?? this.background.shift();
             if (!job) return;
             if ('work' in job) this.runHeld(job);
@@ -336,12 +372,10 @@ export class DocumentTransformRunner {
         let prepMs = job.prepMs;
         const startedAt = Date.now();
         const prep = new AbortController();
-        let child: Subprocess | undefined;
+        let child: Child | undefined;
         let acked = false;
         let mediaAsked = false;
         let killedBy: RunnerKill | undefined;
-        let exited = false;
-        let disconnected = false;
         let transformMs: number | undefined;
         let peakRssBytes: number | undefined;
 
@@ -350,13 +384,13 @@ export class DocumentTransformRunner {
             this.active.delete(job.id);
             clearTimeout(timer);
             prep.abort();
-            child?.kill('SIGKILL');
+            child?.process.kill('SIGKILL');
             job.resolve(response);
             const totalMs = Date.now() - startedAt;
             const outcome = response.ok ? 'success' : response.error.code;
             const outputBytes = response.ok ? resultBytes(response.result) : 0;
             const warnings = response.ok && response.warnings.length > 0 ? response.warnings : null;
-            const signal = exited ? child?.signalCode : null;
+            const signal = child?.exited ? child.process.signalCode : null;
             // The child stamps only the transform's own time. The rest is the spawn, the module evaluation and
             // the messaging. totalMs is whole milliseconds and the stamp fractional, so it is clamped at 0.
             const startupMs = transformMs === undefined ? -1 : Math.max(0, Math.round(totalMs - transformMs));
@@ -373,15 +407,10 @@ export class DocumentTransformRunner {
             );
             this.startNext();
         };
-        // Bun delivers every message before the channel closes, which can come after the exit, and the ack decides
-        // the outcome: so a child's end is read once both happened.
-        const ended = () => {
-            if (exited && disconnected) settle(failed(childOutcome(child?.signalCode ?? null, killedBy, acked)));
-        };
         const kill = (reason: RunnerKill) => {
             killedBy = reason;
             prep.abort();
-            child?.kill('SIGKILL');
+            child?.process.kill('SIGKILL');
         };
         // Asked once, after the child read its document: the media prep's bytes are held only while the job holds the
         // slot, and its failure (a 413 past the cap) is the job's.
@@ -399,7 +428,7 @@ export class DocumentTransformRunner {
                 if (!this.active.has(job.id)) return;
                 for (const item of media) inputBytes += item.data.byteLength;
                 const reply: ParentMediaReply = { jobId: job.id, media };
-                child?.send(reply);
+                child?.process.send(reply);
             } catch (err) {
                 settle({ ok: false, error: toTransformError(err) });
             }
@@ -410,56 +439,102 @@ export class DocumentTransformRunner {
         // Spawning and sending can throw at once, such as a failed spawn or a DataCloneError on a detached buffer.
         // Unhandled, that would hold the only slot until the deadline.
         try {
-            child = Bun.spawn(limitedCommand([process.execPath, this.entry], job.deadlineMs, this.memoryLimitKiB), {
-                // What the transform graph reads: the data root and mode the eml preview's mail imports resolve
-                // at load, and the temp dir. The time zone is the parent's, which bun test sets without TZ.
+            child = this.takeSpare() ?? this.startChild(job.deadlineMs);
+            const { process: started } = child;
+            child.onMessage = (message) => {
+                if (message?.ack === true) {
+                    acked = true;
+                    return;
+                }
+                if (message?.mediaNames) {
+                    void provideMedia(message.mediaNames);
+                    return;
+                }
+                if (!message?.response) {
+                    settle(errorResponse('invalid-response', 'The transform sent a message that is no reply'));
+                    return;
+                }
+                transformMs = message.transformMs;
+                peakRssBytes = message.peakRssBytes;
+                settle(message.response);
+            };
+            child.onEnd = () => settle(failed(childOutcome(started.signalCode, killedBy, acked), acked));
+            const envelope: ChildRequestEnvelope = {
+                jobId: job.id,
+                request: job.request,
+                deadlineAt: startedAt + job.deadlineMs,
+            };
+            started.send(envelope);
+        } catch (err) {
+            console.error(`[transform] job=${job.id} child start failed:`, err);
+            settle(failed('crashed', acked));
+        }
+        this.startSpare();
+    }
+
+    private takeSpare(): Child | undefined {
+        const spare = this.spare;
+        this.spare = undefined;
+        return spare;
+    }
+
+    // Only keepSpare and a job start one, so a child that dies as it starts or waits is never started in a loop.
+    private startSpare(): void {
+        if (!this.keepsSpare || !this.preload || this.spare || this.closing) return;
+        try {
+            const spare = this.startChild(TRANSFORM_LIMITS[this.preload].deadlineMs);
+            spare.onEnd = () => {
+                if (this.spare !== spare) return;
+                this.spare = undefined;
+                console.warn(`[transform] the spare child ended signal=${spare.process.signalCode}`);
+            };
+            this.spare = spare;
+        } catch (err) {
+            console.error('[transform] spare child start failed:', err);
+        }
+    }
+
+    private startChild(deadlineMs: number): Child {
+        let disconnected = false;
+        const ended = () => {
+            if (child.exited && disconnected) child.onEnd();
+        };
+        const command = [process.execPath, this.entry, ...(this.preload ? [this.preload] : [])];
+        const child: Child = {
+            process: Bun.spawn(limitedCommand(command, deadlineMs, this.memoryLimitKiB), {
+                // What the transform graph reads. The time zone is the parent's, which bun test sets without TZ.
                 env: {
                     PATH: process.env['PATH'],
                     TMPDIR: process.env['TMPDIR'],
                     NODE_ENV: process.env['NODE_ENV'],
-                    EIGEN_DATA_ROOT: process.env['EIGEN_DATA_ROOT'],
                     TZ: Intl.DateTimeFormat().resolvedOptions().timeZone,
                     BUN_JSC_jitMemoryReservationSize: JIT_RESERVATION_BYTES,
                 },
                 stdio: ['ignore', 'inherit', 'inherit'],
                 serialization: 'advanced',
-                ipc: (message: Partial<ChildAck & ChildMediaRequest & ChildResponseEnvelope> | null) => {
-                    if (message?.ack === true) {
-                        acked = true;
-                        return;
-                    }
-                    if (message?.mediaNames) {
-                        void provideMedia(message.mediaNames);
-                        return;
-                    }
-                    if (!message?.response) {
-                        settle(errorResponse('invalid-response', 'The transform sent a message that is no reply'));
-                        return;
-                    }
-                    transformMs = message.transformMs;
-                    peakRssBytes = message.peakRssBytes;
-                    settle(message.response);
-                },
+                ipc: (message: ChildMessage) => child.onMessage(message),
                 onExit: () => {
-                    exited = true;
+                    child.exited = true;
                     ended();
                 },
                 onDisconnect: () => {
                     disconnected = true;
                     ended();
                 },
-            });
-            const envelope: ChildRequestEnvelope = {
-                jobId: job.id,
-                request: job.request,
-                deadlineAt: startedAt + job.deadlineMs,
-            };
-            child.send(envelope);
-        } catch (err) {
-            console.error(`[transform] job=${job.id} child start failed:`, err);
-            settle(failed('crashed'));
-        }
+            }),
+            exited: false,
+            onMessage: () => {},
+            onEnd: () => {},
+        };
+        return child;
     }
 }
 
 export const documentTransformRunner = new DocumentTransformRunner();
+
+// Apart from the documents, so an export never holds up a message.
+export const mailTransformRunner = new DocumentTransformRunner({
+    maxActiveChildren: 2,
+    memoryLimitKiB: 2 * 1024 * 1024,
+    preload: 'mail-body',
+});

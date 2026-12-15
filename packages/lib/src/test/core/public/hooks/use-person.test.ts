@@ -355,7 +355,7 @@ describe("the caller's photo of an address", () => {
     test('no photo is a square in the color of the address, drawn here so no URL holds the address', async () => {
         const picture = await photo();
         expect(picture).toStartWith('data:image/svg+xml,');
-        expect(decodeURIComponent(picture)).toContain(`fill="${userColor(OUTSIDER)}"`);
+        expect(decodeURIComponent(picture)).toContain(userColor(OUTSIDER));
     });
 
     test('without an address the picture is drawn from the name, and without either it is the generic one', async () => {

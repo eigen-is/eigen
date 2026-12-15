@@ -288,11 +288,8 @@ describe('A header any sender writes parses in linear time', () => {
     });
 });
 
-// #11 — htmlToText runs synchronously (~70-90 ms/MB) on the shared event loop for every mail
-// open + sync. A crafted multi-MB HTML body is a DoS lever. The fix truncates the htmlToText
-// input to a fixed cap: the rendered html stays whole (email readable), the derived text is
-// bounded. Wiring maxHtmlLengthToParse instead would reject the whole parse (footgun).
-describe('#11 htmlToText DoS cap', () => {
+// Delivery makes the text on the API's one thread, so it reads only the start of a body past a cap. The HTML stays whole.
+describe('The text of a very large HTML mail', () => {
     test('multi-MB single-line HTML body still parses; derived text is bounded', () => {
         const huge = 'A'.repeat(6 * 1024 * 1024);
         const bytes = Buffer.from(
@@ -310,6 +307,133 @@ describe('#11 htmlToText DoS cap', () => {
         expect(mail.html).toBe(`<div>${huge}</div>`);
         // Derived text bounded by the ~2 MB cap (≈ 6 MB and unbounded before the fix).
         expect((mail.text ?? '').length).toBeLessThan(3 * 1024 * 1024);
+    });
+});
+
+describe('The text of an HTML mail is its words', () => {
+    const textOf = (html: string) =>
+        parseMail(Buffer.from(`From: a@example.com\r\nContent-Type: text/html\r\n\r\n${html}`)).text;
+
+    test.each([
+        [
+            'a quote',
+            '<p>Yes</p><blockquote><p>Lunch?</p><p>Noon</p></blockquote><p>Ann</p>',
+            'Yes\n\nLunch?\n\nNoon\n\nAnn',
+        ],
+        [
+            'a list',
+            '<p>Bring</p><ul><li>bread</li><li>milk<ol><li>whole</li></ol></li></ul>',
+            'Bring\n\nbread\nmilk\nwhole',
+        ],
+        ['a heading', '<h1>Big News</h1><p>We moved</p>', 'Big News\n\nWe moved'],
+        ['a rule', 'above<hr>below', 'above\nbelow'],
+        [
+            'words at unclosed and unspaced blocks',
+            'a<div>b</div>c<p>d<p>e<ul><li>f<li>g</ul>',
+            'a\nb\nc\n\nd\n\ne\nf\ng',
+        ],
+        ['a table', '<table><tr><th>Tea<th>Cup<tr><td>1</td><td>2</td></tr></table>', 'Tea Cup\n1 2'],
+        [
+            'lines a composer writes as blocks',
+            '<div>Hi</div><div><br clear="all"></div><div>one<br>two</div><div>three</div>',
+            'Hi\n\none\ntwo\nthree',
+        ],
+        ['source wrapped by the sender', '<p>one\r\n   two\r\nthree</p>', 'one two three'],
+        [
+            'preformatted lines',
+            '<pre>one\n<a\nhref="x">two</a>\n\nthree</pre>four\nfive',
+            'one\ntwo\n\nthree\n\nfour five',
+        ],
+        ['entities', '<p>Caf&eacute;&nbsp;&#8211; R&D &amp;lt; &lt;b&gt; &#60;i&#62;</p>', 'Café – R&D &lt; <b> <i>'],
+        ['a bare < and >', '<p>a < b and c > d</p>', 'a < b and c > d'],
+        ['a > in an attribute', `<img alt="50 > 40"><a title='x > y'>link</a>`, 'link'],
+        [
+            'what Outlook adds',
+            '<!--[if mso]><p>for Word</p><![endif]--><style><!-- p{} --></style><p>Hi<o:p></o:p></p><![if !mso]>all<![endif]>',
+            'Hi\n\nall',
+        ],
+    ])('%s', (_name, html, text) => {
+        expect(textOf(html)).toBe(text);
+    });
+
+    test.each(['<blockquote>x', '<ul><li>x', '<ol><li>x', '<hr>', '<table><tr><td>x'])(
+        '%s many times over gives no more text than the mail holds',
+        (tag) => {
+            const html = tag.repeat(400);
+            expect(textOf(html)?.length).toBeLessThanOrEqual(html.length);
+        },
+    );
+
+    test('a body nested very deep keeps its words', () => {
+        expect(textOf(`Hello<div>${'<blockquote>'.repeat(20_000)}deep`)).toBe('Hello\n\ndeep');
+    });
+
+    // The reader falls back to the text where the HTML can't be shown.
+    test.each(['mixed', 'related', 'alternative'])('an HTML body alone in a multipart/%s has text', (type) => {
+        const bytes = Buffer.from(
+            [
+                'From: a@example.com',
+                `Content-Type: multipart/${type}; boundary=B`,
+                '',
+                '--B',
+                'Content-Type: text/html',
+                '',
+                '<p>Hello</p>',
+                '--B',
+                'Content-Type: image/png',
+                '',
+                'PNG',
+                '--B--',
+            ].join('\r\n'),
+        );
+        expect(parseMail(bytes).text).toBe('Hello');
+    });
+
+    // Four times the body takes about four times as long when no step reads it again, and sixteen when one does.
+    test('tags closed by others take linear time', async () => {
+        const cost = (count: number) => {
+            const bytes = Buffer.from(
+                `From: a@example.com\r\nContent-Type: text/html\r\n\r\n${'<a>'.repeat(count)}${'</b>'.repeat(count)}`,
+            );
+            return {
+                run: () => {
+                    for (let i = 0; i < 40; i++) parseMail(bytes);
+                },
+            };
+        };
+        expect(await costRatio(cost(40_000), cost(10_000))).toBeLessThan(8);
+    });
+});
+
+describe('A message of many parts', () => {
+    const MIB = 1024 * 1024;
+    const mixed = (...parts: [type: string, body: string][]) =>
+        Buffer.from(
+            [
+                'From: a@example.com',
+                'Content-Type: multipart/mixed; boundary=B',
+                '',
+                ...parts.flatMap(([type, body]) => ['--B', `Content-Type: ${type}`, '', body]),
+                '--B--',
+            ].join('\r\n'),
+        );
+
+    // The conversions run on the event loop, so what they read is bounded for the message, not for each part.
+    test('its HTML parts share one limit on the text made of them', () => {
+        const { text } = parseMail(mixed(['text/html', 'a'.repeat(1.5 * MIB)], ['text/html', 'b'.repeat(1.5 * MIB)]));
+        expect(text).toBe(`${'a'.repeat(1.5 * MIB)}\n${'b'.repeat(0.5 * MIB)}`);
+    });
+
+    test('its plain parts share one limit on the HTML made of them', () => {
+        const plain = (letter: string): [string, string] => ['text/plain', letter.repeat(1.5 * MIB)];
+        const { html } = parseMail(mixed(['text/html', 'Hi'], plain('a'), plain('b')));
+        expect(html).toBe(`Hi<br/>\n<p>${'a'.repeat(1.5 * MIB)}</p><br/>\n<p>${'b'.repeat(0.5 * MIB)}</p>`);
+    });
+
+    test('a plain footer shows below a body with a large photo in it', () => {
+        const photo = `<img src="data:image/png;base64,${'A'.repeat(2 * MIB)}">`;
+        const { html } = parseMail(mixed(['text/html', photo], ['text/plain', 'Unsubscribe']));
+        expect(html).toEndWith('<p>Unsubscribe</p>');
     });
 });
 
@@ -343,6 +467,30 @@ describe('An inline forwarded message', () => {
 
         expect(mail.text).toContain('Date: 14 Nov 2026, 15:42 UTC\n');
         expect(mail.html).toContain('<td class="mp_head_value">14 Nov 2026, 15:42 UTC</td>');
+    });
+
+    test('its envelope stands in the text of a message that is HTML alone', () => {
+        const bytes = Buffer.from(
+            [
+                'From: alice@example.com',
+                'Content-Type: multipart/mixed; boundary="outer"',
+                '',
+                '--outer',
+                'Content-Type: text/html',
+                '',
+                '<p>See below.</p>',
+                '--outer',
+                'Content-Type: message/rfc822',
+                'Content-Disposition: inline',
+                '',
+                'Subject: Plans',
+                'Content-Type: text/html',
+                '',
+                '<p>The original.</p>',
+                '--outer--',
+            ].join('\r\n'),
+        );
+        expect(parseMail(bytes).text).toBe('See below.\n\nSubject: Plans\n\nThe original.');
     });
 
     test('one with an unparseable Date header shows no Date row', () => {

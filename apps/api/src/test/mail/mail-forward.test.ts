@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { Email, EmailDraft } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
-import { mailboxRows } from '../mail-test-helpers';
+import { cleanMailInProcess, mailboxRows } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, findOrFail, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
+
+cleanMailInProcess();
 
 // A forward carries the original's parts through two routes that already exist: the composer fetches each
 // part from its download route and uploads it as a draft attachment, as if the user had picked the file.
@@ -139,6 +141,12 @@ describe('Mail — forwarding a message with its attachments', () => {
         ]);
         expect(await partBytes(sent.id, 0, 'logo.png')).toEqual(PNG_BYTES);
         expect((await partBytes(sent.id, 1, 'invoice.pdf')).toString()).toBe(PDF_BYTES);
+    });
+
+    test('an opened message names its parts without their Content-ID', async () => {
+        const original = await messageBySubject('inbox', SUBJECT);
+        expect(original.html).toContain('<img src="data:image/png;base64,');
+        expect(original.attachments.map((a) => a.contentId)).toEqual([undefined, undefined]);
     });
 
     test('a part removed in the composer is not sent', async () => {

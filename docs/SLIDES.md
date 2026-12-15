@@ -63,6 +63,8 @@ Present mode asks for fullscreen but works without it, as on iOS Safari, which l
 
 A click moves forward and a right-click back, and a clicker's arrow, Page and space keys do the same. A click past the last slide leaves present mode. A right-click on the first slide stays put, because leaving on a backward mis-click would be a surprise. Links in a text box or a shape work, because present mode is the one place the layers take pointer events. `deckOwnsClick` keeps a press on a link from also moving the deck.
 
+While a slide shows, the pictures of the next slide, its image elements and its background, load at low priority, so a step forward draws them at once. Only that one slide loads ahead, not the deck, so presenting a large deck on a phone doesn't download all of it. The load asks for the same preview URL the slide draws, so the step finds it in the browser's cache.
+
 ## A background reaches other slides only through a button
 
 The background panel (`slide-background-panel.tsx`) mounts in the engine panel's no-selection slot (`emptySection`), because "following slides" is a slides idea the engine doesn't have. A pick paints the current slide at once. Two buttons under it, Apply to following slides and Apply to all slides, copy that paint on (`targetFrameIds` in `apply-to.ts`), each in one `updateFrames` write, so one press is one undo step. So recoloring the deck is an explicit act, never a side effect of a color drag. A stale slide id applies to nothing, never to the deck.

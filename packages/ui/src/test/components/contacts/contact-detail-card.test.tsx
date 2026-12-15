@@ -68,6 +68,15 @@ test('each section sits under a caption, as in every detail', async () => {
     ]);
 });
 
+test('a web address in the notes is a link', async () => {
+    const contact = { ...base, notes: 'Profile: https://example.com/ada.' };
+    const { container, unmount } = await renderInDocument(createElement(ContactDetailCard, { contact, labels: [] }));
+    const link = container.querySelector('a[href^="https:"]');
+    const shown = [link?.getAttribute('href'), link?.parentElement?.textContent];
+    await unmount();
+    expect(shown).toEqual(['https://example.com/ada', 'Profile: https://example.com/ada.']);
+});
+
 test.each([
     ['a user with a mailbox', { id: 'u1', email: 'jan@example.org' }, '/u1/inbox?mode=compose&to=ada%40example.com'],
     ['a visitor', null, undefined],

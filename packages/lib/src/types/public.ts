@@ -1,8 +1,9 @@
 // Who a person is and what the server is, as the browser asks it. Anyone may ask the /p/ routes, before a login too,
 // for a member's or a team's name and photo and for the server's own config, such as its name and version. Someone
-// signed in asks the lookup for who a stored reference is, such as the author of a message or a share entry.
+// signed in asks the lookup for who a stored reference is, such as the author of a message or a share entry. A person
+// without a photo has a picture drawn here, in their own color.
 
-import { userColor } from '../constants/colors';
+import { lightenColor, userColor } from '../constants/colors';
 import type { LandingLink } from './settings';
 
 // The lookup's answer for one reference. A former member keeps a name and never an address, and an address names
@@ -15,9 +16,11 @@ export type Person =
     | { kind: 'email'; email: string; memberDomain: boolean }
     | { kind: 'nobody' };
 
-// The picture of a person without a photo: a plain square in their color, round where it shows.
+// The picture of a person without a photo: a square in their color, a little lighter toward the top, round where it
+// shows.
 export function colorSquareSvg(color: string): string {
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="${color}"/></svg>`;
+    const gradient = `<linearGradient id="g" x2="0" y2="1"><stop stop-color="${lightenColor(color, 0.25)}"/><stop offset="1" stop-color="${color}"/></linearGradient>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">${gradient}<rect width="256" height="256" fill="url(#g)"/></svg>`;
 }
 
 // That picture drawn in the browser, so an address or a name never goes into a URL, where a log would keep it.

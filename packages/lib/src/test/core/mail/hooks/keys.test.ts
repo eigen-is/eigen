@@ -148,6 +148,20 @@ describe('upsertEmail', () => {
         ]);
     });
 
+    // Its body may be missing from the copy the reader has, and a composer would save over it.
+    test('a message that became a draft is asked for again, and is no draft until the answer', () => {
+        const queryClient = new QueryClient();
+        const detail = emailKeys.detail(OWNER, 'a');
+        queryClient.setQueryData(detail, at('a', 10));
+
+        upsertEmail(queryClient, OWNER, at('a', 10, { isFlagged: true }));
+        expect(queryClient.getQueryState(detail)?.isInvalidated).toBe(false);
+
+        upsertEmail(queryClient, OWNER, at('a', 10, { isDraft: true, isFlagged: true }));
+        expect(queryClient.getQueryData<EmailSummary>(detail)).toMatchObject({ isDraft: false, isFlagged: true });
+        expect(queryClient.getQueryState(detail)?.isInvalidated).toBe(true);
+    });
+
     test('sets no query whose row is unchanged, so a reload that was due stays due', () => {
         const queryClient = new QueryClient();
         seed(queryClient, INBOX, [[at('a', 10)]], true);

@@ -1,6 +1,6 @@
 // The quick look of a saved message or a contact card links its addresses to the composer of an account the viewer has:
 // for a file attached to a message, the account that message is in, such as a team's, and for one in Drive the
-// viewer's own mailbox. Without one, the address is text.
+// viewer's own mailbox. Without one, the address is text. A message whose HTML was left out says so there too.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { drivePath } from '../../drive-path';
@@ -25,6 +25,7 @@ const MESSAGE = {
     cc: null,
     date: null,
     html: null,
+    htmlOmitted: true,
     text: 'Hello',
     attachments: [],
     remainingAttachments: 0,
@@ -93,6 +94,8 @@ test.each([
     await waitUntil(() => toLine() !== undefined, 'the message');
     await act(async () => toLine()?.click());
     expect(details()?.textContent).toContain('Grace <grace@example.com>');
+    expect(document.body.textContent).toContain('This message is shown without its formatting.');
+    expect(document.body.textContent).not.toContain('Download original');
     const opens = () => {
         const href = [...(details()?.querySelectorAll('a') ?? [])].at(-1)?.getAttribute('href');
         return href ? new URL(href, 'http://localhost').pathname : null;

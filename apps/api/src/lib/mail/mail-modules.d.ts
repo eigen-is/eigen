@@ -14,9 +14,3 @@ declare module 'libqp' {
     const libqp: { decode(str: string): Buffer };
     export default libqp;
 }
-
-declare module 'html-to-text' {
-    function convert(html: string, options?: Record<string, unknown>): string;
-
-    export { convert };
-}
