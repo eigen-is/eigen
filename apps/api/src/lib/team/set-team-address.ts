@@ -74,25 +74,7 @@ async function saveAddress(
         throw new ApiError(400, "A team mailbox can't be internal only, because it must hear the answers to its mail");
     }
     const address = memberAddress(wanted.address, domain);
-    if (!validateEmailAddress(address) || !isInternalAddress(address)) {
-        throw new ApiError(400, "A team's address must be on this server's mail domain");
-    }
-    const problem = validateTeamLocalPart(addressLocalPart(address));
-    if (problem) throw new ApiError(400, problem);
-    if (add.includes(address)) throw new ApiError(400, ALSO_EXTRA);
-    for (const extra of add) {
-        if (!validateEmailAddress(extra) || !isInternalAddress(extra)) {
-            throw new ApiError(400, `${extra} is not on this server's mail domain`);
-        }
-        const aliasProblem = validateAliasLocalPart(addressLocalPart(extra));
-        if (aliasProblem) throw new ApiError(400, `${extra}: ${aliasProblem}`);
-    }
-    for (const candidate of [address, ...add]) {
-        const owner = await addressOwner(candidate);
-        if (owner.kind === 'user' || (owner.kind === 'team' && owner.teamId !== teamId)) {
-            throw new ApiError(409, candidate === address ? IN_USE : `${candidate} is already in use`);
-        }
-    }
+    await refuseUnusable(teamId, address, add);
 
     // Synchronous on the one connection, so no other save comes between the checks in here and the writes, and a throw
     // rolls the whole save back. The order lets one save swap the main address with an extra one.
@@ -144,4 +126,27 @@ async function saveAddress(
         }
         return { address, mailbox, internalOnly, added: added.sort(), removed: removed.sort() };
     });
+}
+
+// Each address must be on the mail domain, with a local part its kind may have, and held by nobody or this team.
+async function refuseUnusable(teamId: string, address: string, add: readonly string[]): Promise<void> {
+    if (!validateEmailAddress(address) || !isInternalAddress(address)) {
+        throw new ApiError(400, "A team's address must be on this server's mail domain");
+    }
+    const problem = validateTeamLocalPart(addressLocalPart(address));
+    if (problem) throw new ApiError(400, problem);
+    if (add.includes(address)) throw new ApiError(400, ALSO_EXTRA);
+    for (const extra of add) {
+        if (!validateEmailAddress(extra) || !isInternalAddress(extra)) {
+            throw new ApiError(400, `${extra} is not on this server's mail domain`);
+        }
+        const aliasProblem = validateAliasLocalPart(addressLocalPart(extra));
+        if (aliasProblem) throw new ApiError(400, `${extra}: ${aliasProblem}`);
+    }
+    for (const candidate of [address, ...add]) {
+        const owner = await addressOwner(candidate);
+        if (owner.kind === 'user' || (owner.kind === 'team' && owner.teamId !== teamId)) {
+            throw new ApiError(409, candidate === address ? IN_USE : `${candidate} is already in use`);
+        }
+    }
 }
