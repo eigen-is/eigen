@@ -191,9 +191,10 @@ function TeamSettingsForm({
     const [initial, setInitial] = useState(saved);
     const [draft, setDraft] = useState(saved);
     const [taken, setTaken] = useState<TeamAddressTaken>();
-    // A later write can fail after the address saved, and a retry must diff the extra addresses against what it saved.
+    // A later write can fail after the address saved, so a retry diffs against what this form sent: the server's whole
+    // list would also hold another admin's change meanwhile, and the retry would undo it.
     const save = useSaveTeamSettings(team.id, organizationId, (mail) =>
-        setInitial((prev) => ({ ...prev, ...teamAddressDraft(mail, mailDomain) })),
+        setInitial((prev) => ({ ...prev, ...teamAddressDraft(mail, mailDomain), aliases: draft.aliases })),
     );
     const uploadAvatar = useUploadTeamAvatar(team.id);
     const removeAvatar = useRemoveTeamAvatar(team.id);
