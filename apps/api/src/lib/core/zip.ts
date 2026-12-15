@@ -4,7 +4,7 @@
 // The writer writes our own exports, the same bytes for the same input.
 
 import { constants, deflateRawSync, inflateRawSync } from 'node:zlib';
-import { ApiError, isOutOfMemory } from '../core/errors';
+import { ApiError, isOutOfMemory } from './errors';
 
 // The bytes an archive may declare in total, once inflated. It leaves room for a dense sheet at the xlsx reader's cell
 // cap.

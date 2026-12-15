@@ -13,12 +13,12 @@ import {
     readOutline,
 } from '@workspace/lib/docs/eigendoc';
 import { ApiError, isOutOfMemory } from '../../core/errors';
+import { MAX_DECOMPRESSED_BYTES } from '../../core/zip';
 import { docSchema } from '../../document/doc-schema';
 import { readStoredEquation } from '../../document/equation';
 import type { TransformWarning } from '../../document/transform/protocol';
 import { lossCounter } from '../../document/transform/protocol';
 import { CHARS_PER_UNIT } from '../../ooxml/budget';
-import { MAX_DECOMPRESSED_BYTES } from '../../ooxml/zip';
 import type { ImportedMedia } from '../image-types';
 import { importMedia, UNSHOWN_IMAGE_TYPES } from '../image-types';
 import { IMPORT_MESSAGES, importError } from '../messages';

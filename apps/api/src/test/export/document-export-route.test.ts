@@ -7,9 +7,9 @@ import type { MathRow } from '@workspace/math';
 import { writeMathml } from '@workspace/math';
 import type { Sharp } from 'sharp';
 import sharp from 'sharp';
+import { openZip } from '../../lib/core/zip';
 import { EXPORT_CSP } from '../../lib/export/sanitize';
 import { getHome } from '../../lib/home/get-home';
-import { openZip } from '../../lib/ooxml/zip';
 import {
     buildGoldenDeckScene,
     buildGoldenDocJson,

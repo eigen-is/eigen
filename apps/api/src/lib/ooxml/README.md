@@ -16,13 +16,12 @@ ooxml is the Office Open XML core that Eigen's docx, xlsx and pptx readers and w
 
 Each module imports only from the layers before it, with one exception: `opc.ts` parses parts with `parseOoxml` and names them with the namespaces of `ooxml.ts`, which imports nothing else from this folder.
 
-1. `zip.ts`: bytes to entries and back.
-2. `opc.ts`: entries as a package: content types, relationships, parts parsed once under a budget. `budget.ts` is the counter it charges.
-3. `ooxml.ts`: the XML every format shares: namespaces, `parseOoxml`, markup compatibility, units, on/off values.
-4. `drawingml.ts`, and the format vocabularies `wordml.ts`, `spreadsheetml.ts` and `presentationml.ts`.
-5. `ooxml-chart.ts` reads a chart part, and `ooxml-chart-writer.ts` writes one.
+1. `opc.ts`: entries as a package: content types, relationships, parts parsed once under a budget. `budget.ts` is the counter it charges.
+2. `ooxml.ts`: the XML every format shares: namespaces, `parseOoxml`, markup compatibility, units, on/off values.
+3. `drawingml.ts`, and the format vocabularies `wordml.ts`, `spreadsheetml.ts` and `presentationml.ts`.
+4. `ooxml-chart.ts` reads a chart part, and `ooxml-chart-writer.ts` writes one.
 
-The XML parser itself is `parseXml` in `../core/xml.ts`, which this folder calls through `parseOoxml`.
+Two modules it builds on are in `../core`: `zip.ts` turns bytes into entries and back, which this folder calls through `opc.ts`, and `parseXml` in `xml.ts` is the XML parser, which it calls through `parseOoxml`.
 
 ## Quick start
 
@@ -134,7 +133,7 @@ The series id comes back as `x-0`: a part without a `c16:uniqueId` gives its ser
 
 Signatures are as the code declares them. Types the signatures name but the module keeps private, such as `ChartFrame`, are described where they are used.
 
-### zip.ts
+### ../core/zip.ts
 
 - `openZip(bytes: Uint8Array): ZipReader`: reads the directory and checks it. It inflates nothing.
 - `ZipReader`: `names(): string[]`, `entry(name: string): ZipEntry | undefined` (name, method, CRC-32 and sizes), `read(name: string): Uint8Array | undefined`, which inflates and checks one entry.

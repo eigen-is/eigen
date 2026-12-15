@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import * as zlib from 'node:zlib';
 import JSZip from 'jszip';
 import { ApiError } from '../../lib/core';
+import type { ZipErrorCode } from '../../lib/core/zip';
+import { MAX_DECOMPRESSED_BYTES, MAX_ZIP_ENTRIES, openZip, writeZip, ZipError } from '../../lib/core/zip';
 import { peakRss } from '../../lib/document/transform/peak-rss';
-import type { ZipErrorCode } from '../../lib/ooxml/zip';
-import { MAX_DECOMPRESSED_BYTES, MAX_ZIP_ENTRIES, openZip, writeZip, ZipError } from '../../lib/ooxml/zip';
 import type { RawPart } from '../fixtures/raw-zip';
 import { build, deflated, deflatedZeros, stored } from '../fixtures/raw-zip';
 
@@ -761,7 +761,7 @@ describe('a bomb stays within its peak RSS', () => {
         const run = Bun.spawnSync([process.execPath, '-e', script], {
             env: {
                 ...process.env,
-                ZIP_MODULE: Bun.resolveSync('../../lib/ooxml/zip', import.meta.dir),
+                ZIP_MODULE: Bun.resolveSync('../../lib/core/zip', import.meta.dir),
                 PEAK_RSS: Bun.resolveSync('../../lib/document/transform/peak-rss', import.meta.dir),
                 ZIP_PATH: path,
             },

@@ -7,6 +7,7 @@ import { BAND_ROOTS, bandEdge, FIRST_PAGE_BAND, TWIPS_PER_POINT } from '@workspa
 import { ApiError } from '../../core/errors';
 import type { XmlElement } from '../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlElements } from '../../core/xml';
+import type { ZipReader } from '../../core/zip';
 import type { Lost } from '../../document/transform/protocol';
 import type { Budget } from '../../ooxml/budget';
 import { budget, CHARS_PER_UNIT } from '../../ooxml/budget';
@@ -25,7 +26,6 @@ import {
 import type { OoxmlPackage, Part } from '../../ooxml/opc';
 import { openPackage, optional, relOfType } from '../../ooxml/opc';
 import { WEB_VIEW } from '../../ooxml/wordml';
-import type { ZipReader } from '../../ooxml/zip';
 import { IMPORT_MESSAGES } from '../messages';
 
 // A piece past a run's first is a node no tag counts, about 600 bytes held before the output is weighed; the corpus's

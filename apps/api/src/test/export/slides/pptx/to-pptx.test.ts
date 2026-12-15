@@ -17,6 +17,8 @@ import {
 import * as Y from 'yjs';
 import type { XmlElement } from '../../../../lib/core/xml';
 import { xmlAttr, xmlChild, xmlElements, xmlText } from '../../../../lib/core/xml';
+import type { ZipReader } from '../../../../lib/core/zip';
+import { openZip } from '../../../../lib/core/zip';
 import { toTransferableText } from '../../../../lib/document/transform/protocol';
 import type { OfficeMedia } from '../../../../lib/export/export-image';
 import { sanitizeSceneHtml } from '../../../../lib/export/sanitize';
@@ -25,8 +27,6 @@ import { renderEigenslidesExport } from '../../../../lib/export/slides/transform
 import { IDENTITY_COLOR_MAP } from '../../../../lib/ooxml/drawingml';
 import { C_NS, parseOoxml } from '../../../../lib/ooxml/ooxml';
 import { CHART_CONTENT_TYPE, readChart } from '../../../../lib/ooxml/ooxml-chart';
-import type { ZipReader } from '../../../../lib/ooxml/zip';
-import { openZip } from '../../../../lib/ooxml/zip';
 import { seriesIdsByPlace } from '../../../../scripts/office-audit';
 import { sampleChartParts } from '../../../fixtures/chart-parts';
 import { embeddedWorkbookOf, refsAgainstCells } from '../../../fixtures/chart-workbook';

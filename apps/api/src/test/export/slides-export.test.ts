@@ -13,10 +13,10 @@ import {
     writeFrameInDoc,
 } from '@workspace/lib/vector';
 import * as Y from 'yjs';
+import { openZip } from '../../lib/core/zip';
 import { exportDocument } from '../../lib/export/export-document';
 import { getHome } from '../../lib/home/get-home';
 import { parseOoxml } from '../../lib/ooxml/ooxml';
-import { openZip } from '../../lib/ooxml/zip';
 import { sampleChartParts } from '../fixtures/chart-parts';
 import { seedDocumentMedia, seedVectorDoc } from '../fixtures/golden-documents';
 import type { TestContext } from '../setup';
