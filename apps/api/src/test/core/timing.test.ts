@@ -48,7 +48,9 @@ describe('time()', () => {
     });
 
     test('does not log for fast operations', async () => {
-        await time('test.fast', () => 42);
+        await time('test.fast', () => {
+            now += 50_000_000;
+        });
         expect(logs.filter((l) => l.startsWith('[timing] test.fast ')).length).toBe(0);
     });
 

@@ -165,7 +165,8 @@ describe('SSE', () => {
             return {
                 notice: async () => {
                     for (;;) {
-                        const { value } = await reader.read();
+                        const { value, done } = await reader.read();
+                        if (done) throw new Error('The stream ended before the notice');
                         if (value && 'type' in value && value.type === SSEventType.SERVER_RESTART_NOTICE)
                             return value.notice;
                     }
@@ -499,7 +500,11 @@ describe('SSE', () => {
 
         // The keepalive the stream opens with would answer keepsRunning before any tick.
         async function readOpeningFrames(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
-            while (!String((await reader.read()).value).includes('home:data-epochs')) {}
+            for (;;) {
+                const { value, done } = await reader.read();
+                if (done) throw new Error('The stream ended before the data epochs');
+                if (String(value).includes('home:data-epochs')) return;
+            }
         }
     });
 });

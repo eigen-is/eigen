@@ -114,6 +114,7 @@ describe('JsonStore', () => {
         // A corrupt/half-written existing file is unrecoverable in place, not a fresh install: it
         // must reject rather than silently reset to defaults (which the next set() would persist).
         expect(await rejectionOf(store.load())).toBeInstanceOf(SyntaxError);
+        expect(readFileSync(join(dir, 'config.json'), 'utf-8')).toBe('{invalid json!!!');
     });
 
     test('atomic write: no temp file left after save', async () => {
