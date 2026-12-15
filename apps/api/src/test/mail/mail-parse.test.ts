@@ -188,6 +188,20 @@ describe('parseEmlForReader', () => {
         expect(run).toHaveBeenCalledTimes(1);
     });
 
+    test('HTML that cleaning makes far larger reads as its text', async () => {
+        const run = spyOnRun();
+        const grows = `<p><b title="${'a'.repeat(2_000)}">Hello</p>${'<p>x</p>'.repeat(1_500)}`;
+        const mail = await open(eml(grows));
+        expect(mail.html).toBeNull();
+        expect(mail.text).toStartWith('Hello');
+        expect(await run.mock.results[0]?.value).toMatchObject({ ok: false, error: { code: 'transform-failed' } });
+    });
+
+    test('HTML that is large before cleaning keeps its own image', async () => {
+        const photo = `<img src="data:image/png;base64,${'A'.repeat(2 * MAIL_HTML_MAX_BYTES)}">`;
+        expect((await open(eml(photo))).html).toBe(photo);
+    });
+
     // The composer would save the text it got over the draft's HTML.
     test.each(['timeout', 'out-of-memory', 'crashed', 'transform-failed'] as const)(
         'HTML whose cleaning ends in %s reads as its text, and a draft is refused',
@@ -197,6 +211,15 @@ describe('parseEmlForReader', () => {
             expect(await rejectionOf(open(eml('<p>Hello</p>'), true))).toMatchObject({ status: 422 });
         },
     );
+
+    // The child never took the job, so its end says nothing about the message.
+    test.each(['timeout', 'crashed'] as const)('a child that ends in %s as it starts is a 503', async (code) => {
+        spyOnRun().mockResolvedValue({ ok: false, error: { code, message: code, beforeAck: true } });
+        for (const isDraft of [false, true]) {
+            const refused = await rejectionOf(open(eml('<p>Hello</p>'), isDraft));
+            expect(refused).toMatchObject({ status: 503, message: BUSY_MESSAGE });
+        }
+    });
 
     test('a draft past the limit is refused', async () => {
         const large = eml('<i>x</i>'.repeat(MAIL_HTML_MAX_BYTES / 8 + 1));

@@ -236,11 +236,13 @@ export function lossCounter(): LossCounter {
 }
 
 // `status` carries the HTTP status of a controlled document error, as no Error instance crosses. `out-of-memory`: the
-// child caught one, or died of one after it took the job.
+// child caught one, or died of one after it took the job. `beforeAck`: the child ended before it took the job, so the
+// failure says nothing about the input.
 export type TransformError = {
     code: 'transform-failed' | 'out-of-memory' | 'timeout' | 'crashed' | 'invalid-response' | 'canceled' | 'shutdown';
     status?: number;
     message: string;
+    beforeAck?: boolean;
 };
 
 // What a throw inside the child becomes: an ApiError keeps its status, so controlled
@@ -343,7 +345,7 @@ export type DocumentTransformResponse =
 
 // `deadlineAt` is the wall-clock time the runner kills the child at, which a fold and a restore plan their run by.
 export type ChildRequestEnvelope = { jobId: number; request: DocumentTransformRequest; deadlineAt: number };
-// The child's first message: the job arrived, so a death from here on is the job's.
+// The child's first message: it has started and takes the job, so a death from here on is the job's.
 export type ChildAck = { jobId: number; ack: true };
 // An export's child asks for the media its document names; the runner answers with them prepared.
 export type ChildMediaRequest = { jobId: number; mediaNames: string[] };

@@ -385,13 +385,23 @@ describe('DocumentTransformRunner', () => {
     // Before the acknowledgement the death is the child's own start-up; SIGINT and SIGTERM come from a person or a
     // process manager, never from memory.
     test.each([
-        ['SIGABRT before taking the job', { behavior: 'signal', signal: 'SIGABRT', beforeAck: true }],
-        ['SIGINT', { behavior: 'signal', signal: 'SIGINT' }],
-        ['SIGTERM', { behavior: 'signal', signal: 'SIGTERM' }],
-    ] as const)('a child killed by %s crashed', async (_name, directive) => {
+        ['SIGABRT before taking the job', { behavior: 'signal', signal: 'SIGABRT', beforeAck: true }, true],
+        ['SIGINT', { behavior: 'signal', signal: 'SIGINT' }, undefined],
+        ['SIGTERM', { behavior: 'signal', signal: 'SIGTERM' }, undefined],
+    ] as const)('a child killed by %s crashed', async (_name, directive, beforeAck) => {
         const runner = makeRunner();
         const died = await runner.run(makeRequest(directive), PREVIEW_OPTIONS);
-        expect(errorCode(died)).toBe('crashed');
+        expect(died).toEqual({
+            ok: false,
+            error: { code: 'crashed', message: 'Document transform failed', beforeAck },
+        });
+        await runner.close();
+    });
+
+    test('a child still starting at its deadline timed out before it took the job', async () => {
+        const runner = makeRunner();
+        const late = await runner.run(makeRequest(), { ...PREVIEW_OPTIONS, deadlineMs: 1 });
+        expect(late).toMatchObject({ ok: false, error: { code: 'timeout', beforeAck: true } });
         await runner.close();
     });
 
@@ -748,6 +758,29 @@ describe('DocumentTransformRunner with two children and a spare', () => {
         expect((await runner.run(makeRequest(), PREVIEW_OPTIONS)).ok).toBe(true);
         expect(child(2)?.signalCode).toBeNull();
         expect(child(3)).toBeUndefined();
+        await runner.close();
+    });
+
+    test('a spare that dies as a job takes it never took the job', async () => {
+        const runner = makeMailRunner();
+        const child = watchChildren();
+        runner.keepSpare();
+        child(0)?.kill('SIGKILL');
+        const died = await runner.run(makeRequest(), PREVIEW_OPTIONS);
+        expect(died).toMatchObject({ ok: false, error: { code: 'crashed', beforeAck: true } });
+        await runner.close();
+    });
+
+    // A job's own time starts at the acknowledgement, and loading the sanitizer takes far longer than one short body.
+    test('a child takes its job only once its modules are loaded', async () => {
+        const runner = makeMailRunner(CHILD);
+        const log = spyOn(console, 'log').mockImplementation(() => {});
+        spies.push(log);
+        const request = { kind: 'mail-body', documentType: 'mail', html: '<p>Hi</p>' } as const;
+        expect((await runner.run(request, PREVIEW_OPTIONS)).ok).toBe(true);
+        const line = log.mock.calls.map(([text]) => String(text)).find((text) => text.includes('kind=mail-body')) ?? '';
+        const [, startupMs, transformMs] = line.match(/startupMs=(\d+) transformMs=(\d+)/) ?? [];
+        expect(Number(transformMs)).toBeLessThan(Number(startupMs));
         await runner.close();
     });
 

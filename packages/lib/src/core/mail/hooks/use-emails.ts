@@ -4,7 +4,14 @@
 // the change failed or a list fetch may have read before it.
 
 import type { InfiniteData, QueryClient, UseInfiniteQueryResult } from '@tanstack/react-query';
-import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+    CancelledError,
+    skipToken,
+    useInfiniteQuery,
+    useMutation,
+    useQuery,
+    useQueryClient,
+} from '@tanstack/react-query';
 import { getMailComposeUrl, mailApi } from '@workspace/lib/api';
 import { cancelLoaded, inTurns, reportFailed } from '@workspace/lib/bulk';
 import { MAIL_PAGE_SIZE } from '@workspace/lib/constants/mail';
@@ -62,7 +69,8 @@ export function useEmail(messageId: string | undefined) {
     });
 }
 
-// For reply and forward, which need the body. A message that fails to load is toasted and reads as none.
+// For reply and forward, which need the body. A message that fails to load is toasted and reads as none. It shares the
+// open message's fetch, which a reader who leaves cancels: that reads as none too, and is no error.
 export function useEmailById(): (messageId: string) => Promise<Email | null> {
     const queryClient = useQueryClient();
     const { ownerId } = useMailAccount();
@@ -76,7 +84,7 @@ export function useEmailById(): (messageId: string) => Promise<Email | null> {
                 staleTime: Infinity,
             });
         } catch (error) {
-            onMutationError(error);
+            if (!(error instanceof CancelledError)) onMutationError(error);
             return null;
         }
     };

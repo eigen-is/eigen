@@ -593,6 +593,15 @@ describe('a message that opens', () => {
         expect(toasts).toEqual(['error: Busy']);
         await unmount();
     });
+
+    test('a reply to a message its reader left before it loaded shows no error', async () => {
+        server.holdOpen = true;
+        const { latest, unmount } = await openMessage();
+        const replied = latest.getById(FIRST.id);
+        await unmount();
+        expect(await replied).toBeNull();
+        expect(toasts).toEqual([]);
+    });
 });
 
 describe('a delete for good of the open message', () => {

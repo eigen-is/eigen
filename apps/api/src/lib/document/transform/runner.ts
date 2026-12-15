@@ -141,8 +141,9 @@ function errorResponse(code: TransformError['code'], message: string): DocumentT
     return { ok: false, error: { code, message } };
 }
 
-function failed(outcome: ChildOutcome): DocumentTransformResponse {
-    return errorResponse(outcome, OUTCOME_MESSAGES[outcome]);
+function failed(outcome: ChildOutcome, acked = true): DocumentTransformResponse {
+    const message = OUTCOME_MESSAGES[outcome];
+    return { ok: false, error: { code: outcome, message, ...(!acked && { beforeAck: true }) } };
 }
 
 // How a child that ended without a reply ended. A death after it took the job is the job's memory; one before it, or
@@ -457,7 +458,7 @@ export class DocumentTransformRunner {
                 peakRssBytes = message.peakRssBytes;
                 settle(message.response);
             };
-            child.onEnd = () => settle(failed(childOutcome(started.signalCode, killedBy, acked)));
+            child.onEnd = () => settle(failed(childOutcome(started.signalCode, killedBy, acked), acked));
             const envelope: ChildRequestEnvelope = {
                 jobId: job.id,
                 request: job.request,
@@ -466,7 +467,7 @@ export class DocumentTransformRunner {
             started.send(envelope);
         } catch (err) {
             console.error(`[transform] job=${job.id} child start failed:`, err);
-            settle(failed('crashed'));
+            settle(failed('crashed', acked));
         }
         this.startSpare();
     }

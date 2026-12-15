@@ -228,12 +228,22 @@ async function handleRequest({ jobId, request, deadlineAt }: ChildRequestEnvelop
     return { ok: true, result, warnings };
 }
 
+// The runner can name the kind its children serve. One cleaning builds the sanitizer's DOM, most of what a first one costs.
+async function preloadMailBody(): Promise<void> {
+    const { sanitizeForReader } = await import('../../mail/mail-sanitize');
+    sanitizeForReader('<p>ready</p>');
+}
+
+const preloaded = process.argv[2] === 'mail-body' ? preloadMailBody() : undefined;
+
 process.on('message', async (message: ChildRequestEnvelope | ParentMediaReply) => {
     if ('media' in message) {
         onMediaReply?.(message.media);
         return;
     }
     const { jobId } = message;
+    // A slow start is the server's, so the job is taken only after it.
+    await preloaded;
     const ack: ChildAck = { jobId, ack: true };
     process.send?.(ack);
     const startedAt = performance.now();
@@ -257,9 +267,3 @@ process.on('message', async (message: ChildRequestEnvelope | ParentMediaReply) =
 
 // A parent that died first leaves no one to kill the child.
 process.on('disconnect', () => process.exit(0));
-
-// The runner can name the kind its children serve. One cleaning builds the sanitizer's DOM, most of what a first one costs.
-if (process.argv[2] === 'mail-body') {
-    const { sanitizeForReader } = await import('../../mail/mail-sanitize');
-    sanitizeForReader('<p>ready</p>');
-}
