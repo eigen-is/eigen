@@ -1,6 +1,6 @@
 // The board opens a card in its own dialog, and the open thread is the route's ?chat=, as in every editor: a link, an
 // activity row and a click on a card open it through the URL, and closing the dialog takes ?chat= out again. A copied
-// card's ?card= becomes its ?chat= by replace. The activity is a 256 column under the toolbar at ?panel=activity, which
+// card's ?card= becomes its ?chat= by replace. The activity is a column under the toolbar at ?panel=activity, which
 // covers the board on a phone without remounting it, and shares its entry with a card it opens.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
@@ -24,7 +24,7 @@ const seen: {
     onCardOpen?: (id: string) => void;
     cardTitles?: string[];
     toolbar?: ToolbarProps;
-    rightInsetPx?: number;
+    rightSlot?: 'panel' | 'detail';
     onSearchOpenChange?: (open: boolean) => void;
 } = {};
 let doc = new Y.Doc();
@@ -70,11 +70,11 @@ mock.module('@workspace/ui/components/layout/app', () => ({
 mock.module('@workspace/ui/components/search/doc-search-provider', () => ({
     ...realSearch,
     DocSearchProvider: (props: {
-        rightInsetPx?: number;
+        rightSlot?: 'panel' | 'detail';
         onOpenChange?: (open: boolean) => void;
         children?: ReactNode;
     }) => {
-        seen.rightInsetPx = props.rightInsetPx;
+        seen.rightSlot = props.rightSlot;
         seen.onSearchOpenChange = props.onOpenChange;
         return props.children;
     },
@@ -416,24 +416,24 @@ const pressEscape = async () => {
     await settle();
 };
 
-test("the toolbar's Activity pushes ?panel=activity and shows the list at 256 under the toolbar; X goes back", async () => {
+test("the toolbar's Activity pushes ?panel=activity and shows the list under the toolbar; X goes back", async () => {
     await openBoard(['/']);
     await toggleActivity();
     expect(param('panel')).toBe('activity');
     expect(history.location.state.__TSR_index).toBe(1);
     expect(seen.toolbar?.activityOpen).toBe(true);
-    expect(column()?.style.width).toBe('256px');
+    expect(column()?.classList.contains('app-panel')).toBe(true);
     expect(column()?.querySelector('.eigen-toolbar-title')?.textContent).toBe('Activity');
     expect(slotRow()?.querySelector('[data-testid="board-column"]')).not.toBeNull();
     expect(slotRow()?.querySelector('[data-testid="toolbar"]')).toBeNull();
-    expect(seen.rightInsetPx).toBe(256);
+    expect(seen.rightSlot).toBe('panel');
 
     await act(async () => columnButton('Close')?.click());
     await settle();
     expect(param('panel')).toBeNull();
     expect(history.location.state.__TSR_index).toBe(0);
     expect(column()).toBeNull();
-    expect(seen.rightInsetPx).toBeUndefined();
+    expect(seen.rightSlot).toBeUndefined();
 });
 
 test('on a link Esc closes the activity by replace, and the toggle closes it too', async () => {
@@ -506,7 +506,7 @@ test('on a phone the activity covers the board, which never remounts, and ‹ Ac
     await toggleActivity();
     expect(boardHidden()).toBe(true);
     expect(column()?.closest('.hidden')).toBeNull();
-    expect(seen.rightInsetPx).toBeUndefined();
+    expect(seen.rightSlot).toBeUndefined();
     expect(columnButton('Back')).toBeUndefined();
     await act(async () => columnButton('Activity')?.click());
     await settle();

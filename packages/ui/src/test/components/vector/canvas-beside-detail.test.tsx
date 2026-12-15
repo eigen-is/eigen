@@ -106,7 +106,7 @@ async function render(selected: string[]) {
                 onTextEditingChange: () => {},
             }),
             createElement(DetailColumn, {
-                width: 'large',
+                width: 'detail',
                 actions: createElement('button', { type: 'button' }, 'Resolve'),
                 onClose: () => closes++,
                 children: createElement('textarea', { 'aria-label': 'Reply' }),

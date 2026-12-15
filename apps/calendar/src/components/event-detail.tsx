@@ -191,7 +191,7 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
     return (
         <>
             <DetailColumn
-                width="medium"
+                width="detail"
                 onClose={onClose}
                 actions={
                     <>

@@ -1,0 +1,175 @@
+/* The app frame's sizes and the classes that draw them: the bars, the side columns, the gutters, a page's reading width
+   and the dialogs. A size is written here alone, so changing the layout is one edit in this file or in the browser's
+   inspector. The classes sit in the components layer, so a Tailwind utility on the same element wins. */
+
+/* layoutPx reads these in JS. Registered as a length, each answers in px whatever unit it is written in. */
+@property --app-toolbar-h {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+@property --app-panel-w {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+@property --app-detail-w {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+
+@layer base {
+    :root {
+        --app-topbar-h: 48px;
+        --app-toolbar-h: 48px;
+        --app-statusbar-h: 32px;
+
+        --app-sidebar-w: 256px;
+        --app-list-w: 400px;
+        --app-detail-w: 400px;
+        /* The comments list and the properties panel take turns in one slot, so they share this width. */
+        --app-panel-w: 256px;
+
+        /* The column of a page to read or fill in: an article on the website, a settings page in Space and Admin. */
+        --app-reading-w: 45.5rem;
+
+        --app-dialog-sm-w: 28rem;
+        --app-dialog-lg-w: 42rem;
+
+        /* The one content gutter. Every list, toolbar, header and pane takes its horizontal inset from it. */
+        --app-gutter-x: 1rem;
+        --app-gutter-y: 0.75rem;
+    }
+
+    /* 20px clears a macOS overlay scrollbar, which takes no layout width and paints its hover track over a scroller's
+       last 16px or so. */
+    @media (width >= 40rem) {
+        :root {
+            --app-gutter-x: 1.25rem;
+        }
+    }
+
+    /* useIsTablet's range. Screen only, here and for the phone: a sheet of paper is narrow enough to match either, and
+       a desktop's page would print with its sidebar as wide as the paper. */
+    @media screen and (min-width: 769px) and (max-width: 1024px) {
+        :root {
+            --app-list-w: 320px;
+            --app-detail-w: 320px;
+        }
+    }
+}
+
+@layer components {
+    .app-topbar {
+        height: var(--app-topbar-h);
+    }
+
+    .app-toolbar {
+        height: var(--app-toolbar-h);
+        border-bottom: 1px solid var(--border);
+    }
+
+    .app-statusbar {
+        height: var(--app-statusbar-h);
+    }
+
+    .app-main {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .app-sidebar {
+        flex-shrink: 0;
+        width: var(--app-sidebar-w);
+    }
+
+    .app-list {
+        flex-shrink: 0;
+        width: var(--app-list-w);
+    }
+
+    .app-detail {
+        flex-shrink: 0;
+        width: var(--app-detail-w);
+    }
+
+    .app-panel {
+        flex-shrink: 0;
+        width: var(--app-panel-w);
+    }
+
+    /* Beside a width class, on what holds the right slot of a document app. */
+    .app-right-slot {
+        border-left: 1px solid var(--border);
+    }
+
+    /* useIsMobile's range, where a column is the screen. */
+    @media screen and (max-width: 768px) {
+        .app-sidebar,
+        .app-list,
+        .app-detail,
+        .app-panel {
+            flex: 1 1 auto;
+            width: 100%;
+        }
+
+        .app-right-slot {
+            border-left-width: 0;
+        }
+    }
+
+    .app-reading {
+        max-width: var(--app-reading-w);
+    }
+
+    /* The scrolling body of a detail column. */
+    .app-detail-body {
+        padding: 1rem var(--app-gutter-x) 1.5rem;
+    }
+
+    .app-section {
+        padding: var(--app-gutter-y) var(--app-gutter-x);
+        border-bottom: 1px solid var(--border);
+    }
+
+    /* Both dialog sizes. Below the sm breakpoint each leaves 1rem of the screen free at either side. */
+    .app-dialog {
+        max-width: calc(100% - 2rem);
+        padding: 1.5rem;
+        border-radius: var(--radius);
+        @apply shadow-lg;
+    }
+
+    @media (width >= 40rem) {
+        .app-dialog-sm {
+            max-width: var(--app-dialog-sm-w);
+        }
+
+        .app-dialog-lg {
+            max-width: var(--app-dialog-lg-w);
+        }
+    }
+
+    .app-gutter {
+        padding: var(--app-gutter-y) var(--app-gutter-x);
+    }
+
+    /* For a list or a table, which keeps its own vertical rhythm. */
+    .app-gutter-x {
+        padding-inline: var(--app-gutter-x);
+    }
+
+    /* A scroller inside a padded parent, such as a dialog or a sidebar body: it reaches out by one gutter into that
+       padding and pads its content back in, so the content keeps its edge and clears the overlay scrollbar. */
+    .app-gutter-bleed {
+        margin-inline: calc(-1 * var(--app-gutter-x));
+        padding-inline: var(--app-gutter-x);
+    }
+
+    /* The navigation sidebar's gutter beside the content: its items are padded pills. The topbar's left block takes it
+       too, to share the sidebar's edge. */
+    .app-gutter-sidebar {
+        --app-gutter-x: 0.75rem;
+    }
+}

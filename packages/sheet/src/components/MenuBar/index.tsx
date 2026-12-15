@@ -57,7 +57,7 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
         setContext((draftCtx, apply) => deleteLines(draftCtx, apply, type === 'row'));
 
     return (
-        <div ref={ref} className="@container flex items-center h-12 app-gutter-x border-b border-border bg-background">
+        <div ref={ref} className="app-toolbar @container flex items-center app-gutter-x bg-background">
             <CenteredToolbar
                 left={
                     <Menubar className="@max-[512px]:**:data-[slot=menubar-trigger]:px-2">

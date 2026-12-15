@@ -288,7 +288,6 @@ export function CodeEditor({
     return (
         <DocSearchProvider
             controller={searchController}
-            barClassName="top-14"
             onUndo={() => editorViewRef.current?.undo()}
             onRedo={() => editorViewRef.current?.redo()}
         >

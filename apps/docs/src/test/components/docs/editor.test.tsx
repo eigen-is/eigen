@@ -30,7 +30,6 @@ const realAuth = await import('@workspace/lib/auth');
 const realCollab = await import('@workspace/lib/collab');
 const { BAND_ROOTS, PAGE_ROOT, STYLE_ROOT } = await import('@workspace/lib/docs/eigendoc');
 const { DRIVE_MIME_CHAT, DRIVE_MIME_DOC } = await import('@workspace/lib/types/drive');
-const { THREAD_BLOCK_TOP_PX } = await import('@workspace/ui/components/comments');
 const { CommandPaletteProvider } = await import('@workspace/ui/components/layout/app');
 const { useCommandPalette } = await import('@workspace/lib/command-palette');
 const { LayoutContext } = await import('@workspace/ui/components/layout/app/layout-context');
@@ -312,11 +311,19 @@ test('each reader draws a page-less doc at their own text width, which the doc n
     expect(Object.keys(doc.getMap(PAGE_ROOT).toJSON())).toEqual(['pageless']);
 });
 
+// The widths the stylesheet, which the test doesn't load, gives what lies over the page.
+const OVERLAY_PX = { 'app-panel': 256, 'app-detail': 400, 'app-sidebar': 256 };
+
 // The page-less column the editor lays out in a scroll box `width` px wide, as its left edge and its width.
 async function pagelessColumnAt(width: number) {
     const scrollBox = pageBox()?.parentElement;
     if (!scrollBox) throw new Error('no scroll box');
     scrollBox.getBoundingClientRect = () => new DOMRect(0, 0, width, 900);
+    for (const [role, px] of Object.entries(OVERLAY_PX)) {
+        const probe = document.querySelector(`[aria-hidden].invisible > .${role}`);
+        if (!probe) throw new Error(`no probe for ${role}`);
+        probe.getBoundingClientRect = () => new DOMRect(0, 0, px, 0);
+    }
     await act(async () => {
         for (const resize of resizes) resize();
     });
@@ -342,6 +349,21 @@ test('the outline over the left of a page-less doc narrows its column, at Wide a
     expect(await pagelessColumnAt(1440)).toEqual({ left: 256, width: 992 });
     // Room enough beside it, a Wide column stays centred.
     expect(await pagelessColumnAt(1920)).toEqual({ left: 432, width: 1056 });
+});
+
+test('the comments list over the right of a page-less doc narrows its column, and a thread narrows it more', async () => {
+    doc.getMap(PAGE_ROOT).set('pageless', true);
+    localStorage.setItem(`eigen-docs-text-width:${WRITER_ID}`, 'full');
+    write('default', 'Hello', { comment: { cardId: 'c1' } });
+    writeCard();
+    await render({ ...WRITER, chatFolderId: 'chat' });
+    expect(await pagelessColumnAt(1440)).toEqual({ left: 48, width: 1344 });
+    await act(async () => button('Comments')?.click());
+    // The list covers the scroll box's 16 px gutter too, so it takes 240 px of the room.
+    expect(await pagelessColumnAt(1440)).toEqual({ left: 48, width: 1152 });
+    await clickCommentText();
+    await waitUntil(() => chatParam() === 'thread-1.eigenchat', 'the thread');
+    expect(await pagelessColumnAt(1440)).toEqual({ left: 48, width: 1008 });
 });
 
 test("a switch to page-less, a collaborator's too, leaves the band being edited and hides the bands", async () => {
@@ -635,7 +657,7 @@ test("a link opens its comment's thread and selects its text, and closing the co
     await render({ ...WRITER, chatFolderId: 'chat', chat: 'thread-1.eigenchat' });
     await waitUntil(() => threadText().includes('Check this'), 'the thread');
     expect(threadText()).not.toContain('This comment was deleted');
-    expect(detailColumn()?.style.width).toBe('400px');
+    expect(detailColumn()?.classList.contains('app-detail')).toBe(true);
     await waitUntil(() => bodyEditor().state.selection.from === 8, 'the anchor selected');
     await act(async () => columnButton('Close')?.click());
     await waitUntil(() => chatParam() === null, 'the URL without ?chat=');
@@ -663,7 +685,7 @@ test('a link to a comment that does not exist lands on the list by replace', asy
     await waitUntil(() => chatParam() === null, 'the URL without ?chat=');
     expect(panelParam()).toBe('comments');
     expect(routerHistory.location.state.__TSR_index).toBe(1);
-    expect(detailColumn()?.style.width).toBe('256px');
+    expect(detailColumn()?.classList.contains('app-panel')).toBe(true);
     expect(threadLayer()).toBeNull();
 });
 
@@ -1990,7 +2012,7 @@ async function clickCommentText() {
     await act(async () => void view.someProp('handleClick', (handle) => handle(view, 9, click)));
 }
 
-// The toolbar's toggles open the comments column at its list, 256 wide like the properties panel it takes turns with,
+// The toolbar's toggles open the comments column at its list, as wide as the properties panel it takes turns with,
 // pushing ?panel=, so X, Esc and back close it.
 test.each([
     ['Comments', 'comments'],
@@ -2003,7 +2025,7 @@ test.each([
         await act(async () => button(label)?.click());
         expect(panelParam()).toBe(panel);
         expect(routerHistory.location.state.__TSR_index).toBe(1);
-        expect(detailColumn()?.style.width).toBe('256px');
+        expect(detailColumn()?.classList.contains('app-panel')).toBe(true);
         expect(detailColumn()?.querySelector('.eigen-toolbar-title')?.textContent).toBe(label);
 
         await act(async () => columnButton('Close')?.click());
@@ -2030,7 +2052,7 @@ test("a click on a comment's text opens its thread and leaves the caret; a list 
     await clickCommentText();
     await waitUntil(() => threadText().includes('Check this'), 'the thread');
     expect(chatParam()).toBe('thread-1.eigenchat');
-    expect(detailColumn()?.style.width).toBe('400px');
+    expect(detailColumn()?.classList.contains('app-detail')).toBe(true);
     expect(bodyEditor().state.selection.from).toBe(3);
     expect(bodyEditor().state.selection.empty).toBe(true);
 
@@ -2067,6 +2089,7 @@ test.each([
     "a list row scrolls its anchor level with the comment's block, with motion %s: %s",
     async (motion, behavior) => {
         window.happyDOM.settings.device.prefersReducedMotion = motion;
+        document.documentElement.style.setProperty('--app-toolbar-h', '48px');
         write('default', 'Hello', { comment: { cardId: 'c1' } });
         writeCard();
         await render({ ...WRITER, chatFolderId: 'chat' });
@@ -2080,7 +2103,7 @@ test.each([
         await waitUntil(() => listRow() !== undefined, 'the list row');
         await inBrowserFrames(() => listRow()?.click());
         expect(scrollTo).toHaveBeenCalledTimes(1);
-        expect(scrollTo).toHaveBeenCalledWith({ top: 300 + 700 - 100 - THREAD_BLOCK_TOP_PX, behavior });
+        expect(scrollTo).toHaveBeenCalledWith({ top: 300 + 700 - 100 - (48 + 4), behavior });
     },
 );
 
@@ -2106,23 +2129,23 @@ test('the editor is never rebuilt or remounted as the column opens, drills into 
 });
 
 // The find bar floats clear of whatever holds the right slot, plus its own 16px gutter.
-test("the find bar keeps clear of the right slot: none empty, a panel's or the list's 256, a thread's 400", async () => {
+test("the find bar keeps clear of the right slot: none empty, a panel's or the list's width, a thread's", async () => {
     write('default', 'Hello', { comment: { cardId: 'c1' } });
     writeCard();
     await render({ ...WRITER, chatFolderId: 'chat' });
     await inBrowserFrames(() => button(`Find in document (${formatForDisplay('Mod+F')})`)?.click());
-    const bar = () => document.querySelector<HTMLElement>('.top-14');
-    expect(bar()?.style.right).toBe('');
+    const bar = () => document.querySelector<HTMLElement>('.absolute.z-10.max-sm\\:inset-x-2');
+    expect(bar()?.classList.contains('right-4')).toBe(true);
     await act(async () => button('Comments')?.click());
-    expect(bar()?.style.right).toBe('272px');
+    expect(bar()?.className).toContain('right-[calc(var(--app-panel-w)+1rem)]');
     await clickCommentText();
     await waitUntil(() => chatParam() === 'thread-1.eigenchat', 'the thread');
-    expect(bar()?.style.right).toBe('416px');
+    expect(bar()?.className).toContain('right-[calc(var(--app-detail-w)+1rem)]');
     await act(async () => columnButton('Close')?.click());
     await waitUntil(() => detailColumn() === null, 'the column to close');
-    expect(bar()?.style.right).toBe('');
+    expect(bar()?.classList.contains('right-4')).toBe(true);
     await act(async () => void bodyEditor().commands.insertTable({ rows: 2, cols: 2 }));
-    expect(bar()?.style.right).toBe('272px');
+    expect(bar()?.className).toContain('right-[calc(var(--app-panel-w)+1rem)]');
 });
 
 // The editor's undo is its own keymap, so a ⌘Z in the thread's reply box never reaches the document.

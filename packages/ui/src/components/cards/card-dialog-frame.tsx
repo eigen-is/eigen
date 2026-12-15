@@ -69,7 +69,7 @@ export function CardDialogFrame({ open, onOpenChange, title, actions, editing, c
                     <DialogDescription className="sr-only">Card details, attachments and replies.</DialogDescription>
                     {/* The same bar as a Column's toolbar, so the card reads the same in a dialog as in a pane. */}
                     {!editing && (
-                        <div ref={barRef} className="app-gutter-x flex h-12 shrink-0 items-center">
+                        <div ref={barRef} className="app-toolbar border-b-0 app-gutter-x flex shrink-0 items-center">
                             <Toolbar>
                                 <div />
                                 <div className="flex items-center gap-1">

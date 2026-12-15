@@ -465,7 +465,7 @@ export function SlideEditor({
                             matchedFrameIds={matchedFrameIds}
                         />
                     )}
-                    <div className="h-8 bg-muted border-t flex items-center justify-between app-gutter-x text-xs text-muted-foreground">
+                    <div className="app-statusbar bg-muted border-t flex items-center justify-between app-gutter-x text-xs text-muted-foreground">
                         <span>
                             Slide {frameIndex + 1} of {doc.frames.length}
                         </span>

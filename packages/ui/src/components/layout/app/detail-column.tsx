@@ -13,8 +13,8 @@ import { useDialogOpen, useMenuOpen } from '../../../hooks/use-dialog-open';
 import { BackButton } from '../toolbar/back-button';
 import { ToolbarTitle } from '../toolbar/toolbar-title';
 import { TooltipButton } from '../toolbar/tooltip-button';
+import type { ColumnWidth } from './column-layout';
 import { Column } from './column-layout';
-import type { ColumnWidth } from './column-widths';
 import { useLayout } from './layout-context';
 
 type DetailColumnProps = {
@@ -74,7 +74,7 @@ export function DetailColumn({ width, title, onBack, actions, onClose, fill, chi
                     </>
                 }
             >
-                {fill ? children : <div className="h-full overflow-y-auto app-gutter-x pt-4 pb-6">{children}</div>}
+                {fill ? children : <div className="app-detail-body h-full overflow-y-auto">{children}</div>}
             </Column>
         </div>
     );

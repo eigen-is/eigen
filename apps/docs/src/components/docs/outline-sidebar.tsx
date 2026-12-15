@@ -37,7 +37,7 @@ export function OutlineColumn({ editor, onJump, onClose }: OutlineColumnProps) {
     return (
         <Column
             id="outline"
-            width="small"
+            width="sidebar"
             className={cn('bg-background', !isMobile && 'border-r')}
             onBack={onClose}
             toolbarBorder="always"

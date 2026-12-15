@@ -38,8 +38,8 @@ function DialogOverlay({ className, ...props }: React.ComponentProps<typeof Dial
 type DialogSize = 'sm' | 'lg';
 
 const dialogSizeMap: Record<DialogSize, string> = {
-    sm: 'sm:max-w-md',
-    lg: 'sm:max-w-2xl has-[[data-slot=dialog-footer]]:pb-0',
+    sm: 'app-dialog-sm',
+    lg: 'app-dialog-lg has-[[data-slot=dialog-footer]]:pb-0',
 };
 
 // A field that closes something of its own on Escape, such as a combobox with its list open. Radix hears Escape on the
@@ -90,7 +90,7 @@ function OpenDialogContent({
             data-size={size}
             className={cn(
                 // The one column may shrink below its content, or a long title would push the footer's buttons out.
-                'group/dialog fixed top-[50%] left-[50%] z-50 grid grid-cols-1 w-full max-w-[calc(100%-2rem)] max-h-[calc(100vh-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-lg border bg-background p-6 shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+                'app-dialog group/dialog fixed top-[50%] left-[50%] z-50 grid grid-cols-1 w-full max-h-[calc(100vh-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto border bg-background duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
                 dialogSizeMap[size],
                 className,
             )}

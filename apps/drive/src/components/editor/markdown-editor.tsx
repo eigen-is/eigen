@@ -183,7 +183,6 @@ export function MarkdownEditor({
     return (
         <DocSearchProvider
             controller={searchController}
-            barClassName="top-14"
             onUndo={() => (sourceMode ? sourceView && undo(sourceView) : editor?.commands.undo())}
             onRedo={() => (sourceMode ? sourceView && redo(sourceView) : editor?.commands.redo())}
         >

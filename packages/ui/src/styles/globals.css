@@ -6,6 +6,7 @@
 @import "./font-weights.css";
 @import "./eigen-prose.css";
 @import "./canvas-text.css";
+@import "./layout.css";
 
 /* An @source path is relative to this file, so the repo root is four levels up. Tailwind finds an app's own
    classes from the Vite root, but not the classes of a workspace package the app reaches through a node_modules
@@ -367,12 +368,6 @@
         --app-current-color: var(--app-drive-color);
         --app-current-color-soft: var(--app-drive-color-soft);
 
-        /* The one content gutter. Every list, toolbar, header and pane takes its
-           horizontal inset from --app-gutter-x, which widens from the sm breakpoint
-           up (below). */
-        --app-gutter-x: 1rem;
-        --app-gutter-y: 0.75rem;
-
         /* Topbar chrome tokens — a neutral background bar that follows the
            light/dark theme. */
         --topbar-bg: var(--background);
@@ -392,18 +387,7 @@
         --sidebar-newbtn-bg: var(--app-current-color);
         --sidebar-newbtn-fg: #fff;
 
-        /* The column of a page to read or fill in: an article on the website, a settings page in Space and Admin. */
-        --reading-col: 45.5rem;
-
         scroll-behavior: smooth;
-    }
-
-    /* 20px clears a macOS overlay scrollbar, which takes no layout width and
-       paints its hover track over a scroller's last 16px or so. */
-    @media (width >= 40rem) {
-        :root {
-            --app-gutter-x: 1.25rem;
-        }
     }
 
     /* Compact uppercase label shared by sidebar section titles, table column
@@ -418,33 +402,6 @@
        add any wrapping layout. */
     .eigen-toolbar-title {
         @apply text-base font-normal text-foreground truncate;
-    }
-
-    /* Standard content gutter (sidebar, panels, …). The values live in
-       --app-gutter-* so the whole project retunes from one place. */
-    .app-gutter {
-        padding-inline: var(--app-gutter-x);
-        padding-block: var(--app-gutter-y);
-    }
-
-    /* Horizontal-only gutter — for list/table surfaces that want left/right
-       breathing room but manage their own vertical rhythm (e.g. the drive table). */
-    .app-gutter-x {
-        padding-inline: var(--app-gutter-x);
-    }
-
-    /* A scroller inside a padded parent (a dialog, a sidebar body): it reaches
-       out by one gutter into that padding and pads its content back in, so the
-       content keeps its edge and clears the overlay scrollbar. */
-    .app-gutter-bleed {
-        margin-inline: calc(-1 * var(--app-gutter-x));
-        padding-inline: var(--app-gutter-x);
-    }
-
-    /* The navigation sidebar's gutter beside the content: its items are padded
-       pills. The topbar's left block takes it too, to share the sidebar's edge. */
-    .app-gutter-sidebar {
-        --app-gutter-x: 0.75rem;
     }
 
     /* The fit box a server-composed canvas page is scaled in. renderFittedPage

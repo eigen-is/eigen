@@ -13,7 +13,6 @@ import { CommentHoverCard, CommentLifecycleDialogs, CommentsColumn } from '../co
 import { DrivePickerWithUpload } from '../drive/drive-picker-with-upload';
 import { CollabDocumentGate } from '../layout/app/collab-document-gate';
 import { Column, ColumnLayout } from '../layout/app/column-layout';
-import { useColumnWidthPx } from '../layout/app/column-widths';
 import { useLayout } from '../layout/app/layout-context';
 import { PhoneDetail } from '../layout/app/phone-detail';
 import { UnsyncedEditsGuard } from '../layout/app/unsynced-edits-guard';
@@ -61,8 +60,6 @@ export function CanvasDocumentShell({
     const { isMobile } = useLayout();
     const { column } = comments;
     const commentsColumn = column.open ? <CommentsColumn {...comments.columnProps} /> : null;
-    // The find bar floats clear of whatever holds the right slot. A phone's spans the screen.
-    const slotPx = useColumnWidthPx(column.open ? column.width : 'small');
 
     return (
         // Latched: a WS blip keeps the canvas mounted; `doc.synced` still gates presence.
@@ -78,16 +75,11 @@ export function CanvasDocumentShell({
                             commentSearch={comments.commentSearch}
                             initialSearchTerm={initialSearchTerm}
                             onOpenChange={column.onSearchOpenChange}
-                            barClassName="top-14"
-                            rightInsetPx={!isMobile && (column.open || canEdit) ? slotPx : undefined}
+                            rightSlot={
+                                isMobile ? undefined : column.open ? column.width : canEdit ? 'panel' : undefined
+                            }
                         >
-                            <Column
-                                id="editor"
-                                width="flex"
-                                className="flex-1 h-full"
-                                toolbarBorder="always"
-                                toolbar={toolbar}
-                            >
+                            <Column id="editor" width="flex" toolbarBorder="always" toolbar={toolbar}>
                                 <div className="flex h-full w-full overflow-hidden">
                                     {children}
                                     {/* The column takes the properties panel's place while it is open. The panel stays
