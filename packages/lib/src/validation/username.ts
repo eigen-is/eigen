@@ -71,16 +71,20 @@ export function validateTeamLocalPart(localPart: string): string | null {
 
 export function validateAliasLocalPart(localPart: string): string | null {
     const name = localPart.toLowerCase();
-    if (name.length === 0 || name.length > ALIAS_LOCAL_PART_MAX_LENGTH) return 'The address must be 1-64 characters';
-    if (!ALIAS_LOCAL_PART_REGEX.test(name))
+    if (name.length === 0 || name.length > ALIAS_LOCAL_PART_MAX_LENGTH) {
+        return `The address must be 1-${ALIAS_LOCAL_PART_MAX_LENGTH} characters`;
+    }
+    if (!ALIAS_LOCAL_PART_REGEX.test(name)) {
         return 'The address may have letters, digits, dots, hyphens and underscores, with dots only between them';
+    }
     return reservedLocalPart(name) === 'everyone' ? 'This address is reserved' : null;
 }
 
 function formatProblem(name: string, subject: 'Username' | 'The address'): string | null {
     if (name.length < 2 || name.length > 30) return `${subject} must be 2-30 characters`;
-    if (!USERNAME_REGEX.test(name))
+    if (!USERNAME_REGEX.test(name)) {
         return `${subject} must be lowercase alphanumeric, dots, or hyphens (no leading/trailing dot or hyphen)`;
+    }
     if (name.includes('..')) return `${subject} cannot contain consecutive dots`;
     return null;
 }
