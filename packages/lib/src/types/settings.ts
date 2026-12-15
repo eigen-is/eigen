@@ -104,6 +104,9 @@ export type TeamMail = TeamAddress & { aliases: string[] };
 // A save of extra addresses names only what changes, as a share does, so two admins don't undo each other's.
 export type TeamAliasChange = { add?: string[]; remove?: string[] };
 
+// What an admin's save of a team's addresses sends: the address as it should be, and the extra addresses that change.
+export type TeamAddressSave = TeamAddress & { aliases?: TeamAliasChange };
+
 // What a member reads of the team: its settings, its addresses and whether no member has a mailbox on this server,
 // which sends the address's mail to the admins.
 export type TeamSettingsRead = TeamSettingsView & TeamMail & { noMemberMailbox: boolean };

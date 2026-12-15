@@ -127,7 +127,8 @@ export const teamRouter = new Elysia({ name: 'team' })
             await requireTeamAdmin(user.id, id);
             if (body.address !== null) requireMailEnabled();
             if (!(await getTeamExists(id))) throw new ApiError(404, 'Team not found');
-            const { before, added, removed, ...saved } = await setTeamAddress(id, body, body.aliases);
+            const { aliases, ...wanted } = body;
+            const { before, added, removed, ...saved } = await setTeamAddress(id, wanted, aliases);
             if (
                 saved.address !== before.address ||
                 saved.mailbox !== before.mailbox ||

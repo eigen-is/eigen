@@ -7,7 +7,7 @@ import { calendarApi, teamApi } from '@workspace/lib/api';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarShareInput } from '@workspace/lib/types/calendar';
-import type { TeamAddress, TeamAliasChange, TeamSettings } from '@workspace/lib/types/settings';
+import type { TeamAddressSave, TeamSettings } from '@workspace/lib/types/settings';
 import { toast } from 'sonner';
 import { invalidateTeamLists } from '../../admin/hooks/keys';
 import { AppError, authFailure, onMutationError } from '../../api-error';
@@ -17,7 +17,7 @@ import { invalidateTeamSettings, teamKeys } from './keys';
 
 // A part left out is not written: the address or the name when unchanged, the calendar when the team has none to share.
 type TeamSettingsSave = {
-    address?: TeamAddress & { aliases?: TeamAliasChange };
+    address?: TeamAddressSave;
     name?: string;
     calendar?: { id: string; shares: CalendarShareInput[] | null };
     settings: TeamSettings;

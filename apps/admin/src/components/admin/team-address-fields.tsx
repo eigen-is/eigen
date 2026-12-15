@@ -4,7 +4,7 @@
 // taken, shows under it, and one note at the foot says before Save what the change costs the team, its mail or its guests.
 
 import { TEAM_ALIASES_MAX } from '@workspace/lib/constants/settings';
-import type { TeamAddress, TeamAliasChange, TeamMail } from '@workspace/lib/types/settings';
+import type { TeamAddress, TeamAddressSave, TeamMail } from '@workspace/lib/types/settings';
 import {
     ALIAS_LOCAL_PART_MAX_LENGTH,
     addressLocalPart,
@@ -189,7 +189,7 @@ export function teamAddressChange(
     saved: TeamAddressDraft,
     draft: TeamAddressDraft,
     mailDomain: string,
-): (TeamAddress & { aliases?: TeamAliasChange }) | undefined {
+): TeamAddressSave | undefined {
     const wanted = ({ mail, address, internalOnly }: TeamAddressDraft): TeamAddress => ({
         address: mail === 'off' ? null : memberAddress(address, mailDomain),
         mailbox: mail === 'mailbox',

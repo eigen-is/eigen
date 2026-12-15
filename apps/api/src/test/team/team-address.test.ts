@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { TEAM_ALIASES_MAX } from '@workspace/lib/constants/settings';
 import { teamOwnerId } from '@workspace/lib/types';
-import type { TeamAddress, TeamAliasChange, TeamMail, TeamSettingsRead } from '@workspace/lib/types/settings';
+import type { TeamAddressSave, TeamAliasChange, TeamMail, TeamSettingsRead } from '@workspace/lib/types/settings';
 import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
@@ -35,11 +35,7 @@ describe("A team's mail address", () => {
         await addMember(ctx, teamId, ctx.bob.user.id);
     });
 
-    function putAddress(
-        id: string,
-        body: TeamAddress & { aliases?: TeamAliasChange },
-        token = ctx.alice.user.sessionToken,
-    ): Promise<Response> {
+    function putAddress(id: string, body: TeamAddressSave, token = ctx.alice.user.sessionToken): Promise<Response> {
         return authedRequest(token, `/team/${teamOwnerId(id)}/address`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -319,9 +315,7 @@ describe("A team's extra addresses", () => {
         });
     });
 
-    type Body = TeamAddress & { aliases?: TeamAliasChange };
-
-    function put(id: string, body: Body, token = ctx.alice.user.sessionToken): Promise<Response> {
+    function put(id: string, body: TeamAddressSave, token = ctx.alice.user.sessionToken): Promise<Response> {
         return authedRequest(token, `/team/${teamOwnerId(id)}/address`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
