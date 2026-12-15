@@ -274,6 +274,16 @@ describe('files and folders without a login', () => {
             expect(res.headers.get('cache-control')).toBe('no-store');
         });
 
+        test('the preview of a public PDF redirects, and a crawler keeps nothing of it', async () => {
+            const pdf = new File(['%PDF-1.4'], 'open.pdf', { type: 'application/pdf' });
+            const { id } = await driveUpload(ctx.alice.user.sessionToken, aliceId, mountId, sub.id, pdf);
+            const res = await visit(urlOf('/drive/:ownerId/:mountId/file/:pathId/preview', id));
+            expect(res.status).toBe(302);
+            expect(res.headers.get('location')).toBe('embed/preview');
+            expect(res.headers.get('cache-control')).toBe('no-store');
+            expect(res.headers.get('x-robots-tag')).toBe('noindex');
+        });
+
         test('the permissions of a public path say it reads and does not write', async () => {
             for (const head of [folder, loneFile, deep]) {
                 const res = await visit(urlOf(PERMISSIONS_ROUTE, head.id));

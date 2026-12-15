@@ -170,12 +170,20 @@ describe('Preview', () => {
         expect(await res.text()).toBe(svg);
     });
 
-    test('video file redirects to embed', async () => {
+    // The address is relative, so it also holds behind a proxy that serves the API under a path.
+    test('a video redirects to its own bytes, served inline', async () => {
         const file = new File(['fake video'], 'clip.mp4', { type: 'video/mp4' });
         const uploaded = await driveUpload(token, ownerId, mountId, rootId, file);
-        const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${uploaded.id}/preview`);
-        // Elysia redirect — check for 302 or the redirect URL in headers
-        expect([200, 302]).toContain(res.status);
+        const previewPath = `/drive/${ownerId}/${mountId}/file/${uploaded.id}/preview`;
+        const res = await authedRequest(token, previewPath);
+        expect(res.status).toBe(302);
+        expect(res.headers.get('location')).toBe('embed/preview');
+
+        const target = new URL('embed/preview', `http://localhost${previewPath}`).pathname;
+        const bytes = await authedRequest(token, target);
+        expect(bytes.status).toBe(200);
+        expect(bytes.headers.get('content-type')).toBe('video/mp4');
+        expect(await bytes.text()).toBe('fake video');
     });
 
     test('unsupported file type returns 404', async () => {
