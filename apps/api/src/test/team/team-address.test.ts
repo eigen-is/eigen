@@ -460,6 +460,20 @@ describe("A team's extra addresses", () => {
         expect(getTeamAliases(id)).toEqual([]);
     });
 
+    test('an address both added and removed in one save is refused, whether the team has it or not', async () => {
+        const { id, change } = await team();
+        const [held, other] = [fresh('held'), fresh('other')];
+        await assertJson<TeamMail>(await change({ add: [held] }));
+        for (const both of [held, other]) {
+            await refused(
+                await change({ add: [both], remove: [both.toUpperCase()] }),
+                400,
+                "An address can't be added and removed in one save",
+            );
+        }
+        expect(getTeamAliases(id)).toEqual([held]);
+    });
+
     test("the team's address can't also be an extra one", async () => {
         const { main, change } = await team();
         await refused(await change({ add: [main] }), 400, "The team's address can't also be an extra address");

@@ -56,6 +56,9 @@ async function saveAddress(
     const normalized = (list: readonly string[] = []) => [...new Set(list.map((each) => memberAddress(each, domain)))];
     const add = normalized(aliases.add);
     const remove = normalized(aliases.remove);
+    if (add.some((extra) => remove.includes(extra))) {
+        throw new ApiError(400, "An address can't be added and removed in one save");
+    }
     if (wanted.address === null) {
         if (add.length > 0) throw new ApiError(400, "A team without an address can't have extra addresses");
         const deleted = db
