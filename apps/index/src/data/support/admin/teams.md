@@ -72,7 +72,7 @@ With **Team mailbox**, every member reads all its mail, also what came in before
 
 A team can take mail at more addresses than one, such as `contact@` and `press@` beside `support@`. Mail to them goes wherever the team's mail goes: into the team mailbox, or as a copy to every member.
 
-The **Extra addresses** section shows once the team has an address, so choose another **Team mail** than **Off** first.
+The **Extra addresses** section shows once the team has a saved address. If it has none yet, choose a **Team mail** other than **Off**, type the address, and click **Save** first.
 
 1. On the **Teams** page, click the team.
 2. In the **Extra addresses** section, click **Add**.

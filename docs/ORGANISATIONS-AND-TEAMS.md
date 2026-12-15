@@ -106,6 +106,8 @@ Accepted: an account that does end up beside a team's main address, while the te
 
 Accepted: while hosted mail is off, Admin hides a team's addresses, so addresses saved before can be cleared only through `PUT /team/:ownerId/address`: all of them with `address: null`, one extra with `remove`. Turning hosted mail off on a running server is rare. Reopen if an admin gets stuck on it.
 
+Accepted: when a save of the team's settings fails after its address was written, and the admin then puts the address choice back in the same open form, the form sees no change and the written address stays. The team's page shows what is stored, and no stored mail is lost. It takes a failed save and a change of mind in one form. Reopen if an admin meets it.
+
 ## A team's extra addresses are marked rows of the same table
 
 A team can have up to 30 extra addresses (`TEAM_ALIASES_MAX`), such as `contact@` and `press@` beside `support@`, and mail to them goes wherever mail to the main address goes. Each is a row of `mail_address` marked `alias`, so the address, the table's primary key, still has one owner whichever kind of row holds it. The team's one unmarked row is its main address and alone holds `mailbox` and `internal_only`, which `addressOwner` reads from it for an extra address too; a partial unique index on `team_id` where `alias = 0`, made in `ensureAuthSchemaColumns`, keeps that row one. Only an org admin sets them, because an address speaks for the organization, and every member reads the list in the team's settings.
