@@ -101,8 +101,8 @@ export type TeamAddress = { address: string | null; mailbox: boolean; internalOn
 // A team's address with its extra addresses, sorted, whose mail goes wherever the main address's goes.
 export type TeamMail = TeamAddress & { aliases: string[] };
 
-// What a member reads of the team: its settings, its addresses and whether no member has a mailbox on this server,
-// which sends the address's mail to the admins.
+// What a member reads of the team: its settings, its addresses and whether no active member has a mailbox on this
+// server, which sends the address's mail to the admins too.
 export type TeamSettingsRead = TeamSettingsView & TeamMail & { noMemberMailbox: boolean };
 
 // What a team raises its members' quotas to. An unset field means the team adds nothing.

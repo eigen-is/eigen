@@ -101,7 +101,7 @@ describe('lookupRecipient', () => {
             expect(reply.slice(3).split(',').sort()).toEqual([stays.email, away.email].sort());
         });
 
-        test('copies the admins in, once each, while every member with a mailbox here is deactivated', async () => {
+        test('copies only the active admins in while every member with a mailbox here is deactivated', async () => {
             const away = await createTestUser(fresh('away'), 'testpassword123', 'Away');
             const orders = fresh('orders');
             giveTeam(orders, await teamOf('Orders', away.id));

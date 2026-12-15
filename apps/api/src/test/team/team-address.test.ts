@@ -425,9 +425,11 @@ describe("A team's extra addresses", () => {
         expect(getTeamAliases(id)).toEqual([]);
     });
 
-    test(`an add past ${TEAM_ALIASES_MAX} is refused, though a rename keeps the old address past it`, async () => {
+    test(`number ${TEAM_ALIASES_MAX} is taken and one more is refused, though a rename keeps the old address past it`, async () => {
         const { id, main } = await makeTeam();
-        const extras = fill(id, TEAM_ALIASES_MAX);
+        const last = fresh('last');
+        const extras = [...fill(id, TEAM_ALIASES_MAX - 1), last];
+        expect((await assertJson<TeamMail>(await put(id, { add: last }))).aliases).toEqual([...extras].sort());
         const over = `A team can have up to ${TEAM_ALIASES_MAX} extra addresses`;
         await refused(await put(id, { add: fresh('over') }), 400, over);
         expect(getTeamAliases(id)).toEqual([...extras].sort());

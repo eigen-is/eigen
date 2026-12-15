@@ -25,10 +25,7 @@ import { getTeamAddress, NO_ADDRESS } from './team-address';
 
 const IN_USE = 'This address is already in use';
 
-type SavedAddress = TeamAddress & { removed: string[] };
-
-// `removed` is the extra addresses that go when the main one is taken away.
-export async function setTeamAddress(teamId: string, wanted: TeamAddress): Promise<SavedAddress> {
+export async function setTeamAddress(teamId: string, wanted: TeamAddress): Promise<TeamAddress> {
     const before = getTeamAddress(teamId);
     const saved = await saveAddress(teamId, wanted);
     const ownerId = teamOwnerId(teamId);
@@ -76,16 +73,11 @@ export function removeTeamAlias(teamId: string, typed: string): string | null {
     return removed.length > 0 ? address : null;
 }
 
-async function saveAddress(teamId: string, wanted: TeamAddress): Promise<SavedAddress> {
+async function saveAddress(teamId: string, wanted: TeamAddress): Promise<TeamAddress> {
     const db = getAuthDrizzleDb();
     if (wanted.address === null) {
-        const deleted = db
-            .delete(mailAddress)
-            .where(eq(mailAddress.teamId, teamId))
-            .returning({ address: mailAddress.address, alias: mailAddress.alias })
-            .all();
-        const removed = deleted.filter((row) => row.alias).map((row) => row.address);
-        return { ...NO_ADDRESS, removed: removed.sort() };
+        db.delete(mailAddress).where(eq(mailAddress.teamId, teamId)).run();
+        return NO_ADDRESS;
     }
     const { mailbox, internalOnly } = wanted;
     if (mailbox && internalOnly) {
@@ -110,7 +102,7 @@ async function saveAddress(teamId: string, wanted: TeamAddress): Promise<SavedAd
         // Another team's row stays as it is, and the throw rolls the demoted address back.
         if (main.length === 0) throw new ApiError(409, IN_USE);
     });
-    return { address, mailbox, internalOnly, removed: [] };
+    return { address, mailbox, internalOnly };
 }
 
 // The stored spelling of an address no person holds. Whether another team does is for the write to find out, since

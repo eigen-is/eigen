@@ -79,7 +79,7 @@ describe('The mail_address table', () => {
     });
 
     // As made by a build that knew a team mailbox but no extra address: each team's one row stays its main address.
-    test('a table without the alias column gets it, and every row stays a main address', () => {
+    test('a table without the alias column gets it with its unique index, and every row stays a main address', () => {
         const db = olderInstall();
         db.run(`CREATE TABLE "mail_address" (
             "address" text PRIMARY KEY NOT NULL,
@@ -100,6 +100,9 @@ describe('The mail_address table', () => {
             { address: 'desk@test.eigen.is', mailbox: 1, alias: 0 },
             { address: 'sales@test.eigen.is', mailbox: 0, alias: 0 },
         ]);
+        expect(() =>
+            db.run(`INSERT INTO "mail_address" ("address", "team_id") VALUES ('help@test.eigen.is', 'team_a')`),
+        ).toThrow('UNIQUE constraint failed');
     });
 
     test('a team has one main address and any number of extra ones', () => {

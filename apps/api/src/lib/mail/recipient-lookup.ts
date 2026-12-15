@@ -31,8 +31,8 @@ export async function lookupRecipient(map: string, key: string): Promise<string>
     if (owner.mailbox) return owner.alias ? `OK ${owner.mainAddress}` : NOTFOUND;
     const members = await teamMembersWithMailbox(owner.teamId);
     const admins = members.every((member) => member.deactivatedAt) ? await hostedAdmins() : [];
-    const people = new Set([...members, ...admins].map((person) => person.email));
-    return people.size ? `OK ${[...people].join(',')}` : NOTFOUND;
+    const people = [...members, ...admins].map((person) => person.email);
+    return people.length ? `OK ${people.join(',')}` : NOTFOUND;
 }
 
 async function hostedAdmins(): Promise<User[]> {

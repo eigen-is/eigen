@@ -27,7 +27,7 @@ import { generateImagePreview } from '../lib/shared/thumbnails';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getTeamExists, getTeamMembers } from '../lib/team';
 import { addTeamAlias, removeTeamAlias, setTeamAddress } from '../lib/team/set-team-address';
-import { getTeamAddress, getTeamMail, teamMembersWithMailbox } from '../lib/team/team-address';
+import { getTeamMail, teamMembersWithMailbox } from '../lib/team/team-address';
 import { writeTeamAvatar } from '../lib/user/profile';
 import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
@@ -138,8 +138,8 @@ export const teamRouter = new Elysia({ name: 'team' })
                 return getTeamMail(id);
             }
             if (body.address !== null) requireMailEnabled();
-            const before = getTeamAddress(id);
-            const { removed, ...saved } = await setTeamAddress(id, body);
+            const before = getTeamMail(id);
+            const saved = await setTeamAddress(id, body);
             if (
                 saved.address !== before.address ||
                 saved.mailbox !== before.mailbox ||
@@ -152,7 +152,7 @@ export const teamRouter = new Elysia({ name: 'team' })
                     to: saved.address,
                     mailbox: saved.mailbox,
                     internalOnly: saved.internalOnly,
-                    ...(removed.length > 0 && { removed }),
+                    ...(saved.address === null && before.aliases.length > 0 && { removed: before.aliases }),
                 });
             }
             return getTeamMail(id);
