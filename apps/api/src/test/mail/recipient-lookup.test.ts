@@ -101,6 +101,26 @@ describe('lookupRecipient', () => {
             expect(reply.slice(3).split(',').sort()).toEqual([stays.email, away.email].sort());
         });
 
+        test('copies the admins in, once each, while every member with a mailbox here is deactivated', async () => {
+            const away = await createTestUser(fresh('away'), 'testpassword123', 'Away');
+            const orders = fresh('orders');
+            giveTeam(orders, await teamOf('Orders', away.id));
+            setDeactivatedAt(away.id, new Date());
+            expect(await lookupRecipient('alias', orders)).toBe(`OK ${away.email},${ctx.alice.user.email}`);
+
+            const awayUser = await getUserById(away.id);
+            if (!awayUser) throw new Error('test user missing');
+            await setMemberRole(awayUser, 'admin');
+            try {
+                expect(await lookupRecipient('alias', orders)).toBe(`OK ${away.email},${ctx.alice.user.email}`);
+                const empty = fresh('empty');
+                giveTeam(empty, await teamOf('Empty'));
+                expect(await lookupRecipient('alias', empty)).toBe(`OK ${ctx.alice.user.email}`);
+            } finally {
+                await setMemberRole(awayUser, 'member');
+            }
+        });
+
         test('sends mail for a team with no member here to the admins who have a mailbox here', async () => {
             const janUser = await getUserById(jan.id);
             if (!janUser) throw new Error('test user missing');

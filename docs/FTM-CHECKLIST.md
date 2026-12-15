@@ -112,7 +112,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 | 15 | Create and delete users | Yes | | |
 | 16 | (Temporarily) deactivate users | Yes | Admin's Deactivate closes every way in, browser, SSO, mail, calendar and file apps, and keeps the account and its data; Reactivate lets the person in as before ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#deactivate-closes-every-way-in-and-keeps-everything)) | |
 | 17 | Groups to share files and folders with | Yes | Teams, which a file or folder can be shared with | |
-| 18 | Distribution lists | Yes | An org admin gives a team an address, and mail to it reaches each member with a mailbox here as their own copy, or the org admins while the team has none ([MAIL.md](MAIL.md#copy-to-every-member-is-a-rewrite-in-postfixs-lookup)). Only the team's members are on the list | |
+| 18 | Distribution lists | Yes | An org admin gives a team an address, and mail to it reaches each member with a mailbox here as their own copy, and the org admins while no active member has one ([MAIL.md](MAIL.md#copy-to-every-member-is-a-rewrite-in-postfixs-lookup)). Only the team's members are on the list | |
 | 19 | Shared mailboxes | Yes | An org admin gives a team a mailbox, which every member opens in Mail or a mail app and answers from as the team ([MAIL.md](MAIL.md#a-team-mailbox-is-one-mailbox-its-members-share)). Who may open it is who is in the team | |
 | 20 | Mail aliases for users | No | One address per user, with no aliases and no sending as another address from your own mailbox | [Mail pack](ROADMAP.md#mail-pack) |
 | 21 | Set other users' rights centrally | Partly | An admin sets a member's role (admin or member) and their teams, which decide team-drive access. Nothing finer | None |
@@ -166,7 +166,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | # | Requirement | Eigen | What is there, what is missing | Plan |
 |---|---|---|---|---|
 | 59 | Send and receive with an alias on your account | No | One address per user | [Mail pack](ROADMAP.md#mail-pack) |
-| 60 | Send to and receive through a distribution list | Yes | Mail to a team's address reaches each member with a mailbox here as their own copy, or the org admins while the team has none. A member answers from their own address; answering as the team takes a team mailbox | |
+| 60 | Send to and receive through a distribution list | Yes | Mail to a team's address reaches each member with a mailbox here as their own copy, and the org admins while no active member has one. A member answers from their own address; answering as the team takes a team mailbox | |
 | 61 | Open a shared mailbox and read and send from it | Yes | Members switch to the team's mailbox at the top of Mail's sidebar, and what they send there goes out from the team's address | |
 | 62 | Forward mail automatically | No | Forward is a button only | [Mail pack](ROADMAP.md#mail-pack) |
 | 63 | Rules to tag or forward mail | No | No Sieve and no rules | [Mail pack](ROADMAP.md#mail-pack) |

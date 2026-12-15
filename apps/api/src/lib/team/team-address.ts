@@ -8,6 +8,7 @@ import { and, eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../auth/auth';
 import { isHostedAddress, isInternalAddress } from '../config/server-config';
+import type { User } from '../user';
 import { getTeamMembers } from './team';
 
 export const NO_ADDRESS: TeamAddress = { address: null, mailbox: false, internalOnly: false };
@@ -37,7 +38,8 @@ export function teamMailboxAddress(teamId: string): string | null {
     return address && mailbox && isHostedAddress(address) ? address : null;
 }
 
-// The members' addresses with a mailbox on this server, where copies of the team's mail go.
-export async function teamMemberAddresses(teamId: string): Promise<string[]> {
-    return (await getTeamMembers(teamId)).map((row) => row.user.email).filter(isInternalAddress);
+// The members with a mailbox on this server, where copies of the team's mail go. A deactivated one gets them too, but
+// can't read them.
+export async function teamMembersWithMailbox(teamId: string): Promise<User[]> {
+    return (await getTeamMembers(teamId)).map((row) => row.user).filter((user) => isInternalAddress(user.email));
 }

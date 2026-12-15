@@ -144,7 +144,7 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                             label="Team mail"
                             note={
                                 mail === 'copies' && settings?.noMemberMailbox
-                                    ? "No member has a mailbox on this server, so mail to this address goes to the organization's admins."
+                                    ? "No active member has a mailbox on this server, so mail to this address goes to the organization's admins."
                                     : mail === 'mailbox' && noMembers && NO_MEMBERS_NOTE
                             }
                         >

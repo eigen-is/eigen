@@ -27,7 +27,7 @@ import { generateImagePreview } from '../lib/shared/thumbnails';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getTeamExists, getTeamMembers } from '../lib/team';
 import { setTeamAddress } from '../lib/team/set-team-address';
-import { getTeamAddress, getTeamAliases, teamMemberAddresses } from '../lib/team/team-address';
+import { getTeamAddress, getTeamAliases, teamMembersWithMailbox } from '../lib/team/team-address';
 import { writeTeamAvatar } from '../lib/user/profile';
 import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
@@ -73,7 +73,7 @@ export const teamRouter = new Elysia({ name: 'team' })
             const id = teamId(params.ownerId);
             await requireTeamAccess(user.id, id);
             const home = await getTeamHome(params.ownerId);
-            const noMemberMailbox = (await teamMemberAddresses(id)).length === 0;
+            const noMemberMailbox = (await teamMembersWithMailbox(id)).every((member) => member.deactivatedAt);
             const aliases = getTeamAliases(id);
             return { ...membersView(home.settings.get()), ...getTeamAddress(id), aliases, noMemberMailbox };
         },

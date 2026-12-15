@@ -64,7 +64,7 @@ A team can have its own address on your mail domain, such as `support@`. The opt
 4. With **Copy to every member**, turn on **Internal only** to accept mail only from people with a mailbox on this server.
 5. Click **Save**.
 
-With **Copy to every member**, mail goes to your organization's admins while no member has a mailbox on this server, and the detail panel says so.
+With **Copy to every member**, mail goes to your organization's admins while no active member has a mailbox on this server, and the detail panel says so.
 
 With **Team mailbox**, every member reads all its mail, also what came in before they joined. To read it yourself, add yourself to the team. Members find out how it works in [Work from a team mailbox](/support/mail/team-mailbox).
 

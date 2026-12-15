@@ -645,7 +645,7 @@ test('copies turned on, changed or turned off, and a mailbox for a team with mem
 });
 
 const NO_MEMBER_MAILBOX_NOTE =
-    "No member has a mailbox on this server, so mail to this address goes to the organization's admins.";
+    "No active member has a mailbox on this server, so mail to this address goes to the organization's admins.";
 
 for (const [kind, settings] of [
     ['Copy to every member', SALES],

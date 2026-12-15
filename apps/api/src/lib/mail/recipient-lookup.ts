@@ -1,12 +1,13 @@
 // Answers Postfix's questions about an address on the mail domain, one answer per lookup in socketmap's words. The
-// alias map expands a team's address to its members with a mailbox here, or to the admins while it has none, and
-// rewrites an extra address of a team mailbox to the main one; the mailbox map takes a member's account, a team
+// alias map expands a team's address to its members with a mailbox here, with the admins while no active member has one,
+// and rewrites an extra address of a team mailbox to the main one; the mailbox map takes a member's account, a team
 // mailbox's main address, and a role address while an admin is there to take its mail; the internal map refuses
 // outside mail to an internal-only team. Postfix asks over the lookup socket while a message arrives; for any other
 // address the answer is that none is found.
 
 import { isInternalAddress } from '../config/server-config';
-import { teamMemberAddresses } from '../team/team-address';
+import { teamMembersWithMailbox } from '../team/team-address';
+import type { User } from '../user';
 import { getOrgAdmins, isGuest } from '../user';
 import { addressOwner } from '../user/address-owner';
 
@@ -30,11 +31,12 @@ export async function lookupRecipient(map: string, key: string): Promise<string>
         return owner.internalOnly ? 'OK 550 5.7.1 This address only takes mail from inside the organization' : NOTFOUND;
     }
     if (owner.mailbox) return owner.alias ? `OK ${owner.address}` : NOTFOUND;
-    const members = await teamMemberAddresses(owner.teamId);
-    const people = members.length ? members : await hostedAdmins();
-    return people.length ? `OK ${people.join(',')}` : NOTFOUND;
+    const members = await teamMembersWithMailbox(owner.teamId);
+    const admins = members.every((member) => member.deactivatedAt) ? await hostedAdmins() : [];
+    const people = new Set([...members, ...admins].map((person) => person.email));
+    return people.size ? `OK ${[...people].join(',')}` : NOTFOUND;
 }
 
-async function hostedAdmins(): Promise<string[]> {
-    return (await getOrgAdmins()).map((admin) => admin.email).filter(isInternalAddress);
+async function hostedAdmins(): Promise<User[]> {
+    return (await getOrgAdmins()).filter((admin) => !admin.deactivatedAt && isInternalAddress(admin.email));
 }
