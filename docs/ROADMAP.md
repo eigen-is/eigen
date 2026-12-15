@@ -24,9 +24,9 @@ The first readers of the public repository are self-hosters trying an install. N
 
 The help-center row goes last, so its articles cover what the rows before it built.
 
-- **Download a document and upload it again** ([proposal](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md)) (M, freezes each type's stored shape): One zip per document with its content, media and comments. It needs the streaming zip writer of the folder download first.
-- **Mail: export a whole mailbox** (S, route): One message downloads as an `.eml`, but nothing exports a mailbox, as `.vcf` and `.ics` do for contacts and calendars.
-- **Download a folder or a selection as one zip** (M, route): Drive downloads one file at a time. `writeZip` (`apps/api/src/lib/ooxml/zip.ts`) becomes one streaming writer for folders, portable documents and Office exports.
+- **Download a folder or a selection as one zip** (M, route): Drive downloads one file at a time. `writeZip` (`apps/api/src/lib/ooxml/zip.ts`) becomes one streaming writer for folders, portable documents, the mail export and Office exports, and that writer is built first. A text file in the zip names what can't go in, such as a chat.
+- **Download a document and upload it again** ([proposal](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md)) (M, freezes each type's stored shape): One zip per document with its content, media and comments. It needs the streaming zip writer of the folder download first, and no release offers the download before the upload works.
+- **Mail: export a whole mailbox** ([#60](https://github.com/eigen-is/eigen/issues/60)) (S, route): One message downloads as an `.eml`, but nothing exports a mailbox, as `.vcf` and `.ics` do for contacts and calendars. A zip of `.eml` files, through the streaming writer of the folder download.
 - **Help center: article gaps** ([HELP-CENTER.md](HELP-CENTER.md)) (S): Missing are the shortcuts of Docs, Sheets and Drive, Docs' import from another doc, a guide to working together, and links from the apps to the right article.
 
 ## P0: Data-trust foundation for 1.0
