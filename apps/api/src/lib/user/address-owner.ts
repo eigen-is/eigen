@@ -17,9 +17,8 @@ export type AddressOwner =
     | { kind: 'role' }
     | { kind: 'free' };
 
-// A team gets only an address no account holds, so an account beside a team's main address was made later, past that
-// check, and the team keeps it. An extra address yields to an account, so nobody loses their own mail to a team. Off
-// the mail domain no row is a team's, so a changed domain frees the old addresses.
+// An account beside a team's main address got past the check later, so the team keeps it; an extra address yields to
+// an account, so nobody loses their own mail to a team. Off the mail domain no row counts.
 export async function addressOwner(address: string): Promise<AddressOwner> {
     const stored = memberAddress(address, getMailDomain());
     const main = aliasedTable(mailAddress, 'main');

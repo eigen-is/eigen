@@ -68,10 +68,10 @@ export function addressDomain(address: string): string {
 }
 
 // Many mail servers read a quoted, tagged or routed local part as another mailbox, and a character past ASCII can
-// lower-case into a plain one, so either would make a look-alike member.
-export const SSO_LOCAL_PART = String.raw`[\w-]+(\.[\w-]+)*`;
+// lower-case into a plain one, so either would make a look-alike of an address, such as an SSO member's.
+export const PLAIN_LOCAL_PART = String.raw`[\w-]+(\.[\w-]+)*`;
 const SSO_ADDRESS_REGEX = new RegExp(
-    `^${SSO_LOCAL_PART}@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`,
+    `^${PLAIN_LOCAL_PART}@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`,
 );
 
 export function isSsoAddress(address: string): boolean {

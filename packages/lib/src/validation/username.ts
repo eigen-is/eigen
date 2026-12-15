@@ -2,7 +2,7 @@
 // address. Some names are reserved: the ones teams want most a team may take but a person may not, and the rest nobody
 // may take. Forms check a name before sending it, and the server checks it again, such as at setup and on the waitlist.
 
-import { SSO_LOCAL_PART } from './email';
+import { PLAIN_LOCAL_PART } from './email';
 
 // RFC 2142 role mailboxes: unclaimable, and mail to them fans out to every org admin. Spread into
 // BLOCKED_LOCAL_PARTS below so the two can never drift.
@@ -48,8 +48,9 @@ const BLOCKED_LOCAL_PARTS = new Set([
 
 const USERNAME_REGEX = /^[a-z0-9][a-z0-9.-]*[a-z0-9]$/;
 
-// An extra address takes any local part an SSO account may have, so a leaver's address can pass to a colleague.
-const ALIAS_LOCAL_PART_REGEX = new RegExp(`^${SSO_LOCAL_PART}$`);
+// An extra address takes any local part an SSO account may have, so a leaver's address can serve a team once the
+// account is deleted.
+const ALIAS_LOCAL_PART_REGEX = new RegExp(`^${PLAIN_LOCAL_PART}$`);
 
 // RFC 5321's limit on a local part.
 export const ALIAS_LOCAL_PART_MAX_LENGTH = 64;
