@@ -68,7 +68,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Addresses on a contact** — a contact's page shows email addresses in small letters, and an international domain as people read it. The contact keeps what you typed
 - **Bar charts** — a bar chart saved before this update in Docs, Sheets, Slides or Vector shows "This chart can't be shown" and must be made again
 - **Chart legend** — a pie chart made after this update shows its legend again when switched to another type, and Legend has an Auto choice that puts it back where the type has it
-- **Side panels on large screens** — the properties panel, comments and activity in Docs, Sheets, Slides and Vector, and the activity in Stickies, are wider on a desktop, and wider again on a window of 1536 pixels or more
+- **Side panels on large screens** — the properties panel, comments and activity in Docs, Sheets, Slides and Vector, and the activity in Stickies, are wider on a desktop, and wider again on a window of 2048 pixels or more
 
 ### Fixed
 

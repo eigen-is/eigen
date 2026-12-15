@@ -62,8 +62,8 @@
         }
     }
 
-    /* A panel beside a document takes the room a large screen has, where it is as wide as a thread. */
-    @media screen and (min-width: 1536px) {
+    /* A panel is as wide as a thread only here, as Slides always shows one and a smaller window's slide needs the room. */
+    @media screen and (min-width: 2048px) {
         :root {
             --app-panel-w: 400px;
         }

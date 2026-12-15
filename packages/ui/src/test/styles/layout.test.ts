@@ -63,15 +63,15 @@ test.each([
 
 // Beside a document the panel takes the room the screen has, up to the width of an open thread.
 test('a panel grows with the screen', () => {
-    const panels = [1024, 1025, 1535, 1536, 2560].map((width) => {
+    const panels = [1024, 1025, 2047, 2048, 2560].map((width) => {
         openWindow(width);
         return [width, styleOf('app-panel').width];
     });
     expect(panels).toEqual([
         [1024, '256px'],
         [1025, '320px'],
-        [1535, '320px'],
-        [1536, '400px'],
+        [2047, '320px'],
+        [2048, '400px'],
         [2560, '400px'],
     ]);
     openWindow(390);
