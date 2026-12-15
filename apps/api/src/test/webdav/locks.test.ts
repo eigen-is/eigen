@@ -308,6 +308,30 @@ describe('WebDAV LOCK/UNLOCK', () => {
             expect(await (await webdavRequest(ctx.alice.user.email, 'GET', url)).text()).toBe('alice');
         });
 
+        test("Bob's UNLOCK of Alice's lock, with her token, is a 403 and her lock stays", async () => {
+            const url = `${folderHref}/alice-unlock.txt`;
+            await webdavRequest(ctx.alice.user.email, 'PUT', url, { body: 'alice' });
+            const token = lockTokenOf(await lockRequest(url));
+            const unlock = await webdavRequest(ctx.bob.user.email, 'UNLOCK', url, {
+                headers: { 'Lock-Token': `<${token}>` },
+            });
+            expect(unlock.status).toBe(403);
+            expect((await webdavRequest(ctx.bob.user.email, 'PUT', url, { body: 'bob' })).status).toBe(423);
+            expect(await (await webdavRequest(ctx.alice.user.email, 'GET', url)).text()).toBe('alice');
+        });
+
+        test("Bob's PROPPATCH of a file Alice locked is a 423, and stores nothing", async () => {
+            const url = `${folderHref}/alice-props.txt`;
+            await webdavRequest(ctx.alice.user.email, 'PUT', url, { body: 'alice' });
+            lockTokenOf(await lockRequest(url));
+            const proppatch = await webdavRequest(ctx.bob.user.email, 'PROPPATCH', url, {
+                body: '<D:propertyupdate xmlns:D="DAV:" xmlns:Z="urn:z"><D:set><D:prop><Z:tag>bob</Z:tag></D:prop></D:set></D:propertyupdate>',
+            });
+            expect(proppatch.status).toBe(423);
+            const find = await webdavRequest(ctx.alice.user.email, 'PROPFIND', url, { headers: { Depth: '0' } });
+            expect(await find.text()).not.toContain('urn:z');
+        });
+
         async function namesStarting(prefix: string): Promise<string[]> {
             const drive = (await getHome(ctx.alice.user.id)).drive;
             const folder = await drive.resolvePath(mountId, `${runPath}/lock-shared-with-bob`);

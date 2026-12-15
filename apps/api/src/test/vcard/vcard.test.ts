@@ -157,6 +157,11 @@ describe('vCard content-line AST', () => {
         expect(() => parseVCardLines(two)).toThrow('multiple');
     });
 
+    test('rejects a second BEGIN:VCARD that smuggles a card into one envelope', () => {
+        const smuggled = 'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Outer\r\nBEGIN:VCARD\r\nFN:Inner\r\nEND:VCARD\r\n';
+        expect(() => parseVCardLines(smuggled)).toThrow('multiple vCards in one payload');
+    });
+
     test('rejects text without BEGIN:VCARD', () => {
         expect(() => parseVCardLines('FN:John Doe\r\nEND:VCARD\r\n')).toThrow(VCardError);
         expect(() => parseVCardLines('FN:John Doe\r\nEND:VCARD\r\n')).toThrow('BEGIN');

@@ -642,6 +642,18 @@ describe('CardDAV', () => {
         expect(xml).toContain('404 Not Found');
     });
 
+    test('addressbook-multiget escapes the XML-special characters of a card it serves', async () => {
+        const uid = crypto.randomUUID();
+        const uri = `${uid}.vcf`;
+        expect(
+            (await putCard(uri, vcard(uid, ['ORG:Smith & Co', 'NOTE:a <b> note']), { 'If-None-Match': '*' })).status,
+        ).toBe(201);
+
+        const xml = await (await report(multigetBody([cardHref(uri)]))).text();
+        expect(xml).toContain('ORG:Smith &amp; Co\r\nNOTE:a &lt;b&gt; note');
+        expect(xml).not.toContain('Smith & Co');
+    });
+
     test('addressbook-multiget resolves a %40-encoded href and emits the @ raw', async () => {
         const uid = crypto.randomUUID();
         const body = vcard(uid);

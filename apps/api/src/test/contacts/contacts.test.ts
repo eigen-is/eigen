@@ -6,7 +6,16 @@ import { getServerSettings, updateServerSettings } from '../../lib/config/server
 import { getHome } from '../../lib/home';
 import { getUserById, updateUser } from '../../lib/user';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, findOrFail, getTestContext, present } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    createTestGuest,
+    findOrFail,
+    freshUser,
+    getTestContext,
+    present,
+    TEST_PNG_BYTES,
+} from '../setup';
 
 // A card reads back through the list, the one read of a card the web app makes.
 async function readContact(token: string, ownerId: string, id: string): Promise<Contact> {
@@ -313,6 +322,40 @@ describe('Contacts', () => {
             const contactId = await createContact({ firstName: 'Labeled', lastName: 'Person', labels: [labelId] });
 
             expect((await readContact(token, ctx.alice.user.id, contactId)).labels).toEqual([labelId]);
+        });
+    });
+
+    describe('Avatar download', () => {
+        // The file name of an uploaded avatar travels in card data and avatar URLs, so the route must serve it
+        // from the caller's own book only, whoever's id the URL names.
+        test('an uploaded avatar is served to its owner, and refused to another user and to a guest', async () => {
+            const owner = await freshUser('Avatar Owner');
+            const other = await freshUser('Avatar Other');
+            const guest = await createTestGuest('Avatar Guest');
+            const form = new FormData();
+            form.append('file', new File([TEST_PNG_BYTES], 'avatar.png', { type: 'image/png' }));
+            const upload = await authedRequest(owner.sessionToken, `/contacts/${owner.id}/avatar`, {
+                method: 'POST',
+                body: form,
+            });
+            expect(upload.status).toBe(200);
+            const staged = (await upload.text()).replace(/^"|"$/g, '');
+            const filename = staged.split('/').pop() ?? '';
+            const url = `/contacts/${owner.id}/avatar/${filename}`;
+            const stored = await (await getHome(owner.id)).contacts.downloadAvatar(filename);
+
+            const own = await authedRequest(owner.sessionToken, url);
+            expect(own.status).toBe(200);
+            expect(own.headers.get('Content-Type')).toBe('image/webp');
+            expect(Buffer.from(await own.arrayBuffer())).toEqual(Buffer.from(stored ?? new ArrayBuffer(0)));
+            expect((await authedRequest(other.sessionToken, url)).status).toBe(403);
+            expect((await authedRequest(guest.sessionToken, `/contacts/${guest.id}/avatar/${filename}`)).status).toBe(
+                403,
+            );
+            expect(
+                (await authedRequest(owner.sessionToken, `/contacts/${owner.id}/avatar/${crypto.randomUUID()}.webp`))
+                    .status,
+            ).toBe(404);
         });
     });
 
