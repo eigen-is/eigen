@@ -1,4 +1,5 @@
 import { describe, expect, jest, test } from 'bun:test';
+import { getEventListeners } from 'node:events';
 import { eventLoopTurn, readChunks, streamBody } from '../../lib/core';
 import { countLoopTurns, rejectionOf } from '../setup';
 
@@ -91,6 +92,29 @@ describe('readChunks', () => {
         controller.abort();
         expect(state.cancelled).toBe(true);
         expect(await rejectionOf(chunks.next())).toMatchObject({ status: 503 });
+    });
+
+    test('a signal aborted before the read began is a 503 and cancels the stream', async () => {
+        const { stream, state } = chunkStream({ count: 3 });
+        const chunks = readChunks(stream, { signal: AbortSignal.abort() });
+        expect(await rejectionOf(chunks.next())).toMatchObject({ status: 503 });
+        expect(state.cancelled).toBe(true);
+    });
+
+    // A mount's signal lives as long as its Home, so each listener a read left behind would stay with it.
+    test('a read that ended, threw or was stopped early leaves no listener on its signal', async () => {
+        const { signal } = new AbortController();
+        const listeners = () => getEventListeners(signal, 'abort').length;
+
+        for await (const _ of readChunks(chunkStream({ count: 3 }).stream, { signal })) expect(listeners()).toBe(1);
+        expect(listeners()).toBe(0);
+
+        const tooLarge = readChunks(chunkStream({ count: 3 }).stream, { signal, maxBytes: 1 });
+        expect(await rejectionOf(tooLarge.next())).toMatchObject({ status: 413 });
+        expect(listeners()).toBe(0);
+
+        for await (const _ of readChunks(chunkStream({ count: 3 }).stream, { signal })) break;
+        expect(listeners()).toBe(0);
     });
 
     test('a consumer that stops early cancels the stream', async () => {

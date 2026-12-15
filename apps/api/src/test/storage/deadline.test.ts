@@ -21,7 +21,7 @@ afterAll(() => {
     rmSync(dir, { recursive: true, force: true });
 });
 
-describe('consumeStream', () => {
+describe('writeTempWithHash', () => {
     test('a copy of a local file gives the event loop a turn every 2 MB', async () => {
         const turns = countLoopTurns();
         try {

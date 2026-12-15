@@ -64,20 +64,6 @@ export async function* readChunks(
     }
 }
 
-// Hands every chunk of readChunks to onChunk and answers the total.
-export async function consumeStream(
-    stream: ReadableStream<Uint8Array>,
-    onChunk: (chunk: Uint8Array) => void,
-    opts: { idleMs?: number; maxBytes?: number; signal?: AbortSignal } = {},
-): Promise<number> {
-    let size = 0;
-    for await (const chunk of readChunks(stream, opts)) {
-        size += chunk.byteLength;
-        onChunk(chunk);
-    }
-    return size;
-}
-
 // A response body, at most one chunk ahead of its reader. An abort errors it at once and ends the generator, and a
 // cancel aborts. The reads behind the generator take the same controller's signal, as return() waits for one that hangs.
 export function streamBody(chunks: AsyncGenerator<Uint8Array>, abort: AbortController): ReadableStream<Uint8Array> {

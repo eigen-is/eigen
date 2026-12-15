@@ -6,7 +6,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type { ElysiaCustomStatusResponse } from 'elysia';
 import { status } from 'elysia';
 import { ApiError, payloadTooLarge } from './errors';
-import { consumeStream } from './stream';
+import { readChunks } from './stream';
 
 // Default private: these bodies are per-user, and 'public' is reserved for the unauthenticated /p/ surface.
 export function setCacheHeaders(
@@ -77,7 +77,7 @@ export async function readBoundedBodyBytes(request: Request, maxBytes: number): 
     if (len !== null && Number(len) > maxBytes) throw payloadTooLarge();
     if (!request.body) return new Uint8Array();
     const chunks: Uint8Array[] = [];
-    await consumeStream(request.body, (chunk) => chunks.push(chunk), { maxBytes });
+    for await (const chunk of readChunks(request.body, { maxBytes })) chunks.push(chunk);
     return new Uint8Array(Bun.concatArrayBuffers(chunks));
 }
 

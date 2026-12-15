@@ -6,7 +6,7 @@
 
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ApiError, storageUnavailable } from '../core/errors';
-import { consumeStream, eventLoopTurn, readChunks } from '../core/stream';
+import { eventLoopTurn, readChunks } from '../core/stream';
 import type { FileBytes, StorageFile } from './types';
 
 // Eigen's own bound on an S3 metadata call and on a storage read that stops delivering bytes: Bun's
@@ -67,8 +67,9 @@ const TRANSIENT_S3_CODES = new Set([
     'ConnectionClosed',
 ]);
 
-// Bun's S3Client never retries, and a provider shedding load (Hetzner's 503 SlowDown) answers the same request a
-// second later. A wait stops at the signal, and the last failure is what the caller sees.
+// Bun's S3Client never retries a read (its `retry` covers only multipart parts), and a provider shedding load
+// (Hetzner's 503 SlowDown) answers the same request a second later. A wait stops at the signal, and the last failure
+// is what the caller sees.
 async function retryStorageRequest<T>(
     op: string,
     key: string,
@@ -170,16 +171,14 @@ export async function writeTempWithHash(
     }
 
     const writer = Bun.file(tempPath).writer({ highWaterMark: 256 * 1024 });
-    const onChunk = (chunk: Uint8Array) => {
-        hasher.update(chunk);
-        writer.write(chunk);
-    };
-    let size: number;
+    let size = 0;
     try {
-        size =
-            data instanceof ReadableStream
-                ? await consumeStream(data, onChunk)
-                : await streamStorageFile(data, onChunk, opts);
+        const chunks = data instanceof ReadableStream ? readChunks(data) : await openStorageFile(data, opts);
+        for await (const chunk of chunks) {
+            size += chunk.byteLength;
+            hasher.update(chunk);
+            writer.write(chunk);
+        }
     } catch (error) {
         try {
             await writer.end();
@@ -194,6 +193,10 @@ export async function writeTempWithHash(
 export async function hashFile(filePath: string): Promise<{ size: number; hash: string }> {
     await eventLoopTurn();
     const hasher = new Bun.CryptoHasher('sha256');
-    const size = await consumeStream(Bun.file(filePath).stream(), (chunk) => hasher.update(chunk));
+    let size = 0;
+    for await (const chunk of readChunks(Bun.file(filePath).stream())) {
+        size += chunk.byteLength;
+        hasher.update(chunk);
+    }
     return { size, hash: hasher.digest('hex') };
 }
