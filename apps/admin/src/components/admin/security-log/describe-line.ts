@@ -171,13 +171,21 @@ function describeAdminAction(line: LineOf<'admin'>, nameOf: NameOf): string {
             return `Changed the settings of ${nameOf(line.target)}: ${paths(line.changed)}`;
         case 'team.address-changed': {
             const team = nameOf(line.target);
-            if (!line.to) return `Removed the address of ${team}`;
+            const extras = [
+                line.added && `added ${line.added.join(', ')}`,
+                line.removed && `removed ${line.removed.join(', ')}`,
+            ].filter(Boolean);
+            const tail = extras.map((part) => `; ${part}`).join('');
+            if (!line.to) return `Removed the address of ${team}${tail}`;
             const kind = line.mailbox
                 ? 'team mailbox'
                 : `copy to every member, ${line.internalOnly ? 'internal only' : 'from anyone'}`;
-            if (!line.from) return `Gave ${team} the address ${line.to} (${kind})`;
+            if (!line.from) return `Gave ${team} the address ${line.to} (${kind})${tail}`;
+            if (line.from === line.to && extras.length > 0) {
+                return `Changed the extra addresses of ${team}: ${extras.join('; ')}`;
+            }
             if (line.from === line.to) return `Changed the mail of ${team}: ${kind}`;
-            return `Changed the address of ${team} from ${line.from} to ${line.to} (${kind})`;
+            return `Changed the address of ${team} from ${line.from} to ${line.to} (${kind})${tail}`;
         }
         case 'team.mount-added':
             return `Added the drive ${line.name} to ${nameOf(line.target)}`;

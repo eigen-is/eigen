@@ -25,23 +25,30 @@ import { getTeamAddress, getTeamAliases, NO_ADDRESS } from './team-address';
 
 const IN_USE = 'This address is already in use';
 
+type Changed = { added: string[]; removed: string[] };
+
+// Besides what the team has now, it answers which extra addresses the save added and removed, for the security log.
 export async function setTeamAddress(
     teamId: string,
     wanted: TeamAddress,
     aliases: TeamAliasChange = {},
-): Promise<TeamMail> {
+): Promise<TeamMail & Changed> {
     const before = getTeamAddress(teamId);
-    const saved = await saveAddress(teamId, wanted, aliases);
+    const { added, removed, ...saved } = await saveAddress(teamId, wanted, aliases);
     const ownerId = teamOwnerId(teamId);
     if (before.mailbox && before.address && (!saved.mailbox || saved.address !== before.address)) {
         await kickAddress(before.address, ownerId);
     }
     // A Home decides once, when it opens, whether it has a mailbox.
     if (saved.mailbox !== before.mailbox) await evictHome(ownerId);
-    return { ...saved, aliases: getTeamAliases(teamId) };
+    return { ...saved, aliases: getTeamAliases(teamId), added, removed };
 }
 
-async function saveAddress(teamId: string, wanted: TeamAddress, aliases: TeamAliasChange): Promise<TeamAddress> {
+async function saveAddress(
+    teamId: string,
+    wanted: TeamAddress,
+    aliases: TeamAliasChange,
+): Promise<TeamAddress & Changed> {
     const db = getAuthDrizzleDb();
     const domain = getMailDomain();
     const held = new Set(getTeamAliases(teamId));
@@ -50,8 +57,13 @@ async function saveAddress(teamId: string, wanted: TeamAddress, aliases: TeamAli
     const remove = normalized(aliases.remove).filter((each) => held.has(each));
     if (wanted.address === null) {
         if (add.length > 0) throw new ApiError(400, "A team without an address can't have extra addresses");
-        db.delete(mailAddress).where(eq(mailAddress.teamId, teamId)).run();
-        return NO_ADDRESS;
+        const deleted = db
+            .delete(mailAddress)
+            .where(eq(mailAddress.teamId, teamId))
+            .returning({ address: mailAddress.address, alias: mailAddress.alias })
+            .all();
+        const removed = deleted.filter((row) => row.alias).map((row) => row.address);
+        return { ...NO_ADDRESS, added: [], removed: removed.sort() };
     }
     const { mailbox, internalOnly } = wanted;
     if (mailbox && internalOnly) {
@@ -82,13 +94,14 @@ async function saveAddress(teamId: string, wanted: TeamAddress, aliases: TeamAli
 
     // Synchronous on the one connection, so no other save comes between the checks in here and the writes, and a throw
     // rolls the whole save back. The order lets one save swap the main address with an extra one.
-    db.transaction((tx) => {
+    return db.transaction((tx) => {
         const ofTeam = (alias: boolean) => and(eq(mailAddress.teamId, teamId), eq(mailAddress.alias, alias));
-        if (remove.length > 0) {
-            tx.delete(mailAddress)
-                .where(and(ofTeam(true), inArray(mailAddress.address, remove)))
-                .run();
-        }
+        const removed = tx
+            .delete(mailAddress)
+            .where(and(ofTeam(true), inArray(mailAddress.address, remove)))
+            .returning({ address: mailAddress.address })
+            .all()
+            .map((row) => row.address);
         const holder = tx
             .select({ teamId: mailAddress.teamId })
             .from(mailAddress)
@@ -102,19 +115,20 @@ async function saveAddress(teamId: string, wanted: TeamAddress, aliases: TeamAli
             .returning({ address: mailAddress.address })
             .all();
         if (updated.length === 0) tx.insert(mailAddress).values({ address, teamId, mailbox, internalOnly }).run();
-        for (const extra of add) {
+        const added = add.map((extra) => {
             const inserted = tx
                 .insert(mailAddress)
                 .values({ address: extra, teamId, alias: true })
                 .onConflictDoNothing()
                 .returning({ address: mailAddress.address })
-                .all();
-            if (inserted.length === 0) throw new ApiError(409, `${extra} is already in use`);
-        }
+                .get();
+            if (!inserted) throw new ApiError(409, `${extra} is already in use`);
+            return inserted.address;
+        });
         const extras = tx.select({ rows: count() }).from(mailAddress).where(ofTeam(true)).get();
         if ((extras?.rows ?? 0) > TEAM_ALIASES_MAX) {
             throw new ApiError(400, `A team can have up to ${TEAM_ALIASES_MAX} extra addresses`);
         }
+        return { address, mailbox, internalOnly, added: added.sort(), removed: removed.sort() };
     });
-    return { address, mailbox, internalOnly };
 }

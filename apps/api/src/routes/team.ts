@@ -128,11 +128,13 @@ export const teamRouter = new Elysia({ name: 'team' })
             if (body.address !== null) requireMailEnabled();
             if (!(await getTeamExists(id))) throw new ApiError(404, 'Team not found');
             const before = getTeamAddress(id);
-            const saved = await setTeamAddress(id, body, body.aliases);
+            const { added, removed, ...saved } = await setTeamAddress(id, body, body.aliases);
             if (
                 saved.address !== before.address ||
                 saved.mailbox !== before.mailbox ||
-                saved.internalOnly !== before.internalOnly
+                saved.internalOnly !== before.internalOnly ||
+                added.length > 0 ||
+                removed.length > 0
             ) {
                 logAdmin(user, {
                     action: 'team.address-changed',
@@ -141,6 +143,8 @@ export const teamRouter = new Elysia({ name: 'team' })
                     to: saved.address,
                     mailbox: saved.mailbox,
                     internalOnly: saved.internalOnly,
+                    ...(added.length > 0 && { added }),
+                    ...(removed.length > 0 && { removed }),
                 });
             }
             return saved;

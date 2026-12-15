@@ -96,6 +96,9 @@ export type SecurityLogAdminChange =
           // Missing on a line written before a team could have a mailbox.
           mailbox?: boolean;
           internalOnly: boolean;
+          // The extra addresses the save added and removed, missing when it changed none.
+          added?: string[];
+          removed?: string[];
       }
     | { action: 'team.mount-added'; target: Reference; mountId: string; name: string; storageType: MountStorageType }
     | { action: 'team.mount-changed'; target: Reference; mountId: string; changed: SettingChanges }
