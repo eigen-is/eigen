@@ -50,7 +50,6 @@ test.each([
     ['app-sidebar', '256px', '256px'],
     ['app-list', '320px', '400px'],
     ['app-detail', '320px', '400px'],
-    ['app-panel', '256px', '256px'],
 ])('%s is the screen on a phone, %s on a tablet and %s on a desktop', (role, tablet, desktop) => {
     const widthsAt = (windows: number[]) =>
         windows.map((width) => {
@@ -60,6 +59,25 @@ test.each([
     expect(widthsAt(PHONE)).toEqual(PHONE.map(() => '100%'));
     expect(widthsAt(TABLET)).toEqual(TABLET.map(() => tablet));
     expect(widthsAt(DESKTOP)).toEqual(DESKTOP.map(() => desktop));
+});
+
+// Beside a document the panel takes the room a large screen has, up to the width of an open thread.
+test('a panel grows with a large screen and never past a detail', () => {
+    const panels = [1024, 1535, 1536, 1919, 1920, 2560].map((width) => {
+        openWindow(width);
+        return [width, styleOf('app-panel').width];
+    });
+    expect(panels).toEqual([
+        [1024, '256px'],
+        [1535, '256px'],
+        [1536, '320px'],
+        [1919, '320px'],
+        [1920, '400px'],
+        [2560, '400px'],
+    ]);
+    expect(styleOf('app-detail').width).toBe('400px');
+    openWindow(390);
+    expect(styleOf('app-panel').width).toBe('100%');
 });
 
 test('a column of a fixed width keeps it beside the main, and grows on a phone', () => {
