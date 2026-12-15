@@ -40,7 +40,7 @@ The app shows the server's reason when a message doesn't open, with a Try again 
 
 The parser leaves a body's `cid:` references as written, and only those two put the images in (`inlineCidImages`). The reader does so after the sanitizing, so an image's bytes never cross to the child. Every reference is a full copy of its image, so a body may hold each image once plus `REPEATED_IMAGES_MAX_LENGTH` of repeats. The first copy of an image is always placed, and a repeat past the limit stays a `cid:`, which shows as a missing image.
 
-The text of an HTML mail is its words in lines and paragraphs, with no `>`, bullets, list numbers or ruled lines. `htmlToText` makes it at every delivery, on the event loop, so it builds no tree: it is a few passes over the HTML on `stripTagsServer`, each in linear time. It feeds the list's snippet, the search, the `text` of an `.eml` preview (`EmlPreview`), the composer's plain text (`bodyText` in `initFields`, `use-draft.ts`) when a draft is HTML only, and the reader that has no HTML to show. A prefix on every line at every level would let nested quotes outgrow the mail many times over. The other way round, a plain part that sits beside an HTML one, such as the footer a mailing list adds, goes into the HTML body escaped, and the browser links only its web addresses ([PREVIEWS.md](PREVIEWS.md#a-message-body-is-never-rewritten-as-text)).
+The text of an HTML mail is its words in lines and paragraphs, with no `>`, bullets, list numbers or ruled lines. `htmlToText` makes it at every delivery, on the event loop, so it builds no tree: it is a few passes over the HTML on `stripTagsServer`, each in linear time. It reads at most `CONVERTED_MAX_LENGTH` of a message, all its HTML parts together, and `textToHtml` as much of its plain parts. They count apart, so a body with a large photo in it never takes the room of the plain footer below it. It feeds the list's snippet, the search, the `text` of an `.eml` preview (`EmlPreview`), the composer's plain text (`bodyText` in `initFields`, `use-draft.ts`) when a draft is HTML only, and the reader that has no HTML to show. A prefix on every line at every level would let nested quotes outgrow the mail many times over. The other way round, a plain part that sits beside an HTML one, such as the footer a mailing list adds, goes into the HTML body escaped, and the browser links only its web addresses ([PREVIEWS.md](PREVIEWS.md#a-message-body-is-never-rewritten-as-text)).
 
 ## The reader holds back what a message would fetch until Load images
 
@@ -144,7 +144,7 @@ A part's URL carries no version, and a draft save writes new bytes under the sam
 
 Accepted: a message a mail client marks as a draft, which the user then edits and sends from Eigen, keeps its old parts in that browser's cache. Reopen if anyone hits it.
 
-Nothing caches a parse: each part request parses the whole `.eml`, about 30 ms at the 25 MiB limit. The preview routes reuse Drive's renderers ([PREVIEWS.md](PREVIEWS.md)), through `getBytesTextPreviewMode`: the sender picks a part's type, so a part must never pass as an Eigen document.
+Nothing caches a parse: each part request parses the whole `.eml`. At the 25 MiB limit that is about 30 ms when attachments fill it, and 80 to 240 ms when text does. The preview routes reuse Drive's renderers ([PREVIEWS.md](PREVIEWS.md)), through `getBytesTextPreviewMode`: the sender picks a part's type, so a part must never pass as an Eigen document.
 
 ## Submission is held to the login's own address
 

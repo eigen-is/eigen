@@ -3,11 +3,7 @@
 
 import { escapeHtml, stripTagsServer } from '@workspace/lib/html';
 import type { Attachment, EmailAddress } from '@workspace/lib/types/mail';
-import { truncateText } from '@workspace/lib/validation';
 import { decodeHTML, decodeHTMLAttribute } from 'entities';
-
-// Either conversion runs on the event loop at every delivery and every open, so a longer body is cut off first.
-const MAX_LENGTH = 2 * 1024 * 1024;
 
 // The most HTML a message may hold, its inlined images aside, for a reader or a preview to show it.
 export const MAIL_HTML_MAX_BYTES = 2 * 1024 * 1024;
@@ -33,7 +29,7 @@ const BREAKS = /\s*[\n\v\f]\s*/g;
 // The words of an HTML body in its lines and paragraphs, for the snippet, the search index and a reader whose HTML
 // can't be shown. It builds no tree and reads the body once per step, so no shape of it takes more than linear time.
 export function htmlToText(html: string): string {
-    const marked = truncateText(html, MAX_LENGTH)
+    const marked = html
         .replace(PRE, (pre) => pre.replace(TAG_OR_NEWLINE, (found) => (found.startsWith('<') ? found : '<br>')))
         .replace(ATTRIBUTE_WITH_GT, '=""')
         // stripTagsServer reads only the entities escapeHtml writes, so every other one becomes its character first.
@@ -50,7 +46,7 @@ export function htmlToText(html: string): string {
 }
 
 export function textToHtml(str: string): string {
-    const body = escapeHtml(truncateText(str, MAX_LENGTH))
+    const body = escapeHtml(str)
         .replace(/\r?\n/g, '\n')
         .trim()
         // The lookbehind tries a run of spaces once, not again from each space in it.

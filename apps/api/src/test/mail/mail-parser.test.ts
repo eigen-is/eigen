@@ -405,6 +405,38 @@ describe('The text of an HTML mail is its words', () => {
     });
 });
 
+describe('A message of many parts', () => {
+    const MIB = 1024 * 1024;
+    const mixed = (...parts: [type: string, body: string][]) =>
+        Buffer.from(
+            [
+                'From: a@example.com',
+                'Content-Type: multipart/mixed; boundary=B',
+                '',
+                ...parts.flatMap(([type, body]) => ['--B', `Content-Type: ${type}`, '', body]),
+                '--B--',
+            ].join('\r\n'),
+        );
+
+    // The conversions run on the event loop, so what they read is bounded for the message, not for each part.
+    test('its HTML parts share one limit on the text made of them', () => {
+        const { text } = parseMail(mixed(['text/html', 'a'.repeat(1.5 * MIB)], ['text/html', 'b'.repeat(1.5 * MIB)]));
+        expect(text).toBe(`${'a'.repeat(1.5 * MIB)}\n${'b'.repeat(0.5 * MIB)}`);
+    });
+
+    test('its plain parts share one limit on the HTML made of them', () => {
+        const plain = (letter: string): [string, string] => ['text/plain', letter.repeat(1.5 * MIB)];
+        const { html } = parseMail(mixed(['text/html', 'Hi'], plain('a'), plain('b')));
+        expect(html).toBe(`Hi<br/>\n<p>${'a'.repeat(1.5 * MIB)}</p><br/>\n<p>${'b'.repeat(0.5 * MIB)}</p>`);
+    });
+
+    test('a plain footer shows below a body with a large photo in it', () => {
+        const photo = `<img src="data:image/png;base64,${'A'.repeat(2 * MIB)}">`;
+        const { html } = parseMail(mixed(['text/html', photo], ['text/plain', 'Unsubscribe']));
+        expect(html).toEndWith('<p>Unsubscribe</p>');
+    });
+});
+
 describe('An inline forwarded message', () => {
     test('its Date row reads day-month-year on a 24-hour UTC clock', () => {
         const bytes = Buffer.from(
