@@ -15,6 +15,7 @@ import { breakTransaction } from '../db-test-helpers';
 import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
+import { findOrFail, present } from '../setup';
 
 beforeAll(() => {
     rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
@@ -293,7 +294,7 @@ describe('an all-day series a client wrote with timed exceptions', () => {
 describe('moveEvent', () => {
     const seriesOf = async (harness: TestHome<Calendar>, calendarId: string, uid: string, uri: string) => {
         await putResource(harness.instance, calendarId, uri, vcal(vevent(uid, 'Movable')));
-        return storedEvents(harness.instance, calendarId).find((e) => e.uid === uid)!;
+        return findOrFail(storedEvents(harness.instance, calendarId), (e) => e.uid === uid);
     };
 
     test('the blob and its rows re-home together, under the same ids', async () => {
@@ -369,8 +370,8 @@ describe('moveEvent', () => {
         const target = (await calendar.createCalendar({ name: 'Target', color: '#2563eb' })).id;
         const moved = await seriesOf(harness, source, 'move-5@eigen', 'rolled-back.ics');
         const before = resourceRowOf(calendar, source, 'rolled-back.ics');
-        const sourceCtag = (await calendar.getCollection(source))!.ctag;
-        const targetCtag = (await calendar.getCollection(target))!.ctag;
+        const sourceCtag = present(await calendar.getCollection(source), 'the collection').ctag;
+        const targetCtag = present(await calendar.getCollection(target), 'the collection').ctag;
 
         const restore = breakTransaction(calendar);
         try {
@@ -383,8 +384,8 @@ describe('moveEvent', () => {
 
         expect(resourceRowOf(calendar, source, 'rolled-back.ics')).toEqual(before);
         expect(await calendar.listResources(target)).toHaveLength(0);
-        expect((await calendar.getCollection(source))!.ctag).toBe(sourceCtag);
-        expect((await calendar.getCollection(target))!.ctag).toBe(targetCtag);
+        expect(present(await calendar.getCollection(source), 'the collection').ctag).toBe(sourceCtag);
+        expect(present(await calendar.getCollection(target), 'the collection').ctag).toBe(targetCtag);
         expect(await calendar.getDeletedResourcesSince(source, 0)).toEqual([]);
     });
 });

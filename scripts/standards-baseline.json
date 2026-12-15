@@ -105,8 +105,6 @@
   },
   "test-timeout-arg": {
     "apps/api/src/test/auth/sso-proxy-path.test.ts": 1,
-    "apps/api/src/test/caldav/caldav.test.ts": 1,
-    "apps/api/src/test/calendar/calendar-transfer-routes.test.ts": 4,
     "apps/api/src/test/carddav/carddav.test.ts": 1,
     "apps/api/src/test/contacts/card-store.test.ts": 2,
     "apps/api/src/test/contacts/contacts-bulk.test.ts": 6,
@@ -129,7 +127,6 @@
     "apps/api/src/test/export/weasyprint-font-slices.test.ts": 2,
     "apps/api/src/test/export/weasyprint.test.ts": 6,
     "apps/api/src/test/home/update-pass-process.test.ts": 5,
-    "apps/api/src/test/ical/ical-js-parameters.test.ts": 1,
     "apps/api/src/test/import/doc-import-s3.test.ts": 1,
     "apps/api/src/test/import/doc-import.test.ts": 24,
     "apps/api/src/test/import/doc/limits.test.ts": 43,

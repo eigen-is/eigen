@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import type { Reference } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
 import type {
     CalendarEvent,
@@ -7,352 +8,193 @@ import type {
     SharedCalendar,
 } from '@workspace/lib/types/calendar';
 import type { Notification } from '@workspace/lib/types/notification';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import { clearHomeRestoring, markHomeRestoring } from '../../lib/home/get-home';
 import * as mailer from '../../lib/mailer/mailer';
 import { makeSyntheticUser } from '../../lib/user';
-import type { TestContext } from '../setup';
-import { addMember, assertJson, authedRequest, createTeam, eventually, findOrFail, getTestContext } from '../setup';
+import type { TestContext, TestUser } from '../setup';
+import { addMember, assertJson, call, createTeam, eventually, findOrFail, getTestContext } from '../setup';
 
-describe('Team Calendar Share (push to existing members)', () => {
-    let ctx: TestContext;
-    let orgId: string;
-    let teamId: string;
-    let aliceCalendarId: string;
+let ctx: TestContext;
+let orgId: string;
+let alice: TestUser;
+let bob: TestUser;
+let charlie: TestUser;
 
-    beforeAll(async () => {
-        ctx = await getTestContext();
-        const config = getServerConfig();
-        orgId = config!.orgId;
+beforeAll(async () => {
+    ctx = await getTestContext();
+    orgId = getPublicConfig().orgId;
+    [alice, bob, charlie] = [ctx.alice.user, ctx.bob.user, ctx.charlie.user];
+    // Removing a team or a member reads the active organization of Alice's session.
+    await assertJson(await call(alice, 'POST', '/auth/organization/set-active', { organizationId: orgId }));
+});
 
-        // Set active org for Alice
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+interface TeamCalendar {
+    teamId: string;
+    owner: Reference;
+    name: string;
+    calendarId: string;
+}
 
-        // Create a team
-        const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                name: 'Calendar Share Team',
-                organizationId: orgId,
-            }),
-        });
-        const team = await assertJson<{ id: string }>(teamRes);
-        teamId = team.id;
+const calendarsUrl = (owner: string) => `/calendar/${owner}/calendars`;
 
-        // Enable calendar for the team (disabled by default)
-        await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/settings`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ calendar: { enabled: true } }),
-        });
+const turnCalendar = async (owner: string, enabled: boolean) =>
+    assertJson<{ calendar?: { enabled: boolean } }>(
+        await call(alice, 'PUT', `/team/${owner}/settings`, { calendar: { enabled } }),
+    );
 
-        // Add Bob to the team
-        await addMember(ctx, teamId, ctx.bob.user.id);
+// A team of its own with its calendar on, these members, and the id of its default calendar. Alice administers the
+// organization, and is a member of none of them.
+async function newTeam(members: TestUser[] = []): Promise<TeamCalendar> {
+    const name = `Team ${crypto.randomUUID()}`;
+    const teamId = await createTeam(ctx, orgId, name);
+    const owner = teamOwnerId(teamId);
+    await turnCalendar(owner, true);
+    for (const member of members) await addMember(ctx, teamId, member.id);
+    const calendars = await assertJson<CalendarItem[]>(await call(alice, 'GET', calendarsUrl(owner)));
+    return { teamId, owner, name, calendarId: findOrFail(calendars, (c) => c.isDefault).id };
+}
 
-        // Get Alice's default calendar
-        const calRes = await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`);
-        const calendars = await assertJson<CalendarItem[]>(calRes);
-        aliceCalendarId = findOrFail(calendars, (c) => c.isDefault).id;
+const addCalendar = async (owner: string, name: string) =>
+    assertJson<CalendarItem>(await call(alice, 'POST', calendarsUrl(owner), { name }));
+
+const share = async (owner: string, calendarId: string, targetId: string, permission: 'read' | 'write') =>
+    assertJson<CalendarItem>(
+        await call(alice, 'PUT', `${calendarsUrl(owner)}/${calendarId}`, { shares: [{ targetId, permission }] }),
+    );
+
+// The calendars of `owner` this user lists as shared with them: each id with its permission.
+async function entriesOf(who: TestUser, owner: string) {
+    const shared = await assertJson<SharedCalendar[]>(await call(who, 'GET', `/calendar/${who.id}/shared`));
+    return shared.filter((entry) => entry.ownerUserId === owner).map((entry) => [entry.calendarId, entry.permission]);
+}
+
+// Reads while the team's Home gives no answer.
+async function whileUnreachable<T>(owner: string, read: () => Promise<T>): Promise<T> {
+    const errors = spyOn(console, 'error').mockImplementation(() => {});
+    markHomeRestoring(owner);
+    try {
+        return await read();
+    } finally {
+        clearHomeRestoring(owner);
+        errors.mockRestore();
+    }
+}
+
+const addEvent = (who: TestUser, owner: string, calendarId: string) =>
+    call(who, 'POST', `${calendarsUrl(owner)}/${calendarId}/events`, {
+        title: 'Planning',
+        startTime: '2027-03-01T09:00:00Z',
+        endTime: '2027-03-01T10:00:00Z',
+        allDay: false,
     });
 
-    test('Alice shares calendar with team, Bob (existing member) sees it', async () => {
-        // Alice shares her calendar with the team
-        const shareRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}`,
-            {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    shares: [{ targetId: `team_${teamId}`, permission: 'read' }],
-                }),
-            },
-        );
-        expect(shareRes.status).toBe(200);
+async function titlesIn(who: TestUser, owner: string, calendarId: string) {
+    const [from, to] = [Date.parse('2027-03-01') / 1000, Date.parse('2027-03-02') / 1000];
+    const res = await call(who, 'GET', `${calendarsUrl(owner)}/${calendarId}/event-range/${from}/${to}`);
+    return (await assertJson<CalendarEventOccurrence[]>(res)).map((e) => e.title);
+}
 
-        // Bob should see Alice's shared calendar in his shared list
-        const sharedRes = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`);
-        const shared = await assertJson<SharedCalendar[]>(sharedRes);
-        const found = findOrFail(shared, (s) => s.calendarId === aliceCalendarId);
-        expect(found.permission).toBe('read');
+describe('A calendar shared with a team', () => {
+    // A calendar of Alice's own that the team may read.
+    async function sharedWithTeam(members: TestUser[]) {
+        const { teamId, owner } = await newTeam(members);
+        const { id: calendarId } = await addCalendar(alice.id, 'For the team');
+        await share(alice.id, calendarId, owner, 'read');
+        return { teamId, calendarId };
+    }
+
+    const idsListedBy = async (who: TestUser) => (await entriesOf(who, alice.id)).map(([id]) => id);
+
+    test('is listed for a member, and for nobody outside the team', async () => {
+        const { calendarId } = await sharedWithTeam([bob]);
+        expect(await entriesOf(bob, alice.id)).toContainEqual([calendarId, 'read']);
+        expect(await idsListedBy(charlie)).not.toContain(calendarId);
     });
 
-    test('Charlie (not yet a member) does not see the shared calendar', async () => {
-        const sharedRes = await authedRequest(ctx.charlie.user.sessionToken, `/calendar/${ctx.charlie.user.id}/shared`);
-        const shared = await assertJson<SharedCalendar[]>(sharedRes);
-        const found = shared.find((s: SharedCalendar) => s.calendarId === aliceCalendarId);
-        expect(found).toBeUndefined();
+    test('is listed for a member who joins after the share', async () => {
+        const { teamId, calendarId } = await sharedWithTeam([bob]);
+        expect(await idsListedBy(charlie)).not.toContain(calendarId);
+
+        await addMember(ctx, teamId, charlie.id);
+
+        expect(await entriesOf(charlie, alice.id)).toContainEqual([calendarId, 'read']);
     });
 
-    test('Charlie added to team, sees shared calendar via reconciliation', async () => {
-        // Add Charlie to the team
-        await addMember(ctx, teamId, ctx.charlie.user.id);
-
-        // Charlie should now see Alice's shared calendar
-        const sharedRes = await authedRequest(ctx.charlie.user.sessionToken, `/calendar/${ctx.charlie.user.id}/shared`);
-        const shared = await assertJson<SharedCalendar[]>(sharedRes);
-        const found = findOrFail(shared, (s) => s.calendarId === aliceCalendarId);
-        expect(found.permission).toBe('read');
+    test('is named to a member who asks its owner', async () => {
+        const { calendarId } = await sharedWithTeam([bob]);
+        const askedBy = async (who: TestUser) =>
+            (await assertJson<SharedCalendar[]>(await call(who, 'GET', `/calendar/${alice.id}/shared-with-me`))).map(
+                (entry) => entry.calendarId,
+            );
+        expect(await askedBy(bob)).toContain(calendarId);
+        expect(await askedBy(charlie)).not.toContain(calendarId);
     });
 
-    test('Bob can also see events via shared-with-me pull route', async () => {
-        const res = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.alice.user.id}/shared-with-me`);
-        const results = await assertJson<SharedCalendar[]>(res);
-        const found = results.find((r: SharedCalendar) => r.calendarId === aliceCalendarId);
-        expect(found).toBeDefined();
+    test('shows a member the events its owner adds', async () => {
+        const { calendarId } = await sharedWithTeam([bob]);
+        expect((await addEvent(alice, alice.id, calendarId)).status).toBe(200);
+        expect(await titlesIn(bob, alice.id, calendarId)).toEqual(['Planning']);
     });
+});
 
+describe('The calendar of a team', () => {
     test('non-member cannot list team calendars', async () => {
-        // Create a separate team that Charlie is NOT a member of
-        const team2Res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                name: 'Access Control Team',
-                organizationId: orgId,
-            }),
-        });
-        const team2 = await assertJson<{ id: string }>(team2Res);
-
-        // Add only Bob, not Charlie
-        await addMember(ctx, team2.id, ctx.bob.user.id);
-
-        // Charlie should get 403
-        const res = await authedRequest(ctx.charlie.user.sessionToken, `/calendar/team_${team2.id}/calendars`);
-        expect(res.status).toBe(403);
+        const { owner } = await newTeam([bob]);
+        expect((await call(charlie, 'GET', calendarsUrl(owner))).status).toBe(403);
+        expect((await call(bob, 'GET', calendarsUrl(owner))).status).toBe(200);
     });
 
-    test('disabled team calendar is removed from shared list', async () => {
-        // Disable the team calendar (Alice is org admin)
-        const settingsRes = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/settings`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ calendar: { enabled: false } }),
-        });
-        const settingsData = await assertJson<{ calendar?: { enabled: boolean } }>(settingsRes);
-        expect(settingsData.calendar?.enabled).toBe(false);
+    test('team settings require team membership', async () => {
+        const { owner } = await newTeam([bob]);
+        expect((await call(charlie, 'GET', `/team/${owner}/settings`)).status).toBe(403);
+        expect((await call(bob, 'GET', `/team/${owner}/settings`)).status).toBe(200);
+    });
 
-        // Bob's shared list should no longer include the team calendar
-        const sharedRes = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`);
-        const shared = await assertJson<SharedCalendar[]>(sharedRes);
-        const teamCal = shared.find((s: SharedCalendar) => s.ownerUserId === `team_${teamId}`);
-        expect(teamCal).toBeUndefined();
+    test('leaves the shared list while it is turned off', async () => {
+        const { owner, calendarId } = await newTeam([bob]);
+        expect(await entriesOf(bob, owner)).toEqual([[calendarId, 'read']]);
 
-        // Re-enable
-        await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/settings`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ calendar: { enabled: true } }),
-        });
+        expect((await turnCalendar(owner, false)).calendar?.enabled).toBe(false);
+        expect(await entriesOf(bob, owner)).toEqual([]);
 
-        // Should reappear
-        const sharedRes2 = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`);
-        const shared2 = await assertJson<SharedCalendar[]>(sharedRes2);
-        const teamCal2 = shared2.find((s: SharedCalendar) => s.ownerUserId === `team_${teamId}`);
-        expect(teamCal2).toBeDefined();
+        await turnCalendar(owner, true);
+        expect(await entriesOf(bob, owner)).toEqual([[calendarId, 'read']]);
     });
 
     // A team that gives no answer says nothing about the share: only an answer, a team with no calendar, removes.
     test('a team home that gives no answer leaves the shared entries alone', async () => {
-        const before = await assertJson<SharedCalendar[]>(
-            await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`),
-        );
-        expect(before.find((s) => s.ownerUserId === teamOwnerId(teamId))).toBeDefined();
-
-        const errors = spyOn(console, 'error').mockImplementation(() => {});
-        markHomeRestoring(teamOwnerId(teamId));
-        let sharedRes: Response;
-        try {
-            sharedRes = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`);
-        } finally {
-            clearHomeRestoring(teamOwnerId(teamId));
-            errors.mockRestore();
-        }
-        const shared = await assertJson<SharedCalendar[]>(sharedRes);
-
-        expect(shared.find((s) => s.ownerUserId === teamOwnerId(teamId))).toBeDefined();
+        const { owner, calendarId } = await newTeam([bob]);
+        expect(await entriesOf(bob, owner)).toEqual([[calendarId, 'read']]);
+        expect(await whileUnreachable(owner, () => entriesOf(bob, owner))).toEqual([[calendarId, 'read']]);
     });
 
-    test('team settings require team membership', async () => {
-        // Create a team Charlie is not in
-        const team3Res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Settings Team', organizationId: orgId }),
-        });
-        const team3 = await assertJson<{ id: string }>(team3Res);
+    test('may be read by a member and not written, until the team may write it', async () => {
+        const { owner, calendarId } = await newTeam([bob]);
+        expect((await addEvent(bob, owner, calendarId)).status).toBe(403);
+        expect(await titlesIn(bob, owner, calendarId)).toEqual([]);
 
-        const res = await authedRequest(ctx.charlie.user.sessionToken, `/team/${teamOwnerId(team3.id)}/settings`);
-        expect(res.status).toBe(403);
-    });
+        await share(owner, calendarId, owner, 'write');
+        expect(await entriesOf(bob, owner)).toEqual([[calendarId, 'write']]);
+        expect((await assertJson<CalendarEvent>(await addEvent(bob, owner, calendarId))).title).toBe('Planning');
 
-    test('Alice creates event in shared calendar, Bob can read it via shared access', async () => {
-        const now = new Date();
-        const nowSec = Math.floor(now.getTime() / 1000);
-        const createRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title: 'Team Shared Event',
-                    startTime: now,
-                    endTime: new Date(now.getTime() + 3600_000),
-                    allDay: false,
-                }),
-            },
-        );
-        expect(createRes.status).toBe(200);
-
-        // Bob reads events from Alice's shared calendar
-        const eventsRes = await authedRequest(
-            ctx.bob.user.sessionToken,
-            `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/event-range/${nowSec - 86400}/${nowSec + 86400}`,
-        );
-        const events = await assertJson<CalendarEventOccurrence[]>(eventsRes);
-        const found = events.find((e: CalendarEventOccurrence) => e.title === 'Team Shared Event');
-        expect(found).toBeDefined();
-    });
-});
-
-describe('Regression: Team calendar permission enforcement', () => {
-    let ctx: TestContext;
-    let orgId: string;
-    let permTeamId: string;
-    let permTeamCalId: string;
-
-    beforeAll(async () => {
-        ctx = await getTestContext();
-        const config = getServerConfig();
-        orgId = config!.orgId;
-
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-
-        // Create a dedicated team for permission tests
-        const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                name: 'Permission Enforcement Team',
-                organizationId: orgId,
-            }),
-        });
-        const team = await assertJson<{ id: string }>(teamRes);
-        permTeamId = team.id;
-
-        // Enable calendar for the team (disabled by default)
-        await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(permTeamId)}/settings`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ calendar: { enabled: true } }),
-        });
-
-        // Add Bob to the team
-        await addMember(ctx, permTeamId, ctx.bob.user.id);
-
-        // Get the team's default calendar
-        const teamCalRes = await authedRequest(ctx.bob.user.sessionToken, `/calendar/team_${permTeamId}/calendars`);
-        const teamCalendars = await assertJson<CalendarItem[]>(teamCalRes);
-        permTeamCalId = teamCalendars[0].id;
-    });
-
-    test('team calendar defaults to read permission for members', async () => {
-        const sharedRes = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`);
-        const shared = await assertJson<SharedCalendar[]>(sharedRes);
-        const teamCal = findOrFail(
-            shared,
-            (s) => s.ownerUserId === `team_${permTeamId}` && s.calendarId === permTeamCalId,
-        );
-        expect(teamCal.permission).toBe('read');
-    });
-
-    test('Bob with read permission can read events', async () => {
-        const nowSec = Math.floor(Date.now() / 1000);
-        const eventsRes = await authedRequest(
-            ctx.bob.user.sessionToken,
-            `/calendar/team_${permTeamId}/calendars/${permTeamCalId}/event-range/${nowSec - 86400}/${nowSec + 86400}`,
-        );
-        expect(eventsRes.status).toBe(200);
-    });
-
-    test('Bob with read permission cannot create events', async () => {
-        const now = new Date();
-        const createRes = await authedRequest(
-            ctx.bob.user.sessionToken,
-            `/calendar/team_${permTeamId}/calendars/${permTeamCalId}/events`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title: 'Should Fail',
-                    startTime: now,
-                    endTime: new Date(now.getTime() + 3600_000),
-                    allDay: false,
-                }),
-            },
-        );
-        expect(createRes.status).toBe(403);
-    });
-
-    test('upgrading to write permission allows event creation', async () => {
-        // Set write permission on the team calendar (Alice is org admin)
-        await authedRequest(ctx.alice.user.sessionToken, `/calendar/team_${permTeamId}/calendars/${permTeamCalId}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                shares: [{ targetId: `team_${permTeamId}`, permission: 'write' }],
-            }),
-        });
-
-        // Bob should now have write permission in shared list
-        const sharedRes = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`);
-        const shared = await assertJson<SharedCalendar[]>(sharedRes);
-        const teamCal = findOrFail(
-            shared,
-            (s) => s.ownerUserId === `team_${permTeamId}` && s.calendarId === permTeamCalId,
-        );
-        expect(teamCal.permission).toBe('write');
-
-        // Bob can now create events
-        const now = new Date();
-        const createRes = await authedRequest(
-            ctx.bob.user.sessionToken,
-            `/calendar/team_${permTeamId}/calendars/${permTeamCalId}/events`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title: 'Permitted Event',
-                    startTime: now,
-                    endTime: new Date(now.getTime() + 3600_000),
-                    allDay: false,
-                }),
-            },
-        );
-        const event = await assertJson<CalendarEvent>(createRes);
-        expect(event.title).toBe('Permitted Event');
+        await share(owner, calendarId, owner, 'read');
+        expect((await addEvent(bob, owner, calendarId)).status).toBe(403);
+        expect(await titlesIn(bob, owner, calendarId)).toEqual(['Planning']);
     });
 
     // A default of read for a team whose shares gave no answer would lower the write share the member holds.
     test("a team that answers its calendars but not its shares keeps the member's write permission", async () => {
-        const owner = teamOwnerId(permTeamId);
-        const teamHome = await getHome(owner);
-        const shares = spyOn(teamHome.calendar, 'getSharedWith').mockRejectedValue(new Error('unreadable'));
+        const { owner, calendarId } = await newTeam([bob]);
+        await share(owner, calendarId, owner, 'write');
+        expect(await entriesOf(bob, owner)).toEqual([[calendarId, 'write']]);
+
+        const { calendar } = await getHome(owner);
+        const shares = spyOn(calendar, 'getSharedWith').mockRejectedValue(new Error('unreadable'));
         const errors = spyOn(console, 'error').mockImplementation(() => {});
-        let sharedRes: Response;
         try {
-            sharedRes = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`);
+            expect(await entriesOf(bob, owner)).toEqual([[calendarId, 'write']]);
             expect(errors).toHaveBeenCalledWith(
                 `home-relay: calendar:shared-with from ${owner} failed:`,
                 expect.anything(),
@@ -361,385 +203,188 @@ describe('Regression: Team calendar permission enforcement', () => {
             shares.mockRestore();
             errors.mockRestore();
         }
-        const shared = await assertJson<SharedCalendar[]>(sharedRes);
-
-        expect(findOrFail(shared, (s) => s.ownerUserId === owner && s.calendarId === permTeamCalId).permission).toBe(
-            'write',
-        );
-    });
-
-    test('downgrading back to read revokes write access', async () => {
-        // Set back to read permission (Alice is org admin)
-        await authedRequest(ctx.alice.user.sessionToken, `/calendar/team_${permTeamId}/calendars/${permTeamCalId}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                shares: [{ targetId: `team_${permTeamId}`, permission: 'read' }],
-            }),
-        });
-
-        // Bob should be denied event creation again
-        const now = new Date();
-        const createRes = await authedRequest(
-            ctx.bob.user.sessionToken,
-            `/calendar/team_${permTeamId}/calendars/${permTeamCalId}/events`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title: 'Should Fail Again',
-                    startTime: now,
-                    endTime: new Date(now.getTime() + 3600_000),
-                    allDay: false,
-                }),
-            },
-        );
-        expect(createRes.status).toBe(403);
     });
 });
 
 describe('Team calendar administration', () => {
-    let ctx: TestContext;
-    let adminTeamId: string;
-    let adminTeamCalId: string;
-
-    beforeAll(async () => {
-        ctx = await getTestContext();
-        const orgId = getServerConfig()!.orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-        adminTeamId = await createTeam(ctx, orgId, 'Calendar Administration Team');
-        await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(adminTeamId)}/settings`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ calendar: { enabled: true } }),
-        });
-        await addMember(ctx, adminTeamId, ctx.bob.user.id);
-        const res = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${teamOwnerId(adminTeamId)}/calendars`);
-        adminTeamCalId = (await assertJson<CalendarItem[]>(res))[0].id;
-    });
-
     test('a plain member cannot grant himself write on the team calendar', async () => {
-        const res = await authedRequest(
-            ctx.bob.user.sessionToken,
-            `/calendar/${teamOwnerId(adminTeamId)}/calendars/${adminTeamCalId}`,
-            {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ shares: [{ targetId: teamOwnerId(adminTeamId), permission: 'write' }] }),
-            },
-        );
+        const { owner, calendarId } = await newTeam([bob]);
+        const res = await call(bob, 'PUT', `${calendarsUrl(owner)}/${calendarId}`, {
+            shares: [{ targetId: owner, permission: 'write' }],
+        });
         expect(res.status).toBe(403);
-
-        const sharedRes = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`);
-        const shared = await assertJson<SharedCalendar[]>(sharedRes);
-        const teamCal = findOrFail(shared, (s) => s.calendarId === adminTeamCalId);
-        expect(teamCal.permission).toBe('read');
+        expect(await entriesOf(bob, owner)).toEqual([[calendarId, 'read']]);
     });
 
     test('a plain member cannot create a calendar in the team home', async () => {
-        const res = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${teamOwnerId(adminTeamId)}/calendars`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Bob Sneaks In', color: '#ff0000' }),
-        });
+        const { owner, calendarId } = await newTeam([bob]);
+        const res = await call(bob, 'POST', calendarsUrl(owner), { name: 'Bob Sneaks In', color: '#ff0000' });
         expect(res.status).toBe(403);
+        expect(await entriesOf(bob, owner)).toEqual([[calendarId, 'read']]);
     });
 
     test('a plain member cannot delete a team calendar', async () => {
-        const teamCal = await getHome(teamOwnerId(adminTeamId));
-        const extra = await teamCal.calendar.createCalendar({ name: 'Team Retros', color: '#34a853' });
+        const { owner, calendarId } = await newTeam([bob]);
+        const extra = await addCalendar(owner, 'Team Retros');
 
-        const res = await authedRequest(
-            ctx.bob.user.sessionToken,
-            `/calendar/${teamOwnerId(adminTeamId)}/calendars/${extra.id}`,
-            { method: 'DELETE' },
-        );
-        expect(res.status).toBe(403);
+        expect((await call(bob, 'DELETE', `${calendarsUrl(owner)}/${extra.id}`)).status).toBe(403);
 
-        const listRes = await authedRequest(
-            ctx.bob.user.sessionToken,
-            `/calendar/${teamOwnerId(adminTeamId)}/calendars`,
-        );
-        const calendars = await assertJson<CalendarItem[]>(listRes);
-        expect(calendars.some((c) => c.id === extra.id)).toBe(true);
+        const calendars = await assertJson<CalendarItem[]>(await call(bob, 'GET', calendarsUrl(owner)));
+        expect(calendars.map((c) => c.id).sort()).toEqual([calendarId, extra.id].sort());
     });
 
     // Apple Calendar and Thunderbird stamp the member's own address as ORGANIZER; a team has none to compare it with.
     test('an event a member organized on the team calendar stays editable', async () => {
-        const teamHome = await getHome(teamOwnerId(adminTeamId));
-        const event = await teamHome.calendar.createEvent(adminTeamCalId, {
+        const { owner, calendarId } = await newTeam([bob]);
+        const { calendar } = await getHome(owner);
+        const event = await calendar.createEvent(calendarId, {
             title: 'Member Organized',
             startTime: new Date('2027-03-01T09:00:00Z'),
             endTime: new Date('2027-03-01T10:00:00Z'),
             allDay: false,
             data: {
-                organizer: { email: ctx.bob.user.email, name: 'Bob' },
-                attendees: [{ email: ctx.charlie.user.email, status: 'pending', role: 'required' }],
+                organizer: { email: bob.email, name: 'Bob' },
+                attendees: [{ email: charlie.email, status: 'pending', role: 'required' }],
             },
         });
 
-        const updated = await teamHome.calendar.updateEvent(adminTeamCalId, event.id, { title: 'Member Renamed' });
+        const updated = await calendar.updateEvent(calendarId, event.id, { title: 'Member Renamed' });
         expect(updated.title).toBe('Member Renamed');
     });
 
+    // Deletes as Bob an event this member made for an outside guest, or that nobody is named for, and returns the
+    // CANCEL that guest gets.
+    async function cancelOfBobsDelete(title: string, maker?: TestUser) {
+        const { owner, calendarId } = await newTeam([bob]);
+        const { calendar } = await getHome(owner);
+        const guest = `guest-${crypto.randomUUID()}@example.org`;
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const mailOf = (subject: string) =>
+            eventually(
+                async () =>
+                    sent.mock.calls
+                        .map(([mail]) => mail)
+                        .find((mail) => mail.subject === subject && mail.to.some((to) => to.address === guest)),
+                subject,
+            );
+        try {
+            const event = await calendar.createEvent(
+                calendarId,
+                {
+                    title,
+                    startTime: new Date('2027-03-02T09:00:00Z'),
+                    endTime: new Date('2027-03-02T10:00:00Z'),
+                    allDay: false,
+                    data: { attendees: [{ email: guest, status: 'pending', role: 'required' }] },
+                },
+                maker && makeSyntheticUser(maker.id, 'Alice', maker.email),
+            );
+            if (maker) await mailOf(`Invitation: ${title}`);
+            await calendar.deleteEvent(calendarId, event.id, makeSyntheticUser(bob.id, 'Bob', bob.email));
+            return await mailOf(`Canceled: ${title}`);
+        } finally {
+            sent.mockRestore();
+        }
+    }
+
     // A team Home has no address, so its events name the member who saved, or here deleted, them.
     test('a member deleting a team event mails its outside guest a CANCEL from the member', async () => {
-        const teamHome = await getHome(teamOwnerId(adminTeamId));
-        const event = await teamHome.calendar.createEvent(adminTeamCalId, {
-            title: 'Team Offsite With A Guest',
-            startTime: new Date('2027-03-02T09:00:00Z'),
-            endTime: new Date('2027-03-02T10:00:00Z'),
-            allDay: false,
-            data: { attendees: [{ email: 'dana.team@example.org', status: 'pending', role: 'required' }] },
-        });
-        const bob = makeSyntheticUser(ctx.bob.user.id, 'Bob', ctx.bob.user.email);
-
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        sent.mockClear();
-        await teamHome.calendar.deleteEvent(adminTeamCalId, event.id, bob);
-        const cancel = await eventually(async () => sent.mock.calls[0]?.[0], 'the cancellation');
-        sent.mockRestore();
-
-        expect(cancel.subject).toBe('Canceled: Team Offsite With A Guest');
-        expect(cancel.from?.address).toBe(ctx.bob.user.email);
+        const cancel = await cancelOfBobsDelete('Team Offsite With A Guest');
+        expect(cancel.from?.address).toBe(bob.email);
     });
 
     // The guest was invited by the member who saved it, so the CANCEL of another member's delete names that member.
     test("a member deleting another member's team event names its organizer in the CANCEL", async () => {
-        const teamHome = await getHome(teamOwnerId(adminTeamId));
-        const alice = makeSyntheticUser(ctx.alice.user.id, 'Alice', ctx.alice.user.email);
-        const bob = makeSyntheticUser(ctx.bob.user.id, 'Bob', ctx.bob.user.email);
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        try {
-            const event = await teamHome.calendar.createEvent(
-                adminTeamCalId,
-                {
-                    title: 'Team Review Alice Organized',
-                    startTime: new Date('2027-03-03T09:00:00Z'),
-                    endTime: new Date('2027-03-03T10:00:00Z'),
-                    allDay: false,
-                    data: { attendees: [{ email: 'erin.team@example.org', status: 'pending', role: 'required' }] },
-                },
-                alice,
-            );
-            await eventually(async () => sent.mock.calls[0]?.[0], 'the invitation');
-            sent.mockClear();
-
-            await teamHome.calendar.deleteEvent(adminTeamCalId, event.id, bob);
-            const cancel = await eventually(async () => sent.mock.calls[0]?.[0], 'the cancellation');
-
-            expect(cancel.subject).toBe('Canceled: Team Review Alice Organized');
-            expect(cancel.from?.address).toBe(ctx.alice.user.email);
-            expect(cancel.icalEvent?.content).toContain(`ORGANIZER;CN=Alice:mailto:${ctx.alice.user.email}`);
-        } finally {
-            sent.mockRestore();
-        }
+        const cancel = await cancelOfBobsDelete('Team Review Alice Organized', alice);
+        expect(cancel.from?.address).toBe(alice.email);
+        expect(cancel.icalEvent?.content).toContain(`ORGANIZER;CN=Alice:mailto:${alice.email}`);
     });
 
     // The Admin app's team detail: the list is what it reads the default calendar and its shares off.
     test('an org admin who is not a team member reads the team calendar list and sets its shares', async () => {
-        const listRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/calendar/${teamOwnerId(adminTeamId)}/calendars`,
-        );
-        const teamDefault = findOrFail(await assertJson<CalendarItem[]>(listRes), (c) => c.isDefault);
+        const { owner, calendarId } = await newTeam();
 
-        const shareRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/calendar/${teamOwnerId(adminTeamId)}/calendars/${teamDefault.id}`,
-            {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ shares: [{ targetId: teamOwnerId(adminTeamId), permission: 'write' }] }),
-            },
-        );
-        const updated = await assertJson<CalendarItem>(shareRes);
-        expect(updated.shares).toEqual([{ targetId: teamOwnerId(adminTeamId), permission: 'write' }]);
+        const updated = await share(owner, calendarId, owner, 'write');
+        expect(updated.shares).toEqual([{ targetId: owner, permission: 'write' }]);
 
         // The events of that calendar stay on membership plus share: administering is not reading.
-        const from = Math.floor(Date.parse('2026-01-01T00:00:00Z') / 1000);
-        const to = Math.floor(Date.parse('2026-02-01T00:00:00Z') / 1000);
-        const eventsRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/calendar/${teamOwnerId(adminTeamId)}/event-range/${from}/${to}`,
-        );
-        expect(eventsRes.status).toBe(403);
+        const from = Date.parse('2026-01-01') / 1000;
+        const res = await call(alice, 'GET', `/calendar/${owner}/event-range/${from}/${from + 86400}`);
+        expect(res.status).toBe(403);
     });
 
     test("a calendar the team deleted leaves the member's list at the next sync, and the others stay", async () => {
-        const owner = teamOwnerId(adminTeamId);
-        const asAlice = (path: string, init: RequestInit) =>
-            authedRequest(ctx.alice.user.sessionToken, `/calendar/${owner}/calendars${path}`, init);
-        const bobsEntries = async () =>
-            (
-                await assertJson<SharedCalendar[]>(
-                    await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`),
-                )
-            ).filter((entry) => entry.ownerUserId === owner);
-        const doomed = await assertJson<CalendarItem>(
-            await asAlice('', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Team Calendar To Delete' }),
-            }),
-        );
-        const before = await bobsEntries();
-        expect(before.some((entry) => entry.calendarId === doomed.id)).toBe(true);
+        const { owner, calendarId } = await newTeam([bob]);
+        const doomed = await addCalendar(owner, 'Team Calendar To Delete');
+        const both = [calendarId, doomed.id].sort();
+        expect((await entriesOf(bob, owner)).sort()).toEqual(both.map((id) => [id, 'read']));
 
-        expect((await asAlice(`/${doomed.id}`, { method: 'DELETE' })).status).toBe(200);
+        expect((await call(alice, 'DELETE', `${calendarsUrl(owner)}/${doomed.id}`)).status).toBe(200);
 
-        const after = await bobsEntries();
-        const permissions = (entries: SharedCalendar[]) =>
-            entries.map((entry) => [entry.calendarId, entry.permission]).sort();
-        expect(permissions(after)).toEqual(permissions(before.filter((entry) => entry.calendarId !== doomed.id)));
+        expect(await entriesOf(bob, owner)).toEqual([[calendarId, 'read']]);
     });
 
     test('deleting a team calendar shared by name removes it from that user and tells them', async () => {
-        const owner = teamOwnerId(adminTeamId);
-        const asAlice = (path: string, init: RequestInit) =>
-            authedRequest(ctx.alice.user.sessionToken, `/calendar/${owner}/calendars${path}`, init);
-        const created = await assertJson<CalendarItem>(
-            await asAlice('', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Team Calendar For Charlie' }),
-            }),
-        );
-        const shareRes = await asAlice(`/${created.id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ shares: [{ targetId: ctx.charlie.user.email, permission: 'write' }] }),
-        });
-        expect(shareRes.status).toBe(200);
+        const { owner, name } = await newTeam();
+        const title = `For Charlie ${crypto.randomUUID()}`;
+        const created = await addCalendar(owner, title);
+        await share(owner, created.id, charlie.email, 'write');
+        expect(await entriesOf(charlie, owner)).toEqual([[created.id, 'write']]);
 
-        expect((await asAlice(`/${created.id}`, { method: 'DELETE' })).status).toBe(200);
+        expect((await call(alice, 'DELETE', `${calendarsUrl(owner)}/${created.id}`)).status).toBe(200);
 
-        const notifs = await assertJson<Notification[]>(
-            await authedRequest(ctx.charlie.user.sessionToken, `/notifications/${ctx.charlie.user.id}`),
-        );
+        const notices = (
+            await assertJson<Notification[]>(await call(charlie, 'GET', `/notifications/${charlie.id}`))
+        ).filter((n) => n.body === title);
         // A team is no actor: the notices name it in their title only.
-        const notices = notifs.filter((n) => n.body === 'Team Calendar For Charlie');
         expect(notices.map((n) => [n.type, n.actor, n.title]).sort()).toEqual([
-            ['calendar-share', null, 'Calendar Administration Team shared a calendar'],
-            ['calendar-unshare', null, 'Calendar Administration Team removed your access'],
+            ['calendar-share', null, `${name} shared a calendar`],
+            ['calendar-unshare', null, `${name} removed your access`],
         ]);
-        const shared = await assertJson<SharedCalendar[]>(
-            await authedRequest(ctx.charlie.user.sessionToken, `/calendar/${ctx.charlie.user.id}/shared`),
-        );
-        expect(shared.find((s) => s.calendarId === created.id)).toBeUndefined();
+        expect(await entriesOf(charlie, owner)).toEqual([]);
     });
 });
 
 describe("A team that is no longer among the member's teams", () => {
-    let ctx: TestContext;
-    let orgId: string;
-
-    beforeAll(async () => {
-        ctx = await getTestContext();
-        orgId = getServerConfig()!.orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-    });
-
-    function asAlice(path: string, method: string, body: object): Promise<Response> {
-        return authedRequest(ctx.alice.user.sessionToken, path, {
-            method,
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-        });
-    }
-
-    // A team with its calendar on, and the id of its default calendar.
-    async function teamWithCalendar(): Promise<{ teamId: string; owner: string; calendarId: string }> {
-        const teamId = await createTeam(ctx, orgId, `Left ${crypto.randomUUID()}`);
-        const owner = teamOwnerId(teamId);
-        expect((await asAlice(`/team/${owner}/settings`, 'PUT', { calendar: { enabled: true } })).status).toBe(200);
-        const calendars = await assertJson<CalendarItem[]>(
-            await authedRequest(ctx.alice.user.sessionToken, `/calendar/${owner}/calendars`),
-        );
-        return { teamId, owner, calendarId: findOrFail(calendars, (c) => c.isDefault).id };
-    }
-
-    async function bobsEntriesOf(owner: string): Promise<SharedCalendar[]> {
-        const shared = await assertJson<SharedCalendar[]>(
-            await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`),
-        );
-        return shared.filter((entry) => entry.ownerUserId === owner);
-    }
+    const removeBob = async (teamId: string) =>
+        assertJson(await call(alice, 'POST', '/auth/organization/remove-team-member', { teamId, userId: bob.id }));
 
     test("a member removed from a team no longer lists the team's calendars", async () => {
-        const { teamId, owner } = await teamWithCalendar();
-        await addMember(ctx, teamId, ctx.bob.user.id);
-        expect(await bobsEntriesOf(owner)).toHaveLength(1);
+        const { teamId, owner } = await newTeam([bob]);
+        expect(await entriesOf(bob, owner)).toHaveLength(1);
 
-        const removed = await asAlice('/auth/organization/remove-team-member', 'POST', {
-            teamId,
-            userId: ctx.bob.user.id,
-        });
-        expect(removed.status).toBe(200);
+        await removeBob(teamId);
 
-        expect(await bobsEntriesOf(owner)).toEqual([]);
+        expect(await entriesOf(bob, owner)).toEqual([]);
     });
 
     test("a member of a deleted team no longer lists the team's calendars", async () => {
-        const { teamId, owner } = await teamWithCalendar();
-        await addMember(ctx, teamId, ctx.bob.user.id);
-        expect(await bobsEntriesOf(owner)).toHaveLength(1);
+        const { teamId, owner } = await newTeam([bob]);
+        expect(await entriesOf(bob, owner)).toHaveLength(1);
 
-        const deleted = await asAlice('/auth/organization/remove-team', 'POST', { teamId, organizationId: orgId });
+        const deleted = await call(alice, 'POST', '/auth/organization/remove-team', { teamId, organizationId: orgId });
         expect(deleted.status).toBe(200);
 
-        expect(await bobsEntriesOf(owner)).toEqual([]);
+        expect(await entriesOf(bob, owner)).toEqual([]);
     });
 
     test('a team calendar shared by name with someone who is no member stays listed', async () => {
-        const { owner, calendarId } = await teamWithCalendar();
-        const shared = await asAlice(`/calendar/${owner}/calendars/${calendarId}`, 'PUT', {
-            shares: [{ targetId: ctx.bob.user.email, permission: 'write' }],
-        });
-        expect(shared.status).toBe(200);
-
-        const entries = await bobsEntriesOf(owner);
-
-        expect(entries.map((entry) => [entry.calendarId, entry.permission])).toEqual([[calendarId, 'write']]);
+        const { owner, calendarId } = await newTeam();
+        await share(owner, calendarId, bob.email, 'write');
+        expect(await entriesOf(bob, owner)).toEqual([[calendarId, 'write']]);
 
         // A team that gives no answer says nothing about the share either.
-        const errors = spyOn(console, 'error').mockImplementation(() => {});
-        markHomeRestoring(owner);
-        try {
-            expect(await bobsEntriesOf(owner)).toEqual(entries);
-        } finally {
-            clearHomeRestoring(owner);
-            errors.mockRestore();
-        }
+        expect(await whileUnreachable(owner, () => entriesOf(bob, owner))).toEqual([[calendarId, 'write']]);
     });
 
     test('a member removed from a team keeps the one team calendar shared with them by name', async () => {
-        const { teamId, owner, calendarId } = await teamWithCalendar();
-        const second = await assertJson<CalendarItem>(
-            await asAlice(`/calendar/${owner}/calendars`, 'POST', { name: 'Not shared by name' }),
-        );
-        await addMember(ctx, teamId, ctx.bob.user.id);
-        const shared = await asAlice(`/calendar/${owner}/calendars/${calendarId}`, 'PUT', {
-            shares: [{ targetId: ctx.bob.user.email, permission: 'write' }],
-        });
-        expect(shared.status).toBe(200);
-        expect((await bobsEntriesOf(owner)).map((entry) => entry.calendarId).sort()).toEqual(
-            [calendarId, second.id].sort(),
-        );
+        const { teamId, owner, calendarId } = await newTeam([bob]);
+        const second = await addCalendar(owner, 'Not shared by name');
+        await share(owner, calendarId, bob.email, 'write');
+        expect((await entriesOf(bob, owner)).map(([id]) => id).sort()).toEqual([calendarId, second.id].sort());
 
-        await assertJson(
-            await asAlice('/auth/organization/remove-team-member', 'POST', { teamId, userId: ctx.bob.user.id }),
-        );
+        await removeBob(teamId);
 
-        const entries = await bobsEntriesOf(owner);
-        expect(entries.map((entry) => [entry.calendarId, entry.permission])).toEqual([[calendarId, 'write']]);
+        expect(await entriesOf(bob, owner)).toEqual([[calendarId, 'write']]);
     });
 });

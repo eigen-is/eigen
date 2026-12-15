@@ -4,1131 +4,556 @@ import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
 import { storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
-import type { TestContext } from '../setup';
-import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
+import type { TestUser } from '../setup';
+import { assertJson, call, eventually, findOrFail, getTestContext, present } from '../setup';
 
-describe('Calendar Timezone', () => {
-    let ctx: TestContext;
-    let aliceCalendarId: string;
-    let bobCalendarId: string;
+let alice: TestUser;
+let bob: TestUser;
+
+beforeAll(async () => {
+    const ctx = await getTestContext();
+    [alice, bob] = [ctx.alice.user, ctx.bob.user];
+});
+
+const HALF_HOUR = 1800_000;
+
+const eventsUrl = (who: TestUser, calendarId: string) => `/calendar/${who.id}/calendars/${calendarId}/events`;
+
+// A calendar of Alice's own for one test.
+async function newCalendar(): Promise<string> {
+    const body = { name: 'Zones', color: '#2563eb' };
+    return (await assertJson<CalendarItem>(await call(alice, 'POST', `/calendar/${alice.id}/calendars`, body))).id;
+}
+
+const post = async (calendarId: string, body: object) =>
+    assertJson<CalendarEvent>(await call(alice, 'POST', eventsUrl(alice, calendarId), body));
+
+// An event of half an hour that starts at this instant.
+const newEvent = (calendarId: string, startTime: string, fields: object = {}) =>
+    post(calendarId, {
+        title: 'Zoned',
+        startTime,
+        endTime: new Date(Date.parse(startTime) + HALF_HOUR),
+        allDay: false,
+        ...fields,
+    });
+
+// What these days draw of one event, in order.
+async function occurrencesOf(who: TestUser, uid: string, from: string, to: string) {
+    const [start, end] = [Date.parse(from) / 1000, Date.parse(to) / 1000];
+    const res = await call(who, 'GET', `/calendar/${who.id}/event-range/${start}/${end}`);
+    return (await assertJson<CalendarEventOccurrence[]>(res))
+        .filter((e) => e.uid === uid)
+        .sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
+}
+
+const startsOf = async (who: TestUser, uid: string, from: string, to: string) =>
+    (await occurrencesOf(who, uid, from, to)).map((e) => e.startTime.toISOString());
+
+// The copy Bob holds of an event he is invited to. The fan-out is fire-and-forget: his Home writes its own file after
+// Alice's call answered.
+async function bobsCopy(uid: string) {
+    const { calendar } = await getHome(bob.id);
+    return eventually(async () => (await calendar.getEventsByUid(uid))[0], "the invitation to reach Bob's calendar");
+}
+
+const inviteBob = () => ({ data: { attendees: [{ email: bob.email, status: 'pending', role: 'required' }] } });
+
+async function answerAsBob(copy: CalendarEvent, recurrenceDate: string) {
+    const body = { status: 'accepted', scope: 'this', recurrenceDate };
+    const res = await call(bob, 'PUT', `${eventsUrl(bob, copy.calendarId)}/${copy.id}/rsvp`, body);
+    expect(res.status).toBe(200);
+}
+
+describe('The zone an event stores', () => {
+    const START = '2025-03-12T10:00:00Z';
+    let calendarId: string;
 
     beforeAll(async () => {
-        ctx = await getTestContext();
-
-        const res = await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`);
-        const calendars = await assertJson<CalendarItem[]>(res);
-        aliceCalendarId = findOrFail(calendars, (c) => c.isDefault).id;
-
-        const bobRes = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/calendars`);
-        const bobCalendars = await assertJson<CalendarItem[]>(bobRes);
-        bobCalendarId = findOrFail(bobCalendars, (c) => c.isDefault).id;
+        calendarId = await newCalendar();
     });
 
-    async function createEvent(token: string, ownerId: string, calendarId: string, body: Record<string, unknown>) {
-        const res = await authedRequest(token, `/calendar/${ownerId}/calendars/${calendarId}/events`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
+    test('the create seam stores a named zone, and leaves it null where there is none', async () => {
+        expect((await newEvent(calendarId, START, { timezone: 'Europe/Amsterdam' })).timezone).toBe('Europe/Amsterdam');
+        expect((await newEvent(calendarId, START)).timezone).toBeNull();
+
+        // An all-day event's bounds are midnight UTC, so it stores no zone by design.
+        const allDay = await post(calendarId, {
+            title: 'Holiday',
+            startTime: '2025-03-12T00:00:00Z',
+            endTime: '2025-03-13T00:00:00Z',
+            allDay: true,
+            timezone: null,
         });
-        return assertJson<CalendarEvent>(res);
-    }
+        expect(allDay.timezone).toBeNull();
+    });
 
-    async function getEvents(token: string, ownerId: string, from: number, to: number) {
-        const res = await authedRequest(token, `/calendar/${ownerId}/event-range/${from}/${to}`);
-        return assertJson<CalendarEventOccurrence[]>(res);
-    }
+    test('update event preserves timezone when not specified', async () => {
+        const event = await newEvent(calendarId, START, { timezone: 'America/New_York' });
+        const res = await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${event.id}`, { title: 'Renamed' });
+        const updated = await assertJson<CalendarEvent>(res);
+        expect([updated.title, updated.timezone]).toEqual(['Renamed', 'America/New_York']);
+    });
 
-    // The invitation fan-out is fire-and-forget: Bob's Home writes its own file after Alice's call answered.
-    function bobEvent(from: number, to: number, predicate: (e: CalendarEventOccurrence) => boolean) {
-        return eventually(
-            async () => (await getEvents(ctx.bob.user.sessionToken, ctx.bob.user.id, from, to)).find(predicate),
-            "the invitation to reach Bob's calendar",
+    test('update event can change timezone', async () => {
+        const event = await newEvent(calendarId, START, { timezone: 'America/New_York' });
+        const url = `${eventsUrl(alice, calendarId)}/${event.id}`;
+        const updated = await assertJson<CalendarEvent>(
+            await call(alice, 'PUT', url, { timezone: 'Europe/Amsterdam' }),
         );
-    }
+        expect(updated.timezone).toBe('Europe/Amsterdam');
+        expect(updated.etag).not.toBe(event.etag);
+    });
+});
 
-    describe('Timezone storage', () => {
-        test('the create seam stores a named zone, and leaves it null where there is none', async () => {
-            const zoned = await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'Amsterdam Meeting',
-                startTime: 1741773600,
-                endTime: 1741777200,
-                allDay: false,
-                timezone: 'Europe/Amsterdam',
-            });
-            expect(zoned.timezone).toBe('Europe/Amsterdam');
-
-            const unzoned = await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'No TZ Meeting',
-                startTime: 1741773600,
-                endTime: 1741777200,
-                allDay: false,
-            });
-            expect(unzoned.timezone).toBeNull();
-
-            // An all-day event's bounds are midnight UTC, so it stores no zone by design.
-            const allDay = await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'Holiday',
-                startTime: 1741737600,
-                endTime: 1741824000,
-                allDay: true,
-                timezone: null,
-            });
-            expect(allDay.timezone).toBeNull();
-        });
-
-        test('update event preserves timezone when not specified', async () => {
-            const event = await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'TZ Preserve',
-                startTime: 1741773600,
-                endTime: 1741777200,
-                allDay: false,
-                timezone: 'America/New_York',
-            });
-
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${event.id}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ title: 'TZ Preserve Updated' }),
-                },
-            );
-            const updated = await assertJson<CalendarEvent>(res);
-            expect(updated.timezone).toBe('America/New_York');
-            expect(updated.title).toBe('TZ Preserve Updated');
-        });
-
-        test('update event can change timezone', async () => {
-            const event = await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'TZ Change',
-                startTime: 1741773600,
-                endTime: 1741777200,
-                allDay: false,
-                timezone: 'America/New_York',
-            });
-
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${event.id}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ timezone: 'Europe/Amsterdam' }),
-                },
-            );
-            const updated = await assertJson<CalendarEvent>(res);
-            expect(updated.timezone).toBe('Europe/Amsterdam');
-        });
-
-        test('timezone affects etag', async () => {
-            const event1 = await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'Etag TZ',
-                startTime: 1741773600,
-                endTime: 1741777200,
-                allDay: false,
-                timezone: 'Europe/Amsterdam',
-            });
-            const event2 = await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'Etag TZ',
-                startTime: 1741773600,
-                endTime: 1741777200,
-                allDay: false,
-                timezone: 'America/New_York',
-            });
-            expect(event1.etag).not.toBe(event2.etag);
-        });
+// A series keeps its wall-clock time, so its instants move with the offset of its zone.
+describe('A weekly series across a clock change', () => {
+    test.each([
+        [
+            'at 23:30 in Amsterdam stays on Monday when summer time starts',
+            { startTime: '2026-03-16T22:30:00Z', day: 'MO', timezone: 'Europe/Amsterdam', until: '2026-04-14' },
+            ['2026-03-16T22:30', '2026-03-23T22:30', '2026-03-30T21:30', '2026-04-06T21:30', '2026-04-13T21:30'],
+        ],
+        // The local Monday becomes a Sunday in UTC.
+        [
+            'at 01:00 in Amsterdam stays on Monday when summer time starts',
+            { startTime: '2026-03-16T00:00:00Z', day: 'MO', timezone: 'Europe/Amsterdam', until: '2026-04-14' },
+            ['2026-03-16T00:00', '2026-03-23T00:00', '2026-03-29T23:00', '2026-04-05T23:00', '2026-04-12T23:00'],
+        ],
+        [
+            'at 17:00 in New York stays at 17:00 when summer time starts',
+            { startTime: '2026-03-06T22:00:00Z', day: 'FR', timezone: 'America/New_York', until: '2026-04-01' },
+            ['2026-03-06T22:00', '2026-03-13T21:00', '2026-03-20T21:00', '2026-03-27T21:00'],
+        ],
+        // On 26 October the clock shows 02:30 twice; RFC 5545 takes the first, still in summer time.
+        [
+            'at 02:30 in Amsterdam takes the first 02:30 of the day that has two',
+            { startTime: '2025-10-12T00:30:00Z', day: 'SU', timezone: 'Europe/Amsterdam', until: '2025-11-10' },
+            ['2025-10-12T00:30', '2025-10-19T00:30', '2025-10-26T00:30', '2025-11-02T01:30', '2025-11-09T01:30'],
+        ],
+        // On 30 March the clock jumps from 02:00 to 03:00. The offset before the gap holds, so it reads 03:30.
+        [
+            'at 02:30 in Amsterdam reads 03:30 on the day that has no 02:30',
+            { startTime: '2025-03-16T01:30:00Z', day: 'SU', timezone: 'Europe/Amsterdam', until: '2025-04-14' },
+            ['2025-03-16T01:30', '2025-03-23T01:30', '2025-03-30T01:30', '2025-04-06T00:30', '2025-04-13T00:30'],
+        ],
+    ])('%s', async (_what, { startTime, day, timezone, until }, starts) => {
+        const rrule = `FREQ=WEEKLY;BYDAY=${day}`;
+        const { uid } = await newEvent(await newCalendar(), startTime, { rrule, timezone });
+        expect(await startsOf(alice, uid, startTime.slice(0, 10), until)).toEqual(starts.map((at) => `${at}:00.000Z`));
     });
 
-    describe('Recurring event DST drift prevention', () => {
-        // Monday 2026-03-16 23:30 CET (UTC+1) = 2026-03-16T22:30:00Z
-        // After DST switch on 2026-03-29, CEST = UTC+2
-        // Without timezone: the UTC time 22:30 stays fixed, so in CEST it becomes 00:30 next day (Tuesday)
-        // With timezone: rrule should keep it at 23:30 local time = 21:30 UTC in CEST
-
-        const mondayPreDST = new Date('2026-03-16T22:30:00Z'); // 23:30 CET
-        const durationMs = 1800_000; // 30 min
-
-        test('weekly recurring event at 23:30 Amsterdam stays on Monday after DST switch', async () => {
-            const event = await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'Late Monday CET',
-                startTime: mondayPreDST,
-                endTime: new Date(mondayPreDST.getTime() + durationMs),
-                allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=MO',
-                timezone: 'Europe/Amsterdam',
-            });
-            expect(event.timezone).toBe('Europe/Amsterdam');
-
-            // Query range covering March 16 to April 13 (4 weeks, spanning DST on March 29)
-            const from = Math.floor(new Date('2026-03-16T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-04-14T00:00:00Z').getTime() / 1000);
-
-            const events = await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, from, to);
-            const occurrences = events.filter((e: CalendarEventOccurrence) => e.title === 'Late Monday CET');
-
-            expect(occurrences.length).toBeGreaterThanOrEqual(4);
-
-            // All occurrences should fall on Monday in Amsterdam time
-            for (const occ of occurrences) {
-                // rrule with tzid returns UTC dates where the UTC values represent wall-clock time
-                // in the specified timezone. So getUTCHours() should be 23 and getUTCDay() should be 1 (Monday)
-                const d = new Date(occ.startTime);
-                const utcDay = d.getUTCDay();
-                const utcHour = d.getUTCHours();
-
-                // Before DST (CET, UTC+1): 23:30 local = 22:30 UTC → Monday UTC
-                // After DST (CEST, UTC+2): 23:30 local = 21:30 UTC → Monday UTC
-                // Both cases: the event should be on Monday in UTC
-                // (since 21:30 and 22:30 UTC are both still Monday)
-                expect(utcDay).toBe(1); // Monday
-                expect(utcHour).toBeLessThanOrEqual(22);
-                expect(utcHour).toBeGreaterThanOrEqual(21);
-            }
-
-            // Verify the first post-DST occurrence shifted from 22:30 UTC to 21:30 UTC
-            const preDSTOcc = findOrFail(occurrences, (e) =>
-                new Date(e.startTime).toISOString().startsWith('2026-03-16'),
-            );
-
-            // Post-DST: 23:30 CEST = 21:30 UTC on March 30
-            const postDSTOcc = findOrFail(occurrences, (e) =>
-                new Date(e.startTime).toISOString().startsWith('2026-03-30'),
-            );
-
-            const preHour = new Date(preDSTOcc.startTime).getUTCHours();
-            const postHour = new Date(postDSTOcc.startTime).getUTCHours();
-            // Pre-DST: 23:30 CET = 22:30 UTC, Post-DST: 23:30 CEST = 21:30 UTC
-            expect(preHour).toBe(22);
-            expect(postHour).toBe(21);
+    // The last Sunday of October has 25 hours, and a late event on it once fell between two days.
+    test('at 23:30 in Amsterdam is not dropped on the Sunday summer time ends', async () => {
+        const { uid } = await newEvent(await newCalendar(), '2025-09-14T21:30:00Z', {
+            rrule: 'FREQ=WEEKLY;BYDAY=SU',
+            timezone: 'Europe/Amsterdam',
         });
 
-        test('weekly recurring event at 23:30 Amsterdam is not dropped on the DST fall-back Sunday', async () => {
-            // Sunday 2025-09-14 23:30 CEST (UTC+2) = 21:30Z. The last Sunday of October (2025-10-26)
-            // is the EU fall-back day (25-hour local day): 23:30 CET = 22:30Z.
-            const sundayStart = new Date('2025-09-14T21:30:00Z');
-
-            await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'Late Sunday Fall-Back',
-                startTime: sundayStart,
-                endTime: new Date(sundayStart.getTime() + durationMs),
-                allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=SU',
-                timezone: 'Europe/Amsterdam',
-            });
-
-            // Month-view-like query covering all of October 2025
-            const from = Math.floor(new Date('2025-09-29T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2025-11-03T00:00:00Z').getTime() / 1000);
-            const events = await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, from, to);
-            const occurrences = events.filter((e: CalendarEventOccurrence) => e.title === 'Late Sunday Fall-Back');
-
-            const starts = occurrences.map((e) => new Date(e.startTime).toISOString());
-            expect(starts).toContain('2025-10-19T21:30:00.000Z'); // 23:30 CEST
-            expect(starts).toContain('2025-10-26T22:30:00.000Z'); // 23:30 CET, fall-back day
-            expect(starts).toContain('2025-11-02T22:30:00.000Z'); // 23:30 CET
-            const fallBack = findOrFail(occurrences, (e) => e.occurrenceDate === '2025-10-26');
-            expect(new Date(fallBack.startTime).toISOString()).toBe('2025-10-26T22:30:00.000Z');
-
-            // Week-view-like query of just the fall-back week
-            const weekFrom = Math.floor(new Date('2025-10-20T00:00:00Z').getTime() / 1000);
-            const weekTo = Math.floor(new Date('2025-10-27T00:00:00Z').getTime() / 1000);
-            const weekEvents = await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, weekFrom, weekTo);
-            const weekOccs = weekEvents.filter((e: CalendarEventOccurrence) => e.title === 'Late Sunday Fall-Back');
-            expect(weekOccs.map((e) => e.occurrenceDate)).toEqual(['2025-10-26']);
-
-            // The series recurs forever, so next year's fall-back Sunday (2026-10-25) must expand too
-            const nextFrom = Math.floor(new Date('2026-10-19T00:00:00Z').getTime() / 1000);
-            const nextTo = Math.floor(new Date('2026-11-04T00:00:00Z').getTime() / 1000);
-            const nextEvents = await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, nextFrom, nextTo);
-            const nextStarts = nextEvents
-                .filter((e: CalendarEventOccurrence) => e.title === 'Late Sunday Fall-Back')
-                .map((e) => new Date(e.startTime).toISOString());
-            expect(nextStarts).toContain('2026-10-25T22:30:00.000Z');
-        });
-
-        test('weekly recurring event at ambiguous 02:30 Amsterdam picks the first occurrence on the fall-back day', async () => {
-            // Sunday 2025-10-05 02:30 CEST (UTC+2) = 00:30Z. On the fall-back day (2025-10-26) the
-            // local clock shows 02:30 twice; RFC 5545 resolves to the FIRST (pre-transition, CEST) instant.
-            const sundayStart = new Date('2025-10-05T00:30:00Z');
-
-            await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'Ambiguous Fall-Back',
-                startTime: sundayStart,
-                endTime: new Date(sundayStart.getTime() + durationMs),
-                allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=SU',
-                timezone: 'Europe/Amsterdam',
-            });
-
-            const from = Math.floor(new Date('2025-10-01T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2025-11-10T00:00:00Z').getTime() / 1000);
-            const events = await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, from, to);
-            const starts = events
-                .filter((e: CalendarEventOccurrence) => e.title === 'Ambiguous Fall-Back')
-                .map((e) => new Date(e.startTime).toISOString());
-
-            expect(starts).toContain('2025-10-19T00:30:00.000Z'); // 02:30 CEST
-            expect(starts).toContain('2025-10-26T00:30:00.000Z'); // first 02:30 (still CEST), per RFC 5545
-            expect(starts).not.toContain('2025-10-26T01:30:00.000Z'); // not the repeated 02:30 (CET)
-            expect(starts).toContain('2025-11-02T01:30:00.000Z'); // 02:30 CET
-        });
-
-        test('weekly recurring event at nonexistent 02:30 Amsterdam resolves with the pre-transition offset', async () => {
-            // Sunday 2025-03-16 02:30 CET (UTC+1) = 01:30Z. On 2025-03-30 the clock jumps 02:00→03:00, so
-            // 02:30 never occurs and resolves through the offset before the gap: 01:30Z, which reads 03:30.
-            const sundayStart = new Date('2025-03-16T01:30:00Z');
-
-            await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'Nonexistent Spring-Forward',
-                startTime: sundayStart,
-                endTime: new Date(sundayStart.getTime() + durationMs),
-                allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=SU',
-                timezone: 'Europe/Amsterdam',
-            });
-
-            const from = Math.floor(new Date('2025-03-10T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2025-04-14T00:00:00Z').getTime() / 1000);
-            const events = await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, from, to);
-            const starts = events
-                .filter((e: CalendarEventOccurrence) => e.title === 'Nonexistent Spring-Forward')
-                .map((e) => new Date(e.startTime).toISOString());
-
-            expect(starts).toContain('2025-03-23T01:30:00.000Z'); // 02:30 CET
-            expect(starts).toContain('2025-03-30T01:30:00.000Z'); // gap time: 02:30 CET = 03:30 CEST on the clock
-            expect(starts).toContain('2025-04-06T00:30:00.000Z'); // 02:30 CEST
-        });
-
-        test('recurring event at 01:00 Amsterdam does not drift to previous day after DST', async () => {
-            // Monday 2026-03-16 01:00 CET (UTC+1) = 2026-03-16T00:00:00Z
-            // After DST: 01:00 CEST (UTC+2) = 2026-03-30T23:00:00Z on Sunday UTC
-            // Key: the LOCAL time should always be 01:00 on Monday, even though UTC day changes
-            const earlyMonday = new Date('2026-03-16T00:00:00Z'); // 01:00 CET
-
-            await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'Early Monday CET',
-                startTime: earlyMonday,
-                endTime: new Date(earlyMonday.getTime() + 3600_000),
-                allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=MO',
-                timezone: 'Europe/Amsterdam',
-            });
-
-            const from = Math.floor(new Date('2026-03-16T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-04-14T00:00:00Z').getTime() / 1000);
-
-            const events = await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, from, to);
-            const occurrences = events.filter((e: CalendarEventOccurrence) => e.title === 'Early Monday CET');
-
-            expect(occurrences.length).toBeGreaterThanOrEqual(4);
-
-            // The local time in Amsterdam should always be 01:00 on Monday
-            const fmt = new Intl.DateTimeFormat('en-US', {
-                timeZone: 'Europe/Amsterdam',
-                weekday: 'short',
-                hour: 'numeric',
-                minute: 'numeric',
-                hour12: false,
-            });
-            for (const occ of occurrences) {
-                const d = new Date(occ.startTime);
-                const utcHour = d.getUTCHours();
-                // Pre-DST: 01:00 CET = 00:00 UTC, Post-DST: 01:00 CEST = 23:00 UTC
-                expect(utcHour === 0 || utcHour === 23).toBe(true);
-                // Verify local time is always Monday 01:00
-                const parts = fmt.formatToParts(d);
-                const weekday = parts.find((p) => p.type === 'weekday')?.value;
-                const hour = parts.find((p) => p.type === 'hour')?.value;
-                expect(weekday).toBe('Mon');
-                expect(hour).toBe('01');
-            }
-        });
-
-        test('US timezone recurring event handles spring forward correctly', async () => {
-            // Friday 2026-03-06 17:00 EST (UTC-5) = 2026-03-06T22:00:00Z
-            // DST starts March 8, 2026 in US → EDT (UTC-4)
-            // After DST: 17:00 EDT = 21:00 UTC
-            const fridayEST = new Date('2026-03-06T22:00:00Z');
-
-            await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'Friday US',
-                startTime: fridayEST,
-                endTime: new Date(fridayEST.getTime() + 3600_000),
-                allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=FR',
-                timezone: 'America/New_York',
-            });
-
-            // Query March 2026 (covers DST switch on March 8)
-            const from = Math.floor(new Date('2026-03-01T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-04-01T00:00:00Z').getTime() / 1000);
-
-            const events = await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, from, to);
-            const occurrences = events.filter((e: CalendarEventOccurrence) => e.title === 'Friday US');
-
-            expect(occurrences.length).toBeGreaterThanOrEqual(3);
-
-            // All should be on Friday at 17:00 in New York
-            const fmt = new Intl.DateTimeFormat('en-US', {
-                timeZone: 'America/New_York',
-                weekday: 'short',
-                hour: 'numeric',
-                hour12: false,
-            });
-            for (const occ of occurrences) {
-                const d = new Date(occ.startTime);
-                const utcHour = d.getUTCHours();
-                // Pre-DST (EST, UTC-5): 17:00 EST = 22:00 UTC Friday
-                // Post-DST (EDT, UTC-4): 17:00 EDT = 21:00 UTC Friday
-                expect(utcHour === 22 || utcHour === 21).toBe(true);
-                expect(d.getUTCDay()).toBe(5); // Friday in UTC too (17:00 NY is always same UTC day)
-                // Verify local time
-                const parts = fmt.formatToParts(d);
-                const weekday = parts.find((p) => p.type === 'weekday')?.value;
-                const hour = parts.find((p) => p.type === 'hour')?.value;
-                expect(weekday).toBe('Fri');
-                expect(hour).toBe('17');
-            }
-        });
+        expect(await startsOf(alice, uid, '2025-09-29', '2025-11-03')).toEqual([
+            '2025-10-05T21:30:00.000Z',
+            '2025-10-12T21:30:00.000Z',
+            '2025-10-19T21:30:00.000Z',
+            '2025-10-26T22:30:00.000Z',
+            '2025-11-02T22:30:00.000Z',
+        ]);
+        const week = await occurrencesOf(alice, uid, '2025-10-20', '2025-10-27');
+        expect(week.map((e) => e.occurrenceDate)).toEqual(['2025-10-26']);
+        // The series has no end, so the Sunday of the next year is drawn too.
+        expect(await startsOf(alice, uid, '2026-10-19', '2026-11-04')).toEqual([
+            '2026-10-25T22:30:00.000Z',
+            '2026-11-01T22:30:00.000Z',
+        ]);
     });
 
-    describe('Recurring invite with timezone propagation', () => {
-        test('invite propagates timezone to attendee', async () => {
-            // Monday 2026-03-16 23:30 CET = 22:30 UTC
-            const startTime = new Date('2026-03-16T22:30:00Z');
-
-            const event = await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'TZ Invite Weekly',
-                startTime,
-                endTime: new Date(startTime.getTime() + 1800_000),
-                allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=MO',
-                timezone: 'Europe/Amsterdam',
-                data: {
-                    attendees: [{ email: ctx.bob.user.email, name: 'Bob', status: 'pending', role: 'required' }],
-                },
-            });
-            expect(event.timezone).toBe('Europe/Amsterdam');
-
-            // Check Bob's linked event has the timezone
-            const from = Math.floor(new Date('2026-03-16T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-04-14T00:00:00Z').getTime() / 1000);
-
-            const linked = await bobEvent(from, to, (e) => e.title === 'TZ Invite Weekly');
-            expect(linked.timezone).toBe('Europe/Amsterdam');
+    test('without a zone keeps its instant in UTC', async () => {
+        const event = await newEvent(await newCalendar(), '2026-03-16T22:30:00Z', {
+            rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=3',
         });
+        expect(event.timezone).toBeNull();
+        expect(await startsOf(alice, event.uid, '2026-03-16', '2026-04-10')).toEqual([
+            '2026-03-16T22:30:00.000Z',
+            '2026-03-23T22:30:00.000Z',
+            '2026-03-30T22:30:00.000Z',
+        ]);
+    });
+});
 
-        test('recurring invite expands correctly across DST for attendee', async () => {
-            // Use a different time to avoid collision with previous test events
-            // Monday 2026-03-16 22:00 CET = 21:00 UTC
-            const startTime = new Date('2026-03-16T21:00:00Z');
+describe('One occurrence after a clock change', () => {
+    // Four Mondays at 23:30 in Amsterdam, the last two in summer time.
+    const START = '2026-03-16T22:30:00Z';
+    const SERIES = { rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=4', timezone: 'Europe/Amsterdam' };
+    const STARTS = [
+        '2026-03-16T22:30:00.000Z',
+        '2026-03-23T22:30:00.000Z',
+        '2026-03-30T21:30:00.000Z',
+        '2026-04-06T21:30:00.000Z',
+    ];
 
-            await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'TZ Invite DST Check',
-                startTime,
-                endTime: new Date(startTime.getTime() + 3600_000),
-                allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=MO',
-                timezone: 'Europe/Amsterdam',
-                data: {
-                    attendees: [{ email: ctx.bob.user.email, name: 'Bob', status: 'pending', role: 'required' }],
-                },
-            });
-
-            const from = Math.floor(new Date('2026-03-16T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-04-14T00:00:00Z').getTime() / 1000);
-
-            // Bob's expanded occurrences should also respect the timezone
-            await bobEvent(from, to, (e) => e.title === 'TZ Invite DST Check');
-            const bobEvents = await getEvents(ctx.bob.user.sessionToken, ctx.bob.user.id, from, to);
-            const occurrences = bobEvents.filter((e: CalendarEventOccurrence) => e.title === 'TZ Invite DST Check');
-
-            expect(occurrences.length).toBeGreaterThanOrEqual(4);
-
-            // All should be on Monday
-            for (const occ of occurrences) {
-                const d = new Date(occ.startTime);
-                // Before DST: 21:00 UTC Monday, After DST: 20:00 UTC Monday
-                expect(d.getUTCDay()).toBe(1); // Monday
-            }
-        });
+    test('is drawn at the same time for a guest, whose copy has the zone of the series', async () => {
+        const { uid } = await newEvent(await newCalendar(), START, { ...SERIES, ...inviteBob() });
+        expect((await bobsCopy(uid)).timezone).toBe('Europe/Amsterdam');
+        expect(await startsOf(bob, uid, '2026-03-16', '2026-04-14')).toEqual(STARTS);
     });
 
-    describe('computeOccurrenceTimes with timezone', () => {
-        test('rsvp for occurrence uses timezone-aware expansion', async () => {
-            // Create a recurring event with timezone, then RSVP for a post-DST occurrence
-            const startTime = new Date('2026-03-16T22:30:00Z');
+    test('keeps its time when a guest answers it alone', async () => {
+        const { uid } = await newEvent(await newCalendar(), START, { ...SERIES, ...inviteBob() });
+        await answerAsBob(await bobsCopy(uid), '2026-04-06');
 
-            await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'TZ RSVP Test',
-                startTime,
-                endTime: new Date(startTime.getTime() + 1800_000),
-                allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=MO',
-                timezone: 'Europe/Amsterdam',
-                data: {
-                    attendees: [{ email: ctx.bob.user.email, name: 'Bob', status: 'pending', role: 'required' }],
-                },
-            });
-
-            // RSVP for a post-DST occurrence (April 6, 2026 is a Monday)
-            const bobFrom = Math.floor(new Date('2026-03-16T00:00:00Z').getTime() / 1000);
-            const bobTo = Math.floor(new Date('2026-04-14T00:00:00Z').getTime() / 1000);
-            const linkedParent = await bobEvent(bobFrom, bobTo, (e) => e.title === 'TZ RSVP Test');
-            const bobEvents = await getEvents(ctx.bob.user.sessionToken, ctx.bob.user.id, bobFrom, bobTo);
-
-            // Find a post-DST occurrence (after March 29)
-            const postDSTOcc = findOrFail(
-                bobEvents,
-                (e) => e.title === 'TZ RSVP Test' && new Date(e.startTime) > new Date('2026-03-29T00:00:00Z'),
-            );
-
-            // RSVP for this occurrence
-            const rsvpRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/calendars/${bobCalendarId}/events/${linkedParent.id}/rsvp`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        status: 'accepted',
-                        scope: 'this',
-                        recurrenceDate: postDSTOcc.occurrenceDate,
-                    }),
-                },
-            );
-            expect(rsvpRes.status).toBe(200);
-
-            // Verify the exception was created with correct times
-            const afterEvents = await getEvents(ctx.bob.user.sessionToken, ctx.bob.user.id, bobFrom, bobTo);
-            const exception = findOrFail(
-                afterEvents,
-                (e) => e.title === 'TZ RSVP Test' && e.occurrenceDate === postDSTOcc.occurrenceDate,
-            );
-
-            // The exception's start time should match the post-DST occurrence time
-            const excDate = new Date(exception.startTime);
-            expect(excDate.getUTCDay()).toBe(1); // Monday
-            // Post-DST: 23:30 CEST = 21:30 UTC
-            expect(excDate.getUTCHours()).toBe(21);
-            expect(excDate.getUTCMinutes()).toBe(30);
-        });
-
-        test('cancel occurrence of timezone-aware recurring event', async () => {
-            const startTime = new Date('2026-03-16T22:30:00Z');
-
-            const event = await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'TZ Cancel Occ',
-                startTime,
-                endTime: new Date(startTime.getTime() + 1800_000),
-                allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=MO',
-                timezone: 'Europe/Amsterdam',
-            });
-
-            const from = Math.floor(new Date('2026-03-16T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-04-14T00:00:00Z').getTime() / 1000);
-
-            const events = await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, from, to);
-            const occurrences = events.filter((e: CalendarEventOccurrence) => e.title === 'TZ Cancel Occ');
-            const postDSTOcc = findOrFail(occurrences, (e) => new Date(e.startTime) > new Date('2026-03-29T00:00:00Z'));
-
-            // Cancel the post-DST occurrence
-            await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'TZ Cancel Occ',
-                startTime: postDSTOcc.startTime,
-                endTime: postDSTOcc.endTime,
-                allDay: false,
-                parentEventId: event.id,
-                recurrenceDate: postDSTOcc.occurrenceDate,
-                status: 'cancelled',
-            });
-
-            // Verify it's gone
-            const afterEvents = await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, from, to);
-            const afterOccs = afterEvents.filter(
-                (e: CalendarEventOccurrence) =>
-                    e.title === 'TZ Cancel Occ' && e.occurrenceDate === postDSTOcc.occurrenceDate && !e.parentEventId,
-            );
-            expect(afterOccs.length).toBe(0);
-
-            // Other occurrences still present
-            const remainingOccs = afterEvents.filter(
-                (e: CalendarEventOccurrence) => e.title === 'TZ Cancel Occ' && !e.parentEventId,
-            );
-            expect(remainingOccs.length).toBe(occurrences.length - 1);
-        });
+        const occurrences = await occurrencesOf(bob, uid, '2026-03-16', '2026-04-14');
+        expect(occurrences.map((e) => e.startTime.toISOString())).toEqual(STARTS);
+        expect(occurrences.map((e) => e.data?.attendees?.[0].status)).toEqual([
+            'pending',
+            'pending',
+            'pending',
+            'accepted',
+        ]);
     });
 
-    describe('Events in range with timezone', () => {
-        test('timezone-aware recurring events appear in range query', async () => {
-            // Create event at 23:30 Amsterdam (22:30 UTC pre-DST)
-            const startTime = new Date('2026-03-16T22:30:00Z');
-
-            await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'TZ Range Test',
-                startTime,
-                endTime: new Date(startTime.getTime() + 1800_000),
-                allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=5',
-                timezone: 'Europe/Amsterdam',
-            });
-
-            // Query a range that covers all 5 occurrences
-            const from = Math.floor(new Date('2026-03-16T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-04-20T00:00:00Z').getTime() / 1000);
-
-            const events = await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, from, to);
-            const occurrences = events.filter((e: CalendarEventOccurrence) => e.title === 'TZ Range Test');
-            expect(occurrences.length).toBe(5);
+    test('goes when it is cancelled, and no other with it', async () => {
+        const calendarId = await newCalendar();
+        const event = await newEvent(calendarId, START, SERIES);
+        await newEvent(calendarId, STARTS[2], {
+            parentEventId: event.id,
+            recurrenceDate: '2026-03-30',
+            status: 'cancelled',
         });
-
-        test('an event without a timezone still works', async () => {
-            const startTime = new Date('2026-03-16T22:30:00Z');
-
-            await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'No TZ Compat',
-                startTime,
-                endTime: new Date(startTime.getTime() + 1800_000),
-                allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=3',
-            });
-
-            const from = Math.floor(new Date('2026-03-16T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-04-10T00:00:00Z').getTime() / 1000);
-
-            const events = await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, from, to);
-            const occurrences = events.filter((e: CalendarEventOccurrence) => e.title === 'No TZ Compat');
-            expect(occurrences.length).toBe(3);
-
-            // All at same UTC hour (no DST adjustment)
-            for (const occ of occurrences) {
-                const d = new Date(occ.startTime);
-                expect(d.getUTCHours()).toBe(22);
-                expect(d.getUTCMinutes()).toBe(30);
-            }
-        });
+        expect(await startsOf(alice, event.uid, '2026-03-16', '2026-04-14')).toEqual([STARTS[0], STARTS[1], STARTS[3]]);
     });
+});
 
-    // Audit #8: a RECURRENCE-ID / EXDATE is keyed by the event's wall-clock date, not the UTC date of
-    // the instant. For a timed series whose occurrences cross midnight UTC (23:00 America/New_York =
-    // next-day 04:00Z), the pre-fix parser stored the UTC date, so exceptions attached to the wrong
-    // occurrence: the cancellation killed a neighbor and the modification duplicated.
-    describe('#8 RECURRENCE-ID keyed on wall-clock date (CalDAV PUT)', () => {
-        const VTIMEZONE_NY = [
-            'BEGIN:VTIMEZONE',
-            'TZID:America/New_York',
-            'BEGIN:DAYLIGHT',
-            'TZOFFSETFROM:-0500',
-            'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU',
-            'DTSTART:20070311T020000',
-            'TZNAME:EDT',
-            'TZOFFSETTO:-0400',
-            'END:DAYLIGHT',
-            'BEGIN:STANDARD',
-            'TZOFFSETFROM:-0400',
-            'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU',
-            'DTSTART:20071104T020000',
-            'TZNAME:EST',
-            'TZOFFSETTO:-0500',
-            'END:STANDARD',
-            'END:VTIMEZONE',
+// Puts a calendar file over CalDAV under `${uid}.ics` in a calendar of Alice's.
+function putFile(calendarId: string, uid: string, body: string) {
+    return davRequest('PUT', `/dav/calendars/${alice.id}/${calendarId}/${uid}.ics`, {
+        email: alice.email,
+        headers: { 'Content-Type': 'text/calendar' },
+        body,
+    });
+}
+
+const getFile = (calendarId: string, uid: string) =>
+    davRequest('GET', `/dav/calendars/${alice.id}/${calendarId}/${uid}.ics`, { email: alice.email });
+
+// The overrides and exclusions a series holds, by the date they are keyed on.
+async function exceptionsOf(calendarId: string, uid: string) {
+    const { calendar } = await getHome(alice.id);
+    return storedEvents(calendar, calendarId)
+        .filter((e) => e.uid === uid && e.parentEventId)
+        .map((e) => [e.recurrenceDate, e.status, e.title])
+        .sort();
+}
+
+// A RECURRENCE-ID or EXDATE is keyed by the wall-clock date of the series, not the UTC date of the instant: at 23:00 in
+// New York the two differ, and a wrong key cancels a neighbor and draws the changed occurrence twice.
+describe('The date an exception in a calendar file is keyed on', () => {
+    const VTIMEZONE_NY = [
+        'BEGIN:VTIMEZONE',
+        'TZID:America/New_York',
+        'BEGIN:DAYLIGHT',
+        'TZOFFSETFROM:-0500',
+        'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU',
+        'DTSTART:20070311T020000',
+        'TZNAME:EDT',
+        'TZOFFSETTO:-0400',
+        'END:DAYLIGHT',
+        'BEGIN:STANDARD',
+        'TZOFFSETFROM:-0400',
+        'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU',
+        'DTSTART:20071104T020000',
+        'TZNAME:EST',
+        'TZOFFSETTO:-0500',
+        'END:STANDARD',
+        'END:VTIMEZONE',
+    ];
+    const vevent = (uid: string, lines: string[]) => [
+        'BEGIN:VEVENT',
+        `UID:${uid}`,
+        ...lines,
+        'DTSTAMP:20260101T000000Z',
+        'END:VEVENT',
+    ];
+    const file = (...vevents: string[][]) =>
+        [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//Test//Test//EN',
+            ...VTIMEZONE_NY,
+            ...vevents.flat(),
+            'END:VCALENDAR',
         ].join('\r\n');
-        const vcal = (...vevents: string[]) =>
-            [
-                'BEGIN:VCALENDAR',
-                'VERSION:2.0',
-                'PRODID:-//Test//Test//EN',
-                VTIMEZONE_NY,
-                ...vevents,
-                'END:VCALENDAR',
-            ].join('\r\n');
-        const sec = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
-        const davPut = (email: string, ownerId: string, calId: string, uri: string, body: string) =>
-            davRequest('PUT', `/dav/calendars/${ownerId}/${calId}/${uri}`, {
-                email,
-                headers: { 'Content-Type': 'text/calendar' },
-                body,
-            });
+    // 23:00 to 23:50 in New York on this day.
+    const lateOn = (day: string) => [
+        `DTSTART;TZID=America/New_York:${day}T230000`,
+        `DTEND;TZID=America/New_York:${day}T235000`,
+    ];
 
-        test('cross-midnight-UTC exceptions store the wall-clock date and attach to the intended occurrence', async () => {
-            const UID = 'audit8-daily@test';
-            const master = (extra: string[] = []) =>
-                [
-                    'BEGIN:VEVENT',
-                    `UID:${UID}`,
-                    'SUMMARY:Late Standup',
-                    'DTSTART;TZID=America/New_York:20260112T230000',
-                    'DTEND;TZID=America/New_York:20260112T235000',
-                    'RRULE:FREQ=DAILY;COUNT=10',
-                    ...extra,
-                    'DTSTAMP:20260101T000000Z',
-                    'END:VEVENT',
-                ].join('\r\n');
+    // Title and start of everything drawn of the series.
+    const drawn = async (uid: string, from: string, to: string) =>
+        (await occurrencesOf(alice, uid, from, to)).map((e) => [e.title, e.startTime.toISOString()]);
 
-            const put1 = await davPut(
-                ctx.alice.user.email,
-                ctx.alice.user.id,
-                aliceCalendarId,
-                `${UID}.ics`,
-                vcal(master()),
-            );
-            expect([201, 204]).toContain(put1.status);
+    test('is the wall-clock date, on either side of midnight UTC', async () => {
+        const calendarId = await newCalendar();
+        const uid = crypto.randomUUID();
+        const master = (extra: string[] = []) =>
+            vevent(uid, ['SUMMARY:Late Standup', ...lateOn('20260112'), 'RRULE:FREQ=DAILY;COUNT=6', ...extra]);
+        expect((await putFile(calendarId, uid, file(master()))).status).toBe(201);
 
-            const cancelledExc = [
-                'BEGIN:VEVENT',
-                `UID:${UID}`,
-                'RECURRENCE-ID;TZID=America/New_York:20260116T230000',
-                'DTSTART;TZID=America/New_York:20260116T230000',
-                'DTEND;TZID=America/New_York:20260116T235000',
-                'SUMMARY:Late Standup',
-                'STATUS:CANCELLED',
-                'SEQUENCE:1',
-                'DTSTAMP:20260101T000000Z',
-                'END:VEVENT',
-            ].join('\r\n');
-            const modifiedExc = [
-                'BEGIN:VEVENT',
-                `UID:${UID}`,
-                'RECURRENCE-ID;TZID=America/New_York:20260115T230000',
-                'DTSTART;TZID=America/New_York:20260115T230000',
-                'DTEND;TZID=America/New_York:20260115T235000',
-                'SUMMARY:Moved occurrence',
-                'SEQUENCE:1',
-                'DTSTAMP:20260101T000000Z',
-                'END:VEVENT',
-            ].join('\r\n');
+        const on = (day: string) => [`RECURRENCE-ID;TZID=America/New_York:${day}T230000`, ...lateOn(day), 'SEQUENCE:1'];
+        const body = file(
+            master(['EXDATE;TZID=America/New_York:20260114T230000']),
+            vevent(uid, ['SUMMARY:Late Standup', 'STATUS:CANCELLED', ...on('20260116')]),
+            vevent(uid, ['SUMMARY:Moved occurrence', ...on('20260115')]),
+        );
+        expect((await putFile(calendarId, uid, body)).status).toBe(204);
 
-            const put2 = await davPut(
-                ctx.alice.user.email,
-                ctx.alice.user.id,
-                aliceCalendarId,
-                `${UID}.ics`,
-                vcal(master(['EXDATE;TZID=America/New_York:20260114T230000']), cancelledExc, modifiedExc),
-            );
-            expect(put2.status).toBe(204);
+        expect(await exceptionsOf(calendarId, uid)).toEqual([
+            ['2026-01-14', 'cancelled', 'Late Standup'],
+            ['2026-01-15', 'confirmed', 'Moved occurrence'],
+            ['2026-01-16', 'cancelled', 'Late Standup'],
+        ]);
+        expect(await drawn(uid, '2026-01-12', '2026-01-24')).toEqual([
+            ['Late Standup', '2026-01-13T04:00:00.000Z'],
+            ['Late Standup', '2026-01-14T04:00:00.000Z'],
+            ['Moved occurrence', '2026-01-16T04:00:00.000Z'],
+            ['Late Standup', '2026-01-18T04:00:00.000Z'],
+        ]);
+    });
 
-            // The exceptions are stored under the wall-clock date, not the UTC date of the instant.
-            const home = await getHome(ctx.alice.user.id);
-            const stored = storedEvents(home.calendar, aliceCalendarId).filter((e) => e.uid === UID && e.parentEventId);
-            const modified = findOrFail(stored, (e) => e.title === 'Moved occurrence');
-            const cancelledDates = stored.filter((e) => e.status === 'cancelled').map((e) => e.recurrenceDate);
-            expect(modified.recurrenceDate).toBe('2026-01-15'); // pre-fix: '2026-01-16' (UTC date)
-            expect(cancelledDates).toContain('2026-01-16'); // explicit RECURRENCE-ID cancel; pre-fix: '2026-01-17'
-            expect(cancelledDates).toContain('2026-01-14'); // EXDATE cancel (already wall-clock keyed)
-
-            const occ = (
-                await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, sec('2026-01-12'), sec('2026-01-24'))
-            ).filter((e) => e.uid === UID);
-            const at = (iso: string) => occ.filter((e) => new Date(e.startTime).toISOString() === iso);
-
-            // EXDATE cancels wall-clock Jan 14 (instant Jan 15 04:00Z).
-            expect(at('2026-01-15T04:00:00.000Z')).toHaveLength(0);
-            // Cancellation of wall-clock Jan 16 (instant Jan 17 04:00Z).
-            expect(at('2026-01-17T04:00:00.000Z')).toHaveLength(0);
-            // Modification of wall-clock Jan 15 (instant Jan 16 04:00Z): exactly one, retitled.
-            const jan15 = at('2026-01-16T04:00:00.000Z');
-            expect(jan15).toHaveLength(1);
-            expect(jan15[0].title).toBe('Moved occurrence');
-            // Neighbor (wall-clock Jan 17, instant Jan 18 04:00Z) untouched — no collateral mis-key.
-            const jan17 = at('2026-01-18T04:00:00.000Z');
-            expect(jan17).toHaveLength(1);
-            expect(jan17[0].title).toBe('Late Standup');
-        });
-
-        test('DST fall-back week keeps the wall-clock key stable across the offset change', async () => {
-            const UID = 'audit8-dst@test';
-            const master = [
-                'BEGIN:VEVENT',
-                `UID:${UID}`,
-                'SUMMARY:Fall Standup',
-                'DTSTART;TZID=America/New_York:20261030T230000',
-                'DTEND;TZID=America/New_York:20261030T235000',
-                'RRULE:FREQ=DAILY;COUNT=8',
-                'DTSTAMP:20260101T000000Z',
-                'END:VEVENT',
-            ].join('\r\n');
-            // Nov 2 falls after the Nov 1 fall-back (EST, -05): 23:00 local = Nov 3 04:00Z, UTC date +1.
-            const movedExc = [
-                'BEGIN:VEVENT',
-                `UID:${UID}`,
-                'RECURRENCE-ID;TZID=America/New_York:20261102T230000',
-                'DTSTART;TZID=America/New_York:20261102T230000',
-                'DTEND;TZID=America/New_York:20261102T235000',
+    test('stays the wall-clock date in the week summer time ends', async () => {
+        const calendarId = await newCalendar();
+        const uid = crypto.randomUUID();
+        const body = file(
+            vevent(uid, ['SUMMARY:Fall Standup', ...lateOn('20261030'), 'RRULE:FREQ=DAILY;COUNT=5']),
+            vevent(uid, [
                 'SUMMARY:DST Moved',
+                'RECURRENCE-ID;TZID=America/New_York:20261102T230000',
+                ...lateOn('20261102'),
                 'SEQUENCE:1',
-                'DTSTAMP:20260101T000000Z',
-                'END:VEVENT',
-            ].join('\r\n');
+            ]),
+        );
+        expect((await putFile(calendarId, uid, body)).status).toBe(201);
 
-            const put = await davPut(
-                ctx.alice.user.email,
-                ctx.alice.user.id,
-                aliceCalendarId,
-                `${UID}.ics`,
-                vcal(master, movedExc),
-            );
-            expect([201, 204]).toContain(put.status);
+        expect(await exceptionsOf(calendarId, uid)).toEqual([['2026-11-02', 'confirmed', 'DST Moved']]);
+        // Summer time ends on 1 November, and 23:00 is an hour later in UTC from there.
+        expect(await drawn(uid, '2026-10-30', '2026-11-08')).toEqual([
+            ['Fall Standup', '2026-10-31T03:00:00.000Z'],
+            ['Fall Standup', '2026-11-01T03:00:00.000Z'],
+            ['Fall Standup', '2026-11-02T04:00:00.000Z'],
+            ['DST Moved', '2026-11-03T04:00:00.000Z'],
+            ['Fall Standup', '2026-11-04T04:00:00.000Z'],
+        ]);
+    });
 
-            const home = await getHome(ctx.alice.user.id);
-            const exc = findOrFail(
-                storedEvents(home.calendar, aliceCalendarId).filter((e) => e.uid === UID && e.parentEventId),
-                (e) => e.title === 'DST Moved',
-            );
-            expect(exc.recurrenceDate).toBe('2026-11-02'); // pre-fix: '2026-11-03' (UTC date, offset had shifted)
+    // Eigen's own serializer writes an override without a zone this way: DTSTART and RECURRENCE-ID in UTC.
+    test('is the date in the zone of the series when the exception is written in UTC', async () => {
+        const calendarId = await newCalendar();
+        const uid = crypto.randomUUID();
+        const master = vevent(uid, ['SUMMARY:Evening Sync', ...lateOn('20260115'), 'RRULE:FREQ=WEEKLY;COUNT=3']);
+        expect((await putFile(calendarId, uid, file(master))).status).toBe(201);
 
-            const occ = (
-                await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, sec('2026-10-30'), sec('2026-11-08'))
-            ).filter((e) => e.uid === UID);
-            const moved = occ.filter((e) => e.title === 'DST Moved');
-            expect(moved).toHaveLength(1);
-            // Substituted onto wall-clock Nov 2 (instant Nov 3 04:00Z), not the UTC-date neighbor.
-            expect(new Date(moved[0].startTime).toISOString()).toBe('2026-11-03T04:00:00.000Z');
-        });
+        const override = vevent(uid, [
+            'SUMMARY:Moved via Z-form',
+            'RECURRENCE-ID:20260123T040000Z',
+            'DTSTART:20260123T040000Z',
+            'DTEND:20260123T045000Z',
+            'SEQUENCE:1',
+        ]);
+        expect((await putFile(calendarId, uid, file(master, override))).status).toBe(204);
 
-        test('an all-Z exception VEVENT under a TZID master keys on the series wall-clock date', async () => {
-            const UID = 'audit8-allz@test';
-            const master = [
-                'BEGIN:VEVENT',
-                `UID:${UID}`,
-                'SUMMARY:Evening Sync',
-                'DTSTART;TZID=America/New_York:20260115T230000',
-                'DTEND;TZID=America/New_York:20260115T235000',
-                'RRULE:FREQ=WEEKLY;COUNT=6',
-                'DTSTAMP:20260101T000000Z',
-                'END:VEVENT',
-            ].join('\r\n');
+        expect(await exceptionsOf(calendarId, uid)).toEqual([['2026-01-22', 'confirmed', 'Moved via Z-form']]);
+        expect(await drawn(uid, '2026-01-15', '2026-02-01')).toEqual([
+            ['Evening Sync', '2026-01-16T04:00:00.000Z'],
+            ['Moved via Z-form', '2026-01-23T04:00:00.000Z'],
+            ['Evening Sync', '2026-01-30T04:00:00.000Z'],
+        ]);
+    });
 
-            const put1 = await davPut(
-                ctx.alice.user.email,
-                ctx.alice.user.id,
-                aliceCalendarId,
-                `${UID}.ics`,
-                vcal(master),
-            );
-            expect([201, 204]).toContain(put1.status);
-
-            // Exactly the shape Eigen's own serializer emits for a tz-null exception row: DTSTART and
-            // RECURRENCE-ID both in UTC-Z form, under a TZID master. Jan 22 23:00 NY (EST) = Jan 23
-            // 04:00Z, so the instant's UTC date is the day AFTER the wall-clock occurrence date.
-            const allZExc = [
-                'BEGIN:VEVENT',
-                `UID:${UID}`,
-                'RECURRENCE-ID:20260123T040000Z',
-                'DTSTART:20260123T040000Z',
-                'DTEND:20260123T045000Z',
-                'SUMMARY:Moved via Z-form',
-                'SEQUENCE:1',
-                'DTSTAMP:20260101T000000Z',
-                'END:VEVENT',
-            ].join('\r\n');
-
-            const put2 = await davPut(
-                ctx.alice.user.email,
-                ctx.alice.user.id,
-                aliceCalendarId,
-                `${UID}.ics`,
-                vcal(master, allZExc),
-            );
-            expect(put2.status).toBe(204);
-
-            const home = await getHome(ctx.alice.user.id);
-            const stored = storedEvents(home.calendar, aliceCalendarId).filter((e) => e.uid === UID && e.parentEventId);
-            const moved = findOrFail(stored, (e) => e.title === 'Moved via Z-form');
-            // Keyed on the SERIES (master TZID) wall-clock date, not the UTC date of the Z-form instant.
-            expect(moved.recurrenceDate).toBe('2026-01-22'); // pre-fix: '2026-01-23' (UTC date)
-
-            // It attaches to the intended occurrence — exactly one instance, retitled, no duplicate.
-            const occ = (
-                await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, sec('2026-01-15'), sec('2026-01-30'))
-            ).filter((e) => e.uid === UID);
-            const atMoved = occ.filter((e) => new Date(e.startTime).toISOString() === '2026-01-23T04:00:00.000Z');
-            expect(atMoved).toHaveLength(1);
-            expect(atMoved[0].title).toBe('Moved via Z-form');
-        });
-
-        test('an exception and an exclusion in year 500 are stored, listed and lifted by their key', async () => {
-            const UID = 'year-500@test';
-            const master = [
-                'BEGIN:VEVENT',
-                `UID:${UID}`,
+    test('an exception and an exclusion in year 500 are stored, listed and lifted by their key', async () => {
+        const calendarId = await newCalendar();
+        const uid = crypto.randomUUID();
+        const body = file(
+            vevent(uid, [
                 'SUMMARY:Daily',
                 'DTSTART;TZID=America/New_York:20260112T090000',
                 'DTEND;TZID=America/New_York:20260112T093000',
                 'RRULE:FREQ=DAILY;COUNT=10',
                 'EXDATE;TZID=America/New_York:05000105T090000',
-                'DTSTAMP:20260101T000000Z',
-                'END:VEVENT',
-            ].join('\r\n');
-            const ancient = [
-                'BEGIN:VEVENT',
-                `UID:${UID}`,
+            ]),
+            vevent(uid, [
+                'SUMMARY:Ancient',
                 'RECURRENCE-ID:05000106T140000Z',
                 'DTSTART:05000106T140000Z',
                 'DTEND:05000106T143000Z',
-                'SUMMARY:Ancient',
-                'DTSTAMP:20260101T000000Z',
-                'END:VEVENT',
-            ].join('\r\n');
+            ]),
+        );
+        expect((await putFile(calendarId, uid, body)).status).toBe(201);
 
-            const put = await davPut(
-                ctx.alice.user.email,
-                ctx.alice.user.id,
-                aliceCalendarId,
-                `${UID}.ics`,
-                vcal(master, ancient),
-            );
-            expect([201, 204]).toContain(put.status);
-
-            const home = await getHome(ctx.alice.user.id);
-            const stored = storedEvents(home.calendar, aliceCalendarId).filter((e) => e.uid === UID && e.parentEventId);
-            const cancelled = findOrFail(stored, (e) => e.status === 'cancelled');
-            expect(cancelled.recurrenceDate).toBe('0500-01-05');
-            expect(findOrFail(stored, (e) => e.title === 'Ancient').recurrenceDate).toBe('0500-01-06');
-
-            const occ = await getEvents(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                sec('0500-01-01'),
-                sec('0500-02-01'),
-            );
-            expect(occ.find((e) => e.uid === UID)?.occurrenceDate).toBe('0500-01-06');
-        });
-
-        // 31 December 9999 23:00Z is already 1 January 10000 in Tokyo, a date no key can name.
-        test.each([
-            ['an exception', 'year-10000-override@test', [], ['RECURRENCE-ID:99991231T230000Z']],
-            ['an exclusion', 'year-10000-exdate@test', ['EXDATE:99991231T230000Z'], []],
-        ])('%s past year 9999 in the series zone is refused and stores nothing', async (_, uid, exdate, rid) => {
-            const vevent = (lines: string[]) =>
-                [
-                    'BEGIN:VEVENT',
-                    `UID:${uid}`,
-                    ...lines,
-                    'DTSTART;TZID=Asia/Tokyo:20260302T090000',
-                    'DTEND;TZID=Asia/Tokyo:20260302T100000',
-                    'DTSTAMP:20260101T000000Z',
-                    'END:VEVENT',
-                ].join('\r\n');
-            const master = vevent(['SUMMARY:Weekly', 'RRULE:FREQ=WEEKLY', ...exdate]);
-            const body = rid.length ? vcal(master, vevent(['SUMMARY:Moved', ...rid])) : vcal(master);
-
-            const put = await davPut(ctx.alice.user.email, ctx.alice.user.id, aliceCalendarId, `${uid}.ics`, body);
-            expect(put.status).toBe(403);
-
-            const home = await getHome(ctx.alice.user.id);
-            expect(storedEvents(home.calendar, aliceCalendarId).filter((e) => e.uid === uid)).toHaveLength(0);
-            const get = await davRequest('GET', `/dav/calendars/${ctx.alice.user.id}/${aliceCalendarId}/${uid}.ics`, {
-                email: ctx.alice.user.email,
-            });
-            expect(get.status).toBe(404);
-        });
+        expect(await exceptionsOf(calendarId, uid)).toEqual([
+            ['0500-01-05', 'cancelled', 'Daily'],
+            ['0500-01-06', 'confirmed', 'Ancient'],
+        ]);
+        const ancient = await occurrencesOf(alice, uid, '0500-01-01', '0500-02-01');
+        expect(ancient.map((e) => e.occurrenceDate)).toEqual(['0500-01-06']);
     });
 
-    // Audit #E: a substituted modified occurrence must render with the exception's STORED
-    // recurrenceDate, not the UTC date of its startTime. The FE round-trips the rendered
-    // occurrenceDate into its next scope='this' RSVP — a drifted key misses getException and
-    // creates a second exception row for the same occurrence.
-    describe('#E rendered occurrenceDate of a modified occurrence', () => {
-        test('second RSVP via the rendered occurrenceDate does not duplicate the exception', async () => {
-            await createEvent(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceCalendarId, {
-                title: 'Rekey Series',
-                startTime: '2026-06-02T03:00:00.000Z', // Jun 1 23:00 EDT — wall date ≠ UTC date
-                endTime: '2026-06-02T03:50:00.000Z',
-                allDay: false,
-                rrule: 'FREQ=DAILY;COUNT=5',
-                timezone: 'America/New_York',
-                data: { attendees: [{ email: ctx.bob.user.email, status: 'pending', role: 'required' }] },
-            });
-            const from = Math.floor(new Date('2026-06-01T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-06-08T00:00:00Z').getTime() / 1000);
-            const linked = await bobEvent(from, to, (e) => e.title === 'Rekey Series');
+    // 31 December 9999 23:00Z is already 1 January 10000 in Tokyo, a date no key can name.
+    test.each([
+        ['an exception', [], ['RECURRENCE-ID:99991231T230000Z']],
+        ['an exclusion', ['EXDATE:99991231T230000Z'], []],
+    ])('%s past year 9999 in the series zone is refused and stores nothing', async (_, exdate, rid) => {
+        const calendarId = await newCalendar();
+        const uid = crypto.randomUUID();
+        const inTokyo = ['DTSTART;TZID=Asia/Tokyo:20260302T090000', 'DTEND;TZID=Asia/Tokyo:20260302T100000'];
+        const master = vevent(uid, ['SUMMARY:Weekly', 'RRULE:FREQ=WEEKLY', ...exdate, ...inTokyo]);
+        const overrides = rid.length ? [vevent(uid, ['SUMMARY:Moved', ...rid, ...inTokyo])] : [];
 
-            const rsvp = async (recurrenceDate: string) =>
-                assertJson(
-                    await authedRequest(
-                        ctx.bob.user.sessionToken,
-                        `/calendar/${ctx.bob.user.id}/calendars/${bobCalendarId}/events/${linked.id}/rsvp`,
-                        {
-                            method: 'PUT',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ status: 'accepted', scope: 'this', recurrenceDate }),
-                        },
-                    ),
-                );
-            await rsvp('2026-06-02'); // wall-clock key of the Jun 2 occurrence
+        expect((await putFile(calendarId, uid, file(master, ...overrides))).status).toBe(403);
 
-            const rendered = (await getEvents(ctx.bob.user.sessionToken, ctx.bob.user.id, from, to)).filter(
-                (e) => e.title === 'Rekey Series' && new Date(e.startTime).toISOString() === '2026-06-03T03:00:00.000Z',
-            );
-            expect(rendered).toHaveLength(1);
-            expect(rendered[0].occurrenceDate).toBe('2026-06-02'); // pre-fix: '2026-06-03' (UTC date)
+        const { calendar } = await getHome(alice.id);
+        expect(storedEvents(calendar, calendarId)).toEqual([]);
+        expect((await getFile(calendarId, uid)).status).toBe(404);
+    });
+});
 
-            // What the FE sends on the next RSVP for this same occurrence:
-            await rsvp(rendered[0].occurrenceDate);
-            const home = await getHome(ctx.bob.user.id);
-            const exceptions = storedEvents(home.calendar, bobCalendarId).filter((e) => e.parentEventId === linked.id);
-            expect(exceptions).toHaveLength(1); // pre-fix: 2 rows for one occurrence
-        });
+// The app sends the occurrence date it was given back with the next answer. Were that the UTC date of the start and not
+// the stored key, the second answer would make a second override of one occurrence.
+test('an answer by the occurrence date that was drawn finds the override the last answer made', async () => {
+    // 23:00 in New York, where the date is one day behind UTC.
+    const { uid } = await newEvent(await newCalendar(), '2026-06-02T03:00:00Z', {
+        rrule: 'FREQ=DAILY;COUNT=5',
+        timezone: 'America/New_York',
+        ...inviteBob(),
+    });
+    const copy = await bobsCopy(uid);
+    await answerAsBob(copy, '2026-06-02');
+
+    const drawn = findOrFail(
+        await occurrencesOf(bob, uid, '2026-06-01', '2026-06-08'),
+        (e) => e.startTime.toISOString() === '2026-06-03T03:00:00.000Z',
+    );
+    expect(drawn.occurrenceDate).toBe('2026-06-02');
+
+    await answerAsBob(copy, drawn.occurrenceDate);
+    const { calendar } = await getHome(bob.id);
+    const overrides = storedEvents(calendar, copy.calendarId).filter((e) => e.parentEventId === copy.id);
+    expect(overrides.map((e) => e.recurrenceDate)).toEqual(['2026-06-02']);
+});
+
+// Every Outlook and Exchange invitation names its zone the Windows way, and a series whose zone the
+// index dropped expands in UTC: its wall time then jumps by the offset at the next DST change.
+describe('A series whose TZID is a Windows zone name', () => {
+    const outlookFile = (...lines: string[]) =>
+        [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//Microsoft Corporation//Outlook 16.0 MIMEDIR//EN',
+            ...lines,
+            'DTSTART;TZID="W. Europe Standard Time":20260302T100000',
+            'DTEND;TZID="W. Europe Standard Time":20260302T103000',
+            'RRULE:FREQ=WEEKLY;COUNT=8',
+            'DTSTAMP:20260101T000000Z',
+            'END:VEVENT',
+            'END:VCALENDAR',
+        ].join('\r\n');
+
+    const berlin = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/Berlin',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+    });
+    const inBerlin = async (uid: string) =>
+        (await occurrencesOf(alice, uid, '2026-03-01', '2026-05-01')).map(
+            (e) => `${e.title} ${berlin.format(e.startTime)}`,
+        );
+
+    test('a weekly 10:00 Berlin series reads 10:00 on both sides of the March transition', async () => {
+        const calendarId = await newCalendar();
+        const uid = crypto.randomUUID();
+        const body = outlookFile(
+            'BEGIN:VTIMEZONE',
+            'TZID:W. Europe Standard Time',
+            'BEGIN:STANDARD',
+            'DTSTART:16011028T030000',
+            'TZOFFSETFROM:+0200',
+            'TZOFFSETTO:+0100',
+            'RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10',
+            'END:STANDARD',
+            'BEGIN:DAYLIGHT',
+            'DTSTART:16010325T020000',
+            'TZOFFSETFROM:+0100',
+            'TZOFFSETTO:+0200',
+            'RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3',
+            'END:DAYLIGHT',
+            'END:VTIMEZONE',
+            'BEGIN:VEVENT',
+            `UID:${uid}`,
+            'SUMMARY:Berlin Standup',
+        );
+        expect((await putFile(calendarId, uid, body)).status).toBe(201);
+
+        const days = ['02/03', '09/03', '16/03', '23/03', '30/03', '06/04', '13/04', '20/04'];
+        expect(await inBerlin(uid)).toEqual(days.map((day) => `Berlin Standup ${day}, 10:00`));
     });
 
-    // Every Outlook and Exchange invitation names its zone the Windows way, and a series whose zone the
-    // index dropped expands in UTC: its wall time then jumps by the offset at the next DST change.
-    describe('A series whose TZID is a Windows zone name', () => {
-        test('a weekly 10:00 Berlin series reads 10:00 on both sides of the March transition', async () => {
-            const ics = [
-                'BEGIN:VCALENDAR',
-                'VERSION:2.0',
-                'PRODID:-//Microsoft Corporation//Outlook 16.0 MIMEDIR//EN',
-                'BEGIN:VTIMEZONE',
-                'TZID:W. Europe Standard Time',
-                'BEGIN:STANDARD',
-                'DTSTART:16011028T030000',
-                'TZOFFSETFROM:+0200',
-                'TZOFFSETTO:+0100',
-                'RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10',
-                'END:STANDARD',
-                'BEGIN:DAYLIGHT',
-                'DTSTART:16010325T020000',
-                'TZOFFSETFROM:+0100',
-                'TZOFFSETTO:+0200',
-                'RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3',
-                'END:DAYLIGHT',
-                'END:VTIMEZONE',
-                'BEGIN:VEVENT',
-                'UID:outlook-windows-zone@test',
-                'SUMMARY:Berlin Standup',
-                'DTSTART;TZID="W. Europe Standard Time":20260302T100000',
-                'DTEND;TZID="W. Europe Standard Time":20260302T103000',
-                'RRULE:FREQ=WEEKLY;COUNT=8',
-                'DTSTAMP:20260101T000000Z',
-                'END:VEVENT',
-                'END:VCALENDAR',
-            ].join('\r\n');
+    test('an edit keeps a Windows TZID the file defines no VTIMEZONE for, and adds none for it', async () => {
+        const calendarId = await newCalendar();
+        const uid = crypto.randomUUID();
+        const body = outlookFile(
+            'BEGIN:VEVENT',
+            `UID:${uid}`,
+            'SUMMARY:Berlin Sync',
+            'EXDATE;TZID="W. Europe Standard Time":20260316T100000',
+        );
+        expect((await putFile(calendarId, uid, body)).status).toBe(201);
 
-            const put = await davRequest(
-                'PUT',
-                `/dav/calendars/${ctx.alice.user.id}/${aliceCalendarId}/outlook-windows-zone.ics`,
-                { email: ctx.alice.user.email, headers: { 'Content-Type': 'text/calendar' }, body: ics },
-            );
-            expect([201, 204]).toContain(put.status);
+        const { calendar } = await getHome(alice.id);
+        const master = present(
+            storedEvents(calendar, calendarId).find((e) => !e.parentEventId),
+            'the stored series',
+        );
+        expect(master.timezone).toBe('Europe/Berlin');
 
-            const berlin = new Intl.DateTimeFormat('en-GB', {
-                timeZone: 'Europe/Berlin',
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: false,
-            });
-            const from = Math.floor(new Date('2026-03-01T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-05-01T00:00:00Z').getTime() / 1000);
-            const occurrences = (await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, from, to)).filter(
-                (e) => e.title === 'Berlin Standup',
-            );
-
-            expect(occurrences).toHaveLength(8);
-            expect(occurrences.map((e) => berlin.format(new Date(e.startTime)))).toEqual(Array(8).fill('10:00'));
+        // Moving the series to 11:00 Berlin rewrites DTSTART and DTEND; the EXDATE keeps the Windows name.
+        const patched = await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${master.id}`, {
+            startTime: '2026-03-02T10:00:00Z',
+            endTime: '2026-03-02T10:30:00Z',
+            timezone: 'Europe/Berlin',
+        });
+        expect(patched.status).toBe(200);
+        await newEvent(calendarId, '2026-03-09T10:00:00Z', {
+            title: 'Berlin Sync',
+            parentEventId: master.id,
+            recurrenceDate: '2026-03-09',
+            status: 'cancelled',
+        });
+        await newEvent(calendarId, '2026-04-06T12:00:00Z', {
+            title: 'Berlin Sync (moved)',
+            timezone: 'Europe/Berlin',
+            parentEventId: master.id,
+            recurrenceDate: '2026-04-06',
         });
 
-        test('an edit keeps a Windows TZID the file defines no VTIMEZONE for, and adds none for it', async () => {
-            const uid = 'outlook-windows-no-vtimezone@test';
-            const ics = [
-                'BEGIN:VCALENDAR',
-                'VERSION:2.0',
-                'PRODID:-//Microsoft Corporation//Outlook 16.0 MIMEDIR//EN',
-                'BEGIN:VEVENT',
-                `UID:${uid}`,
-                'SUMMARY:Berlin Sync',
-                'DTSTART;TZID="W. Europe Standard Time":20260302T100000',
-                'DTEND;TZID="W. Europe Standard Time":20260302T103000',
-                'RRULE:FREQ=WEEKLY;COUNT=8',
-                'EXDATE;TZID="W. Europe Standard Time":20260316T100000',
-                'DTSTAMP:20260101T000000Z',
-                'END:VEVENT',
-                'END:VCALENDAR',
-            ].join('\r\n');
-            const href = `/dav/calendars/${ctx.alice.user.id}/${aliceCalendarId}/${uid}.ics`;
-            const put = await davRequest('PUT', href, {
-                email: ctx.alice.user.email,
-                headers: { 'Content-Type': 'text/calendar' },
-                body: ics,
-            });
-            expect(put.status).toBe(201);
+        const stored = await (await getFile(calendarId, uid)).text();
+        expect(stored).toContain('EXDATE;TZID=W. Europe Standard Time:20260316T100000');
+        expect(stored).not.toContain('TZID:W. Europe Standard Time');
+        const parsed = parseIcs(stored).events.map((e) => `${e.recurrenceDate ?? 'master'} ${e.status}`);
+        expect(parsed.sort()).toEqual([
+            '2026-03-09 cancelled',
+            '2026-03-16 cancelled',
+            '2026-04-06 confirmed',
+            'master confirmed',
+        ]);
 
-            const home = await getHome(ctx.alice.user.id);
-            const master = findOrFail(
-                storedEvents(home.calendar, aliceCalendarId),
-                (e) => e.uid === uid && !e.parentEventId,
-            );
-            expect(master.timezone).toBe('Europe/Berlin');
-            const eventsUrl = `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`;
-            const send = (method: 'PUT' | 'POST', path: string, body: Record<string, unknown>) =>
-                authedRequest(ctx.alice.user.sessionToken, `${eventsUrl}${path}`, {
-                    method,
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body),
-                });
-
-            // Moving the series to 11:00 Berlin rewrites DTSTART and DTEND; the EXDATE keeps the Windows name.
-            const patched = await send('PUT', `/${master.id}`, {
-                startTime: new Date('2026-03-02T10:00:00Z'),
-                endTime: new Date('2026-03-02T10:30:00Z'),
-                timezone: 'Europe/Berlin',
-            });
-            expect(patched.status).toBe(200);
-            const excluded = await send('POST', '', {
-                title: 'Berlin Sync',
-                startTime: new Date('2026-03-09T10:00:00Z'),
-                endTime: new Date('2026-03-09T10:30:00Z'),
-                allDay: false,
-                parentEventId: master.id,
-                recurrenceDate: '2026-03-09',
-                status: 'cancelled',
-            });
-            expect(excluded.status).toBe(200);
-            const overridden = await send('POST', '', {
-                title: 'Berlin Sync (moved)',
-                startTime: new Date('2026-04-06T12:00:00Z'),
-                endTime: new Date('2026-04-06T12:30:00Z'),
-                allDay: false,
-                timezone: 'Europe/Berlin',
-                parentEventId: master.id,
-                recurrenceDate: '2026-04-06',
-            });
-            expect(overridden.status).toBe(200);
-
-            const stored = await (await davRequest('GET', href, { email: ctx.alice.user.email })).text();
-            expect(stored).toContain('EXDATE;TZID=W. Europe Standard Time:20260316T100000');
-            expect(stored).not.toContain('TZID:W. Europe Standard Time');
-            const parsed = parseIcs(stored).events.map((e) => `${e.recurrenceDate ?? 'master'} ${e.status}`);
-            expect(parsed.sort()).toEqual([
-                '2026-03-09 cancelled',
-                '2026-03-16 cancelled',
-                '2026-04-06 confirmed',
-                'master confirmed',
-            ]);
-
-            const berlin = new Intl.DateTimeFormat('en-GB', {
-                timeZone: 'Europe/Berlin',
-                month: '2-digit',
-                day: '2-digit',
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: false,
-            });
-            const from = Math.floor(new Date('2026-03-01T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-05-01T00:00:00Z').getTime() / 1000);
-            const occurrences = (await getEvents(ctx.alice.user.sessionToken, ctx.alice.user.id, from, to)).filter(
-                (e) => e.uid === uid,
-            );
-            expect(occurrences.map((e) => `${e.title} ${berlin.format(new Date(e.startTime))}`)).toEqual([
-                'Berlin Sync 02/03, 11:00',
-                'Berlin Sync 23/03, 11:00',
-                'Berlin Sync 30/03, 11:00',
-                'Berlin Sync (moved) 06/04, 14:00',
-                'Berlin Sync 13/04, 11:00',
-                'Berlin Sync 20/04, 11:00',
-            ]);
-        });
+        expect(await inBerlin(uid)).toEqual([
+            'Berlin Sync 02/03, 11:00',
+            'Berlin Sync 23/03, 11:00',
+            'Berlin Sync 30/03, 11:00',
+            'Berlin Sync (moved) 06/04, 14:00',
+            'Berlin Sync 13/04, 11:00',
+            'Berlin Sync 20/04, 11:00',
+        ]);
     });
 });

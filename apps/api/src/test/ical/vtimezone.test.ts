@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { utcToLocal } from '@workspace/lib/calendar/calendar-utils';
 import ICAL from 'ical.js';
 import { buildVTimezone } from '../../lib/ical/vtimezone';
+import { findOrFail, present } from '../setup';
 
 const count = (lines: string[], line: string) => lines.filter((l) => l === line).length;
 
@@ -10,7 +11,7 @@ function block(lines: string[], type: 'DAYLIGHT' | 'STANDARD'): string[] {
 }
 
 function rruleOf(observance: string[]): string {
-    return observance.find((l) => l.startsWith('RRULE:'))!;
+    return findOrFail(observance, (l) => l.startsWith('RRULE:'));
 }
 
 function expectedOffsetSec(tzid: string, instant: Date): number {
@@ -130,7 +131,7 @@ describe('buildVTimezone', () => {
             const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eigen//test//EN', ...lines, 'END:VCALENDAR'].join(
                 '\r\n',
             );
-            const vtz = new ICAL.Component(ICAL.parse(ics)).getFirstSubcomponent('vtimezone')!;
+            const vtz = present(new ICAL.Component(ICAL.parse(ics)).getFirstSubcomponent('vtimezone'), 'the VTIMEZONE');
             const icalTz = new ICAL.Timezone(vtz);
 
             const samples: Date[] = [];
