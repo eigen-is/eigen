@@ -1,6 +1,6 @@
 // The Download your mail section: a row for each mailbox the user reads in Mail, their own and each team's, named and
-// addressed as Mail names them, whose button downloads that mailbox. Team mailboxes that failed to load can be asked
-// for again.
+// addressed as Mail names them, whose button downloads that mailbox. Rows wait for the team mailboxes, and those that
+// failed to load can be asked for again.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -65,6 +65,13 @@ test.each([
     expect(section.querySelector('h3')?.textContent).toBe('Download your mail');
     expect(rowsOf(section)).toEqual(list.map(({ name, address }) => [name, address]));
     expect(downloads(section)).toHaveLength(list.length);
+});
+
+test('while the team mailboxes load, the section shows the loader and no rows', async () => {
+    accounts = { accounts: [OWN], isPending: true, error: null };
+    const section = await renderSection();
+    expect(section.querySelector('[aria-label="Loading"]')).not.toBeNull();
+    expect(downloads(section)).toHaveLength(0);
 });
 
 test("a row's Download downloads that row's mailbox", async () => {
