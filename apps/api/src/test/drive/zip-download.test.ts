@@ -50,12 +50,12 @@ import {
     present,
     TEST_DATA_DIR,
 } from '../setup';
+import { runSlow } from '../test-env';
 
 const NOTE = 'Not in this download.txt';
 const AN_EIGEN_DOCUMENT = 'an Eigen document. Open it and use Download to save it as a file.';
 const GONE = 'removed or no longer shared with you.';
 const SQLITE_HEADER = 'SQLite format 3';
-const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
 
 // Past what a stream and a socket hold between them, so a download nobody reads can't finish.
 const BIG_BYTES = 24 * 1024 * 1024;
