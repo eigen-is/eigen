@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { eq } from 'drizzle-orm';
 import { mailAddress, teamMember } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
@@ -16,6 +17,10 @@ function giveTeam(address: string, teamId: string, internalOnly = false): void {
 
 function giveMailbox(address: string, teamId: string): void {
     getAuthDrizzleDb().insert(mailAddress).values({ address, teamId, mailbox: true }).run();
+}
+
+function giveExtra(address: string, teamId: string): void {
+    getAuthDrizzleDb().insert(mailAddress).values({ address, teamId, alias: true }).run();
 }
 
 const fresh = (name: string) => `${name}-${crypto.randomUUID()}@test.eigen.is`;
@@ -202,6 +207,59 @@ describe('lookupRecipient', () => {
             for (const key of [open, desk, ctx.bob.user.email, 'test.eigen.is', 'someone@other.org']) {
                 expect(await lookupRecipient('internal', key)).toBe(NOTFOUND);
             }
+        });
+    });
+
+    // Mail to an extra address goes wherever mail to the team's main address goes, so each map answers as for the main.
+    describe("a team's extra address", () => {
+        test('of a team mailbox is rewritten to the main address, which the mailbox map takes', async () => {
+            const support = fresh('support');
+            const press = fresh('press');
+            const teamId = await teamOf('Press Desk', ctx.bob.user.id);
+            giveMailbox(support, teamId);
+            giveExtra(press, teamId);
+            expect(await lookupRecipient('alias', press.toUpperCase())).toBe(`OK ${support}`);
+            expect(await lookupRecipient('alias', support)).toBe(NOTFOUND);
+            expect(await lookupRecipient('mailbox', press)).toBe(NOTFOUND);
+            expect(await lookupRecipient('mailbox', support)).toBe('OK yes');
+        });
+
+        test('of a team on copies expands to its members, or to the admins while it has none', async () => {
+            const sales = fresh('sales');
+            const contact = fresh('contact');
+            const teamId = await teamOf('Contact', ctx.bob.user.id, ctx.charlie.user.id);
+            giveTeam(sales, teamId);
+            giveExtra(contact, teamId);
+            expect(await lookupRecipient('alias', contact)).toBe(await lookupRecipient('alias', sales));
+            expect(await lookupRecipient('alias', contact)).toContain(ctx.charlie.user.email);
+            expect(await lookupRecipient('mailbox', contact)).toBe(NOTFOUND);
+
+            const nobody = await teamOf('Nobody');
+            const lonely = fresh('lonely');
+            giveTeam(fresh('empty'), nobody);
+            giveExtra(lonely, nobody);
+            expect(await lookupRecipient('alias', lonely)).toBe(`OK ${ctx.alice.user.email}`);
+        });
+
+        test('of an internal-only team refuses outside mail too', async () => {
+            const billing = fresh('billing');
+            const invoices = fresh('invoices');
+            const teamId = await teamOf('Invoices', ctx.bob.user.id);
+            giveTeam(billing, teamId, true);
+            giveExtra(invoices, teamId);
+            expect(await lookupRecipient('internal', invoices)).toBe(
+                'OK 550 5.7.1 This address only takes mail from inside the organization',
+            );
+        });
+
+        test('once removed is found in no map', async () => {
+            const desk = fresh('desk');
+            const gone = fresh('gone');
+            const teamId = await teamOf('Gone', ctx.bob.user.id);
+            giveTeam(desk, teamId, true);
+            giveExtra(gone, teamId);
+            getAuthDrizzleDb().delete(mailAddress).where(eq(mailAddress.address, gone)).run();
+            for (const map of ['alias', 'mailbox', 'internal']) expect(await lookupRecipient(map, gone)).toBe(NOTFOUND);
         });
     });
 
