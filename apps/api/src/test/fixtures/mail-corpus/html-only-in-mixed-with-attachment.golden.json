@@ -19,7 +19,9 @@
     ],
     "text": "\"Bob\" <bob@example.com>"
   },
+  "text": "Only html here, see attachment.",
   "html": "<p>Only <i>html</i> here, see attachment.</p>",
+  "textAsHtml": "<p>Only html here, see attachment.</p>",
   "attachments": [
     {
       "index": 0,

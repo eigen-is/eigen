@@ -42,7 +42,6 @@
     "entities": "^4.5.0",
     "exiftool-vendored": "^35.21.0",
     "heic-convert": "^2.1.0",
-    "html-to-text": "^9.0.5",
     "ical.js": "^2.2.1",
     "iconv-lite": "^0.7.3",
     "isomorphic-dompurify": "^3.23.0",
