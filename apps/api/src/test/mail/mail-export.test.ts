@@ -20,7 +20,7 @@ import { openZip } from '../../lib/core/zip';
 import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
-import { zipFolderPaths, zipMessagePaths, zipSafeName } from '../../lib/mail/mail-export';
+import { zipFolders, zipMessagePaths, zipSafeName } from '../../lib/mail/mail-export';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { STALL_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
 import { boxDir, mailboxRows, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
@@ -41,8 +41,8 @@ import {
 const STANDARD_DIRS = ['', '.Sent', '.Drafts', '.Trash', '.Junk', '.Archive'];
 
 const pathsOf = (dirs: readonly string[]) => {
-    const pathOf = zipFolderPaths(dirs);
-    return Object.fromEntries(dirs.map((dir) => [dir, pathOf(dir)]));
+    const folderOf = zipFolders(dirs);
+    return Object.fromEntries(dirs.map((dir) => [dir, folderOf(dir).path]));
 };
 
 describe('folder names in the zip', () => {
@@ -130,15 +130,22 @@ describe('a name made safe for a zip', () => {
 });
 
 describe('message names in the zip', () => {
+    const inbox = () => zipMessagePaths(zipFolders([''])(''));
+
     test('a message is named after its id, and a second one of that id is numbered', () => {
-        const pathOf = zipMessagePaths();
-        expect(pathOf('Inbox', '1.M2P3Q4.host')).toBe('Inbox/1.M2P3Q4.host.eml');
-        expect(pathOf('Inbox', '1.M2P3Q4.HOST')).toBe('Inbox/1.M2P3Q4.HOST (2).eml');
-        expect(pathOf('Sent', '1.M2P3Q4.host')).toBe('Sent/1.M2P3Q4.host.eml');
+        const pathOf = inbox();
+        expect(pathOf('1.M2P3Q4.host')).toBe('Inbox/1.M2P3Q4.host.eml');
+        expect(pathOf('1.M2P3Q4.HOST')).toBe('Inbox/1.M2P3Q4.HOST (2).eml');
+    });
+
+    test('a message named as a child folder is numbered', () => {
+        const folderOf = zipFolders(['', '.INBOX.x&AC4-eml']);
+        expect(folderOf('.INBOX.x&AC4-eml').path).toBe('Inbox/x.eml');
+        expect(zipMessagePaths(folderOf(''))('x')).toBe('Inbox/x (2).eml');
     });
 
     test('an id with a character a zip refuses is made safe', () => {
-        expect(zipMessagePaths()('Inbox', '1.M2.my\\057host')).toBe('Inbox/1.M2.my_057host.eml');
+        expect(inbox()('1.M2.my\\057host')).toBe('Inbox/1.M2.my_057host.eml');
     });
 });
 
@@ -379,6 +386,14 @@ describe('what goes in', () => {
         expect(deleted).toBe(true);
         expect(names.filter((name) => name.startsWith('Gone'))).toEqual([]);
         expect(names).toContain('Archive/');
+    });
+
+    test('a message named as a folder beside it is numbered, so neither hides the other', async () => {
+        const user = await mailUser('Clash');
+        seedMaildirFolder(user.id, 'INBOX.x&AC4-eml');
+        seedMaildirFile(user.id, 'INBOX', 'x', makeEml('Clash'));
+        const names = await namesOf(user);
+        expect(names.filter((name) => name.startsWith('Inbox/x'))).toEqual(['Inbox/x (2).eml', 'Inbox/x.eml/']);
     });
 
     test('two files in cur/ with one id both go in, the second numbered', async () => {

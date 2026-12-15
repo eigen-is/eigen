@@ -1,6 +1,6 @@
-// The shapes the mail part of a Home and its Maildir store hand each other: a search, a flag, the
-// change events the store surfaces and what a download of the whole mailbox reads. Only the types live here, so the domain class and the store don't
-// import each other for them.
+// The shapes the mail part of a Home and its Maildir store hand each other: a search, a flag, the change events
+// the store surfaces and what a download of the whole mailbox reads. Only the types live here, so the domain class
+// and the store don't import each other for them.
 
 import type { EmailSummary } from '@workspace/lib/types/mail';
 
@@ -27,7 +27,7 @@ export type MailStoreEvents = {
 };
 
 // A message of a mailbox download, in the folder directory it was found in. Its bytes are read only when asked for,
-// and null means its file was gone by then.
+// and null means there is nothing to send: its file was gone by then, or went in already under another name.
 export type MailExportMessage = {
     dir: string;
     id: string;
