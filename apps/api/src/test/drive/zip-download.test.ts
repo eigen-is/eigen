@@ -12,6 +12,7 @@ import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import type { Mount } from '../../lib/mount';
+import { deleteUserCompletely } from '../../lib/user/delete-user';
 import type { FakeS3Mount } from '../fault-storage-helpers';
 import {
     createFakeS3Mount,
@@ -565,23 +566,79 @@ describe('who gets what', () => {
             expect(files).toEqual({ 'Open/': '', [NOTE]: noteOf(`Open/a.txt: ${GONE}`) });
             expect(raw).not.toContain('written');
         });
+
+        const signOut = async ({ sessionToken }: TestUser) => {
+            expect((await authedRequest(sessionToken, '/auth/sign-out', { method: 'POST' })).status).toBe(200);
+        };
+        const deleteAccount = ({ id }: TestUser) => deleteUserCompletely(id);
+
+        test.each([
+            ['a sign-out', 'a sharee', signOut],
+            ['a deleted account', 'a sharee', deleteAccount],
+            ['a sign-out', 'the owner', signOut],
+        ] as const)('%s ends the download of %s with an error', async (_, who, end) => {
+            const user = await createTestUserOnStorage('local-id', 'Zip Session');
+            const place = who === 'the owner' ? await Place.of(user) : alice;
+            const home = await getHome(place.ownerId);
+            const open = await place.folder(await place.fresh(), 'Open');
+            const file = await place.file(open, 'a.txt', 'written before');
+            if (who === 'a sharee') await place.share(open, reader(user.id));
+            const mount = findOrFail(home.drive.getMounts(), ({ id }) => id === place.mountId);
+            afterListing(home, open, async () => {
+                await end(user);
+                await overwriteFile(mount, file.id, Buffer.from('written after'));
+            });
+            const downloads = countDownloads(home);
+            const body = present((await place.zip([open], user.sessionToken)).body, 'a body').getReader();
+            let sent = '';
+            const readAll = async () => {
+                for (let next = await body.read(); !next.done; next = await body.read()) {
+                    sent += Buffer.from(next.value).toString('latin1');
+                }
+            };
+            expect(await rejectionOf(readAll())).toMatchObject({ status: 401 });
+            expect(sent).toContain('Open/');
+            expect(sent).not.toContain('a.txt');
+            expect(sent).not.toContain('written');
+            expect(downloads).toEqual({ open: 0, taken: 1 });
+        });
+
+        test('a sign-out of the owner leaves the download of a visitor whole', async () => {
+            const owner = await createTestUserOnStorage('local-id', 'Zip Session');
+            const place = await Place.of(owner);
+            const open = await place.folder(await place.fresh(), 'Open');
+            await place.file(open, 'a.txt');
+            await place.share(open, { visibility: 'link' });
+            afterListing(await getHome(place.ownerId), open, () => signOut(owner));
+            const { files } = await unzip(await place.zip([open], null));
+            expect(files).toEqual({ 'Open/': '', 'Open/a.txt': 'a.txt' });
+        });
     });
 
     test.each([
-        ['is named', false],
-        ['sends no file beside it in twice', true],
-    ])("a visitor's pick that goes while the picks are compared %s", async (_, withFolder) => {
+        ['the owner', 'is named', false],
+        ['the owner', 'sends no file beside it in twice', true],
+        ['a sharee', 'is named', false],
+        ['a sharee', 'sends no file beside it in twice', true],
+        ['a visitor', 'is named', false],
+        ['a visitor', 'sends no file beside it in twice', true],
+    ])('a pick of %s that goes for good while the picks are compared %s', async (who, _, withFolder) => {
         const open = await alice.folder(await alice.fresh(), 'Open');
         const [gone, kept] = [await alice.file(open, 'gone.txt'), await alice.file(open, 'kept.txt')];
-        await alice.share(open, { visibility: 'link' });
+        await alice.share(open, who === 'a visitor' ? { visibility: 'link' } : reader(ctx.bob.user.id));
         const { drive } = await getHome(alice.ownerId);
         const resolve = drive.resolveFile.bind(drive);
         spyOn(drive, 'resolveFile').mockImplementation(async (mountId, pathId) => {
             const found = await resolve(mountId, pathId);
-            if (pathId === gone.id) await alice.trash(gone);
+            if (pathId === gone.id) {
+                await alice.trash(gone);
+                await driveDeleteForever(alice.token, alice.ownerId, alice.mountId, [gone.id]);
+            }
             return found;
         });
-        const { files } = await unzip(await alice.zip([gone, kept, ...(withFolder ? [open] : [])], null));
+        const picks = [gone, kept, ...(withFolder ? [open] : [])];
+        const signedIn = who === 'the owner' ? alice.token : ctx.bob.user.sessionToken;
+        const { files } = await unzip(await alice.zip(picks, who === 'a visitor' ? null : signedIn));
         expect(files).toEqual(
             withFolder
                 ? { 'Open/': '', 'Open/kept.txt': 'kept.txt' }
@@ -856,30 +913,40 @@ describe('a download and the Home it holds', () => {
         expect(await rejectionOf(body.read())).toMatchObject({ message: 'The drive closed during a download' });
     });
 
-    test('a close of the Home ends while the download of a visitor waits for the tree lock', async () => {
-        const local = await Place.of(await createTestUserOnStorage('local-fullnames', 'Zip Close'));
-        const open = await local.fresh();
-        await local.file(open, 'a.txt');
-        await local.share(open, { visibility: 'link' });
-        const closing = await getHome(local.ownerId);
-        const mount = closing.drive.getMounts()[0];
-        const [rename, asked] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-        const renaming = mount.withTreeExclusive(() => rename.promise);
-        const share = mount.withTreeShared.bind(mount);
-        spyOn(mount, 'withTreeShared').mockImplementation((fn) => {
-            const opened = share(fn);
-            asked.resolve();
-            return opened;
-        });
-        const ended = rejectionOf((await local.zip([open], null)).bytes());
-        await asked.promise;
-        // As the purge of the trash, which the close waits for, with its turn after the download's.
-        mount.runInBackground('a purge', () => mount.withTreeExclusive(async () => {}));
-        const closed = evictHome(local.ownerId);
-        rename.resolve();
-        expect(await settlesWithin([closed, renaming], 10 * STALL_BOUND_MS)).toBe(true);
-        expect(await ended).toMatchObject({ message: 'The drive closed during a download' });
-    });
+    test.each(['waits for the tree lock', 'has just got the tree lock'])(
+        'a close of the Home that starts when the download of a visitor %s ends',
+        async (when) => {
+            const early = when === 'waits for the tree lock';
+            const local = await Place.of(await createTestUserOnStorage('local-fullnames', 'Zip Close'));
+            const open = await local.fresh();
+            await local.file(open, 'a.txt');
+            await local.share(open, { visibility: 'link' });
+            const closing = await getHome(local.ownerId);
+            const mount = closing.drive.getMounts()[0];
+            const [rename, asked] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+            const renaming = mount.withTreeExclusive(() => rename.promise);
+            const share = mount.withTreeShared.bind(mount);
+            const closed = Promise.withResolvers<void>();
+            const close = () => closed.resolve(closing.close());
+            spyOn(mount, 'withTreeShared').mockImplementation((fn) => {
+                const opened = share(() => {
+                    // So the close begins during the first read under the lock.
+                    if (!early) queueMicrotask(close);
+                    return fn();
+                });
+                asked.resolve();
+                return opened;
+            });
+            const ended = rejectionOf((await local.zip([open], null)).bytes());
+            await asked.promise;
+            // As the purge of the trash, which the close waits for, with its turn after the download's.
+            mount.runInBackground('a purge', () => mount.withTreeExclusive(async () => {}));
+            if (early) close();
+            rename.resolve();
+            expect(await settlesWithin([closed.promise, renaming], 10 * STALL_BOUND_MS)).toBe(true);
+            expect(await ended).toMatchObject({ message: 'The drive closed during a download' });
+        },
+    );
 
     describe('over a socket', () => {
         function serve(idleTimeout: number) {

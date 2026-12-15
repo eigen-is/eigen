@@ -106,9 +106,9 @@ export const driveRouter = new Elysia({ name: 'drive' })
     )
     .post(
         '/drive/:ownerId/:mountId/path/download',
-        async ({ params, body, user }): Promise<Response> => {
+        async ({ params, body, user, session }): Promise<Response> => {
             const drive = await getReadDrive(params.ownerId, user);
-            return serveZip(drive, params.mountId, body.ids);
+            return serveZip(drive, params.mountId, body.ids, session?.id ?? null);
         },
         {
             // The browser submits a form, so it saves the answer straight to disk, and the ids are one field with commas.

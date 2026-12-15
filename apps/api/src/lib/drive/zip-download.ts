@@ -1,7 +1,8 @@
 // Answers a download of several Drive paths, such as a folder or a selection, as one zip that is streamed while it is
 // made. The route hands serveZip the drive its caller may read. Every folder is listed and every file resolved through
 // that drive right before it goes in, so nobody gets a file they can't open, and the mount only gives the bytes of a
-// file the drive answered. What can't go in, such as an Eigen document, is named in a note at the end of the zip.
+// file the drive answered. What can't go in, such as an Eigen document, is named in a note at the end of the zip. The
+// download ends with the session that asked for it.
 
 import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_FOLDER, exportFormatsFor, isDocumentType, stripEigenExtension } from '@workspace/lib/types/drive';
@@ -13,6 +14,7 @@ import type { Mount } from '../mount';
 import { foldName } from '../mount/names';
 import { readFreshest } from '../mount/temp-files';
 import { openStorageFile } from '../storage';
+import { getSessionUser } from '../user';
 import type { DriveLike } from './get-drive';
 import type { LinkDrive } from './link-drive';
 import { getUniqueFileName } from './naming';
@@ -34,7 +36,13 @@ const LEFT_OUT = {
     lost: 'its contents are missing on the server.',
 };
 
-export async function serveZip(drive: ReadDrive, mountId: string, ids: readonly string[]): Promise<Response> {
+// A visitor has no session, so theirs is null.
+export async function serveZip(
+    drive: ReadDrive,
+    mountId: string,
+    ids: readonly string[],
+    sessionId: string | null,
+): Promise<Response> {
     const found: { mount: Mount; path: DrivePath }[] = [];
     const refusals: ApiError[] = [];
     for (const id of new Set(ids)) {
@@ -66,7 +74,7 @@ export async function serveZip(drive: ReadDrive, mountId: string, ids: readonly 
     abort.signal.addEventListener('abort', release, { once: true });
     async function* chunks() {
         try {
-            yield* streamZip(zipEntries(drive, mount, picks, refusals.length, abort.signal));
+            yield* streamZip(zipEntries(drive, mount, picks, refusals.length, sessionId, abort.signal));
         } finally {
             release();
         }
@@ -93,7 +101,8 @@ async function withoutNested(drive: ReadDrive, mountId: string, picks: DrivePath
         if (covered.has(parentId)) continue;
         const crumbs = await unlessRefused(drive.breadCrumb(mountId, id));
         await eventLoopTurn();
-        if (!crumbs) continue;
+        // A drive can answer a path that is gone with no crumbs.
+        if (!crumbs?.length) continue;
         const nearest = crumbs
             .slice(0, -1)
             .findLast((crumb) => picked.has(crumb.id) || crumb.type !== DRIVE_TYPE_FOLDER);
@@ -119,6 +128,7 @@ async function* zipEntries(
     mount: Mount,
     picks: readonly DrivePath[],
     refused: number,
+    sessionId: string | null,
     signal: AbortSignal,
 ): AsyncGenerator<ZipStreamEntry> {
     const note: string[] = [];
@@ -128,6 +138,9 @@ async function* zipEntries(
     for (let item = rest.pop(); item; item = rest.pop()) {
         const { path, name } = item;
         await eventLoopTurn();
+        if (sessionId !== null && !(await getSessionUser(sessionId))) {
+            throw new ApiError(401, 'The session ended during a download');
+        }
         if (Buffer.byteLength(name) > MAX_PATH_BYTES) {
             const below = path.type === DRIVE_TYPE_FOLDER ? ', and so is everything in it' : '';
             note.push(`${name}: its path is too long for a zip${below}.`);
@@ -193,8 +206,6 @@ function openFile(
     signal: AbortSignal,
 ): Promise<ZipStreamEntry | keyof typeof LEFT_OUT> {
     return mount.withTreeShared(async () => {
-        // A visitor's drive waits for a Home that closes, whose own jobs can wait for this lock.
-        signal.throwIfAborted();
         try {
             // Through the drive again, as the listing can be a while ago and the access can have ended since.
             const { size, updatedAt: modified } = (await drive.resolveFile(mount.id, id)).path;
