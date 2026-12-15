@@ -119,6 +119,10 @@ describe('a name made safe for a zip', () => {
         ['Lpt9.a.b', 'Lpt9_.a.b'],
         ['CONSOLE', 'CONSOLE'],
         ['COM0', 'COM0'],
+        ['CONIN$', 'CONIN$_'],
+        ['conout$.txt', 'conout$_.txt'],
+        ['COM¹', 'COM¹_'],
+        ['lpt³.eml', 'lpt³_.eml'],
     ])('%p becomes %p', (name, safe) => {
         expect(zipSafeName(name)).toBe(safe);
     });

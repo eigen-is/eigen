@@ -25,7 +25,7 @@ type ZipFolder = { path: string; taken: ReadonlySet<string> };
 
 const REFUSED_CHARACTERS = /[/\\:*?"<>|\p{Cc}]/gu;
 const TRAILING_DOTS_AND_SPACES = /[. ]+$/;
-const WINDOWS_DEVICE = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?=\.|$)/i;
+const WINDOWS_DEVICE = /^(CON|CONIN\$|CONOUT\$|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?=\.|$)/i;
 
 export async function serveMailExport(mail: Mail, ownerId: string, sessionId: string): Promise<Response> {
     const dirs = await mail.exportFolders();
@@ -33,6 +33,7 @@ export async function serveMailExport(mail: Mail, ownerId: string, sessionId: st
         `${mail.home.mailAddress}.zip`,
         (onClosing) => mail.home.hold(onClosing),
         'The mailbox closed during a download',
+        // No abort signal: the walk reads local files a message at a time, and the stream's return() ends it there.
         () => mailEntries(mail, dirs, ownerId, sessionId),
     );
 }
