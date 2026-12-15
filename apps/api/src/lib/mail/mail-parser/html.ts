@@ -69,12 +69,22 @@ export function inlineCidImages(html: string, attachments: Attachment[]): string
         images.set(contentId, image);
         budget += image.length;
     }
-    return html.replace(/\bcid:([^'"\s]{1,256})/g, (reference, contentId: string) => {
-        const image = images.get(contentId);
+    return html.replace(/\bcid:([^'"\s]{1,256})/g, (reference, written: string) => {
+        const image = images.get(written) ?? images.get(decodeReference(written));
         if (!image || image.length > budget) return reference;
         budget -= image.length;
         return image;
     });
+}
+
+// A `cid:` URL writes its id percent-encoded (RFC 2392), and an attribute writes an & in it as `&amp;`.
+function decodeReference(written: string): string {
+    const url = written.replaceAll('&amp;', '&');
+    try {
+        return decodeURIComponent(url);
+    } catch {
+        return url; // a bare %
+    }
 }
 
 export function addressesHtml(list: EmailAddress[]): string {

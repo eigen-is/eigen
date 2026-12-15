@@ -74,6 +74,18 @@ describe("a body's inline images", () => {
         expect(html).toBe('<img src="data:image/png;base64,UE5H"> <img src="data:image/png;base64,UE5H">');
     });
 
+    test.each([
+        ['logo@x.com', 'logo%40x.com'],
+        ['a&b', 'a&amp;b'],
+        ['a&b', 'a%26b'],
+        ['logo%40x.com', 'logo%40x.com'],
+        ['50%&up', '50%&amp;up'],
+    ])('the image <%s> shows where the body writes cid:%s', (contentId, written) => {
+        expect(read(emlWithImage(contentId, `<img src="cid:${written}">`, 'PNG'))).toBe(
+            '<img src="data:image/png;base64,UE5H">',
+        );
+    });
+
     test('a reference to no image stays as written', () => {
         expect(read(emlWithImage('logo@x.com', '<img src="cid:other@x.com">', 'PNG'))).toBe(
             '<img src="cid:other@x.com">',
