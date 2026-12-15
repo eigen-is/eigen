@@ -233,7 +233,7 @@ export function EquationPropertiesPanel({ editor, fieldRef }: EquationProperties
 
     return (
         <PropertiesPanel title="Equation">
-            <div className="app-gutter border-b">
+            <PropertySection>
                 <div className="rounded border min-h-12 flex items-center justify-center overflow-x-auto p-2">
                     {preview ? (
                         <MathMount math={preview} />
@@ -241,7 +241,7 @@ export function EquationPropertiesPanel({ editor, fieldRef }: EquationProperties
                         <span className="equation-placeholder" role="img" aria-label="Empty equation" />
                     )}
                 </div>
-            </div>
+            </PropertySection>
 
             <PropertySection title="Layout">
                 <PropertyRow label="Style">

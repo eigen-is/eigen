@@ -48,7 +48,7 @@ export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailPro
     // The item is still loading, such as on an arrow key's next row.
     if (!path)
         return (
-            <DetailColumn width="large" onClose={onClose}>
+            <DetailColumn width="detail" onClose={onClose}>
                 <LoadingState />
             </DetailColumn>
         );
@@ -87,7 +87,7 @@ export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailPro
     );
 
     return (
-        <DetailColumn width="large" actions={bar} onClose={onClose}>
+        <DetailColumn width="detail" actions={bar} onClose={onClose}>
             <DrivePreview path={path} onActivate={onHeroClick} className="mb-4" />
             <h2 className="eigen-title truncate mb-3">{stripEigenExtension(path.name)}</h2>
             <div className="flex items-center gap-2 mb-4">

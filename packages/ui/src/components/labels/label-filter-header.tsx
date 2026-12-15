@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { LabelDialog } from './label-dialog';
 
-export type LabelFilterHeaderProps = {
+type LabelFilterHeaderProps = {
     labels: Label[];
     labelId: string;
 };
@@ -23,7 +23,7 @@ export function LabelFilterHeader({ labels, labelId }: LabelFilterHeaderProps) {
 
     return (
         <>
-            <div className="flex items-center justify-between h-12 app-gutter-x border-b">
+            <div className="app-toolbar justify-between">
                 <h1 className="eigen-toolbar-title flex items-center gap-2">
                     <span className="h-3 w-3 rounded-full" style={{ backgroundColor: label.color }} />
                     {label.name}

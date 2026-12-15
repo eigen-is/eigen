@@ -1,26 +1,21 @@
-// The frame every properties panel shares, such as Slides' or Docs' selection panel: a small fixed-width column at
-// the right with an optional title bar and one scroller, and the section and row grammar the panels are written in.
+// The frame every properties panel shares, such as Slides' or Docs' selection panel: a column at the
+// right with an optional title bar and one scroller, and the section and row grammar the panels are written in.
 
 import { ToolbarTitle } from '@workspace/ui/components/layout/toolbar/toolbar-title';
 import { ScrollArea } from '@workspace/ui/components/scroll-area';
 import { cn } from '@workspace/ui/lib/utils';
 import type { ReactNode } from 'react';
-import { columnWidthPx } from '../layout/app/column-widths';
 
 type PropertiesPanelProps = {
     children: ReactNode;
-    // Fixed title bar, pixel-matched to the comments/activity Column toolbar (h-12 + ToolbarTitle).
     title?: ReactNode;
 };
 
 export function PropertiesPanel({ title, children }: PropertiesPanelProps) {
     return (
-        <div
-            className="border-l bg-background shrink-0 h-full flex flex-col overflow-hidden"
-            style={{ width: columnWidthPx('small') }}
-        >
+        <div className="app-panel app-right-slot bg-background h-full flex flex-col overflow-hidden">
             {title && (
-                <div className="h-12 flex items-center app-gutter-x shrink-0 border-b">
+                <div className="app-toolbar">
                     <ToolbarTitle>{title}</ToolbarTitle>
                 </div>
             )}
@@ -34,14 +29,14 @@ export function PropertiesPanel({ title, children }: PropertiesPanelProps) {
 }
 
 type PropertySectionProps = {
-    title: string;
+    title?: string;
     children: ReactNode;
 };
 
 export function PropertySection({ title, children }: PropertySectionProps) {
     return (
-        <div className="border-b app-gutter">
-            <h4 className="eigen-section-label mb-2.5">{title}</h4>
+        <div className="app-section">
+            {title && <h4 className="eigen-section-label mb-2.5">{title}</h4>}
             <div className="space-y-2">{children}</div>
         </div>
     );

@@ -35,7 +35,7 @@ type WorkbookMenuBarProps = {
     ref?: Ref<HTMLDivElement>;
 };
 
-// The bar is a size container, so the icon row folds by the bar's own width, also when a panel narrows it.
+// The bar is a size container, so the icon row folds by the bar's own width.
 // Below 512px the menus get less padding, so they fit beside the share buttons.
 export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarProps) {
     const { context, setContext, handleUndo, handleRedo, pasteClipboard } = useContext(WorkbookContext);
@@ -57,7 +57,7 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
         setContext((draftCtx, apply) => deleteLines(draftCtx, apply, type === 'row'));
 
     return (
-        <div ref={ref} className="@container flex items-center h-12 app-gutter-x border-b border-border bg-background">
+        <div ref={ref} className="app-toolbar @container bg-background">
             <CenteredToolbar
                 left={
                     <Menubar className="@max-[512px]:**:data-[slot=menubar-trigger]:px-2">

@@ -254,10 +254,10 @@ export function Topbar({ rootRoute }: TopbarProps) {
     }, [appName, documentTitle, unreadCount]);
 
     return (
-        <header className="shrink-0" style={{ backgroundColor: 'var(--topbar-bg)' }}>
+        <header className="app-topbar">
             {/* 1fr·auto·1fr grid keeps the title / command palette at the bar's true
                 center, independent of the left (logo) and right (actions) block widths */}
-            <div className="grid h-12 items-center" style={{ gridTemplateColumns: '1fr auto 1fr' }}>
+            <div className="grid h-full items-center" style={{ gridTemplateColumns: '1fr auto 1fr' }}>
                 {/* The left block keeps the sidebar's edge even where no sidebar shows, such as in an editor, so the
                     logo stands in one place across every page */}
                 <div className={cn('flex items-center app-gutter-x', !isMobile && 'app-gutter-sidebar')}>

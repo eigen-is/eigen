@@ -1,6 +1,6 @@
 // The sheet editor's side of a comment. The grid's hover report drives the hover card, and a card opened from it or
 // from a cell opens its thread where the pointer already is. Comments open in one column in the workbook's right slot:
-// the list at ?panel=, 256 wide, and a thread at ?chat=, 400 wide, which a list row opens after a jump to its first
+// the list at ?panel= and a wider thread at ?chat=, which a list row opens after a jump to its first
 // cell. The column takes the image and chart panel's place while it is open; on a phone it covers the workbook, which
 // never remounts. The find bar keeps clear of the slot. The grid and the find bar's provider render as probes that keep
 // their props, since they are tested where they live; the column and its lifecycle are the real ones.
@@ -45,7 +45,7 @@ type GridProps = {
     };
 };
 type HoverCardProps = { onOpenCard: (cardId: string) => void } & Record<string, unknown>;
-type SearchProps = { commentSearch?: DocCommentSearch; rightInsetPx?: number; children?: ReactNode };
+type SearchProps = { commentSearch?: DocCommentSearch; rightSlot?: 'panel' | 'detail'; children?: ReactNode };
 
 const seen: {
     grid?: GridProps;
@@ -310,6 +310,7 @@ async function renderEditor(
     entries = ['/'],
     {
         isMobile = false,
+        isTablet = false,
         rows = [] as CommentEntry[] | null,
         mediaFolderId = null as string | null,
         canWrite = true,
@@ -352,7 +353,7 @@ async function renderEditor(
         sidebarHidden: false,
         setSidebarHidden: () => {},
         isMobile,
-        isTablet: false,
+        isTablet,
     };
     ({ unmount } = await renderInDocument(
         createElement(
@@ -383,7 +384,8 @@ async function renderEditor(
 }
 
 const column = () => document.querySelector<HTMLElement>('[data-slot="detail-column"] > div');
-const columnWidth = () => column()?.style.width;
+// The width class the column carries: the list's or a thread's.
+const columnRole = () => ['app-panel', 'app-detail'].find((role) => column()?.classList.contains(role));
 const button = (name: string) =>
     [...document.querySelectorAll<HTMLButtonElement>('[data-slot="detail-column"] button')].find(
         (b) => b.getAttribute('aria-label') === name || b.textContent === name,
@@ -430,11 +432,11 @@ test('the hover card floats beside the cell and reads the cards the column reads
 test.each([
     ['the hover card', () => seen.hoverCard?.onOpenCard('c1')],
     ["a cell's comment marker", () => seen.grid?.hooks.commentLifecycle.setOpenCardId('c1')],
-])('a click on %s opens the thread at 400 in the slot and moves nothing', async (_, open) => {
+])('a click on %s opens the thread at its width in the slot and moves nothing', async (_, open) => {
     await renderEditor();
     await run(open);
     expect(search().get('chat')).toBe('chat-1.eigenchat');
-    expect(columnWidth()).toBe('400px');
+    expect(columnRole()).toBe('app-panel');
     expect(threadShown()).toBe('chat-1.eigenchat');
     expect(calls).toEqual([]);
 });
@@ -443,13 +445,13 @@ test.each([
     ['Comments', 'comments', () => seen.toggleComments],
     ['Activity', 'activity', () => seen.toggleActivity],
 ])(
-    "the toolbar's %s pushes ?panel=%s and opens its list at 256 in the slot; X and Esc close it",
+    "the toolbar's %s pushes ?panel=%s and opens its list in the slot; X and Esc close it",
     async (title, panel, toggle) => {
         await renderEditor();
         await run(toggle());
         expect(search().get('panel')).toBe(panel);
         expect(historyIndex()).toBe(1);
-        expect(columnWidth()).toBe('256px');
+        expect(columnRole()).toBe('app-panel');
         expect(column()?.querySelector('.eigen-toolbar-title')?.textContent).toBe(title);
         expect(inSlot(column() ?? undefined)).toBe(true);
         await click(button('Close'));
@@ -477,16 +479,16 @@ test("a list row jumps to the card's first cell and opens its thread, and ‹ Co
     expect(calls).toEqual([['reveal', FIRST_CELL]]);
     expect(search().get('chat')).toBe('chat-1.eigenchat');
     expect(historyIndex()).toBe(1);
-    expect(columnWidth()).toBe('400px');
+    expect(columnRole()).toBe('app-panel');
     await click(button('Comments'));
     expect(search().get('chat')).toBeNull();
     expect(search().get('panel')).toBe('comments');
-    expect(columnWidth()).toBe('256px');
+    expect(columnRole()).toBe('app-panel');
 });
 
-test('a ?chat= landing opens the thread at 400 and jumps to its cell', async () => {
+test('a ?chat= landing opens the thread at its width and jumps to its cell', async () => {
     await renderEditor(['/?chat=chat-1.eigenchat']);
-    expect(columnWidth()).toBe('400px');
+    expect(columnRole()).toBe('app-panel');
     expect(threadShown()).toBe('chat-1.eigenchat');
     expect(calls).toEqual([['reveal', FIRST_CELL]]);
 });
@@ -507,7 +509,7 @@ test("a deleted comment's ?chat= opens it as deleted", async () => {
     };
     await renderEditor(['/?chat=chat-1.eigenchat'], { rows: [row] });
     expect(search().get('chat')).toBe('chat-1.eigenchat');
-    expect(columnWidth()).toBe('400px');
+    expect(columnRole()).toBe('app-panel');
     expect(column()?.textContent).toContain('This comment was deleted');
 });
 
@@ -516,7 +518,7 @@ test('a ?chat= that names no comment lands on the list by replace', async () => 
     expect(search().get('chat')).toBeNull();
     expect(search().get('panel')).toBe('comments');
     expect(historyIndex()).toBe(1);
-    expect(columnWidth()).toBe('256px');
+    expect(columnRole()).toBe('app-panel');
 });
 
 test('a palette hit in comments opens its thread from a closed column, jumps to the cell and writes ?chat=', async () => {
@@ -524,7 +526,7 @@ test('a palette hit in comments opens its thread from a closed column, jumps to 
     expect(seen.search?.commentSearch?.docKey).toBe('owner-1:m1:x1');
     await run(() => seen.search?.commentSearch?.reveal('chat-1.eigenchat'));
     expect(search().get('chat')).toBe('chat-1.eigenchat');
-    expect(columnWidth()).toBe('400px');
+    expect(columnRole()).toBe('app-panel');
     expect(calls).toEqual([['reveal', FIRST_CELL]]);
 });
 
@@ -553,7 +555,7 @@ test("a selected image's panel shows in the slot and yields to the column while 
     expect(inSlot(propertiesTitle())).toBe(true);
     await run(seen.toggleComments);
     expect(propertiesTitle()).toBeUndefined();
-    expect(columnWidth()).toBe('256px');
+    expect(columnRole()).toBe('app-panel');
     await click(button('Close'));
     expect(propertiesTitle()).toBeDefined();
 });
@@ -564,24 +566,24 @@ test('a phone shows no image panel', async () => {
     expect(propertiesTitle()).toBeUndefined();
 });
 
-test("the find bar's inset follows the slot: none empty, the panel's or the list's 256, a thread's 400", async () => {
-    const grid = await renderEditor();
-    expect(seen.search?.rightInsetPx).toBeUndefined();
+test("the find bar's inset follows the slot: none empty, the panel's or the list's width, a tablet's thread's", async () => {
+    const grid = await renderEditor(['/'], { isTablet: true });
+    expect(seen.search?.rightSlot).toBeUndefined();
     await run(() => grid.hooks.onActiveObjectChange(image));
-    expect(seen.search?.rightInsetPx).toBe(256);
+    expect(seen.search?.rightSlot).toBe('panel');
     await run(() => grid.hooks.onActiveObjectChange(null));
     await run(seen.toggleComments);
-    expect(seen.search?.rightInsetPx).toBe(256);
+    expect(seen.search?.rightSlot).toBe('panel');
     await click(listRow());
-    expect(seen.search?.rightInsetPx).toBe(400);
+    expect(seen.search?.rightSlot).toBe('detail');
     await click(button('Close'));
-    expect(seen.search?.rightInsetPx).toBeUndefined();
+    expect(seen.search?.rightSlot).toBeUndefined();
 });
 
 test('on a phone the find bar spans the screen', async () => {
     await renderEditor(['/'], { isMobile: true });
     await run(seen.toggleComments);
-    expect(seen.search?.rightInsetPx).toBeUndefined();
+    expect(seen.search?.rightSlot).toBeUndefined();
 });
 
 // The grid asks for the card on a cell of the open tab, which the host finds in the book.

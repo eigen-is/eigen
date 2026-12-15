@@ -45,7 +45,7 @@ export function DriveLocationField({
 
     return (
         <>
-            <Field className="px-6 pb-2">
+            <Field className="px-(--app-dialog-p) pb-2">
                 <FieldLabel>Location</FieldLabel>
                 {/* Collapsed, the toggle's hit area stretches over the whole bar. Open, it shrinks to its own box,
                     so the crumbs before it stay clickable. */}
@@ -95,7 +95,7 @@ export function DriveLocationField({
             </Field>
 
             {expanded && (
-                <div className="flex-1 overflow-hidden border-t px-6 pb-2 pt-2">
+                <div className="flex-1 overflow-hidden border-t px-(--app-dialog-p) pb-2 pt-2">
                     <DriveBrowser
                         value={value}
                         onChange={onChange}

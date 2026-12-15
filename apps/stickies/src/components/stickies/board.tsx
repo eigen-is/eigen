@@ -31,7 +31,6 @@ import { useEigenDocEditorSearch } from '@workspace/ui/components/drive';
 import {
     CollabDocumentGate,
     ColumnLayout,
-    columnWidthPx,
     DetailColumn,
     Column as LayoutColumn,
     PhoneDetail,
@@ -160,7 +159,7 @@ export function StickiesBoard({
     );
     const activityOpen = panel === 'activity';
     const activityColumn = activityOpen ? (
-        <DetailColumn width="small" title="Activity" onClose={close} fill>
+        <DetailColumn width="panel" rightSlot title="Activity" onClose={close} fill>
             <div className="h-full overflow-y-auto">
                 <ActivityPanel path={path} onOpenCard={setOpenCardId} onOpenChat={openChat} />
             </div>
@@ -296,8 +295,7 @@ export function StickiesBoard({
                             onOpenChange={(open) => {
                                 if (open && isMobile && activityOpen) close();
                             }}
-                            barClassName="top-14"
-                            rightInsetPx={activityOpen && !isMobile ? columnWidthPx('small') : undefined}
+                            rightSlot={activityOpen && !isMobile ? 'panel' : undefined}
                         >
                             <LayoutColumn
                                 id="board"

@@ -77,7 +77,7 @@ function DriveFilePickerBody({
             className="flex min-h-0 flex-1 flex-col gap-4"
         >
             {/* Edge to edge from sm up. A phone keeps the padding, so the drive select above the folders stays inset. */}
-            <div className="min-h-0 flex-1 overflow-hidden sm:-mx-6">
+            <div className="min-h-0 flex-1 overflow-hidden sm:-mx-(--app-dialog-p)">
                 <DriveBrowser
                     value={location}
                     onChange={setLocation}

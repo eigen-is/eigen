@@ -69,7 +69,7 @@ export function CardBody({
     };
 
     return (
-        <div className="app-gutter-x pt-1 pb-4">
+        <div className="app-gutter">
             <DetailItemBlock
                 title={title}
                 color={color}

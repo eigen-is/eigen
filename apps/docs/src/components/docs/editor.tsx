@@ -42,7 +42,7 @@ import {
     CommentLifecycleMenuItems,
     CommentMenuItems,
     CommentsColumn,
-    THREAD_BLOCK_TOP_PX,
+    threadBlockTopPx,
     useCommentsColumn,
 } from '@workspace/ui/components/comments';
 import {
@@ -55,14 +55,7 @@ import {
 } from '@workspace/ui/components/context-menu';
 import { DrivePickerWithUpload } from '@workspace/ui/components/drive';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
-import {
-    CollabDocumentGate,
-    Column,
-    columnWidthPx,
-    UnsyncedEditsGuard,
-    useColumnWidthPx,
-    useLayout,
-} from '@workspace/ui/components/layout/app';
+import { CollabDocumentGate, Column, UnsyncedEditsGuard, useLayout } from '@workspace/ui/components/layout/app';
 import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-provider';
 import { useProseMirrorSearchController } from '@workspace/ui/components/search/prosemirror-search-controller';
 import { SearchHighlight } from '@workspace/ui/components/search/prosemirror-search-highlight';
@@ -274,6 +267,11 @@ const TiptapEditor = ({
     };
 
     const [setScrollContainer, scrollSize] = useElementSize(scrollContainerRef);
+    // The widths of what can lie over the page, each read off a probe, so they are known before it opens and follow
+    // layout.css.
+    const [setPanelProbe, { width: panelPx }] = useElementSize<HTMLDivElement>();
+    const [setDetailProbe, { width: detailPx }] = useElementSize<HTMLDivElement>();
+    const [setOutlineProbe, { width: outlinePx }] = useElementSize<HTMLDivElement>();
 
     // This measures the border box, which useElementSize does not. It also stays quiet while the page is unscaled,
     // so a doc that needs no scaling never re-renders when it grows.
@@ -495,7 +493,7 @@ const TiptapEditor = ({
             if (scroller) {
                 const top = editor.view.coordsAtPos(editor.state.selection.from).top;
                 scroller.scrollTo({
-                    top: scroller.scrollTop + top - scroller.getBoundingClientRect().top - THREAD_BLOCK_TOP_PX,
+                    top: scroller.scrollTop + top - scroller.getBoundingClientRect().top - threadBlockTopPx(),
                     behavior: prefersReducedMotion() ? 'auto' : 'smooth',
                 });
             }
@@ -632,11 +630,12 @@ const TiptapEditor = ({
             (canWrite && selectionPanel !== 'document' && (selectionPanel !== 'chart' || activeEditor === editor)));
     // The right slot's width: a properties panel's or the comments list's, or a thread's while one is open. The slot is
     // an absolute overlay, so it covers all of the scroll box's content box but its p-4 gutter.
-    const slotPx = useColumnWidthPx(column.open ? column.width : 'small');
+    const slotPx = column.open && column.width === 'detail' ? detailPx : panelPx;
     const panelIntrusionPx = slotPx - 16;
     // Past this the panel clears the centered page outright and every value below is pinned, so the math stops there.
     const panelClearWidth = 2 * (textColumnRight + panelIntrusionPx) - page.width;
-    const containerWidth = Math.min(scrollSize.width, panelClearWidth);
+    // A phone lays nothing over the page, and its probes are as wide as the screen.
+    const containerWidth = isMobile ? scrollSize.width : Math.min(scrollSize.width, panelClearWidth);
 
     // Slide the centered page left by its overlap with the panel; only shrink once the slack runs out.
     const centeredSlack = Math.max(0, (containerWidth - page.width) / 2);
@@ -655,7 +654,7 @@ const TiptapEditor = ({
     const widest = isMobile ? room : (TEXT_WIDTHS[textWidth].px ?? room - 2 * FULL_WIDTH_GUTTER_PX);
     // The outline is an absolute overlay too. It covers the scroll box's p-4 gutter as well, which a page-less column
     // keeps as room between the outline and the text.
-    const roomStart = outlineOverlayShown ? columnWidthPx('small') : 0;
+    const roomStart = outlineOverlayShown ? outlinePx : 0;
     const roomEdge = showSidebar ? room - panelIntrusionPx : room;
     const centeredWidth = Math.min(widest, room);
     const centeredLeft = (room - centeredWidth) / 2;
@@ -767,8 +766,7 @@ const TiptapEditor = ({
                         commentSearch={commentSearch}
                         initialSearchTerm={initialSearchTerm}
                         onOpenChange={handleSearchOpenChange}
-                        barClassName="top-14"
-                        rightInsetPx={showSidebar ? slotPx : undefined}
+                        rightSlot={!showSidebar ? undefined : column.open ? column.width : 'panel'}
                         // These don't focus the editor, so the focus stays in the bar and the user can keep replacing
                         // after ⌘Z.
                         onUndo={() => editor.commands.undo()}
@@ -975,6 +973,11 @@ const TiptapEditor = ({
                                             />
                                         )}
                                     </div>
+                                </div>
+                                <div aria-hidden className="invisible absolute inset-x-0 top-0 h-0">
+                                    <div ref={setPanelProbe} className="app-panel" />
+                                    <div ref={setDetailProbe} className="app-detail" />
+                                    <div ref={setOutlineProbe} className="app-sidebar" />
                                 </div>
                                 {/* The stable gutter ends the panel left of the scrollbar. The outline lies over the
                                     page's left side, so like a panel it moves no page. */}

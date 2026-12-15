@@ -28,16 +28,14 @@ async function surfaceOf(element: React.ReactElement) {
     };
 }
 
-test('a tile and an opened card share the indicator and dark wash, and differ in the light fill', async () => {
+test('a tile and an opened card are the same color', async () => {
     const color = eigenColor('orange', 100);
     const tile = await surfaceOf(<CardTile title="A card" color={color} />);
     const body = await surfaceOf(<CardBody title="A card" color={color} />);
-    const tileSurface = colorSurface(color, 'tile');
-    expect(tile.variables).toEqual(SURFACE_VARIABLES.map((name) => tileSurface.style[name]));
-    expect(body.variables).toEqual(SURFACE_VARIABLES.map((name) => colorSurface(color, 'panel').style[name]));
-    expect(body.variables[0]).not.toBe(tile.variables[0]);
-    expect(body.variables[2]).toBe(tile.variables[2]);
+    const surface = colorSurface(color, 'panel');
+    expect(tile.variables).toEqual(SURFACE_VARIABLES.map((name) => surface.style[name]));
+    expect(body.variables).toEqual(tile.variables);
     for (const { classes } of [tile, body]) {
-        expect(classes).toEqual(expect.arrayContaining(tileSurface.className.split(' ')));
+        expect(classes).toEqual(expect.arrayContaining(surface.className.split(' ')));
     }
 });

@@ -4,7 +4,6 @@ export { AppShell } from './app-shell';
 export { CollabDocumentGate } from './collab-document-gate';
 export type { ColumnProps } from './column-layout';
 export { Column, ColumnLayout, LIST_SCROLL_ID } from './column-layout';
-export { columnWidthPx, useColumnWidthPx } from './column-widths';
 export { CommandPaletteProvider } from './command-palette/command-palette-provider';
 export { DetailColumn } from './detail-column';
 export { DetailItemBlock, DetailMeta, DetailSection } from './detail-item';

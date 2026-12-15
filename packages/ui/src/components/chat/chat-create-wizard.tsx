@@ -286,9 +286,9 @@ function ChatCreateForm({
             onSubmit={() => run(step === 1 ? () => advance(true) : createChat)}
         >
             {step === 1 ? (
-                <div className="-mx-6 flex flex-1 flex-col min-h-0">
+                <div className="-mx-(--app-dialog-p) flex flex-1 flex-col min-h-0">
                     {teamMode ? (
-                        <div className="flex-1 px-6 pb-2">
+                        <div className="flex-1 px-(--app-dialog-p) pb-2">
                             <InfoBlock className="w-full text-sm">
                                 <div className="flex min-w-0 items-center gap-2">
                                     <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -310,7 +310,7 @@ function ChatCreateForm({
                         </div>
                     ) : (
                         <>
-                            <div ref={peopleRef} className="shrink-0 px-6 pb-2">
+                            <div ref={peopleRef} className="shrink-0 px-(--app-dialog-p) pb-2">
                                 <Label htmlFor="chat-wizard-people" className="sr-only">
                                     People
                                 </Label>
@@ -327,7 +327,7 @@ function ChatCreateForm({
                                     placeholder="Add people by name or email…"
                                 />
                             </div>
-                            <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-6 pb-2">
+                            <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-(--app-dialog-p) pb-2">
                                 {picked.map((person) => (
                                     <div
                                         key={person.email}
@@ -373,12 +373,12 @@ function ChatCreateForm({
                     )}
                 </div>
             ) : (
-                <div className="-mx-6 flex flex-1 flex-col min-h-0">
+                <div className="-mx-(--app-dialog-p) flex flex-1 flex-col min-h-0">
                     <TextField
                         ref={nameRef}
                         id="chat-wizard-name"
                         label="Name"
-                        className="shrink-0 px-6 pb-2"
+                        className="shrink-0 px-(--app-dialog-p) pb-2"
                         value={name}
                         onChange={(value) => {
                             setTypedName(value);
@@ -389,7 +389,7 @@ function ChatCreateForm({
                     />
 
                     {teamMode ? (
-                        <Field className="shrink-0 px-6 pb-2">
+                        <Field className="shrink-0 px-(--app-dialog-p) pb-2">
                             <FieldLabel>Location</FieldLabel>
                             <InfoBlock className="w-full justify-start gap-2 text-sm">
                                 <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -411,7 +411,7 @@ function ChatCreateForm({
                             ownMountsOnly
                         />
                     ) : (
-                        <Field className="shrink-0 px-6 pb-2">
+                        <Field className="shrink-0 px-(--app-dialog-p) pb-2">
                             <FieldLabel>Location</FieldLabel>
                             <InfoBlock className="relative w-full gap-1.5 text-sm hover:bg-muted">
                                 <span className="text-xs">My Drive › {CHATS_FOLDER_NAME}</span>
@@ -436,7 +436,7 @@ function ChatCreateForm({
                         </Field>
                     )}
 
-                    <p className="shrink-0 px-6 pb-2 text-xs text-muted-foreground">
+                    <p className="shrink-0 px-(--app-dialog-p) pb-2 text-xs text-muted-foreground">
                         {teamMode
                             ? 'Each chat is saved as a file on the team drive.'
                             : 'Each chat is saved as a file in your Drive.'}
@@ -527,7 +527,7 @@ type MatchPanelProps = { title: string; chats: readonly ExistingChat[]; onOpen: 
 
 function MatchPanel({ title, chats, onOpen }: MatchPanelProps) {
     return (
-        <div className="shrink-0 px-6 pb-2">
+        <div className="shrink-0 px-(--app-dialog-p) pb-2">
             <div className="rounded-md border">
                 <div className="flex items-center gap-2 border-b px-3 py-2 text-sm text-muted-foreground">
                     <MessageSquare className="h-4 w-4 shrink-0" />

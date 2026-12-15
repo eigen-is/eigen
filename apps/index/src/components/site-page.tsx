@@ -41,8 +41,9 @@ export function SitePage({ color, toolbar, children }: SitePageProps) {
                     )
                 }
             >
-                {/* Its id is the router's scroll-to-top selector, so a new page opens at its top. */}
-                <div id={SITE_SCROLL_ID} className="h-full overflow-y-auto scroll-smooth">
+                {/* Its id is the router's scroll-to-top selector, so a new page opens at its top. It is positioned so it
+                    clips `sr-only` text, which is absolute and would otherwise make the window scroll past the footer. */}
+                <div id={SITE_SCROLL_ID} className="relative h-full overflow-y-auto scroll-smooth">
                     {/* The size container a carousel bleeds to the right edge of. It sits inside the scroller because
                         the scroller's own 100cqw counts a classic scrollbar, as on Windows, and overflows it. */}
                     <div className="@container flex min-h-full flex-col">

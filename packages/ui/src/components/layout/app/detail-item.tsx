@@ -1,5 +1,5 @@
 // The parts an opened item's body is built from, so a card, a comment and a calendar event read as one design in any
-// dialog: on top the item's own block, square as its tile is on its surface, in the paler panel tone of its color;
+// dialog: on top the item's own block, square and colored as its card is in a list;
 // under it a muted meta line, such as who created it; then sections under a caption, such as an event's guests or a
 // thread's activity. An opened event takes the meta line and sections without the block.
 
@@ -21,7 +21,7 @@ export function DetailItemBlock({ title, color, onClick, children }: DetailItemB
     return (
         <div
             className={cn(
-                'eigen-block px-4 py-3',
+                'eigen-block p-3',
                 surface?.className ?? 'bg-muted text-foreground',
                 onClick && 'cursor-pointer',
             )}

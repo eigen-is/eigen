@@ -1,6 +1,6 @@
 // A detail column's bar names a list, never an item: a title alone over a list, "‹ Comments" once it drilled into one
-// item, and on a phone the same "‹ Comments" over the list, closing the column. X closes it off the phone. Esc closes it too, unless a
-// handler before it used the key, the focus is in a field or a dialog is open.
+// item, and on a phone the same "‹ Comments" over the list, closing the column. X closes it off the phone. Esc closes
+// it too, unless a handler before it used the key, the focus is in a field or a dialog is open.
 import { afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '../../../happy-dom';
 import { renderInDocument } from '../../../render-in-document';
@@ -37,7 +37,7 @@ async function render({ isMobile = false, title, withBack = false, extra }: Opti
         isTablet: false,
     };
     const column = createElement(DetailColumn, {
-        width: 'medium',
+        width: 'detail',
         title,
         onBack: withBack ? onBack : undefined,
         actions: 'Actions',

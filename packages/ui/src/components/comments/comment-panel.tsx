@@ -77,7 +77,7 @@ export function CommentPanel({
                 </div>
             ) : (
                 <>
-                    <div className="space-y-2 app-gutter-x py-2">
+                    <div className="space-y-2 app-gutter">
                         {visible.map(({ card, entry }) => {
                             const prefix = titlePrefixes?.get(card.id);
                             const title = card.title || 'Comment';
