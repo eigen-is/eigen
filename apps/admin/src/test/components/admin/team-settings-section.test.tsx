@@ -27,6 +27,7 @@ const NO_ADDRESS: TeamSettingsRead = {
     address: null,
     mailbox: false,
     internalOnly: false,
+    aliases: [],
     noMemberMailbox: false,
 };
 let teamSettings: TeamSettingsRead | undefined = NO_ADDRESS;

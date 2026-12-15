@@ -21,6 +21,16 @@ export function getTeamAddress(teamId: string): TeamAddress {
     return row ?? NO_ADDRESS;
 }
 
+export function getTeamAliases(teamId: string): string[] {
+    return getAuthDrizzleDb()
+        .select({ address: mailAddress.address })
+        .from(mailAddress)
+        .where(and(eq(mailAddress.teamId, teamId), eq(mailAddress.alias, true)))
+        .orderBy(mailAddress.address)
+        .all()
+        .map((row) => row.address);
+}
+
 // The address of the team's own mailbox, or null when its mail goes to the members or this server hosts no mail.
 export function teamMailboxAddress(teamId: string): string | null {
     const { address, mailbox } = getTeamAddress(teamId);

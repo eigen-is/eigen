@@ -1,9 +1,9 @@
 // The routes to manage one team: its members, its settings, the drives it mounts with the test and harden of a
-// mount's bucket, its avatar and its mail address. Members can read the members and settings. Only an admin or the
+// mount's bucket, its avatar and its mail addresses. Members can read the members and settings. Only an admin or the
 // owner of the server can change them or read the mounts, and each change goes into the security log. The team data
 // lives in the Home of the team, its address in users3.db.
 
-import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
+import { QUOTA_MIN_MB, TEAM_ALIASES_MAX } from '@workspace/lib/constants/settings';
 import { MOUNT_STORAGE_TYPES, s3ConfigView } from '@workspace/lib/types/mount';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
@@ -12,7 +12,7 @@ import type {
     MountSettingsView,
     S3CheckResult,
     S3HardenResult,
-    TeamAddress,
+    TeamMail,
     TeamSettings,
     TeamSettingsRead,
     TeamSettingsView,
@@ -27,7 +27,7 @@ import { generateImagePreview } from '../lib/shared/thumbnails';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getTeamExists, getTeamMembers } from '../lib/team';
 import { setTeamAddress } from '../lib/team/set-team-address';
-import { getTeamAddress, teamMemberAddresses } from '../lib/team/team-address';
+import { getTeamAddress, getTeamAliases, teamMemberAddresses } from '../lib/team/team-address';
 import { writeTeamAvatar } from '../lib/user/profile';
 import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
@@ -74,7 +74,8 @@ export const teamRouter = new Elysia({ name: 'team' })
             await requireTeamAccess(user.id, id);
             const home = await getTeamHome(params.ownerId);
             const noMemberMailbox = (await teamMemberAddresses(id)).length === 0;
-            return { ...membersView(home.settings.get()), ...getTeamAddress(id), noMemberMailbox };
+            const aliases = getTeamAliases(id);
+            return { ...membersView(home.settings.get()), ...getTeamAddress(id), aliases, noMemberMailbox };
         },
         { auth: true },
     )
@@ -121,13 +122,13 @@ export const teamRouter = new Elysia({ name: 'team' })
 
     .put(
         '/team/:ownerId/address',
-        async ({ params, body, user }): Promise<TeamAddress> => {
+        async ({ params, body, user }): Promise<TeamMail> => {
             const id = teamId(params.ownerId);
             await requireTeamAdmin(user.id, id);
             if (body.address !== null) requireMailEnabled();
             if (!(await getTeamExists(id))) throw new ApiError(404, 'Team not found');
             const before = getTeamAddress(id);
-            const saved = await setTeamAddress(id, body);
+            const saved = await setTeamAddress(id, body, body.aliases);
             if (
                 saved.address !== before.address ||
                 saved.mailbox !== before.mailbox ||
@@ -149,6 +150,12 @@ export const teamRouter = new Elysia({ name: 'team' })
                 address: t.Nullable(emailSchema),
                 mailbox: t.Boolean(),
                 internalOnly: t.Boolean(),
+                aliases: t.Optional(
+                    t.Object({
+                        add: t.Optional(t.Array(emailSchema, { maxItems: TEAM_ALIASES_MAX })),
+                        remove: t.Optional(t.Array(emailSchema, { maxItems: TEAM_ALIASES_MAX })),
+                    }),
+                ),
             }),
             auth: true,
         },
