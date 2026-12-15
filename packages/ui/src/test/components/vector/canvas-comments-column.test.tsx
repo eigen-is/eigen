@@ -291,6 +291,11 @@ const pressEscape = async () => {
     await settle();
 };
 
+test('the first card in the list starts one gutter under the bar, as an opened one does', async () => {
+    await openCanvas(['/?panel=comments']);
+    expect(listRow()?.parentElement?.classList.contains('app-gutter')).toBe(true);
+});
+
 test("the toolbar's toggle pushes ?panel=comments, and closing goes back over that push", async () => {
     await openCanvas(['/']);
     await act(async () => toggleComments());
@@ -487,6 +492,7 @@ test("a deleted comment's ?chat= opens it as deleted", async () => {
     expect(search().get('chat')).toBe('thread-1.eigenchat');
     expect(columnRole()).toBe('app-detail');
     expect(column()?.textContent).toContain('This comment was deleted');
+    expect(column()?.querySelector('.app-gutter')?.textContent).toContain('This comment was deleted');
 });
 
 test('a click opens the thread with its reply box focused, a landing does not', async () => {

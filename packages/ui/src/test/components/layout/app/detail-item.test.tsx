@@ -1,4 +1,4 @@
-// An opened item's body is one anatomy: its block on top, square, in the paler panel tone of its color or muted
+// An opened item's body is one anatomy: its block on top, square, in the color of its card in a list or muted
 // without one, with its title inside; a muted meta line; then sections under a small-caps caption, 24px apart.
 import { expect, test } from 'bun:test';
 import { eigenColor } from '@workspace/lib/constants/colors';

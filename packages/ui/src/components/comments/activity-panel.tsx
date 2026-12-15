@@ -26,7 +26,7 @@ export function ActivityPanel({ path, onOpenCard, onOpenChat }: ActivityPanelPro
             <p className="text-xs">No activity yet</p>
         </div>
     ) : (
-        <div className="py-1">
+        <div className="pt-[calc(var(--app-gutter-y)-0.625rem)] pb-1">
             <ActivityEventList
                 path={path}
                 events={events}

@@ -152,7 +152,7 @@
 
     /* The scrolling body of a detail column. */
     .app-detail-body {
-        padding: 1rem var(--app-gutter-x) 1.5rem;
+        padding: var(--app-gutter-y) var(--app-gutter-x) 1.5rem;
     }
 
     .app-section {

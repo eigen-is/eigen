@@ -41,9 +41,9 @@ function styleOf(className: string) {
     const element = document.createElement('div');
     element.className = className;
     document.body.append(element);
-    const { width, maxWidth, flexGrow, flexShrink, borderLeftWidth } = getComputedStyle(element);
+    const { width, maxWidth, flexGrow, flexShrink, borderLeftWidth, paddingTop } = getComputedStyle(element);
     element.remove();
-    return { width, maxWidth, flexGrow, flexShrink, borderLeftWidth };
+    return { width, maxWidth, flexGrow, flexShrink, borderLeftWidth, paddingTop };
 }
 
 test.each([
@@ -91,6 +91,13 @@ test('the right slot draws its line beside the document, and none on a phone', (
     expect(styleOf('app-right-slot').borderLeftWidth).toBe('1px');
     openWindow(768);
     expect(styleOf('app-right-slot').borderLeftWidth).toBe('0px');
+});
+
+// A panel's first section, a comment card and a detail's body start at one height under the bar.
+test('what is under a bar starts one gutter below it', () => {
+    openWindow(1440);
+    const tops = ['app-gutter', 'app-section', 'app-detail-body'].map((name) => styleOf(name).paddingTop);
+    expect(tops).toEqual(['12px', '12px', '12px']);
 });
 
 test('the widths change where the layout does', async () => {

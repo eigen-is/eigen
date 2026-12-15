@@ -115,7 +115,7 @@ export function CommentsColumn({
                                 {!thread ? (
                                     <LoadingState />
                                 ) : thread.deleted ? (
-                                    <div className="app-gutter-x pt-4">{thread.body}</div>
+                                    <div className="app-gutter">{thread.body}</div>
                                 ) : (
                                     thread.body
                                 )}
