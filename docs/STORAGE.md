@@ -280,7 +280,7 @@ Accepted: the zip is no snapshot. A file moved during the download can be missin
 
 Accepted: a server that can't be reached gives a message in Chrome only, which loads its own error page in the hidden frame. Firefox and Safari load nothing there, so Eigen says nothing, the same as for a single file's **Download**. Reopen if people report a **Download** that does nothing.
 
-Accepted: a download that breaks while Bun (1.4.5) is still sending the chunk before can take about 60 s to fail in the browser, because Bun now and then sends neither an end nor a reset. It hits 1 of 18 broken streams over a local socket, a plain `ReadableStream` does it too, and the server's `idleTimeout` doesn't change it. The download still fails and never looks complete. Reopen when Bun fixes it, or if people report downloads that hang.
+Accepted: on an API that runs on macOS, such as a dev server, a download that breaks while Bun (1.4.5) is still sending the chunk before can hang in the client until its own keepalive ends it, about 60 s with curl. The server's side is closed by then, but the client never hears it, so the server's `idleTimeout` doesn't change it, and a plain `ReadableStream` does it too. On Linux, where a server runs, none of 120 broken streams hung. The download still fails and never looks complete. Reopen if people report downloads that hang.
 
 Accepted: files go in one at a time, each on `s3` with a GET of its own, so 2,000 small files at 30 ms a request take a minute. Reading ahead would need a bound on open files and memory per download. Reopen if people find folders on S3 too slow.
 
