@@ -53,6 +53,7 @@ const TO = FROM + 86_400;
 
 // Bob's mail, calendar, chat, comment and search routes, each called by Alice with Bob's own ids under Bob's :ownerId.
 const ON_ANOTHER_OWNER: Probe[] = [
+    { route: 'GET /mail/:ownerId/export', status: 403 },
     { route: 'GET /mail/:ownerId/mailbox/:mailboxPath', status: 403 },
     { route: 'GET /mail/:ownerId/message/:id', status: 403 },
     { route: 'GET /mail/:ownerId/message/:id/download', status: 403 },

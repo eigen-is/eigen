@@ -32,7 +32,7 @@ import { isHostedAddress } from '../config/server-config';
 import { ApiError, inChunks, isEnoent, isSafePathSegment, LocalFilesystem } from '../core';
 import type { Home } from '../home';
 import { indexedEmailOf, parseEml, parseEmlBytes, parseEmlForReader } from './mail-parse';
-import type { MailFlag, MailSearchOptions, MailStoreEvents, RenamedMessage } from './mail-store';
+import type { MailExportItem, MailFlag, MailSearchOptions, MailStoreEvents, RenamedMessage } from './mail-store';
 import type { EmailFileRow } from './maildb';
 import { MailDB, RECEIVED_AT_MISSING, readMailIndexSize } from './maildb';
 import {
@@ -90,6 +90,16 @@ function safeFileId(id: string): string {
     const name = id.normalize('NFC');
     if (!isSafePathSegment(name)) throw new ApiError(400, `Invalid mail id: ${id}`);
     return name;
+}
+
+// A file or folder another program deleted or renamed meanwhile, which a walk over the Maildir passes by.
+async function unlessGone<T>(read: Promise<T>): Promise<T | null> {
+    try {
+        return await read;
+    } catch (e: unknown) {
+        if (isEnoent(e)) return null;
+        throw e;
+    }
 }
 
 // What a batch changed, and the messages whose file it could not change.
@@ -348,6 +358,37 @@ export class MaildirStore {
             }
         }
         return null;
+    }
+
+    // Each folder and then its messages, the standard folders first. Read from disk rather than the index, so a folder
+    // Eigen can't address and a message that doesn't parse go in too.
+    public async *exportMessages(): AsyncGenerator<MailExportItem> {
+        const standard = STANDARD_MAILBOXES.map((mailbox) => maildirFolder('', mailbox));
+        const sent = new Set<string>();
+        let before: number;
+        // No lock is held, so files and folders are renamed and moved meanwhile: look again until nothing new is found.
+        do {
+            before = sent.size;
+            const found = (await this.storage.readdir(this.basePath, { withFileTypes: true }))
+                .filter((entry) => entry.isDirectory() && entry.name.startsWith('.'))
+                .map((entry) => entry.name);
+            for (const dir of new Set([...standard, ...found.sort()])) {
+                const folder = await unlessGone(this.storage.stat(path.join(this.basePath, dir)));
+                if (!folder) continue;
+                if (!sent.has(dir)) yield { dir, modified: folder.mtime };
+                sent.add(dir);
+                for (const file of await this.messageFiles(dir)) {
+                    const id = getMailIDfromFileName(path.basename(file));
+                    const key = `${dir}/${id}`;
+                    if (sent.has(key)) continue;
+                    const stat = await unlessGone(this.storage.stat(file));
+                    const bytes = stat && (await unlessGone(this.storage.file(file).bytes()));
+                    if (!bytes) continue;
+                    sent.add(key);
+                    yield { dir, modified: stat.mtime, message: { id, bytes } };
+                }
+            }
+        } while (sent.size > before);
     }
 
     // Files any message but a draft into cur/ with its row, as a draft save does; bytes with no parse get no row and
@@ -895,12 +936,19 @@ export class MaildirStore {
 
     // Only a folder known gone is empty: on any other error, such as EACCES, a sync would drop every row.
     private async namesIn(mailbox: string, subdir: string = PATHS.MAIL.CUR): Promise<string[]> {
-        try {
-            return await this.storage.readdir(path.join(this.mailboxDir(mailbox), subdir));
-        } catch (e: unknown) {
-            if (isEnoent(e)) return [];
-            throw e;
+        return (await unlessGone(this.storage.readdir(path.join(this.mailboxDir(mailbox), subdir)))) ?? [];
+    }
+
+    // new/ before cur/, the way a message moves.
+    private async messageFiles(dir: string): Promise<string[]> {
+        const files: string[] = [];
+        for (const subdir of [PATHS.MAIL.NEW, PATHS.MAIL.CUR]) {
+            const parent = path.join(this.basePath, dir, subdir);
+            for (const entry of (await unlessGone(this.storage.readdir(parent, { withFileTypes: true }))) ?? []) {
+                if (entry.isFile() && !entry.name.startsWith('.')) files.push(path.join(parent, entry.name));
+            }
         }
+        return files;
     }
 
     private curOf(mailbox: string): string {

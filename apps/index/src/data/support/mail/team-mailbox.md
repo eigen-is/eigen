@@ -4,9 +4,9 @@ description: "Open your team's mailbox in Mail, answer from the team's address, 
 type: how-to
 category: Basics
 tags: [mail, team, shared mailbox, email]
-related: [mail/get-started, connect/mail-client, admin/teams]
+related: [mail/get-started, connect/mail-client, admin/teams, mail/download-your-mailbox]
 order: 35
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 A team mailbox holds the mail sent to your team, such as `support@`. Everyone in the team reads the same messages and answers from the team's address. An admin sets it up: see [Give a team a mail address](/support/admin/teams#give-a-team-a-mail-address).
@@ -40,3 +40,5 @@ New mail in a team mailbox sends no notification. Instead, a dot at the top of t
 ## Use your own mail app
 
 You can add the team mailbox to Thunderbird, Apple Mail, or your phone with one of your own app passwords. Sign in with the team's main address, not an alias. See [Add a team mailbox](/support/connect/mail-client#add-a-team-mailbox).
+
+To save all of the team's mail to your computer, see [Download a whole mailbox](/support/mail/download-your-mailbox).

@@ -1,6 +1,6 @@
-// The shapes the mail part of a Home and its Maildir store hand each other: a search, a flag and the
-// change events the store surfaces. Only the types live here, so the domain class and the store don't
-// import each other for them.
+// The shapes the mail part of a Home and its Maildir store hand each other: a search, a flag, the change events
+// the store surfaces and what a download of the whole mailbox reads. Only the types live here, so the domain class
+// and the store don't import each other for them.
 
 import type { EmailSummary } from '@workspace/lib/types/mail';
 
@@ -25,3 +25,6 @@ export type MailStoreEvents = {
     moved: (moved: readonly RenamedMessage[]) => void;
     deleted: (messages: readonly Pick<EmailSummary, 'id' | 'mailbox'>[]) => void;
 };
+
+// What a mailbox download reads: a folder directory, such as `.Sent` or the root that is the inbox, or a message in it.
+export type MailExportItem = { dir: string; modified: Date; message?: { id: string; bytes: Uint8Array } };

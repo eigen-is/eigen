@@ -25,7 +25,6 @@ The first readers of the public repository are self-hosters trying an install. N
 The help-center row goes last, so its articles cover what the rows before it built.
 
 - **Download a document and upload it again** ([proposal](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md)) (M, freezes each type's stored shape): One zip per document with its content, media and comments. `streamZip` (`apps/api/src/lib/core/zip.ts`) writes the zip and `openStorageFile` (`apps/api/src/lib/storage/deadline.ts`) reads the media, as they do for a folder's download ([STORAGE.md](STORAGE.md#a-streamed-zip-compresses-nothing-and-avoids-what-older-readers-refuse)). No release offers the download before the upload works.
-- **Mail: export a whole mailbox** ([#60](https://github.com/eigen-is/eigen/issues/60)) (S, route): One message downloads as an `.eml`, but nothing exports a mailbox, as `.vcf` and `.ics` do for contacts and calendars. A zip of `.eml` files, written by `streamZip` (`apps/api/src/lib/core/zip.ts`) from a walk that yields one entry per message, as the folder download does ([STORAGE.md](STORAGE.md#a-streamed-zip-compresses-nothing-and-avoids-what-older-readers-refuse)). Nothing else has to be built first.
 - **Help center: article gaps** ([HELP-CENTER.md](HELP-CENTER.md)) (S): Missing are the shortcuts of Docs, Sheets and Drive, Docs' import from another doc, a guide to working together, and links from the apps to the right article.
 
 ## P0: Data-trust foundation for 1.0

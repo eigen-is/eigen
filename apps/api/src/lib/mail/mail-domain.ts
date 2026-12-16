@@ -54,7 +54,7 @@ import { grantAccessForReferences } from './access-grants';
 import { verifyImipSender } from './imip-auth';
 import type { PartHeaders } from './mail-parser';
 import { parseMail, splitMime } from './mail-parser';
-import type { MailSearchOptions, RenamedMessage } from './mail-store';
+import type { MailExportItem, MailSearchOptions, RenamedMessage } from './mail-store';
 import type { MaildirStore } from './maildir-store';
 import type { EmlAttachment } from './mailfile';
 import { createEmlContent } from './mailfile';
@@ -308,6 +308,10 @@ export class Mail {
 
     public async messageGetFile(messageId: string): Promise<ArrayBuffer> {
         return this.store.getRawMessage(messageId);
+    }
+
+    public exportMessages(): AsyncGenerator<MailExportItem> {
+        return this.store.exportMessages();
     }
 
     public messageGetSummary(messageId: string): EmailSummary | undefined {

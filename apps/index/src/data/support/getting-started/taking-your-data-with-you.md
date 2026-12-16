@@ -4,9 +4,9 @@ description: "What you can download from Eigen, in which standard format, and wh
 type: overview
 category: Basics
 tags: [getting-started, export, download, backup, data]
-related: [chat/share-files, stickies/attach-files-to-a-card, admin/backup-contents, drive/download-files, mail/download-an-email, contacts/export-contacts, calendar/export-events, connect/overview, admin/back-up-home]
+related: [chat/share-files, stickies/attach-files-to-a-card, admin/backup-contents, drive/download-files, mail/download-an-email, mail/download-your-mailbox, contacts/export-contacts, calendar/export-events, connect/overview, admin/back-up-home]
 order: 8
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 Your data in Eigen is yours, and you can leave with it. Most apps save what you made in a standard format that other programs open. This page lists what you get from each app and links to the steps.
@@ -15,7 +15,9 @@ Your data in Eigen is yours, and you can leave with it. Most apps save what you 
 
 Save one message at a time as an `.eml` file, with its attachments inside. See [Download an email](/support/mail/download-an-email).
 
-To take the whole mailbox, connect a mail app such as Thunderbird over IMAP. It sees all your folders. See [Set up Eigen Mail in a mail client](/support/connect/mail-client).
+Download a whole mailbox as one zip file, with a folder for each mail folder and an `.eml` file for each message. See [Download a whole mailbox](/support/mail/download-your-mailbox).
+
+To move to another mail provider, connect a mail app such as Thunderbird over IMAP. It sees all your folders. See [Set up Eigen Mail in a mail client](/support/connect/mail-client).
 
 ## Contacts
 

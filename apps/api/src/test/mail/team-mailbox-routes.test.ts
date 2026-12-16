@@ -118,6 +118,7 @@ const fromDrive = ({ drive, emlId }: Mailbox) => ({
 // Every route that opens a mail account, by its own path. A route that is missing here fails the test below.
 const PROBES: Record<string, Probe> = {
     'GET /mail/:ownerId/mailboxes': {},
+    'GET /mail/:ownerId/export': {},
     'GET /mail/:ownerId/mailbox/:mailboxPath': {},
     'GET /mail/:ownerId/message/:id': {},
     'GET /mail/:ownerId/message/:id/download': {},
@@ -170,6 +171,8 @@ async function walk(user: TestUser, ownerId: string, box: Mailbox): Promise<Reco
             ...(json && { headers: { 'Content-Type': 'application/json' } }),
             body: json ? JSON.stringify(json) : probe.body?.(),
         });
+        // A zip streams while it holds the Home, so an answer nobody reads would keep it into the next test.
+        if (res.ok) await res.body?.cancel();
         answers[route] = res.ok ? '200' : `${res.status} ${await res.text()}`;
     }
     return answers;

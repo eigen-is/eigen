@@ -1,11 +1,14 @@
 // Saving something to the user's disk: bytes the page holds, a URL the browser fetches itself, a response the page
-// reads first, or the answer to a form, such as Drive's zip of a selection. Menus, toolbars and the export hooks call
-// it. Browser-only, as it needs `document`, so the backend never imports this module.
+// reads first, or the answer to a form, such as Drive's zip of a selection or a whole mailbox. Menus, toolbars and the
+// export hooks call it. Browser-only, as it needs `document`, so the backend never imports this module.
 
 import { useCallback, useState } from 'react';
+import { toast } from 'sonner';
 import type { DrivePath } from '../types/drive';
 import { getDriveDownloadUrl } from './api';
 import { appErrorFrom, messageFromBody, onMutationError } from './api-error';
+
+const STARTING_TOAST_MS = 3000;
 
 export function downloadBlob(blob: Blob, filename: string): void {
     const objectUrl = URL.createObjectURL(blob);
@@ -60,13 +63,18 @@ export function triggerDownload(url: string, filename = ''): void {
     a.remove();
 }
 
-// Posts the fields as a form into a hidden frame, so the browser saves the answer straight to disk, however big. A
-// download loads nothing in the frame, so what does load there is a refusal.
-export function submitDownload(url: string, fields: Record<string, string>, onRefused: (error: Error) => void): void {
+// Posts the fields as a form into a hidden frame, or sends a GET without any, so the browser saves the answer straight
+// to disk, however big. The page can't follow such a download, so a toast only says that it starts.
+export function submitDownload(url: string, what: string, fields?: Record<string, string>): void {
+    const starting = toast.loading(`Starting download of ${what}`);
+    // Sonner never closes a loading toast by itself.
+    setTimeout(() => toast.dismiss(starting), STARTING_TOAST_MS);
+
     // A frame of its own: a second submit into the same one would cancel a download that has not begun.
     const frame = document.createElement('iframe');
     frame.name = `download-${crypto.randomUUID()}`;
     frame.hidden = true;
+    // A download loads nothing in the frame, so what does load there is a refusal.
     frame.addEventListener('load', () => {
         const page = frame.contentDocument;
         // Some browsers also report the empty page a new frame starts with.
@@ -74,14 +82,15 @@ export function submitDownload(url: string, fields: Record<string, string>, onRe
         // Read first, since the page goes with its frame.
         const message = refusalIn(page) ?? 'The download could not start';
         frame.remove();
-        onRefused(new Error(message));
+        toast.dismiss(starting);
+        onMutationError(new Error(message));
     });
 
     const form = document.createElement('form');
-    form.method = 'post';
+    form.method = fields ? 'post' : 'get';
     form.action = url;
     form.target = frame.name;
-    for (const [name, value] of Object.entries(fields)) {
+    for (const [name, value] of Object.entries(fields ?? {})) {
         const input = document.createElement('input');
         input.type = 'hidden';
         input.name = name;

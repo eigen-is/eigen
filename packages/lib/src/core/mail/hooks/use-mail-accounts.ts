@@ -1,6 +1,6 @@
 // The accounts the signed-in user reads in the Mail app: their own when they have a mailbox here, then each of their
-// teams with one. The Mail app's URL, its account switcher and Space's Integrations page read it. A failed load of the teams
-// leaves the own account and is told as an error, so the Mail app can offer to try again.
+// teams with one. Screens that list mailboxes read it, such as the Mail app's account switcher. A failed load of the
+// teams leaves the own account and is told as an error, so a screen can offer to try again.
 
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { useMyTeams } from '@workspace/lib/home';

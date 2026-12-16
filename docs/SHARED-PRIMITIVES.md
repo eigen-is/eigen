@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2708 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2709 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1296,7 +1296,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1448)
+## Utilities & constants (1449)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1423,6 +1423,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getMailboxUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getMailComposeUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getMailDraftAttachmentUploadUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
+| `getMailExportUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getMailImportUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getMailMessageDownloadUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getPublicAvatarUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |

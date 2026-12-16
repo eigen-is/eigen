@@ -58,6 +58,26 @@ When something was stripped, the reader says "Remote images are hidden" beside a
 
 The sidebar shows the six standard mailboxes, then every other folder on disk whose name Eigen can address, so a folder a mail client made just shows up. A custom name is literal: `Projects` and `projects` are two folders. Dovecot writes non-ASCII names in modified UTF-7, which `mailboxDisplayName` decodes. Which names the store refuses: [IMAP.md](IMAP.md#a-mailbox-name-is-refused-only-for-what-breaks-a-path).
 
+## A mailbox downloads as a zip of its files
+
+Space's Mail settings download a whole mailbox, the person's own or a team's they are a member of, as one zip from `GET /mail/:ownerId/export` (`serveMailExport`, `lib/mail/mail-export.ts`). It holds a folder for each Maildir folder and one `.eml` per message, named after its id as the download of one message is, with the bytes of its file as they are and the file's mtime as its date. The walk (`MaildirStore.exportMessages`) reads the disk, not the index, because the index misses mail a person would miss: a message that doesn't parse has no row, an unread message can wait in `new/`, and a folder whose name `isValidMailboxPath` refuses is never listed ([IMAP.md](IMAP.md#a-read-answers-from-the-index)). So every dot directory goes in, with both its `new/` and its `cur/`, while `tmp/` and Dovecot's own files stay out.
+
+**The walk takes no lock and looks again until it finds nothing new.** A download can take hours, so it blocks no change: it moves nothing out of `new/`, takes no `storeLock` and starts no sync. Meanwhile a flag change renames a message's file, Dovecot moves one from `new/` to `cur/`, and a mail app moves messages and renames whole folders. A file gone by its read is passed by, and the next look over all folders finds it under its new name. What went in is known by its folder and message id, so a look that finds nothing new only lists.
+
+A folder's path in the zip nests on the `.` delimiter, decodes each segment from modified UTF-7 and takes Eigen's label for a standard top segment, so `.Junk` is `Spam/` and `.INBOX.Sub` is `Inbox/Sub/`. A separator, a control character and every character Windows refuses become `_`, trailing dots and spaces go, and a segment is cut to 255 bytes, since decoding can make it longer than it is on disk. Names that fold alike (`foldName`, as APFS and NTFS compare them) are numbered by `uniqueNames`, as Drive numbers the picks of a selection, so two folders never merge when the zip is unpacked.
+
+**Before each folder and each message is sent, the session and, for a team, the membership are checked**, as Drive's zip download checks its caller ([STORAGE.md](STORAGE.md#a-folder-or-a-selection-downloads-as-one-zip-made-while-it-is-sent)), so nothing is sent after a sign-out, a deleted account or a removal from the team. The download holds the Home through `zipResponse`, the same answer Drive's zip has, so a Home that closes, such as when a team is switched to copies, ends it at once. A read that fails breaks off the stream, so the browser never sees a zip that looks complete. Elysia's automatic `HEAD` for a `GET` can read the whole body to count it, so the route refuses a `HEAD` with 405 before it opens the mailbox, as `mail-export.test.ts` pins.
+
+Accepted: the zip is no snapshot, as a lock would block the mailbox for as long as the slowest browser takes. A message moved during the download, or every message of a folder renamed meanwhile, can be in twice. A message is missing only when its file is renamed at the moment it is read in every look, the last one included. Someone who keeps renaming a folder keeps their own download going. Reopen if people report doubled or missing mail.
+
+Accepted: of two files with one id in one folder, only one goes in. Such a pair is left only by a crash while a draft is saved, and the next sync of Drafts removes the older one ([IMAP.md](IMAP.md#the-files-are-the-truth-because-dovecot-writes-them-too)). Reopen if another program turns out to write such pairs.
+
+Accepted: read and starred marks are lost, as an `.eml` has no place for them. Reopen if people ask to keep them.
+
+Accepted: each message is read whole into memory, as a mail is everywhere in Eigen. Postfix's `message_size_limit` and `EML_MAX_BYTES` are 25 MB, but Dovecot sets no limit on an IMAP APPEND, so a message filed by a mail app can be larger. Reopen if an export runs a server short of memory.
+
+Accepted: nothing limits how many downloads run, and none writes a security log line, because a member can copy the same mail over IMAP, which has no limit and no line either. Each download holds its Home until it ends. Reopen if downloads show up in the server's load.
+
 ## The list pages by keyset and patches every change
 
 A mailbox of 50,000 messages is 34 MB as one list. So the app loads it a page at a time, and a change patches the loaded pages instead of fetching them again.

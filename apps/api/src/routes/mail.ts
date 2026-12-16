@@ -1,7 +1,7 @@
-// The routes of the mail app: mailboxes, messages, drafts, sending, attachments with their previews, and import. They
-// also include the local delivery route that the mail server calls for each incoming message. The owner in the URL is
-// the signed-in user or a team they are in, and resolveMail refuses anyone else, or an owner with no mailbox here. A
-// server without hosted mail refuses all of them.
+// The routes of the mail app: mailboxes, messages, drafts, sending, attachments with their previews, import, and a
+// whole mailbox as a zip. They also include the local delivery route that the mail server calls for each incoming
+// message. The owner in the URL is the signed-in user or a team they are in, and resolveMail refuses anyone else, or an
+// owner with no mailbox here. A server without hosted mail refuses all of them.
 
 import { EML_MAX_BYTES, MAX_SEND_REFERENCES } from '@workspace/lib/constants/mail';
 import type { BulkResult } from '@workspace/lib/types/bulk';
@@ -27,6 +27,7 @@ import { ApiError, NOT_AN_EMAIL_FILE, readBoundedBodyBytes } from '../lib/core';
 import { readImportSourceBytes } from '../lib/drive';
 import { resolveMail } from '../lib/mail/get-mail';
 import { attachFromDrive, mailboxDeliver, messageGet, saveAttachmentsToDrive } from '../lib/mail/mail';
+import { serveMailExport } from '../lib/mail/mail-export';
 import { answerMailMessage, answerMailPart, serveMailPart } from '../lib/mail/serve-mail-part';
 import {
     assertEmlPreviewable,
@@ -117,6 +118,15 @@ export const mailRouter = new Elysia({ name: 'mail' })
         '/mail/:ownerId/mailboxes',
         async ({ params, user }): Promise<MaildirMailbox[]> => {
             return await (await resolveMail(user, params.ownerId)).mailboxesList();
+        },
+        { auth: true },
+    )
+    .get(
+        '/mail/:ownerId/export',
+        async ({ params, request, user, session }): Promise<Response> => {
+            // Elysia answers a HEAD by reading the whole body to count it, which here is the whole mailbox.
+            if (request.method === 'HEAD') return new Response(null, { status: 405, headers: { Allow: 'GET' } });
+            return serveMailExport(await resolveMail(user, params.ownerId), params.ownerId, session.id);
         },
         { auth: true },
     )
