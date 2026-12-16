@@ -201,7 +201,11 @@ describe('CalDAV round-trip fidelity', () => {
                 ]),
             );
 
-            await mailing(async () => webSave((await rowOf(uid)).id, { title: 'Kitchen sink, renamed' }));
+            // The room hears of the rename after the save answers: a mail still on its way would reach the next test.
+            await mailing(async (sent) => {
+                await webSave((await rowOf(uid)).id, { title: 'Kitchen sink, renamed' });
+                await untilMailed(sent, 'room42@x.com');
+            });
 
             const after = snapshot(masterIn(await getIcs(uid)));
             expect(after['summary']).toEqual([['summary', {}, 'text', 'Kitchen sink, renamed']]);

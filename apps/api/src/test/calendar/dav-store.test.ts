@@ -417,6 +417,23 @@ describe('a window that opens inside a repeated occurrence', () => {
     });
 });
 
+// Eigen draws no RDATE, so it can't tell which days such a resource reaches: the client gets it and decides.
+test('a window query always returns a resource with dates Eigen does not expand', async () => {
+    const harness = await makeCalendar();
+    const calendarId = await defaultCalendarId(harness);
+    await put(harness.instance, calendarId, 'plain.ics', vcal(event('plain@eigen', 'Plain')));
+    const listed = event('listed@eigen', 'Listed', ['RDATE:20260601T100000Z']);
+    await put(harness.instance, calendarId, 'listed.ics', vcal(listed));
+
+    const found = await harness.instance.getResourcesInRange(
+        calendarId,
+        new Date('2026-06-01T00:00:00Z'),
+        new Date('2026-06-02T00:00:00Z'),
+    );
+
+    expect(found.map((resource) => resource.uri)).toEqual(['listed.ics']);
+});
+
 describe('a query window wider than one expansion', () => {
     const CAREER = [new Date('2010-01-01T00:00:00Z'), new Date('2040-01-01T00:00:00Z')] as const;
     const at = (uid: string, start: string, extra: string[] = []) =>

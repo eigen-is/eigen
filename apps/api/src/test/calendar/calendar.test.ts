@@ -103,6 +103,8 @@ describe('Calendar', () => {
 
         test('update calendar name and color', async () => {
             const work = await newCalendar(alice, 'Work');
+            const { shares } = await shareWith(alice, work.id, [{ targetId: bob.id, permission: 'read' }]);
+            expect(shares).toHaveLength(1);
             const res = await call(alice, 'PUT', `${calendarsUrl(alice)}/${work.id}`, {
                 name: 'Work Projects',
                 color: '#4285f4',
@@ -110,6 +112,8 @@ describe('Calendar', () => {
             const updated = await assertJson<CalendarItem>(res);
             expect(updated.name).toBe('Work Projects');
             expect(updated.color).toBe('#4285f4');
+            // The request names no shares, so it takes nobody's access away.
+            expect(updated.shares).toEqual(shares);
         });
 
         test('delete non-default calendar succeeds', async () => {

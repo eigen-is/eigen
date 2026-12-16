@@ -510,6 +510,28 @@ describe('clearing a field', () => {
     });
 });
 
+// ical.js writes these values as they are, so a line break in one would start a line of its own.
+describe('a line break in a value written raw', () => {
+    const url = 'https://example.com/a\r\nATTENDEE:mailto:mallory@evil.example\nDTSTART:20300101T000000Z';
+
+    test.each([
+        ['a new event', () => buildResource([{ ...MASTER, data: { ...MASTER.data, url } }])],
+        [
+            'an edit',
+            () => {
+                const resource = buildResource([MASTER]);
+                patchEvent(resource, null, { data: { url } }, CTX);
+                return resource;
+            },
+        ],
+    ])('%s adds no line to the file', (_what, build) => {
+        const written = masterOf(parseResource(serializeResource(build())));
+        expect(written.getAllProperties('url')).toHaveLength(1);
+        expect(written.getAllProperties('attendee').map((a) => a.getFirstValue())).toEqual(['mailto:bob@x.com']);
+        expect(written.getAllProperties('dtstart')).toHaveLength(1);
+    });
+});
+
 describe('stamp trust', () => {
     const stored = () => parseResource(serializeResource(buildResource([MASTER, OVERRIDE, EXCLUSION])));
 

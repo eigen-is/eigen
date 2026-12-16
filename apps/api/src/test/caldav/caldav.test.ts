@@ -265,6 +265,31 @@ describe('CalDAV', () => {
             expect((await dav('GET', hrefOf(uri))).status).toBe(404);
         });
 
+        test('DELETE with a stale If-Match is 412 and keeps the event', async () => {
+            const { uri } = await stored('Kept');
+            expect((await dav('DELETE', hrefOf(uri), undefined, { 'If-Match': '"stale-etag"' })).status).toBe(412);
+            expect(await getIcs(uri)).toContain('SUMMARY:Kept');
+        });
+
+        test('a second uri claiming a stored UID is 409 no-uid-conflict naming the holder', async () => {
+            const { uid, uri } = await stored('Holder');
+            const second = `${crypto.randomUUID()}.ics`;
+            const res = await putIcs(second, ics(uid, 'Second home'));
+            expect(res.status).toBe(409);
+            expect(await res.text()).toContain(
+                `<C:no-uid-conflict><D:href>${hrefOf(uri)}</D:href></C:no-uid-conflict>`,
+            );
+            expect((await dav('GET', hrefOf(second))).status).toBe(404);
+        });
+
+        test('changing the UID of a stored event is a bare 409 no-uid-conflict and keeps the event', async () => {
+            const { uri } = await stored('Holder');
+            const res = await putIcs(uri, ics(crypto.randomUUID(), 'Another UID'));
+            expect(res.status).toBe(409);
+            expect(await res.text()).toContain('<C:no-uid-conflict/>');
+            expect(await getIcs(uri)).toContain('SUMMARY:Holder');
+        });
+
         // --- RFC 7232 If-Match / If-None-Match on the write seam (mirrors the CardDAV precondition tests) ---
 
         test('If-Match: * succeeds against an existing event for PUT and DELETE', async () => {
