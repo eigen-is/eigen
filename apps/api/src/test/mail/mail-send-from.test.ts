@@ -131,6 +131,22 @@ describe('The From of a draft and a send', () => {
         expect(sent).toEqual([]);
     });
 
+    // An account beside a team's alias, as a race or a restore can leave, gets the alias's mail.
+    test("a team mailbox can't send from an alias an account holds", async () => {
+        captureSends();
+        const taken = fresh('taken');
+        await createTestUser(taken, 'testpassword123', 'Taken');
+        const teamId = await teamMailbox(fresh('desk'));
+        getAuthDrizzleDb().insert(mailAddress).values({ address: taken, teamId, alias: true }).run();
+
+        const res = await call(member, 'POST', `/mail/${teamOwnerId(teamId)}/message/send`, {
+            mail: { subject: 'Taken', text: 'Hello.', to: CUSTOMER, from: fromOf(taken) },
+        });
+
+        expect(res.status).toBe(403);
+        expect(sent).toEqual([]);
+    });
+
     test("a send from an alias goes out from it and lands in the team's Sent with it", async () => {
         captureSends();
         const subject = `From press ${crypto.randomUUID()}`;

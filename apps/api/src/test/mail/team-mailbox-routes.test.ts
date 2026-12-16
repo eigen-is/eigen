@@ -7,8 +7,6 @@ import type { DraftAttachmentUpload, Email, EmailSummary } from '@workspace/lib/
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import type { MyTeam, TeamAddress } from '@workspace/lib/types/settings';
-import { mailAddress } from '../../../auth-schema';
-import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getTeamHome } from '../../lib/home';
@@ -515,18 +513,6 @@ test("my teams list a team mailbox's aliases, and none for a team on copies", as
 
     const aliasesOf = (id: string) => findOrFail(teams, (team) => team.id === id).mailAliases;
     expect([desk, copies, teamId].map(aliasesOf)).toEqual([[press], [], []]);
-});
-
-// An account beside an alias, as a race or a restore can leave, gets the alias's mail, so the team can't write from it.
-test("my teams leave out an alias an account holds, as the alias's mail goes to the account", async () => {
-    const taken = fresh('taken');
-    const desk = await makeTeam(fresh('desk'), true, [member]);
-    await createTestUser(taken, PASSWORD, 'Taken');
-    getAuthDrizzleDb().insert(mailAddress).values({ address: taken, teamId: desk, alias: true }).run();
-
-    const teams = await assertJson<MyTeam[]>(await call(member, 'GET', `/home/${member.id}/my-teams`));
-
-    expect(findOrFail(teams, (team) => team.id === desk).mailAliases).toEqual([]);
 });
 
 test("my teams name a team mailbox's address while a restore keeps the team's Home shut", async () => {
