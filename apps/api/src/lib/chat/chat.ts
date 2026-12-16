@@ -350,25 +350,34 @@ export class ChatRoom {
 
     public async deleteMessage(messageId: string, deleter: Caller): Promise<void> {
         const live = schema.liveMessage(messageId);
-        const existing = await this.withDb(async (db) => {
+        const { existing, unnamed } = await this.withDb(async (db) => {
             const existing = await db.select().from(schema.messages).where(live).get();
             if (!existing || !isReference(existing.author, deleter)) {
                 throw new ApiError(404, 'Message not found or not owned');
             }
             await db.update(schema.messages).set({ deletedAt: new Date(), content: '' }).where(live);
-            return existing;
+            // Anyone who may post can name any file here, so a file goes only once no live message names it. Read after
+            // the update, so of two deletes at once the last still takes it.
+            const unnamed = db.all<{ name: string }>(sql`
+                SELECT value AS name FROM json_each(${JSON.stringify(existing.attachments ?? [])})
+                WHERE type = 'text' AND value NOT IN (
+                    SELECT attachment.value FROM ${schema.messages}, json_each(${schema.messages.attachments}) AS attachment
+                    WHERE ${isNull(schema.messages.deletedAt)}
+                )
+            `);
+            return { existing, unnamed };
         });
 
-        if (existing.attachments) {
+        if (unnamed.length > 0) {
             // An attachment is a file name in this chat's own media folder. It is looked up only there, so a
             // crafted name can't delete another path of the owner's. It goes for good, like the message.
             const { mount } = await this.drive.resolveFile(this.path.mountId, this.path.id);
             const mediaFolder = await mount.getChildByName(this.path.id, CONTAINER_MEDIA_FOLDER);
             if (mediaFolder) {
-                for (const attachment of existing.attachments) {
-                    if (typeof attachment !== 'string') continue;
-                    const media = await mount.getChildByName(mediaFolder.id, attachment);
-                    if (media) await mount.deletePath(media.id);
+                for (const { name } of unnamed) {
+                    const media = await mount.getChildByName(mediaFolder.id, name);
+                    // The lookup ignores case, so a name in another spelling finds a file the query did not ask about.
+                    if (media?.name === name) await mount.deletePath(media.id);
                 }
             }
         }

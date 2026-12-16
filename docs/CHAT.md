@@ -106,7 +106,9 @@ Accepted: once appends grow a room's only page past 50 messages, the list takes 
 
 ## A deleted message keeps its row and loses its content
 
-Delete sets `deletedAt`, empties the content and deletes the message's attachments for good from the room's `media/` folder, through the mount, like the message itself. The list hides a deleted row entirely, with no tombstone. An edit or a second delete of a deleted message answers 404, as for a missing one, so a second delete never lowers a comment's reply count again. The edit's write skips a deleted row too: a delete can land between the edit's read and its write, which would put text back on a row every member still receives.
+Delete sets `deletedAt`, empties the content and deletes the message's files for good from the room's `media/` folder, through the mount, like the message itself. A file that another live message names stays, and goes with the last message that names it: a post may name any file in the folder, and nothing stored says who uploaded one, so without this anyone who may post could delete another person's file. So deleting your own message keeps its file while someone else's message still shows it. The list hides a deleted row entirely, with no tombstone. An edit or a second delete of a deleted message answers 404, as for a missing one, so a second delete never lowers a comment's reply count again. The edit's write skips a deleted row too: a delete can land between the edit's read and its write, which would put text back on a row every member still receives.
+
+Accepted: a file uploaded for a message that isn't posted yet is named by no message, so someone who names it and deletes that message in between deletes it. The sender still has the original, on their device or in Drive, and can attach it again. Reopen if a stored file ever names its uploader.
 
 ## What waits to be sent belongs to one room
 

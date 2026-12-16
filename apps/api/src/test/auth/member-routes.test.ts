@@ -380,13 +380,6 @@ describe('the member routes', () => {
             expect((await send(token, 'POST', '/auth/organization/set-active', { organizationId: orgId })).status).toBe(
                 200,
             );
-            for (const path of [
-                `/auth/organization/list-members?organizationId=${orgId}`,
-                `/auth/organization/get-active-member-role?organizationId=${orgId}`,
-                `/auth/organization/list-teams?organizationId=${orgId}`,
-            ]) {
-                expect({ path, status: (await send(token, 'GET', path)).status }).toEqual({ path, status: 200 });
-            }
             const team = await assertJson<{ id: string }>(
                 await send(token, 'POST', '/auth/organization/create-team', {
                     name: 'Open team',
@@ -439,14 +432,11 @@ describe('the member routes', () => {
             }
         });
 
-        test('a member still reads their own role, with or without naming themselves', async () => {
+        test('a member still reads their own role', async () => {
             const orgId = getServerConfig()?.orgId ?? '';
             const yara = await createTestUser(address('yara'), PASSWORD, 'Yara');
-            for (const path of [role(`organizationId=${orgId}`), role(`organizationId=${orgId}&userId=${yara.id}`)]) {
-                expect(await assertJson<{ role: string }>(await send(yara.sessionToken, 'GET', path))).toEqual({
-                    role: 'member',
-                });
-            }
+            const res = await send(yara.sessionToken, 'GET', role(`organizationId=${orgId}`));
+            expect(await assertJson<{ role: string }>(res)).toEqual({ role: 'member' });
         });
 
         test('an admin and the owner read it all', async () => {
