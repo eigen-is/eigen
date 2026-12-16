@@ -29,6 +29,6 @@ The search at the top [looks through all your mail](/support/mail/search-your-em
 
 ## Your mail stays yours
 
-Every message is a plain `.eml` file on your server, and you can [download one](/support/mail/download-an-email) and open it anywhere. Your mailbox speaks IMAP and SMTP, so [Thunderbird, Apple Mail](/support/connect/mail-client) and [the mail app on your phone](/support/connect/overview) read the same mail. Each app gets its own [app password](/support/connect/app-passwords), which you can revoke without touching your main one.
+Every message is a plain `.eml` file on your server, and you can [download one](/support/mail/download-an-email), or [your whole mailbox](/support/mail/download-your-mailbox), and open it anywhere. Your mailbox speaks IMAP and SMTP, so [Thunderbird, Apple Mail](/support/connect/mail-client) and [the mail app on your phone](/support/connect/overview) read the same mail. Each app gets its own [app password](/support/connect/app-passwords), which you can revoke without touching your main one.
 
 Pictures a message loads from the internet stay hidden until you click Load images, so a sender can't tell when you read it.

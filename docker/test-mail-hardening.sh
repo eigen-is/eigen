@@ -5,14 +5,14 @@
 # DKIM-signs for the API but not for the Docker gateway. Then the spam filter: rspamd scores port 25 alone, leaves the
 # API's mail and the gateway's address alone, owns the X-Eigen-Spam verdict, lets mail through when it is down or hung,
 # learns with the API's password into a Valkey that keeps it, and keeps scoring without OpenDKIM. No sender can write
-# the Authentication-Results header iMIP trusts, with OpenDKIM running or not. Last, the API's side: spam lands in
+# the Authentication-Results header iMIP trusts, with OpenDKIM running or not. Then the API's side: spam lands in
 # Junk without a notification, a move across the Junk boundary teaches rspamd, and a DKIM-signed invitation from another domain
 # still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote, and a password
 # reset cuts off that person's open IMAP session and nobody else's. Then the addresses the API answers Postfix for: a
 # name nobody holds is refused at RCPT, a team's address reaches each member once, an internal-only one refuses outside
 # mail, and while the API is down new mail waits at RCPT and queued mail still moves. Then deactivating a user cuts
 # off their IMAP session and refuses their password while their mail still arrives, and reactivating lets it in again.
-# Then a folder deleted over IMAP leaves search and the storage count. Last, a team mailbox: its mail lands in the team's
+# Then a folder deleted over IMAP leaves search and the storage count. Then a team mailbox: its mail lands in the team's
 # Maildir alone, a member's app password opens it and sends as the team, more clients than Dovecot's default limit stay
 # open on it, two IMAP clients and the API write it at once without losing a message, and whatever ends a member's
 # access, or the mailbox, cuts off the open clients. Then a team's aliases: mail to one goes where the team's
@@ -2508,12 +2508,8 @@ inbox_files() {
 if should_run 47; then
     deliver_mail
     eve_email="eve-export-$RUN@$MAIL_DOMAIN"
-    eve_password="probe-$RUN-eve-password"
     eve_jar="$SCRATCH/session-eve"
-    eve_id=$(api POST /settings/users \
-        "{\"name\":\"Eve\",\"email\":\"$eve_email\",\"password\":\"$eve_password\",\"role\":\"member\"}" | first_id)
-    curl -sk -c "$eve_jar" -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
-        -d "{\"email\":\"$eve_email\",\"password\":\"$eve_password\"}" "$BASE/auth/sign-in/email" || true
+    eve_id=$(person Eve "$eve_email" "$eve_jar")
     read -r eve_key _ <<<"$(app_password "$eve_jar")"
     delivered_subject="export-delivered-probe-$RUN"
     appended_subject="export-appended-probe-$RUN"

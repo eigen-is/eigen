@@ -30,7 +30,7 @@ export function buildContentSecurityPolicy({ dev, apiHost }: SecurityPolicyOptio
     const frame = ["'self'", 'blob:'];
     // xhr, SSE and the ws collab socket. All same-origin in prod ('self' covers ws to the same origin).
     const connect = ["'self'"];
-    // The form a zip download posts.
+    // The form a zip download submits.
     const form = ["'self'"];
 
     if (dev && /^https?:\/\//.test(apiHost)) {

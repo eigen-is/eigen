@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, email, download, eml]
 related: [mail/import-an-email, mail/download-your-mailbox, mail/read-and-reply, mail/get-started]
 order: 80
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 Save any message to your computer as an `.eml` file, the standard format for a single email. The file holds the whole message: the sender, the recipients, the subject, the date, the text, and any attachments. It opens in most desktop mail programs, such as Apple Mail or Outlook.

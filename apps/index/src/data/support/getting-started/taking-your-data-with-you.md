@@ -6,7 +6,7 @@ category: Basics
 tags: [getting-started, export, download, backup, data]
 related: [chat/share-files, stickies/attach-files-to-a-card, admin/backup-contents, drive/download-files, mail/download-an-email, mail/download-your-mailbox, contacts/export-contacts, calendar/export-events, connect/overview, admin/back-up-home]
 order: 8
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 Your data in Eigen is yours, and you can leave with it. Most apps save what you made in a standard format that other programs open. This page lists what you get from each app and links to the steps.
