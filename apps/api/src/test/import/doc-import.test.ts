@@ -593,6 +593,33 @@ describe('docx import quota', () => {
         expect(await mediaNames(docPath.id)).toEqual([await docImageName(docPath.id)]);
     });
 
+    test("an editor's import is charged to the drive of the document's owner, not to the editor's own", async () => {
+        const docPath = await createDoc('quota-owner-target');
+        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docPath.id}/acl`, {
+            add: [{ id: ctx.bob.user.email, read: true, write: true }],
+        });
+        const before = await readDocJson(docPath.id);
+        const docx = await deflatedDocx(image(4));
+        // withMountRoom lowers the server default for everyone, so Bob's own drive is given room.
+        const bobDrive = (await getHome(ctx.bob.user.id)).drive;
+        const bobMount = { ...bobDrive.getMountConfig(mountId) };
+        await withMountRoom(IMAGE_BYTES / 2, async () => {
+            bobDrive.updateMount({ ...bobMount, maxSizeMB: 1024 });
+            try {
+                const res = await authedRequest(
+                    ctx.bob.user.sessionToken,
+                    `/drive/${ctx.alice.user.id}/${mountId}/file/${docPath.id}/import?mode=replace`,
+                    { method: 'POST', body: docx },
+                );
+                expect([res.status, await res.text()]).toEqual([507, 'Not enough storage left']);
+            } finally {
+                bobDrive.updateMount(bobMount);
+            }
+        });
+        expect(await readDocJson(docPath.id)).toEqual(before);
+        expect(await mediaNames(docPath.id)).toEqual([]);
+    });
+
     test('a convert whose images exceed the room is refused before the document is created', async () => {
         const uploaded = await upload(await deflatedDocx(image(3)), 'quota-convert.docx');
         await withMountRoom(IMAGE_BYTES / 2, async () => {
