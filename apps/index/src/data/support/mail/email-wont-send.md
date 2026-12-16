@@ -6,7 +6,7 @@ category: Troubleshooting
 tags: [mail, sending, attachments, errors, troubleshooting]
 related: [mail/compose-and-send, mail/attach-files]
 order: 200
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 
 When a message doesn't go, Mail tells you why, under a field or in a short message at the bottom of the window. A message that fails to send stays in your **Drafts** folder, so you can fix the problem and try again.
@@ -24,6 +24,12 @@ When a message doesn't go, Mail tells you why, under a field or in a short messa
 **The server turned the message down.** If it refused every recipient, the message at the bottom names them, such as **Delivery to alice@example.com failed**. An address on your own domain that doesn't exist, often a typo, is refused the moment you send. Check the addresses and send again from **Drafts**.
 
 If you see **Failed to send email**, the server couldn't take the message at all. If that keeps happening for everyone you write to, contact whoever runs your Eigen server.
+
+## A mail app says "From must be…"
+
+**The message shows someone else's address on your own mail domain as its sender.** An app such as Thunderbird or Apple Mail, or a printer that sends scans, can send only from the address it signed in with. Set the sender address in the app's account settings to that address.
+
+Redirecting a colleague's email fails the same way, since it keeps them as the sender. Forward the email instead.
 
 ## "This draft no longer has…"
 

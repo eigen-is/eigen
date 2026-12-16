@@ -17,8 +17,9 @@
 # open on it, two IMAP clients and the API write it at once without losing a message, and whatever ends a member's
 # access, or the mailbox, cuts off the open clients. Then a team's aliases: mail to one goes where the team's
 # address sends it, once, an internal-only team refuses outside mail there too, none of them logs in, and one removed
-# is refused at RCPT. Last a mailbox download: the zip holds a message an IMAP client left in new/ and one delivered
-# from outside, and moves nothing.
+# is refused at RCPT. Then a mailbox download: the zip holds a message an IMAP client left in new/ and one delivered
+# from outside, and moves nothing. Last, the From a mail app writes: another address of ours is refused, and every honest
+# From still goes out, signed.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -26,6 +27,7 @@
 #   PROBES=36,37,38,39,40,41 ...                   # the team mailbox alone
 #   PROBES=42,43,44,45,46 ...                      # a team's aliases alone
 #   PROBES=47 ...                                  # the mailbox download alone
+#   PROBES=1,38,48 ...                             # whom a mail app may send as
 #   HARNESS_KEEP=1 ...                             # leave the scratch install up
 #
 # Needs:  docker, openssl, nc, curl, git, unzip. The install is fresh, so the script creates the admin
@@ -2555,6 +2557,62 @@ if should_run 47; then
     fi
 else
     skip "probe 47 not selected"
+fi
+
+##############################################################################
+header "Probe 48 — a signed-in mail app puts no other address of ours in From, and every other From still goes out"
+##############################################################################
+# A new app password of Bob's, since probe 41 deletes the one team_mailbox made.
+# submit_from <login> <app password> <envelope sender> <From value>...: sends Alice one message a value in one session,
+# and prints each answer's code.
+submit_from() {
+    local dialog="EHLO $HELO_NAME\nAUTH PLAIN $(auth_plain "$1" "$2")\n" sender="$3" from
+    shift 3
+    for from in "$@"; do
+        dialog+="MAIL FROM:<$sender>\nRCPT TO:<$ALICE_EMAIL>\nDATA\n"
+        dialog+="From: $from\nTo: $ALICE_EMAIL\nSubject: $from_subject\n\nprobe\n.\n"
+    done
+    smtp465 "${dialog}QUIT\n" | tr -d '\r' |
+        sed -nE 's/^(250) 2\.0\.0 Ok: queued.*/\1/p; s/^(550) 5\.7\.1 From must be .*/\1/p' | tr '\n' ' ' || true
+}
+
+if should_run 48; then
+    deliver_mail
+    team_mailbox
+    read -r key _ <<<"$(app_password "$BOB_JAR")"
+    anvil_reserve 4
+    from_subject="from-own-probe-$RUN"
+    own=$(submit_from "$ALICE_EMAIL" "$ALICE_KEY" "$ALICE_EMAIL" "Alice <$ALICE_EMAIL>" "$ALICE_EMAIL (Alice)" \
+        "\"Alice, $BOB_EMAIL\" <$ALICE_EMAIL>" "Pat <$SENDER_FOREIGN>")
+    receipt=$(submit_from "$ALICE_EMAIL" "$ALICE_KEY" '' "Alice <$ALICE_EMAIL>")
+    team=$(submit_from "$DESK" "$key" "$DESK" "Desk <$DESK>")
+    signed=0
+    for _ in $(seq 1 30); do
+        signed=$(dc exec -T -e SUBJECT="$from_subject" eigen-api sh -c \
+            'cd /app/data/home && grep -rl "^Subject: $SUBJECT" . | xargs -r grep -l "^DKIM-Signature:.* d=$0;" | wc -l' \
+            "$MAIL_DOMAIN" 2>/dev/null | tr -dc '0-9' || true)
+        [ "$signed" = 5 ] && break
+        sleep 1
+    done
+    from_subject="from-other-probe-$RUN"
+    other=$(submit_from "$ALICE_EMAIL" "$ALICE_KEY" "$ALICE_EMAIL" "Bob <$BOB_EMAIL>" \
+        "Alice <$ALICE_EMAIL>, Bob <$BOB_EMAIL>" "Bob <${BOB_EMAIL%@*}@(x)$MAIL_DOMAIN>")
+    other+=$(submit_from "$ALICE_EMAIL" "$ALICE_KEY" '' "Bob <$BOB_EMAIL>")
+    if [ "$MAILBOX" != ready ]; then
+        no_mailbox
+    elif [ "$own$receipt$team" != '250 250 250 250 250 250 ' ]; then
+        fail "honest mail was not all taken: Alice's '$own', her read receipt '$receipt', the team's '$team'"
+    elif [ "$signed" != 5 ]; then
+        fail "$signed of the 5 honest messages from $MAIL_DOMAIN arrived with its DKIM signature"
+    elif [ "$other" != '550 550 550 550 ' ]; then
+        fail "Alice's mail app was not refused each time it wrote as <$BOB_EMAIL>: '$other'"
+    elif [ -n "$(mail_owners "$from_subject")" ]; then
+        fail "a message Alice's mail app wrote as <$BOB_EMAIL> arrived"
+    else
+        ok "Alice's mail app sends under any name, for an outside address, as a read receipt and as her team, signed for our addresses, and gets 550 5.7.1 as <$BOB_EMAIL>"
+    fi
+else
+    skip "probe 48 not selected"
 fi
 
 ##############################################################################
