@@ -6,6 +6,7 @@ import { getUserByEmail } from '../lib/user';
 import { davRequest } from './dav-test-helpers';
 import {
     authedRequest,
+    call,
     driveGet,
     driveGetList,
     driveTrash,
@@ -168,6 +169,26 @@ describe('The rate limit', () => {
         const session = await authedRequest(user.sessionToken, '/auth/get-session');
         expect(session.status).toBe(200);
         expect(session.headers.get('RateLimit-Limit')).toBeNull();
+    });
+
+    test('leaves out the event stream, but no other path that ends in /events', async () => {
+        const { user } = (await getTestContext()).alice;
+        const stream = await authedRequest(user.sessionToken, `/sse/${user.id}/events`);
+        await stream.body?.cancel();
+        expect(stream.status).toBe(200);
+        expect(stream.headers.get('RateLimit-Limit')).toBeNull();
+
+        const root = await driveGet(user.sessionToken, user.id, 'default', 'root');
+        const file = new File(['hello'], `${crypto.randomUUID()}.txt`, { type: 'text/plain' });
+        const { id } = await driveUpload(user.sessionToken, user.id, 'default', root.id, file);
+        const embed = await authedRequest(user.sessionToken, `/drive/${user.id}/default/file/${id}/embed/events`);
+        expect(embed.status).toBe(200);
+        expect(embed.headers.get('RateLimit-Limit')).toBe(String(RATE_LIMIT_PER_MINUTE));
+
+        // The limit counts a request before its body is checked, so an empty one will do.
+        const calendar = await call(user, 'POST', `/calendar/${user.id}/calendars/any/events`, {});
+        expect(calendar.status).toBe(422);
+        expect(calendar.headers.get('RateLimit-Limit')).toBe(String(RATE_LIMIT_PER_MINUTE));
     });
 
     test('keys on the client address, so one client at the limit leaves another one through', async () => {

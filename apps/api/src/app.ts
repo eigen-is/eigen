@@ -120,7 +120,7 @@ export const app = new Elysia({
                 return (
                     path === '/health' ||
                     path === '/auth/get-session' ||
-                    path.endsWith('/events') ||
+                    path.startsWith('/sse/') ||
                     path.startsWith('/p/avatar/')
                 );
             },
