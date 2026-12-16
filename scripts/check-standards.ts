@@ -471,7 +471,7 @@ const METRICS: readonly Metric[] = [
         perFile: true,
         tests: true,
         count: testTimeoutArgs,
-        fix: "A test fits bun's 5 s default: shrink its fixture, share its setup, or gate it on CI || EIGEN_SLOW_TESTS. See docs/TESTING.md § Every API test meets a seven-point checklist.",
+        fix: "A test fits bun's 5 s default: shrink its fixture, share its setup, or gate it on runSlow (test-env.ts). See docs/TESTING.md § Every API test meets a seven-point checklist.",
     },
 ];
 

@@ -1,5 +1,5 @@
-// A Calendar over a temp home with no booted app, the way the calendar store tests build one, and the reads they
-// assert with: a resource's stored bytes, its row, the projected events and the bytes the rows hold. The owner is a
+// A Calendar over a temp home of its own, the way the calendar store tests build one, and the reads they assert
+// with: a resource's stored bytes, its row, the projected events and the bytes the rows hold. The owner is a
 // real row in the server's users database, since a write looks up the people it adds.
 
 import { join } from 'node:path';
@@ -15,7 +15,7 @@ import { openTestHome } from './home-test-helpers';
 import { testRef } from './reference-test-helpers';
 import { ensureServer, present } from './setup';
 
-// One scratch root per worker, wiped by each test file's beforeAll.
+// One scratch root per test file.
 export const CALENDAR_TEST_ROOT = join(import.meta.dir, `../../../../data-test/test-calendar-${crypto.randomUUID()}`);
 
 // `reopen()` on what it returns simulates a restart.

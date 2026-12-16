@@ -1,4 +1,4 @@
-// The in-process API that API test files drive: the app booted once per worker behind ensureServer(), the seeded
+// The in-process API that API test files drive: the app booted once per file behind ensureServer(), the seeded
 // users of getTestContext(), and request helpers such as authedRequest and the drive calls. It also holds the waits
 // for work that lands after a call answers, such as eventually and collectSSE.
 
@@ -55,9 +55,8 @@ export async function stopListening(): Promise<void> {
     app.server = testServer;
 }
 
-// Runs the setup wizard exactly once per worker process. No top-level await: under `bun test --parallel`
-// (which implies `--isolate`), a suspended setup module is observed mid-evaluation by the importing test
-// file, so its exports must be defined synchronously and the server booted lazily behind this gate.
+// Runs the setup wizard once per test file. No top-level await: under `bun test --isolate` the importing test file
+// would see this module suspended mid-evaluation, so the server boots lazily behind this gate.
 let serverReady: Promise<void> | null = null;
 export function ensureServer(): Promise<void> {
     if (!serverReady) serverReady = bootServer();

@@ -1,13 +1,13 @@
 // The environment every API test file runs in, set by the preload before any test file loads: a run folder of the
-// worker's own as EIGEN_DATA_ROOT, set before the app and auth modules open their SQLite files, and the switch for
-// the suites that run only on CI or on request. setup.ts imports it first too.
+// file's own as EIGEN_DATA_ROOT, set before the app and auth modules open their SQLite files, and the switch for
+// the tests that run only on CI or on request. setup.ts imports it first too.
 
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-// Each worker gets a run folder of its own, so no worker unlinks another's open databases.
+// Each test file gets a run folder of its own, so none unlinks another's open databases.
 const TEST_DATA_ROOT = join(import.meta.dir, '../../../../data-test');
-// Longer than any run, so a folder this old belongs to a dead one and a live worker's never is.
+// Longer than any file runs, so a folder this old belongs to a finished one.
 const STALE_MS = 10 * 60 * 1000;
 
 mkdirSync(TEST_DATA_ROOT, { recursive: true });
@@ -27,7 +27,7 @@ for (const name of readdirSync(TEST_DATA_ROOT)) {
 
 export const TEST_DATA_DIR = mkdtempSync(join(TEST_DATA_ROOT, `test-${process.pid}-`));
 process.env['EIGEN_DATA_ROOT'] = TEST_DATA_DIR;
-// Production keeps backups outside the data root; here they sit in the run folder, so workers never share one and
+// Production keeps backups outside the data root; here they sit in the run folder, so files never share one and
 // the prune takes them with the rest.
 process.env['EIGEN_BACKUPS_DIR'] = join(TEST_DATA_DIR, 'backups');
 process.env['API_URL'] = 'http://localhost';
@@ -41,5 +41,5 @@ process.env['EIGEN_SSO_PRIVATE_ORIGINS'] = SSO_STUB_ORIGIN;
 mkdirSync(join(TEST_DATA_DIR, 'server'), { recursive: true });
 mkdirSync(join(TEST_DATA_DIR, 'home'), { recursive: true });
 
-// A suite of tens of seconds runs on CI and when EIGEN_SLOW_TESTS=1 asks, which takes --timeout=30000 too.
+// A test that can't fit bun's 5 s alone runs on CI and when EIGEN_SLOW_TESTS=1 asks, which takes --timeout=30000 too.
 export const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
