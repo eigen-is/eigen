@@ -409,7 +409,7 @@ export const auth = betterAuth({
         securityLogHooks,
     ],
     // A sign-in provider on a private network is trusted here: by the plugin's address check, for redirects and by the
-    // origin check on better-auth's routes. Not for CORS, or a page on its site could read signed-in API answers.
+    // origin check on better-auth's routes. Not by the API's own checks, or a page on its site could use a login here.
     trustedOrigins: [...getTrustedOrigins(), ...getSsoPrivateOrigins()],
     appName: 'eigen',
     baseURL: AUTH_BASE_URL,
