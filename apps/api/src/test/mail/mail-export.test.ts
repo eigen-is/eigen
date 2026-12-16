@@ -24,6 +24,7 @@ import { zipFolders, zipMessagePaths, zipSafeName } from '../../lib/mail/mail-ex
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { STALL_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
 import { boxDir, mailboxRows, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -35,7 +36,6 @@ import {
     eventually,
     getTestContext,
     present,
-    rejectionOf,
 } from '../setup';
 
 const STANDARD_DIRS = ['', '.Sent', '.Drafts', '.Trash', '.Junk', '.Archive'];
