@@ -23,8 +23,9 @@ beforeEach(() => {
     asked.length = 0;
     globalThis.fetch = Object.assign(
         async (input: string | URL | Request) => {
-            asked.push(new URL(input instanceof Request ? input.url : String(input)).pathname);
-            return Response.json({ failed: [], emails: [], nextCursor: null });
+            const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
+            asked.push(path);
+            return Response.json(path.endsWith('/mailboxes') ? [] : { failed: [], emails: [], nextCursor: null });
         },
         { preconnect: () => {} },
     );
