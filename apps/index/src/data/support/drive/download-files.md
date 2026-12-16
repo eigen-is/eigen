@@ -5,7 +5,7 @@ type: how-to
 tags: [drive, download, export, folder, zip]
 related: [drive/get-started, drive/preview-a-file, drive/upload-files]
 order: 50
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 Download the files you uploaded to Drive to your computer, one at a time or a whole folder at once. Documents, spreadsheets, presentations, and drawings made in Eigen download in a standard format, such as Word, Excel, or PDF.
@@ -26,7 +26,7 @@ Drive puts a folder, or everything you select, in one zip file. Select items fro
 
 On a phone, press and hold the folder or tap its **⋮** button, then tap **Download**.
 
-Nothing in the zip is compressed, so it is about as big as the files in it. If the download breaks off, start it again from the beginning.
+Once your browser shows the download, you can leave Drive and it carries on. Nothing in the zip is compressed, so it is about as big as the files in it. If the download breaks off, start it again from the beginning.
 
 <div class="eigen-callout">
 
