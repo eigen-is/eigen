@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { InviteResult } from '@workspace/lib/types';
 import { getHome } from '../../lib/home';
 import * as mailer from '../../lib/mailer/mailer';
+import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -311,7 +312,12 @@ describe('ACL Bubbling', () => {
     describe('chat write but no container write', () => {
         test('user with chat write but no container write gets 403', async () => {
             const { docId, chatId } = await docWithThread('no-doc-write-test');
-            await setAcl(chatId, { add: [{ id: ctx.bob.user.email, read: true, write: true }] });
+            // The share route refuses a thread, so this is an entry stored before it did.
+            const mount = findOrFail(
+                (await getHome(ctx.alice.user.id)).drive.getMounts(),
+                (candidate) => candidate.id === aliceMountId,
+            );
+            await mount.updatePath(chatId, { acl: [{ id: testRef(ctx.bob.user.id), read: true, write: true }] });
 
             const res = await invite(
                 ctx.bob.user.sessionToken,

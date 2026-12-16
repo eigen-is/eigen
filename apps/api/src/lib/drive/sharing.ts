@@ -31,7 +31,7 @@ import {
     referenceOfUser,
     resolveReferences,
 } from '../user/references';
-import { canReadByLink, grantsPublicRead, isTrashedChain } from './acl';
+import { canReadByLink, grantsPublicRead, isInsideDocument, isTrashedChain } from './acl';
 import type { Drive } from './drive';
 
 // Takes the paths whose ACLs count, the breadcrumb first, so a caller that read one already reads no second.
@@ -76,7 +76,7 @@ function accessFromCrumbs(owner: User, crumbs: readonly DrivePath[]): DriveACL[]
 }
 
 // For the dialog that mails a link: who each address names, whether they can read the path already, and whether an
-// admin must let them in as a guest first. The owner may share anything outside the trash.
+// admin must let them in as a guest first. The owner may share anything but a trashed path or a part of a document.
 export async function checkAccessForEmails(
     owner: User,
     mount: Mount,
@@ -117,7 +117,7 @@ export async function checkAccessForEmails(
         recipients.push({ email: address, ref, hasReadAccess, needsGuestAdmission });
     }
 
-    return { name: path.name, canShare: !isTrashedChain(crumbs), recipients };
+    return { name: path.name, canShare: !isTrashedChain(crumbs) && !isInsideDocument(crumbs), recipients };
 }
 
 export async function emailCollaborators(

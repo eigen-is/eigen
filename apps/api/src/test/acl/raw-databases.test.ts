@@ -11,6 +11,7 @@ import { getHome } from '../../lib/home/get-home';
 import { Mount } from '../../lib/mount';
 import type { User } from '../../lib/user';
 import { getUserByEmail } from '../../lib/user';
+import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     assertJson,
@@ -22,8 +23,10 @@ import {
     driveGetPermission,
     drivePost,
     drivePut,
+    driveTrash,
     driveUpload,
     eventually,
+    findOrFail,
     firstMountId,
     getTestContext,
     listenOnPort,
@@ -332,6 +335,110 @@ describe('a live reader keeps the databases', () => {
         for (const db of fx.databases) {
             expect((await authedRequest(alice.sessionToken, drive('file', db.id, 'download'))).status).toBe(200);
         }
+    });
+});
+
+// Sharing belongs to the whole document, as no screen lists the grants on its parts.
+describe('a part of a document has no sharing of its own', () => {
+    const REFUSAL = 'Share the document itself, not a part of it';
+
+    function putACL(user: TestUser, pathId: string, body: object): Promise<Response> {
+        return authedRequest(user.sessionToken, drive('path', pathId, 'acl'), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+    }
+
+    async function downloadStatus(user: TestUser, pathId: string): Promise<number> {
+        return (await authedRequest(user.sessionToken, drive('file', pathId, 'download'))).status;
+    }
+
+    async function sharingOf(pathId: string): Promise<Pick<DrivePath, 'acl' | 'visibility'>> {
+        const { acl, visibility } = await driveGet(alice.sessionToken, alice.id, mountId, `path/${pathId}`);
+        return { acl, visibility };
+    }
+
+    // A grant on a part, as a build that still took one stored it.
+    async function storeGrant(pathId: string): Promise<void> {
+        const mount = findOrFail((await getHome(alice.id)).drive.getMounts(), (m) => m.id === mountId);
+        const entry = { id: testRef(charlie.id), read: true, write: false };
+        await mount.updatePath(pathId, { acl: [entry], visibility: 'public-write' });
+    }
+
+    test('an editor who may not share the document cannot keep its databases past his removal', async () => {
+        const token = alice.sessionToken;
+        const root = await driveGet(token, alice.id, mountId, 'root');
+        const doc = await drivePost(token, alice.id, mountId, `folder/${root.id}/create/doc`, {
+            fileName: `Restricted ${crypto.randomUUID()}`,
+        });
+        await aliceEdits(doc.id, (held) => held.getText('probe').insert(0, SECRET));
+        await drivePost(token, alice.id, mountId, `file/${doc.id}/versions/save`, {});
+        const parts = await childrenOf(token, doc.id);
+        const [version] = await childrenOf(token, named(parts, 'versions').id);
+        const databases = [named(parts, 'data.db'), version];
+        await drivePut(token, alice.id, mountId, `path/${doc.id}/acl`, {
+            add: [{ id: bob.email, read: true, write: true }],
+            sharingRestricted: true,
+        });
+        expect((await putACL(bob, doc.id, { visibility: 'public-write' })).status).toBe(403);
+
+        for (const db of databases) {
+            expect(await downloadStatus(bob, db.id)).toBe(200);
+            for (const body of [
+                { visibility: 'public-write' },
+                { add: [{ id: bob.email, read: true, write: true }] },
+                { add: [{ id: charlie.email, read: true, write: false }] },
+            ]) {
+                const res = await putACL(bob, db.id, body);
+                expect([res.status, await res.text()]).toEqual([400, REFUSAL]);
+            }
+        }
+
+        await drivePut(token, alice.id, mountId, `path/${doc.id}/acl`, { remove: [testRef(bob.id)] });
+        for (const db of databases) {
+            expect(await downloadStatus(bob, db.id)).toBe(403);
+            expect(await downloadStatus(charlie, db.id)).toBe(403);
+        }
+    });
+
+    test('the owner is refused too, for every part and every way to open it', async () => {
+        const entry = { id: charlie.email, read: true, write: false };
+        for (const part of [...fx.databases, fx.versions, fx.chatFolder, fx.thread, fx.attachment, fx.picture]) {
+            for (const body of [
+                { visibility: 'public-read' },
+                { visibility: 'public-write' },
+                { visibility: 'link' },
+                { add: [entry] },
+                { add: [entry], visibility: 'private' },
+            ]) {
+                const res = await putACL(alice, part.id, body);
+                expect([part.name, res.status, await res.text()]).toEqual([part.name, 400, REFUSAL]);
+            }
+            expect(await sharingOf(part.id)).toEqual({ acl: null, visibility: 'private' });
+        }
+    });
+
+    test('a grant stored on a part stays until its entry is removed and it is set to private', async () => {
+        for (const db of fx.databases) {
+            await storeGrant(db.id);
+            expect(await downloadStatus(charlie, db.id)).toBe(200);
+            expect((await putACL(alice, db.id, { remove: [testRef(charlie.id)] })).status).toBe(200);
+            expect(await sharingOf(db.id)).toEqual({ acl: null, visibility: 'public-write' });
+            expect((await putACL(alice, db.id, { visibility: 'private' })).status).toBe(200);
+            expect(await sharingOf(db.id)).toEqual({ acl: null, visibility: 'private' });
+            expect(await downloadStatus(charlie, db.id)).toBe(403);
+        }
+    });
+
+    test('someone named on a part can still leave it, and the part stays', async () => {
+        const [dataDb] = fx.databases;
+        await storeGrant(dataDb.id);
+        const left = await driveTrash(charlie.sessionToken, alice.id, mountId, [dataDb.id]);
+        expect(await bulkFailures(left)).toEqual([]);
+        expect((await sharingOf(dataDb.id)).acl).toBeNull();
+        expect(await downloadStatus(alice, dataDb.id)).toBe(200);
+        await drivePut(alice.sessionToken, alice.id, mountId, `path/${dataDb.id}/acl`, { visibility: 'private' });
     });
 });
 
