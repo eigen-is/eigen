@@ -42,7 +42,7 @@ Download the files attached to a chat message or a card one at a time. See [Shar
 
 ## Files
 
-Download any file from Drive, or a whole folder as one zip file. The zip leaves out documents, boards, and chats, and names them in `Not in this download.txt`. Save a document as described under [Documents, spreadsheets, presentations and drawings](#documents-spreadsheets-presentations-and-drawings). Boards and chats have no file to save, so see [Chat and Stickies](#chat-and-stickies) for those. For the steps in Drive, see [Download files](/support/drive/download-files). To work with a whole drive from your computer, connect it over WebDAV. See [Mount Drive on your computer](/support/connect/mount-drive-on-your-computer).
+Download any file from Drive, or a whole folder as one zip file. The zip leaves out documents, boards, and chats, and names them in `Not in this zip.txt`. Save a document as described under [Documents, spreadsheets, presentations and drawings](#documents-spreadsheets-presentations-and-drawings). Boards and chats have no file to save, so see [Chat and Stickies](#chat-and-stickies) for those. For the steps in Drive, see [Download files](/support/drive/download-files). To work with a whole drive from your computer, connect it over WebDAV. See [Mount Drive on your computer](/support/connect/mount-drive-on-your-computer).
 
 ## If you run the server
 

@@ -179,7 +179,7 @@ A test reads a closing dialog with `holdClosingDialogs` (`packages/ui/src/test/c
 
 - The fs browser follows the viewer's own access, `browseCapabilities(canWrite, writesByName)`, with `canWrite` the same `SharedDrive.canWrite` the mutations enforce and `writesByName` the per-item check of `useWritesByName`, write held by name as moving and sharing need it ([ACL.md](ACL.md#re-share-prevention)). A read-only folder still previews, downloads, copies out and shares a link, but never renames, duplicates, trashes or converts. In a folder the viewer edits only through "Anyone signed in can edit", an item offers every write except Move to…, Share and Email collaborators, unless its own ACL names the viewer as an editor. A drag onto a folder follows Move to….
 - An open document's File menu gates its Drive rows the same way with the editor's `canWrite`: the document stands where the browser's folder stands.
-- Duplicate follows `canWrite`, not `canMove`, because the copy lands beside its source. A root item and an item shared with the viewer are never duplicated, since the server refuses a copy into the owner's folder.
+- Duplicate follows `canWrite`, not `canMove`, because the copy lands beside its source. A root item and an item shared with the viewer are never duplicated, since the server refuses a copy into the owner's folder. Compress follows the same rule, as its zip lands there too, and needs its items in one folder and at least one that can go in a zip.
 - Flat views (mime filters, per-app lists, shared by and with me) spread `.listing`, which has no move, because a flat view has no folder context.
 - Shared with me turns `canWrite` and `canRename` off, because its feed carries no per-row permission. Delete stays on and means leaving the share.
 
@@ -203,7 +203,7 @@ Every right-click and ⋮ menu composes `MenuSections` (`packages/ui/src/compone
 |---|---|
 | `open` | Open, Open in new tab, Quick preview, View comment, Reply, Forward |
 | `clipboard` | Cut, Copy, Paste, from `ClipboardMenuItems` |
-| `create` | New slide, Insert, Duplicate, Edit, Rename |
+| `create` | New slide, Insert, Duplicate, Compress, Edit, Rename |
 | `organize` | Move to, Copy to, Archive, labels, color, assign, resolve, hide, sort, filter, Clear contents |
 | `arrange` | An object's `OrderMenuSub`, a sheet tab's Move left and right |
 | `convert` | Convert to shapes, Convert to Sheet, Document or Slides |
