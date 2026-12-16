@@ -64,9 +64,8 @@ async function* mailEntries(
     }
 }
 
-// The path in the zip of each folder directory, without its trailing slash, and the folded names its child folders
-// take in it. The directories come in the order that keeps a name, so the standard six go first. A parent that is not
-// on disk still takes its path, so two children agree.
+// Each folder directory's path in the zip, without its trailing slash, and the folded names its children take there.
+// The standard six come first, so they keep their names; a parent not on disk still takes a path its children share.
 export function zipFolders(dirs: readonly string[]): (dir: string) => ZipFolder {
     const folders = new Map<string, { path: string; taken: Set<string> }>();
     const top = new Set<string>();

@@ -165,7 +165,7 @@ export class MaildirStore {
             return false;
         }
         const isNew = !(await this.storage.dirExists(this.basePath));
-        // Dovecot makes a folder only once a mail app uses it, at times without its cur/, and a mail app can delete one.
+        // Dovecot makes a folder only once a mail app uses it, at times without cur/, and a mail app can delete one.
         for (const mailbox of STANDARD_MAILBOXES) {
             if (!(await this.storage.dirExists(this.curOf(mailbox)))) await this.createMailboxDir(mailbox);
         }
@@ -367,9 +367,8 @@ export class MaildirStore {
         return null;
     }
 
-    // Every folder directory, those Eigen can't address included: the root, which is the inbox, the other standard
-    // ones, then the rest in code-unit order, so a parent comes before its children. An open mailbox has its Maildir,
-    // so the root's listing needs no unlessGone.
+    // Every folder directory, even one Eigen can't address: the standard ones, then the rest in code-unit order, so a
+    // parent comes before its children. An open mailbox has its Maildir, so the root's listing needs no unlessGone.
     public async exportFolders(): Promise<string[]> {
         const dirs: string[] = [];
         for (const entry of await this.storage.readdir(this.basePath, { withFileTypes: true })) {
@@ -390,9 +389,8 @@ export class MaildirStore {
             const stat = await unlessGone(this.storage.stat(folder));
             if (!stat) continue;
             yield { dir, modified: stat.mtime };
-            // A rename keeps a file's inode and id, so a message Dovecot moved to cur/ or a flag change renamed goes in
-            // once, while a hard-linked copy or a reused inode has another id. One gone by its read is looked for again
-            // under its new name when the folder is done.
+            // A rename keeps a file's inode and id, so a renamed message goes in once; one gone by its read is looked
+            // for again under its new name when the folder is done.
             const sent = new Set<string>();
             let missed = false;
             const message = (file: string) =>
@@ -412,10 +410,14 @@ export class MaildirStore {
             id,
             read: async () => {
                 const stat = await unlessGone(this.storage.stat(file));
-                const key = stat && `${stat.ino}:${id}`;
-                if (key && sent.has(key)) return null;
-                const bytes = stat && (await unlessGone(this.storage.file(file).bytes()));
-                if (!key || !stat || !bytes) {
+                if (!stat) {
+                    gone();
+                    return null;
+                }
+                const key = `${stat.ino}:${id}`;
+                if (sent.has(key)) return null;
+                const bytes = await unlessGone(this.storage.file(file).bytes());
+                if (!bytes) {
                     gone();
                     return null;
                 }

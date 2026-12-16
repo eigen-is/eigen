@@ -98,8 +98,8 @@ export function submitDownload(
     form.remove();
 }
 
-// The server's own words. A proxy's HTML page has none, and a page of another origin can't be read, such as the API's in
-// dev or Chrome's for a server it can't reach. Firefox and Safari load no page at all for that one.
+// The server's own words. A proxy's HTML page has none, and a page of another origin can't be read, such as the API's
+// in dev or Chrome's for a server it can't reach. Firefox and Safari load no page at all for that one.
 function refusalIn(page: Document | null): string | undefined {
     if (!page || page.contentType === 'text/html') return undefined;
     const text = page.body.textContent;

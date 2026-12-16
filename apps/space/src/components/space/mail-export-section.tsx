@@ -22,7 +22,7 @@ export function MailExportSection() {
     return (
         <SettingsSection
             title="Download your mail"
-            description="A zip with a folder for each mail folder and one .eml file per message. Read and starred marks are not kept."
+            description="A zip of .eml files, one folder per mail folder. Read and starred marks are not kept."
         >
             <SettingsRows>
                 {accounts.map((account) => (
