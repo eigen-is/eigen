@@ -203,7 +203,7 @@ Every right-click and ⋮ menu composes `MenuSections` (`packages/ui/src/compone
 |---|---|
 | `open` | Open, Open in new tab, Quick preview, View comment, Reply, Forward |
 | `clipboard` | Cut, Copy, Paste, from `ClipboardMenuItems` |
-| `create` | New slide, Insert, Duplicate, Compress, Edit, Rename |
+| `create` | New slide, Insert, Compress, Duplicate, Edit, Rename |
 | `organize` | Move to, Copy to, Archive, labels, color, assign, resolve, hide, sort, filter, Clear contents |
 | `arrange` | An object's `OrderMenuSub`, a sheet tab's Move left and right |
 | `convert` | Convert to shapes, Convert to Sheet, Document or Slides |

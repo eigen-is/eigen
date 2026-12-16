@@ -99,8 +99,8 @@ test('a listing offers Duplicate but no Move to', async () => {
         'Quick preview',
         '—',
         'Rename',
-        'Duplicate',
         'Compress',
+        'Duplicate',
         '—',
         'Copy to…',
         '—',
@@ -139,8 +139,8 @@ test('an item shared with the viewer is removed, not trashed', async () => {
 test('a multi-selection counts its items in every row and can be mailed', async () => {
     const ran = await openMenu([doc, pdf], DRIVE_CAPABILITIES.browse);
     expect(menuRows()).toEqual([
-        'Duplicate 2 items',
         'Compress 2 items',
+        'Duplicate 2 items',
         '—',
         'Move 2 items to…',
         'Copy 2 items to…',

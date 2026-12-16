@@ -151,8 +151,8 @@ describe('driveActionsFor on a multi-selection', () => {
 
     test('offers only the rows that act on a set', () => {
         expect(idsFor({ items })).toEqual([
-            'duplicate',
             'compress',
+            'duplicate',
             'move-to',
             'copy-to',
             'download',

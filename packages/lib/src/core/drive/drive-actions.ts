@@ -65,20 +65,20 @@ const DRIVE_ACTIONS: readonly DriveAction[] = [
         applies: (s) => one(s) && s.capabilities.canRename,
     },
     {
-        id: 'duplicate',
-        label: 'Duplicate',
-        pluralLabel: 'Duplicate {n} items',
-        icon: CopyPlus,
-        group: 'create',
-        applies: writesBeside,
-    },
-    {
         id: 'compress',
         label: 'Compress',
         pluralLabel: 'Compress {n} items',
         icon: FileArchive,
         group: 'create',
         applies: (s) => writesBeside(s) && zips(s) && s.items.every((item) => item.parentId === s.items[0].parentId),
+    },
+    {
+        id: 'duplicate',
+        label: 'Duplicate',
+        pluralLabel: 'Duplicate {n} items',
+        icon: CopyPlus,
+        group: 'create',
+        applies: writesBeside,
     },
     {
         id: 'move-to',
