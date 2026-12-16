@@ -10,7 +10,7 @@ import { getEigenDocInfoByType, isFolderType, stripEigenExtension } from '@works
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { aclGrants } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseOwnerId } from '@workspace/lib/types/owner';
+import { parseOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { and, asc, eq } from 'drizzle-orm';
 import type { Home } from '../home';
@@ -87,11 +87,15 @@ export async function receiveSharedPathChange(
     });
 }
 
+// A row from before the user joined the team that owns the path stays, so the user's teams are left out here: their
+// paths show in the team drive.
 export async function listSharedWithMe(sharedDb: SharedDb, user: User, mimeTypePrefix = ''): Promise<DrivePath[]> {
     const rows = sharedDb.select().from(sharedPaths).orderBy(asc(sharedPaths.sharedAt)).all();
     if (rows.length === 0) return [];
     const memberships = await getMemberships(user.id);
-    return (await readVisiblePaths(user, memberships, rows, mimeTypePrefix)).map(({ path }) => path);
+    const teams = new Set<string>(memberships.teamIds.map(teamOwnerId));
+    const others = rows.filter((row) => !teams.has(row.ownerId));
+    return (await readVisiblePaths(user, memberships, others, mimeTypePrefix)).map(({ path }) => path);
 }
 
 // Asks each owner once for all of its rows, and keeps the rows' order, each visible path beside its row.

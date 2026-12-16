@@ -505,7 +505,7 @@ describe('share reconciliation', () => {
             expect(await sharedWithMe(member.sessionToken, member.id)).toContain(file.id);
         });
 
-        test("a member who rejoins sees the team's path in its drive, not in Shared with me", async () => {
+        test("a member who rejoins no longer lists the team's path shared with them by name", async () => {
             const { teamId, team, mountId } = await teamWithDrive('rejoined');
             const member = await freshUser('Rejoiner');
             await addMember(ctx, teamId, member.id);
@@ -513,6 +513,22 @@ describe('share reconciliation', () => {
             await removeMember(teamId, member.id);
 
             await addMember(ctx, teamId, member.id);
+            await relay.drainHomeDeliveries();
+
+            expect(await sharedWithMe(member.sessionToken, member.id)).not.toContain(file.id);
+        });
+
+        // The row from the other team stays after the leave, and the join asks no owner about it.
+        test("a member who joins the team owning a path once shared with their old team doesn't list it", async () => {
+            const owning = await teamWithDrive('owning');
+            const other = await teamWithDrive('other');
+            const member = await freshUser('Mover');
+            await addMember(ctx, other.teamId, member.id);
+            const file = await teamShares(owning.team, owning.mountId, other.team);
+            expect(await sharedWithMe(member.sessionToken, member.id)).toContain(file.id);
+            await removeMember(other.teamId, member.id);
+
+            await addMember(ctx, owning.teamId, member.id);
             await relay.drainHomeDeliveries();
 
             expect(await sharedWithMe(member.sessionToken, member.id)).not.toContain(file.id);

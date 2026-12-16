@@ -13,12 +13,11 @@ import { getMemberships, getUserById, isGuest } from '../user';
 import { referenceOfUser } from '../user/references';
 import { getEntriesForTarget } from './registry';
 
-// Without a team, the target is the user's own reference, which the registry holds only for a guest. With one, the
-// team's own paths are asked too: a member sees them in the team drive, so their push drops a row from before the join.
+// Without a team, the target is the user's own reference, which the registry holds only for a guest.
 export async function reconcileShares(user: User, teamId?: string): Promise<void> {
     const target = teamId ? teamOwnerId(teamId) : referenceOfUser(user);
     const fromUserIds = await getEntriesForTarget(target);
-    if (teamId) fromUserIds.push(target);
+    if (fromUserIds.length === 0) return;
     const memberships = await getMemberships(user.id);
     for (const fromUserId of fromUserIds) {
         await reconcileSource(user, memberships, fromUserId, target);
