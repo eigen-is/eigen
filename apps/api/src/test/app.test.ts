@@ -2,7 +2,18 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { EXPORT_SUMMARY_HEADER } from '@workspace/lib/types/drive-convert';
-import { authedRequest, driveGet, driveUpload, getTestContext, listenOnPort, stopListening } from './setup';
+import { getUserByEmail } from '../lib/user';
+import { davRequest } from './dav-test-helpers';
+import {
+    authedRequest,
+    driveGet,
+    driveGetList,
+    driveTrash,
+    driveUpload,
+    getTestContext,
+    listenOnPort,
+    stopListening,
+} from './setup';
 
 describe('CORS', () => {
     test('a cross-origin download exposes its Content-Disposition and an export summary, so the dev client reads both', async () => {
@@ -28,8 +39,90 @@ describe('CORS', () => {
     });
 });
 
-// CORS covers no WebSocket, and a browser sends the session cookie from a page on a sibling subdomain, such as a login
-// system's. Needs a real listening server, since only that upgrades a request.
+const FOREIGN_ORIGIN = 'https://evil.test.eigen.is';
+
+// A browser sends the session cookie from a page on a sibling subdomain, such as a login system's, and a form there can
+// post to every route without asking CORS first.
+describe('A request with the session cookie', () => {
+    const refused = [
+        { from: 'a page of another site', origin: FOREIGN_ORIGIN },
+        { from: 'a sandboxed page', origin: 'null' },
+    ];
+    const accepted = [
+        { from: "an app's own page", headers: { Origin: 'https://test.eigen.is' } },
+        { from: 'a client that is no browser', headers: undefined },
+    ];
+
+    async function postAdminForm(headers?: Record<string, string>) {
+        const { user } = (await getTestContext()).alice;
+        const email = `form-${crypto.randomUUID()}@test.eigen.is`;
+        const res = await authedRequest(user.sessionToken, '/settings/users', {
+            method: 'POST',
+            headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ name: 'Form Admin', email, password: 'testpassword123', role: 'admin' }),
+        });
+        return { res, email };
+    }
+
+    async function postEmptyTrash(headers?: Record<string, string>) {
+        const { user } = (await getTestContext()).alice;
+        const { id: rootId } = await driveGet(user.sessionToken, user.id, 'default', 'root');
+        const file = new File(['trash'], `${crypto.randomUUID()}.txt`, { type: 'text/plain' });
+        const { id } = await driveUpload(user.sessionToken, user.id, 'default', rootId, file);
+        expect((await driveTrash(user.sessionToken, user.id, 'default', [id])).status).toBe(200);
+        const res = await authedRequest(user.sessionToken, `/drive/${user.id}/default/trash/empty`, {
+            method: 'POST',
+            headers,
+        });
+        const trash = await driveGetList(user.sessionToken, user.id, 'default', 'trash');
+        return { res, inTrash: trash.some((path) => path.id === id) };
+    }
+
+    test.each(refused)('from $from makes no admin and empties no trash', async ({ origin }) => {
+        const admin = await postAdminForm({ Origin: origin });
+        expect(admin.res.status).toBe(403);
+        expect(await admin.res.text()).toBe('This page may not use your Eigen login');
+        expect(await getUserByEmail(admin.email)).toBeNull();
+
+        const trash = await postEmptyTrash({ Origin: origin });
+        expect(trash.res.status).toBe(403);
+        expect(await trash.res.text()).toBe('This page may not use your Eigen login');
+        expect(trash.inTrash).toBe(true);
+    });
+
+    test.each(accepted)('from $from makes the admin and empties the trash', async ({ headers }) => {
+        const admin = await postAdminForm(headers);
+        expect(admin.res.status).toBe(200);
+        expect(await getUserByEmail(admin.email)).not.toBeNull();
+
+        const trash = await postEmptyTrash(headers);
+        expect(trash.res.status).toBe(200);
+        expect(trash.inTrash).toBe(false);
+    });
+
+    test('from a page of another site still reads, as a link there does', async () => {
+        const { user } = (await getTestContext()).alice;
+        const res = await authedRequest(user.sessionToken, `/drive/${user.id}/default/root`, {
+            headers: { Origin: FOREIGN_ORIGIN },
+        });
+        expect(res.status).toBe(200);
+        expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    });
+});
+
+test('a WebDAV client that names an origin of its own writes with its password', async () => {
+    const { user } = (await getTestContext()).alice;
+    const href = `/webdav/${user.id}/default/origin-${crypto.randomUUID()}.txt`;
+    const put = await davRequest('PUT', href, {
+        email: user.email,
+        headers: { Origin: FOREIGN_ORIGIN },
+        body: 'written',
+    });
+    expect(put.status).toBe(201);
+    expect(await (await davRequest('GET', href, { email: user.email })).text()).toBe('written');
+});
+
+// Needs a real listening server, since only that upgrades a request.
 describe('A WebSocket', () => {
     let port: number | undefined;
 
@@ -44,7 +137,7 @@ describe('A WebSocket', () => {
     test.each([
         { from: "an app's own page", origin: 'http://localhost:3001', opens: true },
         { from: 'a client that is no browser', origin: undefined, opens: true },
-        { from: 'a page of another site', origin: 'https://sso.example.org', opens: false },
+        { from: 'a page of another site', origin: FOREIGN_ORIGIN, opens: false },
         { from: 'a sandboxed page', origin: 'null', opens: false },
     ])('asked for by $from opens: $opens', async ({ origin, opens }) => {
         const { user } = (await getTestContext()).alice;

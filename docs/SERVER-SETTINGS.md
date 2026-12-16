@@ -18,6 +18,16 @@ The secret is made at first boot and never changes, so a session signed in right
 
 `getDomain()` reads `DOMAIN` and `getMailDomain()` reads `MAIL_DOMAIN`, falling back to `DOMAIN`. Both are what `./eigen setup` wrote to `.env.production`, because they are deployment identity: DNS, certificates and the addresses of the accounts Eigen makes depend on them. The Admin app shows both read-only. [Hosted mail and the relay are environment too](#hosted-mail-and-the-relay-are-environment-not-settings).
 
+## Another site's page can't use a person's login
+
+The web address is also the one origin whose pages may act as the person signed in (`getTrustedOrigins()` in `apps/api/src/lib/auth/auth.ts`, which adds the dev servers' origins outside production). The API answers 403 to a request that has a cookie, names any other `Origin`, and either writes (any method but GET, HEAD and OPTIONS) or opens a WebSocket. `Origin: null`, which a sandboxed page sends, counts as another site.
+
+The session cookie alone does not stop such a page. `SameSite=Lax` still sends it from a page on a sibling subdomain, such as a login system's. CORS only keeps that page from reading the answer: a plain form post needs no permission, the API parses a form where a route expects JSON, and CORS does not cover WebSockets. So one check in `apps/api/src/app.ts` runs before every route, better-auth's included, and a new route needs nothing of its own.
+
+Two kinds of request pass because no page can forge a login with them. One without an `Origin` comes from no browser, which names one on every write and every WebSocket, but from a program such as a script or Postfix. One without a cookie carries no session, so a DAV client that names an origin of its own still signs in with its password. A GET passes too, since a link from another site must open, so a GET route must never change what a person has.
+
+The list is not better-auth's `trustedOrigins`, which also holds the private origins of sign-in providers (`EIGEN_SSO_PRIVATE_ORIGINS`): a login system's page has no business writing here. An SSO sign-in comes back as a GET, so it passes. A SAML login system would post its answer from its own page, so a SAML endpoint would need an exemption from this rule. `apps/api/src/test/app.test.ts` pins the rule.
+
 ## The mail domain is recorded once and never changes
 
 Setup, the Admin app and the waitlist make their accounts on the mail domain, the owner's first, so those accounts sign in on no other one. The one exception is in the Admin app, where an admin may also create an account on a proven provider's domain, with a password for any role, or without one for a plain member ([SSO.md](SSO.md#an-existing-account-is-linked-only-once-an-admin-marked-it)). An account made at a first sign-in through a sign-in provider is on that provider's domain too ([SSO.md](SSO.md#a-providers-domain-becomes-a-member-domain-at-its-dns-check)). Setup records `MAIL_DOMAIN` as `mailDomain` in `config.json`. Once it is recorded, `./eigen setup` states it instead of asking and refuses a different `--mail-domain` (`apps/api/src/cli/configure.ts`).

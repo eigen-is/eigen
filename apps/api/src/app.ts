@@ -98,13 +98,14 @@ export const app = new Elysia({
             exposeHeaders: ['Content-Disposition', EXPORT_SUMMARY_HEADER, 'ETag'],
         }),
     )
-    // CORS covers no WebSocket, and a page on a sibling subdomain sends the session cookie too. Only a browser names an
-    // origin, so a client without one stays welcome.
-    .onRequest(({ request }) => {
-        if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return;
-        const origin = request.headers.get('origin');
-        if (origin !== null && !getTrustedOrigins().includes(origin)) {
-            throw new ApiError(403, 'This page may not open a WebSocket here');
+    // A page on a sibling subdomain sends the session cookie too, and CORS stops neither its form posts nor its
+    // WebSockets. A client that is no browser names no origin, or, as some DAV clients do, sends no cookie.
+    .onRequest(({ request: { headers, method } }) => {
+        const origin = headers.get('origin');
+        if (origin === null || !headers.has('cookie') || getTrustedOrigins().includes(origin)) return;
+        const upgrades = headers.get('upgrade')?.toLowerCase() === 'websocket';
+        if (upgrades || !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+            throw new ApiError(403, 'This page may not use your Eigen login');
         }
     })
     .use(
