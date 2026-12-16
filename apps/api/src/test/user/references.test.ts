@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
+import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
@@ -82,7 +83,9 @@ describe('references', () => {
 
         test("refuses a team's address with a sentence of its own", async () => {
             const address = `ref-team-${crypto.randomUUID()}@test.eigen.is`;
-            getAuthDrizzleDb().insert(mailAddress).values({ address, teamId: getServerConfig()?.defaultTeamId }).run();
+            const teamId = getServerConfig()?.defaultTeamId ?? '';
+            getAuthDrizzleDb().delete(mailAddress).where(eq(mailAddress.teamId, teamId)).run();
+            getAuthDrizzleDb().insert(mailAddress).values({ address, teamId }).run();
             const error = await rejectionOf(acceptReference(address.toUpperCase(), ['person', 'team', 'email']));
             expect(error instanceof ApiError && error.status).toBe(400);
             expect(error.message).toBe("This is a team's address. Pick the team or its members instead.");

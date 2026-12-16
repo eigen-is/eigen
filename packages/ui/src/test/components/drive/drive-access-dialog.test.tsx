@@ -84,6 +84,7 @@ const team = (id: string): MyTeam => ({
     mounts: [],
     calendars: [],
     mailAddress: null,
+    mailAliases: [],
 });
 const NO_ACCOUNT = 'No account with this address yet. Ask an admin to create it, or share with a team.';
 

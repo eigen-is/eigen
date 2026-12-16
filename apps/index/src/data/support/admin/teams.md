@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, teams, members, mail]
 related: [admin/manage-members, admin/team-membership, mail/team-mailbox]
 order: 30
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 A team groups members, so people can share files, folders, and calendars with all of them at once. You manage teams on the [**Teams**](/admin/teams) page in Admin. What members get from a team is in [How team membership and shared content work](/support/admin/team-membership).
@@ -64,13 +64,29 @@ A team can have its own address on your mail domain, such as `support@`. The opt
 4. With **Copy to every member**, turn on **Internal only** to accept mail only from people with a mailbox on this server.
 5. Click **Save**.
 
-With **Copy to every member**, mail goes to your organization's admins while no member has a mailbox on this server, and the detail panel says so.
+With **Copy to every member**, mail goes to your organization's admins while no active member has a mailbox on this server, and the detail panel says so.
 
 With **Team mailbox**, every member reads all its mail, also what came in before they joined. To read it yourself, add yourself to the team. Members find out how it works in [Work from a team mailbox](/support/mail/team-mailbox).
 
+### Add email aliases
+
+An email alias is one more address for the team, such as `contact@` or `press@` beside `support@`. Mail sent to an alias arrives just like mail sent to the team's main address: in the team mailbox, or as a copy to every member.
+
+The **Email aliases** section shows once the team has a saved address. If it has none yet, choose a **Team mail** other than **Off**, type the address, and click **Save** first.
+
+1. On the **Teams** page, click the team.
+2. In the **Email aliases** section, click **Add**.
+3. Type the part before the @ and click **Add**. A team can have up to 30.
+
+To take one away, click the **×** button to the right of it, then click **Remove**. Mail to it is refused from then on, and someone else can get the address.
+
+An address that a person or another team already uses can't be added, and neither can names reserved for the server, such as `admin` or `postmaster`. Answers from a team mailbox go out from the team's main address, and a mail app signs in with that address too.
+
 ### Change it later
 
-You can switch at any time, and Admin tells you what changes before you save. When you turn a team mailbox off or switch it to copies, its mail stays on the server out of sight, and comes back when you choose **Team mailbox** again. A new address replaces the old one at once, so mail to the old address is refused.
+You can switch at any time, and Admin tells you what changes before you save. When you turn a team mailbox off or switch it to copies, its mail stays on the server out of sight, and comes back when you choose **Team mailbox** again. Choosing **Off** removes the email aliases for good.
+
+When you change the address, the old one stays under **Email aliases**, so its mail still arrives. Remove it there when you no longer need it. Members who open the team mailbox in a mail app sign in again with the new address.
 
 ### Use an address that is an account now
 

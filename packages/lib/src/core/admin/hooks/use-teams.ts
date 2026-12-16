@@ -11,7 +11,7 @@ import { authFailure, getErrorMessage, onMutationError } from '../../api-error';
 import { authClient } from '../../auth/hooks/use-auth-client';
 import { useIsGuest } from '../../auth/hooks/use-is-guest';
 import { invalidateMyTeams } from '../../home';
-import { invalidateTeamMembers } from '../../team';
+import { invalidateTeamMembers, invalidateTeamSettings } from '../../team';
 import { adminKeys, invalidateAdminTeams, invalidateAdminUsers, invalidateTeamLists } from './keys';
 
 export function useTeams(organizationId: string) {
@@ -95,6 +95,7 @@ export function useAddTeamMembers() {
         },
         onSettled: (_data, _error, variables) => {
             invalidateTeamMembers(queryClient, variables.teamId);
+            invalidateTeamSettings(queryClient, variables.teamId);
             invalidateMyTeams(queryClient);
             invalidateAdminUsers(queryClient);
         },
@@ -115,6 +116,7 @@ export function useRemoveTeamMember() {
         },
         onSuccess: (_data, variables) => {
             invalidateTeamMembers(queryClient, variables.teamId);
+            invalidateTeamSettings(queryClient, variables.teamId);
             invalidateMyTeams(queryClient);
             invalidateAdminUsers(queryClient);
         },

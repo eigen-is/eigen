@@ -8,6 +8,7 @@ import { getServerConfig, updateServerConfig } from '../../lib/config/server-con
 import { getTeamHome } from '../../lib/home/get-home';
 import type { TestContext } from '../setup';
 import { addMember, assertJson, authedRequest, createTeam, createTestUser, getTestContext } from '../setup';
+import { setDeactivatedAt } from '../sso-test-helpers';
 
 describe('Team settings', () => {
     let ctx: TestContext;
@@ -95,7 +96,7 @@ describe('Team settings', () => {
         await assertJson<TeamAddress>(await putAddress({ address: null, mailbox: false, internalOnly: false }));
     });
 
-    test('a member reads whether any member has a mailbox here', async () => {
+    test('a member reads whether any active member has a mailbox here', async () => {
         const read = async (id: string) =>
             (
                 await assertJson<TeamSettingsRead>(
@@ -113,8 +114,11 @@ describe('Team settings', () => {
         await updateServerConfig({ memberDomains: { [domain]: true } });
         await addMember(ctx, outsiders, (await createTestUser(`ines@${domain}`, 'testpassword123', 'Ines')).id);
         expect(await read(outsiders)).toBe(true);
-        await addMember(ctx, outsiders, ctx.bob.user.id);
+        const local = await createTestUser(`local-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Local');
+        await addMember(ctx, outsiders, local.id);
         expect(await read(outsiders)).toBe(false);
+        setDeactivatedAt(local.id, new Date());
+        expect(await read(outsiders)).toBe(true);
     });
 
     test('saving the settings as read never writes the address to the file', async () => {

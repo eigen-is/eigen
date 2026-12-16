@@ -12,7 +12,7 @@ What surprises people: a successful mail or DAV sign-in writes nothing ([§ Only
 
 Every person in a line is a reference ([IDENTITY.md](IDENTITY.md#a-reference-says-who-is-meant-and-nothing-else)): a member's id, a guest's address, `team_<id>` for a team. A deleted member's id still reads as their name through the former members, so a line outlives the account. A failed sign-in names an account only when the typed address is one; an address no account has is left out, since people type their password into the address field. No line has a field for a password, code, key, token or session id.
 
-Two addresses are stored as text, both ones an admin acted on: a waitlist entry's, which has no account yet, and a team's address on the server's own mail domain.
+Two kinds of address are stored as text, both ones an admin acted on: a waitlist entry's, which has no account yet, and a team's main address and aliases on the server's own mail domain.
 
 ## Writing never stops a sign-in or an action
 
@@ -69,6 +69,8 @@ Accepted: a callback with an accepted state can write a code-shaped word of the 
 Every route of the settings, sign-in provider, team, backup, waitlist and setup routers, and the control socket, that changes data or access writes its line through `logAdmin` once its action went through, deactivating and reactivating a member among them. The control socket is how `./eigen` reaches the running API, so `./eigen reset-password` and Admin's reset write the same line with another `by`. Logging in the route keeps the actor where it is known, and keeps a `lib/` call that is no admin action, such as the role set inside `createMember` or the guests a proven SSO domain deletes, from writing a second line. A refusal writes nothing.
 
 A settings save is written as what it changed (`settingChanges`): each changed leaf as a dot path, with a boolean, a number or a cleared value as its new value and anything else, such as a secret or a mail's subject, only as `changed`. A home archive's download is logged though it is a read, since it hands one admin a whole home, password hash included. A home line names its owner when the home's id is a reference; an archive whose name holds no reference is logged by its archive name alone.
+
+An alias a team gets or loses writes a line of its own, `team.address-added` or `team.address-removed`, with the address. Otherwise an admin could point a deleted leaver's address at anyone, themselves included, without a trace. Turning the team's mail off names the aliases that go with it in `removed` on the `team.address-changed` line. A request that changes nothing writes nothing.
 
 `apps/api/src/test/security-log/admin-actions.test.ts` sorts every route of those routers but the reads, and every better-auth path a browser reaches, into logged or not logged with a reason, such as a check or a test mail, so a new route or a better-auth update fails until it is sorted. Every router that calls `requireAdmin`, `requireOwner` or `requireTeamAdmin` directly must be in its list, or its routes escape the check. The calendar routes reach `requireTeamAdmin` through `lib/calendar/get-calendar.ts` and are not logged: a calendar share, like a Drive ACL, is not in the rulings.
 

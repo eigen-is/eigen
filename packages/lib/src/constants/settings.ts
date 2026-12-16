@@ -13,6 +13,9 @@ export const QUOTA_MIN_MB = 10;
 export const GUEST_INACTIVITY_DAYS_MIN = 1;
 export const GUEST_INACTIVITY_DAYS_MAX = 365;
 
+// How many aliases a team may have beside its main one.
+export const TEAM_ALIASES_MAX = 30;
+
 export const LANDING_LINKS_MAX = 20;
 export const LANDING_LINK_TITLE_MAX_LENGTH = 80;
 export const LANDING_LINK_URL_MAX_LENGTH = 2048;

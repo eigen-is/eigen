@@ -1,5 +1,5 @@
 // The routes to manage one team: its members, its settings, the drives it mounts with the test and harden of a
-// mount's bucket, its avatar and its mail address. Members can read the members and settings. Only an admin or the
+// mount's bucket, its avatar and its mail addresses. Members can read the members and settings. Only an admin or the
 // owner of the server can change them or read the mounts, and each change goes into the security log. The team data
 // lives in the Home of the team, its address in users3.db.
 
@@ -12,7 +12,7 @@ import type {
     MountSettingsView,
     S3CheckResult,
     S3HardenResult,
-    TeamAddress,
+    TeamMail,
     TeamSettings,
     TeamSettingsRead,
     TeamSettingsView,
@@ -26,8 +26,8 @@ import { logAdmin, settingChanges } from '../lib/security-log/security-log';
 import { generateImagePreview } from '../lib/shared/thumbnails';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getTeamExists, getTeamMembers } from '../lib/team';
-import { setTeamAddress } from '../lib/team/set-team-address';
-import { getTeamAddress, teamMemberAddresses } from '../lib/team/team-address';
+import { addTeamAlias, removeTeamAlias, setTeamAddress } from '../lib/team/set-team-address';
+import { getTeamMail, teamMembersWithMailbox } from '../lib/team/team-address';
 import { writeTeamAvatar } from '../lib/user/profile';
 import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
@@ -73,8 +73,8 @@ export const teamRouter = new Elysia({ name: 'team' })
             const id = teamId(params.ownerId);
             await requireTeamAccess(user.id, id);
             const home = await getTeamHome(params.ownerId);
-            const noMemberMailbox = (await teamMemberAddresses(id)).length === 0;
-            return { ...membersView(home.settings.get()), ...getTeamAddress(id), noMemberMailbox };
+            const noMemberMailbox = (await teamMembersWithMailbox(id)).every((member) => member.deactivatedAt);
+            return { ...membersView(home.settings.get()), ...getTeamMail(id), noMemberMailbox };
         },
         { auth: true },
     )
@@ -121,12 +121,24 @@ export const teamRouter = new Elysia({ name: 'team' })
 
     .put(
         '/team/:ownerId/address',
-        async ({ params, body, user }): Promise<TeamAddress> => {
+        async ({ params, body, user }): Promise<TeamMail> => {
             const id = teamId(params.ownerId);
             await requireTeamAdmin(user.id, id);
-            if (body.address !== null) requireMailEnabled();
             if (!(await getTeamExists(id))) throw new ApiError(404, 'Team not found');
-            const before = getTeamAddress(id);
+            const target = teamOwnerId(id);
+            if ('add' in body) {
+                requireMailEnabled();
+                const address = await addTeamAlias(id, body.add);
+                if (address) logAdmin(user, { action: 'team.address-added', target, address });
+                return getTeamMail(id);
+            }
+            if ('remove' in body) {
+                const address = removeTeamAlias(id, body.remove);
+                if (address) logAdmin(user, { action: 'team.address-removed', target, address });
+                return getTeamMail(id);
+            }
+            if (body.address !== null) requireMailEnabled();
+            const before = getTeamMail(id);
             const saved = await setTeamAddress(id, body);
             if (
                 saved.address !== before.address ||
@@ -135,21 +147,22 @@ export const teamRouter = new Elysia({ name: 'team' })
             ) {
                 logAdmin(user, {
                     action: 'team.address-changed',
-                    target: teamOwnerId(id),
+                    target,
                     from: before.address,
                     to: saved.address,
                     mailbox: saved.mailbox,
                     internalOnly: saved.internalOnly,
+                    ...(saved.address === null && before.aliases.length > 0 && { removed: before.aliases }),
                 });
             }
-            return saved;
+            return getTeamMail(id);
         },
         {
-            body: t.Object({
-                address: t.Nullable(emailSchema),
-                mailbox: t.Boolean(),
-                internalOnly: t.Boolean(),
-            }),
+            body: t.Union([
+                t.Object({ add: emailSchema }),
+                t.Object({ remove: emailSchema }),
+                t.Object({ address: t.Nullable(emailSchema), mailbox: t.Boolean(), internalOnly: t.Boolean() }),
+            ]),
             auth: true,
         },
     )

@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, team, shared mailbox, email]
 related: [mail/get-started, connect/mail-client, admin/teams]
 order: 35
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 A team mailbox holds the mail sent to your team, such as `support@`. Everyone in the team reads the same messages and answers from the team's address. An admin sets it up: see [Give a team a mail address](/support/admin/teams#give-a-team-a-mail-address).
@@ -23,6 +23,8 @@ The sidebar and the message list now show the team's mail. To go back, pick your
 
 You write from the mailbox that's on screen. In the team's mailbox, **Compose**, **Reply**, and **Forward** all send from the team's address, and the **From** line shows it. The message is kept in the team's **Sent**, so your colleagues see what was answered.
 
+If your team has email aliases, such as `press@` beside `support@`, their mail lands in this mailbox too. Your answer goes out from the team's main address, and **Reply all** leaves the team's addresses out.
+
 To answer as yourself, forward the message to your own address and reply from there.
 
 When you [link a document](/support/mail/share-a-linked-document) from Drive, you share it as yourself, so link documents you're allowed to share.
@@ -37,4 +39,4 @@ New mail in a team mailbox sends no notification. Instead, a dot at the top of t
 
 ## Use your own mail app
 
-You can add the team mailbox to Thunderbird, Apple Mail, or your phone with one of your own app passwords. See [Add a team mailbox](/support/connect/mail-client#add-a-team-mailbox).
+You can add the team mailbox to Thunderbird, Apple Mail, or your phone with one of your own app passwords. Sign in with the team's main address, not an alias. See [Add a team mailbox](/support/connect/mail-client#add-a-team-mailbox).

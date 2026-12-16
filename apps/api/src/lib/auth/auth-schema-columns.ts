@@ -1,8 +1,8 @@
-// Gives users3.db the columns better-auth expects, the indexes its hot lookups need and the tables that came after
-// setup's first ones, such as the former members and the team addresses. That database has no versioned migrations, so
-// this runs at boot, before better-auth reads it, and in setup. A new column on one of setup's tables goes here, in the
-// schema and in setup's DDL together. An index lives here alone, and a later table and its columns here and in the
-// schema.
+// Gives users3.db the columns better-auth expects, the indexes its hot lookups and its rules need and the tables that
+// came after setup's first ones, such as the former members and the team addresses. That database has no versioned
+// migrations, so this runs at boot, before better-auth reads it, and in setup. A new column on one of setup's tables
+// goes here, in the schema and in setup's DDL together. An index lives here alone, and a later table and its columns
+// here and in the schema.
 
 import type { Database } from 'bun:sqlite';
 
@@ -58,6 +58,9 @@ export function ensureAuthSchemaColumns(db: Database): void {
     if (missing('mail_address', 'mailbox')) {
         db.run(`ALTER TABLE "mail_address" ADD COLUMN "mailbox" integer NOT NULL DEFAULT 0`);
     }
+    if (missing('mail_address', 'alias')) {
+        db.run(`ALTER TABLE "mail_address" ADD COLUMN "alias" integer NOT NULL DEFAULT 0`);
+    }
     if (columnsOf('user').length > 0) {
         db.run(`CREATE TABLE IF NOT EXISTS "former_member" (
             "id" text PRIMARY KEY NOT NULL,
@@ -82,9 +85,13 @@ export function ensureAuthSchemaColumns(db: Database): void {
             "user_id" text REFERENCES "user"("id") ON DELETE CASCADE,
             "internal_only" integer NOT NULL DEFAULT 0,
             "mailbox" integer NOT NULL DEFAULT 0,
+            "alias" integer NOT NULL DEFAULT 0,
             CHECK (("team_id" IS NULL) <> ("user_id" IS NULL)),
             CHECK ("address" = lower("address"))
         )`);
+        // A team's unmarked row is its one main address; its aliases are marked.
+        db.run(`CREATE UNIQUE INDEX IF NOT EXISTS "mail_address_team_main_unique" ON "mail_address" ("team_id")
+            WHERE "alias" = 0`);
     }
     for (const [table, column] of LOOKUP_INDEXES) {
         if (columnsOf(table).length > 0) {

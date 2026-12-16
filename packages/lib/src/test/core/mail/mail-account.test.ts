@@ -14,8 +14,8 @@ const { createRoot } = await import('react-dom/client');
 const mail = await import('../../../core/mail');
 const { MailAccountProvider, useMailAccount } = mail;
 
-const SALES = { ownerId: 'team_sales', name: 'Sales', address: 'sales@example.com' };
-const SUPPORT = { ownerId: 'team_support', name: 'Support', address: 'support@example.com' };
+const SALES = { ownerId: 'team_sales', name: 'Sales', address: 'sales@example.com', aliases: [] };
+const SUPPORT = { ownerId: 'team_support', name: 'Support', address: 'support@example.com', aliases: [] };
 
 // Each request's path after the API's host.
 const asked: string[] = [];

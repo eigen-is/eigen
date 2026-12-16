@@ -171,7 +171,10 @@ function describeAdminAction(line: LineOf<'admin'>, nameOf: NameOf): string {
             return `Changed the settings of ${nameOf(line.target)}: ${paths(line.changed)}`;
         case 'team.address-changed': {
             const team = nameOf(line.target);
-            if (!line.to) return `Removed the address of ${team}`;
+            if (!line.to) {
+                const aliases = line.removed ? ` and its email aliases: ${line.removed.join(', ')}` : '';
+                return `Removed the address of ${team}${aliases}`;
+            }
             const kind = line.mailbox
                 ? 'team mailbox'
                 : `copy to every member, ${line.internalOnly ? 'internal only' : 'from anyone'}`;
@@ -179,6 +182,10 @@ function describeAdminAction(line: LineOf<'admin'>, nameOf: NameOf): string {
             if (line.from === line.to) return `Changed the mail of ${team}: ${kind}`;
             return `Changed the address of ${team} from ${line.from} to ${line.to} (${kind})`;
         }
+        case 'team.address-added':
+            return `Gave ${nameOf(line.target)} the email alias ${line.address}`;
+        case 'team.address-removed':
+            return `Removed the email alias ${line.address} of ${nameOf(line.target)}`;
         case 'team.mount-added':
             return `Added the drive ${line.name} to ${nameOf(line.target)}`;
         case 'team.mount-changed':

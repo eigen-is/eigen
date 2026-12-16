@@ -7,7 +7,7 @@ tags: [mail, imap, smtp, thunderbird, apple mail, app passwords, integrations]
 related: [connect/app-passwords, connect/overview, mail/team-mailbox]
 crossSections: [mail]
 order: 30
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 Read and send your Eigen email in Thunderbird, Apple Mail, or any other IMAP and SMTP mail app, next to the browser or instead of it.
@@ -52,9 +52,9 @@ Add a [team mailbox](/support/mail/team-mailbox) to your mail app as an account 
 
 1. Generate an app password of your own, as for your own mail.
 2. In your mail app, add another account with the same servers and ports.
-3. Use the team's address as the username, and your app password as the password.
+3. Use the team's main address as the username, and your app password as the password.
 
-Your main password doesn't open a team mailbox. What you send from this account goes out from the team's address.
+Your main password doesn't open a team mailbox. What you send from this account goes out from that address too.
 
 ## If something doesn't work
 

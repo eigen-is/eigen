@@ -27,9 +27,17 @@ describe('The mail_address table', () => {
             'user_id',
             'internal_only',
             'mailbox',
+            'alias',
         ]);
         expect(db.query('SELECT * FROM "mail_address"').all()).toEqual([
-            { address: 'sales@test.eigen.is', team_id: 'team_a', user_id: null, internal_only: 1, mailbox: 0 },
+            {
+                address: 'sales@test.eigen.is',
+                team_id: 'team_a',
+                user_id: null,
+                internal_only: 1,
+                mailbox: 0,
+                alias: 0,
+            },
         ]);
     });
 
@@ -51,9 +59,68 @@ describe('The mail_address table', () => {
         ensureAuthSchemaColumns(db);
 
         expect(db.query('SELECT * FROM "mail_address" ORDER BY "address"').all()).toEqual([
-            { address: 'billing@test.eigen.is', team_id: 'team_b', user_id: null, internal_only: 1, mailbox: 0 },
-            { address: 'sales@test.eigen.is', team_id: 'team_a', user_id: null, internal_only: 0, mailbox: 0 },
+            {
+                address: 'billing@test.eigen.is',
+                team_id: 'team_b',
+                user_id: null,
+                internal_only: 1,
+                mailbox: 0,
+                alias: 0,
+            },
+            {
+                address: 'sales@test.eigen.is',
+                team_id: 'team_a',
+                user_id: null,
+                internal_only: 0,
+                mailbox: 0,
+                alias: 0,
+            },
         ]);
+    });
+
+    // As made by a build that knew a team mailbox but no alias: each team's one row stays its main address.
+    test('a table without the alias column gets it with its unique index, and every row stays a main address', () => {
+        const db = olderInstall();
+        db.run(`CREATE TABLE "mail_address" (
+            "address" text PRIMARY KEY NOT NULL,
+            "team_id" text,
+            "user_id" text,
+            "internal_only" integer NOT NULL DEFAULT 0,
+            "mailbox" integer NOT NULL DEFAULT 0,
+            CHECK (("team_id" IS NULL) <> ("user_id" IS NULL)),
+            CHECK ("address" = lower("address"))
+        )`);
+        db.run(`INSERT INTO "mail_address" ("address", "team_id", "mailbox") VALUES
+            ('desk@test.eigen.is', 'team_d', 1), ('sales@test.eigen.is', 'team_a', 0)`);
+
+        ensureAuthSchemaColumns(db);
+        ensureAuthSchemaColumns(db);
+
+        expect(db.query('SELECT "address", "mailbox", "alias" FROM "mail_address" ORDER BY "address"').all()).toEqual([
+            { address: 'desk@test.eigen.is', mailbox: 1, alias: 0 },
+            { address: 'sales@test.eigen.is', mailbox: 0, alias: 0 },
+        ]);
+        expect(() =>
+            db.run(`INSERT INTO "mail_address" ("address", "team_id") VALUES ('help@test.eigen.is', 'team_a')`),
+        ).toThrow('UNIQUE constraint failed');
+    });
+
+    test('a team has one main address and any number of aliases', () => {
+        const db = olderInstall();
+        ensureAuthSchemaColumns(db);
+        const insert = (address: string, teamId: string, alias: number) =>
+            db.run(`INSERT INTO "mail_address" ("address", "team_id", "alias") VALUES (?, ?, ?)`, [
+                address,
+                teamId,
+                alias,
+            ]);
+
+        insert('support@test.eigen.is', 'team_a', 0);
+        insert('sales@test.eigen.is', 'team_b', 0);
+        insert('press@test.eigen.is', 'team_a', 1);
+        insert('contact@test.eigen.is', 'team_a', 1);
+        expect(() => insert('help@test.eigen.is', 'team_a', 0)).toThrow('UNIQUE constraint failed');
+        expect(db.query('SELECT count(*) AS rows FROM "mail_address"').get()).toEqual({ rows: 4 });
     });
 
     test('an address is stored in lower case', () => {

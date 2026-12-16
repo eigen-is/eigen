@@ -1,6 +1,7 @@
 import { afterAll, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
+import { hasKey, trackingClient } from '../../../transfer-harness';
 
 // react-dom needs a DOM to render the hook into.
 installHappyDom();
@@ -21,6 +22,7 @@ mock.module('../../../../core/auth/hooks/use-auth-client', () => ({
                 added.push(`${teamId}:${userId}`);
                 return { data: { id: `tm-${userId}` }, error: null };
             },
+            removeTeamMember: async () => ({ data: {}, error: null }),
             // The server's hook refuses the organization's default team.
             removeTeam: async () => ({
                 data: null,
@@ -38,16 +40,14 @@ const { QueryClient } = await import('@tanstack/react-query');
 const { act } = await import('react');
 const { getErrorMessage, isRefusal, wasToasted } = await import('../../../../core/api-error');
 const { adminKeys } = await import('../../../../core/admin/hooks/keys');
-const { useAddTeamMembers, useRemoveTeam } = await import('../../../../core/admin/hooks/use-teams');
+const { teamKeys } = await import('../../../../core/team/hooks/keys');
+const { useAddTeamMembers, useRemoveTeam, useRemoveTeamMember } = await import(
+    '../../../../core/admin/hooks/use-teams'
+);
 
 test('adding a selection to a team adds every user it can, reports the one it could not, and refetches once', async () => {
-    const queryClient = new QueryClient();
-    const invalidated: unknown[][] = [];
-    const original = queryClient.invalidateQueries.bind(queryClient);
-    queryClient.invalidateQueries = (filters, options) => {
-        if (filters?.queryKey) invalidated.push([...filters.queryKey]);
-        return original(filters, options);
-    };
+    added.length = 0;
+    const { queryClient, invalidated } = trackingClient();
     const { latest, unmount } = await renderHook(() => useAddTeamMembers(), queryClient);
 
     let failure: unknown = null;
@@ -62,6 +62,23 @@ test('adding a selection to a team adds every user it can, reports the one it co
     expect(getErrorMessage(failure)).toBe('User is not a member');
     expect(wasToasted(failure)).toBe(true);
     expect(invalidated.filter((key) => key.join() === adminKeys.users().join())).toHaveLength(1);
+    await unmount();
+});
+
+// The settings say whether any member has a mailbox here, so who is in the team changes them.
+test('adding or removing a member reads the settings of that team again', async () => {
+    const { queryClient, invalidated } = trackingClient();
+    const { latest, unmount } = await renderHook(
+        () => ({ add: useAddTeamMembers(), remove: useRemoveTeamMember() }),
+        queryClient,
+    );
+    await act(async () => latest.add.mutateAsync({ teamId: 't1', userIds: ['u1'] }));
+    expect(hasKey(invalidated, teamKeys.settings('t1'))).toBe(true);
+    const before = invalidated.length;
+    await act(async () => {
+        await latest.remove.mutateAsync({ teamId: 't1', userId: 'u1' });
+    });
+    expect(hasKey(invalidated.slice(before), teamKeys.settings('t1'))).toBe(true);
     await unmount();
 });
 

@@ -61,14 +61,14 @@ function decodeCredentials(base64: string): string {
 }
 
 // IMAP and SMTP: the login names the mailbox, and the password proves that this person may open it. The answer is whose
-// mailbox it is and its stored address.
+// mailbox it is and its stored address. A team mailbox opens only with its main address, which its sessions go by.
 export async function verifyMailLogin(
     login: string,
     password: string,
     ip?: string,
 ): Promise<{ ownerId: string; email: string }> {
     const owner = await addressOwner(login);
-    const email = owner.kind === 'team' ? teamMailboxAddress(owner.teamId) : null;
+    const email = owner.kind === 'team' && !owner.alias ? teamMailboxAddress(owner.teamId) : null;
     if (owner.kind !== 'team' || !email) {
         const user = await verifyProtocolAuth(login, password, 'mail', ip);
         requireMailbox(user);

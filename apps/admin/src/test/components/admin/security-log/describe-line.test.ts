@@ -150,6 +150,22 @@ test("a team address's line says whether the address or only its kind changed, a
     }
 });
 
+test("a team's aliases are named as they come, go and leave with the team's address", () => {
+    const base = { at, kind: 'admin', by: ADA, target: TEAM } as const;
+    const address = 'press@example.com';
+    expect(describeLine({ ...base, action: 'team.address-added', address }, nameOf)).toBe(
+        'Gave Support the email alias press@example.com',
+    );
+    expect(describeLine({ ...base, action: 'team.address-removed', address }, nameOf)).toBe(
+        'Removed the email alias press@example.com of Support',
+    );
+    const off = { from: 'sales@example.com', to: null, mailbox: false, internalOnly: false };
+    const removed = ['contact@example.com', address];
+    expect(describeLine({ ...base, action: 'team.address-changed', ...off, removed }, nameOf)).toBe(
+        'Removed the address of Support and its email aliases: contact@example.com, press@example.com',
+    );
+});
+
 test('a home action whose archive names no home says what it did without a name', () => {
     expect(
         describeLine({ at, kind: 'admin', by: ADA, action: 'home.archive-deleted', archive: 'odd-name' }, nameOf),

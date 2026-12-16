@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2702 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2708 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -400,7 +400,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (357)
+## Hooks (359)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -682,9 +682,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useUpdateSpaceSettings` | `@workspace/lib/space` | packages/lib/src/core/space/hooks/use-space-settings.ts |
 | `useRestartNotice` | `@workspace/lib/sse` | packages/lib/src/core/sse/hooks/use-restart-notice.ts |
 | `useSSE` | `@workspace/lib/sse` | packages/lib/src/core/sse/hooks/use-sse.ts |
+| `useAddTeamAlias` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-settings.ts |
 | `useAddTeamMount` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-mounts.ts |
 | `useCheckTeamMountS3` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-mounts.ts |
 | `useHardenTeamMountS3` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-mounts.ts |
+| `useRemoveTeamAlias` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-settings.ts |
 | `useRemoveTeamAvatar` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-avatar.ts |
 | `useSaveTeamSettings` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-settings.ts |
 | `useTeamMembers` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-members.ts |
@@ -762,7 +764,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (526)
+## Types (527)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1052,6 +1054,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SsoProvider` | `@workspace/lib/types` | packages/lib/src/types/sso.ts |
 | `SsoProviderInput` | `@workspace/lib/types` | packages/lib/src/types/sso.ts |
 | `TeamAddress` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `TeamMail` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `TeamQuotaOverrides` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `TeamSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `TeamSettingsRead` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -1293,7 +1296,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1445)
+## Utilities & constants (1448)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1799,6 +1802,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `STORAGE_TYPE_LABELS` | `@workspace/lib/constants` | packages/lib/src/constants/mount.ts |
 | `SWEEP_GRACE_DAYS` | `@workspace/lib/constants` | packages/lib/src/constants/sweep.ts |
 | `SWEEP_GRACE_MS` | `@workspace/lib/constants` | packages/lib/src/constants/sweep.ts |
+| `TEAM_ALIASES_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `TEXT_FALLBACK_FAMILIES` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `TEXT_PREVIEW_MAX_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `THEME_COPY_KEY` | `@workspace/lib/constants` | packages/lib/src/constants/theme.ts |
@@ -2268,6 +2272,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SECURITY_LOG_KINDS` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `addressDomain` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `addressLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
+| `ALIAS_LOCAL_PART_MAX_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `BACKUP_ARTIFACT_EXTENSION` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `BACKUP_FORMAT_VERSION` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `BACKUP_HOME_PREFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
@@ -2328,6 +2333,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SERVER_ARCHIVE_PREFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `truncateText` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `truncateToBytes` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
+| `validateAliasLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `validateCommand` | `@workspace/lib/validation` | packages/lib/src/validation/command.ts |
 | `validateDomainName` | `@workspace/lib/validation` | packages/lib/src/validation/domain.ts |
 | `validateEmailAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |

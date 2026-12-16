@@ -1,6 +1,7 @@
-// The detail of one team on the Admin app's teams page: its name, picture and settings, then its mounts, backups and
-// members, and a danger zone at the foot that deletes the team. The organization's default team, which every user joins,
-// can't be deleted, so it has no danger zone. A user's detail has the same groups, so the two read as one design.
+// The detail of one team on the Admin app's teams page: its name, picture and settings, then groups such as its extra
+// mail addresses, its mounts and its members, and a danger zone at the foot that deletes the team. The organization's
+// default team, which every user joins, can't be deleted, so it has no danger zone. A user's detail has the same
+// groups, so the two read as one design.
 
 import { useNavigate } from '@tanstack/react-router';
 import { useRemoveTeam } from '@workspace/lib/admin';
@@ -11,6 +12,7 @@ import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DangerZone, DangerZoneRow } from '@workspace/ui/components/delete/danger-zone';
 import { useState } from 'react';
 import { BackupSection } from './backup-section';
+import { TeamAliasesSection } from './team-aliases-section';
 import { TeamMembersSection } from './team-members-section';
 import { TeamMountsSection } from './team-mounts-section';
 import { TeamSettingsSection } from './team-settings-section';
@@ -35,6 +37,7 @@ export function TeamDetail({ team, organizationId }: TeamDetailProps) {
     return (
         <div>
             <TeamSettingsSection team={team} organizationId={organizationId} />
+            <TeamAliasesSection teamId={team.id} />
             <TeamMountsSection teamId={team.id} />
             <BackupSection ownerId={teamOwnerId(team.id)} ownerName={team.name} />
             <TeamMembersSection team={team} />

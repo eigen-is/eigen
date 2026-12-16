@@ -275,6 +275,29 @@ describe('Backup restore of the identity an archive carries', () => {
         expect(readdirSync(join(TEST_DATA_DIR, 'home')).filter((name) => name.startsWith(deleted.id))).toEqual([]);
     });
 
+    test("an archive whose address is now a team's alias is refused before the home is taken", async () => {
+        const email = 'backup-authrows-extra@test.eigen.is';
+        const deleted = await createTestUser(email, PASSWORD, 'Auth Rows Extra');
+        await authedRequest(deleted.sessionToken, `/drive/${deleted.id}/mounts`);
+        const artifact = await backupWithAuthRows(deleted.id, new Date());
+        expect((await authedRequest(admin, `/settings/user/${deleted.id}`, { method: 'DELETE' })).status).toBe(200);
+        const teamId = await createTeam(await getTestContext(), orgId, 'Auth Rows Extra Team');
+        getAuthDrizzleDb()
+            .insert(mailAddressScheme)
+            .values([
+                { address: 'backup-authrows-desk@test.eigen.is', teamId },
+                { address: email, teamId, alias: true },
+            ])
+            .run();
+
+        const failed = await rejectionOf(restoreHome(artifact, deleted.id, `auth-rows-extra-${Date.now()}`));
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+
+        expect(failed instanceof ApiError && failed.status).toBe(409);
+        expect(failed.message).toBe(`A team now uses ${email}, the email in this backup of ${deleted.id}`);
+        expect(getAuthDrizzleDb().select().from(userScheme).where(eq(userScheme.id, deleted.id)).all()).toEqual([]);
+    });
+
     test('an archive whose address is outside the member domains is refused before the home is taken', async () => {
         const stranger = await createTestUser(emailOf('outside'), PASSWORD, 'Auth Rows Outside');
         await authedRequest(stranger.sessionToken, `/drive/${stranger.id}/mounts`);

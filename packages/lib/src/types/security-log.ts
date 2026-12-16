@@ -1,7 +1,7 @@
 // The lines of the server's security log, one JSON object per line in a file per UTC day, such as a sign-in with its
 // outcome, a person's change to their own password, an admin's action or a cap that was reached. The API's writer
-// stores them, and an admin's read of one day returns them to Admin's Security log page. A person is always a
-// reference, never an address someone typed.
+// stores them, and an admin's read of one day returns them to Admin's Security log page. A person is a reference, not
+// an address, unless no account holds the address, such as one on the waitlist.
 
 import type { AssignableRole } from './admin';
 import type { BackupLevel, BackupReason } from './backup';
@@ -87,7 +87,7 @@ export type SecurityLogAdminChange =
     | { action: 'team.member-added'; target: Reference; member: Reference }
     | { action: 'team.member-removed'; target: Reference; member: Reference }
     | { action: 'team.settings-changed'; target: Reference; changed: SettingChanges }
-    // A team's address names a team on the server's own mail domain, never a person, so it is stored as text.
+    // A team's addresses are stored as text, since no account holds them. An alias may have been a former member's.
     | {
           action: 'team.address-changed';
           target: Reference;
@@ -96,7 +96,11 @@ export type SecurityLogAdminChange =
           // Missing on a line written before a team could have a mailbox.
           mailbox?: boolean;
           internalOnly: boolean;
+          // The aliases that went when the team's mail was turned off.
+          removed?: string[];
       }
+    | { action: 'team.address-added'; target: Reference; address: string }
+    | { action: 'team.address-removed'; target: Reference; address: string }
     | { action: 'team.mount-added'; target: Reference; mountId: string; name: string; storageType: MountStorageType }
     | { action: 'team.mount-changed'; target: Reference; mountId: string; changed: SettingChanges }
     | { action: 'team.avatar-changed'; target: Reference; removed: boolean }

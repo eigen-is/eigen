@@ -98,7 +98,7 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     const { mailbox } = Route.useParams();
     const { mailId } = Route.useSearch();
     const navigate = useNavigate();
-    const { ownerId, address: myAddress } = useMailAccount();
+    const { ownerId, address: myAddress, aliases } = useMailAccount();
     const moveMails = useMoveEmails();
     const deleteMails = useDeleteEmails();
     const setFlags = useSetEmailFlags();
@@ -275,10 +275,11 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         const email = await getEmailById(emailId);
         if (!email) return;
         const sender = email.replyTo || email.from;
+        const mine = new Set([myAddress, ...aliases].map(cleanAddress));
         const everyone = [sender, email.to, email.cc]
             .flat()
             .flatMap((field) => flattenAddresses(field?.value))
-            .filter((addr) => cleanAddress(addr.address) !== cleanAddress(myAddress));
+            .filter((addr) => !mine.has(cleanAddress(addr.address)));
         const prior = email.references ? (Array.isArray(email.references) ? email.references : [email.references]) : [];
         detail.open({
             prefillDraft: {

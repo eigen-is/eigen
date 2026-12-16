@@ -169,9 +169,22 @@ describe('A team mailbox', () => {
 
         expect(await senderOf()).toBe(second);
         expect((await deliver(second, makeEml('To the new address'))).status).toBe(200);
-        expect((await deliver(first, makeEml('To the old address'))).status).toBe(404);
+        // The old address stayed on as an alias.
+        expect((await deliver(first, makeEml('To the old address'))).status).toBe(200);
         // Only a switch of the mailbox closes the Home.
         expect(await getTeamHome(teamOwnerId(teamId))).toBe(home);
+    });
+
+    test('writes from the main address, not from an alias', async () => {
+        const teamId = await makeTeam();
+        const main = fresh('main');
+        const db = getAuthDrizzleDb();
+        db.insert(mailAddress)
+            .values({ address: fresh('press'), teamId, alias: true })
+            .run();
+        db.insert(mailAddress).values({ address: main, teamId, mailbox: true }).run();
+        const { mail } = await getTeamHome(teamOwnerId(teamId));
+        expect((await mail.messageHandleDraft({ subject: 'Answer' })).from?.value[0].address).toBe(main);
     });
 
     test("sends a draft with a crafted From as the team, by the team's name and address", async () => {

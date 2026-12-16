@@ -1,11 +1,11 @@
-// Answers Postfix's questions about an address on the mail domain, one answer per lookup in socketmap's words. The
-// alias map expands a team's address to its members with a mailbox here, or to the admins while it has none; the
-// mailbox map takes a member's account, a team mailbox, and a role address while an admin is there to take its mail;
-// the internal map refuses outside mail to an internal-only team. Postfix asks over the lookup socket while a message
-// arrives; for any other address the answer is that none is found.
+// Answers Postfix's questions about an address on the mail domain, which it asks over the lookup socket while a message
+// arrives, in socketmap's words. The alias map turns a team's address into its members', or a team mailbox's alias
+// into its main address; the mailbox map says whether an address gets mail here, such as a member's; the internal
+// map refuses outside mail to an internal-only team.
 
 import { isInternalAddress } from '../config/server-config';
-import { teamMemberAddresses } from '../team/team-address';
+import { teamMembersWithMailbox } from '../team/team-address';
+import type { User } from '../user';
 import { getOrgAdmins, isGuest } from '../user';
 import { addressOwner } from '../user/address-owner';
 
@@ -22,18 +22,19 @@ export async function lookupRecipient(map: string, key: string): Promise<string>
         // RFC 5321 asks every server to take postmaster@, but with no admin to hand it to, a message taken here would
         // only bounce after the sender left; refused at RCPT, the sender hears it at once, as for a team with nobody.
         if (owner.kind === 'role') return (await hostedAdmins()).length ? 'OK yes' : NOTFOUND;
-        return owner.kind === 'team' && owner.mailbox ? 'OK yes' : NOTFOUND;
+        return owner.kind === 'team' && owner.mailbox && !owner.alias ? 'OK yes' : NOTFOUND;
     }
     if (owner.kind !== 'team') return NOTFOUND;
     if (map === 'internal') {
         return owner.internalOnly ? 'OK 550 5.7.1 This address only takes mail from inside the organization' : NOTFOUND;
     }
-    if (owner.mailbox) return NOTFOUND;
-    const members = await teamMemberAddresses(owner.teamId);
-    const people = members.length ? members : await hostedAdmins();
+    if (owner.mailbox) return owner.alias ? `OK ${owner.mainAddress}` : NOTFOUND;
+    const members = await teamMembersWithMailbox(owner.teamId);
+    const admins = members.every((member) => member.deactivatedAt) ? await hostedAdmins() : [];
+    const people = [...members, ...admins].map((person) => person.email);
     return people.length ? `OK ${people.join(',')}` : NOTFOUND;
 }
 
-async function hostedAdmins(): Promise<string[]> {
-    return (await getOrgAdmins()).map((admin) => admin.email).filter(isInternalAddress);
+async function hostedAdmins(): Promise<User[]> {
+    return (await getOrgAdmins()).filter((admin) => !admin.deactivatedAt && isInternalAddress(admin.email));
 }

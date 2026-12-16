@@ -1,7 +1,8 @@
 // Team settings has one Save for the team's mail address, name, its default calendar's member access and its settings.
 // The writes go one after another and say "Team settings saved" once; a refused write stops the ones after it and
 // toasts only its error, and a retry sends them again. A taken address is not toasted, since the form shows it under
-// its field. A name or address the form leaves out is not written.
+// its field. A name or address the form leaves out is not written. An alias is added or removed by a write of
+// its own, which refreshes the settings, and only a taken one is left to the form to show.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress, TeamSettings } from '@workspace/lib/types/settings';
@@ -50,7 +51,12 @@ mock.module('../../../../core/api', () => ({
     }),
     teamApi: () => ({
         settings: { put: async () => reply('settings') },
-        address: { put: async ({ address }: TeamAddress) => reply(`address ${address}`) },
+        address: {
+            put: async (body: TeamAddress | { add: string } | { remove: string }) => {
+                if ('add' in body) return reply(`add ${body.add}`);
+                return reply('remove' in body ? `remove ${body.remove}` : `address ${body.address}`);
+            },
+        },
     }),
 }));
 afterAll(() => {
@@ -63,7 +69,9 @@ const { isRefusal } = await import('../../../../core/api-error');
 const { adminKeys } = await import('../../../../core/admin/hooks/keys');
 const { calendarKeys } = await import('../../../../core/calendar/hooks/keys');
 const { teamKeys } = await import('../../../../core/team/hooks/keys');
-const { isTeamAddressTaken, useSaveTeamSettings } = await import('../../../../core/team/hooks/use-team-settings');
+const { isTeamAddressTaken, useAddTeamAlias, useRemoveTeamAlias, useSaveTeamSettings } = await import(
+    '../../../../core/team/hooks/use-team-settings'
+);
 
 beforeEach(() => {
     writes.length = 0;
@@ -229,4 +237,49 @@ test('an address refused for another reason is toasted', async () => {
 
     expect(writes).toEqual(['address null']);
     expect(toasts).toEqual(['error: Not allowed']);
+});
+
+const PRESS = 'press@test.eigen.is';
+
+for (const [name, useChange] of [
+    ['add', useAddTeamAlias],
+    ['remove', useRemoveTeamAlias],
+] as const) {
+    test(`an alias is sent as ${name} alone, and the settings are read again`, async () => {
+        const { queryClient, invalidated } = trackingClient();
+        const { latest, unmount } = await renderHook(() => useChange(TEAM), queryClient);
+        await act(async () => latest.mutateAsync(PRESS));
+        await unmount();
+
+        expect(writes).toEqual([`${name} ${PRESS}`]);
+        expect(hasKey(invalidated, teamKeys.settings(TEAM))).toBe(true);
+        expect(toasts).toEqual([]);
+    });
+
+    test(`an alias whose ${name} fails is toasted`, async () => {
+        refuse = `${name} ${PRESS}`;
+        const { latest, unmount } = await renderHook(() => useChange(TEAM), trackingClient().queryClient);
+        await act(async () => {
+            await latest.mutateAsync(PRESS).catch(() => {});
+        });
+        await unmount();
+
+        expect(toasts).toEqual(['error: Not allowed']);
+    });
+}
+
+test('an alias that is taken is not toasted', async () => {
+    refuse = `add ${PRESS}`;
+    refusal = { status: 409, value: 'This address is already in use' };
+    const { latest, unmount } = await renderHook(() => useAddTeamAlias(TEAM), trackingClient().queryClient);
+    let failure: unknown;
+    await act(async () => {
+        await latest.mutateAsync(PRESS).catch((error) => {
+            failure = error;
+        });
+    });
+    await unmount();
+
+    expect(isTeamAddressTaken(failure)).toBe(true);
+    expect(toasts).toEqual([]);
 });

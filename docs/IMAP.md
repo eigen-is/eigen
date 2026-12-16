@@ -207,6 +207,8 @@ A mail app signs in to a team mailbox with the team's address and one of the mem
 
 The right password is checked before the failure counts, as for a person, so nobody locks a team out by guessing. A refused login counts under the team, whatever spelling of the address was typed, and under the IP, and the security log names the team, since nothing says who tried. A login that succeeds leaves the team's count as it is, or one member's phone would keep clearing what a guesser runs up. With hosted mail off, the team's address is refused like an unknown one.
 
+Only the main address opens a team mailbox, since its sessions go by that address. An alias ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#a-teams-aliases-are-marked-rows-of-the-same-table)) is no login: it falls through to a person's login, which finds no account, and its failures count under that alias in its clean spelling (`recordProtocolAuthFailure`), never under the team, so guesses at `press@` never lock the team out.
+
 Accepted: an app password that expires keeps the sessions it opened, on a person's mailbox and a team's alike, until the mail app reconnects, since Dovecot asks only at login and nothing runs at the moment of expiry. Reopen if an expiry must end a session.
 
 ## A sign-out ends the open IMAP sessions

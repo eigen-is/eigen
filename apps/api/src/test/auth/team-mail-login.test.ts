@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } f
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { eq } from 'drizzle-orm';
-import { apikey, teamMember, user as userSchema } from '../../../auth-schema';
+import { apikey, mailAddress, teamMember, user as userSchema } from '../../../auth-schema';
 import { APP_PASSWORD_LENGTH, auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { clearProtocolAuthFailures } from '../../lib/auth/protocol-rate-limit';
 import { getPublicConfig } from '../../lib/config/server-config';
@@ -216,6 +216,29 @@ describe('Signing a mail app in to a team mailbox', () => {
         ]);
         expect(await statusOf(appPassword, moved)).toBe(200);
         await setAddress({ address, mailbox: true, internalOnly: false });
+    });
+
+    test("an alias of the team is no login, and guesses at it don't count against the team", async () => {
+        const extra = freshAddress('press');
+        const db = getAuthDrizzleDb();
+        db.insert(mailAddress).values({ address: extra, teamId, alias: true }).run();
+        try {
+            const ip = '198.51.100.66';
+            const before = securityLogLines().length;
+            expect((await verify(extra, appPassword, ip)).status).toBe(401);
+            expect((await verify(extra.toUpperCase(), PASSWORD, ip)).status).toBe(401);
+            expect(securityLogLinesSince(before, { ip }).map((line) => line['reason'])).toEqual([
+                'no-account',
+                'no-account',
+            ]);
+            for (let i = 0; i < 10; i++) await statusOf('wrongpassword', extra);
+            expect(await statusOf('wrongpassword', extra)).toBe(429);
+            expect(await statusOf('wrongpassword')).toBe(401);
+            expect(await statusOf(appPassword)).toBe(200);
+        } finally {
+            db.delete(mailAddress).where(eq(mailAddress.address, extra)).run();
+            clearProtocolAuthFailures(extra);
+        }
     });
 
     test('the team login is refused over DAV', async () => {

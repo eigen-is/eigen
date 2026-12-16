@@ -1,9 +1,10 @@
-// Who owns an address: a team, an account, a role mailbox or nobody. The checks that hand an address out or read who
-// holds it ask here, such as the hook that creates an account, a per-home restore, a team's address, a share, an
-// event's guest and the stamp an event gives an address.
+// Who owns an address: a team, by its main address or an alias, an account, a role mailbox or nobody. The checks that
+// hand an address out or read who holds it ask here, such as the hook that creates an account, a per-home restore, a
+// team's address, a share, an event's guest and the stamp an event gives an address.
 
 import { memberAddress } from '@workspace/lib/validation';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
+import { alias as aliasedTable } from 'drizzle-orm/sqlite-core';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../auth/auth';
 import { getMailDomain, isInternalAddress, isRoleAddress } from '../config/server-config';
@@ -12,29 +13,32 @@ import { getUserByEmail } from './user';
 
 export type AddressOwner =
     | { kind: 'user'; user: User }
-    | { kind: 'team'; teamId: string; mailbox: boolean; internalOnly: boolean }
+    | { kind: 'team'; teamId: string; mainAddress: string; mailbox: boolean; internalOnly: boolean; alias: boolean }
     | { kind: 'role' }
     | { kind: 'free' };
 
-// A team gets only an address no account holds, so an account beside a team's row was made later, past that check,
-// and the team keeps it. Off the mail domain no row is a team's, so a changed domain frees the old addresses.
+// An account beside a team's main address got past the check later, so the team keeps it; an alias yields to
+// an account, so nobody loses their own mail to a team. Off the mail domain no row counts.
 export async function addressOwner(address: string): Promise<AddressOwner> {
     const stored = memberAddress(address, getMailDomain());
+    const user = await getUserByEmail(stored);
     if (isInternalAddress(stored)) {
+        // The team's main row alone holds where its mail goes.
+        const main = aliasedTable(mailAddress, 'main');
         const row = getAuthDrizzleDb()
             .select({
-                teamId: mailAddress.teamId,
-                mailbox: mailAddress.mailbox,
-                internalOnly: mailAddress.internalOnly,
+                teamId: main.teamId,
+                mainAddress: main.address,
+                mailbox: main.mailbox,
+                internalOnly: main.internalOnly,
+                alias: mailAddress.alias,
             })
             .from(mailAddress)
+            .innerJoin(main, and(eq(main.teamId, mailAddress.teamId), eq(main.alias, false)))
             .where(eq(mailAddress.address, stored))
             .get();
-        if (row?.teamId) {
-            return { kind: 'team', teamId: row.teamId, mailbox: row.mailbox, internalOnly: row.internalOnly };
-        }
+        if (row?.teamId && !(row.alias && user)) return { kind: 'team', ...row, teamId: row.teamId };
     }
-    const user = await getUserByEmail(stored);
     if (user) return { kind: 'user', user };
     return isRoleAddress(stored) ? { kind: 'role' } : { kind: 'free' };
 }
