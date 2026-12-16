@@ -59,7 +59,7 @@ import type { MaildirStore } from './maildir-store';
 import type { EmlAttachment } from './mailfile';
 import { createEmlContent } from './mailfile';
 import { createUniqueMessageId } from './mailutils';
-import { mailboxLogin } from './recipient-lookup';
+import { mailboxOf } from './recipient-lookup';
 import { MAX_PERSONALISED_SEND_BYTES } from './recipients';
 import { appendDraftReferences, appendReferenceLinks } from './reference-links';
 import { learn } from './rspamd';
@@ -508,7 +508,7 @@ export class Mail {
         const address = this.home.mailAddress;
         const wanted = email.from?.value[0]?.address;
         if (!wanted || wireAddress(wanted) === address) return address;
-        if ((await mailboxLogin(wanted)) === address) return wireAddress(wanted);
+        if ((await mailboxOf(wanted))?.ownerId === this.home.user.id) return wireAddress(wanted);
         if (!sending) return address;
         throw new ApiError(
             403,

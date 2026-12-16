@@ -3,6 +3,8 @@ import { MAILBOX_DRAFTS, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes
 import type { AddressObject, EmailSummary } from '@workspace/lib/types/mail';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
+import { mailAddress } from '../../../auth-schema';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import * as mailer from '../../lib/mailer/mailer';
 import { mailboxRows } from '../mail-test-helpers';
@@ -106,6 +108,27 @@ describe('The From of a draft and a send', () => {
         const draft = await putDraft(member.sessionToken, member.id, { subject: 'Mine', from: fromOf(press) });
 
         expect(draft.from?.value[0]).toEqual({ address: member.email, name: 'Member' });
+    });
+
+    // An account beside a team's main address, as a race or a restore can leave, gets no say over the team's aliases.
+    test("a person whose address is a team's main address can't write from the team's alias", async () => {
+        captureSends();
+        const shared = fresh('shared');
+        const alias = fresh('jobs');
+        const person = await createTestUser(shared, 'testpassword123', 'Person');
+        const teamId = await createTeam(ctx, orgId, `Shared ${crypto.randomUUID().slice(0, 8)}`);
+        const db = getAuthDrizzleDb();
+        db.insert(mailAddress).values({ address: shared, teamId, mailbox: true }).run();
+        db.insert(mailAddress).values({ address: alias, teamId, alias: true }).run();
+
+        const draft = await putDraft(person.sessionToken, person.id, { subject: 'Jobs', from: fromOf(alias) });
+        const res = await call(person, 'POST', `/mail/${person.id}/message/send`, {
+            mail: { subject: 'Jobs', text: 'Hello.', to: CUSTOMER, from: fromOf(alias) },
+        });
+
+        expect(draft.from?.value[0]?.address).toBe(shared);
+        expect(res.status).toBe(403);
+        expect(sent).toEqual([]);
     });
 
     test("a send from an alias goes out from it and lands in the team's Sent with it", async () => {

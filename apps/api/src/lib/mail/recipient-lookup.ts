@@ -1,9 +1,10 @@
 // Answers Postfix's questions about an address on the mail domain, which it asks over the lookup socket while a message
 // arrives or a mail app sends, in socketmap's words. The alias map turns a team's address into its members', or a team
 // mailbox's alias into its main address; the mailbox map names the mailbox an address gets mail in by the address that
-// signs in to it, which also says who may send from it, in a mail app or in the web app's drafts; the internal map
-// refuses outside mail to an internal-only team.
+// signs in to it, which also says who may send from it. The web app's drafts ask the same question of mailboxOf by the
+// Home that holds the mailbox. The internal map refuses outside mail to an internal-only team.
 
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import { wireAddress } from '@workspace/lib/validation';
 import { isInternalAddress } from '../config/server-config';
 import { teamMembersWithMailbox } from '../team/team-address';
@@ -17,8 +18,8 @@ const NOTFOUND = 'NOTFOUND ';
 // otherwise by hand; the delivery that follows then waits, as it did before Postfix asked.
 export async function lookupRecipient(map: string, key: string): Promise<string> {
     if (map === 'mailbox') {
-        const login = await mailboxLogin(key);
-        return login ? `OK ${login}` : NOTFOUND;
+        const mailbox = await mailboxOf(key);
+        return mailbox ? `OK ${mailbox.login}` : NOTFOUND;
     }
     if (map !== 'alias' && map !== 'internal') return `PERM unknown map ${map}`;
     if (!isInternalAddress(key)) return NOTFOUND;
@@ -34,16 +35,19 @@ export async function lookupRecipient(map: string, key: string): Promise<string>
     return people.length ? `OK ${people.join(',')}` : NOTFOUND;
 }
 
-// The address that signs in to the mailbox mail to `address` lands in, or null when no mailbox here takes it: a person's
-// own address, and a team mailbox's main address for its main address and its aliases.
-export async function mailboxLogin(address: string): Promise<string | null> {
+// The mailbox mail to `address` lands in, or null when no mailbox here takes it: a person's own for their address, and a
+// team mailbox for its main address and its aliases. `login` is the address that signs in to it, and `ownerId` the Home
+// that holds it; two can share a login, as an account beside a team's main address does, but never an owner.
+export async function mailboxOf(address: string): Promise<{ login: string; ownerId?: string } | null> {
     if (!isInternalAddress(address)) return null;
     const owner = await addressOwner(address);
-    if (owner.kind === 'user') return isGuest(owner.user) ? null : owner.user.email;
+    if (owner.kind === 'user') return isGuest(owner.user) ? null : { login: owner.user.email, ownerId: owner.user.id };
     // RFC 5321 asks every server to take postmaster@, but with no admin to hand it to, a message taken here would only
-    // bounce after the sender left; refused at RCPT, the sender hears it at once. Named by itself, which no login is.
-    if (owner.kind === 'role') return (await hostedAdmins()).length ? wireAddress(address) : null;
-    return owner.kind === 'team' && owner.mailbox ? owner.mainAddress : null;
+    // bounce after the sender left; refused at RCPT, the sender hears it at once. Named by itself, which no login is,
+    // and held by no Home.
+    if (owner.kind === 'role') return (await hostedAdmins()).length ? { login: wireAddress(address) } : null;
+    if (owner.kind !== 'team' || !owner.mailbox) return null;
+    return { login: owner.mainAddress, ownerId: teamOwnerId(owner.teamId) };
 }
 
 async function hostedAdmins(): Promise<User[]> {
