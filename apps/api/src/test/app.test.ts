@@ -179,6 +179,30 @@ describe('The rate limit', () => {
         expect(calendar.headers.get('RateLimit-Limit')).toBe(String(RATE_LIMIT_PER_MINUTE));
     });
 
+    test('a refused request earns no extra ones', async () => {
+        const { user } = (await getTestContext()).alice;
+        const address = { 'X-Real-IP': `2001:db8:${crypto.randomUUID().slice(0, 4)}::1` };
+        const remaining = async () => {
+            const res = await authedRequest(user.sessionToken, `/mail/${user.id}/mailboxes`, { headers: address });
+            return Number(res.headers.get('RateLimit-Remaining'));
+        };
+        const before = await remaining();
+        for (let sent = 0; sent < 3; sent++) {
+            const foreign = await app.handle(
+                new Request('http://localhost/guest-auth/request-otp', {
+                    method: 'POST',
+                    headers: { ...address, Origin: FOREIGN_ORIGIN },
+                }),
+            );
+            expect(foreign.status).toBe(403);
+            const signedOut = await app.handle(
+                new Request(`http://localhost/sse/${user.id}/events`, { headers: address }),
+            );
+            expect(signedOut.status).toBe(401);
+        }
+        expect(await remaining()).toBe(before - 1);
+    });
+
     test('keys on the client address, so one client at the limit leaves another one through', async () => {
         const ctx = await getTestContext();
         const { user } = ctx.alice;

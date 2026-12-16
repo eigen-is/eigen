@@ -112,6 +112,8 @@ export const app = new Elysia({
         rateLimit({
             duration: 60_000,
             max: RATE_LIMIT_PER_MINUTE,
+            // Else the plugin gives a request back for every one refused, counted or not, and so lifts the limit.
+            countFailedRequest: true,
             generator: (request, server) => clientIpKey(request, server),
             skip: (request) => {
                 const path = new URL(request.url).pathname;
