@@ -6,7 +6,6 @@ import type { Op } from '@workspace/lib/sheets/ops';
 import { listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { loadBook } from '@workspace/sheet/engine';
-import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
@@ -14,6 +13,7 @@ import * as Y from 'yjs';
 import { inputOp, workbookOf } from '../../../../../packages/sheet/src/test/book';
 import { CLOSE_LINGER_MS, CollabDocument } from '../../lib/collab/collab-document';
 import { readYjsStateFromFile } from '../../lib/collab/yjs-loader';
+import { eventLoopTurn } from '../../lib/core';
 import { ApiError } from '../../lib/core/errors';
 import { compactBook } from '../../lib/document/sheets';
 import type { DocumentTransformRequest, DocumentTransformResponse } from '../../lib/document/transform/protocol';
@@ -23,34 +23,16 @@ import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import { importIntoDocument } from '../../lib/import/import-document';
 import * as snapshot from '../../lib/versioning/snapshot';
+import { makeSpyConn } from '../collab-test-helpers';
 import { waitFor } from '../fault-storage-helpers';
 import { rowsXml, xlsxFixture } from '../fixtures/xlsx';
 import type { TestContext } from '../setup';
-import { createTestUser, driveGet, getTestContext } from '../setup';
+import { driveGet, freshUser, getTestContext } from '../setup';
 
 // A workbook's log folds into its snapshot when the close timer fires: the server lands the log's entries in the
 // transform process and swaps the result in, unless anything touched the entries it folded meanwhile.
 
-type SpyConn = ServerWebSocket<undefined> & { readyState: number; sent: Uint8Array[] };
-
-function makeSpyConn(): SpyConn {
-    const conn = {
-        readyState: 1, // OPEN
-        sent: [] as Uint8Array[],
-        send(data: Uint8Array) {
-            conn.sent.push(data);
-        },
-        close() {
-            conn.readyState = 3;
-        },
-    };
-    return conn as unknown as SpyConn;
-}
-
 const USER_IDLE_MS = 5 * 60_000;
-
-// One macrotask drains every pending promise continuation, fake timers or not.
-const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 // The stored book: one empty sheet, of generation 1.
 const SNAPSHOT = encodeBook({ ...workbookOf({ id: 'sheet-1' }).content(), g: 1 });
@@ -516,7 +498,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             lingerOut(sheet.doc);
             succeed(stub.runs[0]);
             await versionSaved;
-            await tick();
+            await eventLoopTurn();
 
             expect(readSheetsSnapshotJson(sheet.doc.doc)).toBe(before);
             expect(sheet.ops.length).toBe(1);
@@ -571,7 +553,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             const late = makeSpyConn();
             sheet.doc.subscribe(home.user, late);
             succeed(stub.runs[0]);
-            await tick();
+            await eventLoopTurn();
 
             expect(readSheetsSnapshotJson(sheet.doc.doc)).toBe(before);
             expect(sheet.ops.length).toBe(1);
@@ -636,7 +618,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             Y.applyUpdate(sheet.doc.doc, Y.encodeStateAsUpdate(offline, held));
             succeed(stub.runs[0]);
             await versionSaved;
-            await tick();
+            await eventLoopTurn();
 
             expect(readSheetsSnapshotJson(sheet.doc.doc)).toBe(before);
             expect(sheet.ops.toArray()).toEqual([edit(0, 0, 1), edit(0, 2, 3), edit(0, 1, 2)]);
@@ -684,7 +666,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             lingerOut(sheet.doc);
             succeed(stub.runs[0]);
             await versionSaved;
-            await tick();
+            await eventLoopTurn();
 
             expect(readSheetsSnapshotJson(sheet.doc.doc)).toBe(imported);
             expect(sheet.ops.toArray()).toEqual([edit(0, 1, 2)]);
@@ -714,7 +696,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             lingerOut(sheet.doc);
             succeed(stub.runs[0]);
             await versionSaved;
-            await tick();
+            await eventLoopTurn();
 
             expect(readSheetsSnapshotJson(sheet.doc.doc)).toBe(imported);
             expect(sheet.ops.length).toBe(0);
@@ -745,7 +727,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             lingerOut(sheet.doc);
             succeed(stub.runs[0]);
             await versionSaved;
-            await tick();
+            await eventLoopTurn();
 
             expect(readSheetsSnapshotJson(sheet.doc.doc)).toBe(imported);
             expect(sheet.ops.toArray()).toEqual([edit(0, 0, 1)]);
@@ -775,7 +757,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             sheet.doc.doc.getMap('state').set('snapshot', imported);
             succeed(stub.runs[0]);
             await versionSaved;
-            await tick();
+            await eventLoopTurn();
 
             expect(readSheetsSnapshotJson(sheet.doc.doc)).toBe(imported);
             expect(sheet.ops.toArray()).toEqual([edit(0, 0, 1)]);
@@ -874,7 +856,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             sheet.doc.destruct();
             expect(run.signal?.aborted).toBe(true);
             run.settle({ ok: false, error: { code: 'canceled', message: 'Request was canceled' } });
-            await tick();
+            await eventLoopTurn();
             expect(sheet.closes()).toBe(0);
         } finally {
             stub.restore();
@@ -1072,11 +1054,7 @@ describe('CollabDocument compacts a workbook at close', () => {
     // The document holds the Home while it lingers: a reload reattaches, and the workbook compacts before it closes.
     test('a document that lingers on an idle Home keeps the Home open until the linger ends', async () => {
         const stub = stubRunner();
-        const owner = await createTestUser(
-            `linger-holds-home-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Linger Hold',
-        );
+        const owner = await freshUser('Linger Hold');
         const root = await driveGet<DrivePath>(owner.sessionToken, owner.id, mountId, 'root');
         const ownerHome = await getHome(owner.id);
         try {

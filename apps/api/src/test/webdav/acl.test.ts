@@ -82,6 +82,27 @@ describe('WebDAV ACL', () => {
         expect((await get(`${mine.name}/item.txt`)).status).toBe(404);
     });
 
+    test("a reader's PUT, over a file or of a new name, is a 403 and changes nothing", async () => {
+        const token = ctx.alice.user.sessionToken;
+        const rootId = (await driveGet(token, ctx.alice.user.id, aliceMount, 'root')).id;
+        const shared = await drivePost(token, ctx.alice.user.id, aliceMount, `folder/${rootId}`, {
+            folderName: `read-only-${crypto.randomUUID()}`,
+        });
+        await drivePut(token, ctx.alice.user.id, aliceMount, `path/${shared.id}/acl`, {
+            add: [{ id: ctx.bob.user.email, read: true, write: false }],
+        });
+        const href = `${baseHrefAlice}/${shared.name}`;
+        expect((await webdavRequest(ctx.alice.user.email, 'PUT', `${href}/kept.txt`, { body: 'alice' })).status).toBe(
+            201,
+        );
+
+        const overwrite = await webdavRequest(ctx.bob.user.email, 'PUT', `${href}/kept.txt`, { body: 'bob' });
+        const create = await webdavRequest(ctx.bob.user.email, 'PUT', `${href}/new.txt`, { body: 'bob' });
+        expect([overwrite.status, create.status]).toEqual([403, 403]);
+        expect(await (await webdavRequest(ctx.bob.user.email, 'GET', `${href}/kept.txt`)).text()).toBe('alice');
+        expect((await webdavRequest(ctx.alice.user.email, 'GET', `${href}/new.txt`)).status).toBe(404);
+    });
+
     // A LOCK on a name Bob can't see would create it, so he gets a PUT's answer for a folder he can't see.
     test("Bob cannot LOCK alice's file or a new name in her mount, and gets one answer for both", async () => {
         await webdavRequest(ctx.alice.user.email, 'PUT', `${baseHrefAlice}/lockable.txt`, { body: 'c' });

@@ -17,17 +17,15 @@ import {
     assertJson,
     authedRequest,
     createTestGuest,
-    createTestUser,
     driveGet,
     drivePost,
     driveUpload,
     findOrFail,
     firstMountId,
+    freshUser,
     getTestContext,
     testServer,
 } from '../setup';
-
-const PASSWORD = 'testpassword123';
 
 // A saved message the way a mail client writes one to disk: CRLF, a body, and nothing Eigen minted.
 const message = (subject: string, parts: string[] = ['Saved from another client.']) =>
@@ -100,12 +98,8 @@ describe('Mail transfer routes', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        alice = await createTestUser(
-            `eml-import-alice-${crypto.randomUUID()}@test.eigen.is`,
-            PASSWORD,
-            'Eml Import Alice',
-        );
-        bob = await createTestUser(`eml-import-bob-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Eml Import Bob');
+        alice = await freshUser('Eml Import Alice');
+        bob = await freshUser('Eml Import Bob');
 
         mountId = await firstMountId(alice.sessionToken, alice.id);
         rootId = (await driveGet(alice.sessionToken, alice.id, mountId, 'root')).id;
@@ -136,11 +130,7 @@ describe('Mail transfer routes', () => {
     });
 
     test('an import raises no new-mail notification, while a delivery still does', async () => {
-        const user = await createTestUser(
-            `eml-import-notify-${crypto.randomUUID()}@test.eigen.is`,
-            PASSWORD,
-            'Eml Import Notify',
-        );
+        const user = await freshUser('Eml Import Notify');
 
         const { id } = await assertJson<ImportMailResult>(await importRequest(user, message('Imported quietly')));
         expect((await inbox(user)).some((m) => m.id === id)).toBe(true);
@@ -376,11 +366,7 @@ describe('Mail transfer routes', () => {
 
     test('an import over the mail + contacts quota is 507 and nothing is written', async () => {
         const MB = 1024 * 1024;
-        const user = await createTestUser(
-            `eml-import-quota-${crypto.randomUUID()}@test.eigen.is`,
-            PASSWORD,
-            'Eml Import Quota',
-        );
+        const user = await freshUser('Eml Import Quota');
         const home = await getHome(user.id);
         const originalMaxMB = getServerSettings().quotas.homeDataMaxMB;
 

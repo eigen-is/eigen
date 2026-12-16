@@ -192,7 +192,7 @@ describe('renderEigenslidesPreviewBody', () => {
         expect(warnings.some((warning) => warning.code === 'byte-guard-truncated')).toBe(true);
         expect(body).toContain('Preview truncated');
         expect(body.length).toBeLessThan(1000);
-    }, 60_000);
+    });
 
     test('is deterministic run to run', () => {
         expect(previewOf('<p>hi</p>')).toBe(previewOf('<p>hi</p>'));

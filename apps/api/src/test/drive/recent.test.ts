@@ -13,6 +13,7 @@ import { getSharedDatabase } from '../../lib/drive/shared';
 import { recentPaths } from '../../lib/drive/shared-schema';
 import { clearHomeRestoring, getHome, markHomeRestoring } from '../../lib/home/get-home';
 import * as homeRelay from '../../lib/home/home-relay';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -21,7 +22,6 @@ import {
     chatPost,
     createTeam,
     createTestGuest,
-    createTestUser,
     driveDeleteForever,
     driveGet,
     drivePost,
@@ -32,9 +32,9 @@ import {
     eventually,
     findOrFail,
     firstMountId,
+    freshUser,
     getTestContext,
     listenOnPort,
-    rejectionOf,
     stopListening,
 } from '../setup';
 
@@ -65,7 +65,7 @@ afterEach(() => {
 });
 
 async function newViewer(): Promise<TestUser> {
-    const user = await createTestUser(`recent-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Viewer');
+    const user = await freshUser('Viewer');
     await getHome(user.id);
     return user;
 }

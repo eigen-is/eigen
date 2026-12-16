@@ -12,6 +12,7 @@ import { parseIcs, parseResource, serializeEventForImip } from '../../lib/ical';
 import { storedEvents } from '../calendar-test-helpers';
 import { basicAuth, davRequest } from '../dav-test-helpers';
 import { testRef } from '../reference-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import { app, assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
@@ -827,19 +828,23 @@ describe('CalDAV round-trip fidelity', () => {
 
             // A RECURRENCE-ID and an EXDATE are both written from this key, so a series can never hold
             // an occurrence nobody can name.
-            await expect(
-                calendar.createEvent(calendarId, {
-                    title: 'Garbage key series',
-                    startTime: new Date('2026-06-03T03:00:00Z'),
-                    endTime: new Date('2026-06-03T03:50:00Z'),
-                    allDay: false,
-                    parentEventId: master.id,
-                    recurrenceDate: 'not-a-date',
-                    status: 'cancelled',
-                    uid: master.uid,
-                    createByUserId: testRef(userId),
-                }),
-            ).rejects.toThrow('Invalid occurrence date');
+            expect(
+                (
+                    await rejectionOf(
+                        calendar.createEvent(calendarId, {
+                            title: 'Garbage key series',
+                            startTime: new Date('2026-06-03T03:00:00Z'),
+                            endTime: new Date('2026-06-03T03:50:00Z'),
+                            allDay: false,
+                            parentEventId: master.id,
+                            recurrenceDate: 'not-a-date',
+                            status: 'cancelled',
+                            uid: master.uid,
+                            createByUserId: testRef(userId),
+                        }),
+                    )
+                ).message,
+            ).toContain('Invalid occurrence date');
 
             const ics = await getIcs(master.uri);
             expect(ics).not.toContain('EXDATE');

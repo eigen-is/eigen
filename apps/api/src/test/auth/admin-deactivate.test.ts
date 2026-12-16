@@ -8,6 +8,7 @@ import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { updateServerConfig } from '../../lib/config/server-config';
 import * as mailer from '../../lib/mailer/mailer';
 import { getUserById } from '../../lib/user';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     app,
@@ -15,6 +16,7 @@ import {
     authedRequest,
     createTestGuest,
     createTestUser,
+    freshUser,
     getTestContext,
     hasSession,
     signsIn,
@@ -33,10 +35,6 @@ import {
 } from '../two-factor-test-helpers';
 
 const DEACTIVATED = 'This account is deactivated. Ask your administrator.';
-
-function address(local: string): string {
-    return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-}
 
 function sessionsOf(userId: string): number {
     return getAuthDrizzleDb().select().from(session).where(eq(session.userId, userId)).all().length;
@@ -71,7 +69,7 @@ describe('a deactivated account', () => {
     });
 
     test('a password sign-in answers 403 in words and makes no session', async () => {
-        const dana = await createTestUser(address('dana'), PASSWORD, 'Dana');
+        const dana = await freshUser('Dana');
         setDeactivatedAt(dana.id, new Date());
         const before = sessionsOf(dana.id);
         const res = await signInByPassword(dana.email);
@@ -85,7 +83,7 @@ describe('a deactivated account', () => {
     });
 
     test('a 2FA member is refused at the password step, with no cookie for the code step', async () => {
-        const erin = await createTestUser(address('erin'), PASSWORD, 'Erin');
+        const erin = await freshUser('Erin');
         turnOnTwoFactor(erin.id);
         setDeactivatedAt(erin.id, new Date());
         const res = await signInByPassword(erin.email);
@@ -143,12 +141,12 @@ describe('PUT /settings/user/:userId/active', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        admin = await createTestUser(address('ada'), PASSWORD, 'Ada Admin');
+        admin = await freshUser('Ada Admin');
         setOrgRole(admin.id, 'admin');
     });
 
     test('Deactivate ends every session and stops the password and app passwords, and deletes nothing else', async () => {
-        const dana = await createTestUser(address('dana'), PASSWORD, 'Dana');
+        const dana = await freshUser('Dana');
         const second = await createTestUser(dana.email, PASSWORD, 'Dana');
         const appPassword = await appPasswordOf(dana);
         trustDevice(dana.id);
@@ -169,7 +167,7 @@ describe('PUT /settings/user/:userId/active', () => {
     });
 
     test('Reactivate lets the same password and app password in again', async () => {
-        const erin = await createTestUser(address('erin'), PASSWORD, 'Erin');
+        const erin = await freshUser('Erin');
         const appPassword = await appPasswordOf(erin);
         expect((await setActiveAs(admin.sessionToken, erin.id, false)).status).toBe(200);
 
@@ -190,14 +188,16 @@ describe('PUT /settings/user/:userId/active', () => {
         const kim = await createTestUser(email, PASSWORD, 'Kim');
         expect((await setActiveAs(admin.sessionToken, kim.id, false)).status).toBe(200);
         for (let i = 0; i < 10; i++) expect(await opensImap(kim.email, PASSWORD)).toBe(false);
-        await expect(verifyProtocolAuth(kim.email, PASSWORD, 'mail')).rejects.toThrow('Too many failed');
+        expect((await rejectionOf(verifyProtocolAuth(kim.email, PASSWORD, 'mail'))).message).toContain(
+            'Too many failed',
+        );
 
         expect((await setActiveAs(admin.sessionToken, kim.id, true)).status).toBe(200);
         expect(await opensImap(kim.email, PASSWORD)).toBe(true);
     });
 
     test('a browser trusted before still skips the 2FA code after Reactivate, and 2FA stays on', async () => {
-        const finn = await createTestUser(address('finn'), PASSWORD, 'Finn');
+        const finn = await freshUser('Finn');
         const browser = signedInBrowser(finn);
         const secret = await setUpTotp(browser);
         await signInTrusted(browser, finn.email, secret);
@@ -210,7 +210,7 @@ describe('PUT /settings/user/:userId/active', () => {
     });
 
     test("keeps a linked SSO member's login and mark, so after Reactivate SSO lets them in again", async () => {
-        const lea = await createTestUser(address('lea'), PASSWORD, 'Lea');
+        const lea = await freshUser('Lea');
         mark(lea.id);
         await (await auth.$context).internalAdapter.linkAccount({
             providerId: 'authentik',
@@ -229,7 +229,7 @@ describe('PUT /settings/user/:userId/active', () => {
     });
 
     test('a repeat keeps the first date, and the users list shows it', async () => {
-        const gus = await createTestUser(address('gus'), PASSWORD, 'Gus');
+        const gus = await freshUser('Gus');
         const first = new Date('2026-03-01T09:00:00Z');
         setDeactivatedAt(gus.id, first);
         expect((await setActiveAs(admin.sessionToken, gus.id, false)).status).toBe(200);
@@ -254,7 +254,7 @@ describe('PUT /settings/user/:userId/active', () => {
     });
 
     test('deactivates another admin', async () => {
-        const ida = await createTestUser(address('ida'), PASSWORD, 'Ida');
+        const ida = await freshUser('Ida');
         setOrgRole(ida.id, 'admin');
         expect((await setActiveAs(admin.sessionToken, ida.id, false)).status).toBe(200);
         expect(await hasSession(ida.sessionToken)).toBe(false);
@@ -285,7 +285,7 @@ describe('PUT /settings/user/:userId/active', () => {
 
     test('an unknown user is a 404, a member who is no admin a 403, and a body without a boolean a 422', async () => {
         expect((await setActiveAs(admin.sessionToken, '00000000000000000000000000000000', false)).status).toBe(404);
-        const jo = await createTestUser(address('jo'), PASSWORD, 'Jo');
+        const jo = await freshUser('Jo');
         expect((await setActiveAs(ctx.bob.user.sessionToken, jo.id, false)).status).toBe(403);
         expect((await setActiveAs(admin.sessionToken, jo.id, 'no')).status).toBe(422);
         expect((await getUserById(jo.id))?.deactivatedAt).toBeNull();

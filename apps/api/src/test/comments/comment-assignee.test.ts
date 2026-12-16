@@ -28,6 +28,7 @@ import {
     eventually,
     findOrFail,
     firstMountId,
+    freshUser,
     getTestContext,
 } from '../setup';
 
@@ -163,7 +164,7 @@ describe('Comment assignee', () => {
 
     test('a reader may not assign, and the stored assignee stays as it was', async () => {
         const chatName = await freshThread();
-        const reader = await createTestUser(`reader-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Reader');
+        const reader = await freshUser('Reader');
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
             add: [{ id: reader.email, read: true, write: false }],
         });

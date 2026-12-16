@@ -12,6 +12,7 @@ import {
 } from '../calendar-test-helpers';
 import { breakTransaction } from '../db-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 
 describe('calendar blob store', () => {
     beforeAll(() => {
@@ -50,9 +51,10 @@ describe('a write that does not commit', () => {
 
         const restore = breakTransaction(calendar);
         try {
-            await expect(
-                putResource(calendar, calendarId, 'kept.ics', vcal(vevent('kept@eigen', 'After'))),
-            ).rejects.toThrow('transaction boom');
+            expect(
+                (await rejectionOf(putResource(calendar, calendarId, 'kept.ics', vcal(vevent('kept@eigen', 'After')))))
+                    .message,
+            ).toContain('transaction boom');
         } finally {
             restore();
         }
@@ -74,9 +76,13 @@ describe('a write that does not commit', () => {
 
         const restore = breakTransaction(calendar);
         try {
-            await expect(
-                putResource(calendar, calendarId, 'orphan.ics', vcal(vevent('orphan@eigen', 'Orphan'))),
-            ).rejects.toThrow('transaction boom');
+            expect(
+                (
+                    await rejectionOf(
+                        putResource(calendar, calendarId, 'orphan.ics', vcal(vevent('orphan@eigen', 'Orphan'))),
+                    )
+                ).message,
+            ).toContain('transaction boom');
         } finally {
             restore();
         }
@@ -96,9 +102,9 @@ describe('a write that does not commit', () => {
 
         const restore = breakTransaction(calendar);
         try {
-            await expect(calendar.deleteResource(calendarId, 'doomed.ics', { ifMatch: null })).rejects.toThrow(
-                'transaction boom',
-            );
+            expect(
+                (await rejectionOf(calendar.deleteResource(calendarId, 'doomed.ics', { ifMatch: null }))).message,
+            ).toContain('transaction boom');
         } finally {
             restore();
         }
@@ -174,13 +180,15 @@ describe('calendar ids', () => {
         const harness = await makeCalendar();
         await harness.instance.createCalendar({ name: 'Work', color: '#2563eb', id: 'Work' });
 
-        await expect(harness.instance.createCalendar({ name: 'work', color: '#16a34a', id: 'Work' })).rejects.toThrow(
-            'Calendar already exists',
-        );
+        expect(
+            (await rejectionOf(harness.instance.createCalendar({ name: 'work', color: '#16a34a', id: 'Work' })))
+                .message,
+        ).toContain('Calendar already exists');
         // The case variant is a name of its own: nothing folds an id the client chose.
         expect((await harness.instance.createCalendar({ name: 'work', color: '#16a34a', id: 'work' })).id).toBe('work');
-        await expect(
-            harness.instance.createCalendar({ name: 'bad', color: '#16a34a', id: '../escape' }),
-        ).rejects.toThrow('Invalid calendar name');
+        expect(
+            (await rejectionOf(harness.instance.createCalendar({ name: 'bad', color: '#16a34a', id: '../escape' })))
+                .message,
+        ).toContain('Invalid calendar name');
     });
 });

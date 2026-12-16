@@ -4,12 +4,13 @@ import * as fsPromises from 'node:fs/promises';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LocalFilesystem } from '../../lib/core';
+import { rejectionOf } from '../rejection-test-helpers';
 
 // Durability can only be proven by killing the machine, so what these pin is the protocol that buys it: the
 // directory holding a name is fsynced after the operation that changed it, and a file system that refuses a
 // directory fsync (NFS, CIFS, some FUSE mounts) never fails an operation that already happened.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-local-filesystem-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-local-filesystem-${crypto.randomUUID()}`);
 let counter = 0;
 const nextStore = () => new LocalFilesystem(join(TEST_DIR, `store-${counter++}`));
 const SWEEP_AGE_MS = 60_000;
@@ -47,7 +48,7 @@ const recordSyncs = async (store: LocalFilesystem, fn: () => Promise<void>): Pro
 // The prototype every FileHandle shares, so a spy on it catches the fsync of a directory nothing else names.
 async function syncProto(): Promise<{ sync: () => Promise<void> }> {
     const probe = await open(TEST_DIR, 'r');
-    const proto = Object.getPrototypeOf(probe) as { sync: () => Promise<void> };
+    const proto: { sync: () => Promise<void> } = Object.getPrototypeOf(probe);
     await probe.close();
     return proto;
 }
@@ -62,7 +63,9 @@ describe('writeAtomic', () => {
         });
 
         try {
-            await expect(store.writeAtomic('cards/doomed.vcf', 'doomed')).rejects.toThrow('fsync failed');
+            expect((await rejectionOf(store.writeAtomic('cards/doomed.vcf', 'doomed'))).message).toContain(
+                'fsync failed',
+            );
         } finally {
             spy.mockRestore();
         }
@@ -111,6 +114,17 @@ describe('sweepAtomicTemps', () => {
         expect(readdirSync(base).sort()).toEqual(['.backup.vcf', 'real.vcf', 'stray.txt']);
     });
 
+    test('an old file with .tmp- in its name but no leading dot is not a staged write and survives', async () => {
+        const store = nextStore();
+        const base = join(TEST_DIR, `store-${counter - 1}`, 'cards');
+        await store.mkdir('cards');
+        writeFileSync(join(base, 'notes.vcf.tmp-abc'), 'x');
+
+        await sweepLater(store, 'cards');
+
+        expect(readdirSync(base)).toEqual(['notes.vcf.tmp-abc']);
+    });
+
     test('a directory holding nothing but temp debris survives its own sweep', async () => {
         const store = nextStore();
         const base = join(TEST_DIR, `store-${counter - 1}`, 'cards');
@@ -135,7 +149,7 @@ describe('sweepAtomicTemps', () => {
         });
         const unlinkSpy = spyOn(fsPromises, 'unlink').mockImplementation(async () => {});
         try {
-            await expect(store.writeAtomic('meta/draft.json', '{}')).rejects.toThrow('EIO');
+            expect((await rejectionOf(store.writeAtomic('meta/draft.json', '{}'))).message).toContain('EIO');
         } finally {
             renameSpy.mockRestore();
             unlinkSpy.mockRestore();
@@ -187,7 +201,9 @@ describe('unlinkDurable', () => {
         const store = nextStore();
         await store.mkdir('cards');
 
-        await store.unlinkDurable('cards/ghost.vcf');
+        const synced = await recordSyncs(store, () => store.unlinkDurable('cards/ghost.vcf'));
+
+        expect(synced).toEqual(['cards']);
     });
 
     test('a non-ENOENT unlink failure stays fatal', async () => {
@@ -195,7 +211,7 @@ describe('unlinkDurable', () => {
         await store.mkdir('cards/dir.vcf');
 
         // A directory in a file's place: the unlink itself fails, and that failure is the caller's to see.
-        await expect(store.unlinkDurable('cards/dir.vcf')).rejects.toThrow();
+        expect(await rejectionOf(store.unlinkDurable('cards/dir.vcf'))).toBeInstanceOf(Error);
         expect(existsSync(join(TEST_DIR, `store-${counter - 1}`, 'cards/dir.vcf'))).toBe(true);
     });
 
@@ -223,7 +239,7 @@ describe('rename', () => {
         const store = nextStore();
         await store.write('cur/msg', 'x');
 
-        await expect(store.rename('cur/msg', 'gone/cur/msg')).rejects.toThrow('ENOENT');
+        expect((await rejectionOf(store.rename('cur/msg', 'gone/cur/msg'))).message).toContain('ENOENT');
 
         expect(await store.dirExists('gone')).toBe(false);
         expect(await store.exists('cur/msg')).toBe(true);

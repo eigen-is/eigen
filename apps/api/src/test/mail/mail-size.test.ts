@@ -8,7 +8,7 @@ import { getServerSettings, updateServerSettings } from '../../lib/config/server
 import { getHome } from '../../lib/home';
 import { readMailTotalSize } from '../../lib/mail/maildir-store';
 import { mailRootOf, makeEml } from '../mail-test-helpers';
-import { assertJson, authedRequest, createTestUser, ensureServer, putDraft, uploadDraftAttachment } from '../setup';
+import { assertJson, authedRequest, ensureServer, freshUser, putDraft, uploadDraftAttachment } from '../setup';
 
 const sizedEml = (subject: string, body: string): Buffer =>
     Buffer.from(makeEml(subject, { to: 'mailsize@test.eigen.is', body }), 'utf-8');
@@ -22,7 +22,7 @@ describe('Mail usage', () => {
 
     beforeAll(async () => {
         await ensureServer();
-        const user = await createTestUser(`mailsize-${Date.now()}@test.eigen.is`, 'testpassword123', 'Mail Size');
+        const user = await freshUser('Mail Size');
         userId = user.id;
         token = user.sessionToken;
     });
@@ -124,11 +124,7 @@ describe('Staged draft attachment usage', () => {
 
     // A user per test: a file one test leaves staged would show in the next one's staging dir.
     async function stagingUser() {
-        const user = await createTestUser(
-            `draftstage-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Draft Stage',
-        );
+        const user = await freshUser('Draft Stage');
         // Boots the home, whose welcome mail is filed with its row, so the deltas below belong to the staged files.
         await getHome(user.id);
         const reportedUsage = async (): Promise<number> => {

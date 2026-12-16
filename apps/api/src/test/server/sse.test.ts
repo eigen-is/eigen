@@ -1,19 +1,24 @@
-import { afterEach, beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { SSEvent, SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { announceRestart, clearRestartNotice } from '../../lib/config/restart-notice';
+import { eventLoopTurn } from '../../lib/core';
 import { createSSEStream, getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
+import * as userModule from '../../lib/user/user';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
     collectSSE,
     createTestUser,
+    eventually,
     findOrFail,
     getTestContext,
+    present,
     sessionIdOf,
 } from '../setup';
 
@@ -27,36 +32,20 @@ describe('SSE', () => {
     describe('SSE Endpoint', () => {
         test('requires authentication', async () => {
             const res = await ctx.app.handle(new Request(`http://localhost/sse/${ctx.alice.user.id}/events`));
-            expect([401, 500]).toContain(res.status);
+            expect(res.status).toBe(401);
         });
 
         test('invalid session token returns error', async () => {
             const res = await authedRequest('invalid-token', `/sse/${ctx.alice.user.id}/events`);
-            expect([401, 500]).toContain(res.status);
+            expect(res.status).toBe(401);
         });
 
         test('returns event-stream with correct headers', async () => {
             const res = await authedRequest(ctx.alice.user.sessionToken, `/sse/${ctx.alice.user.id}/events`);
-            // SSE streams use 200 but we manually check because assertJson would parse the body
             expect(res.status).toBe(200);
             expect(res.headers.get('content-type')).toContain('text/event-stream');
             expect(res.headers.get('cache-control')).toContain('no-cache');
-            expect(res.body).toBeDefined();
-
-            if (res.body) {
-                const reader = res.body.getReader?.();
-                if (reader) await reader.cancel();
-            }
-        });
-
-        // A named event with no data never reaches EventSource.onmessage, so useSSE only ever sees an SSEvent.
-        test('opens with the keepalive as a named event', async () => {
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/sse/${ctx.alice.user.id}/events`);
-            const reader = res.body?.getReader();
-            // Bun hands the chunk over as the string Elysia wrote, though the body's type says bytes.
-            const first: unknown = (await reader?.read())?.value;
-            await reader?.cancel();
-            expect(first).toBe('event: keepalive\n\n');
+            await res.body?.cancel();
         });
 
         test('ownerId spoofing is rejected with 403', async () => {
@@ -67,115 +56,63 @@ describe('SSE', () => {
 
     describe('SSE Connection Management', () => {
         test('multiple clients can subscribe to same user', async () => {
-            const res1 = await authedRequest(ctx.alice.user.sessionToken, `/sse/${ctx.alice.user.id}/events`);
-            const res2 = await authedRequest(ctx.alice.user.sessionToken, `/sse/${ctx.alice.user.id}/events`);
-
-            expect(res1.status).toBe(200);
-            expect(res2.status).toBe(200);
-
-            const reader1 = res1.body?.getReader();
-            const reader2 = res2.body?.getReader();
-
-            if (reader1) await reader1.cancel();
-            if (reader2) await reader2.cancel();
-        });
-
-        test('stream can be cancelled', async () => {
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/sse/${ctx.alice.user.id}/events`);
-
-            expect(res.status).toBe(200);
-
-            const reader = res.body?.getReader();
-            if (!reader) return;
-
-            await reader.cancel();
-
-            expect(res.bodyUsed).toBe(true);
-        });
-
-        test('different users have separate event streams', async () => {
-            const aliceRes = await authedRequest(ctx.alice.user.sessionToken, `/sse/${ctx.alice.user.id}/events`);
-            const bobRes = await authedRequest(ctx.bob.user.sessionToken, `/sse/${ctx.bob.user.id}/events`);
-
-            expect(aliceRes.status).toBe(200);
-            expect(bobRes.status).toBe(200);
-
-            const aliceReader = aliceRes.body?.getReader();
-            const bobReader = bobRes.body?.getReader();
-
-            if (aliceReader) await aliceReader.cancel();
-            if (bobReader) await bobReader.cancel();
+            const open = async () => {
+                const res = await authedRequest(ctx.alice.user.sessionToken, `/sse/${ctx.alice.user.id}/events`);
+                expect(res.status).toBe(200);
+                return present(res.body, 'the stream body').getReader();
+            };
+            const [first, second] = [await open(), await open()];
+            // Bun hands the chunk over as the string Elysia wrote, though the body's type says bytes.
+            const opening: unknown[] = [(await first.read()).value, (await second.read()).value];
+            await first.cancel();
+            await second.cancel();
+            expect(opening).toEqual(['event: keepalive\n\n', 'event: keepalive\n\n']);
         });
     });
 
     describe('SSE ACL Events', () => {
-        test('owner receives DRIVE_ACL_UPDATED when ACL is changed', async () => {
-            // Create a folder to share
-            const { data: root } = await ctx.alice.api
-                .drive({ ownerId: ctx.alice.user.id })({ mountId: 'default' })
-                .root.get();
-            const { data: folder } = await ctx.alice.api
-                .drive({ ownerId: ctx.alice.user.id })({ mountId: 'default' })
-                .folder({ pathId: root!.id })
-                .post({ folderName: 'sse-test-folder' });
+        // A folder of Alice's, named for this run.
+        async function aliceFolder() {
+            const drive = ctx.alice.api.drive({ ownerId: ctx.alice.user.id })({ mountId: 'default' });
+            const { data: root } = await drive.root.get();
+            const { data: folder } = await drive
+                .folder({ pathId: present(root, "Alice's root").id })
+                .post({ folderName: `sse-${crypto.randomUUID()}` });
+            return { drive, folder: present(folder, 'the new folder') };
+        }
 
-            // Subscribe to Alice's SSE events
+        test('owner receives DRIVE_ACL_UPDATED when ACL is changed', async () => {
+            const { drive, folder } = await aliceFolder();
             const aliceSSE = await collectSSE(ctx.alice.user.id);
 
-            // Set ACL - share with Bob
-            await ctx.alice.api
-                .drive({ ownerId: ctx.alice.user.id })({ mountId: 'default' })
-                .path({ pathId: folder!.id })
-                .acl.put({
-                    add: [{ id: ctx.bob.user.email, read: true, write: false }],
-                });
+            await drive.path({ pathId: folder.id }).acl.put({
+                add: [{ id: ctx.bob.user.email, read: true, write: false }],
+            });
 
-            await new Promise((r) => setTimeout(r, 50));
+            await aliceSSE.next(isAclUpdated);
             aliceSSE.stop();
-
-            const aclUpdated = aliceSSE.events.filter((e) => e.type === 'drive:acl-updated');
-            expect(aclUpdated.length).toBeGreaterThanOrEqual(1);
-            expect((aclUpdated[0] as SSEventDrive).path.id).toBe(folder!.id);
+            expect(aliceSSE.events.find(isAclUpdated)?.path.id).toBe(folder.id);
         });
 
         test('shared user receives DRIVE_ACL_UPDATED when ACL is modified on existing share', async () => {
-            // Create a folder and share with Bob
-            const { data: root } = await ctx.alice.api
-                .drive({ ownerId: ctx.alice.user.id })({ mountId: 'default' })
-                .root.get();
-            const { data: folder } = await ctx.alice.api
-                .drive({ ownerId: ctx.alice.user.id })({ mountId: 'default' })
-                .folder({ pathId: root!.id })
-                .post({ folderName: 'sse-shared-test' });
-
-            await ctx.alice.api
-                .drive({ ownerId: ctx.alice.user.id })({ mountId: 'default' })
-                .path({ pathId: folder!.id })
-                .acl.put({
-                    add: [{ id: ctx.bob.user.email, read: true, write: false }],
-                });
-
-            // Now subscribe to Bob's SSE events
+            const { drive, folder } = await aliceFolder();
+            await drive.path({ pathId: folder.id }).acl.put({
+                add: [{ id: ctx.bob.user.email, read: true, write: false }],
+            });
             const bobSSE = await collectSSE(ctx.bob.user.id);
 
-            // Modify ACL — add Charlie (Bob already has share, so receiveSharedPathChange updates existing)
-            await ctx.alice.api
-                .drive({ ownerId: ctx.alice.user.id })({ mountId: 'default' })
-                .path({ pathId: folder!.id })
-                .acl.put({
-                    add: [
-                        { id: ctx.bob.user.id, read: true, write: true },
-                        { id: ctx.charlie.user.email, read: true, write: false },
-                    ],
-                });
+            // Bob already holds the share, so his copy is an update, not a new share.
+            await drive.path({ pathId: folder.id }).acl.put({
+                add: [
+                    { id: ctx.bob.user.id, read: true, write: true },
+                    { id: ctx.charlie.user.email, read: true, write: false },
+                ],
+            });
 
             // Bob's copy arrives through the async ACL fan-out, not inside the PUT.
             await drainHomeDeliveries();
             bobSSE.stop();
-
-            // Bob should receive DRIVE_ACL_UPDATED (not just SHARED/UNSHARED) since the path was already shared
-            const aclUpdated = bobSSE.events.filter((e) => e.type === 'drive:acl-updated');
-            expect(aclUpdated.length).toBeGreaterThanOrEqual(1);
+            expect(bobSSE.events.find(isAclUpdated)?.path.id).toBe(folder.id);
         });
     });
 
@@ -186,7 +123,9 @@ describe('SSE', () => {
             const drive = ctx.alice.api.drive({ ownerId: ctx.alice.user.id })({ mountId: 'default' });
             const { data: root } = await drive.root.get();
             if (!root) throw new Error('no root');
-            const { data: folder } = await drive.folder({ pathId: root.id }).post({ folderName: 'sse-payload' });
+            const { data: folder } = await drive
+                .folder({ pathId: root.id })
+                .post({ folderName: `sse-payload-${crypto.randomUUID()}` });
             if (!folder) throw new Error('no folder');
             const isShared = (e: SSEvent): e is SSEventDrive => e.type === SSEventType.DRIVE_ACL_SHARED;
             const bobSSE = await collectSSE(ctx.bob.user.id);
@@ -198,7 +137,7 @@ describe('SSE', () => {
 
             const isRename = (e: SSEvent): e is SSEventDrive => e.type === SSEventType.DRIVE_PATH_RENAMED;
             const aliceSSE = await collectSSE(ctx.alice.user.id);
-            await drive.path({ pathId: folder.id }).rename.put({ newName: 'sse-payload-renamed' });
+            await drive.path({ pathId: folder.id }).rename.put({ newName: `sse-renamed-${crypto.randomUUID()}` });
             await aliceSSE.next(isRename);
             aliceSSE.stop();
 
@@ -226,7 +165,8 @@ describe('SSE', () => {
             return {
                 notice: async () => {
                     for (;;) {
-                        const { value } = await reader.read();
+                        const { value, done } = await reader.read();
+                        if (done) throw new Error('The stream ended before the notice');
                         if (value && 'type' in value && value.type === SSEventType.SERVER_RESTART_NOTICE)
                             return value.notice;
                     }
@@ -332,15 +272,7 @@ describe('SSE', () => {
             const cleared = spyOn(globalThis, 'clearInterval');
             try {
                 await evictHome(home.user.id);
-                // Bounded, so a stream that never ends fails the test instead of hanging it.
-                const ended = Promise.race([
-                    (async () => {
-                        while (!(await reader.read()).done) {}
-                        return true;
-                    })(),
-                    Bun.sleep(2000).then(() => false),
-                ]);
-                expect(await ended).toBe(true);
+                expect(await ends(reader)).toBe(true);
                 expect(cleared).toHaveBeenCalledWith(keepalive);
             } finally {
                 cleared.mockRestore();
@@ -365,7 +297,7 @@ describe('SSE', () => {
             for (let i = 0; i < 100_000; i++) home.broadcast({ type: SSEventType.NOTIFICATION_CHANGED });
 
             expect(released).toBe(true);
-            await expect(reader.read()).rejects.toThrow();
+            expect(await rejectionOf(reader.read())).toBeInstanceOf(Error);
             await home.close();
         });
 
@@ -405,18 +337,47 @@ describe('SSE', () => {
     });
 
     // The keepalive reads the session, the same read a collab socket's tick makes. The tests run it by hand: the callback
-    // the stream gave setInterval, the real one, with no wait.
+    // the stream gave setInterval, the real one, with no wait. The session reads it starts are the fence: once they and
+    // a turn are past, a stream whose session is gone has ended.
     describe('A stream ends with its session', () => {
-        // Two sessions of one user, each with an open stream through the route.
+        const sessionReads: Promise<unknown>[] = [];
+        const readSession = userModule.getSessionUser;
+
+        beforeAll(() => {
+            spyOn(userModule, 'getSessionUser').mockImplementation((sessionId) => {
+                const read = readSession(sessionId);
+                sessionReads.push(read);
+                return read;
+            });
+        });
+
+        afterAll(() => mock.restore());
+
+        async function sessionChecksDone(): Promise<void> {
+            await Promise.all(sessionReads.splice(0));
+            await eventLoopTurn();
+        }
+
+        // Two sessions of one user, each with an open stream through the route, and a count of the streams that let
+        // go of the Home.
         async function twoStreams() {
             const email = `sse-sessions-${crypto.randomUUID()}@test.eigen.is`;
             const first = await createTestUser(email, 'pw-12345678', 'S');
             const second = await createTestUser(email, 'pw-12345678', 'S');
+            const home = await getHome(first.id);
+            const hold = home.hold.bind(home);
+            let released = 0;
+            spyOn(home, 'hold').mockImplementation((onClosing) => {
+                const release = hold(onClosing);
+                return () => {
+                    released++;
+                    release();
+                };
+            });
             const intervals = spyOn(globalThis, 'setInterval');
             const open = async (token: string) => {
-                const body = (await authedRequest(token, `/sse/${first.id}/events`)).body;
-                if (!body) throw new Error('the stream has no body');
-                return body.getReader();
+                const res = await authedRequest(token, `/sse/${first.id}/events`);
+                return present(res.body, 'the stream body').getReader();
             };
             const firstStream = await open(first.sessionToken);
             const secondStream = await open(second.sessionToken);
@@ -426,20 +387,12 @@ describe('SSE', () => {
                 first,
                 firstStream,
                 secondStream,
+                released: () => released,
                 tick: async () => {
                     for (const keepalive of keepalives) keepalive();
-                    await Bun.sleep(50);
+                    await sessionChecksDone();
                 },
             };
-        }
-
-        // Bounded, so a stream that never ends fails the test instead of hanging it.
-        async function ends(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<boolean> {
-            const read = (async () => {
-                while (!(await reader.read()).done) {}
-                return true;
-            })();
-            return Promise.race([read, Bun.sleep(2000).then(() => false)]);
         }
 
         // Reads on to the next keepalive, which only a stream that still runs sends. The frames arrive as strings.
@@ -457,7 +410,7 @@ describe('SSE', () => {
         }
 
         test('a sign-out ends that stream at its next keepalive and keeps the other session', async () => {
-            const { first, firstStream, secondStream, tick } = await twoStreams();
+            const { first, firstStream, secondStream, released, tick } = await twoStreams();
             await readOpeningFrames(firstStream);
             await readOpeningFrames(secondStream);
 
@@ -465,6 +418,7 @@ describe('SSE', () => {
             await tick();
 
             expect(await ends(firstStream)).toBe(true);
+            expect(released()).toBe(1);
             await keepsRunning(secondStream, tick);
         });
 
@@ -507,8 +461,7 @@ describe('SSE', () => {
             jest.useFakeTimers();
             try {
                 const body = (await authedRequest(phone.sessionToken, `/sse/${phone.id}/events`)).body;
-                if (!body) throw new Error('the stream has no body');
-                const stream = body.getReader();
+                const stream = present(body, 'the stream body').getReader();
                 await readOpeningFrames(stream);
                 const revoked = await authedRequest(desk.sessionToken, '/auth/revoke-session', {
                     ...authPost(),
@@ -517,6 +470,7 @@ describe('SSE', () => {
                 expect(revoked.status).toBe(200);
                 jest.advanceTimersByTime(15_000);
                 jest.useRealTimers();
+                await sessionChecksDone();
                 expect(await ends(stream)).toBe(true);
             } finally {
                 jest.useRealTimers();
@@ -524,7 +478,7 @@ describe('SSE', () => {
         });
 
         test('a password change that keeps the sessions ends nothing', async () => {
-            const { first, firstStream, secondStream, tick } = await twoStreams();
+            const { first, firstStream, secondStream, released, tick } = await twoStreams();
             await readOpeningFrames(firstStream);
             await readOpeningFrames(secondStream);
 
@@ -533,9 +487,27 @@ describe('SSE', () => {
                 body: JSON.stringify({ currentPassword: 'pw-12345678', newPassword: 'a-new-password-1' }),
             });
             expect(res.status).toBe(200);
+            await tick();
 
+            expect(released()).toBe(0);
             await keepsRunning(firstStream, tick);
             await keepsRunning(secondStream, tick);
+        });
+
+        // So a tab hears of a restore of another home it reads, such as a team's, without a reconnect.
+        test('a keepalive sends the data epochs again', async () => {
+            const { firstStream, secondStream, tick } = await twoStreams();
+            await readOpeningFrames(firstStream);
+            await tick();
+
+            let resent = false;
+            (async () => {
+                for (let read = await firstStream.read(); !read.done; read = await firstStream.read())
+                    if (String(read.value).includes('home:data-epochs')) resent = true;
+            })();
+            expect(await eventually(async () => resent || undefined, 'the data epochs of the keepalive')).toBe(true);
+            await firstStream.cancel();
+            await secondStream.cancel();
         });
 
         function authPost(): RequestInit {
@@ -544,7 +516,26 @@ describe('SSE', () => {
 
         // The keepalive the stream opens with would answer keepsRunning before any tick.
         async function readOpeningFrames(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
-            while (!String((await reader.read()).value).includes('home:data-epochs')) {}
+            for (;;) {
+                const { value, done } = await reader.read();
+                if (done) throw new Error('The stream ended before the data epochs');
+                if (String(value).includes('home:data-epochs')) return;
+            }
         }
     });
 });
+
+// A stream that ends hands its reader `done` once its queue is read. The deadline makes one that never ends fail the
+// test with this message rather than hang it.
+async function ends(reader: ReadableStreamDefaultReader<unknown>): Promise<boolean> {
+    let ended = false;
+    (async () => {
+        while (!(await reader.read()).done) {}
+        ended = true;
+    })();
+    return eventually(async () => ended || undefined, 'the stream to end');
+}
+
+function isAclUpdated(event: SSEvent): event is SSEventDrive {
+    return event.type === SSEventType.DRIVE_ACL_UPDATED;
+}

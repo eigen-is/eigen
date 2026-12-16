@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { getHome } from '../../lib/home';
 import type { TestContext } from '../setup';
-import { driveGet, driveGetList, drivePost, getTestContext } from '../setup';
-import { getDefaultMountId, webdavRequest } from './setup';
+import { driveGetList, drivePost, getTestContext } from '../setup';
+import { getDefaultMountId, runFolder, webdavRequest } from './setup';
 
 // WebDAV follows the drive's rule for a document: a client may PUT or COPY a new file into its media/, and every other
 // write inside it is the drive's one 423.
@@ -15,21 +16,26 @@ describe('WebDAV writes inside a document', () => {
     let rootId: string;
     const email = () => ctx.alice.user.email;
     const dest = (path: string) => ({ headers: { Destination: `http://localhost${path}` } });
+    const createDoc = async (fileName: string): Promise<string> =>
+        (
+            await drivePost<DrivePath>(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                mountId,
+                `folder/${rootId}/create/doc`,
+                { fileName },
+            )
+        ).name;
 
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
-        baseHref = `/webdav/${ctx.alice.user.id}/${mountId}`;
-        const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
-        rootId = root.id;
-        const created = await drivePost<DrivePath>(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            `folder/${root.id}/create/doc`,
-            { fileName: 'GuardTest' },
-        );
-        docName = created.name;
+        const run = await runFolder(email(), ctx.alice.user.id, mountId);
+        baseHref = run.href;
+        const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(mountId, run.path);
+        if (!folder) throw new Error('expected the run folder');
+        rootId = folder.id;
+        docName = await createDoc('GuardTest');
         docPath = `${baseHref}/${docName}`;
         expect((await webdavRequest(email(), 'PUT', `${baseHref}/outside.txt`, { body: 'out' })).status).toBe(201);
         expect((await webdavRequest(email(), 'MKCOL', `${baseHref}/Outside/`)).status).toBe(201);
@@ -126,11 +132,16 @@ describe('WebDAV writes inside a document', () => {
     });
 
     test('the document itself moves as a unit', async () => {
-        await webdavRequest(email(), 'MKCOL', `${baseHref}/Archive/`);
-        const moved = `${baseHref}/Archive/${docName}`;
-        const res = await webdavRequest(email(), 'MOVE', docPath, dest(moved));
-        expect([201, 204]).toContain(res.status);
-        const verify = await webdavRequest(email(), 'PROPFIND', `${moved}/`, { headers: { Depth: '1' } });
-        expect(verify.status).toBe(207);
+        const movingDoc = await createDoc('MovingDoc');
+        expect(
+            (await webdavRequest(email(), 'PUT', `${baseHref}/${movingDoc}/media/a.txt`, { body: 'a' })).status,
+        ).toBe(201);
+        expect((await webdavRequest(email(), 'MKCOL', `${baseHref}/Archive/`)).status).toBe(201);
+        const moved = `${baseHref}/Archive/${movingDoc}`;
+        const res = await webdavRequest(email(), 'MOVE', `${baseHref}/${movingDoc}`, dest(moved));
+        expect(res.status).toBe(201);
+        const verify = await webdavRequest(email(), 'GET', `${moved}/media/a.txt`);
+        expect(`${verify.status} ${await verify.text()}`).toBe('200 a');
+        expect((await webdavRequest(email(), 'GET', `${baseHref}/${movingDoc}/media/a.txt`)).status).toBe(404);
     });
 });

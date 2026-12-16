@@ -63,9 +63,8 @@ import {
     threadTimes,
     VCARD_FILES,
 } from '../../scripts/demo/content';
+import { runSlow } from '../test-env';
 
-// Seeding the whole world takes ~30 s, so the file runs on CI and locally only on request.
-const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
 const MAIL_DOMAIN = 'tuimel.test';
 const API_DIR = join(import.meta.dir, '../../..');
 
@@ -157,6 +156,7 @@ type MessageRow = {
 
 const unixSeconds = (time: Date) => Math.floor(time.getTime() / 1000);
 
+// Seeding the whole world takes ~30 s, so the file runs on CI and locally only on request.
 describe.skipIf(!runSlow)('seed-demo', () => {
     test('produces a coherent Tuimel Festival world', async () => {
         const root = mkdtempSync(join(tmpdir(), 'eigen-demo-seed-'));
@@ -1123,13 +1123,13 @@ describe.skipIf(!runSlow)('seed-demo', () => {
                 calendarDb,
                 "SELECT title, data FROM events WHERE title IN ('Go / no-go meeting', 'Strike')",
             );
-            const statusOf = (title: string, key: string) => {
+            const answerOf = (title: string, key: string) => {
                 const data: EventData = JSON.parse(repliedEvents.find((row) => row.title === title)?.data ?? '{}');
                 return data.attendees?.find((attendee) => attendee.email === `${key}@${MAIL_DOMAIN}`)?.status;
             };
-            expect(statusOf('Go / no-go meeting', 'joris')).toBe('tentative');
-            expect(statusOf('Strike', 'lieke')).toBe('declined');
-            expect(statusOf('Strike', 'saar')).toBe('accepted');
+            expect(answerOf('Go / no-go meeting', 'joris')).toBe('tentative');
+            expect(answerOf('Strike', 'lieke')).toBe('declined');
+            expect(answerOf('Strike', 'saar')).toBe('accepted');
 
             // Assignment: the volunteer coordinator got the bell notification the assign route persists.
             const assignees = query<{ id: string }>(

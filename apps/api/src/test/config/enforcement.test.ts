@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, mock, spyOn, test } f
 import { teamOwnerId } from '@workspace/lib/types';
 import { getMountQuotaState } from '../../lib/config/enforcement';
 import { resolveHomeDataMax, resolveUserQuotas } from '../../lib/config/quota';
-import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { clearHomeRestoring, getHome, markHomeRestoring } from '../../lib/home/get-home';
 import { getFromHomes } from '../../lib/home/home-relay';
@@ -19,7 +19,7 @@ describe('a mount cap takes the team overrides of the mount owner', () => {
     const teamIds: string[] = [];
 
     async function teamWithOverride(name: string, memberId: string, defaultMountMaxSizeMB: number): Promise<void> {
-        const id = await createTeam(ctx, getServerConfig()!.orgId, name);
+        const id = await createTeam(ctx, getPublicConfig().orgId, name);
         teamIds.push(id);
         await addMember(ctx, id, memberId);
         await setOverride(id, defaultMountMaxSizeMB);
@@ -39,7 +39,7 @@ describe('a mount cap takes the team overrides of the mount owner', () => {
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: getServerConfig()!.orgId }),
+            body: JSON.stringify({ organizationId: getPublicConfig().orgId }),
         });
     });
 
@@ -49,13 +49,13 @@ describe('a mount cap takes the team overrides of the mount owner', () => {
 
     test("a writer's teams do not lift the owner's mount", async () => {
         const ownCap = (await getMountQuotaState(ctx.alice.user.id, mountId)).max;
-        await teamWithOverride('Writer Override Team', ctx.bob.user.id, 5000);
+        await teamWithOverride(`Writer Override Team ${crypto.randomUUID()}`, ctx.bob.user.id, 5000);
 
         expect((await getMountQuotaState(ctx.alice.user.id, mountId)).max).toBe(ownCap);
     });
 
     test("the owner's teams lift the mount", async () => {
-        await teamWithOverride('Owner Override Team', ctx.alice.user.id, 3000);
+        await teamWithOverride(`Owner Override Team ${crypto.randomUUID()}`, ctx.alice.user.id, 3000);
 
         expect((await getMountQuotaState(ctx.alice.user.id, mountId)).max).toBe(3000 * 1024 * 1024);
     });
@@ -111,14 +111,14 @@ describe('a team that does not answer adds no override', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const orgId = getServerConfig()!.orgId;
+        const orgId = getPublicConfig().orgId;
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ organizationId: orgId }),
         });
-        raising = await createTeam(ctx, orgId, 'Raising Team');
-        restoring = await createTeam(ctx, orgId, 'Restoring Team');
+        raising = await createTeam(ctx, orgId, `Raising Team ${crypto.randomUUID()}`);
+        restoring = await createTeam(ctx, orgId, `Restoring Team ${crypto.randomUUID()}`);
         for (const teamId of [raising, restoring]) await addMember(ctx, teamId, ctx.charlie.user.id);
         await setHomeDataOverride(raising, getServerSettings().quotas.homeDataMaxMB + 1000);
     });
@@ -193,8 +193,8 @@ describe('a user in two teams that both raise a limit gets the higher', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ organizationId: orgId }),
         });
-        higher = await createTeam(ctx, orgId, 'Higher Override Team');
-        lower = await createTeam(ctx, orgId, 'Lower Override Team');
+        higher = await createTeam(ctx, orgId, `Higher Override Team ${crypto.randomUUID()}`);
+        lower = await createTeam(ctx, orgId, `Lower Override Team ${crypto.randomUUID()}`);
         for (const teamId of [higher, lower]) await addMember(ctx, teamId, ctx.charlie.user.id);
         await setOverrides(higher, 2000);
         await setOverrides(lower, 1000);
@@ -259,8 +259,8 @@ describe('a team that is gone adds no override and fails no write', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ organizationId: orgId }),
         });
-        gone = await createTeam(ctx, orgId, 'Gone Override Team');
-        remaining = await createTeam(ctx, orgId, 'Remaining Override Team');
+        gone = await createTeam(ctx, orgId, `Gone Override Team ${crypto.randomUUID()}`);
+        remaining = await createTeam(ctx, orgId, `Remaining Override Team ${crypto.randomUUID()}`);
         for (const teamId of [gone, remaining]) await addMember(ctx, teamId, ctx.charlie.user.id);
         await setHomeDataRaise(gone, 2000);
         await setHomeDataRaise(remaining, 1000);

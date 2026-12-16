@@ -12,6 +12,7 @@ import type { Contacts } from '../../lib/contacts/contacts';
 import * as contactsSchema from '../../lib/contacts/schema';
 import { ApiError } from '../../lib/core';
 import { getHome } from '../../lib/home';
+import { createVCard } from '../../lib/vcard';
 import {
     avatarsDirOf,
     CONTACTS_TEST_ROOT,
@@ -21,17 +22,25 @@ import {
     validContact,
 } from '../contacts-test-helpers';
 import { breakTransaction } from '../db-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, getTestContext } from '../setup';
+import { assertJson, authedRequest, freshUser, getTestContext } from '../setup';
 
+// One import, which writes in chunked transactions, rather than an addContact per card: a book of hundreds
+// of cards is seeded in a fraction of the time.
 async function addMany(contacts: Contacts, count: number, prefix: string): Promise<string[]> {
-    const ids: string[] = [];
-    for (let i = 0; i < count; i++) {
-        ids.push(
-            await contacts.addContact(validContact({ firstName: `${prefix} ${i}`, email: [`${prefix}${i}@x.io`] })),
-        );
-    }
-    return ids;
+    const cards = Array.from({ length: count }, (_, i) =>
+        createVCard(
+            { firstName: `${prefix} ${i}`, lastName: '', email: [`${prefix}${i}@x.io`], phone: [] },
+            crypto.randomUUID(),
+        ),
+    );
+    expect(await contacts.importCards(new TextEncoder().encode(cards.join('')))).toEqual({
+        imported: count,
+        skipped: 0,
+        failed: 0,
+    });
+    return (await contacts.getContacts()).filter((c) => c.firstName.startsWith(`${prefix} `)).map((c) => c.id);
 }
 
 const ctagOf = (contacts: Contacts) => contacts.db.select().from(contactsSchema.book).get()?.ctag ?? -1;
@@ -157,7 +166,7 @@ describe('a bulk delete', () => {
         expect(ctagOf(contacts)).toBeGreaterThan(ctagBefore);
         const tombstoned = (await contacts.getDeletedCardsSince(ctagBefore)).map((t) => t.uri);
         expect(tombstoned.toSorted()).toEqual(firstUris.toSorted());
-    }, 60_000);
+    });
 
     test('an id named twice is deleted once, its bytes counted once', async () => {
         const { instance: contacts } = await makeContacts();
@@ -179,7 +188,7 @@ describe('a bulk delete', () => {
 
         expect(changedEvents(broadcasts)).toBe(1);
         expect(cardEvents(broadcasts)).toBe(0);
-    }, 60_000);
+    });
 
     test('sends no event when nothing was deleted', async () => {
         const { instance: contacts, broadcasts } = await makeContacts();
@@ -197,7 +206,7 @@ describe('a bulk delete', () => {
         expect(await contacts.deleteContacts(ids)).toEqual({ failed: [] });
 
         expect(await contacts.getContacts()).toHaveLength(1);
-    }, 60_000);
+    });
 });
 
 describe('a bulk label change', () => {
@@ -251,7 +260,7 @@ describe('a bulk label change', () => {
         const { instance: contacts } = await makeContacts();
         const ids = await addMany(contacts, 1, 'nolabel');
 
-        const error = await contacts.setContactLabel(ids, 'no-such-label', true).catch((e: unknown) => e);
+        const error = await rejectionOf(contacts.setContactLabel(ids, 'no-such-label', true));
 
         expect(error).toBeInstanceOf(ApiError);
         expect(error instanceof ApiError && error.status).toBe(404);
@@ -298,7 +307,7 @@ describe('a bulk label change', () => {
         expect(result.failed.map((f) => f.id).toSorted()).toEqual(second.toSorted());
         const labeled = (await contacts.getContacts()).filter((c) => c.labels?.includes(work)).map((c) => c.id);
         expect(labeled.toSorted()).toEqual(first.toSorted());
-    }, 60_000);
+    });
 
     test('an id named twice is changed once, its bytes counted once', async () => {
         const { instance: contacts } = await makeContacts();
@@ -351,7 +360,7 @@ describe('a bulk label change', () => {
 
         expect(changedEvents(broadcasts)).toBe(1);
         expect(cardEvents(broadcasts)).toBe(0);
-    }, 60_000);
+    });
 
     test('a card the label would push past the card ceiling fails, and the others get the label', async () => {
         const { instance: contacts } = await makeContacts();
@@ -419,7 +428,7 @@ describe('a bulk label change', () => {
 
         const labeled = (await contacts.getContacts()).filter((c) => c.labels?.includes(work));
         expect(labeled).toHaveLength(600);
-    }, 60_000);
+    });
 });
 
 describe('the bulk routes', () => {
@@ -433,7 +442,7 @@ describe('the bulk routes', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        user = await createTestUser('contacts-bulk@test.eigen.is', 'testpassword123', 'Bulk Contacts');
+        user = await freshUser('Bulk Contacts');
     });
 
     test('a delete answers which cards it could not delete', async () => {
@@ -446,6 +455,10 @@ describe('the bulk routes', () => {
         expect(await assertJson<BulkResult>(res)).toEqual({
             failed: [{ id: me.id, message: "You can't delete your own card" }],
         });
+        const list = await assertJson<Contact[]>(
+            await authedRequest(user.sessionToken, `/contacts/${user.id}/contacts`),
+        );
+        expect(list.map((c) => c.id).filter((c) => c === id || c === me.id)).toEqual([me.id]);
     });
 
     test('a label change answers BulkResult', async () => {

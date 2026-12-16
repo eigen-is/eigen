@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { ApiError } from '../../lib/core/errors';
 import { clearHomeDeleting, getHome, markHomeDeleting, markHomeRestoring } from '../../lib/home/get-home';
 import type { TestUser } from '../setup';
-import { createTestUser, getTestContext } from '../setup';
+import { freshUser, getTestContext } from '../setup';
 
 // A deletion marks its home before it removes the folder, and keeps the mark until better-auth has deleted the
 // owner's row. A restore that took the home in that window would install a folder the deletion is removing, for an
@@ -12,7 +12,7 @@ describe('A restore while the home is being deleted', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        owner = await createTestUser('home-marks-deleting@test.eigen.is', 'testpassword123', 'Being Deleted');
+        owner = await freshUser('Being Deleted');
     });
 
     test('is refused with a 409, and leaves no restore mark behind', async () => {

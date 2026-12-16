@@ -10,11 +10,12 @@ import { writeTempWithHash } from '../../lib/storage';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { createGetLocalDatabase, openMountMetadata, SETTLE_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile } from '../mount-test-helpers';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
 
 // On `local` a key is its folder path: a key-derived write racing an ancestor rename, trash or a
 // delete must land at the key the row ends up with, never rebuild the old tree.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-overwrite-ancestor-move-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-overwrite-ancestor-move-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
 const docSchema = {
@@ -239,7 +240,7 @@ describe('a key-derived write racing an ancestor move on a path-based mount', ()
         hold.resolve();
         await Promise.all([held, trash]);
 
-        await expect(save).rejects.toMatchObject({ status: 404, message: 'File is in trash' });
+        expect(await rejectionOf(save)).toMatchObject({ status: 404, message: 'File is in trash' });
         expect(await storage.read(await mount.getStorageKey(fileId)).text()).toBe('v0');
         expect(await mount.getPath(fileId)).toMatchObject({ size: 2, hash: sha256('v0') });
     });
@@ -424,7 +425,7 @@ describe('a restore, move or delete whose pre-lock check goes stale', () => {
             hold.resolve();
             await Promise.all([held, rename]);
 
-            await expect(create).rejects.toMatchObject({ status: 409 });
+            expect(await statusOf(create)).toBe(409);
             expect(await mount.getStorageKey(fileId)).toBe('before/new.txt');
             expect(await storage.read('before/new.txt').text()).toBe('v0');
         } finally {
@@ -445,7 +446,7 @@ describe('a restore, move or delete whose pre-lock check goes stale', () => {
         expect(rejected[0]).toMatchObject({ reason: { status: 400 } });
         const [keyA, keyB] = [await mount.getStorageKey(a), await mount.getStorageKey(b)];
         expect(keyA.startsWith(`${keyB}/`) || keyB.startsWith(`${keyA}/`)).toBe(true);
-        await expect(mount.updatePath(a, { parentId: a })).rejects.toMatchObject({ status: 400 });
+        expect(await statusOf(mount.updatePath(a, { parentId: a }))).toBe(400);
     });
 
     // The second delete passes its row check, then queues behind the first and an exclusive holder,

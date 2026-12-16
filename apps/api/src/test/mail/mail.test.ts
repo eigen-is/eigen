@@ -8,8 +8,6 @@ import { BUSY_MESSAGE, mailTransformRunner } from '../../lib/document/transform/
 import { getHome } from '../../lib/home';
 import { MailDB } from '../../lib/mail/maildb';
 import { MaildirStore } from '../../lib/mail/maildir-store';
-// Static import of '../lib/mailer/mailer' would trigger server-config module evaluation
-// before './setup' sets EIGEN_DATA_ROOT. Dynamic-import it inside the test instead.
 import {
     deleteMessages,
     mailboxRows,
@@ -19,6 +17,9 @@ import {
     seedMaildirFolder,
     setMessageFlags,
 } from '../mail-test-helpers';
+// Static import of '../lib/mailer/mailer' would trigger server-config module evaluation
+// before './setup' sets EIGEN_DATA_ROOT. Dynamic-import it inside the test instead.
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     app,
@@ -29,7 +30,6 @@ import {
     findOrFail,
     getTestContext,
     listenOnPort,
-    rejectionOf,
     stopListening,
 } from '../setup';
 

@@ -14,6 +14,7 @@ import { getHome } from '../../lib/home/get-home';
 import { convertToDocument, importIntoDocument } from '../../lib/import/import-document';
 import { getUserById } from '../../lib/user';
 import { box, buildPptx, graphicFrame, PIXEL_PNG, para, pic, rel, solid, sp, xfrm } from '../fixtures/pptx';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -251,7 +252,9 @@ describe('Convert to Slides', () => {
         const failure = new ApiError(409, 'media/taken.png is not a file');
         const createSpy = spyOn(drive, 'createFileFromData').mockRejectedValue(failure);
         try {
-            await expect(convertToDocument(drive, mount, path, 'eigenslides', alice, Infinity)).rejects.toBe(failure);
+            expect(await rejectionOf(convertToDocument(drive, mount, path, 'eigenslides', alice, Infinity))).toBe(
+                failure,
+            );
         } finally {
             createSpy.mockRestore();
         }
@@ -272,7 +275,9 @@ describe('Convert to Slides', () => {
                 new ArrayBuffer(Math.min(limit ?? Number.MAX_SAFE_INTEGER, MAX_DECOMPRESSED_BYTES + 1)),
         );
         try {
-            await expect(convertToDocument(drive, mount, path, 'eigenslides', alice, maxBytes)).rejects.toMatchObject({
+            expect(
+                await rejectionOf(convertToDocument(drive, mount, path, 'eigenslides', alice, maxBytes)),
+            ).toMatchObject({
                 status: 413,
                 message: 'Upload too large',
             });
@@ -296,7 +301,9 @@ describe('Convert to Slides', () => {
         );
         const runSpy = spyOn(documentTransformRunner, 'run');
         try {
-            await expect(convertToDocument(drive, mount, path, 'eigenslides', alice, Infinity)).rejects.toMatchObject({
+            expect(
+                await rejectionOf(convertToDocument(drive, mount, path, 'eigenslides', alice, Infinity)),
+            ).toMatchObject({
                 status: 413,
                 message: 'This presentation is too large to import',
             });
@@ -510,9 +517,9 @@ describe('Import… into a deck', () => {
 
         const before = await readDeck(deck.id);
         try {
-            await expect(
-                importIntoDocument(bobDrive, path, Buffer.from(PPTX), INSERT, bob, 'foreground'),
-            ).rejects.toEqual(new ApiError(403, 'No write permission'));
+            expect(
+                await rejectionOf(importIntoDocument(bobDrive, path, Buffer.from(PPTX), INSERT, bob, 'foreground')),
+            ).toEqual(new ApiError(403, 'No write permission'));
         } finally {
             createSpy.mockRestore();
         }
@@ -539,9 +546,11 @@ describe('Import… into a deck', () => {
 
         const before = await readDeck(deck.id);
         try {
-            await expect(
-                importIntoDocument(bobDrive, path, Buffer.from(TEXT_PPTX), INSERT, bob, 'foreground'),
-            ).rejects.toEqual(new ApiError(403, 'No write permission'));
+            expect(
+                await rejectionOf(
+                    importIntoDocument(bobDrive, path, Buffer.from(TEXT_PPTX), INSERT, bob, 'foreground'),
+                ),
+            ).toEqual(new ApiError(403, 'No write permission'));
         } finally {
             getSpy.mockRestore();
         }

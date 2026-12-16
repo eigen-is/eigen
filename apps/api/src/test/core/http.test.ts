@@ -10,6 +10,7 @@ import {
     readBoundedBodyBytes,
     servedFileHeaders,
 } from '../../lib/core/http';
+import { statusOf } from '../rejection-test-helpers';
 
 const SANDBOX_CSP = "sandbox; default-src 'none'";
 
@@ -186,8 +187,8 @@ describe('readBoundedBodyBytes', () => {
 
     test('throws 413 past the cap, whether Content-Length says so or only the chunks do', async () => {
         const declared = new Request('http://x/', { method: 'POST', body: 'abcdef' });
-        await expect(readBoundedBodyBytes(declared, 5)).rejects.toMatchObject({ status: 413 });
-        await expect(readBoundedBodyBytes(chunked('abc', 'def'), 5)).rejects.toMatchObject({ status: 413 });
+        expect(await statusOf(readBoundedBodyBytes(declared, 5))).toBe(413);
+        expect(await statusOf(readBoundedBodyBytes(chunked('abc', 'def'), 5))).toBe(413);
     });
 
     test('readBoundedBody answers null past the cap, for the DAV PUT that writes its own 413', async () => {

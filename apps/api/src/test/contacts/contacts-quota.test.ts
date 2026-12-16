@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home';
 import { avatarsDirOf } from '../contacts-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import { getTestContext, TEST_DATA_DIR, TEST_PNG_BYTES } from '../setup';
 
 // A card's vCard bytes are metered against the Home's one data budget, the same budget mail and calendar
@@ -91,15 +92,19 @@ describe('a refused write derives no avatar cache', () => {
             const filesBefore = readdirSync(avatarsDir).sort();
             const avatarsBytesBefore = contacts.avatarsBytes;
 
-            await expect(
-                contacts.addContact({
-                    firstName: 'Overflow',
-                    lastName: 'Photo',
-                    email: [`overflow-${crypto.randomUUID()}@example.org`],
-                    phone: [],
-                    avatar: staged,
-                }),
-            ).rejects.toThrow('Not enough storage left');
+            expect(
+                (
+                    await rejectionOf(
+                        contacts.addContact({
+                            firstName: 'Overflow',
+                            lastName: 'Photo',
+                            email: [`overflow-${crypto.randomUUID()}@example.org`],
+                            phone: [],
+                            avatar: staged,
+                        }),
+                    )
+                ).message,
+            ).toContain('Not enough storage left');
 
             // Only the staged pair from the upload above: the promoted hash-named webp was never written.
             expect(readdirSync(avatarsDir).sort()).toEqual(filesBefore);

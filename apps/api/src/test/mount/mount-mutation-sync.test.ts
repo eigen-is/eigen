@@ -19,7 +19,7 @@ import { createTestMountConfig } from '../mount-test-helpers';
 // A cached document DB must sync to its current storage key after a move, rename, trash or delete. On the
 // `local` backend a key is the hierarchical path, so it changes; s3 and local-key keys are id-stable.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-mutation-sync-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-mutation-sync-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
 const docSchema = {

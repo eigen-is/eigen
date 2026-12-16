@@ -3,7 +3,7 @@ import { processInboundImip } from '../../lib/calendar/imip';
 import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
 import type { TestUser } from '../setup';
-import { createTestUser, ensureServer } from '../setup';
+import { ensureServer, freshUser } from '../setup';
 
 const VERIFIED = { verified: true, reason: 'dkim=pass' };
 const ORGANIZER = 'jan@other.org';
@@ -13,7 +13,7 @@ let home: Home;
 
 beforeAll(async () => {
     await ensureServer();
-    mira = await createTestUser(`attendee-mira-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Mira');
+    mira = await freshUser('Mira');
     home = await getHome(mira.id);
 });
 

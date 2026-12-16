@@ -57,24 +57,24 @@ import { SERVER_DATABASES } from '../../lib/config/paths';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { ManagedDatabase } from '../../lib/core';
 import { getHome } from '../../lib/home/get-home';
+import { makeSpyConn, syncUpdateMessage } from '../collab-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import {
     assertJson,
     authedRequest,
     countLoopTurns,
     createTeam,
-    createTestUser,
     drivePost,
     driveUpload,
     findOrFail,
+    freshUser,
     getTestContext,
     longestLoopGap,
     present,
-    rejectionOf,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
-import { editorSocket, syncUpdateMessage } from './backup-test-helpers';
 
 const DOC_PROBE = 'pack-verify-probe';
 const EMPTY_DIR = 'home/eigen.mail/Maildir/.Empty/cur';
@@ -154,11 +154,7 @@ describe('Backup pack and verify', () => {
     beforeAll(async () => {
         await getTestContext();
         // A home of its own, so a rerun meets none of its names and the snapshot holds only this fixture.
-        const alice = await createTestUser(
-            `pack-verify-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Pack',
-        );
+        const alice = await freshUser('Pack');
         ownerId = alice.id;
         folderName = buildHomeFolderName(ownerId);
         const home = await getHome(ownerId);
@@ -189,7 +185,7 @@ describe('Backup pack and verify', () => {
 
         // Write through the live collab document, into the roots EIGEN_DOC_TYPE_INFO declares for
         // each type — that is what stage 3 reads back.
-        const conn = editorSocket();
+        const conn = makeSpyConn();
         const docCollab = await home.drive.getCollabDocument(mountId, doc.id);
         const docEdit = new Y.Doc();
         const paragraph = new Y.XmlElement('paragraph');
@@ -548,11 +544,7 @@ describe('Backup verify stage 3 samples deterministically', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        const { id: userId, sessionToken: token } = await createTestUser(
-            `verify-sample-${Date.now()}@test.eigen.is`,
-            'testpassword123',
-            'Verify Sample',
-        );
+        const { id: userId, sessionToken: token } = await freshUser('Verify Sample');
 
         const sampleMountId = (
             await assertJson<{ id: string }[]>(await authedRequest(token, `/drive/${userId}/mounts`))
@@ -612,7 +604,7 @@ describe('Whole-server archive', () => {
 
     beforeAll(async () => {
         const ctx = await getTestContext();
-        const teamId = await createTeam(ctx, getPublicConfig().orgId, `Archive Team ${Date.now()}`);
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, `Archive Team ${crypto.randomUUID()}`);
         dir = mkdtempSync(join(TEST_DATA_DIR, 'server-archive-'));
         archivePath = join(dir, buildServerArchiveName('manual', 'full-s3', at));
         const writer = await createServerArchiveWriter(archivePath);
@@ -760,7 +752,7 @@ describe('Whole-server archive', () => {
         await copyArchiveMember(member, join(getBackupsDir(), name));
         try {
             expect((await listArtifacts(ownerId)).map((artifact) => artifact.name)).toContain(name);
-            await restoreHome(name, ownerId, `archive-member-restore-${Date.now()}`);
+            await restoreHome(name, ownerId, `archive-member-restore-${crypto.randomUUID()}`);
         } finally {
             rmSync(join(getBackupsDir(), name), { force: true });
         }

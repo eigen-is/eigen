@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import { Mount } from '../../lib/mount/mount';
 import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile, TEST_ACTOR } from '../mount-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-folder-depth-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-folder-depth-${crypto.randomUUID()}`);
 const TOO_DEEP = { status: 400, message: 'Folders can be nested at most 256 levels deep' };
 
 beforeAll(() => {
@@ -49,8 +50,8 @@ describe('Folders nest at most 256 levels deep', () => {
 
     test('a folder at depth 256 is created, and a folder or file at 257 is refused', async () => {
         const deepest = await mount.createFolder(levels[255]!, 'L256');
-        await expect(mount.createFolder(deepest, 'L257')).rejects.toMatchObject(TOO_DEEP);
-        await expect(seedFile(mount, deepest, 'f.txt', 'text/plain', 1, Buffer.from('x'))).rejects.toMatchObject(
+        expect(await rejectionOf(mount.createFolder(deepest, 'L257'))).toMatchObject(TOO_DEEP);
+        expect(await rejectionOf(seedFile(mount, deepest, 'f.txt', 'text/plain', 1, Buffer.from('x')))).toMatchObject(
             TOO_DEEP,
         );
         expect(await mount.listFolder(deepest)).toHaveLength(0);
@@ -58,7 +59,7 @@ describe('Folders nest at most 256 levels deep', () => {
 
     test('a move whose subtree would end past 256 levels is refused, and one ending at 256 lands', async () => {
         const a = await threeDeep('MoveMe');
-        await expect(mount.updatePath(a, { parentId: levels[254]! })).rejects.toMatchObject(TOO_DEEP);
+        expect(await rejectionOf(mount.updatePath(a, { parentId: levels[254]! }))).toMatchObject(TOO_DEEP);
         expect((await mount.getPath(a))!.parentId).toBe(rootId);
 
         await mount.updatePath(a, { parentId: levels[253]! });
@@ -73,34 +74,36 @@ describe('Folders nest at most 256 levels deep', () => {
         await mount.updatePath(a, { parentId: beside });
         expect((await mount.getPath(a))?.parentId).toBe(beside);
         const besideDeeper = await mount.createFolder(beside, 'Deeper');
-        await expect(mount.updatePath(a, { parentId: besideDeeper })).rejects.toMatchObject(TOO_DEEP);
+        expect(await rejectionOf(mount.updatePath(a, { parentId: besideDeeper }))).toMatchObject(TOO_DEEP);
         await mount.updatePath(a, { parentId: level(100) });
         expect((await mount.getPath(a))?.parentId).toBe(level(100));
-        await expect(mount.updatePath(a, { parentId: level(254) })).rejects.toMatchObject(TOO_DEEP);
+        expect(await rejectionOf(mount.updatePath(a, { parentId: level(254) }))).toMatchObject(TOO_DEEP);
     });
 
     test('a folder moved into itself or its own subtree is refused', async () => {
         const a = await threeDeep('IntoItself');
         const c = (await mount.resolvePath('/IntoItself/B/C'))?.id ?? '';
         const intoItself = { status: 400, message: 'Cannot move a folder into itself or its own descendant' };
-        await expect(mount.updatePath(a, { parentId: c })).rejects.toMatchObject(intoItself);
-        await expect(mount.updatePath(a, { parentId: a })).rejects.toMatchObject(intoItself);
+        expect(await rejectionOf(mount.updatePath(a, { parentId: c }))).toMatchObject(intoItself);
+        expect(await rejectionOf(mount.updatePath(a, { parentId: a }))).toMatchObject(intoItself);
     });
 
     test('a copy whose subtree would end past 256 levels is refused and leaves nothing behind', async () => {
         const a = await threeDeep('CopyMe');
         const discard = (pathId: string): Promise<void> => mount.deletePath(pathId);
         const before = await mount.listFolder(levels[254]!);
-        await expect(
-            mount.copyPath(
-                mount,
-                await mount.listCopy(await mount.getActivePath(a)),
-                levels[254]!,
-                'CopyMe',
-                discard,
-                TEST_ACTOR,
+        expect(
+            await rejectionOf(
+                mount.copyPath(
+                    mount,
+                    await mount.listCopy(await mount.getActivePath(a)),
+                    levels[254]!,
+                    'CopyMe',
+                    discard,
+                    TEST_ACTOR,
+                ),
             ),
-        ).rejects.toMatchObject(TOO_DEEP);
+        ).toMatchObject(TOO_DEEP);
         expect(await mount.listFolder(levels[254]!)).toEqual(before);
     });
 });

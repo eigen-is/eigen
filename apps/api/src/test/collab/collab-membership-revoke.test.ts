@@ -26,6 +26,7 @@ import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
+    assertJson,
     authedRequest,
     createTeam,
     createTestGuest,
@@ -210,7 +211,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const removedSocket = await openSocket(removed, ownerId, mountId, doc.id);
         const staysSocket = await openSocket(stays, ownerId, mountId, doc.id);
 
-        await post('/auth/organization/remove-team-member', { teamId, userId: removed.id });
+        await assertJson(await post('/auth/organization/remove-team-member', { teamId, userId: removed.id }));
         await tick();
 
         expect(await removedSocket.closed).toEqual(REVOKED);
@@ -320,7 +321,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const removedSocket = await openSocket(removed, owner.id, mountId, doc.id);
         const ownerSocket = await openSocket(owner, owner.id, mountId, doc.id);
 
-        await post('/auth/organization/remove-team-member', { teamId, userId: removed.id });
+        await assertJson(await post('/auth/organization/remove-team-member', { teamId, userId: removed.id }));
         await tick();
 
         expect(await removedSocket.closed).toEqual(REVOKED);
@@ -439,9 +440,11 @@ describe('a session that ends closes the sockets it opened at the next tick', ()
         const { first, doc, firstSocket, secondSocket } = await twoSessionsOnOwnDoc();
         const token = decodeURIComponent(first.sessionToken).split('.')[0] ?? '';
 
+        // Signed in an hour ago and expired a second ago, as a real expired session is: its expiry after its creation.
+        const signedIn = new Date(Date.now() - 60 * 60 * 1000);
         await getAuthDrizzleDb()
             .update(sessionTable)
-            .set({ expiresAt: new Date(Date.now() - 1000) })
+            .set({ createdAt: signedIn, updatedAt: signedIn, expiresAt: new Date(Date.now() - 1000) })
             .where(eq(sessionTable.token, token));
         await tick();
 

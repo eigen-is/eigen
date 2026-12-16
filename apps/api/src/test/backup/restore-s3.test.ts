@@ -16,16 +16,16 @@ import {
     settleContainer,
     unregisterFaultMount,
 } from '../fault-storage-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import {
     assertJson,
     authedRequest,
-    createTestUser,
     driveTrash,
     driveUpload,
+    freshUser,
     getTestContext,
     openMountMetadata,
     present,
-    rejectionOf,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -110,11 +110,7 @@ describe('Backup restore of an s3 mount', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        ({ id: userId, sessionToken: token } = await createTestUser(
-            `restore-s3-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Restore S3',
-        ));
+        ({ id: userId, sessionToken: token } = await freshUser('Restore S3'));
 
         mkdirSync(BACKING, { recursive: true });
         const home = await getHome(userId);
@@ -260,13 +256,13 @@ describe('Backup restore of an s3 mount', () => {
 
     test('a restore that failed midway runs again from the same artifact', async () => {
         const error = await rejectionOf(
-            restoreHome(artifact, userId, `restore-s3-fail-${Date.now()}`, (step) => {
+            restoreHome(artifact, userId, `restore-s3-fail-${crypto.randomUUID()}`, (step) => {
                 if (step === 'mounts') throw new Error('interrupted mid-install');
             }),
         );
         expect(error.message).toContain('interrupted mid-install');
 
-        await restoreHome(artifact, userId, `restore-s3-again-${Date.now()}`);
+        await restoreHome(artifact, userId, `restore-s3-again-${crypto.randomUUID()}`);
         const { mount: restored } = await createHomeFaultMount(await getHome(userId), MOUNT_ID, BACKING);
         await restored.init();
         try {

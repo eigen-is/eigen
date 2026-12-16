@@ -10,7 +10,7 @@ import * as decoding from 'lib0/decoding';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { createTestUser, driveGet, drivePost, driveTrash, getTestContext, listenOnPort, stopListening } from '../setup';
+import { driveGet, drivePost, driveTrash, freshUser, getTestContext, listenOnPort, stopListening } from '../setup';
 
 // An open collab socket holds the Home of the document's owner, so the Home never goes idle under an editor. A Home
 // that closes anyway, such as for a restore or a deletion, closes the socket with the retry close, and the tab
@@ -27,11 +27,7 @@ let docId: string;
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    user = await createTestUser(
-        `collab-home-hold-${crypto.randomUUID()}@test.eigen.is`,
-        'testpassword123',
-        'Home Hold',
-    );
+    user = await freshUser('Home Hold');
     const mountId = 'default';
     const root = await driveGet<DrivePath>(user.sessionToken, user.id, mountId, 'root');
     rootId = root.id;

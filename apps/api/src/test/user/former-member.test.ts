@@ -34,6 +34,7 @@ describe('Former members', () => {
             { id: leaver.id, name: 'Anna Jansen', email },
         ]);
         expect(rows[0].deletedAt.getTime()).toBeGreaterThanOrEqual(before.getTime());
+        expect(rows[0].deletedAt.getTime()).toBeLessThanOrEqual(Date.now());
     });
 
     test('deleting a guest leaves none', async () => {

@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { chmodSync, chownSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { getBackupStagingDir, wipeBackupStagingDir } from '../../lib/backup/paths';
 import { snapshotHomeHeld } from '../../lib/home/home-jobs';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext } from '../setup';
 import { getTestContext, TEST_DATA_DIR } from '../setup';
 
@@ -13,7 +14,6 @@ describe('Backup staging modes', () => {
     const backupsDir = join(TEST_DATA_DIR, 'backups-staging-modes');
     const stagingRoot = join(backupsDir, '.staging');
     let ctx: TestContext;
-    let previousBackupsDir: string | undefined;
     let previousUmask: number;
 
     const modeOf = (target: string): number => statSync(target).mode & 0o777;
@@ -41,16 +41,17 @@ describe('Backup staging modes', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        previousBackupsDir = process.env['EIGEN_BACKUPS_DIR'];
-        process.env['EIGEN_BACKUPS_DIR'] = backupsDir;
         // The umask a host operator usually has, which leaves every new file 0644 and every folder 0755.
         previousUmask = process.umask(0o022);
     });
 
+    restoreEnvAfterEach(['EIGEN_BACKUPS_DIR']);
+    beforeEach(() => {
+        process.env['EIGEN_BACKUPS_DIR'] = backupsDir;
+    });
+
     afterAll(() => {
         process.umask(previousUmask);
-        if (previousBackupsDir === undefined) delete process.env['EIGEN_BACKUPS_DIR'];
-        else process.env['EIGEN_BACKUPS_DIR'] = previousBackupsDir;
         rmSync(backupsDir, { recursive: true, force: true });
     });
 

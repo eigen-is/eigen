@@ -41,7 +41,7 @@ import { generateTextPreview } from './text-preview';
 import { parseVCardPreview } from './vcard-preview';
 
 type ImagePreview = { type: 'image'; data: Buffer; contentType: string };
-type ScreenPreviewResult = ImagePreview | { type: 'redirect'; url: string } | null;
+type ScreenPreviewResult = ImagePreview | { type: 'redirect' } | null;
 
 // A format names the shape of its renderer's output and is part of the cache name. Bump it whenever that shape or a
 // typed payload's type changes: a parser refuses only a body it can't read, so the old shape would be served.
@@ -312,15 +312,11 @@ export function isScreenPreviewRedirect(mime: string): boolean {
     return mime.startsWith('video/') || mime.startsWith('audio/') || mime === 'application/pdf';
 }
 
-export async function getScreenPreview(
-    mount: Mount,
-    drivePath: DrivePath,
-    embedUrl: string,
-): Promise<ScreenPreviewResult> {
+export async function getScreenPreview(mount: Mount, drivePath: DrivePath): Promise<ScreenPreviewResult> {
     const mime = drivePath.mimeType;
 
     if (isScreenPreviewRedirect(mime)) {
-        return { type: 'redirect', url: embedUrl };
+        return { type: 'redirect' };
     }
 
     // An SVG is served as itself, its `eigen-media:` images inlined because an SVG in an <img> fetches nothing. A

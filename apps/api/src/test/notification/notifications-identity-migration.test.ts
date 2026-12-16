@@ -6,6 +6,7 @@ import { openLocalDatabase } from '../../lib/core/managed-database';
 import { NOTIFICATION_CENTER_DB_CONFIG, notificationCenterDbConfig } from '../../lib/notification-center/db-config';
 import { accountsFrom, NotConvertedError } from '../../lib/user/update-accounts';
 import { readRows, schemaVersionAt, writeDatabaseAt } from '../db-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../setup';
 
 const DIR = join(TEST_DATA_DIR, 'notifications-identity-migration');
@@ -87,7 +88,7 @@ describe('notifications.db v3, the actor and the tag', () => {
         const filePath = writeV2((db) => addNotification(db, 'a-member', 'share', 'anna@acme.test'));
 
         for (const _attempt of [1, 2]) {
-            const refused = await openLocalDatabase(NOTIFICATION_CENTER_DB_CONFIG, filePath).catch((e: unknown) => e);
+            const refused = await rejectionOf(openLocalDatabase(NOTIFICATION_CENTER_DB_CONFIG, filePath));
             expect(refused).toBeInstanceOf(NotConvertedError);
             expect(schemaVersionAt(filePath)).toBe(2);
             expect(readRows(filePath, 'SELECT actorEmail FROM notifications')).toEqual([

@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import type { DrivePath, DrivePathType } from '@workspace/lib/types/drive';
 import type { DriveAccessCheckResult, DriveVisibility } from '@workspace/lib/types/drive-access';
 import { arePublicLinksEnabled, getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { canReadByLink } from '../../lib/drive/acl';
 import { getHome } from '../../lib/home';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -167,8 +168,10 @@ describe('canReadByLink', () => {
 
 // The value through the ACL route: what saves it, what refuses it, and what a signed-in non-member gets from it.
 describe("visibility 'link'", () => {
+    restoreEnvAfterEach(['EIGEN_DEMO']);
     let ctx: TestContext;
     let mountId: string;
+    let rootId: string;
     let folder: DrivePath;
     let child: DrivePath;
     let file: DrivePath;
@@ -200,56 +203,58 @@ describe("visibility 'link'", () => {
         await updateServerSettings({ sharing: { publicLinks: on } });
     }
 
+    // A path of the test's own in Alice's root, private until the test links it.
+    function newFolder(): Promise<DrivePath> {
+        return drivePost(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `folder/${rootId}`, {
+            folderName: `Folder ${crypto.randomUUID()}`,
+        });
+    }
+
+    function newFile(): Promise<DrivePath> {
+        const name = `${crypto.randomUUID()}.txt`;
+        const upload = new File(['hi'], name, { type: 'text/plain' });
+        return driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, rootId, upload);
+    }
+
     beforeAll(async () => {
         ctx = await getTestContext();
         const token = ctx.alice.user.sessionToken;
         const aliceId = ctx.alice.user.id;
         mountId = await firstMountId(token, aliceId);
-        const root = await driveGet(token, aliceId, mountId, 'root');
-        folder = await drivePost(token, aliceId, mountId, `folder/${root.id}`, { folderName: 'Link Folder' });
+        rootId = (await driveGet(token, aliceId, mountId, 'root')).id;
+        folder = await drivePost(token, aliceId, mountId, `folder/${rootId}`, { folderName: 'Link Folder' });
         child = await drivePost(token, aliceId, mountId, `folder/${folder.id}`, { folderName: 'Private Inside' });
-        file = await driveUpload(
-            token,
-            aliceId,
-            mountId,
-            root.id,
-            new File(['hi'], 'link.txt', { type: 'text/plain' }),
-        );
-        doc = await drivePost(token, aliceId, mountId, `folder/${root.id}/create/doc`, { fileName: 'Link Doc' });
-        chat = await drivePost(token, aliceId, mountId, `folder/${root.id}/create/chat`, { fileName: 'link-room' });
+        file = await newFile();
+        doc = await drivePost(token, aliceId, mountId, `folder/${rootId}/create/doc`, { fileName: 'Link Doc' });
+        chat = await drivePost(token, aliceId, mountId, `folder/${rootId}/create/chat`, { fileName: 'link-room' });
         const docContents = await driveGetList(token, aliceId, mountId, `folder/${doc.id}`);
         docChatFolder = findOrFail(docContents, (p) => p.name === 'chat');
+        for (const path of [file, folder, doc]) expect((await alicePuts(path.id, 'link')).status).toBe(200);
     });
 
     test('public links are on by default, and never on a demo server', () => {
         expect(getServerSettings().sharing.publicLinks).toBe(true);
         expect(arePublicLinksEnabled()).toBe(true);
         process.env['EIGEN_DEMO'] = '1';
-        try {
-            expect(arePublicLinksEnabled()).toBe(false);
-        } finally {
-            delete process.env['EIGEN_DEMO'];
-        }
+        expect(arePublicLinksEnabled()).toBe(false);
     });
 
     test('while public links are off a save answers 403 and keeps the value', async () => {
+        const fresh = await newFile();
         await withPublicLinks(false);
         try {
-            const res = await alicePuts(file.id, 'link');
+            const res = await alicePuts(fresh.id, 'link');
             expect(res.status).toBe(403);
-            expect(await storedVisibility(file.id)).toBe('private');
+            expect(await storedVisibility(fresh.id)).toBe('private');
         } finally {
             await withPublicLinks(true);
         }
     });
 
     test('on a demo server a save answers 403', async () => {
+        const fresh = await newFile();
         process.env['EIGEN_DEMO'] = '1';
-        try {
-            expect((await alicePuts(file.id, 'link')).status).toBe(403);
-        } finally {
-            delete process.env['EIGEN_DEMO'];
-        }
+        expect((await alicePuts(fresh.id, 'link')).status).toBe(403);
     });
 
     describe('with public links on', () => {
@@ -268,7 +273,11 @@ describe("visibility 'link'", () => {
         });
 
         test('a file, a folder and a collab document save it', async () => {
-            for (const path of [file, folder, doc]) {
+            const token = ctx.alice.user.sessionToken;
+            const freshDoc = await drivePost(token, ctx.alice.user.id, mountId, `folder/${rootId}/create/doc`, {
+                fileName: `Doc ${crypto.randomUUID()}`,
+            });
+            for (const path of [await newFile(), await newFolder(), freshDoc]) {
                 expect((await alicePuts(path.id, 'link')).status).toBe(200);
                 const stored = await driveGet(
                     ctx.alice.user.sessionToken,
@@ -282,9 +291,7 @@ describe("visibility 'link'", () => {
 
         test('an editor saves it, unless the owner restricted sharing', async () => {
             const token = ctx.alice.user.sessionToken;
-            const aliceId = ctx.alice.user.id;
-            const root = await driveGet(token, aliceId, mountId, 'root');
-            const shared = await drivePost(token, aliceId, mountId, `folder/${root.id}`, { folderName: 'Edited' });
+            const shared = await newFolder();
             const editor = { id: ctx.bob.user.email, read: true, write: true };
             expect((await putACL(token, shared.id, { add: [editor] })).status).toBe(200);
 
@@ -347,17 +354,14 @@ describe("visibility 'link'", () => {
         let kept: DrivePath;
         let other: DrivePath;
 
-        beforeAll(async () => {
-            const token = ctx.alice.user.sessionToken;
-            const aliceId = ctx.alice.user.id;
-            const root = await driveGet(token, aliceId, mountId, 'root');
-            kept = await drivePost(token, aliceId, mountId, `folder/${root.id}`, { folderName: 'Kept Link' });
-            other = await drivePost(token, aliceId, mountId, `folder/${root.id}`, { folderName: 'Never Linked' });
+        beforeEach(async () => {
+            kept = await newFolder();
+            other = await newFolder();
             expect((await alicePuts(kept.id, 'link')).status).toBe(200);
             await withPublicLinks(false);
         });
 
-        afterAll(async () => {
+        afterEach(async () => {
             await withPublicLinks(true);
         });
 

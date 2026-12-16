@@ -7,8 +7,9 @@ import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { createGuestUser } from '../../lib/auth/guest-auth';
 import { validateSsoLogin } from '../../lib/auth/sso';
 import { updateServerConfig } from '../../lib/config/server-config';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, createTestUser, getTestContext, newDomain } from '../setup';
+import { authedRequest, createTestUser, freshUser, getTestContext, newDomain } from '../setup';
 import { LOGIN_PAGE, registerProvider, setOrgRole, startSignIn } from '../sso-test-helpers';
 import { SSO_STUB_ORIGIN } from '../test-env';
 
@@ -64,7 +65,8 @@ describe('the closed plugin routes', () => {
 
     test("a provider's callback and the sign-in start stay open", async () => {
         const callback = await app.handle(new Request(`http://localhost/auth/sso/callback/${crypto.randomUUID()}`));
-        expect(callback.status).not.toBe(404);
+        expect(callback.status).toBe(302);
+        expect(callback.headers.get('location')).toBe(`${LOGIN_PAGE}?error=state_not_found`);
         const start = await startSignIn(crypto.randomUUID());
         expect(await start.text()).toContain('No provider found');
     });
@@ -155,11 +157,11 @@ describe('the closed plugin routes', () => {
     });
 
     test('only the owner may add a provider through the plugin', async () => {
-        const admin = await createTestUser(`ada-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Ada');
+        const admin = await freshUser('Ada');
         setOrgRole(admin.id, 'admin');
         for (const caller of [ctx.bob.user, admin]) {
             const added = registerProvider(caller.sessionToken, crypto.randomUUID(), newDomain());
-            await expect(added).rejects.toThrow('SSO provider registration is disabled');
+            expect((await rejectionOf(added)).message).toContain('SSO provider registration is disabled');
         }
         await registerProvider(ctx.alice.user.sessionToken, crypto.randomUUID(), newDomain());
     });

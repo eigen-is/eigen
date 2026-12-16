@@ -35,7 +35,7 @@ describe('Mail pagination', () => {
         ctx = await getTestContext();
         token = ctx.charlie.user.sessionToken;
         ownerId = ctx.charlie.user.id;
-        box = `Pagination-${Date.now()}`;
+        box = `Pagination-${crypto.randomUUID()}`;
 
         // Boots the home first: a Maildir that already exists gets no standard folders.
         expect((await authedRequest(token, `/home/${ownerId}/size`)).status).toBe(200);

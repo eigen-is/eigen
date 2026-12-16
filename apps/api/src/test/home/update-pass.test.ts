@@ -14,7 +14,8 @@ import { NOTIFICATION_CENTER_DB_CONFIG } from '../../lib/notification-center/db-
 import { NotConvertedError } from '../../lib/user/update-accounts';
 import { readRows, runOn, schemaVersionAt } from '../db-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
-import { ensureServer, rejectionOf } from '../setup';
+import { rejectionOf } from '../rejection-test-helpers';
+import { ensureServer } from '../setup';
 import {
     addOldHistoryRow,
     calendarDbPath,

@@ -12,7 +12,7 @@ import { getServerSettings } from '../../lib/config/server-settings';
 import { SECURITY_LOG_READ_MAX } from '../../lib/security-log/security-log';
 import { securityLogDayFile, securityLogLines, securityLogLinesSince, today } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, call, createTestGuest, createTestUser, getTestContext } from '../setup';
+import { assertJson, call, createTestGuest, freshUser, getTestContext } from '../setup';
 
 const AT = '2032-03-04T10:00:00.000Z';
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
@@ -46,7 +46,7 @@ describe('reading a day of the security log', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        admin = await createTestUser('ada-reads-log@test.eigen.is', 'testpassword123', 'Ada Reader');
+        admin = await freshUser('Ada Reader');
         await getAuthDrizzleDb().update(memberSchema).set({ role: 'admin' }).where(membership(admin.id));
     });
 

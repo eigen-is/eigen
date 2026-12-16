@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { NameFolder } from '../../lib/drive/naming';
 import { withFreeName } from '../../lib/drive/naming';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
 import {
     authedRequest,
@@ -12,7 +13,6 @@ import {
     driveTrash,
     driveUpload,
     driveUploadMultiple,
-    rejectionOf,
     TEST_PNG_BYTES,
 } from '../setup';
 

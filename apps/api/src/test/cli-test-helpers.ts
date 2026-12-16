@@ -1,4 +1,9 @@
+// Runs ./eigen's CLI in a child as a script or a person at a terminal would, with an environment of the test's
+// choosing, and hands back what it printed and its exit code. The cli and scripts tests call it, often against a
+// control socket the test file opened.
+
 import { join } from 'node:path';
+import { settlesWithin } from '../utils/timing';
 
 export const CLI = join(import.meta.dir, '../cli/index.ts');
 
@@ -31,6 +36,9 @@ export async function runCli(args: string[], { cwd, env, input }: CliOptions & {
     return { stdout, stderr, code };
 }
 
+// Under CI's 30 s test timeout, so a prompt that never comes fails here, with what the CLI printed.
+const TERMINAL_DEADLINE_MS = 25_000;
+
 // In a pseudo-terminal; each answer's `keys` is typed once its `when` appears after the previous answer.
 export async function runCliInTerminal(
     args: string[],
@@ -58,7 +66,17 @@ export async function runCliInTerminal(
             exit: () => resolve(),
         },
     });
-    const [code] = await Promise.all([proc.exited, closed]);
-    proc.terminal?.close();
-    return { output, code };
+    const exited = Promise.all([proc.exited, closed]);
+    try {
+        if (!(await settlesWithin(exited, TERMINAL_DEADLINE_MS))) {
+            proc.kill();
+            throw new Error(
+                `eigen ${args.join(' ')} still ran after ${TERMINAL_DEADLINE_MS} ms. It printed:\n${output}`,
+            );
+        }
+        const [code] = await exited;
+        return { output, code };
+    } finally {
+        proc.terminal?.close();
+    }
 }

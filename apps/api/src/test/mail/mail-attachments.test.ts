@@ -7,17 +7,9 @@ import { getHome } from '../../lib/home';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import * as mailer from '../../lib/mailer/mailer';
 import { cleanMailInProcess, mailboxRows, mailRootOf } from '../mail-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import {
-    assertJson,
-    authedRequest,
-    call,
-    findOrFail,
-    getTestContext,
-    putDraft,
-    rejectionOf,
-    uploadDraftAttachment,
-} from '../setup';
+import { assertJson, authedRequest, call, findOrFail, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
 
 cleanMailInProcess();
 

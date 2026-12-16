@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { JsonStore } from '../../lib/core';
+import { eventLoopTurn, JsonStore } from '../../lib/core';
 import type { Drive } from '../../lib/drive';
 import type { HomeSettings } from '../../lib/home/home';
 import { Home } from '../../lib/home/home';
 import type { Mail } from '../../lib/mail/mail-domain';
 import type { User } from '../../lib/user';
+import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 
 // AUDIT 13: Home.init() opens subsystem DBs + starts upload/reindex timers in parallel. If one
@@ -77,10 +78,10 @@ describe('Home.init partial-failure teardown (AUDIT 13)', () => {
         const initPromise = home.init();
         // Flush the queue so mail's rejection has propagated while drive.init is still gated — a
         // Promise.all regression would run teardown here, mid-init, recording driveInitCompleted=false.
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await eventLoopTurn();
         releaseDriveInit();
 
-        await expect(initPromise).rejects.toThrow('mail boom');
+        expect((await rejectionOf(initPromise)).message).toContain('mail boom');
         expect(home.driveInitCompletedWhenDestructRan).toBe(true);
     });
 
@@ -101,17 +102,17 @@ describe('Home.init partial-failure teardown (AUDIT 13)', () => {
         });
         releaseDriveInit();
 
-        await expect(first).rejects.toThrow('mail boom');
+        expect((await rejectionOf(first)).message).toContain('mail boom');
         // The failure path rejects waiters before rethrowing, so by now the queued call has settled.
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await eventLoopTurn();
         expect(queuedError?.message).toBe('mail boom');
     });
 
     test('a second init() after a failed one re-rejects instead of hanging', async () => {
         const home = new LeakProbeHome(Promise.resolve());
 
-        await expect(home.init()).rejects.toThrow('mail boom');
-        await expect(home.init()).rejects.toThrow('mail boom');
+        expect((await rejectionOf(home.init())).message).toContain('mail boom');
+        expect((await rejectionOf(home.init())).message).toContain('mail boom');
     });
 
     test('a settings.load() failure rejects queued init() callers and tears the instance down', async () => {
@@ -125,8 +126,8 @@ describe('Home.init partial-failure teardown (AUDIT 13)', () => {
             queuedError = e;
         });
 
-        await expect(first).rejects.toThrow('settings corrupt');
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect((await rejectionOf(first)).message).toContain('settings corrupt');
+        await eventLoopTurn();
         expect(queuedError?.message).toBe('settings corrupt');
         expect(home.driveDestructRan).toBe(true);
     });

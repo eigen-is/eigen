@@ -1,12 +1,10 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import type { FileEvent } from '@workspace/lib/types/file-history';
-import * as encoding from 'lib0/encoding';
-import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 
 import type { CollabDocument } from '../../lib/collab/collab-document';
 import { getHome } from '../../lib/home';
+import { syncUpdateMessage } from '../collab-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -21,14 +19,11 @@ import {
     stopListening,
 } from '../setup';
 
-// A genuine Yjs sync-update frame, the exact shape the client sends and CollabDocument.handleMessage applies.
-function syncUpdateMessage(value: string): Uint8Array<ArrayBuffer> {
+// The frame a client sends for an edit that sets `value`, in a buffer of its own as a socket sends it.
+function editFrame(value: string): Uint8Array<ArrayBuffer> {
     const edit = new Y.Doc();
     edit.getMap('edited-events-test').set(value, value);
-    const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-    syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit));
-    return new Uint8Array(encoding.toUint8Array(encoder));
+    return new Uint8Array(syncUpdateMessage(edit));
 }
 
 async function editedRows(token: string, ownerId: string, mountId: string, pathId: string): Promise<FileEvent[]> {
@@ -67,7 +62,7 @@ async function sendHandled(ws: WebSocket, document: CollabDocument, value: strin
         await document.handleMessage(conn, message, canWrite);
         handled.resolve();
     });
-    ws.send(syncUpdateMessage(value));
+    ws.send(editFrame(value));
     await handled.promise;
 }
 

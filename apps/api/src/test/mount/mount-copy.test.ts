@@ -3,31 +3,24 @@ import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { sql } from 'drizzle-orm';
-import type { DatabaseConfig, SchemaType } from '../../lib/core';
-import { ManagedDatabase } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
 import { setFileSize } from '../../lib/mount/sizes';
 import * as tempFiles from '../../lib/mount/temp-files';
 import { LocalStorage, S3Storage, writeTempWithHash } from '../../lib/storage';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { FakeS3Server } from '../fake-s3-server';
-import { createS3MountConfig, FaultStorage, openFaultMount, passPutDeadline } from '../fault-storage-helpers';
+import {
+    createGetLocalDatabase,
+    createS3MountConfig,
+    FaultStorage,
+    openFaultMount,
+    passPutDeadline,
+} from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
+import { statusOf } from '../rejection-test-helpers';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-copy-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-copy-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-copy';
-
-function createGetLocalDatabase(baseDir: string) {
-    return async <S extends SchemaType>(
-        config: DatabaseConfig<S>,
-        relativePath: string,
-    ): Promise<ManagedDatabase<S>> => {
-        const fullPath = join(baseDir, relativePath);
-        const db = new ManagedDatabase(config, fullPath);
-        await db.open(0);
-        return db;
-    };
-}
 
 beforeAll(() => {
     mkdirSync(TEST_DIR, { recursive: true });
@@ -236,11 +229,7 @@ describe('Mount.copyPath', () => {
         const tree = await mount.listCopy(await mount.getActivePath(fileId));
         await mount.trashPath(fileId);
 
-        await expect(
-            mount.copyPath(mount, tree, rootId, 'trashed-copy.txt', discard, TEST_ACTOR),
-        ).rejects.toMatchObject({
-            status: 404,
-        });
+        expect(await statusOf(mount.copyPath(mount, tree, rootId, 'trashed-copy.txt', discard, TEST_ACTOR))).toBe(404);
         expect(await mount.getChildByName(rootId, 'trashed-copy.txt')).toBeNull();
     });
 
@@ -376,7 +365,7 @@ describe.each(['local', 'local-key'] as const)('a copied file on %s', (storageTy
         const data = Buffer.from('lost');
         const fileId = await seedFile(mount, rootId, 'lost.txt', 'text/plain', data.length, data);
         await mount.storage.delete(await mount.getStorageKey(fileId));
-        await expect(copyOf(fileId, 'lost-copy.txt')).rejects.toMatchObject({ status: 410 });
+        expect(await statusOf(copyOf(fileId, 'lost-copy.txt'))).toBe(410);
         expect(await mount.getChildByName(rootId, 'lost-copy.txt')).toBeNull();
     });
 
@@ -386,7 +375,7 @@ describe.each(['local', 'local-key'] as const)('a copied file on %s', (storageTy
         const fileId = await seedFile(mount, rootId, 'lost-late.txt', 'text/plain', data.length, data);
         const read = spyOn(mount.storage, 'read').mockReturnValueOnce(Bun.file(join(TEST_DIR, 'never-written')));
         try {
-            await expect(copyOf(fileId, 'lost-late-copy.txt')).rejects.toMatchObject({ status: 410 });
+            expect(await statusOf(copyOf(fileId, 'lost-late-copy.txt'))).toBe(410);
         } finally {
             read.mockRestore();
         }
@@ -455,7 +444,7 @@ describe('a copied file on s3', () => {
         const fileId = await seedFile(mount, rootId, 'gone.txt', 'text/plain', data.length, data);
         await fake.store.delete(await mount.getStorageKey(fileId));
         const before = await bucket.list();
-        await expect(copyOf(mount, fileId, 'gone-copy.txt')).rejects.toMatchObject({ status: 410 });
+        expect(await statusOf(copyOf(mount, fileId, 'gone-copy.txt'))).toBe(410);
         expect(await mount.getChildByName(rootId, 'gone-copy.txt')).toBeNull();
         expect(await bucket.list()).toEqual(before);
     });
@@ -467,7 +456,7 @@ describe('a copied file on s3', () => {
             const fileId = await seedFile(mount, rootId, `${fault}.txt`, 'text/plain', data.length, data);
             fake.faults.set(await mount.getStorageKey(fileId), fault);
             const before = await bucket.list();
-            await expect(copyOf(mount, fileId, `${fault}-copy.txt`)).rejects.toMatchObject({ status: 503 });
+            expect(await statusOf(copyOf(mount, fileId, `${fault}-copy.txt`))).toBe(503);
             expect(await mount.getChildByName(rootId, `${fault}-copy.txt`)).toBeNull();
             expect(await bucket.list()).toEqual(before);
             fake.heal();

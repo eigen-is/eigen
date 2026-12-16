@@ -236,7 +236,7 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
         await driveTrash(t, user.id, M, [single.id]);
         const job = await backupDuring(user, () => driveDeleteForever(t, user.id, M, [single.id]));
         expect(job.state).toBe('done');
-        await restoreHome(present(job.artifact, 'the artifact'), user.id, `race-${Date.now()}`);
+        await restoreHome(present(job.artifact, 'the artifact'), user.id, `race-${crypto.randomUUID()}`);
         expect(await driveGetList(t, user.id, M, 'trash')).toEqual([]);
         expect((await backupJob(user)).state).toBe('done');
     });
@@ -514,7 +514,7 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
         const { projects, archive } = await seed(user);
         const job = await backupDuring(user, () => driveMove(user.sessionToken, user.id, M, [projects.id], archive.id));
         expect(job.state).toBe('done');
-        await restoreHome(present(job.artifact, 'the artifact'), user.id, `race-${Date.now()}`);
+        await restoreHome(present(job.artifact, 'the artifact'), user.id, `race-${crypto.randomUUID()}`);
         const t = user.sessionToken;
         const reports = await driveGetList(t, user.id, M, `folder/${projects.id}`);
         expect(reports.map((report) => report.name).sort()).toEqual(REPORTS.map((i) => `report-${i}.txt`));
@@ -645,7 +645,7 @@ describe('a chat whose version is restored during the backup', () => {
             const { chat, restoreVersion } = await seedChat(user);
             const job = await backupDuring(user, restoreVersion);
             expect(job.state).toBe('done');
-            await restoreHome(present(job.artifact, 'the artifact'), user.id, `race-${Date.now()}`);
+            await restoreHome(present(job.artifact, 'the artifact'), user.id, `race-${crypto.randomUUID()}`);
             const res = await authedRequest(t, `/chat/${user.id}/${M}/${chat.id}/messages`);
             expect(res.status).toBe(200);
             const messages = await assertJson<{ content: string }[]>(res);
@@ -684,7 +684,7 @@ describe('a chat whose version is restored during the backup', () => {
             }
             const done = await present(job, 'the backup started during the restore');
             expect(done.state).toBe('done');
-            await restoreHome(present(done.artifact, 'the artifact'), user.id, `race-${Date.now()}`);
+            await restoreHome(present(done.artifact, 'the artifact'), user.id, `race-${crypto.randomUUID()}`);
             const res = await authedRequest(t, `/chat/${user.id}/${M}/${chat.id}/messages`);
             expect(res.status).toBe(200);
             const messages = await assertJson<{ content: string }[]>(res);

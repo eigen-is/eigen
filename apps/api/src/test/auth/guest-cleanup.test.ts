@@ -46,10 +46,6 @@ describe('Guest cleanup', () => {
 
     afterAll(async () => {
         await updateServerSettings({ guests: { inactivityDays: 7 } });
-        // The "does not touch non-guest users" test ages Alice's updatedAt to keep
-        // the assertion meaningful — restore so any later test seeing Alice gets a
-        // fresh timestamp.
-        setUserUpdatedAt(ctx.alice.user.id, new Date());
     });
 
     test('deletes guest with no sessions and old user.updatedAt', async () => {
@@ -156,7 +152,11 @@ describe('Guest cleanup', () => {
 
     test('does not touch non-guest users', async () => {
         setUserUpdatedAt(ctx.alice.user.id, new Date(Date.now() - 365 * DAY_MS));
-        const { deleted } = await cleanupInactiveGuests();
-        expect(deleted).not.toContain(ctx.alice.user.id);
+        try {
+            const { deleted } = await cleanupInactiveGuests();
+            expect(deleted).not.toContain(ctx.alice.user.id);
+        } finally {
+            setUserUpdatedAt(ctx.alice.user.id, new Date());
+        }
     });
 });

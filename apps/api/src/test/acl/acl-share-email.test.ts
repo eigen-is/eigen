@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 import type { Notification } from '@workspace/lib/types/notification';
 import { getHome } from '../../lib/home';
 import { drainHomeDeliveries, pushToHomes } from '../../lib/home/home-relay';
+import * as mailer from '../../lib/mailer/mailer';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -28,11 +29,19 @@ beforeAll(async () => {
 });
 
 async function setEmailToggle(key: 'guestOnAclAdd' | 'userOnAclAdd', value: boolean): Promise<void> {
-    await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
+    const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ notifications: { email: { [key]: value } } }),
     });
+    expect(res.status).toBe(200);
+}
+
+// sendMail stubbed; `to(address)` lists the mails it was handed for that address.
+function catchMail() {
+    const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+    spy.mockClear();
+    return { spy, to: (address: string) => spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === address)) };
 }
 
 async function createDoc(name: string): Promise<{ id: string }> {
@@ -52,9 +61,7 @@ async function setAcl(
 }
 
 describe('ACL share email', () => {
-    // Reset toggles before AND after each test — JsonStore is shared across the whole
-    // suite, so we can't trust defaults coming in, and we mustn't leak state to other
-    // test files. beforeEach guards entry, afterEach guards exit.
+    // The server settings outlive a test, so each starts from and leaves the defaults.
     async function resetToggles() {
         await setEmailToggle('userOnAclAdd', false);
         await setEmailToggle('guestOnAclAdd', true);
@@ -63,30 +70,26 @@ describe('ACL share email', () => {
     afterEach(resetToggles);
 
     test('does not email Eigen user when userOnAclAdd is off', async () => {
-        const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear(); // spyOn returns a shared mock; reset call history per test
+        const { spy, to } = catchMail();
 
         const doc = await createDoc('share-default-off');
         await setAcl(doc.id, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
-        await new Promise((r) => setTimeout(r, 10));
+        await drainHomeDeliveries();
 
-        const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === ctx.bob.user.email));
+        const calls = to(ctx.bob.user.email);
         expect(calls.length).toBe(0);
         spy.mockRestore();
     });
 
     test('emails Eigen user when userOnAclAdd is on', async () => {
         await setEmailToggle('userOnAclAdd', true);
-        const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear(); // spyOn returns a shared mock; reset call history per test
+        const { spy, to } = catchMail();
 
         const doc = await createDoc('share-toggle-on');
         await setAcl(doc.id, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
-        await new Promise((r) => setTimeout(r, 10));
+        await drainHomeDeliveries();
 
-        const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === ctx.bob.user.email));
+        const calls = to(ctx.bob.user.email);
         expect(calls.length).toBe(1);
         expect(calls[0][0].subject).toContain(ctx.alice.user.name);
         spy.mockRestore();
@@ -94,36 +97,34 @@ describe('ACL share email', () => {
 
     test('does not email on permission upgrade (read → write)', async () => {
         await setEmailToggle('userOnAclAdd', true);
+        const { spy, to } = catchMail();
         const doc = await createDoc('share-upgrade');
         await setAcl(doc.id, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
-        await new Promise((r) => setTimeout(r, 10));
-
-        const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear(); // spyOn returns a shared mock; reset call history per test
+        await drainHomeDeliveries();
+        expect(to(ctx.bob.user.email)).toHaveLength(1);
+        spy.mockClear();
 
         await setAcl(doc.id, { add: [{ id: ctx.bob.user.id, read: true, write: true }] });
-        await new Promise((r) => setTimeout(r, 10));
+        await drainHomeDeliveries();
 
-        const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === ctx.bob.user.email));
+        const calls = to(ctx.bob.user.email);
         expect(calls.length).toBe(0);
         spy.mockRestore();
     });
 
     test('does not email on unshare', async () => {
         await setEmailToggle('userOnAclAdd', true);
+        const { spy, to } = catchMail();
         const doc = await createDoc('share-unshare');
         await setAcl(doc.id, { add: [{ id: ctx.bob.user.email, read: true, write: true }] });
-        await new Promise((r) => setTimeout(r, 10));
-
-        const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear(); // spyOn returns a shared mock; reset call history per test
+        await drainHomeDeliveries();
+        expect(to(ctx.bob.user.email)).toHaveLength(1);
+        spy.mockClear();
 
         await setAcl(doc.id, { remove: [ctx.bob.user.id] });
-        await new Promise((r) => setTimeout(r, 10));
+        await drainHomeDeliveries();
 
-        const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === ctx.bob.user.email));
+        const calls = to(ctx.bob.user.email);
         expect(calls.length).toBe(0);
         spy.mockRestore();
     });
@@ -193,9 +194,7 @@ describe('ACL share email', () => {
     // The route has no options param, so these drive the domain method directly.
     test("suppressShareEmail 'all' does not email an account-less address", async () => {
         const aliceHome = await getHome(ctx.alice.user.id);
-        const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear(); // spyOn returns a shared mock; reset call history per test
+        const { spy, to } = catchMail();
 
         const noAccount = 'noaccount-all@external.example';
         const doc = await createDoc('suppress-all-account-less');
@@ -208,9 +207,9 @@ describe('ACL share email', () => {
             aliceHome.user,
             { suppressShareEmail: 'all' },
         );
-        await new Promise((r) => setTimeout(r, 10));
+        await drainHomeDeliveries();
 
-        const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === noAccount));
+        const calls = to(noAccount);
         expect(calls.length).toBe(0);
         spy.mockRestore();
     });
@@ -218,9 +217,7 @@ describe('ACL share email', () => {
     test("suppressShareEmail 'all' does not email a registered user", async () => {
         await setEmailToggle('userOnAclAdd', true);
         const aliceHome = await getHome(ctx.alice.user.id);
-        const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear(); // spyOn returns a shared mock; reset call history per test
+        const { spy, to } = catchMail();
 
         const doc = await createDoc('suppress-all-registered');
         await aliceHome.drive.updateACLDelta(
@@ -232,19 +229,16 @@ describe('ACL share email', () => {
             aliceHome.user,
             { suppressShareEmail: 'all' },
         );
-        await new Promise((r) => setTimeout(r, 10));
-
-        const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === ctx.bob.user.email));
-        expect(calls.length).toBe(0);
         await drainHomeDeliveries();
+
+        const calls = to(ctx.bob.user.email);
+        expect(calls.length).toBe(0);
         spy.mockRestore();
     });
 
     test("suppressShareEmail 'registered' still emails an account-less address", async () => {
         const aliceHome = await getHome(ctx.alice.user.id);
-        const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear(); // spyOn returns a shared mock; reset call history per test
+        const { spy, to } = catchMail();
 
         const noAccount = 'noaccount-true@external.example';
         const doc = await createDoc('suppress-true-account-less');
@@ -257,9 +251,9 @@ describe('ACL share email', () => {
             aliceHome.user,
             { suppressShareEmail: 'registered' },
         );
-        await new Promise((r) => setTimeout(r, 10));
+        await drainHomeDeliveries();
 
-        const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === noAccount));
+        const calls = to(noAccount);
         expect(calls.length).toBe(1);
         spy.mockRestore();
     });

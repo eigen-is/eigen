@@ -13,7 +13,7 @@ import { basicAuth } from '../dav-test-helpers';
 import { mailboxRows } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { app, assertJson, authedRequest, createTestUser, findOrFail, getTestContext } from '../setup';
+import { addMember, app, assertJson, authedRequest, createTestUser, findOrFail, getTestContext } from '../setup';
 
 const MB = 1024 * 1024;
 
@@ -701,11 +701,7 @@ describe('Team calendar storage quota', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ calendar: { enabled: true } }),
         });
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: team.id, userId: ctx.alice.user.id }),
-        });
+        await addMember(ctx, team.id, ctx.alice.user.id);
 
         const calendars = await assertJson<CalendarItem[]>(
             await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ownerId}/calendars`),

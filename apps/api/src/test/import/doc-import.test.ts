@@ -27,6 +27,7 @@ import {
     nodesOfType,
 } from '../fixtures/golden-docx';
 import { buildDeclaredSizeBombZip } from '../fixtures/zip-bomb';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -390,9 +391,11 @@ describe('Eigendoc docx import/convert', () => {
         });
         const buffer = Buffer.from(await buildGoldenDocx(TEST_PNG_BYTES));
         try {
-            await expect(
-                importIntoDocument(home.drive, path, buffer, REPLACE, home.user, 'foreground', controller.signal),
-            ).rejects.toMatchObject({ name: 'AbortError' });
+            expect(
+                await rejectionOf(
+                    importIntoDocument(home.drive, path, buffer, REPLACE, home.user, 'foreground', controller.signal),
+                ),
+            ).toMatchObject({ name: 'AbortError' });
         } finally {
             runSpy.mockRestore();
         }

@@ -47,7 +47,7 @@ describe('carddav sync-collection sees web-created contacts', () => {
         expect(before.status).toBe(207);
         const beforeXml = await before.text();
         const token = beforeXml.match(/<D:sync-token>([^<]+)<\/D:sync-token>/)?.[1];
-        expect(token).toBeTruthy();
+        expect(token).toMatch(/^urn:eigen:sync:\d+-\d+$/);
         const beforeHrefs = new Set([...beforeXml.matchAll(/<D:href>([^<]+)<\/D:href>/g)].map((m) => m[1]));
 
         const createRes = await authedRequest(ctx.alice.user.sessionToken, `/contacts/${userId}/contacts`, {
@@ -56,16 +56,16 @@ describe('carddav sync-collection sees web-created contacts', () => {
             body: JSON.stringify({ firstName: 'Webbie', lastName: 'Sync', email: ['webbie@example.com'], phone: [] }),
         });
         expect(createRes.status).toBe(200);
+        const href = `/dav/addressbooks/${userId}/contacts/${(await createRes.text()).replace(/^"|"$/g, '')}.vcf`;
 
         const delta = await report(syncBody(token));
         expect(delta.status).toBe(207);
         const deltaXml = await delta.text();
         const deltaHrefs = [...deltaXml.matchAll(/<D:href>([^<]+)<\/D:href>/g)].map((m) => m[1]);
-        const newHref = deltaHrefs.find((h) => h.endsWith('.vcf') && !beforeHrefs.has(h));
-        expect(newHref).toBeTruthy();
+        expect(deltaHrefs.filter((h) => h.endsWith('.vcf') && !beforeHrefs.has(h))).toEqual([href]);
         expect(deltaXml).toContain('200 OK');
 
-        const mg = await report(multigetBody([newHref as string]));
+        const mg = await report(multigetBody([href]));
         expect(mg.status).toBe(207);
         const mgXml = await mg.text();
         expect(mgXml).toContain('FN:Webbie Sync');

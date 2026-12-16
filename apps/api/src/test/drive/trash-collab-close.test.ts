@@ -3,6 +3,7 @@ import type { ChatMessage, DrivePath } from '@workspace/lib/types';
 import { ApiError } from '../../lib/core/errors';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
 import {
     assertJson,
@@ -184,7 +185,7 @@ for (const storage of ['local-id', 'local-fullnames'] as const) {
             let innerTrash: unknown = null;
             const spy = spyOn(mount, 'trashPath')
                 .mockImplementationOnce(async (pathId) => {
-                    innerTrash = await home.drive.deletePath(mountId, doc.id, home.user).catch((e: unknown) => e);
+                    innerTrash = await rejectionOf(home.drive.deletePath(mountId, doc.id, home.user));
                     collab.doc.getMap('state').set('during', 'typed');
                     return trashPath(pathId);
                 })
@@ -199,7 +200,7 @@ for (const storage of ['local-id', 'local-fullnames'] as const) {
 
             expect(innerTrash instanceof ApiError && innerTrash.status).toBe(503);
             expect(home.drive.hasCollabDocument(mountId, doc.id)).toBe(false);
-            const lateOpen = await home.drive.getCollabDocument(mountId, doc.id).catch((e: unknown) => e);
+            const lateOpen = await rejectionOf(home.drive.getCollabDocument(mountId, doc.id));
             expect(lateOpen instanceof ApiError && lateOpen.status).toBe(404);
 
             await home.drive.restorePath(mountId, folder.id, home.user);

@@ -54,7 +54,7 @@ describe('instance lock', () => {
                 `import ${JSON.stringify(LOCK_MODULE)};
 import { releaseInstanceLock } from ${JSON.stringify(LOCK_MODULE)};
 process.on('SIGTERM', () => { releaseInstanceLock(); process.exit(0); });
-for (let i = 0; i < 5; i++) { Bun.gc(true); await Bun.sleep(50); }
+for (let i = 0; i < 5; i++) { Bun.gc(true); await new Promise((resolve) => setImmediate(resolve)); }
 console.log('held');
 setInterval(() => {}, 1000);
 `,
@@ -82,7 +82,7 @@ setInterval(() => {}, 1000);
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
-    }, 30_000);
+    });
 
     // Two APIs starting together both read the empty lock file (a SHARED lock) before either escalates.
     // BEGIN EXCLUSIVE needs every other SHARED lock gone, so both got SQLITE_BUSY and both exited;

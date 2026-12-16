@@ -71,9 +71,9 @@ const TWO_CATEGORY_LINES = vcard([
 describe('vCard content-line AST', () => {
     test('unfolds a continuation, consuming only the single leading whitespace char', () => {
         const oneSpace = parseCard('NOTE:ab\r\n cd');
-        expect(oneSpace.find((l) => l.name === 'NOTE')!.value).toBe('abcd');
+        expect(oneSpace.find((l) => l.name === 'NOTE')?.value).toBe('abcd');
         const twoSpace = parseCard('NOTE:ab\r\n  cd');
-        expect(twoSpace.find((l) => l.name === 'NOTE')!.value).toBe('ab cd');
+        expect(twoSpace.find((l) => l.name === 'NOTE')?.value).toBe('ab cd');
     });
 
     test('parses group and repeated params', () => {
@@ -157,6 +157,11 @@ describe('vCard content-line AST', () => {
         expect(() => parseVCardLines(two)).toThrow('multiple');
     });
 
+    test('rejects a second BEGIN:VCARD that smuggles a card into one envelope', () => {
+        const smuggled = 'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Outer\r\nBEGIN:VCARD\r\nFN:Inner\r\nEND:VCARD\r\n';
+        expect(() => parseVCardLines(smuggled)).toThrow('multiple vCards in one payload');
+    });
+
     test('rejects text without BEGIN:VCARD', () => {
         expect(() => parseVCardLines('FN:John Doe\r\nEND:VCARD\r\n')).toThrow(VCardError);
         expect(() => parseVCardLines('FN:John Doe\r\nEND:VCARD\r\n')).toThrow('BEGIN');
@@ -179,7 +184,7 @@ describe('vCard content-line AST', () => {
         // TAB (0x09) is legal in a TEXT value and in line folding, so a card carrying one still parses.
         const withTab = vcard(['BEGIN:VCARD', 'VERSION:3.0', `NOTE:a${String.fromCharCode(9)}b`, 'END:VCARD']);
         expect(() => parseVCardLines(withTab)).not.toThrow();
-        expect(parseVCardLines(withTab).find((l) => l.name === 'NOTE')!.value).toBe(`a${String.fromCharCode(9)}b`);
+        expect(parseVCardLines(withTab).find((l) => l.name === 'NOTE')?.value).toBe(`a${String.fromCharCode(9)}b`);
     });
 
     test('a built line over 75 octets folds and re-parses to the same value (UTF-8 safe)', () => {

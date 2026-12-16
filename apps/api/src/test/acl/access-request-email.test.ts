@@ -4,8 +4,11 @@ import type { Notification } from '@workspace/lib/types/notification';
 import { eq } from 'drizzle-orm';
 import { user as userSchema } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
+import { eventLoopTurn } from '../../lib/core';
 import { getHome } from '../../lib/home';
+import { drainHomeDeliveries } from '../../lib/home/home-relay';
+import * as mailer from '../../lib/mailer/mailer';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -30,12 +33,13 @@ beforeAll(async () => {
     aliceRootId = root.id;
 });
 
-async function setToggle(value: boolean) {
-    await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
+async function setToggle(value: boolean): Promise<void> {
+    const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ notifications: { email: { ownerOnAccessRequest: value } } }),
     });
+    expect(res.status).toBe(200);
 }
 
 async function createDoc(name: string): Promise<{ id: string }> {
@@ -53,11 +57,18 @@ function requestAccess(pathId: string, body: object = {}, token = ctx.bob.user.s
     });
 }
 
+// The request's detached fan-out: its push, then its mail, each past a turn of the event loop. A test that no mail
+// went out awaits it first, so a mail sent late still fails it.
+async function requestSettled(): Promise<void> {
+    await eventLoopTurn();
+    await drainHomeDeliveries();
+    await eventLoopTurn();
+}
+
 // sendMail stubbed; `toAlice()` lists the mails it was handed for Alice.
-async function catchMail() {
-    const mailer = await import('../../lib/mailer/mailer');
+function catchMail() {
     const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-    spy.mockClear(); // spyOn returns a shared mock; reset call history per test
+    spy.mockClear();
     return {
         spy,
         toAlice: () => spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === ctx.alice.user.email)),
@@ -65,13 +76,12 @@ async function catchMail() {
 }
 
 describe('Access-request email', () => {
-    // Reset toggle before AND after each test — JsonStore is shared across the whole
-    // suite, and the default for ownerOnAccessRequest is true.
+    // The server settings outlive a test, so each starts from and leaves the default.
     beforeEach(() => setToggle(true));
     afterEach(() => setToggle(true));
 
     test('emails owner when toggle on', async () => {
-        const { spy, toAlice } = await catchMail();
+        const { spy, toAlice } = catchMail();
 
         const doc = await createDoc('access-request-on');
         await requestAccess(doc.id, { message: 'Please' });
@@ -94,7 +104,7 @@ describe('Access-request email', () => {
     });
 
     test('still mails the owner when their home refuses the notification', async () => {
-        const { spy, toAlice } = await catchMail();
+        const { spy, toAlice } = catchMail();
         const refusal = spyOn(await getHome(ctx.alice.user.id), 'notify').mockImplementation(() => {
             throw new Error('This home refuses the notification');
         });
@@ -117,7 +127,7 @@ describe('Access-request email', () => {
 
     // The notification folds a repeat on its tag; the mail must not go out once per click either.
     test('a repeated request mails the owner once, while a request for another file still mails', async () => {
-        const { spy, toAlice } = await catchMail();
+        const { spy, toAlice } = catchMail();
 
         const doc = await createDoc('access-request-repeat');
         const other = await createDoc('access-request-repeat-other');
@@ -131,13 +141,13 @@ describe('Access-request email', () => {
     });
 
     test('a failed send leaves the next request free to mail again', async () => {
-        const { spy, toAlice } = await catchMail();
+        const { spy, toAlice } = catchMail();
         spy.mockResolvedValueOnce(false);
 
         const doc = await createDoc('access-request-failed-send');
         for (let i = 0; i < 3; i++) {
             await requestAccess(doc.id);
-            await new Promise((r) => setTimeout(r, 50));
+            await requestSettled();
         }
 
         expect(toAlice().length).toBe(2);
@@ -146,24 +156,24 @@ describe('Access-request email', () => {
 
     test('does not email when toggle off', async () => {
         await setToggle(false);
-        const { spy, toAlice } = await catchMail();
+        const { spy, toAlice } = catchMail();
 
         const doc = await createDoc('access-request-off');
         await requestAccess(doc.id);
-        await new Promise((r) => setTimeout(r, 100));
+        await requestSettled();
 
         expect(toAlice().length).toBe(0);
         spy.mockRestore();
     });
 
     test('a missing or trashed path answers 200 and notifies and mails nobody', async () => {
-        const { spy, toAlice } = await catchMail();
+        const { spy, toAlice } = catchMail();
         const doc = await createDoc('access-request-trashed');
         await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [doc.id]);
 
         expect((await requestAccess('no-such-path')).status).toBe(200);
         expect((await requestAccess(doc.id)).status).toBe(200);
-        await new Promise((r) => setTimeout(r, 100));
+        await requestSettled();
 
         expect(toAlice().length).toBe(0);
         const notifs = await assertJson<Notification[]>(
@@ -174,7 +184,7 @@ describe('Access-request email', () => {
     });
 
     test('an unknown mount, or the org, which has no drive, answers 404 and mails nobody', async () => {
-        const { spy } = await catchMail();
+        const { spy } = catchMail();
         const doc = await createDoc('access-request-unknown-mount');
         const unknownMount = await authedRequest(
             ctx.bob.user.sessionToken,
@@ -183,10 +193,10 @@ describe('Access-request email', () => {
         );
         const org = await authedRequest(
             ctx.bob.user.sessionToken,
-            `/drive/${orgOwnerId(getServerConfig()!.orgId)}/${aliceMountId}/path/${doc.id}/request-access`,
+            `/drive/${orgOwnerId(getPublicConfig().orgId)}/${aliceMountId}/path/${doc.id}/request-access`,
             { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' },
         );
-        await new Promise((r) => setTimeout(r, 100));
+        await requestSettled();
 
         expect(unknownMount.status).toBe(404);
         expect(org.status).toBe(404);
@@ -194,7 +204,6 @@ describe('Access-request email', () => {
         spy.mockRestore();
     });
 
-    // Finding #15: the route accepted an unbounded message and any authenticated caller.
     test('rejects an oversized message with 422', async () => {
         const doc = await createDoc('access-request-huge');
         const res = await requestAccess(doc.id, { message: 'x'.repeat(100_000) });
@@ -202,7 +211,7 @@ describe('Access-request email', () => {
     });
 
     test('mails the address the owner has now, not the one their open Home started with', async () => {
-        const { spy } = await catchMail();
+        const { spy } = catchMail();
         const doc = await createDoc('access-request-new-address');
         const newEmail = `renamed-${crypto.randomUUID()}@example.com`;
         const db = getAuthDrizzleDb();

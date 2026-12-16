@@ -47,8 +47,7 @@ export async function collectExportMedia(
 }
 
 async function previewMedia(mount: Mount, name: string, file: DrivePath): Promise<ExportMedia | null> {
-    // Empty embedUrl: only the redirect branch reads it, and the next line drops redirects.
-    const result = await getScreenPreview(mount, file, '');
+    const result = await getScreenPreview(mount, file);
     if (result?.type !== 'image') return null;
     // The preview Buffer can be a view over a larger pool, and IPC serializes the WHOLE backing buffer, so it goes as
     // an exact copy. An SVG is the file's own bytes, its siblings inlined, which the transform process sanitizes

@@ -4,8 +4,9 @@ import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getUserByEmail } from '../../lib/user';
 import { createMember } from '../../lib/user/member';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, createTeam, getTestContext, rejectionOf } from '../setup';
+import { authedRequest, createTeam, getTestContext } from '../setup';
 
 let ctx: TestContext;
 
@@ -15,9 +16,17 @@ beforeAll(async () => {
 
 describe('Reserved mail addresses', () => {
     test('createMember rejects a reserved local part on the mail domain', async () => {
-        await expect(
-            createMember({ email: 'postmaster@test.eigen.is', password: 'testpassword123', name: 'Fake Postmaster' }),
-        ).rejects.toThrow(/reserved/i);
+        expect(
+            (
+                await rejectionOf(
+                    createMember({
+                        email: 'postmaster@test.eigen.is',
+                        password: 'testpassword123',
+                        name: 'Fake Postmaster',
+                    }),
+                )
+            ).message,
+        ).toBe('This address is reserved');
     });
 
     test('POST /settings/users returns 400 for a reserved address', async () => {
@@ -32,7 +41,7 @@ describe('Reserved mail addresses', () => {
             }),
         });
         expect(res.status).toBe(400);
-        expect(await res.text()).toMatch(/reserved/i);
+        expect(await res.text()).toBe('This address is reserved');
     });
 
     test('a name reserved for everyone, such as admin@, is refused', async () => {
@@ -73,7 +82,7 @@ describe('Reserved mail addresses', () => {
             }),
         });
         expect(res.status).toBe(400);
-        expect(await res.text()).toContain('This address is reserved');
+        expect(await res.text()).toBe('This address is reserved');
         expect(await getUserByEmail('support@test.eigen.is')).toBeNull();
     });
 
@@ -90,7 +99,7 @@ describe('Reserved mail addresses', () => {
             body: JSON.stringify({ email, password: 'testpassword123', name: 'Sales Person', role: 'member' }),
         });
         expect(res.status).toBe(409);
-        expect(await res.text()).toContain('A team uses this address');
+        expect(await res.text()).toBe('A team uses this address');
         expect(await getUserByEmail(email)).toBeNull();
     });
 
@@ -101,5 +110,6 @@ describe('Reserved mail addresses', () => {
             body: JSON.stringify({ email: 'postmaster@test.eigen.is' }),
         });
         expect(res.status).toBe(400);
+        expect(await res.text()).toBe('This address signs in on the Sign in tab.');
     });
 });

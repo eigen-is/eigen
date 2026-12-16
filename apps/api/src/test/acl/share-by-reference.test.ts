@@ -8,7 +8,7 @@ import type { Notification } from '@workspace/lib/types/notification';
 import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { createGuestUser } from '../../lib/auth/guest-auth';
-import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getReaderAccess } from '../../lib/drive';
 import { propagateSharedPathChange } from '../../lib/drive/acl-propagation';
@@ -269,8 +269,8 @@ describe('A share entry names its person by reference', () => {
         const teams = await assertJson<{ id: string; members: { ref: string; email: string; name: string }[] }[]>(
             await authedRequest(ctx.alice.user.sessionToken, `/home/${ctx.alice.user.id}/my-teams`),
         );
-        const everyone = teams.find((team) => team.id === getServerConfig()?.defaultTeamId);
-        expect(everyone?.members).toContainEqual({
+        const everyone = findOrFail(teams, (team) => team.id === getPublicConfig().defaultTeamId);
+        expect(everyone.members).toContainEqual({
             ref: ctx.bob.user.id,
             email: ctx.bob.user.email,
             name: ctx.bob.user.name,
@@ -279,7 +279,9 @@ describe('A share entry names its person by reference', () => {
 
     test('a share with a team writes a registry row with the team id in its true case', async () => {
         const doc = await createDoc();
-        const team = teamOwnerId(getServerConfig()?.defaultTeamId ?? '');
+        const defaultTeamId = getPublicConfig().defaultTeamId;
+        if (!defaultTeamId) throw new Error('setup made no default team');
+        const team = teamOwnerId(defaultTeamId);
         await assertJson(await putAcl(doc.id, { add: [{ id: team, read: true, write: false }] }));
         expect(team).not.toBe(team.toLowerCase());
         const rows = (await getEigenDb()).select().from(shareRegistry).all();
@@ -326,7 +328,10 @@ describe('Old Anna, new Anna', () => {
         // Old Anna's entry is kept as it is when its rights change, though her id is no member's any more.
         await assertJson(await putAcl(doc.id, { add: [{ id: oldAnna.id, read: true, write: true }] }));
         await assertJson(await putAcl(doc.id, { remove: [oldAnna.email] }));
-        expect(await aclOf(doc.id)).toHaveLength(2);
+        expect(await aclOf(doc.id)).toEqual([
+            { id: oldAnna.id, read: true, write: true },
+            { id: anna.id, read: true, write: true },
+        ]);
 
         await assertJson(await putAcl(doc.id, { remove: [oldAnna.id] }));
         expect(await aclOf(doc.id)).toEqual([{ id: anna.id, read: true, write: true }]);
@@ -473,13 +478,14 @@ describe('A mail with a Drive link is a border', () => {
 describe('An outside address in two spellings', () => {
     test('is one share, shown readable, and removing it removes the access', async () => {
         const doc = await createDoc();
-        const readable = 'zoe@münchen.de';
-        for (const id of ['zoe@xn--mnchen-3ya.de', readable]) {
+        const local = `zoe-${crypto.randomUUID()}`;
+        const readable = `${local}@münchen.de`;
+        for (const id of [`${local}@xn--mnchen-3ya.de`, readable]) {
             await assertJson(await putAcl(doc.id, { add: [{ id, read: true, write: false }] }));
         }
         expect(await aclOf(doc.id)).toEqual([{ id: readable, read: true, write: false }]);
         const rows = (await getEigenDb()).select().from(shareRegistry).all();
-        expect(rows.map((row) => row.targetIdentifier).filter((target) => target.startsWith('zoe@'))).toEqual([
+        expect(rows.map((row) => row.targetIdentifier).filter((target) => target.startsWith(`${local}@`))).toEqual([
             testRef(readable),
         ]);
 
@@ -494,7 +500,8 @@ describe('An outside address in two spellings', () => {
 describe('A mail with a link that its sender may read but not share', () => {
     test('goes to the sender themselves, in another spelling of their address', async () => {
         await updateServerConfig({ memberDomains: { 'xn--kln-sna.example': true } });
-        const { id } = await createTestUser('lea@xn--kln-sna.example', 'testpassword123', 'Lea Huber');
+        const local = `lea-${crypto.randomUUID()}`;
+        const { id } = await createTestUser(`${local}@xn--kln-sna.example`, 'testpassword123', 'Lea Huber');
         const lea = await getUserById(id);
         if (!lea) throw new Error('Lea has no row');
         const doc = await createDoc();
@@ -508,7 +515,7 @@ describe('A mail with a link that its sender may read but not share', () => {
             driveType: 'doc',
             mimeType: doc.mimeType,
         };
-        await grantAccessForReferences(lea, [reference], [doc.id], ['Lea@köln.example']);
+        await grantAccessForReferences(lea, [reference], [doc.id], [`${local.toUpperCase()}@köln.example`]);
         expect(await aclOf(doc.id)).toEqual([{ id, read: true, write: false }]);
     });
 });

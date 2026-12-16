@@ -2,13 +2,13 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { ApiError } from '../../lib/core';
+import { ApiError, eventLoopTurn } from '../../lib/core';
 import { errnoOf } from '../../lib/storage/deadline';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { S3Storage } from '../../lib/storage/s3-storage';
-import { rejectionOf } from '../setup';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-storage-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-storage-${crypto.randomUUID()}`);
 
 beforeAll(() => {
     mkdirSync(TEST_DIR, { recursive: true });
@@ -66,7 +66,7 @@ describe('LocalStorage', () => {
     });
 
     test('a rename of a missing key is a 404', async () => {
-        await expect(storage.rename('never-written.txt', 'elsewhere.txt')).rejects.toMatchObject({ status: 404 });
+        expect(await statusOf(storage.rename('never-written.txt', 'elsewhere.txt'))).toBe(404);
     });
 
     // Only a missing source is a 404. A rename onto a folder that holds files fails for its own reason.
@@ -187,7 +187,7 @@ describe('LocalStorage.write lands a file whole', () => {
                 const write = storage.write(key, round % 2 === 0 ? source : old);
                 const reads = await Promise.all(
                     [0, 1, 2, 3].map(async (turns) => {
-                        for (let i = 0; i < turns; i++) await new Promise((resolve) => setImmediate(resolve));
+                        for (let i = 0; i < turns; i++) await eventLoopTurn();
                         return Buffer.from(await storage.read(key).arrayBuffer());
                     }),
                 );
@@ -232,11 +232,13 @@ describe('LocalStorage.write lands a file whole', () => {
         const key = 'kept.bin';
         await storage.write(key, old);
         const before = dataEntries();
-        await expect(storage.write(key, Bun.file(join(sourceDir, 'no-such-source')))).rejects.toMatchObject({
+        expect(await rejectionOf(storage.write(key, Bun.file(join(sourceDir, 'no-such-source'))))).toMatchObject({
             code: 'ENOENT',
         });
         // A key whose parent is a file can take no rename. The code differs by platform; the path does not.
-        await expect(storage.write(`${key}/below.bin`, Buffer.from('never'))).rejects.toThrow(`data/${key}`);
+        expect((await rejectionOf(storage.write(`${key}/below.bin`, Buffer.from('never')))).message).toContain(
+            `data/${key}`,
+        );
         expect(readFileSync(join(base, 'data', key)).equals(old)).toBe(true);
         expect(dataEntries()).toEqual(before);
         expect(tmpEntries()).toEqual([]);
@@ -281,6 +283,6 @@ describe('S3Storage key guard', () => {
     });
 
     test('a provider failure on exists surfaces as a 503, not a raw error', async () => {
-        await expect(storage.exists('a/b')).rejects.toMatchObject({ status: 503 });
+        expect(await statusOf(storage.exists('a/b'))).toBe(503);
     });
 });

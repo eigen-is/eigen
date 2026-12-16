@@ -2392,7 +2392,7 @@ describe('iMIP inbound self-addressed messages', () => {
     });
 
     test('a REQUEST from the recipient themselves does not seize their own event', async () => {
-        const uid = `self-request-${Date.now()}@corp.example`;
+        const uid = `self-request-${crypto.randomUUID()}@corp.example`;
         const home = await getHome(ctx.charlie.user.id);
         const calendarId = findOrFail(await home.calendar.getCalendars(), (c) => c.isDefault).id;
         await home.calendar.createEvent(calendarId, {
@@ -2434,7 +2434,7 @@ describe('iMIP inbound self-addressed messages', () => {
     });
 
     test('a CANCEL from the recipient themselves does not delete their own event', async () => {
-        const uid = `self-cancel-${Date.now()}@corp.example`;
+        const uid = `self-cancel-${crypto.randomUUID()}@corp.example`;
         const home = await getHome(ctx.charlie.user.id);
         const calendarId = findOrFail(await home.calendar.getCalendars(), (c) => c.isDefault).id;
         await home.calendar.createEvent(calendarId, {

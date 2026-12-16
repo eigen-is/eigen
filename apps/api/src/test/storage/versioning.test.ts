@@ -10,6 +10,7 @@ import type { RetentionPolicy } from '../../lib/versioning/retention';
 import { DAY_MS, DEFAULT_RETENTION, HOUR_MS, selectSnapshotsToPrune } from '../../lib/versioning/retention';
 import { formatSnapshotTimestamp, parseSnapshotTimestamp } from '../../lib/versioning/timestamp';
 import { flushContentReindex } from '../mount-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -21,7 +22,6 @@ import {
     firstMountId,
     getTestContext,
     listVersions,
-    rejectionOf,
     restoreVersion,
 } from '../setup';
 

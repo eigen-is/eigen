@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import { Mount } from '../../lib/mount/mount';
 import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-resolve-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-resolve-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-resolve';
 
 beforeAll(() => {
@@ -78,14 +79,17 @@ describe('Mount.resolvePath', () => {
     });
 
     test('rejects path traversal', async () => {
-        await expect(mount.resolvePath('/../etc/passwd')).rejects.toMatchObject({
+        expect(await rejectionOf(mount.resolvePath('/../etc/passwd'))).toMatchObject({
             status: 400,
             message: 'Invalid path',
         });
-        await expect(mount.resolvePath('/./foo')).rejects.toMatchObject({ status: 400, message: 'Invalid path' });
+        expect(await rejectionOf(mount.resolvePath('/./foo'))).toMatchObject({ status: 400, message: 'Invalid path' });
     });
 
     test('rejects control characters', async () => {
-        await expect(mount.resolvePath('/foo\x00bar')).rejects.toMatchObject({ status: 400, message: 'Invalid path' });
+        expect(await rejectionOf(mount.resolvePath('/foo\x00bar'))).toMatchObject({
+            status: 400,
+            message: 'Invalid path',
+        });
     });
 });

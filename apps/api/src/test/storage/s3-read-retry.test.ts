@@ -13,12 +13,12 @@ import { LocalStorage } from '../../lib/storage/local-storage';
 import { S3Storage } from '../../lib/storage/s3-storage';
 import { FakeS3Server } from '../fake-s3-server';
 import { STALL_BOUND_MS, settlesWithin, waitFor } from '../fault-storage-helpers';
-import { rejectionOf } from '../setup';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
 
 // The real S3Storage against a fake S3 that answers 503 SlowDown, as Hetzner does under load. Bun's S3Client never
 // retries a read itself.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-s3-read-retry-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-s3-read-retry-${crypto.randomUUID()}`);
 const BYTES = new Uint8Array(4096).fill(7);
 
 let fake: FakeS3Server;
@@ -74,7 +74,7 @@ describe('S3 reads retry a throttled answer', () => {
         'three SlowDowns in a row answer 503 Storage unavailable after exactly three %s',
         async (_requests, read, requests) => {
             fake.slowDowns.set(key, 3);
-            await expect(read()).rejects.toMatchObject({ status: 503, message: 'Storage unavailable' });
+            expect(await rejectionOf(read())).toMatchObject({ status: 503, message: 'Storage unavailable' });
             expect(requests()).toBe(3);
         },
     );
@@ -88,24 +88,24 @@ describe('S3 reads do not retry a definite answer', () => {
     });
 
     test('a missing object is one GET', async () => {
-        await expect(readStorageFile(storage.read('missing.png'))).rejects.toMatchObject({ status: 503 });
+        expect(await statusOf(readStorageFile(storage.read('missing.png')))).toBe(503);
         expect(fake.gets.get(storage.getKey('missing.png'))).toBe(1);
     });
 
     test('a copy of a missing object is one copy, and answers 410', async () => {
-        await expect(storage.copy('missing.png', 'copy.png')).rejects.toMatchObject({ status: 410 });
+        expect(await statusOf(storage.copy('missing.png', 'copy.png'))).toBe(410);
         expect(fake.copies).toHaveLength(1);
     });
 
     test('a refused copy is one copy', async () => {
         fake.faults.set(key, 'deny');
-        await expect(storage.copy('image.png', 'copy.png')).rejects.toMatchObject({ status: 503 });
+        expect(await statusOf(storage.copy('image.png', 'copy.png'))).toBe(503);
         expect(fake.copies).toHaveLength(1);
     });
 
     test('a refused GET is one GET', async () => {
         fake.faults.set(key, 'deny');
-        await expect(readStorageFile(storage.read('image.png'))).rejects.toMatchObject({ status: 503 });
+        expect(await statusOf(readStorageFile(storage.read('image.png')))).toBe(503);
         expect(fake.gets.get(key)).toBe(1);
     });
 
@@ -118,7 +118,7 @@ describe('S3 reads do not retry a definite answer', () => {
         const read = streamStorageFile(storage.read('big.bin'), (chunk) => {
             received += chunk.byteLength;
         });
-        await expect(read).rejects.toMatchObject({ status: 503 });
+        expect(await statusOf(read)).toBe(503);
         expect(received).toBeGreaterThan(0);
         expect(fake.gets.get(bigKey)).toBe(1);
     });

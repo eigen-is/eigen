@@ -242,7 +242,7 @@ describe('parseXml namespaces', () => {
         ]) {
             const root = parsed(body);
             expect(root).toMatchObject({ ns: 'DAV:', local: 'propfind' });
-            expect(xmlChild(root, 'DAV:', 'prop')).toBeDefined();
+            expect(xmlChild(root, 'DAV:', 'prop')).toMatchObject({ ns: 'DAV:', local: 'prop' });
         }
     });
 

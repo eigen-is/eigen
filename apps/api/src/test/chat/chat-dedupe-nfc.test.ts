@@ -22,9 +22,10 @@ describe('chat rooms dedupeName normalizes to NFC', () => {
     }
 
     test('a decomposed spelling of an existing room name gets the (2) suffix', async () => {
-        const first = await assertJson<DrivePath>(await createRoom('Café chat'));
-        expect(first.name).toBe('Café chat.eigenchat');
-        const second = await assertJson<DrivePath>(await createRoom('Café chat'.normalize('NFD')));
-        expect(second.name).toBe('Café chat (2).eigenchat');
+        const name = `Café chat ${crypto.randomUUID()}`;
+        const first = await assertJson<DrivePath>(await createRoom(name));
+        expect(first.name).toBe(`${name}.eigenchat`);
+        const second = await assertJson<DrivePath>(await createRoom(name.normalize('NFD')));
+        expect(second.name).toBe(`${name} (2).eigenchat`);
     });
 });

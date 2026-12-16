@@ -22,6 +22,7 @@ import { sampleChartParts } from '../fixtures/chart-parts';
 import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../fixtures/golden-documents';
 import { buildDocxWithBody, GOLDEN_DOCX_IMAGE_RUN } from '../fixtures/golden-docx';
 import { PIXEL_PNG } from '../fixtures/pptx';
+import { rejectionOf } from '../rejection-test-helpers';
 
 // The audit measures a docx importer against what Word shows, so what it counts is pinned here: Word's semantics on
 // the source side, the eigendoc JSON on the other, and one measure for every importer.
@@ -804,9 +805,10 @@ describe('runs', () => {
 
         const empty = await corpus('empty', {});
         fs.mkdirSync(empty, { recursive: true });
-        await expect(runAudit({ corpus: empty, out: path.join(scratch, 'out-empty'), name: 'reader' })).rejects.toThrow(
-            'No .docx files',
-        );
+        expect(
+            (await rejectionOf(runAudit({ corpus: empty, out: path.join(scratch, 'out-empty'), name: 'reader' })))
+                .message,
+        ).toContain('No .docx files');
     });
 
     test('a run is named after its importer module, the reader by default', async () => {

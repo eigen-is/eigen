@@ -19,6 +19,7 @@ import { getHome } from '../../lib/home/get-home';
 import { parseOoxml } from '../../lib/ooxml/ooxml';
 import { sampleChartParts } from '../fixtures/chart-parts';
 import { seedDocumentMedia, seedVectorDoc } from '../fixtures/golden-documents';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext, TEST_PNG_BYTES } from '../setup';
 
@@ -162,7 +163,9 @@ describe('deck export — assembled HTML surface', () => {
         );
         const home = await getHome(ctx.alice.user.id);
         const { mount, path } = await home.drive.resolveFile('default', deckPath.id);
-        await expect(exportDocument(mount, path, 'html', 'foreground')).rejects.toThrow('The deck is empty');
+        expect((await rejectionOf(exportDocument(mount, path, 'html', 'foreground'))).message).toContain(
+            'The deck is empty',
+        );
     });
 });
 

@@ -467,6 +467,16 @@ describe("another owner's ids on the caller's own routes", () => {
     });
 });
 
+// Sends every attack itself, so it holds in any test order.
 test("after every attack, the victim's mail, calendar, files, chat and document read back unchanged", async () => {
+    for (const probe of ON_ANOTHER_OWNER) await send(probe, bob.id);
+    for (const probe of ON_OWN_ROUTES) await send(probe, alice.id);
+    const own = { targetOwnerId: alice.id, targetMountId: f.mountId, targetParentId: f.aliceRootId };
+    await driveCopy(alice.sessionToken, alice.id, f.mountId, f.fileIds, own);
+    for (const targetOwnerId of [alice.id, charlie.id]) {
+        const into = { targetOwnerId, targetMountId: f.mountId, targetParentId: f.folderId };
+        await driveCopy(alice.sessionToken, alice.id, f.mountId, [f.aliceFileId], into);
+    }
+    await driveMove(alice.sessionToken, alice.id, f.mountId, [f.aliceFileId], f.folderId);
     expect(await bobsData()).toEqual(before);
 });

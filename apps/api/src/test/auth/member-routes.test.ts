@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
+import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { and, eq } from 'drizzle-orm';
 import { account, member as memberSchema, teamMember, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
@@ -114,33 +115,13 @@ describe('the member routes', () => {
             expect(await getUserByEmail(email)).toBeNull();
         });
 
-        test('with role owner is 422 and makes nothing', async () => {
-            const email = address('made-owner');
-            const res = await create(admin.sessionToken, {
-                name: 'Made Owner',
-                email,
-                password: PASSWORD,
-                role: 'owner',
-            });
-            expect(res.status).toBe(422);
-            expect(await getUserByEmail(email)).toBeNull();
-        });
-
-        test('an omitted role is 422 and makes nothing', async () => {
-            const email = address('no-role');
-            const res = await create(admin.sessionToken, { name: 'No Role', email, password: PASSWORD });
-            expect(res.status).toBe(422);
-            expect(await getUserByEmail(email)).toBeNull();
-        });
-
-        test('a name over 100 characters is 422 and makes nothing', async () => {
-            const email = address('long-name');
-            const res = await create(admin.sessionToken, {
-                name: 'x'.repeat(101),
-                email,
-                password: PASSWORD,
-                role: 'member',
-            });
+        test.each([
+            ['role owner', { name: 'Made Owner', password: PASSWORD, role: 'owner' }],
+            ['an omitted role', { name: 'No Role', password: PASSWORD }],
+            ['a name over 100 characters', { name: 'x'.repeat(101), password: PASSWORD, role: 'member' }],
+        ])('%s is 422 and makes nothing', async (_, body) => {
+            const email = address('refused');
+            const res = await create(admin.sessionToken, { ...body, email });
             expect(res.status).toBe(422);
             expect(await getUserByEmail(email)).toBeNull();
         });
@@ -275,7 +256,7 @@ describe('the member routes', () => {
             expect(await withMember.text()).toBe('A password is set only when someone is made an admin');
             const short = await setRole(admin.sessionToken, sam.id, { role: 'admin', password: 'short' });
             expect(short.status).toBe(400);
-            expect(await short.text()).toContain('characters');
+            expect(await short.text()).toBe(`The password needs at least ${MIN_PASSWORD_LENGTH} characters.`);
             expect(await getOrgRole(sam.id)).toBe('member');
             expect(await signsIn(sam.email, PASSWORD)).toBe(true);
             expect(await hasSession(sam.sessionToken)).toBe(true);

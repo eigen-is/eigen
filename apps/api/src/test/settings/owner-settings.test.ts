@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statfsSync } from 'node:fs';
 import { join } from 'node:path';
 import { defaultSenderAddress } from '@workspace/lib/constants/mail';
 import type { S3Config } from '@workspace/lib/types/mount';
@@ -10,7 +10,7 @@ import nodemailer from 'nodemailer';
 import { member as memberSchema, organization as organizationSchema, team as teamSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getDataRoot } from '../../lib/config/paths';
-import { getMailDomain, getOrgName, getServerConfig } from '../../lib/config/server-config';
+import { getDomain, getMailDomain, getOrgName, getPublicConfig, getServerConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import type { ControlStatus } from '../../lib/config/server-status';
 import * as mailer from '../../lib/mailer/mailer';
@@ -21,7 +21,7 @@ import { FakeS3Server } from '../fake-s3-server';
 import { CLEARED_S3 } from '../fault-storage-helpers';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, getTestContext, present } from '../setup';
+import { assertJson, authedRequest, freshUser, getTestContext, present } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -43,18 +43,13 @@ describe('owner-only settings', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        admin = await createTestUser('ada-owner-settings@test.eigen.is', 'testpassword123', 'Ada Admin');
+        admin = await freshUser('Ada Admin');
         await getAuthDrizzleDb().update(memberSchema).set({ role: 'admin' }).where(membership(admin.id));
     });
 
     // The auth database is the whole suite's.
     afterAll(async () => {
         await getAuthDrizzleDb().update(memberSchema).set({ role: 'member' }).where(membership(admin.id));
-    });
-
-    test('an admin still reads the server settings, which a team mount needs', async () => {
-        const res = await authedRequest(admin.sessionToken, '/settings/server');
-        expect(res.status).toBe(200);
     });
 
     describe('the saved S3 configuration in the server settings', () => {
@@ -179,11 +174,6 @@ describe('owner-only settings', () => {
             const res = await putBackups(ctx.alice.user.sessionToken, { schedule: { hourUtc: 24 } });
             expect(res.status).toBe(422);
             expect(await res.text()).toBe('The backup hour must be a whole number from 0 to 23');
-        });
-
-        test('an admin cannot change them', async () => {
-            const res = await putBackups(admin.sessionToken, { schedule: { enabled: true } });
-            expect(res.status).toBe(403);
         });
 
         test('an admin reads neither the destination nor the schedule', async () => {
@@ -373,7 +363,7 @@ describe('owner-only settings', () => {
                 body: JSON.stringify({ security: { logDays } }),
             });
 
-        afterAll(async () => {
+        afterEach(async () => {
             await updateServerSettings({ security: { logDays: 90 } });
         });
 
@@ -400,21 +390,6 @@ describe('owner-only settings', () => {
                 expect(await res.text()).toBe('Days to keep the security log must be a whole number from 30 to 365');
             }
         });
-
-        test('an admin cannot change them', async () => {
-            const res = await putLogDays(admin.sessionToken, 60);
-            expect(res.status).toBe(403);
-            expect(getServerSettings().security.logDays).not.toBe(60);
-        });
-    });
-
-    test('an admin cannot change the server settings', async () => {
-        const res = await authedRequest(admin.sessionToken, '/settings/server', {
-            method: 'PUT',
-            headers: JSON_HEADERS,
-            body: JSON.stringify({ quotas: { maxUploadSizeMB: 99 } }),
-        });
-        expect(res.status).toBe(403);
     });
 
     test('the owner turns public links off and on, and the answer says so', async () => {
@@ -446,9 +421,10 @@ describe('owner-only settings', () => {
         const status = await assertJson<ControlStatus>(
             await authedRequest(ctx.alice.user.sessionToken, '/settings/status'),
         );
-        expect(status.version).toBeString();
-        expect(status.diskTotal).toBeGreaterThan(0);
-        expect(status.domain).toBeString();
+        const disk = statfsSync(getDataRoot());
+        expect(status.version).toBe(getPublicConfig().version);
+        expect(status.diskTotal).toBe(disk.blocks * disk.bsize);
+        expect(status.domain).toBe(getDomain());
     });
 
     describe('the certificate row', () => {

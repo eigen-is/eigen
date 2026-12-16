@@ -28,8 +28,9 @@ import { S3Storage } from '../../lib/storage/s3-storage';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { FakeS3Server } from '../fake-s3-server';
 import { CLEARED_S3, DUMMY_S3, waitFor } from '../fault-storage-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { eventually, findOrFail, getTestContext, present, rejectionOf } from '../setup';
+import { eventually, findOrFail, getTestContext, present } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
 import {
     alertTitlesTo,
@@ -303,7 +304,7 @@ describe('Upload of server archives', () => {
         });
 
         test("refuses the bucket of any home's s3 mount", async () => {
-            const home = join(getDataRoot(), USER_HOMES_DIR, `bucket-owner-${Date.now()}`);
+            const home = join(getDataRoot(), USER_HOMES_DIR, `bucket-owner-${crypto.randomUUID()}`);
             mkdirSync(home, { recursive: true });
             writeFileSync(
                 join(home, PATHS.SETTINGS),
@@ -321,7 +322,7 @@ describe('Upload of server archives', () => {
         });
 
         test("refuses any bucket while a home's settings do not read, naming the home", async () => {
-            const folder = `unreadable-${Date.now()}`;
+            const folder = `unreadable-${crypto.randomUUID()}`;
             const home = join(getDataRoot(), USER_HOMES_DIR, folder);
             mkdirSync(home, { recursive: true });
             writeFileSync(join(home, PATHS.SETTINGS), '{ not json');

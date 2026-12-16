@@ -3,25 +3,12 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types';
 import { DRIVE_TYPE_FOLDER, isContainerType } from '@workspace/lib/types';
-import type { DatabaseConfig, SchemaType } from '../../lib/core';
-import { ManagedDatabase } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
+import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-iic-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-iic-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-iic';
-
-function createGetLocalDatabase(baseDir: string) {
-    return async <S extends SchemaType>(
-        config: DatabaseConfig<S>,
-        relativePath: string,
-    ): Promise<ManagedDatabase<S>> => {
-        const fullPath = join(baseDir, relativePath);
-        const db = new ManagedDatabase(config, fullPath);
-        await db.open(0);
-        return db;
-    };
-}
 
 beforeAll(() => {
     mkdirSync(TEST_DIR, { recursive: true });
