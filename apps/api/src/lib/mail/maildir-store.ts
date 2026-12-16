@@ -32,14 +32,7 @@ import { isHostedAddress } from '../config/server-config';
 import { ApiError, inChunks, isEnoent, isSafePathSegment, LocalFilesystem } from '../core';
 import type { Home } from '../home';
 import { indexedEmailOf, parseEml, parseEmlBytes, parseEmlForReader } from './mail-parse';
-import type {
-    MailExportItem,
-    MailExportMessage,
-    MailFlag,
-    MailSearchOptions,
-    MailStoreEvents,
-    RenamedMessage,
-} from './mail-store';
+import type { MailExportItem, MailFlag, MailSearchOptions, MailStoreEvents, RenamedMessage } from './mail-store';
 import type { EmailFileRow } from './maildb';
 import { MailDB, RECEIVED_AT_MISSING, readMailIndexSize } from './maildb';
 import {
@@ -165,7 +158,7 @@ export class MaildirStore {
             return false;
         }
         const isNew = !(await this.storage.dirExists(this.basePath));
-        // Dovecot makes a folder only once a mail app uses it, at times without cur/, and a mail app can delete one.
+        // Dovecot makes a folder only once a mail app uses it, at times without its cur/, and a mail app can delete one.
         for (const mailbox of STANDARD_MAILBOXES) {
             if (!(await this.storage.dirExists(this.curOf(mailbox)))) await this.createMailboxDir(mailbox);
         }
@@ -367,64 +360,35 @@ export class MaildirStore {
         return null;
     }
 
-    // Every folder directory, even one Eigen can't address: the standard ones, then the rest in code-unit order, so a
-    // parent comes before its children. An open mailbox has its Maildir, so the root's listing needs no unlessGone.
-    public async exportFolders(): Promise<string[]> {
-        const dirs: string[] = [];
-        for (const entry of await this.storage.readdir(this.basePath, { withFileTypes: true })) {
-            if (entry.isDirectory() && entry.name.startsWith('.')) dirs.push(entry.name);
-        }
-        const root = maildirFolder('', MAILBOX_INBOX);
-        const standard = STANDARD_MAILBOXES.map((mailbox) => maildirFolder('', mailbox)).filter(
-            (dir) => dir === root || dirs.includes(dir),
-        );
-        return [...standard, ...dirs.filter((dir) => !standard.includes(dir)).sort()];
-    }
-
-    // Each folder and then its messages, read from disk rather than the index, so a message that doesn't parse or waits
-    // in new/ goes in too. It moves nothing and takes no lock, so a long download blocks no change.
-    public async *exportMessages(dirs: readonly string[]): AsyncGenerator<MailExportItem> {
-        for (const dir of dirs) {
-            const folder = path.join(this.basePath, dir);
-            const stat = await unlessGone(this.storage.stat(folder));
-            if (!stat) continue;
-            yield { dir, modified: stat.mtime };
-            // A rename keeps a file's inode and id, so a renamed message goes in once; one gone by its read is looked
-            // for again under its new name when the folder is done.
-            const sent = new Set<string>();
-            let missed = false;
-            const message = (file: string) =>
-                this.exportMessage(dir, file, sent, () => {
-                    missed = true;
-                });
-            for await (const file of this.messageFiles(folder)) yield message(file);
-            if (missed) for await (const file of this.messageFiles(folder)) yield message(file);
-        }
-    }
-
-    // The bytes are read only when asked for, so whoever walks can check its access between two messages.
-    private exportMessage(dir: string, file: string, sent: Set<string>, gone: () => void): MailExportMessage {
-        const id = getMailIDfromFileName(path.basename(file));
-        return {
-            dir,
-            id,
-            read: async () => {
-                const stat = await unlessGone(this.storage.stat(file));
-                if (!stat) {
-                    gone();
-                    return null;
+    // Each folder and then its messages, the standard folders first. Read from disk rather than the index, so a folder
+    // Eigen can't address and a message that doesn't parse go in too.
+    public async *exportMessages(): AsyncGenerator<MailExportItem> {
+        const standard = STANDARD_MAILBOXES.map((mailbox) => maildirFolder('', mailbox));
+        const sent = new Set<string>();
+        let before: number;
+        // No lock is held, so files and folders are renamed and moved meanwhile: look again until nothing new is found.
+        do {
+            before = sent.size;
+            const found = (await this.storage.readdir(this.basePath, { withFileTypes: true }))
+                .filter((entry) => entry.isDirectory() && entry.name.startsWith('.'))
+                .map((entry) => entry.name);
+            for (const dir of new Set([...standard, ...found.sort()])) {
+                const folder = await unlessGone(this.storage.stat(path.join(this.basePath, dir)));
+                if (!folder) continue;
+                if (!sent.has(dir)) yield { dir, modified: folder.mtime };
+                sent.add(dir);
+                for (const file of await this.messageFiles(dir)) {
+                    const id = getMailIDfromFileName(path.basename(file));
+                    const key = `${dir}/${id}`;
+                    if (sent.has(key)) continue;
+                    const stat = await unlessGone(this.storage.stat(file));
+                    const bytes = stat && (await unlessGone(this.storage.file(file).bytes()));
+                    if (!bytes) continue;
+                    sent.add(key);
+                    yield { dir, modified: stat.mtime, message: { id, bytes } };
                 }
-                const key = `${stat.ino}:${id}`;
-                if (sent.has(key)) return null;
-                const bytes = await unlessGone(this.storage.file(file).bytes());
-                if (!bytes) {
-                    gone();
-                    return null;
-                }
-                sent.add(key);
-                return { modified: stat.mtime, bytes };
-            },
-        };
+            }
+        } while (sent.size > before);
     }
 
     // Files any message but a draft into cur/ with its row, as a draft save does; bytes with no parse get no row and
@@ -972,25 +936,19 @@ export class MaildirStore {
 
     // Only a folder known gone is empty: on any other error, such as EACCES, a sync would drop every row.
     private async namesIn(mailbox: string, subdir: string = PATHS.MAIL.CUR): Promise<string[]> {
-        try {
-            return await this.storage.readdir(path.join(this.mailboxDir(mailbox), subdir));
-        } catch (e: unknown) {
-            if (isEnoent(e)) return [];
-            throw e;
-        }
+        return (await unlessGone(this.storage.readdir(path.join(this.mailboxDir(mailbox), subdir)))) ?? [];
     }
 
-    // A folder's message files, new/ before cur/. A name starting with a dot is no message, and a link is passed by, a
-    // linked new/ or cur/ too, as it can point out of the Maildir.
-    private async *messageFiles(folder: string): AsyncGenerator<string> {
-        const subdirs = (await unlessGone(this.storage.readdir(folder, { withFileTypes: true }))) ?? [];
+    // new/ before cur/, the way a message moves.
+    private async messageFiles(dir: string): Promise<string[]> {
+        const files: string[] = [];
         for (const subdir of [PATHS.MAIL.NEW, PATHS.MAIL.CUR]) {
-            if (!subdirs.some((entry) => entry.name === subdir && entry.isDirectory())) continue;
-            const dir = path.join(folder, subdir);
-            for (const entry of (await unlessGone(this.storage.readdir(dir, { withFileTypes: true }))) ?? []) {
-                if (entry.isFile() && !entry.name.startsWith('.')) yield path.join(dir, entry.name);
+            const parent = path.join(this.basePath, dir, subdir);
+            for (const entry of (await unlessGone(this.storage.readdir(parent, { withFileTypes: true }))) ?? []) {
+                if (entry.isFile() && !entry.name.startsWith('.')) files.push(path.join(parent, entry.name));
             }
         }
+        return files;
     }
 
     private curOf(mailbox: string): string {

@@ -26,13 +26,5 @@ export type MailStoreEvents = {
     deleted: (messages: readonly Pick<EmailSummary, 'id' | 'mailbox'>[]) => void;
 };
 
-// A message of a mailbox download, in the folder directory it was found in. Its bytes are read only when asked for,
-// and null means there is nothing to send: its file was gone by then, or went in already under another name.
-export type MailExportMessage = {
-    dir: string;
-    id: string;
-    read: () => Promise<{ modified: Date; bytes: Uint8Array } | null>;
-};
-
-// A folder directory, such as `.Sent` or the root that is the inbox, comes before the messages in it.
-export type MailExportItem = { dir: string; modified: Date } | MailExportMessage;
+// What a mailbox download reads: a folder directory, such as `.Sent` or the root that is the inbox, or a message in it.
+export type MailExportItem = { dir: string; modified: Date; message?: { id: string; bytes: Uint8Array } };

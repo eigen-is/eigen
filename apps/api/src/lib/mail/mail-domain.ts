@@ -310,12 +310,8 @@ export class Mail {
         return this.store.getRawMessage(messageId);
     }
 
-    public exportFolders(): Promise<string[]> {
-        return this.store.exportFolders();
-    }
-
-    public exportMessages(dirs: readonly string[]): AsyncGenerator<MailExportItem> {
-        return this.store.exportMessages(dirs);
+    public exportMessages(): AsyncGenerator<MailExportItem> {
+        return this.store.exportMessages();
     }
 
     public messageGetSummary(messageId: string): EmailSummary | undefined {

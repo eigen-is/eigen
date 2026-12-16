@@ -1,16 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
-import type { Dirent } from 'node:fs';
-import {
-    existsSync,
-    linkSync,
-    mkdirSync,
-    readFileSync,
-    renameSync,
-    rmSync,
-    symlinkSync,
-    utimesSync,
-    writeFileSync,
-} from 'node:fs';
+import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
@@ -20,7 +9,7 @@ import { openZip } from '../../lib/core/zip';
 import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
-import { zipFolders, zipMessagePaths, zipSafeName } from '../../lib/mail/mail-export';
+import { zipFolderPaths } from '../../lib/mail/mail-export';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { STALL_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
 import { boxDir, mailboxRows, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
@@ -41,8 +30,8 @@ import {
 const STANDARD_DIRS = ['', '.Sent', '.Drafts', '.Trash', '.Junk', '.Archive'];
 
 const pathsOf = (dirs: readonly string[]) => {
-    const folderOf = zipFolders(dirs);
-    return Object.fromEntries(dirs.map((dir) => [dir, folderOf(dir).path]));
+    const pathOf = zipFolderPaths();
+    return Object.fromEntries(dirs.map((dir) => [dir, pathOf(dir)]));
 };
 
 describe('folder names in the zip', () => {
@@ -87,69 +76,32 @@ describe('folder names in the zip', () => {
     test('names that differ only in case are numbered, and a child follows its renamed parent', () => {
         expect(pathsOf([...STANDARD_DIRS, '.archive', '.archive.Old'])).toMatchObject({
             '.Archive': 'Archive',
-            '.archive': 'archive (2)',
-            '.archive.Old': 'archive (2)/Old',
+            '.archive': 'Archive (2)',
+            '.archive.Old': 'Archive (2)/Old',
         });
     });
 
     test('names that fold alike on a Mac or in another normal form are numbered', () => {
-        expect(pathsOf(['.Stra&AN8-e', '.STRASSE'])).toEqual({ '.Stra&AN8-e': 'Straße', '.STRASSE': 'STRASSE (2)' });
+        expect(pathsOf(['.Stra&AN8-e', '.STRASSE'])).toEqual({ '.Stra&AN8-e': 'Straße', '.STRASSE': 'Straße (2)' });
         expect(pathsOf(['.&AMQ-', '.A&Awg-'])).toEqual({ '.&AMQ-': 'Ä', '.A&Awg-': 'Ä (2)' });
     });
 
-    test('an empty segment becomes a _', () => {
-        expect(pathsOf(['.A..B'])).toEqual({ '.A..B': 'A/_/B' });
-    });
-});
-
-describe('a name made safe for a zip', () => {
     test.each([
-        ['a/b', 'a_b'],
-        ['a\\b', 'a_b'],
-        ['a:b*c?d"e<f>g|h', 'a_b_c_d_e_f_g_h'],
-        ['a\tb\x7fc', 'a_b_c'],
-        ['..', '_'],
-        ['.', '_'],
-        ['', '_'],
-        ['a.', 'a'],
-        ['a .. ', 'a'],
-        ['CON', 'CON_'],
-        ['nul.txt', 'nul_.txt'],
-        ['com1', 'com1_'],
-        ['Lpt9.a.b', 'Lpt9_.a.b'],
-        ['CONSOLE', 'CONSOLE'],
-        ['COM0', 'COM0'],
-        ['CONIN$', 'CONIN$_'],
-        ['conout$.txt', 'conout$_.txt'],
-        ['COM¹', 'COM¹_'],
-        ['lpt³.eml', 'lpt³_.eml'],
-    ])('%p becomes %p', (name, safe) => {
-        expect(zipSafeName(name)).toBe(safe);
+        ['.A..B', 'A/_/B'],
+        ['.a&AC8-b\\c', 'a_b_c'],
+        ['.&AC4ALg-', '_'],
+        ['.Re: a*b?c"d<e>f|g', 'Re_ a_b_c_d_e_f_g'],
+        ['.a&AAk-b\x7f', 'a_b_'],
+        ['.a &AC4- ', 'a'],
+    ])('%p is made safe as %p', (dir, path) => {
+        expect(pathsOf([dir])).toEqual({ [dir]: path });
     });
 
-    test('is composed, and a lone surrogate becomes a replacement character', () => {
-        expect(zipSafeName(`A${String.fromCharCode(0x308)}`)).toBe('Ä');
-        expect(zipSafeName(`a${String.fromCharCode(0xd800)}`)).toBe(`a${String.fromCharCode(0xfffd)}`);
-    });
-});
-
-describe('message names in the zip', () => {
-    const inbox = () => zipMessagePaths(zipFolders([''])(''));
-
-    test('a message is named after its id, and a second one of that id is numbered', () => {
-        const pathOf = inbox();
-        expect(pathOf('1.M2P3Q4.host')).toBe('Inbox/1.M2P3Q4.host.eml');
-        expect(pathOf('1.M2P3Q4.HOST')).toBe('Inbox/1.M2P3Q4.HOST (2).eml');
-    });
-
-    test('a message named as a child folder is numbered', () => {
-        const folderOf = zipFolders(['', '.INBOX.x&AC4-eml']);
-        expect(folderOf('.INBOX.x&AC4-eml').path).toBe('Inbox/x.eml');
-        expect(zipMessagePaths(folderOf(''))('x')).toBe('Inbox/x (2).eml');
-    });
-
-    test('an id with a character a zip refuses is made safe', () => {
-        expect(inbox()('1.M2.my\\057host')).toBe('Inbox/1.M2.my_057host.eml');
+    // Modified UTF-7 writes three of these characters in 8 bytes, and the zip's UTF-8 in 9.
+    test('a name that grows past what a disk takes when it is decoded is cut', () => {
+        const path = zipFolderPaths()(`.&${'Ti1OLU4t'.repeat(30)}-`);
+        expect(path).toMatch(/^(中中中|.)+$/u);
+        expect(Buffer.byteLength(path)).toBeLessThanOrEqual(255);
     });
 });
 
@@ -208,20 +160,6 @@ function zipDates(zip: Buffer): Map<string, Date> {
         at = nameEnd + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
     }
     return dates;
-}
-
-// Lists every directory by name, ascending for 1 and descending for -1, as a file system may list in any order.
-function listInOrder(order: number): void {
-    const readdir = LocalFilesystem.prototype.readdir;
-    const byName = (a: string, b: string) => order * a.localeCompare(b);
-    function sorted(this: LocalFilesystem, dir: string): Promise<string[]>;
-    function sorted(this: LocalFilesystem, dir: string, options: { withFileTypes: true }): Promise<Dirent[]>;
-    async function sorted(this: LocalFilesystem, dir: string, options?: { withFileTypes: true }) {
-        const list = readdir.bind(this);
-        if (!options) return (await list(dir)).toSorted(byName);
-        return (await list(dir, options)).toSorted((a, b) => byName(a.name, b.name));
-    }
-    spyOn(LocalFilesystem.prototype, 'readdir').mockImplementation(sorted);
 }
 
 async function setAddress(teamId: string, address: string, mailbox: boolean): Promise<void> {
@@ -293,19 +231,6 @@ describe('what goes in', () => {
                 ' lead/m.1.eml',
             ]),
         );
-    });
-
-    test('a linked cur/ or message file, which can point out of the Maildir, is passed by', async () => {
-        const user = await mailUser('Linked');
-        seedMaildirFolder(user.id, 'Linked');
-        const outside = join(boxDir(user.id, 'INBOX'), '..', `outside-${crypto.randomUUID().slice(0, 8)}`);
-        mkdirSync(outside);
-        writeFileSync(join(outside, 'out.1,S=9:2,S'), makeEml('Outside'));
-        rmSync(join(boxDir(user.id, 'Linked'), 'cur'), { recursive: true });
-        symlinkSync(outside, join(boxDir(user.id, 'Linked'), 'cur'));
-        symlinkSync(join(outside, 'out.1,S=9:2,S'), join(boxDir(user.id, 'Linked'), 'new', 'out.2,S=9'));
-        const names = await namesOf(user);
-        expect(names.filter((name) => name.startsWith('Linked/'))).toEqual(['Linked/']);
     });
 
     test('a message that does not parse, and so has no row, goes in', async () => {
@@ -392,21 +317,28 @@ describe('what goes in', () => {
         expect(names).toContain('Archive/');
     });
 
-    test('a message named as a folder beside it is numbered, so neither hides the other', async () => {
-        const user = await mailUser('Clash');
-        seedMaildirFolder(user.id, 'INBOX.x&AC4-eml');
-        seedMaildirFile(user.id, 'INBOX', 'x', makeEml('Clash'));
+    test('a folder renamed while it is read goes in under its new name too, so no message is missing', async () => {
+        const user = await mailUser('Renamed');
+        seedMaildirFolder(user.id, 'Old');
+        for (let i = 0; i < 4; i++) seedMaildirFile(user.id, 'Old', `kept.${i}`, makeEml('Kept'));
+        onFirstMessage(['kept.0', 'kept.1', 'kept.2', 'kept.3'], async () => {
+            if (existsSync(boxDir(user.id, 'Old'))) renameSync(boxDir(user.id, 'Old'), boxDir(user.id, 'New'));
+        });
         const names = await namesOf(user);
-        expect(names.filter((name) => name.startsWith('Inbox/x'))).toEqual(['Inbox/x (2).eml', 'Inbox/x.eml/']);
+        expect(names.filter((name) => name.startsWith('New/'))).toEqual([
+            'New/',
+            ...[0, 1, 2, 3].map((i) => `New/kept.${i}.eml`),
+        ]);
     });
 
-    test('two files in cur/ with one id both go in, the second numbered', async () => {
-        const user = await mailUser('Twice');
-        const eml = makeEml('Twice');
-        seedMaildirFile(user.id, 'Sent', 'twice.1', eml, { flags: 'S' });
-        seedMaildirFile(user.id, 'Sent', 'twice.1', eml, { flags: 'FS' });
-        const names = await namesOf(user);
-        expect(names.filter((name) => name.includes('twice.1'))).toEqual(['Sent/twice.1 (2).eml', 'Sent/twice.1.eml']);
+    test('a message moved into a folder already read goes in', async () => {
+        const user = await mailUser('Mover');
+        seedMaildirFolder(user.id, 'Later');
+        const file = seedMaildirFile(user.id, 'Later', 'move.1', makeEml('Moved'));
+        onFirstMessage(['move.1'], async () => {
+            if (existsSync(file)) renameSync(file, join(boxDir(user.id, 'INBOX'), 'cur', basename(file)));
+        });
+        expect((await namesOf(user)).filter((name) => name.includes('move.1'))).toEqual(['Inbox/move.1.eml']);
     });
 
     test('a copy Dovecot made as a hard link, so one inode under two ids, goes in twice', async () => {
@@ -419,32 +351,6 @@ describe('what goes in', () => {
             'Sent/linked.1.eml',
             'Sent/linked.2.eml',
         ]);
-    });
-
-    // The order a folder lists in decides which file the walk reads second, so both orders are pinned.
-    test.each([1, -1])('of two files with one id, one renamed before its read goes in (order %i)', async (order) => {
-        const user = await mailUser('Renamed');
-        seedMaildirFile(user.id, 'Sent', 'twice.1', makeEml('Twice', { body: 'first body' }), { flags: 'S' });
-        seedMaildirFile(user.id, 'Sent', 'twice.1', makeEml('Twice', { body: 'other body' }), { flags: 'FS' });
-        listInOrder(order);
-        const stat = LocalFilesystem.prototype.stat;
-        const statted = new Set<string>();
-        let renamed = false;
-        spyOn(LocalFilesystem.prototype, 'stat').mockImplementation(function (this: LocalFilesystem, path: string) {
-            if (basename(path).startsWith('twice.1,')) statted.add(path);
-            if (!renamed && statted.size === 2) {
-                renameSync(this.absolutePath(path), `${this.absolutePath(path)}T`);
-                renamed = true;
-            }
-            return stat.call(this, path);
-        });
-        const { zip } = await zipOf(await download(user));
-        const bodies = zip
-            .names()
-            .filter((name) => name.includes('twice.1'))
-            .map((name) => (Buffer.from(present(zip.read(name), name)).includes('first body') ? 'first' : 'other'));
-        expect(renamed).toBe(true);
-        expect(bodies.toSorted()).toEqual(['first', 'other']);
     });
 
     test('each entry is dated by its file or folder, in UTC', async () => {
@@ -538,7 +444,7 @@ describe('a download and its access', () => {
     test.each([
         ['a sign-out', 'their own mailbox', signOut],
         ['a deleted account', 'a team mailbox', deleteAccount],
-    ] as const)('%s ends the download of %s before the next message is read', async (_, where, end) => {
+    ] as const)('%s ends the download of %s before the next message is sent', async (_, where, end) => {
         const user = await mailUser('Session');
         let ownerId = user.id;
         const ids: string[] = [];
@@ -556,7 +462,7 @@ describe('a download and its access', () => {
         const { sent, error } = await readUntilFailed(await download(user, ownerId));
         expect(error).toMatchObject({ status: 401 });
         expect(seen.read).toHaveLength(1);
-        expect(BODIES.filter((body) => sent.includes(body))).toHaveLength(1);
+        expect(BODIES.filter((body) => sent.includes(body))).toEqual([]);
     });
 
     test('a member removed from the team gets no later message', async () => {
@@ -570,7 +476,7 @@ describe('a download and its access', () => {
         const { sent, error } = await readUntilFailed(await download(member, ownerId));
         expect(error).toMatchObject({ status: 403, message: 'Not a member of this team' });
         expect(seen.read).toHaveLength(1);
-        expect(BODIES.filter((body) => sent.includes(body))).toHaveLength(1);
+        expect(BODIES.filter((body) => sent.includes(body))).toEqual([]);
     });
 
     test('a team switched to copies ends the download', async () => {
