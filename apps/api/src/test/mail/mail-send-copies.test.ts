@@ -629,7 +629,7 @@ describe('Mail — per-recipient send copies', () => {
         expect(sent[0].attachments?.map((a) => Buffer.byteLength(a.content))).toEqual([partBytes]);
     });
 
-    test('a draft that names another member in From is saved and sent from its own account', async () => {
+    test('a draft that names another member in From is saved from its own account, and its send is refused', async () => {
         startCapture();
         const mail = { subject: 'Spoofed From', to: addr('ext1@x.com'), text: 'hi', from: addr(ctx.bob.user.email) };
         const draft = await assertJson<EmailDraft>(
@@ -641,8 +641,8 @@ describe('Mail — per-recipient send copies', () => {
         );
         expect(present(draft.from, 'the saved From').value.map((a) => a.address)).toEqual([ctx.alice.user.email]);
 
-        expect((await sendMailBody({ ...mail, id: draft.id })).status).toBe(200);
-        expect(sent.map((m) => present(m.from, 'the sent From').address)).toEqual([ctx.alice.user.email]);
+        expect((await sendMailBody({ ...mail, id: draft.id })).status).toBe(403);
+        expect(sent).toEqual([]);
     });
 
     test('a replayed send answers 409 and mails nothing', async () => {
