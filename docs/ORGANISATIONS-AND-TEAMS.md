@@ -30,7 +30,7 @@ The public config carries `defaultTeamId` next to `orgId`, since the client has 
 
 The org role, `member.role` on the person's row in the default org, is the one admin role. One route writes it, `PUT /settings/user/:userId/role` (`setMemberRole` in `apps/api/src/lib/user/member.ts`): it stores a single `admin` or `member`, never a list and never `owner`. Eigen has exactly one owner, the setup admin, and the route refuses the owner's row with 403, the owner's own call included. Every reader compares the stored value exactly: `isAdminRole` in `packages/lib/src/types/admin.ts` is the one rule that `admin` and `owner` make an admin, for the API's guards and the browser alike, and `requireOwner` and `getOrgOwner` look for the one row whose role is exactly `owner`. A guest has no member row, so the route answers 400 for one, and nothing turns a guest into a user ([GUEST-ACCESS.md](GUEST-ACCESS.md)).
 
-`user.role` only marks a guest. It is a better-auth additional field with `input: false`, so a request that sets it answers 400, and it grants nothing: an old `'admin'` in it makes nobody an admin.
+`user.role` only marks a guest. It is a better-auth additional field with `input: false`, so no request can set it, and it grants nothing: an old `'admin'` in it makes nobody an admin.
 
 Accepted: an owner row that holds a role list such as `owner,admin` gives the server no owner by `getOrgOwner`'s reading, and a role save on that row overwrites it with a single value. No screen ever wrote such a list. Reopen if a server turns up with one.
 
@@ -58,7 +58,7 @@ The owner and admins never sign in through a sign-in provider ([SSO.md](SSO.md#t
 
 Making someone an admin is the role route, and it keeps that rule. A promotion sets a password first when the account has no password or has any SSO login (`promotionNeedsPassword` in `apps/api/src/lib/user/member.ts`), because an account SSO created has no other way in, and only a password reset ends an SSO login's sign-ins. Each row of `GET /settings/users` carries that answer, so Save in Admin opens **Make admin** for such a person, and the route refuses the promotion without a password. With one, the route resets the password (`resetUserPassword`), which ends their sessions, app passwords and SSO logins and clears the mark, then clears the mark on every promotion and writes the role. A member with a password and no SSO login keeps everything. A sign-in in flight during a promotion is in [SSO.md § A password reset or a promotion ends SSO](SSO.md#a-password-reset-or-a-promotion-ends-sso). All checks come before the first write, and a failure past the password leaves it set, so the dialog stays open and a retry with the same password finishes.
 
-The organization's invitation routes are in `disabledPaths`, since an invitation could give an org role past the route, and so is `/unlink-account`, since an unlinked login would let its sessions outlive a promotion that needs no password.
+The organization's invitation routes are in `disabledPaths`, since an invitation could give an org role past the route, and so is `/unlink-account`, since an unlinked login would let its sessions outlive a promotion that needs no password. `/update-user` is there too, since it takes a name of any length or none, for a guest as well, and the name is copied into other people's notifications. A member's name changes through their own contact card (`updateUser` in `apps/api/src/lib/user/user.ts`), which cuts it to `MEMBER_NAME_MAX_LENGTH`.
 
 ## Teams are flat groups with no roles
 

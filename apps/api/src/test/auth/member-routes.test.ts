@@ -304,20 +304,6 @@ describe('the member routes', () => {
             expect((await send(vera.sessionToken, 'GET', '/settings/users')).status).toBe(403);
             expect((await setRole(vera.sessionToken, ctx.bob.user.id, { role: 'admin' })).status).toBe(403);
         });
-
-        test("nobody sets their own user.role through better-auth's update-user", async () => {
-            const wim = await createTestUser(address('wim'), PASSWORD, 'Wim');
-            const guest = await createTestGuest('Role Setter');
-            for (const person of [wim, guest]) {
-                const before = (await getUserById(person.id))?.role;
-                const res = await send(person.sessionToken, 'POST', '/auth/update-user', {
-                    name: 'Role Setter',
-                    role: 'admin',
-                });
-                expect((await assertJson<{ message: string }>(res, 400)).message).toBe('role is not allowed to be set');
-                expect((await getUserById(person.id))?.role).toBe(before);
-            }
-        });
     });
 
     describe('the closed routes', () => {
@@ -333,6 +319,17 @@ describe('the member routes', () => {
             ]) {
                 const res = await send(ctx.alice.user.sessionToken, method, path, method === 'POST' ? {} : undefined);
                 expect({ path, status: res.status }).toEqual({ path, status: 404 });
+            }
+        });
+
+        test("better-auth's update-user is 404 for a member and a guest, and their row stays as it was", async () => {
+            const wim = await createTestUser(address('wim'), PASSWORD, 'Wim');
+            const guest = await createTestGuest('Renaming Guest');
+            for (const person of [wim, guest]) {
+                const before = await getUserById(person.id);
+                const res = await send(person.sessionToken, 'POST', '/auth/update-user', { name: 'x'.repeat(101) });
+                expect(res.status).toBe(404);
+                expect(await getUserById(person.id)).toEqual(before);
             }
         });
 
