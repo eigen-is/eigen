@@ -102,7 +102,7 @@ A renamed address stays with the team as an alias, so mail that still goes to it
 
 Accepted: an org that runs `sales@` as a shared account can't turn it into a team address, since an account's address can't change and deleting the account deletes its mailbox. The admin moves the mail out over IMAP first and then deletes the account. Reopen if an admin asks for it.
 
-Accepted: an account that does end up beside a team's main address loses that address's mail to the team. The web app still sends from it, and a mail app signed in as the account does only while the team has a mailbox, whose login is the same string, since Postfix asks the `mailbox` map who may send from an address ([MAIL.md](MAIL.md#submission-is-held-to-the-logins-own-address)). It takes a race or a restore. Reopen if one turns up.
+Accepted: an account that does end up beside a team's main address, which takes a race or a restore, loses that address's mail to the team. The web app still sends from it, and a mail app signed in as the account does only while the team has a mailbox, whose login is the same string, since Postfix asks the `mailbox` map who may send from an address ([MAIL.md](MAIL.md#submission-is-held-to-the-logins-own-address)). Reopen if one turns up.
 
 Accepted: while hosted mail is off, Admin hides a team's addresses, so addresses saved before can be cleared only through `PUT /team/:ownerId/address`: all of them with `address: null`, one alias with `remove`. Turning hosted mail off on a running server is rare. Reopen if an admin gets stuck on it.
 
