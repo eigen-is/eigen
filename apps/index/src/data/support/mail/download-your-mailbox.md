@@ -6,10 +6,10 @@ category: Basics
 tags: [mail, email, download, export, eml, zip]
 related: [mail/download-an-email, mail/team-mailbox, getting-started/taking-your-data-with-you]
 order: 85
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
-Save every message in a mailbox to your computer as one zip file. You can download your own mailbox, and the mailbox of each team you're in.
+Save every message in a mailbox to your computer as one zip file. You can download your own mailbox, and each team mailbox you're in.
 
 ## Download a mailbox
 
@@ -25,7 +25,7 @@ The zip has a folder for each of your mail folders, such as **Inbox**, **Sent**,
 
 <div class="eigen-callout">
 
-Read and starred marks are not kept. Every message in the zip is a plain copy.
+Read and starred marks are not kept.
 
 </div>
 
