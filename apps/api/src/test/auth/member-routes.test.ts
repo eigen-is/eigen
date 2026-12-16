@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
+import { CREDENTIAL_PROVIDER_ID, MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { and, eq } from 'drizzle-orm';
@@ -118,7 +118,10 @@ describe('the member routes', () => {
         test.each([
             ['role owner', { name: 'Made Owner', password: PASSWORD, role: 'owner' }],
             ['an omitted role', { name: 'No Role', password: PASSWORD }],
-            ['a name over 100 characters', { name: 'x'.repeat(101), password: PASSWORD, role: 'member' }],
+            [
+                'a name over 100 characters',
+                { name: 'x'.repeat(MEMBER_NAME_MAX_LENGTH + 1), password: PASSWORD, role: 'member' },
+            ],
         ])('%s is 422 and makes nothing', async (_, body) => {
             const email = address('refused');
             const res = await create(admin.sessionToken, { ...body, email });
@@ -327,7 +330,9 @@ describe('the member routes', () => {
             const guest = await createTestGuest('Renaming Guest');
             for (const person of [wim, guest]) {
                 const before = await getUserById(person.id);
-                const res = await send(person.sessionToken, 'POST', '/auth/update-user', { name: 'x'.repeat(101) });
+                const res = await send(person.sessionToken, 'POST', '/auth/update-user', {
+                    name: 'x'.repeat(MEMBER_NAME_MAX_LENGTH + 1),
+                });
                 expect(res.status).toBe(404);
                 expect(await getUserById(person.id)).toEqual(before);
             }

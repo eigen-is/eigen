@@ -42,6 +42,7 @@ describe('CORS', () => {
 });
 
 const FOREIGN_ORIGIN = 'https://evil.test.eigen.is';
+const REFUSAL = 'Only a page of this server may do this';
 
 // A browser sends the session cookie from a page on a sibling subdomain, such as a login system's, and a form there can
 // post to every route without asking CORS first.
@@ -83,12 +84,12 @@ describe('A request with the session cookie', () => {
     test.each(refused)('from $from makes no admin and empties no trash', async ({ origin }) => {
         const admin = await postAdminForm({ Origin: origin });
         expect(admin.res.status).toBe(403);
-        expect(await admin.res.text()).toBe('Only a page of this server may do this');
+        expect(await admin.res.text()).toBe(REFUSAL);
         expect(await getUserByEmail(admin.email)).toBeNull();
 
         const trash = await postEmptyTrash({ Origin: origin });
         expect(trash.res.status).toBe(403);
-        expect(await trash.res.text()).toBe('Only a page of this server may do this');
+        expect(await trash.res.text()).toBe(REFUSAL);
         expect(trash.inTrash).toBe(true);
     });
 
@@ -112,7 +113,7 @@ describe('A request with the session cookie', () => {
     });
 });
 
-// The code would be one the page's maker asked for, so the visitor would go on in an account its maker can open too.
+// The page's maker asked for the code, so the visitor would work in an account its maker can open too.
 test('a page of another site cannot sign a visitor in as its own guest', async () => {
     const email = `visitor-${crypto.randomUUID()}@example.com`;
     for (const [path, fields] of [
@@ -127,7 +128,7 @@ test('a page of another site cannot sign a visitor in as its own guest', async (
             }),
         );
         expect({ path, status: res.status }).toEqual({ path, status: 403 });
-        expect(await res.text()).toBe('Only a page of this server may do this');
+        expect(await res.text()).toBe(REFUSAL);
     }
 });
 
@@ -160,7 +161,7 @@ describe('A WebSocket', () => {
         { from: 'a client that is no browser', origin: undefined, opens: true },
         { from: 'a page of another site', origin: FOREIGN_ORIGIN, opens: false },
         { from: 'a sandboxed page', origin: 'null', opens: false },
-    ])('asked for by $from opens: $opens', async ({ origin, opens }) => {
+    ])('from $from: opens is $opens', async ({ origin, opens }) => {
         const { user } = (await getTestContext()).alice;
         const cookie = `better-auth.session_token=${user.sessionToken}`;
         // Bun's WebSocket takes headers, which the DOM type the compiler sees does not know. The document need not

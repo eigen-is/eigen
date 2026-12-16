@@ -278,19 +278,19 @@ export const auth = betterAuth({
             if (ctx.path === '/sign-in/sso' && !ssoStartBody.safeParse(ctx.body).success) {
                 throw new APIError('BAD_REQUEST', { message: 'Sign-in must return to a page of this server' });
             }
-            const readsRoster = ROSTER_PATHS.includes(ctx.path);
-            if (!readsRoster && ctx.path !== '/api-key/create') return;
-            const signedIn = await getSessionFromCtx(ctx);
-            if (!signedIn) return;
-            const userId = signedIn.user.id;
-            if (readsRoster) {
+            if (ROSTER_PATHS.includes(ctx.path)) {
+                const userId = (await getSessionFromCtx(ctx))?.user.id;
                 // Every app reads the caller's own role, and names no user for it.
                 const ownRole =
                     ctx.path === '/organization/get-active-member-role' &&
                     [undefined, userId].includes(ctx.query?.['userId']);
-                if (ownRole || isAdminRole(await getOrgRole(userId))) return;
+                if (!userId || ownRole || isAdminRole(await getOrgRole(userId))) return;
                 throw new APIError('FORBIDDEN', { message: 'Admin or owner role required' });
             }
+            if (ctx.path !== '/api-key/create') return;
+            const signedIn = await getSessionFromCtx(ctx);
+            if (!signedIn) return;
+            const userId = signedIn.user.id;
             if (isGuest(await getUserById(userId))) {
                 throw new APIError('FORBIDDEN', { message: 'Guests cannot make app passwords' });
             }
@@ -447,7 +447,7 @@ export const auth = betterAuth({
     secret: getAuthSecret(),
 });
 
-// The origins better-auth and CORS accept: the served origin, and the dev origins only outside production.
+// The origins whose pages may use the API: the served origin, and the dev origins only outside production.
 export function getTrustedOrigins(): string[] {
     const served = getServedOrigin();
     return isProduction() ? [served] : [served, ...DEV_ORIGINS];
