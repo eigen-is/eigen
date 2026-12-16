@@ -2693,37 +2693,39 @@ if should_run 50; then
     out_alias="desk-out-$RUN@$MAIL_DOMAIN"
     extras=$(team_extra "$DESK_ID" add "$out_alias")
     read -r key _ <<<"$(app_password "$BOB_JAR")"
-    park_mail
-    web_subject="alias-web-probe-$RUN"
-    app_subject="alias-587-probe-$RUN"
-    web_rcpt="alias-web-$RUN@example.com"
-    app_rcpt="alias-587-$RUN@example.com"
-    answer=$(alias_send "$web_subject" "$out_alias" "$web_rcpt")
-    anvil_reserve 1
-    dialog=$(smtp587 "EHLO $HELO_NAME\nAUTH PLAIN $(auth_plain "$DESK" "$key")\nMAIL FROM:<$out_alias>\nRCPT TO:<$app_rcpt>\nDATA\nFrom: Desk <$out_alias>\nTo: $app_rcpt\nSubject: $app_subject\n\nprobe\n.\nQUIT\n") || true
-    WRONG=''
-    for pair in "$web_subject $web_rcpt" "$app_subject $app_rcpt"; do
-        read -r subject rcpt <<<"$pair"
-        queued=$(queued_within "$subject" 30)
-        envelope=$(queued_for "$rcpt")
-        if [ -z "$queued" ]; then
-            WRONG+="$subject never reached the queue; "
-        elif ! printf '%s\n' "$queued" | grep -i '^From:' | head -n 1 | grep -qF "$out_alias"; then
-            WRONG+="$subject has another From: $(printf '%s\n' "$queued" | grep -i '^From:' | head -n 1); "
-        elif ! printf '%s\n' "$queued" | grep -q '^DKIM-Signature:' || ! printf '%s\n' "$queued" | grep -qF "d=$MAIL_DOMAIN;"; then
-            WRONG+="$subject is not signed as $MAIL_DOMAIN; "
-        elif ! printf '%s' "$envelope" | grep -qE "\"sender\": ?\"$out_alias\""; then
-            WRONG+="$subject has another envelope sender: $(oneline "$envelope"); "
-        fi
-    done
     if [ "$MAILBOX" != ready ] || [ -z "$key" ]; then
         no_mailbox
     elif ! printf '%s' "$extras" | grep -qF "\"$out_alias\""; then
         fail "Desk did not get the alias <$out_alias>: $(oneline "$extras")"
-    elif [ -n "$WRONG" ]; then
-        fail "${WRONG%; } (web answer: $(oneline "$answer" | cut -c1-200); 587: $(oneline "$dialog" | cut -c1-300))"
     else
-        ok "from the web app and from 587, mail from <$out_alias> is queued with that From and envelope sender, signed as $MAIL_DOMAIN"
+        park_mail
+        web_subject="alias-web-probe-$RUN"
+        app_subject="alias-587-probe-$RUN"
+        web_rcpt="alias-web-$RUN@example.com"
+        app_rcpt="alias-587-$RUN@example.com"
+        answer=$(alias_send "$web_subject" "$out_alias" "$web_rcpt")
+        anvil_reserve 1
+        dialog=$(smtp587 "EHLO $HELO_NAME\nAUTH PLAIN $(auth_plain "$DESK" "$key")\nMAIL FROM:<$out_alias>\nRCPT TO:<$app_rcpt>\nDATA\nFrom: Desk <$out_alias>\nTo: $app_rcpt\nSubject: $app_subject\n\nprobe\n.\nQUIT\n") || true
+        WRONG=''
+        for pair in "$web_subject $web_rcpt" "$app_subject $app_rcpt"; do
+            read -r subject rcpt <<<"$pair"
+            queued=$(queued_within "$subject" 30)
+            envelope=$(queued_for "$rcpt" | tr -d ' ')
+            if [ -z "$queued" ]; then
+                WRONG+="$subject never reached the queue; "
+            elif ! printf '%s\n' "$queued" | grep -i '^From:' | head -n 1 | grep -qF "$out_alias"; then
+                WRONG+="$subject has another From: $(printf '%s\n' "$queued" | grep -i '^From:' | head -n 1); "
+            elif ! printf '%s\n' "$queued" | grep -q '^DKIM-Signature:' || ! printf '%s\n' "$queued" | grep -qF "d=$MAIL_DOMAIN;"; then
+                WRONG+="$subject is not signed as $MAIL_DOMAIN; "
+            elif ! printf '%s' "$envelope" | grep -qF "\"sender\":\"$out_alias\""; then
+                WRONG+="$subject has another envelope sender: $(oneline "$envelope"); "
+            fi
+        done
+        if [ -n "$WRONG" ]; then
+            fail "${WRONG%; } (web answer: $(oneline "$answer" | cut -c1-200); 587: $(oneline "$dialog" | cut -c1-300))"
+        else
+            ok "from the web app and from 587, mail from <$out_alias> is queued with that From and envelope sender, signed as $MAIL_DOMAIN"
+        fi
     fi
 else
     skip "probe 50 not selected"
@@ -2737,23 +2739,25 @@ if should_run 51; then
     team_mailbox
     sent_alias="desk-sent-$RUN@$MAIL_DOMAIN"
     extras=$(team_extra "$DESK_ID" add "$sent_alias")
-    subject="alias-sent-probe-$RUN"
-    answer=$(alias_send "$subject" "$sent_alias" "$ALICE_EMAIL")
-    id=$(delivered_within INBOX "$subject" 30)
-    from=$(stored_headers "$id" | grep -i '^From:' | head -n 1)
-    sent_row=$(JAR="$BOB_JAR" api GET "/mail/team_$DESK_ID/mailbox/Sent" | tr '}' '\n' | grep -F "\"subject\":\"$subject\"" || true)
     if [ "$MAILBOX" != ready ]; then
         no_mailbox
     elif ! printf '%s' "$extras" | grep -qF "\"$sent_alias\""; then
         fail "Desk did not get the alias <$sent_alias>: $(oneline "$extras")"
-    elif [ -z "$id" ]; then
-        fail "the mail from <$sent_alias> never reached Alice's Inbox: $(oneline "$answer" | cut -c1-200)"
-    elif ! printf '%s' "$from" | grep -qF "$sent_alias"; then
-        fail "Alice's copy has another From: '$from'"
-    elif ! printf '%s' "$sent_row" | grep -qF "\"fromAddress\":\"$sent_alias\""; then
-        fail "the team's Sent does not keep the mail from <$sent_alias>: $(oneline "$sent_row" | cut -c1-200)"
     else
-        ok "Alice got the mail from <$sent_alias>, and Desk's Sent keeps it from that address"
+        subject="alias-sent-probe-$RUN"
+        answer=$(alias_send "$subject" "$sent_alias" "$ALICE_EMAIL")
+        id=$(delivered_within INBOX "$subject" 30)
+        from=$(stored_headers "$id" | grep -i '^From:' | head -n 1)
+        sent_row=$(JAR="$BOB_JAR" api GET "/mail/team_$DESK_ID/mailbox/Sent" | tr '}' '\n' | grep -F "\"subject\":\"$subject\"" || true)
+        if [ -z "$id" ]; then
+            fail "the mail from <$sent_alias> never reached Alice's Inbox: $(oneline "$answer" | cut -c1-200)"
+        elif ! printf '%s' "$from" | grep -qF "$sent_alias"; then
+            fail "Alice's copy has another From: '$from'"
+        elif ! printf '%s' "$sent_row" | grep -qF "\"fromAddress\":\"$sent_alias\""; then
+            fail "the team's Sent does not keep the mail from <$sent_alias>: $(oneline "$sent_row" | cut -c1-200)"
+        else
+            ok "Alice got the mail from <$sent_alias>, and Desk's Sent keeps it from that address"
+        fi
     fi
 else
     skip "probe 51 not selected"
