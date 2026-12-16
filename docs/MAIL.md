@@ -180,7 +180,7 @@ Accepted: a member can still make a reader show a colleague, with a From in an o
 
 Accepted: when OpenDKIM doesn't run, a login's mail goes out unchecked and unsigned, because mail must not stop for it. Reopen if it is found down in practice.
 
-Accepted: OpenDKIM loses about 1.5 KB of memory on each message, in and out, as soon as it has any script. At 1,000 messages a day that is some 45 MB a month, and a restart frees it. Reopen if a busy server runs short.
+Accepted: OpenDKIM loses about 1.5 KB of memory on each message, in and out, because Debian's build leaks a little each time a script runs, and ours runs twice. At 1,000 messages a day that is some 45 MB a month, and a restart frees it. Reopen if a busy server runs short.
 
 Port 25 relays without a login only for loopback and the `eigen` Docker network, minus its gateway (`docker/postfix/entrypoint.sh`). Under Docker Desktop, under rootless Docker with its default `builtin` port driver, and from the host itself, outside clients arrive from that gateway, so trusting it would make Postfix an open relay. OpenDKIM leaves the gateway out too, or it would sign their forged mail as ours. The entrypoint finds the gateway from the default route. When another network's route wins, the gateway is unknown, so Postfix trusts loopback only and outbound mail stops until the `eigen` network has the default route ([SELF-HOSTING.md](SELF-HOSTING.md#docker-composeoverrideyml)).
 

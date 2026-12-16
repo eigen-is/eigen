@@ -17,9 +17,9 @@ if odkim.get_fromdomain(ctx) ~= sender:match("[^@]*$") then return nil end
 local own = sender:gsub("%p", "%%%0")
 local from = odkim.get_header(ctx, "From", 0):lower():gsub("[\r\n]*[ \t]+", " "):gsub('\\["\\]', "\\")
 from = from:gsub('%([^%c\\()"@]*%)', " "):gsub("^( *'?)" .. own .. "(.*<)", "%1%2")
-local ADDRESS = "([^%c\\ \"'<>()%[%]@,;:]+@[^%c\\ \"'<>()%[%]@,;:]+)"
+local ADDRESS = "([^%c\128-\255\\ \"'<>()%[%]@,;:]+@[^%c\\ \"'<>()%[%]@,;:]+)"
 local shown = from:match('^ *"[^%c"]*" *< *' .. ADDRESS .. " *> *$")
-    or from:match('^[^%c\\"<>()@]*< *' .. ADDRESS .. " *> *$")
+    or from:match('^[^%c\\"<>()@,;:]*< *' .. ADDRESS .. " *> *$")
     or from:match("^ *" .. ADDRESS .. " *$")
 if odkim.get_header(ctx, "From", 1) then shown = nil end
 

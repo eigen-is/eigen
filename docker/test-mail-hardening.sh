@@ -2605,9 +2605,9 @@ if should_run 48; then
     # From line and decodes an address hidden in base64, so those two would show Bob.
     from_subject="from-odd-probe-$RUN"
     odd=$(submit_from "$ALICE_EMAIL" "$ALICE_KEY" "$ALICE_EMAIL" "Pat <$SENDER_FOREIGN>" "<mailto:$ALICE_EMAIL>" \
-        "Alice <$ALICE_EMAIL>\nFrom: Bob <$BOB_EMAIL>" \
+        "$ALICE_EMAIL, Bob <$BOB_EMAIL>" "Alice <$ALICE_EMAIL>\nFrom: Bob <$BOB_EMAIL>" \
         "Alice <$ALICE_EMAIL>\nFrom: =?utf-8?B?$(printf 'Bob <%s>' "$BOB_EMAIL" | base64 | tr -d '\n')?=")
-    odd_arrived=$(from_arrivals "$from_subject" 4)
+    odd_arrived=$(from_arrivals "$from_subject" 5)
     from_subject="from-other-probe-$RUN"
     other=$(submit_from "$ALICE_EMAIL" "$ALICE_KEY" "$ALICE_EMAIL" "Bob <$BOB_EMAIL>" "\"$ALICE_EMAIL\" <$BOB_EMAIL>")
     other+=$(submit_from "$ALICE_EMAIL" "$ALICE_KEY" '' "Bob <$BOB_EMAIL>")
@@ -2615,7 +2615,7 @@ if should_run 48; then
         no_mailbox
     elif [ "$own" != '250 250 250 250 250 250 ' ] || [ "$own_arrived" != '6 6' ]; then
         fail "a From of the login's own was not taken and signed each time: '$own', arrived and signed '$own_arrived'"
-    elif [ "$odd" != '250 250 250 250 ' ] || [ "$odd_arrived" != '4 0' ]; then
+    elif [ "$odd" != '250 250 250 250 250 ' ] || [ "$odd_arrived" != '5 0' ]; then
         fail "an odd or outside From was not taken unsigned each time: '$odd', arrived and signed '$odd_arrived'"
     elif [ "$other" != '550 550 550 ' ]; then
         fail "Alice's mail app was not refused each time it wrote as <$BOB_EMAIL>: '$other'"
