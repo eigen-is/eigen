@@ -3,6 +3,7 @@
 // control socket the test file opened.
 
 import { join } from 'node:path';
+import { settlesWithin } from '../utils/timing';
 
 export const CLI = join(import.meta.dir, '../cli/index.ts');
 
@@ -65,19 +66,17 @@ export async function runCliInTerminal(
             exit: () => resolve(),
         },
     });
-    // A timer, not a clock read, so a test that holds Date still keeps the deadline.
-    const deadline = AbortSignal.timeout(TERMINAL_DEADLINE_MS);
-    const { promise: stuck, reject } = Promise.withResolvers<never>();
-    const giveUp = () => {
-        proc.kill();
-        reject(new Error(`eigen ${args.join(' ')} still ran after ${TERMINAL_DEADLINE_MS} ms. It printed:\n${output}`));
-    };
-    deadline.addEventListener('abort', giveUp);
+    const exited = Promise.all([proc.exited, closed]);
     try {
-        const [code] = await Promise.race([Promise.all([proc.exited, closed]), stuck]);
+        if (!(await settlesWithin(exited, TERMINAL_DEADLINE_MS))) {
+            proc.kill();
+            throw new Error(
+                `eigen ${args.join(' ')} still ran after ${TERMINAL_DEADLINE_MS} ms. It printed:\n${output}`,
+            );
+        }
+        const [code] = await exited;
         return { output, code };
     } finally {
-        deadline.removeEventListener('abort', giveUp);
         proc.terminal?.close();
     }
 }
