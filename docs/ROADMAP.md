@@ -20,6 +20,10 @@ The first readers of the public repository are self-hosters trying an install. N
 - **E2E multi-user collab test suite** ([proposal](proposals/PROPOSAL_E2E_COLLAB_TESTING.md)) (M): Playwright with several clients at once, in CI. Phase 1 is four Docs tests.
 - **Edits of a reader who gets write stay unsaved** (S): Someone edits offline, loses write, reconnects as a reader and gets write back on that socket: the server dropped the offline edits, so Yjs holds back all they type until a reconnect, with no warning. `useCollabDoc` could reconnect when the info's `canWrite` turns true, and the handshake sends everything again.
 
+### The server stays up
+
+- **One large request can block the server** (S): An ordinary route takes a JSON body of up to 1 GiB (`MAX_REQUEST_BODY_BYTES`) and reads it whole before it checks the login; in a small copy of our setup, 200 MB blocked everything for 1.25 s and took 1.5 GB of memory. Refuse a JSON body above a cap, such as 32 MiB, before it is parsed, while uploads, imports and DAV keep their own limits. Open: a chunked body, which names no length, and a run against a real server first.
+
 ### Polish for the first visitors
 
 The help-center row goes last, so its articles cover what the rows before it built.
@@ -36,7 +40,6 @@ The help-center row goes last, so its articles cover what the rows before it bui
 Includes the bugs that lose data, leak access or can take the server down.
 
 - **Mail that lives at an existing provider** ([proposal](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md), [#32](https://github.com/eigen-is/eigen/issues/32)) (L): Eigen's Mail reads a mailbox at another provider over IMAP and sends through it, so trying Eigen doesn't mean moving your MX. The owner wants it before 1.0, and Microsoft and Google sign-in ([SSO.md](SSO.md#what-we-could-add-next)) comes first. Open: providers that only take a password.
-- **One large request can block the server** (S): An ordinary route takes a JSON body of up to 1 GiB (`MAX_REQUEST_BODY_BYTES`) and reads it whole before it checks the login; in a small copy of our setup, 200 MB blocked everything for 1.25 s and took 1.5 GB of memory. Refuse a JSON body above a cap, such as 32 MiB, before it is parsed, while uploads, imports and DAV keep their own limits. Open: a chunked body, which names no length, and a run against a real server first.
 - **A view-and-comment role** (M, stored sharing format): Commenting needs write access, so nobody can comment without being able to edit. A Commenter level between Viewer and Editor, as Google has, after a short design of what a folder passes down.
 - **CSV import and export in Sheets** (S–M): A `.csv` only previews as text. Import into a new sheet or the current tab, and export the current tab.
 - **File-descriptor budget** ([proposal](proposals/PROPOSAL_FD_BUDGET.md)) (S): With too few file handles the server crashes, or a mailbox silently stops following IMAP changes (`watchMailbox` in `apps/api/src/lib/mail/maildir-store.ts` hides the error). Phase 1 logs that failure, documents the limit and warns at startup.
