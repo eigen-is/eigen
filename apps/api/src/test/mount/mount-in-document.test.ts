@@ -229,10 +229,17 @@ describe('the paths inside a document', () => {
             Buffer.from('abc'),
         );
         await mount.trashPath(part);
-        // The deck's media folder then sits at the deepest level, so the part would go one deeper.
+        // The deck's media folder then sits at the deepest level, so the part would go one deeper. Rows alone: deleting
+        // that many nested folders from the disk takes seconds.
         let parent = root;
-        for (let level = 2; level < MAX_FOLDER_DEPTH; level++) parent = await mount.createFolder(parent, 'd');
-        await mount.updatePath(deck, { parentId: parent });
+        for (let level = 2; level < MAX_FOLDER_DEPTH; level++) {
+            const id = `level-${level}`;
+            mount.db.run(
+                sql`INSERT INTO paths (id, name, type, parentId, ownerId, mimeType) VALUES (${id}, 'd', 'folder', ${parent}, 'o', 'folder')`,
+            );
+            parent = id;
+        }
+        mount.db.run(sql`UPDATE paths SET parentId = ${parent} WHERE id = ${deck}`);
 
         expect(await rejectionOf(mount.restorePath(part))).toMatchObject({
             status: 400,
