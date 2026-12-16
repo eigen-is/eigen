@@ -13,8 +13,9 @@ import * as previewCache from '../../lib/preview/preview-cache';
 import { SVG_INLINE_MAX_BYTES } from '../../lib/preview/svg-media-inline';
 import * as thumbnails from '../../lib/shared/thumbnails';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 
-const dir = join(import.meta.dir, `../../../../../data-test/test-export-media-${Date.now()}`);
+const dir = join(import.meta.dir, `../../../../../data-test/test-export-media-${crypto.randomUUID()}`);
 
 function createGetLocalDatabase(baseDir: string) {
     return async <S extends SchemaType>(
@@ -206,13 +207,15 @@ describe('collectExportMedia', () => {
         if (!container) throw new Error('no container');
         let failure: unknown;
         try {
-            failure = await collectExportMedia(
-                mount,
-                container,
-                'docx',
-                ['drawing.svg', 'html.svg', 'chart.png'],
-                new AbortController().signal,
-            ).catch((err: unknown) => err);
+            failure = await rejectionOf(
+                collectExportMedia(
+                    mount,
+                    container,
+                    'docx',
+                    ['drawing.svg', 'html.svg', 'chart.png'],
+                    new AbortController().signal,
+                ),
+            );
             expect(preview).toHaveBeenCalledTimes(2);
         } finally {
             preview.mockRestore();

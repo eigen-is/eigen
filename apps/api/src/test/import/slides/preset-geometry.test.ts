@@ -33,7 +33,7 @@ describe('the preset definitions', () => {
         const read = spyOn(fs, 'readFileSync');
         try {
             const fresh: typeof import('../../../lib/import/slides/preset-geometry') = await import(
-                `../../../lib/import/slides/preset-geometry?${Date.now()}`
+                `../../../lib/import/slides/preset-geometry?${crypto.randomUUID()}`
             );
             expect(read).not.toHaveBeenCalled();
             fresh.presetGeometry('star5', undefined, 1000, 1000, false);

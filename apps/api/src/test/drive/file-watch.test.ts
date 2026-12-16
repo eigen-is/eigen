@@ -1,20 +1,18 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import type { DrivePath } from '@workspace/lib/types';
 import type { FileEvent, PathWatchStatus } from '@workspace/lib/types/file-history';
 import { CARD_TITLE_MAX_LENGTH } from '@workspace/lib/types/file-history';
 import type { Notification } from '@workspace/lib/types/notification';
 import type { SSEventNotificationCreated } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import * as encoding from 'lib0/encoding';
-import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
-import type { CollabDocument } from '../../lib/collab/collab-document';
+import { eventLoopTurn } from '../../lib/core';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home';
 import * as homeRelay from '../../lib/home/home-relay';
 import { getUserById } from '../../lib/user';
 import * as references from '../../lib/user/references';
+import { makeSpyConn, syncUpdateMessage } from '../collab-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -308,7 +306,7 @@ describe('File watch + fan-out', () => {
         // The name lookup takes a turn of the event loop, so a delete that did not wait for the watchers returns first.
         const lookUp = references.lookUpReferences;
         const slowLookUp = spyOn(references, 'lookUpReferences').mockImplementation(async (refs) => {
-            await new Promise((resolve) => setImmediate(resolve));
+            await eventLoopTurn();
             return lookUp(refs);
         });
         const pushed = spyOn(homeRelay, 'pushToHomes');
@@ -640,40 +638,6 @@ describe('File events: collab edits, client posts, comments', () => {
         }, `${count} edited rows`);
     }
 
-    // A socket the document can send to and close. Without close(), the teardown's destruct throws before it lets go
-    // of data.db, and the Home's close then waits out the holder deadline.
-    function socket(): Parameters<CollabDocument['handleMessage']>[0] {
-        return {
-            data: undefined,
-            readyState: 1,
-            remoteAddress: '127.0.0.1',
-            subscriptions: [],
-            send: () => 0,
-            sendText: () => 0,
-            sendBinary: () => 0,
-            ping: () => 0,
-            pong: () => 0,
-            publish: () => 0,
-            publishText: () => 0,
-            publishBinary: () => 0,
-            close() {},
-            terminate() {},
-            subscribe() {},
-            unsubscribe() {},
-            isSubscribed: () => false,
-            cork() {
-                throw new Error('The document never corks a socket');
-            },
-        };
-    }
-
-    function syncUpdateMessage(doc: Y.Doc): Uint8Array {
-        const encoder = encoding.createEncoder();
-        encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-        syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
-        return encoding.toUint8Array(encoder);
-    }
-
     function postClientEvent(token: string, pathId: string, body: Record<string, unknown>): Promise<Response> {
         return authedRequest(token, `/drive/${aliceOwnerId}/${mountId}/path/${pathId}/history`, {
             method: 'POST',
@@ -688,7 +652,7 @@ describe('File events: collab edits, client posts, comments', () => {
             const home = await getHome(aliceOwnerId);
             const collab = await home.drive.getCollabDocument(mountId, doc.id);
             const aliceUser = present(await getUserById(ctx.alice.user.id), 'Alice');
-            const conn = socket();
+            const conn = makeSpyConn();
             collab.subscribe(aliceUser, conn);
 
             const edit = new Y.Doc();
@@ -706,8 +670,8 @@ describe('File events: collab edits, client posts, comments', () => {
             const collab = await home.drive.getCollabDocument(mountId, doc.id);
             const aliceUser = present(await getUserById(ctx.alice.user.id), 'Alice');
             const bobUser = present(await getUserById(ctx.bob.user.id), 'Bob');
-            const connA = socket();
-            const connB = socket();
+            const connA = makeSpyConn();
+            const connB = makeSpyConn();
             collab.subscribe(aliceUser, connA);
             collab.subscribe(bobUser, connB);
 
@@ -729,7 +693,7 @@ describe('File events: collab edits, client posts, comments', () => {
             const home = await getHome(aliceOwnerId);
             const collab = await home.drive.getCollabDocument(mountId, doc.id);
             const aliceUser = present(await getUserById(ctx.alice.user.id), 'Alice');
-            const conn = socket();
+            const conn = makeSpyConn();
             collab.subscribe(aliceUser, conn);
             const record = spyOn(home.drive, 'recordFileEvent');
 
@@ -752,8 +716,8 @@ describe('File events: collab edits, client posts, comments', () => {
             const doc = await createDoc('EditServerOrigin');
             const home = await getHome(aliceOwnerId);
             const collab = await home.drive.getCollabDocument(mountId, doc.id);
-            collab.subscribe(present(await getUserById(ctx.alice.user.id), 'Alice'), socket());
-            const connB = socket();
+            collab.subscribe(present(await getUserById(ctx.alice.user.id), 'Alice'), makeSpyConn());
+            const connB = makeSpyConn();
             collab.subscribe(present(await getUserById(ctx.bob.user.id), 'Bob'), connB);
 
             collab.doc.transact(() => {

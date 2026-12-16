@@ -16,6 +16,7 @@ import { runImportToSlidesUpdate } from '../../../lib/document/transform/run-tra
 import { presetGeometry } from '../../../lib/import/slides/preset-geometry';
 import { importPptxToSlidesUpdate } from '../../../lib/import/slides/transform';
 import { box, buildPptx, cxn, graphicFrame, PIXEL_PNG, PX, para, pic, rel, solid, sp, xfrm } from '../../fixtures/pptx';
+import { rejectionOf } from '../../rejection-test-helpers';
 
 // pptx bytes → the transform's update → the deck writer: what a deck holds after a Convert and after an Import.
 
@@ -233,9 +234,7 @@ describe('a pptx converted to a deck', () => {
             slides: [{}],
             mainType: 'application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml',
         });
-        const refused = await runImportToSlidesUpdate(job, toTransferableBuffer(pptm), {}).catch(
-            (error: unknown) => error,
-        );
+        const refused = await rejectionOf(runImportToSlidesUpdate(job, toTransferableBuffer(pptm), {}));
         expect(refused).toMatchObject({ status: 400 });
     });
 });

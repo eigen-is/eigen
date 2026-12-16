@@ -9,9 +9,10 @@ import { Mount } from '../../lib/mount/mount';
 import { writeTempWithHash } from '../../lib/storage';
 import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
 
 // APFS folds ſ to s and ß to ss, which no name check in the table matches; a case-sensitive disk keeps them apart.
-const PROBE_DIR = join(import.meta.dir, `../../../../../data-test/test-fold-probe-${Date.now()}`);
+const PROBE_DIR = join(import.meta.dir, `../../../../../data-test/test-fold-probe-${crypto.randomUUID()}`);
 mkdirSync(PROBE_DIR, { recursive: true });
 writeFileSync(join(PROBE_DIR, 'fold-probe-s'), '');
 const foldsBeyondLowerCase = existsSync(join(PROBE_DIR, 'fold-probe-ſ'));
@@ -164,7 +165,7 @@ describe('v7 unique-active-name migration', () => {
 });
 
 describe('concurrent same-name create → exactly one 409', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-unique-name-${Date.now()}`);
+    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-unique-name-${crypto.randomUUID()}`);
 
     beforeAll(() => mkdirSync(TEST_DIR, { recursive: true }));
     afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
@@ -380,17 +381,18 @@ describe('concurrent same-name create → exactly one 409', () => {
         const { insertPathRow } = mount as unknown as {
             insertPathRow: (values: Record<string, unknown>) => Promise<void>;
         };
-        const err = await insertPathRow
-            .call(mount, {
-                id: existingId,
-                name: 'pk-two.txt',
-                type: 'file',
-                parentId: rootId,
-                ownerId: 'owner',
-                mimeType: 'text/plain',
-            })
-            .then(() => null)
-            .catch((e: unknown) => e);
+        const err = await rejectionOf(
+            insertPathRow
+                .call(mount, {
+                    id: existingId,
+                    name: 'pk-two.txt',
+                    type: 'file',
+                    parentId: rootId,
+                    ownerId: 'owner',
+                    mimeType: 'text/plain',
+                })
+                .then(() => null),
+        );
 
         expect(err instanceof ApiError).toBe(false);
         expect(err instanceof Error ? err.message : err).toMatch(/UNIQUE constraint failed: paths\.id/);
@@ -404,7 +406,7 @@ type CreateKind = 'folder' | 'file' | 'temp file';
 const CREATE_KINDS: CreateKind[] = ['folder', 'file', 'temp file'];
 
 describe('a local rename or create onto bytes already on disk', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-rename-on-disk-${Date.now()}`);
+    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-rename-on-disk-${crypto.randomUUID()}`);
     mkdirSync(TEST_DIR, { recursive: true });
 
     afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
@@ -462,7 +464,7 @@ describe('a local rename or create onto bytes already on disk', () => {
         const renamed = await seedFile(mount, rootId, 'x.txt', 'text/plain', 1, Buffer.from('x'));
         const other = await seedFile(mount, rootId, sibling, 'text/plain', 5, Buffer.from('other'));
 
-        await expect(mount.updatePath(renamed, { name: target })).rejects.toMatchObject({ status: 409 });
+        expect(await statusOf(mount.updatePath(renamed, { name: target }))).toBe(409);
 
         expect(await (await mount.readFile(renamed))?.text()).toBe('x');
         expect(await (await mount.readFile(other))?.text()).toBe('other');
@@ -514,7 +516,7 @@ describe('a local rename or create onto bytes already on disk', () => {
                     ? await mount.createFolder(rootId, siblingName)
                     : await seedFile(mount, rootId, siblingName, 'text/plain', 5, Buffer.from('other'));
 
-            await expect(create(mount, kind, rootId, name)).rejects.toMatchObject({ status: 409 });
+            expect(await statusOf(create(mount, kind, rootId, name))).toBe(409);
 
             expect((await mount.listFolder(rootId)).map((c) => c.name)).toEqual([siblingName]);
             if (kind !== 'folder') expect(await (await mount.readFile(sibling))?.text()).toBe('other');
@@ -525,7 +527,7 @@ describe('a local rename or create onto bytes already on disk', () => {
 });
 
 describe('v7 dedup covers the folder restore-from-trash cohort', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-unique-name-restore-${Date.now()}`);
+    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-unique-name-restore-${crypto.randomUUID()}`);
 
     beforeAll(() => mkdirSync(TEST_DIR, { recursive: true }));
     afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
@@ -601,7 +603,7 @@ describe('v7 dedup covers the folder restore-from-trash cohort', () => {
 });
 
 describe('NFC filename normalization on write', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-nfc-write-${Date.now()}`);
+    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-nfc-write-${crypto.randomUUID()}`);
 
     beforeAll(() => mkdirSync(TEST_DIR, { recursive: true }));
     afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
@@ -618,7 +620,9 @@ describe('NFC filename normalization on write', () => {
         const nfd = 'cafe\u0301.txt'; // "cafe.txt" decomposed: e + U+0301
         const nfc = 'caf\u00e9.txt'; // "cafe.txt" composed: U+00E9
         await seedFile(mount, rootId, nfd, 'text/plain', 1, Buffer.from('1'));
-        await expect(seedFile(mount, rootId, nfc, 'text/plain', 1, Buffer.from('2'))).rejects.toThrow(/already exists/);
+        expect((await rejectionOf(seedFile(mount, rootId, nfc, 'text/plain', 1, Buffer.from('2')))).message).toMatch(
+            /already exists/,
+        );
 
         const cafes = (await mount.listFolder(rootId)).filter((c) => c.name.normalize('NFC') === nfc);
         expect(cafes.length).toBe(1);

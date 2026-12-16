@@ -10,7 +10,7 @@ import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import { CONTACTS_DB_CONFIG } from '../../lib/contacts/db-config';
 import type { DatabaseConfig } from '../../lib/core';
-import { ManagedDatabase } from '../../lib/core';
+import { eventLoopTurn, ManagedDatabase } from '../../lib/core';
 import { STATEMENTS_PER_CONNECTION } from '../../lib/core/managed-database';
 import { SHARED_DB_CONFIG } from '../../lib/drive/db-config';
 import { MAIL_DB_CONFIG } from '../../lib/mail/db-config';
@@ -20,8 +20,10 @@ import { shareRegistryDbConfig } from '../../lib/share/db-config';
 import { NO_ACCOUNTS } from '../../lib/user/update-accounts';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
 import { WAITLIST_DB_CONFIG } from '../../lib/waitlist/db-config';
+import { rejectionOf } from '../rejection-test-helpers';
+import { eventually } from '../setup';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-managed-db-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-managed-db-${crypto.randomUUID()}`);
 const items = sqliteTable('items', { id: integer('id').primaryKey({ autoIncrement: true }), v: text('v') });
 type Schema = { items: typeof items };
 
@@ -53,7 +55,7 @@ describe('ManagedDatabase open-vs-create intent', () => {
         // The caller knows from metadata.db that the db exists, so a missing file throws instead of
         // opening as a new empty database.
         const db = new ManagedDatabase(makeConfig(1000), nextDbPath(), {}, true);
-        await expect(db.open(0)).rejects.toThrow();
+        expect(await rejectionOf(db.open(0))).toBeInstanceOf(Error);
     });
 
     test('mustExist refuses an existing-but-empty (0-byte) database', async () => {
@@ -62,7 +64,7 @@ describe('ManagedDatabase open-vs-create intent', () => {
         const dbPath = nextDbPath();
         writeFileSync(dbPath, '');
         const db = new ManagedDatabase(makeConfig(1000), dbPath, {}, true);
-        await expect(db.open(0)).rejects.toThrow();
+        expect(await rejectionOf(db.open(0))).toBeInstanceOf(Error);
     });
 });
 
@@ -144,20 +146,22 @@ describe('ManagedDatabase migration rollback', () => {
             ],
         };
         const v2 = new ManagedDatabase(failing, dbPath, {}, true);
-        await expect(v2.open(0)).rejects.toThrow('migration boom');
+        expect((await rejectionOf(v2.open(0))).message).toContain('migration boom');
         // A failed open releases its own raw handle — inspecting the file below needs no close().
 
         // On-disk state is untouched v1: version stayed 1, no v2 row, no v2 column.
         // (readwrite: a readonly connection can't create the -shm a WAL-mode db needs)
         const raw = new BunDatabase(dbPath, { readwrite: true, create: false });
-        expect(
-            (raw.query('SELECT version FROM __schema_version WHERE id = 1').get() as { version: number }).version,
-        ).toBe(1);
+        expect(raw.query<{ version: number }, []>('SELECT version FROM __schema_version WHERE id = 1').get()).toEqual({
+            version: 1,
+        });
         expect(raw.query('SELECT v FROM items').all()).toEqual([{ v: 'v1-data' }]);
-        expect((raw.query('PRAGMA table_info(items)').all() as { name: string }[]).map((c) => c.name)).toEqual([
-            'id',
-            'v',
-        ]);
+        expect(
+            raw
+                .query<{ name: string }, []>('PRAGMA table_info(items)')
+                .all()
+                .map((c) => c.name),
+        ).toEqual(['id', 'v']);
         raw.close();
 
         // With the failing migration removed, the file reopens cleanly at v1.
@@ -180,7 +184,7 @@ describe('ManagedDatabase future-version guard', () => {
         raw.close();
 
         const db = new ManagedDatabase(makeConfig(1000), dbPath, {}, true);
-        await expect(db.open(0)).rejects.toThrow(/newer/);
+        expect((await rejectionOf(db.open(0))).message).toMatch(/newer/);
     });
 
     test('refuses a schema stamp that is not an integer', async () => {
@@ -194,7 +198,7 @@ describe('ManagedDatabase future-version guard', () => {
         raw.close();
 
         const db = new ManagedDatabase(makeConfig(1000), dbPath, {}, true);
-        await expect(db.open(0)).rejects.toThrow(/schema stamp/);
+        expect((await rejectionOf(db.open(0))).message).toMatch(/schema stamp/);
     });
 
     test('opens a database sitting at exactly currentVersion', async () => {
@@ -202,10 +206,12 @@ describe('ManagedDatabase future-version guard', () => {
         const dbPath = nextDbPath();
         const db = new ManagedDatabase(makeConfig(1000), dbPath, {});
         await db.open(0);
+        db.db.insert(items).values({ v: 'kept' }).run();
         await db.close({ skipFinalSnapshot: true });
 
         const reopened = new ManagedDatabase(makeConfig(1000), dbPath, {}, true);
         await reopened.open(0);
+        expect(reopened.db.select().from(items).all()).toEqual([{ id: 1, v: 'kept' }]);
         await reopened.close({ skipFinalSnapshot: true });
     });
 });
@@ -239,7 +245,7 @@ describe('ManagedDatabase snapshot lifecycle', () => {
         const db = new ManagedDatabase(makeConfig(1000), nextDbPath(), {
             onSync: async () => {},
             onSnapshot: async () => {
-                await new Promise((r) => setTimeout(r, 20));
+                await eventLoopTurn();
                 snapshotFinished = true;
                 return 'taken';
             },
@@ -263,9 +269,8 @@ describe('ManagedDatabase snapshot lifecycle', () => {
         });
         await db.open(10);
         for (let i = 0; i < 5; i++) db.db.insert(items).values({ v: 'x' }).run();
-        await new Promise((r) => setTimeout(r, 50));
 
-        expect(snapshots).toBeGreaterThanOrEqual(1);
+        expect(await eventually(async () => (snapshots > 0 ? snapshots : undefined), 'a tick snapshot')).toBe(1);
         await db.close({ skipFinalSnapshot: true });
     });
 });
@@ -276,10 +281,8 @@ describe('ManagedDatabase lifecycle serialization', () => {
         // down with one still in flight.
         let active = 0;
         let overlapped = false;
-        let release!: () => void;
-        const held = new Promise<void>((r) => {
-            release = r;
-        });
+        const parked = Promise.withResolvers<void>();
+        const held = Promise.withResolvers<void>();
         let first = true;
         const db = new ManagedDatabase(makeConfig(1000), nextDbPath(), {
             onSync: async () => {
@@ -287,18 +290,20 @@ describe('ManagedDatabase lifecycle serialization', () => {
                 if (active > 1) overlapped = true;
                 if (first) {
                     first = false;
-                    await held; // hold the first tick's sync open across everything below
+                    parked.resolve();
+                    await held.promise; // hold the first tick's sync open across everything below
                 }
                 active--;
             },
         });
         await db.open(5);
         db.db.insert(items).values({ v: 'x' }).run();
-        await new Promise((r) => setTimeout(r, 20)); // let the timer fire and park inside onSync
+        await parked.promise;
 
         const flushed = db.flush();
         const closing = db.close({ skipFinalSnapshot: true });
-        setTimeout(release, 20);
+        await eventLoopTurn();
+        held.resolve();
         await flushed;
         await closing;
 
@@ -327,7 +332,7 @@ describe('ManagedDatabase lifecycle serialization', () => {
 
         db.db.insert(items).values({ v: 'y' }).run();
         const flushed = db.flush();
-        await new Promise((r) => setTimeout(r, 20));
+        await eventLoopTurn();
         expect(syncs).toBe(syncsAtPark);
 
         held.resolve();
@@ -354,7 +359,7 @@ describe('ManagedDatabase lifecycle serialization', () => {
         await parked.promise;
 
         const closing = db.close({ skipFinalSnapshot: true });
-        await new Promise((r) => setTimeout(r, 20));
+        await eventLoopTurn();
         held.resolve();
         await closing;
         expect(rowsSeenBySnapshot).toBe(1);
@@ -378,7 +383,7 @@ describe('ManagedDatabase close teardown', () => {
         await db.open(0);
         db.db.insert(items).values({ v: 'x' }).run();
 
-        await expect(db.close({ skipFinalSnapshot: true })).rejects.toThrow('sync boom');
+        expect((await rejectionOf(db.close({ skipFinalSnapshot: true }))).message).toContain('sync boom');
 
         expect(onCloseRan).toBe(true);
         expect(() => db.db).toThrow('Database not open');

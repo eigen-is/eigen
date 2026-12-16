@@ -7,6 +7,7 @@ import { EML_MIME, ICS_MIME } from '@workspace/lib/types/file-kinds';
 import type { EmlPreview, IcsPreview, TextPreviewResult, VCardPreview } from '@workspace/lib/types/preview';
 import { getHome } from '../../lib/home';
 import { mailboxRows, setMessageFlags } from '../mail-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -15,7 +16,6 @@ import {
     findOrFail,
     getTestContext,
     putDraft,
-    rejectionOf,
     uploadDraftAttachment,
 } from '../setup';
 

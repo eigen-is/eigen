@@ -4,6 +4,7 @@ import { ApiError } from '../../lib/core/errors';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
+import { statusOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, getTestContext } from '../setup';
 
@@ -42,7 +43,12 @@ describe('Shared with me around a trash', () => {
     }
 
     test('a trash that fails keeps the item in Bob’s Shared with me', async () => {
-        const folder = await alice.drive.createFolder(MOUNT, rootId, `failing-trash-${Date.now()}`, alice.user);
+        const folder = await alice.drive.createFolder(
+            MOUNT,
+            rootId,
+            `failing-trash-${crypto.randomUUID()}`,
+            alice.user,
+        );
         await shareWithBob(folder.id);
         expect(await inBobsList(folder.id)).toBe(true);
 
@@ -50,16 +56,21 @@ describe('Shared with me around a trash', () => {
         const spy = spyOn(mount, 'trashPath').mockImplementationOnce(async () => {
             throw new ApiError(503, 'storage unavailable');
         });
-        const result = await alice.drive.deletePath(MOUNT, folder.id, alice.user).catch((e: unknown) => e);
+        const status = await statusOf(alice.drive.deletePath(MOUNT, folder.id, alice.user));
         spy.mockRestore();
 
-        expect(result instanceof ApiError && result.status).toBe(503);
+        expect(status).toBe(503);
         expect((await mount.getPath(folder.id))?.trashedAt).toBeNull();
         expect(await inBobsList(folder.id)).toBe(true);
     });
 
     test('a share that lands while a folder goes to the trash never reaches Bob', async () => {
-        const folder = await alice.drive.createFolder(MOUNT, rootId, `share-during-trash-${Date.now()}`, alice.user);
+        const folder = await alice.drive.createFolder(
+            MOUNT,
+            rootId,
+            `share-during-trash-${crypto.randomUUID()}`,
+            alice.user,
+        );
         const inner = await alice.drive.createFileFromData(
             MOUNT,
             folder.id,
@@ -70,13 +81,10 @@ describe('Shared with me around a trash', () => {
         );
         const { mount } = await alice.drive.resolveFile(MOUNT, folder.id);
         // The share passes its checks before the trash, and its row write waits until the trash is in.
-        let trashed!: () => void;
-        const trashDone = new Promise<void>((resolve) => {
-            trashed = resolve;
-        });
+        const trashDone = Promise.withResolvers<void>();
         const updatePath = mount.updatePath.bind(mount);
         const writeSpy = spyOn(mount, 'updatePath').mockImplementationOnce(async (...args) => {
-            await trashDone;
+            await trashDone.promise;
             return updatePath(...args);
         });
         const trashPath = mount.trashPath.bind(mount);
@@ -84,7 +92,7 @@ describe('Shared with me around a trash', () => {
         const trashSpy = spyOn(mount, 'trashPath').mockImplementationOnce(async (pathId) => {
             share = shareWithBob(inner.id).catch((e: unknown) => e);
             const trashedItem = await trashPath(pathId);
-            trashed();
+            trashDone.resolve();
             return trashedItem;
         });
         try {

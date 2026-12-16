@@ -6,7 +6,7 @@ import * as snapshotModule from '../../lib/backup/snapshot-home';
 import { atHome, evictHome, getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import { snapshotHomeHeld } from '../../lib/home/home-jobs';
-import { createTestUser, getTestContext } from '../setup';
+import { eventually, freshUser, getTestContext } from '../setup';
 
 const snapshotHome = snapshotModule.snapshotHome;
 const USER_IDLE_MS = 5 * 60_000;
@@ -21,7 +21,7 @@ describe('snapshotHomeHeld', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        ownerId = (await createTestUser(`pull-snapshot-${Date.now()}@test.eigen.is`, 'testpassword123', 'Puller')).id;
+        ownerId = (await freshUser('Puller')).id;
         await getHome(ownerId);
     });
 
@@ -52,7 +52,7 @@ describe('snapshotHomeHeld', () => {
 
     async function waitForEviction(): Promise<void> {
         jest.useRealTimers();
-        for (let attempt = 0; attempt < 100 && atHome(ownerId); attempt++) await Bun.sleep(20);
+        await eventually(async () => (atHome(ownerId) ? undefined : true), 'the home to leave the cache');
     }
 
     // Moves the fake clock to a moment, firing every timer due by then.

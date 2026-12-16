@@ -15,12 +15,12 @@ import {
     addTeamMount,
     authedRequest,
     createTeam,
-    createTestUser,
     driveGet,
     drivePut,
     driveUpload,
     eventually,
     firstMountId,
+    freshUser,
     getTestContext,
 } from '../setup';
 
@@ -132,7 +132,7 @@ describe('Reads across homes', () => {
 
     test('Watched skips a deleted owner still in shared_paths, with no error logged', async () => {
         const { alice, bob } = ctx;
-        const owner = await createTestUser(`owner-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Owner');
+        const owner = await freshUser('Owner');
         await getHome(owner.id);
         const shared = await upload(owner.id, 'shared', owner.sessionToken);
         await drivePut(owner.sessionToken, owner.id, shared.mountId, `path/${shared.id}/acl`, {

@@ -5,14 +5,19 @@ import type { OrgMember } from '@workspace/lib/types/admin';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { FAILED_RESTORE_SUFFIX, PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
 import { eq } from 'drizzle-orm';
+import { mailAddress, member, teamMember } from '../../../auth-schema';
+import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import * as jobs from '../../lib/backup/jobs';
 import { collectHomeObjects, deleteBucketObjects } from '../../lib/backup/safety-copy';
 import { getAvatarsDir } from '../../lib/config/paths';
+import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
-import { getOwnerExists } from '../../lib/user/user';
+import { getMemberships, getOrgRole, getOwnerExists } from '../../lib/user/user';
 import { FakeS3Server } from '../fake-s3-server';
+import { statusOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -22,8 +27,8 @@ import {
     createTestUserOnStorage,
     driveUpload,
     eventually,
-    extractSessionToken,
     findOrFail,
+    freshUser,
     getTestContext,
     openMountMetadata,
     TEST_DATA_DIR,
@@ -35,104 +40,89 @@ const EVERY_MEMBER = 100_000;
 
 describe('Delete user', () => {
     let ctx: TestContext;
-    let deleteTarget: { id: string; email: string; sessionToken: string };
 
     beforeAll(async () => {
         ctx = await getTestContext();
-
-        // Create a dedicated user for deletion tests
-        const { auth } = await import('../../lib/auth/auth');
-        const signUp = await auth.api.signUpEmail({
-            body: { email: 'deleteme@test.eigen.is', password: 'testpassword123', name: 'Delete Me' },
-        });
-        const signIn = await auth.api.signInEmail({
-            returnHeaders: true,
-            body: { email: 'deleteme@test.eigen.is', password: 'testpassword123' },
-        });
-        deleteTarget = {
-            id: signUp.user.id,
-            email: 'deleteme@test.eigen.is',
-            sessionToken: extractSessionToken(signIn.headers),
-        };
-
-        // Initialize the user's home so data exists on disk
-        const sizeRes = await authedRequest(deleteTarget.sessionToken, `/home/${deleteTarget.id}/size`);
-        expect(sizeRes.status).toBe(200);
     });
 
-    test('admin can read settings before deletion', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/server');
-        expect(res.status).toBe(200);
-    });
+    // A fresh user whose Home has data on disk.
+    async function userWithHome(name: string): Promise<TestUser> {
+        const user = await freshUser(name);
+        expect((await authedRequest(user.sessionToken, `/home/${user.id}/size`)).status).toBe(200);
+        return user;
+    }
+
+    function deleteAsAdmin(userId: string): Promise<Response> {
+        return authedRequest(ctx.alice.user.sessionToken, `/settings/user/${userId}`, { method: 'DELETE' });
+    }
 
     test('non-admin cannot delete a user', async () => {
-        const res = await authedRequest(ctx.bob.user.sessionToken, `/settings/user/${deleteTarget.id}`, {
+        const target = await userWithHome('Delete Me');
+        const res = await authedRequest(ctx.bob.user.sessionToken, `/settings/user/${target.id}`, {
             method: 'DELETE',
         });
         expect(res.status).toBe(403);
+        expect(await getOwnerExists(target.id)).toBe(true);
+        expect(existsSync(join(TEST_DATA_DIR, 'home', target.id))).toBe(true);
     });
 
     test('admin cannot delete themselves', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${ctx.alice.user.id}`, {
-            method: 'DELETE',
-        });
+        const res = await deleteAsAdmin(ctx.alice.user.id);
         expect(res.status).toBe(400);
+        expect(await getOwnerExists(ctx.alice.user.id)).toBe(true);
     });
 
     test('admin cannot delete non-existent user', async () => {
-        const res = await authedRequest(
-            ctx.alice.user.sessionToken,
-            '/settings/user/00000000000000000000000000000000',
-            { method: 'DELETE' },
-        );
+        const res = await deleteAsAdmin('00000000000000000000000000000000');
         expect(res.status).toBe(404);
     });
 
     test('admin can fully delete a user', async () => {
-        const homePath = join(TEST_DATA_DIR, 'home', deleteTarget.id);
+        const target = await userWithHome('Delete Me');
+        const homePath = join(TEST_DATA_DIR, 'home', target.id);
         expect(existsSync(homePath)).toBe(true);
-        const avatarPath = join(getAvatarsDir(), `${deleteTarget.id}.webp`);
+        const avatarPath = join(getAvatarsDir(), `${target.id}.webp`);
         writeFileSync(avatarPath, TEST_PNG_BYTES);
 
-        const deleteRes = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${deleteTarget.id}`, {
-            method: 'DELETE',
-        });
-        expect(deleteRes.status).toBe(200);
+        expect((await deleteAsAdmin(target.id)).status).toBe(200);
 
         expect(existsSync(homePath)).toBe(false);
         expect(existsSync(avatarPath)).toBe(false);
 
         // Deleted user can no longer authenticate
-        const authRes = await authedRequest(deleteTarget.sessionToken, `/home/${deleteTarget.id}/size`);
+        const authRes = await authedRequest(target.sessionToken, `/home/${target.id}/size`);
         expect(authRes.status).toBe(401);
     });
 
     test("a deleted user no longer exists as an owner, and an address never does, even a living member's", async () => {
-        expect(await getOwnerExists(deleteTarget.id)).toBe(false);
+        const target = await userWithHome('Delete Me');
+        expect((await deleteAsAdmin(target.id)).status).toBe(200);
+        expect(await getOwnerExists(target.id)).toBe(false);
         expect(await getOwnerExists(ctx.alice.user.id)).toBe(true);
         expect(await getOwnerExists(ctx.alice.user.email)).toBe(false);
     });
 
     test('admin retains admin rights after deleting a user', async () => {
+        const target = await userWithHome('Delete Me');
+        expect((await deleteAsAdmin(target.id)).status).toBe(200);
         // Admin can still read settings (requireAdmin check)
         const settingsRes = await authedRequest(ctx.alice.user.sessionToken, '/settings/server');
         expect(settingsRes.status).toBe(200);
     });
 
     test('admin org membership is intact after deletion', async () => {
-        const { getOrgRole, getMemberships } = await import('../../lib/user/user');
+        const target = await userWithHome('Delete Me');
+        expect((await deleteAsAdmin(target.id)).status).toBe(200);
         const role = await getOrgRole(ctx.alice.user.id);
         expect(role).toBe('owner');
 
         const memberships = await getMemberships(ctx.alice.user.id);
-        expect(memberships.orgIds.length).toBeGreaterThan(0);
+        expect(memberships.orgIds).toEqual([getPublicConfig().orgId]);
     });
 
     test('active organization survives user deletion', async () => {
-        const { getPublicConfig } = await import('../../lib/config/server-config');
-        const pubConfig = await getPublicConfig();
-        const orgId = pubConfig.orgId;
-        expect(orgId).toBeTruthy();
+        const orgId = getPublicConfig().orgId;
+        expect(orgId).toBe(getServerConfig()?.orgId ?? '');
         const aliceHeaders = new Headers({ cookie: `better-auth.session_token=${ctx.alice.user.sessionToken}` });
 
         // Set active org on admin session (like the frontend does)
@@ -144,27 +134,12 @@ describe('Delete user', () => {
         expect(setActiveRes.status).toBe(200);
 
         // Verify it's set
-        const { auth } = await import('../../lib/auth/auth');
         const sessionBefore = await auth.api.getSession({ headers: aliceHeaders });
         expect(sessionBefore?.session.activeOrganizationId).toBe(orgId);
 
         // Create and delete another user
-        const signUp2 = await auth.api.signUpEmail({
-            body: { email: 'deleteme2@test.eigen.is', password: 'testpassword123', name: 'Delete Me 2' },
-        });
-        const signIn2 = await auth.api.signInEmail({
-            returnHeaders: true,
-            body: { email: 'deleteme2@test.eigen.is', password: 'testpassword123' },
-        });
-
-        // Initialize home
-        await authedRequest(extractSessionToken(signIn2.headers), `/home/${signUp2.user.id}/size`);
-
-        // Delete the user
-        const delRes = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${signUp2.user.id}`, {
-            method: 'DELETE',
-        });
-        expect(delRes.status).toBe(200);
+        const target = await userWithHome('Delete Me 2');
+        expect((await deleteAsAdmin(target.id)).status).toBe(200);
 
         // Check: does admin still have activeOrganizationId?
         const sessionAfter = await auth.api.getSession({ headers: aliceHeaders });
@@ -181,34 +156,30 @@ describe('Delete user', () => {
     });
 
     test('other users retain their membership after deletion', async () => {
+        const target = await userWithHome('Delete Me');
+        expect((await deleteAsAdmin(target.id)).status).toBe(200);
         // Bob can still authenticate and access his own data
         const bobRes = await authedRequest(ctx.bob.user.sessionToken, `/home/${ctx.bob.user.id}/size`);
         expect(bobRes.status).toBe(200);
 
-        const { getOrgRole } = await import('../../lib/user/user');
         const bobRole = await getOrgRole(ctx.bob.user.id);
         expect(bobRole).toBe('member');
     });
 
     test("a deletion while the user's home slot is held answers 409 and keeps the home and the sign-in", async () => {
-        const { auth } = await import('../../lib/auth/auth');
-        const { waitForHomeSlot } = await import('../../lib/backup/jobs');
-        const credentials = { email: 'busy-home@test.eigen.is', password: 'testpassword123' };
-        const signUp = await auth.api.signUpEmail({ body: { ...credentials, name: 'Busy Home' } });
-        const userId = signUp.user.id;
-        const signIn = await auth.api.signInEmail({ returnHeaders: true, body: credentials });
-        const token = extractSessionToken(signIn.headers);
+        const user = await freshUser('Busy Home');
+        const credentials = { email: user.email, password: 'testpassword123' };
+        const userId = user.id;
+        const token = user.sessionToken;
         await getHome(userId);
         await evictHome(userId);
         const homePath = join(TEST_DATA_DIR, 'home', userId);
         const preRestore = `${homePath}${PRE_RESTORE_SUFFIX}20200101-000000`;
         cpSync(homePath, preRestore, { recursive: true });
 
-        const release = await waitForHomeSlot(userId, 'restore');
+        const release = await jobs.waitForHomeSlot(userId, 'restore');
         try {
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${userId}`, {
-                method: 'DELETE',
-            });
+            const res = await deleteAsAdmin(userId);
             // better-auth drops sessions and the password before the user row, and nothing rolls them back.
             const expectStillSignedIn = async () => {
                 expect((await authedRequest(token, `/home/${userId}/size`)).status).toBe(200);
@@ -216,7 +187,7 @@ describe('Delete user', () => {
             };
             expect(res.status).toBe(409);
             await expectStillSignedIn();
-            await expect(deleteUserCompletely(userId)).rejects.toMatchObject({ status: 409 });
+            expect(await statusOf(deleteUserCompletely(userId))).toBe(409);
             await expectStillSignedIn();
             expect(existsSync(homePath)).toBe(true);
             expect(existsSync(preRestore)).toBe(true);
@@ -224,19 +195,14 @@ describe('Delete user', () => {
             release();
         }
 
-        const res = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${userId}`, { method: 'DELETE' });
+        const res = await deleteAsAdmin(userId);
         expect(res.status).toBe(200);
         expect(existsSync(homePath)).toBe(false);
         expect(existsSync(preRestore)).toBe(false);
     });
 
     test('a home slot taken after the pre-check still answers 409 from the delete hook, as a team delete does', async () => {
-        const { auth } = await import('../../lib/auth/auth');
-        const jobs = await import('../../lib/backup/jobs');
-        const signUp = await auth.api.signUpEmail({
-            body: { email: 'late-slot@test.eigen.is', password: 'testpassword123', name: 'Late Slot' },
-        });
-        const userId = signUp.user.id;
+        const userId = (await freshUser('Late Slot')).id;
         await getHome(userId);
         await evictHome(userId);
 
@@ -244,9 +210,7 @@ describe('Delete user', () => {
         // The pre-check passes, as if a job took the slot right after it.
         const preCheck = spyOn(jobs, 'requireHomeSlotFree').mockImplementationOnce(() => {});
         try {
-            const viaSettings = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${userId}`, {
-                method: 'DELETE',
-            });
+            const viaSettings = await deleteAsAdmin(userId);
             expect(viaSettings.status).toBe(409);
             expect(await viaSettings.text()).toBe('A restore of this home is running');
             expect(existsSync(join(TEST_DATA_DIR, 'home', userId))).toBe(true);
@@ -258,56 +222,36 @@ describe('Delete user', () => {
     });
 
     test('deleting same user again returns 404', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${deleteTarget.id}`, {
-            method: 'DELETE',
-        });
+        const target = await userWithHome('Delete Me');
+        expect((await deleteAsAdmin(target.id)).status).toBe(200);
+        const res = await deleteAsAdmin(target.id);
         expect(res.status).toBe(404);
     });
 
     test('deleting a user removes the address rows that name them', async () => {
-        const { auth, getAuthDrizzleDb } = await import('../../lib/auth/auth');
-        const { mailAddress } = await import('../../../auth-schema');
         const db = getAuthDrizzleDb();
-        const signUp = await auth.api.signUpEmail({
-            body: {
-                email: `aliased-${crypto.randomUUID()}@test.eigen.is`,
-                password: 'testpassword123',
-                name: 'Aliased',
-            },
-        });
-        const userId = signUp.user.id;
+        const userId = (await freshUser('Aliased')).id;
         db.insert(mailAddress)
             .values({ address: `alias-${crypto.randomUUID()}@test.eigen.is`, userId })
             .run();
 
-        expect(
-            (await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${userId}`, { method: 'DELETE' })).status,
-        ).toBe(200);
+        expect((await deleteAsAdmin(userId)).status).toBe(200);
         expect(db.select().from(mailAddress).where(eq(mailAddress.userId, userId)).all()).toEqual([]);
     });
 
     test('deleting a user removes org and team membership rows', async () => {
-        const { auth, getAuthDrizzleDb } = await import('../../lib/auth/auth');
-        const { member, teamMember } = await import('../../../auth-schema');
-        const { getPublicConfig } = await import('../../lib/config/server-config');
         const orgId = getPublicConfig().orgId;
         const db = getAuthDrizzleDb();
 
-        const signUp = await auth.api.signUpEmail({
-            body: { email: 'member-rows@test.eigen.is', password: 'testpassword123', name: 'Member Rows' },
-        });
-        const userId = signUp.user.id;
-        const teamId = await createTeam(ctx, orgId, 'Delete User Team');
+        const userId = (await freshUser('Member Rows')).id;
+        const teamId = await createTeam(ctx, orgId, `Delete User Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, userId);
 
         // The user-create hook auto-added the user to the default org and its default team
         expect(db.select().from(member).where(eq(member.userId, userId)).all()).toHaveLength(1);
         expect(db.select().from(teamMember).where(eq(teamMember.userId, userId)).all()).toHaveLength(2);
 
-        const delRes = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${userId}`, {
-            method: 'DELETE',
-        });
-        expect(delRes.status).toBe(200);
+        expect((await deleteAsAdmin(userId)).status).toBe(200);
 
         expect(db.select().from(member).where(eq(member.userId, userId)).all()).toHaveLength(0);
         expect(db.select().from(teamMember).where(eq(teamMember.userId, userId)).all()).toHaveLength(0);

@@ -11,6 +11,7 @@ import {
 } from '../calendar-test-helpers';
 import { waitFor } from '../fault-storage-helpers';
 import { vcal } from '../ics-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 
 const series = (uid: string, summary: string): string[] => [
     'BEGIN:VEVENT',
@@ -56,9 +57,9 @@ describe('calendar import', () => {
 
         const restore = breakNthTransaction(calendar, 3);
         try {
-            await expect(calendar.importEvents(calendarId, new TextEncoder().encode(FILE))).rejects.toThrow(
-                'transaction boom',
-            );
+            expect(
+                (await rejectionOf(calendar.importEvents(calendarId, new TextEncoder().encode(FILE)))).message,
+            ).toContain('transaction boom');
         } finally {
             restore();
         }

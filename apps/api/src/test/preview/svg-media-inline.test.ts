@@ -4,31 +4,28 @@ import { join } from 'node:path';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { eigenMediaHref } from '@workspace/lib/vector';
-import type { DatabaseConfig, SchemaType } from '../../lib/core';
-import { ManagedDatabase } from '../../lib/core';
 import { drawnCodePoints, slicesFaceCss } from '../../lib/export/fonts';
 import { collectExportMedia } from '../../lib/export/media';
 import { sanitizeExportMedia } from '../../lib/export/sanitize';
 import { Mount } from '../../lib/mount/mount';
 import { inlineSvgMediaRefs, SVG_INLINE_MAX_BYTES } from '../../lib/preview/svg-media-inline';
+import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { embeddedSliceFiles, sliceFileOf } from '../fixtures/font-slices';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
-import { authedRequest, driveGet, drivePost, driveUpload, findOrFail, getTestContext, TEST_PNG_BYTES } from '../setup';
+import {
+    authedRequest,
+    driveGet,
+    drivePost,
+    driveUpload,
+    findOrFail,
+    getTestContext,
+    present,
+    TEST_PNG_BYTES,
+} from '../setup';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-svg-inline-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-svg-inline-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 const SVG_MIME = 'image/svg+xml';
-
-function createGetLocalDatabase(baseDir: string) {
-    return async <S extends SchemaType>(
-        config: DatabaseConfig<S>,
-        relativePath: string,
-    ): Promise<ManagedDatabase<S>> => {
-        const db = new ManagedDatabase(config, join(baseDir, relativePath));
-        await db.open(0);
-        return db;
-    };
-}
 
 function svgReferencing(...names: string[]): string {
     const images = names.map((name) => `<image href="${eigenMediaHref(name)}"/>`).join('');
@@ -118,9 +115,8 @@ describe('inlineSvgMediaRefs', () => {
         const out = (await inlineSvgMediaRefs(mount, folderId, Buffer.from(svg))).toString('utf8');
         expect(out).toContain('data:image/svg+xml;base64,');
         // The nested svg carries the resolved png data URI, so its base64 embeds the png's base64.
-        const nested = out.match(/data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)/);
-        expect(nested).not.toBeNull();
-        const decoded = Buffer.from(nested![1]!, 'base64').toString('utf8');
+        const nested = out.match(/data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)/)?.[1];
+        const decoded = Buffer.from(present(nested, 'the nested svg data URI'), 'base64').toString('utf8');
         expect(decoded).toContain(`data:image/png;base64,${pngBase64}`);
     });
 
@@ -167,7 +163,7 @@ describe('inlineSvgMediaRefs', () => {
 // Outside a document's media folder the names are whoever authored the svg's choice, so nothing is read.
 describe('inlineSvgMediaRefs outside a document', () => {
     let mount: Mount;
-    const dir = join(import.meta.dir, `../../../../../data-test/test-svg-loose-${Date.now()}`);
+    const dir = join(import.meta.dir, `../../../../../data-test/test-svg-loose-${crypto.randomUUID()}`);
     const svg = Buffer.from(svgReferencing('pic.png', 'secret.txt', 'keys.pdf'));
 
     async function seedSiblings(folderId: string): Promise<void> {
@@ -215,7 +211,7 @@ describe('inlineSvgMediaRefs outside a document', () => {
 describe('inlineSvgMediaRefs font injection', () => {
     let mount: Mount;
     let folderId: string;
-    const dir = join(import.meta.dir, `../../../../../data-test/test-svg-fonts-${Date.now()}`);
+    const dir = join(import.meta.dir, `../../../../../data-test/test-svg-fonts-${crypto.randomUUID()}`);
 
     beforeAll(async () => {
         mkdirSync(dir, { recursive: true });
@@ -360,7 +356,7 @@ describe('export media path (prepareMedia, then sanitizeExportMedia in the trans
     let mount: Mount;
     let containerId: string;
     const pngBytes = Buffer.from(TEST_PNG_BYTES);
-    const dir = join(import.meta.dir, `../../../../../data-test/test-svg-inline-export-${Date.now()}`);
+    const dir = join(import.meta.dir, `../../../../../data-test/test-svg-inline-export-${crypto.randomUUID()}`);
 
     beforeAll(async () => {
         mkdirSync(dir, { recursive: true });
@@ -401,20 +397,19 @@ describe('export media path (prepareMedia, then sanitizeExportMedia in the trans
         // collectExportMedia runs the real getScreenPreview (inlines) → sanitizeExportMedia (keeps data:
         // hrefs, strips the rest). The exported svg figure must therefore carry the png as a data: URI,
         // not an eigen-media ref WeasyPrint would try to fetch.
-        const container = (await mount.getPath(containerId))!;
+        const container = present(await mount.getPath(containerId), 'the container');
         const media = sanitizeExportMedia(await collectFigure(container, 'figure.svg'));
-        const svg = media.find((item) => item.name === 'figure.svg');
-        expect(svg).toBeDefined();
-        const html = Buffer.from(svg!.data).toString('utf8');
+        const svg = findOrFail(media, (item) => item.name === 'figure.svg');
+        const html = Buffer.from(svg.data).toString('utf8');
         expect(html).toContain(`data:image/png;base64,${pngBytes.toString('base64')}`);
         expect(html).not.toContain('eigen-media:');
     });
 
     test('a text svg figure reaches export html with its @font-face surviving sanitize', async () => {
         // getScreenPreview injects the face; sanitizeExportHtml keeps the <style> and its data: url().
-        const container = (await mount.getPath(containerId))!;
+        const container = present(await mount.getPath(containerId), 'the container');
         const media = sanitizeExportMedia(await collectFigure(container, 'text.svg'));
-        const html = Buffer.from(media.find((item) => item.name === 'text.svg')!.data).toString('utf8');
+        const html = Buffer.from(findOrFail(media, (item) => item.name === 'text.svg').data).toString('utf8');
         expect(html).toContain('@font-face');
         expect(html).toContain('data:font/woff2;base64,');
     });
@@ -422,9 +417,9 @@ describe('export media path (prepareMedia, then sanitizeExportMedia in the trans
     test('an already-fonted svg figure is not double-injected on the export path', async () => {
         // The figure already carries faces (as the vector export produces); the @font-face sniff makes
         // getScreenPreview skip re-injecting, so exactly one block survives.
-        const container = (await mount.getPath(containerId))!;
+        const container = present(await mount.getPath(containerId), 'the container');
         const media = sanitizeExportMedia(await collectFigure(container, 'fonted.svg'));
-        const html = Buffer.from(media.find((item) => item.name === 'fonted.svg')!.data).toString('utf8');
+        const html = Buffer.from(findOrFail(media, (item) => item.name === 'fonted.svg').data).toString('utf8');
         expect(occurrences(html, '@font-face')).toBe(1);
     });
 });

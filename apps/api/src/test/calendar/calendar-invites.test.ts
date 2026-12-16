@@ -1488,7 +1488,9 @@ describe('The organizer a team event names', () => {
         const owner = teamOwnerId(team.id);
         await send(alice, `/team/${owner}/settings`, { calendar: { enabled: true } }, 'PUT');
         for (const member of [alice, bob]) {
-            await send(alice, '/auth/organization/add-team-member', { teamId: team.id, userId: member.id });
+            await assertJson(
+                await send(alice, '/auth/organization/add-team-member', { teamId: team.id, userId: member.id }),
+            );
         }
         const calendar = await assertJson<CalendarItem>(
             await send(alice, `/calendar/${owner}/calendars`, { name: 'Team organizer', color: '#334455' }),

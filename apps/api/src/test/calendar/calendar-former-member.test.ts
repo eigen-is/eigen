@@ -17,7 +17,7 @@ import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail } from '../setup';
+import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail, freshUser } from '../setup';
 
 const PASSWORD = 'testpassword123';
 
@@ -27,7 +27,7 @@ let sent: Mock<typeof mailer.sendMail>;
 
 beforeAll(async () => {
     await ensureServer();
-    olivia = await createTestUser(`former-olivia-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Olivia Former');
+    olivia = await freshUser('Olivia Former');
     const calendars = await assertJson<CalendarItem[]>(
         await authedRequest(olivia.sessionToken, `/calendar/${olivia.id}/calendars`),
     );
@@ -153,7 +153,7 @@ describe('a guest whose account was deleted', () => {
     let event: CalendarEvent;
 
     beforeAll(async () => {
-        anna = await createTestUser(`former-anna-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna Former');
+        anna = await freshUser('Anna Former');
         event = await createEvent('Planning with Anna', [anna.email]);
         expect<string | undefined>(event.data?.attendees?.[0].ref).toBe(anna.id);
         newAnna = await replaceAnna(anna);
@@ -198,7 +198,7 @@ describe('a guest whose account was deleted', () => {
     });
 
     test("the organizer's cancellation tells nobody at the address of a guest who is gone", async () => {
-        const bea = await createTestUser(`former-bea-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Bea Former');
+        const bea = await freshUser('Bea Former');
         const watcher = control();
         const watched = await createEvent('Cancelled with Bea', [bea.email, watcher]);
         await controlMailed(watcher);
@@ -215,7 +215,7 @@ describe('a guest whose account was deleted', () => {
 describe('a deleted guest the organizer swaps for the new holder of her address in one save', () => {
     // Olivia picks new Anna for the line of the deleted one, and changes nothing else.
     async function swapAnna(title: string): Promise<{ anna: TestUser; newAnna: TestUser; event: CalendarEvent }> {
-        const anna = await createTestUser(`former-swap-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna Swap');
+        const anna = await freshUser('Anna Swap');
         const event = await createEvent(title, [anna.email]);
         const newAnna = await replaceAnna(anna);
         sent.mockClear();
@@ -340,7 +340,7 @@ describe('an own-domain address', () => {
     });
 
     test('that a phone adds after its member was deleted names the former member, and reaches nobody', async () => {
-        const anna = await createTestUser(`former-phoned-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna');
+        const anna = await freshUser('Anna');
         await deleteUserCompletely(anna.id);
         const phoned = await putPhoned('Phoned with Anna', anna.email);
         expect<string | undefined>(phoned.data?.attendees?.[0].ref).toBe(anna.id);
@@ -374,7 +374,7 @@ describe('a write that copies the people of an event with a deleted guest', () =
     let event: CalendarEvent;
 
     beforeAll(async () => {
-        anna = await createTestUser(`former-copied-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna Copied');
+        anna = await freshUser('Anna Copied');
         event = await createEvent('Weekly with Anna', [anna.email]);
         newAnna = await replaceAnna(anna);
     });
@@ -409,7 +409,7 @@ describe('a write that copies the people of an event with a deleted guest', () =
     });
 
     test("keeps her on a move to another owner's calendar, and the new holder gets nothing", async () => {
-        const bob = await createTestUser(`former-bob-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Bob');
+        const bob = await freshUser('Bob');
         const calendars = await assertJson<CalendarItem[]>(
             await authedRequest(bob.sessionToken, `/calendar/${bob.id}/calendars`),
         );
@@ -443,7 +443,7 @@ describe('a write that copies the people of an event with a deleted guest', () =
     });
 
     test('refuses a former member a browser picks for an address that was never theirs', async () => {
-        const leaver = await createTestUser(`former-leaver-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Leo');
+        const leaver = await freshUser('Leo');
         await deleteUserCompletely(leaver.id);
         const res = await authedRequest(olivia.sessionToken, eventsUrl(), {
             method: 'POST',
@@ -462,7 +462,7 @@ describe('a write that copies the people of an event with a deleted guest', () =
 
 describe('a member on the event', () => {
     test('who answers by mail sets the status on their own stamped line', async () => {
-        const bea = await createTestUser(`former-bea-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Bea Member');
+        const bea = await freshUser('Bea Member');
         const event = await createEvent('Planning with Bea', [bea.email]);
         expect<string | undefined>(event.data?.attendees?.[0].ref).toBe(bea.id);
 

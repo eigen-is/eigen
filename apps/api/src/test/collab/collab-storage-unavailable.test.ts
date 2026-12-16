@@ -25,7 +25,7 @@ import { assertJson, authedRequest, getTestContext, listenOnPort, present, stopL
 // or a local one, a stored object that is gone with 4410 'storage-gone', every other failed open with 1008.
 // The mount's real S3Storage talks to a FakeS3Server. Needs a real listening server: app.handle() never completes the upgrade.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-collab-unavailable-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-collab-unavailable-${crypto.randomUUID()}`);
 const MOUNT_ID = 'fault-collab';
 
 type CollabClient = { frames: number[]; closed: Promise<{ code: number; reason: string }> };

@@ -53,11 +53,7 @@ describe('Team Calendar Share (push to existing members)', () => {
         });
 
         // Add Bob to the team
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, userId: ctx.bob.user.id }),
-        });
+        await addMember(ctx, teamId, ctx.bob.user.id);
 
         // Get Alice's default calendar
         const calRes = await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`);
@@ -96,11 +92,7 @@ describe('Team Calendar Share (push to existing members)', () => {
 
     test('Charlie added to team, sees shared calendar via reconciliation', async () => {
         // Add Charlie to the team
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, userId: ctx.charlie.user.id }),
-        });
+        await addMember(ctx, teamId, ctx.charlie.user.id);
 
         // Charlie should now see Alice's shared calendar
         const sharedRes = await authedRequest(ctx.charlie.user.sessionToken, `/calendar/${ctx.charlie.user.id}/shared`);
@@ -129,11 +121,7 @@ describe('Team Calendar Share (push to existing members)', () => {
         const team2 = await assertJson<{ id: string }>(team2Res);
 
         // Add only Bob, not Charlie
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: team2.id, userId: ctx.bob.user.id }),
-        });
+        await addMember(ctx, team2.id, ctx.bob.user.id);
 
         // Charlie should get 403
         const res = await authedRequest(ctx.charlie.user.sessionToken, `/calendar/team_${team2.id}/calendars`);
@@ -277,11 +265,7 @@ describe('Regression: Team calendar permission enforcement', () => {
         });
 
         // Add Bob to the team
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: permTeamId, userId: ctx.bob.user.id }),
-        });
+        await addMember(ctx, permTeamId, ctx.bob.user.id);
 
         // Get the team's default calendar
         const teamCalRes = await authedRequest(ctx.bob.user.sessionToken, `/calendar/team_${permTeamId}/calendars`);
@@ -788,7 +772,9 @@ describe("A team that is no longer among the member's teams", () => {
             [calendarId, second.id].sort(),
         );
 
-        await asAlice('/auth/organization/remove-team-member', 'POST', { teamId, userId: ctx.bob.user.id });
+        await assertJson(
+            await asAlice('/auth/organization/remove-team-member', 'POST', { teamId, userId: ctx.bob.user.id }),
+        );
 
         const entries = await bobsEntriesOf(owner);
         expect(entries.map((entry) => [entry.calendarId, entry.permission])).toEqual([[calendarId, 'write']]);

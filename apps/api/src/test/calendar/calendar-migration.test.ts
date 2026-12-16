@@ -13,7 +13,7 @@ import { handleSyncCollection } from '../../lib/dav/sync-collection';
 import { formatSyncToken } from '../../lib/dav/sync-token';
 import { configAt, readRows, schemaVersionAt, writeDatabaseAt } from '../db-test-helpers';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-calendar-mig-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-calendar-mig-${crypto.randomUUID()}`);
 let counter = 0;
 const nextDbPath = () => join(TEST_DIR, `calendar-${counter++}.db`);
 

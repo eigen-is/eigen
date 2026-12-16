@@ -39,6 +39,8 @@ import {
 } from '../../fixtures/golden-docx';
 import { build, deflated, stored } from '../../fixtures/raw-zip';
 import { countXmlScans } from '../../fixtures/xml-scans';
+import { rejectionOf } from '../../rejection-test-helpers';
+import { runSlow } from '../../test-env';
 
 // The bounds an untrusted docx meets: the XML the reader parses, the structures it walks and every value it writes.
 
@@ -1259,9 +1261,6 @@ describe('links', () => {
     });
 });
 
-// Seconds of work, so on CI and locally on request.
-const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
-
 // What a long report holds: headings, sentences in styled runs, links, lists two deep and tables, repeated up to
 // whichever budget it meets first: the XML's bytes or tags, or the output's, a node and a mark weighing one each.
 async function honestBody(): Promise<string> {
@@ -1291,6 +1290,7 @@ async function honestBody(): Promise<string> {
     return blocks.repeat(Math.floor(margin * fits));
 }
 
+// Seconds of work, so on CI and locally on request.
 describe.skipIf(!runSlow)('an honest document just under the budget', () => {
     // A Worker's stack takes a spread of no more than about 500,000 arguments; one the reader overflowed would be 400.
     test('600,000 paragraphs inside one content control are read in the Worker and weighed', async () => {
@@ -1354,7 +1354,7 @@ describe.skipIf(!runSlow || process.platform !== 'linux')('a document past the m
                 publicOrigin: undefined,
                 maxMediaBytes: MAX_DECOMPRESSED_BYTES,
             } as const;
-            const error = await runImportToDocumentUpdate(job, docx, {}).catch((reason: unknown) => reason);
+            const error = await rejectionOf(runImportToDocumentUpdate(job, docx, {}));
             expect(error).toBeInstanceOf(ApiError);
             expect(error).toMatchObject({ status: 413, message: 'This document is too large to import' });
             const line = logSpy.mock.calls
@@ -1370,6 +1370,7 @@ describe.skipIf(!runSlow || process.platform !== 'linux')('a document past the m
     }, 120_000);
 });
 
+// Seconds of work, so on CI and locally on request.
 describe.skipIf(!runSlow)('the Yjs conversion in the Worker', () => {
     // y-tiptap passes a block's children to one call, which 700,000 paragraphs in one cell overflow: the budget comes first.
     test('a block of too many children is 413, not a stack overflow', async () => {

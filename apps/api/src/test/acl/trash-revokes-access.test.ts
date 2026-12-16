@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import type { TestContext } from '../setup';
 import {
     addMember,
@@ -25,13 +25,6 @@ const MOUNT = 'default';
 describe('Trash revokes access', () => {
     let ctx: TestContext;
     let rootId: string;
-    // A doc shared with Bob directly, a folder shared with Bob with a doc inside it, and a doc nobody
-    // shared, which is what Bob's answers are compared with.
-    let doc: DrivePath;
-    let folder: DrivePath;
-    let inner: DrivePath;
-    let unshared: DrivePath;
-    let publicDoc: DrivePath;
 
     function bob(path: string, init?: RequestInit): Promise<Response> {
         return authedRequest(ctx.bob.user.sessionToken, `/drive/${ctx.alice.user.id}/${MOUNT}/${path}`, init);
@@ -67,57 +60,83 @@ describe('Trash revokes access', () => {
         await driveRestore(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, [pathId]);
     }
 
+    function newDoc(parentId: string, name: string): Promise<DrivePath> {
+        return drivePost<DrivePath>(
+            ctx.alice.user.sessionToken,
+            ctx.alice.user.id,
+            MOUNT,
+            `folder/${parentId}/create/doc`,
+            {
+                fileName: `${name}-${crypto.randomUUID()}`,
+            },
+        );
+    }
+
+    function setAcl(pathId: string, body: Record<string, unknown>): Promise<unknown> {
+        return drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, `path/${pathId}/acl`, body);
+    }
+
+    function shareWithBob(pathId: string): Promise<unknown> {
+        return setAcl(pathId, { add: [{ id: ctx.bob.user.email, read: true, write: true }] });
+    }
+
+    // A doc shared with Bob as an editor, in the trash.
+    async function trashedDoc(): Promise<DrivePath> {
+        const doc = await newDoc(rootId, 'trash-revokes');
+        await shareWithBob(doc.id);
+        await trash(doc.id);
+        return doc;
+    }
+
+    // A folder shared with Bob as an editor, with a doc inside it, the folder in the trash.
+    async function trashedFolder(): Promise<{ folder: DrivePath; inner: DrivePath }> {
+        const folder = await drivePost<DrivePath>(
+            ctx.alice.user.sessionToken,
+            ctx.alice.user.id,
+            MOUNT,
+            `folder/${rootId}`,
+            {
+                folderName: `trash-revokes-${crypto.randomUUID()}`,
+            },
+        );
+        await shareWithBob(folder.id);
+        const inner = await newDoc(folder.id, 'inner');
+        await trash(folder.id);
+        return { folder, inner };
+    }
+
+    // Bob's answers for a doc nobody shared, with its id swapped for the one under test.
+    async function neverGiven(pathId: string): Promise<string[]> {
+        const unshared = await newDoc(rootId, 'unshared');
+        return (await answers(unshared.id)).map((answer) => answer.replace(unshared.id, pathId));
+    }
+
     beforeAll(async () => {
         ctx = await getTestContext();
-        const token = ctx.alice.user.sessionToken;
-        const aliceId = ctx.alice.user.id;
-        rootId = (await driveGet<DrivePath>(token, aliceId, MOUNT, 'root')).id;
-        const share = { add: [{ id: ctx.bob.user.email, read: true, write: true }] };
-
-        doc = await drivePost<DrivePath>(token, aliceId, MOUNT, `folder/${rootId}/create/doc`, {
-            fileName: `trash-revokes-${crypto.randomUUID()}`,
-        });
-        await drivePut(token, aliceId, MOUNT, `path/${doc.id}/acl`, share);
-
-        folder = await drivePost<DrivePath>(token, aliceId, MOUNT, `folder/${rootId}`, {
-            folderName: `trash-revokes-${crypto.randomUUID()}`,
-        });
-        await drivePut(token, aliceId, MOUNT, `path/${folder.id}/acl`, share);
-        inner = await drivePost<DrivePath>(token, aliceId, MOUNT, `folder/${folder.id}/create/doc`, {
-            fileName: `inner-${crypto.randomUUID()}`,
-        });
-
-        unshared = await drivePost<DrivePath>(token, aliceId, MOUNT, `folder/${rootId}/create/doc`, {
-            fileName: `unshared-${crypto.randomUUID()}`,
-        });
-
-        publicDoc = await drivePost<DrivePath>(token, aliceId, MOUNT, `folder/${rootId}/create/doc`, {
-            fileName: `public-${crypto.randomUUID()}`,
-        });
-        await drivePut(token, aliceId, MOUNT, `path/${publicDoc.id}/acl`, { visibility: 'public-read' });
-
-        await trash(doc.id);
-        await trash(folder.id);
-        await trash(publicDoc.id);
+        rootId = (await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, 'root')).id;
     });
 
     test('a sharee gets for a trashed doc what he gets for a doc he was never given', async () => {
-        const expected = (await answers(unshared.id)).map((answer) => answer.replace(unshared.id, doc.id));
-        expect(await answers(doc.id)).toEqual(expected);
+        const doc = await trashedDoc();
+        expect(await answers(doc.id)).toEqual(await neverGiven(doc.id));
     });
 
     test('a sharee gets the same for a doc inside a trashed folder', async () => {
-        const expected = (await answers(unshared.id)).map((answer) => answer.replace(unshared.id, inner.id));
-        expect(await answers(inner.id)).toEqual(expected);
+        const { folder, inner } = await trashedFolder();
+        expect(await answers(inner.id)).toEqual(await neverGiven(inner.id));
         expect((await bob(`folder/${folder.id}`)).status).toBe(403);
     });
 
     test('a stranger gets for a trashed public-read doc what he gets for a doc he was never given', async () => {
-        const expected = (await answers(unshared.id)).map((answer) => answer.replace(unshared.id, publicDoc.id));
-        expect(await answers(publicDoc.id)).toEqual(expected);
+        const publicDoc = await newDoc(rootId, 'public');
+        await setAcl(publicDoc.id, { visibility: 'public-read' });
+        await trash(publicDoc.id);
+        expect(await answers(publicDoc.id)).toEqual(await neverGiven(publicDoc.id));
     });
 
     test('the re-share was refused, so the ACL is unchanged', async () => {
+        const doc = await trashedDoc();
+        expect((await reshare(doc.id)).status).toBe(403);
         const after = await driveGet<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
@@ -128,6 +147,7 @@ describe('Trash revokes access', () => {
     });
 
     test('the owner can not share a trashed doc either', async () => {
+        const doc = await trashedDoc();
         const res = await authedRequest(
             ctx.alice.user.sessionToken,
             `/drive/${ctx.alice.user.id}/${MOUNT}/path/${doc.id}/acl`,
@@ -141,17 +161,21 @@ describe('Trash revokes access', () => {
     });
 
     test('a sharee can not leave a trashed doc, and gets the 403 of a doc he was never given', async () => {
+        const doc = await trashedDoc();
         const res = await driveTrash(ctx.bob.user.sessionToken, ctx.alice.user.id, MOUNT, [doc.id]);
         expect(await bulkFailures(res)).toEqual(['No write permission']);
     });
 
     test('the owner still reads them', async () => {
+        const { inner } = await trashedFolder();
         const token = ctx.alice.user.sessionToken;
         const permissions = await driveGetPermission(token, ctx.alice.user.id, MOUNT, inner.id);
         expect(permissions).toEqual({ canRead: true, canWrite: true });
     });
 
     test('after a restore the sharee reads them again', async () => {
+        const doc = await trashedDoc();
+        const { folder, inner } = await trashedFolder();
         await restore(doc.id);
         await restore(folder.id);
         expect((await bob(`path/${doc.id}`)).status).toBe(200);
@@ -165,13 +189,7 @@ describe('Trash revokes access', () => {
 describe('Trash keeps a team drive readable for its members', () => {
     test('a team member reads a trashed item, a stranger does not', async () => {
         const ctx = await getTestContext();
-        const orgId = getServerConfig()!.orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-        const teamId = await createTeam(ctx, orgId, 'Trash Team');
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, `Trash Team ${crypto.randomUUID()}`);
         const owner = teamOwnerId(teamId);
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addMember(ctx, teamId, ctx.charlie.user.id);
@@ -189,7 +207,7 @@ describe('Trash keeps a team drive readable for its members', () => {
         const member = await authedRequest(token, `/drive/${owner}/${mountId}/path/${item.id}`);
         expect(member.status).toBe(200);
         const permissions = await driveGetPermission(token, owner, mountId, item.id);
-        expect(permissions.canRead).toBe(true);
+        expect(permissions).toEqual({ canRead: true, canWrite: true });
         const stranger = await authedRequest(ctx.bob.user.sessionToken, `/drive/${owner}/${mountId}/path/${item.id}`);
         expect(stranger.status).toBe(403);
     });

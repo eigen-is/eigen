@@ -16,6 +16,7 @@ import { evictHome, getTeamHome } from '../../lib/home';
 import * as mailer from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { mailboxRows, makeEml } from '../mail-test-helpers';
+import { statusOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -261,7 +262,7 @@ describe('A team mailbox', () => {
         await evictHome(teamOwnerId(teamId));
 
         const late = mail.mailboxDeliver(Buffer.from(makeEml('Late')));
-        await expect(late).rejects.toMatchObject({ status: 503 });
+        expect(await statusOf(late)).toBe(503);
         expect(readdirSync(join(maildirOf(teamId), 'cur'))).toEqual([]);
     });
 
@@ -373,6 +374,27 @@ describe('Calendar mail to a team mailbox', () => {
     let eventUrl: string;
     let event: CalendarEvent;
 
+    let calendarUrl: string;
+
+    // An event of the team's calendar with the guest invited and not yet answered, and the route that reads it.
+    async function guestInvited(): Promise<{ event: CalendarEvent; url: string }> {
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        try {
+            const invited = await assertJson<CalendarEvent>(
+                await call(ctx.alice.user, 'POST', `${calendarUrl}/events`, {
+                    title: 'Planning call',
+                    startTime: new Date(Date.UTC(2026, 3, 15, 10)),
+                    endTime: new Date(Date.UTC(2026, 3, 15, 11)),
+                    allDay: false,
+                    data: { attendees: [{ email: GUEST, status: 'pending', role: 'required' }] },
+                }),
+            );
+            return { event: invited, url: `${calendarUrl}/events/${invited.id}` };
+        } finally {
+            sent.mockRestore();
+        }
+    }
+
     beforeAll(async () => {
         const { user } = ctx.alice;
         teamId = await makeTeam();
@@ -385,33 +407,20 @@ describe('Calendar mail to a team mailbox', () => {
             await call(user, 'POST', calendars, { name: 'Planning', color: '#223344' }),
         );
         await call(user, 'PUT', `${calendars}/${calendar.id}`, { shares: [{ targetId: owner, permission: 'write' }] });
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        try {
-            event = await assertJson<CalendarEvent>(
-                await call(user, 'POST', `${calendars}/${calendar.id}/events`, {
-                    title: 'Planning call',
-                    startTime: new Date(Date.UTC(2026, 3, 15, 10)),
-                    endTime: new Date(Date.UTC(2026, 3, 15, 11)),
-                    allDay: false,
-                    data: { attendees: [{ email: GUEST, status: 'pending', role: 'required' }] },
-                }),
-            );
-        } finally {
-            sent.mockRestore();
-        }
-        eventUrl = `${calendars}/${calendar.id}/events/${event.id}`;
+        calendarUrl = `${calendars}/${calendar.id}`;
+        ({ event, url: eventUrl } = await guestInvited());
     });
 
     restoreEnvAfterEach(['COMPOSE_PROFILES']);
 
-    const replyOf = (partstat: string, subject: string, extra: string[] = []) =>
+    const replyOf = (partstat: string, subject: string, extra: string[] = [], uid = event.uid) =>
         calendarMail(
             GUEST,
             address,
             subject,
             'REPLY',
             [
-                `UID:${event.uid}`,
+                `UID:${uid}`,
                 'DTSTAMP:20260101T000000Z',
                 'DTSTART:20260415T100000Z',
                 'DTEND:20260415T110000Z',
@@ -421,18 +430,20 @@ describe('Calendar mail to a team mailbox', () => {
             extra,
         );
 
-    async function guestAnswer(): Promise<string | undefined> {
-        const stored = await assertJson<CalendarEvent>(await call(ctx.alice.user, 'GET', eventUrl));
+    async function guestAnswer(url = eventUrl): Promise<string | undefined> {
+        const stored = await assertJson<CalendarEvent>(await call(ctx.alice.user, 'GET', url));
         return stored.data?.attendees?.find((attendee) => attendee.email === GUEST)?.status;
     }
 
     test("a guest's REPLY lands in the mailbox and sets their answer on the team's event", async () => {
+        // An event of its own: the other tests answer the shared one.
+        const invited = await guestInvited();
         const subject = `Accepted ${crypto.randomUUID()}`;
-        expect(await guestAnswer()).toBe('pending');
+        expect(await guestAnswer(invited.url)).toBe('pending');
 
-        expect((await deliver(address, replyOf('ACCEPTED', subject))).status).toBe(200);
+        expect((await deliver(address, replyOf('ACCEPTED', subject, [], invited.event.uid))).status).toBe(200);
 
-        expect(await guestAnswer()).toBe('accepted');
+        expect(await guestAnswer(invited.url)).toBe('accepted');
         expect((await teamInbox(teamId)).map((mail) => mail.subject)).toContain(subject);
     });
 

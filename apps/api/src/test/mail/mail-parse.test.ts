@@ -3,7 +3,7 @@ import { BUSY_MESSAGE, mailTransformRunner } from '../../lib/document/transform/
 import { parseEmlBytes, parseEmlForReader } from '../../lib/mail/mail-parse';
 import { inlineCidImages, MAIL_HTML_MAX_BYTES, parseMail } from '../../lib/mail/mail-parser';
 import { sanitizeForReader } from '../../lib/mail/mail-sanitize';
-import { rejectionOf } from '../setup';
+import { rejectionOf } from '../rejection-test-helpers';
 
 function eml(html: string): Buffer {
     return Buffer.from(

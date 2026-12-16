@@ -233,7 +233,7 @@ describe('Occurrence edits of an invited series', () => {
         );
     }
 
-    const statusOf = (event: { data?: EventData | null } | undefined, email: string) =>
+    const answerOf = (event: { data?: EventData | null } | undefined, email: string) =>
         event?.data?.attendees?.find((a) => a.email === email)?.status;
 
     test('moving one occurrence moves that occurrence on the guest and leaves the series alone', async () => {
@@ -592,7 +592,7 @@ describe('Occurrence edits of an invited series', () => {
         ).toBe(200);
         const answered = await eventually(async () => {
             const one = (await aliceOccurrences(series.uid)).find((e) => e.occurrenceDate === date);
-            return one && statusOf(one, ctx.bob.user.email) === 'tentative' ? one : undefined;
+            return one && answerOf(one, ctx.bob.user.email) === 'tentative' ? one : undefined;
         }, "Bob's answer to reach Alice");
         expect(answered.sequence).toBe(before);
         expect(findOrFail(await aliceOccurrences(series.uid), (e) => !e.parentEventId).sequence).toBe(before);
@@ -1155,22 +1155,22 @@ describe('Occurrence edits of an invited series', () => {
         for (const date of [target, declined]) {
             const own = findOrFail(mine, (e) => e.occurrenceDate === date);
             expect(own.parentEventId).toBe(series.id);
-            expect(statusOf(own, ERIN)).toBe('pending');
+            expect(answerOf(own, ERIN)).toBe('pending');
         }
         expect(
-            statusOf(
+            answerOf(
                 findOrFail(mine, (e) => e.occurrenceDate === declined),
                 CAROL,
             ),
         ).toBe('declined');
         const { overrides } = await eventually(async () => {
             const stored = await bobStored(series.uid);
-            return stored.overrides.length === 2 && stored.overrides.every((e) => statusOf(e, ERIN))
+            return stored.overrides.length === 2 && stored.overrides.every((e) => answerOf(e, ERIN))
                 ? stored
                 : undefined;
         }, "Erin to reach the dates of Bob's copy");
         expect(
-            statusOf(
+            answerOf(
                 findOrFail(overrides, (e) => e.recurrenceDate === declined),
                 CAROL,
             ),
@@ -1189,7 +1189,7 @@ describe('Occurrence edits of an invited series', () => {
         await moveOccurrence(series, target, 'Series Answer Moved', { attendees });
         const other = '2027-02-16';
         const carolOn = async (date: string) =>
-            statusOf(
+            answerOf(
                 (await aliceOccurrences(series.uid)).find((e) => e.occurrenceDate === date),
                 CAROL,
             );
@@ -1208,7 +1208,7 @@ describe('Occurrence edits of an invited series', () => {
         expect((await rsvpAsBob(bobMaster.id, oneDate)).status).toBe(200);
         await eventually(async () => {
             const one = (await aliceOccurrences(series.uid)).find((e) => e.occurrenceDate === other);
-            return statusOf(one, ctx.bob.user.email) === 'tentative' ? one : undefined;
+            return answerOf(one, ctx.bob.user.email) === 'tentative' ? one : undefined;
         }, "Bob's answer for one date to reach Alice");
         expect((await rsvpAsBob(bobMaster.id, { status: 'accepted' })).status).toBe(200);
         const bobs = await bobOccurrences(series.uid);
@@ -1218,7 +1218,7 @@ describe('Occurrence edits of an invited series', () => {
         ]);
         await eventually(async () => {
             const mine = await aliceOccurrences(series.uid);
-            return mine.every((e) => statusOf(e, ctx.bob.user.email) === 'accepted') ? mine : undefined;
+            return mine.every((e) => answerOf(e, ctx.bob.user.email) === 'accepted') ? mine : undefined;
         }, "Bob's answer to reach every date of Alice's series");
     });
 

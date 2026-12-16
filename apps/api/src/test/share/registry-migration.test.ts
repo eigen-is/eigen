@@ -5,6 +5,7 @@ import { openLocalDatabase } from '../../lib/core/managed-database';
 import { SHARE_REGISTRY_DB_CONFIG, shareRegistryDbConfig } from '../../lib/share/db-config';
 import { NotConvertedError } from '../../lib/user/update-accounts';
 import { readRows, schemaVersionAt, writeDatabaseAt } from '../db-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../setup';
 
 const DIR = join(TEST_DATA_DIR, 'registry-migration');
@@ -48,7 +49,7 @@ describe('eigen.db v2, the registry the update pass rebuilds', () => {
         writeDatabaseAt(SHARE_REGISTRY_DB_CONFIG, 1, filePath, (db) => db.run(OLD_ROWS));
         const before = rowsIn(filePath);
 
-        const refused = await openLocalDatabase(SHARE_REGISTRY_DB_CONFIG, filePath).catch((error: unknown) => error);
+        const refused = await rejectionOf(openLocalDatabase(SHARE_REGISTRY_DB_CONFIG, filePath));
 
         expect(refused instanceof NotConvertedError && refused.status).toBe(503);
         expect(schemaVersionAt(filePath)).toBe(1);

@@ -20,31 +20,27 @@ describe('video-thumbnail', () => {
         }
     });
 
-    test('isFfmpegAvailable detects the binary', async () => {
-        const ok = await isFfmpegAvailable();
-        expect(typeof ok).toBe('boolean');
+    // Every video test returns early without ffmpeg, so a probe that wrongly says no would leave them all green.
+    test('isFfmpegAvailable says whether ffmpeg is on the PATH', () => {
+        expect(ffmpegAvailable).toBe(Bun.which('ffmpeg') !== null);
     });
 
     test('extractVideoFrame returns dims + duration + JPEG buffer from 2s fixture', async () => {
         if (!ffmpegAvailable) return;
         const result = await extractVideoFrame(TINY, TMP_DIR, 'tiny-pathid', Date.now() + 20_000);
-        expect(result).not.toBeNull();
-        expect(result!.width).toBe(160);
-        expect(result!.height).toBe(120);
-        expect(result!.duration).toBeGreaterThan(1.9);
-        expect(result!.duration).toBeLessThan(2.5);
-        expect(result!.data[0]).toBe(0xff);
-        expect(result!.data[1]).toBe(0xd8);
+        expect({ width: result?.width, height: result?.height }).toEqual({ width: 160, height: 120 });
+        expect(result?.duration).toBeGreaterThan(1.9);
+        expect(result?.duration).toBeLessThan(2.5);
+        // A JPEG opens with the SOI marker.
+        expect([...(result?.data.subarray(0, 2) ?? [])]).toEqual([0xff, 0xd8]);
     });
 
     test('extractVideoFrame falls back to -ss 0 for sub-second video', async () => {
         if (!ffmpegAvailable) return;
         const result = await extractVideoFrame(VERY_SHORT, TMP_DIR, 'short-pathid', Date.now() + 20_000);
-        expect(result).not.toBeNull();
-        expect(result!.width).toBe(160);
-        expect(result!.height).toBe(120);
-        expect(result!.duration).toBeGreaterThan(0.3);
-        expect(result!.duration).toBeLessThan(1.0);
+        expect({ width: result?.width, height: result?.height }).toEqual({ width: 160, height: 120 });
+        expect(result?.duration).toBeGreaterThan(0.3);
+        expect(result?.duration).toBeLessThan(1.0);
     });
 
     test('extractVideoFrame returns null for non-video input', async () => {
@@ -74,7 +70,7 @@ describe('video-thumbnail', () => {
         expect(result).toBeNull();
         expect(Date.now() - started).toBeLessThan(3000);
         expect(Bun.spawnSync(['pgrep', '-f', fifo]).stdout.toString()).toBe('');
-    }, 10_000);
+    });
 
     test('a deadline already passed gets no frame, even from a good video', async () => {
         if (!ffmpegAvailable) return;

@@ -15,7 +15,7 @@ describe('WebDAV auth', () => {
     test('missing Authorization → 401 with WWW-Authenticate Basic', async () => {
         const res = await app.handle(new Request(mountUrl, { method: 'PROPFIND' }));
         expect(res.status).toBe(401);
-        expect(res.headers.get('WWW-Authenticate')?.toLowerCase()).toContain('basic');
+        expect(res.headers.get('WWW-Authenticate')).toBe('Basic realm="Eigen Drive"');
     });
 
     test('wrong password → 401', async () => {

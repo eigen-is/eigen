@@ -23,13 +23,13 @@ import {
     setMessageFlags,
 } from '../mail-test-helpers';
 import type { SSECollector, TestUser } from '../setup';
-import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer, findOrFail } from '../setup';
+import { app, assertJson, authedRequest, collectSSE, ensureServer, findOrFail, freshUser } from '../setup';
 
 let user: TestUser;
 
 beforeAll(async () => {
     await ensureServer();
-    user = await createTestUser(`events-${Date.now()}@test.eigen.is`, 'testpassword123', 'Mail Events');
+    user = await freshUser('Mail Events');
 });
 
 async function deliver(subject: string, body = subject): Promise<string> {
@@ -102,7 +102,7 @@ describe('A mail event', () => {
 
     test('of a flag change a sync finds on disk carries the row', async () => {
         const mail = (await getHome(user.id)).mail;
-        const box = `Synced-${Date.now()}`;
+        const box = `Synced-${crypto.randomUUID()}`;
         seedMaildirFolder(user.id, box);
         const file = seedMaildirFile(user.id, box, `${Date.now()}.synced`, makeEml('Read in a mail app'), {
             flags: '',

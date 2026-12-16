@@ -16,6 +16,7 @@ import { below, randomOf } from '../../../../../packages/sheet/src/test/engine/b
 import { modelAfter, modelOf } from '../../../../../packages/sheet/src/test/engine/book/model';
 import { compactBook, readBook, replaceBook } from '../../lib/document/sheets';
 import { TRANSFORM_LIMITS } from '../../lib/document/transform/runner';
+import { runSlow } from '../test-env';
 
 // All 300 seeds take about 13 s, so they run in blocks of 60: a run by hand takes the first block, CI and
 // EIGEN_SLOW_TESTS every block. The gate runs it with FOLD_LAW_SEEDS=2000.
@@ -25,7 +26,7 @@ const SEED_BLOCKS = Array.from({ length: Math.ceil(ALL_SEEDS / SEEDS) }, (_, i):
     i * SEEDS + 1,
     Math.min((i + 1) * SEEDS, ALL_SEEDS),
 ]);
-const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS'] || process.env['FOLD_LAW_SEEDS']);
+const everyBlock = runSlow || Boolean(process.env['FOLD_LAW_SEEDS']);
 
 // The time a fold's job is killed at, as the runner gives it to the child.
 const jobDeadline = () => Date.now() + TRANSFORM_LIMITS.compact.deadlineMs;
@@ -345,7 +346,7 @@ describe('compactBook', () => {
 });
 
 describe('the fold law', () => {
-    test.each(runSlow ? SEED_BLOCKS : SEED_BLOCKS.slice(0, 1))(
+    test.each(everyBlock ? SEED_BLOCKS : SEED_BLOCKS.slice(0, 1))(
         'seeds %i to %i fold as the whole log',
         (first, last) => {
             const drew = { refused: 0, forged: 0, landed: 0, folds: 0 };

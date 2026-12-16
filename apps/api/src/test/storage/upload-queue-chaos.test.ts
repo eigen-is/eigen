@@ -16,7 +16,7 @@ import { createFaultMount, passPutDeadline, pendingUploadCount, provisionDoc, wa
 // with a storage stub that captures each PUT body up-front and lets the test choose WHEN (and in
 // what order) each PUT "lands" server-side, and pin the settlement repair.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-chaos-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-chaos-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
 const docSchema = {

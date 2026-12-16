@@ -20,12 +20,13 @@ import {
     waitFor,
 } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
-import { collectSSE, findOrFail, getTestContext, rejectionOf } from '../setup';
+import { rejectionOf } from '../rejection-test-helpers';
+import { collectSSE, findOrFail, getTestContext } from '../setup';
 
 // Drive.create over a FaultStorage mount: a provisioning failure must leave no container row, since a
 // surviving row occupies the name and 503s on every later open. A failed upload leaves no temp behind.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-create-resilience-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-create-resilience-${crypto.randomUUID()}`);
 const MOUNT_ID = 'fault-create';
 
 let drive: Drive;
@@ -110,13 +111,13 @@ describe('Drive.create is atomic under degraded storage', () => {
         const key = await mount.getStorageKey(dataDb.id);
 
         await fault.inner.delete(key);
-        const missing = await mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async () => {}).catch((e: unknown) => e);
+        const missing = await rejectionOf(mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async () => {}));
         expect(missing instanceof ApiError && missing.status).toBe(410);
 
         // A 0-byte object is the same refusal one layer down: ManagedDatabase's mustExist guard
         // must not open an empty working copy as a fresh database.
         await fault.inner.write(key, new Uint8Array(0));
-        const empty = await mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async () => {}).catch((e: unknown) => e);
+        const empty = await rejectionOf(mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async () => {}));
         expect(empty instanceof ApiError && empty.status).toBe(503);
     });
 
@@ -136,9 +137,7 @@ describe('Drive.create is atomic under degraded storage', () => {
             await settleContainer(localMount, doc.id);
 
             rmSync(join(localMount.dataDir, await localMount.getStorageKey(dataDb.id)));
-            const missing = await localMount
-                .withDatabase(COLLAB_DB_CONFIG, dataDb.id, async () => {})
-                .catch((e: unknown) => e);
+            const missing = await rejectionOf(localMount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async () => {}));
             expect(missing instanceof ApiError && missing.status).toBe(410);
         } finally {
             await localMount.deletePath(doc.id);

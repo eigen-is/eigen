@@ -25,16 +25,17 @@ describe("A team's mail address", () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         orgId = getServerConfig()?.orgId ?? '';
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
+        const active = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ organizationId: orgId }),
         });
+        expect(active.status).toBe(200);
     });
 
     // A new address keeps the old one as an alias, so each test starts from a team of its own.
     beforeEach(async () => {
-        teamId = await createTeam(ctx, orgId, 'Address Team');
+        teamId = await createTeam(ctx, orgId, `Address Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.bob.user.id);
     });
 
@@ -163,7 +164,7 @@ describe("A team's mail address", () => {
     });
 
     test('a new address keeps the old one as an alias, which no other team can take', async () => {
-        const other = await createTeam(ctx, orgId, 'Address Taker');
+        const other = await createTeam(ctx, orgId, `Address Taker ${crypto.randomUUID()}`);
         const [old, next] = [fresh('old'), fresh('new')];
         await assertJson<TeamMail>(await putAddress(teamId, { address: old, mailbox: true, internalOnly: false }));
         expect(
@@ -190,7 +191,7 @@ describe("A team's mail address", () => {
     });
 
     test("a person's address, another team's, a role address and a reserved name are refused", async () => {
-        const other = await createTeam(ctx, orgId, 'Address Holder');
+        const other = await createTeam(ctx, orgId, `Address Holder ${crypto.randomUUID()}`);
         const held = fresh('held');
         await assertJson<TeamMail>(await putAddress(other, { address: held, mailbox: false, internalOnly: false }));
         const refused = async (address: string, status: number, message: string) => {
@@ -239,13 +240,15 @@ describe("A team's mail address", () => {
     });
 
     test('a member who is not an org admin cannot set it', async () => {
+        const address = fresh('bob');
         const res = await putAddress(
             teamId,
-            { address: fresh('bob'), mailbox: false, internalOnly: false },
+            { address, mailbox: false, internalOnly: false },
             ctx.bob.user.sessionToken,
         );
         expect(res.status).toBe(403);
         expect(await res.text()).toContain('Admin or owner role required');
+        expect(await addressOwner(address)).toEqual({ kind: 'free' });
     });
 
     describe('with hosted mail off', () => {
@@ -253,9 +256,11 @@ describe("A team's mail address", () => {
 
         test('setting it answers 403', async () => {
             process.env['MAIL_ENABLED'] = '0';
-            const res = await putAddress(teamId, { address: fresh('off'), mailbox: false, internalOnly: false });
+            const address = fresh('off');
+            const res = await putAddress(teamId, { address, mailbox: false, internalOnly: false });
             expect(res.status).toBe(403);
             expect(await res.text()).toContain('Mail is turned off on this server');
+            expect(await addressOwner(address)).toEqual({ kind: 'free' });
         });
 
         test('a caller who is not an org admin hears that, not that mail is off', async () => {
@@ -420,7 +425,7 @@ describe("A team's aliases", () => {
     });
 
     test('a team without a main address gets no alias', async () => {
-        const id = await createTeam(ctx, orgId, 'No Address');
+        const id = await createTeam(ctx, orgId, `No Address ${crypto.randomUUID()}`);
         await refused(await put(id, { add: fresh('lost') }), 400, 'Give the team an address first');
         expect(getTeamAliases(id)).toEqual([]);
     });

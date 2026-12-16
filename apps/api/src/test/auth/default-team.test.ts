@@ -63,8 +63,14 @@ describe('a new user joins the default team', () => {
     }
 
     test('setup pins the team it made', () => {
-        expect(setupTeamId).toBeTruthy();
-        expect(getServerConfig()?.defaultTeamId).toBe(setupTeamId);
+        const pinned = getServerConfig()?.defaultTeamId ?? '';
+        expect(pinned).toBe(setupTeamId);
+        const team = getAuthDrizzleDb()
+            .select({ name: teamSchema.name, organizationId: teamSchema.organizationId })
+            .from(teamSchema)
+            .where(eq(teamSchema.id, pinned))
+            .get();
+        expect(team).toEqual({ name: 'Test Organization', organizationId: orgId });
     });
 
     test('a user an admin creates in Admin → Users is in the default team', async () => {
@@ -114,11 +120,12 @@ describe('a new user joins the default team', () => {
 
     test('a member removed from the default team stays out after signing in again', async () => {
         const user = await adminCreatesUser('removed');
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
+        const active = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
             headers: JSON_HEADERS,
             body: JSON.stringify({ organizationId: orgId }),
         });
+        expect(active.status).toBe(200);
         const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
             method: 'POST',
             headers: JSON_HEADERS,

@@ -14,6 +14,7 @@ import { paths } from '../../lib/mount/schema';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { FakeS3Server } from '../fake-s3-server';
+import { rejectionOf } from '../rejection-test-helpers';
 import { createTestUserOnStorage, TEST_DATA_DIR } from '../setup';
 
 // Emptying the trash deletes item after item, and an item can be gone or restored by the time its
@@ -235,7 +236,7 @@ describe('emptyTrash', () => {
         const warn = spyOn(console, 'warn').mockImplementation(() => {});
         try {
             // Bun's `rejects` hangs on this call (seen on 1.4.5, not reduced further), so the error is caught and matched.
-            const failure = await home.drive.emptyTrash(mount.id, home.user).catch((error: unknown) => error);
+            const failure = await rejectionOf(home.drive.emptyTrash(mount.id, home.user));
             expect(failure).toMatchObject({ status: 500, message: 'Storage unavailable' });
             expect(deleteMany).toHaveBeenCalledTimes(1);
             expect(warn.mock.calls.filter((call) => call.join(' ').includes('stays behind'))).toHaveLength(1000);

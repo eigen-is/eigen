@@ -16,6 +16,7 @@ import {
     TRANSFORM_LIMITS,
 } from '../../lib/document/transform/runner';
 import { exportBytes, importSnapshot, previewBody } from '../fixtures/transform-results';
+import { rejectionOf } from '../rejection-test-helpers';
 import { eventually } from '../setup';
 
 // Runner behavior suite, driven through the scriptable test child so no document
@@ -638,11 +639,15 @@ describe('DocumentTransformRunner', () => {
 
     test('held work that throws before it returns a promise rejects and frees the slot', async () => {
         const runner = makeRunner();
-        await expect(
-            runner.hold(() => {
-                throw new Error('sync');
-            }, EXPORT_OPTIONS),
-        ).rejects.toThrow('sync');
+        expect(
+            (
+                await rejectionOf(
+                    runner.hold(() => {
+                        throw new Error('sync');
+                    }, EXPORT_OPTIONS),
+                )
+            ).message,
+        ).toContain('sync');
         expect(await runner.hold(async () => 'next', EXPORT_OPTIONS)).toBe('next');
         await runner.close();
     });
@@ -654,7 +659,7 @@ describe('DocumentTransformRunner', () => {
         let ran = false;
         const never = runner.hold(async () => (ran = true), { ...EXPORT_OPTIONS, signal: queued.signal });
         queued.abort();
-        await expect(never).rejects.toThrow(BUSY_MESSAGE);
+        expect((await rejectionOf(never)).message).toContain(BUSY_MESSAGE);
         await active;
         expect(ran).toBe(false);
 
@@ -664,7 +669,7 @@ describe('DocumentTransformRunner', () => {
             { ...EXPORT_OPTIONS, signal: running.signal },
         );
         running.abort();
-        await expect(held).rejects.toThrow('The operation was aborted.');
+        expect((await rejectionOf(held)).message).toContain('The operation was aborted.');
         expect((await runner.run(makeRequest(), PREVIEW_OPTIONS)).ok).toBe(true);
         await runner.close();
     });

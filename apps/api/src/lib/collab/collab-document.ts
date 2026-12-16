@@ -322,7 +322,7 @@ export class CollabDocument {
         }
         this.closeTimer = setTimeout(() => {
             // A compaction in flight closes the document itself when it ends, or lingers it again.
-            if (this.closed || this.connections.size > 0 || this.compaction) return;
+            if (this.closed || this.compaction) return;
             // A close that failed leaves the document open, and then the Home's own close ends it.
             this.closeAfterLinger().catch(() => this.releaseLingerHold());
         }, CLOSE_LINGER_MS);

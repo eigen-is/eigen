@@ -167,7 +167,7 @@ describe('vCard merge + builder', () => {
         expect(out).toContain('NOTE;X-P="a:b":new note');
         const reparsed = parseVCard(out);
         expect(reparsed.notes).toBe('new note');
-        expect(reparsed.lines.find((l) => l.name === 'NOTE')!.params).toEqual([['X-P', 'a:b']]);
+        expect(reparsed.lines.find((l) => l.name === 'NOTE')?.params).toEqual([['X-P', 'a:b']]);
     });
 
     test('adding an email appends a bare EMAIL line before END:VCARD', () => {

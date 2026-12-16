@@ -25,6 +25,7 @@ import {
     drivePost,
     findOrFail,
     firstMountId,
+    freshUser,
     getTestContext,
 } from '../setup';
 
@@ -289,11 +290,15 @@ describe('The target of a whisper or an emote', () => {
         );
         expect(whisper.whisperTo).toBe(testRef(bob.id));
 
-        const seenBy = async (user: TestUser) =>
-            findOrFail(await messagesFor(user, chatId), (m) => m.id === whisper.id).content;
-        expect(await seenBy(alice())).toBe(`whispers to ${formatMention(testRef(bob.id))}: for Bob`);
-        expect(await seenBy(bob)).toBe('whispers to you: for Bob');
-        expect(await seenBy(charlie)).toBe(`whispers to ${formatMention(testRef(bob.id))}: [a few hushed words]`);
+        const seenBy = async (user: TestUser) => {
+            const { content, whisperTo } = findOrFail(await messagesFor(user, chatId), (m) => m.id === whisper.id);
+            return { content, whisperTo };
+        };
+        const toBob = `whispers to ${formatMention(testRef(bob.id))}`;
+        // The app's /reply answers the last whisper whose whisperTo is the reader.
+        expect(await seenBy(alice())).toEqual({ content: `${toBob}: for Bob`, whisperTo: testRef(bob.id) });
+        expect(await seenBy(bob)).toEqual({ content: 'whispers to you: for Bob', whisperTo: testRef(bob.id) });
+        expect(await seenBy(charlie)).toEqual({ content: `${toBob}: [a few hushed words]`, whisperTo: null });
     });
 
     test('a whisper to a reference outside the chat is refused and stores nothing', async () => {
@@ -318,8 +323,11 @@ describe('The target of a whisper or an emote', () => {
             await post(alice(), chatId, { content: 'hello', type: 'whisper', whisperTo: guest.email }),
         );
         expect(field.whisperTo).toBe(testRef(guest.email));
-        const read = (await messagesFor(guest, chatId)).map((m) => m.content);
-        expect(read).toEqual(['whispers to you: hi', 'whispers to you: hello']);
+        const read = (await messagesFor(guest, chatId)).map(({ content, whisperTo }) => ({ content, whisperTo }));
+        expect(read).toEqual([
+            { content: 'whispers to you: hi', whisperTo: testRef(guest.email) },
+            { content: 'whispers to you: hello', whisperTo: testRef(guest.email) },
+        ]);
     });
 
     test("a member's address as a whisper or emote target is refused by the server", async () => {
@@ -369,7 +377,7 @@ describe('The target of a whisper or an emote', () => {
     });
 
     test('a whisper or an emote at a former member still on the ACL is refused', async () => {
-        const former = await createTestUser(`former-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Former');
+        const former = await freshUser('Former');
         await deleteUserCompletely(former.id);
         const chatId = await chatWith();
         await writeOldAcl(chatId, [{ id: testRef(former.id), read: true, write: true }]);

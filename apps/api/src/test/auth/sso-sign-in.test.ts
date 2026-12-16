@@ -15,6 +15,7 @@ import { APP_PASSWORD_FRESH_MS, auth, getAuthDrizzleDb } from '../../lib/auth/au
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getMailDomain, getServerConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getUserByEmail } from '../../lib/user';
+import { rejectionOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -24,10 +25,10 @@ import {
     createTestUser,
     extractSessionToken,
     firstMountId,
+    freshUser,
     getTestContext,
     hasSession,
     present,
-    rejectionOf,
     signsIn,
 } from '../setup';
 import {
@@ -167,7 +168,7 @@ describe('signing in through a login system', () => {
         const email = `ida-${crypto.randomUUID()}@${domain}`;
         const ida = await createTestUser(email, 'testpassword123', 'Ida');
         const profile = { sub: crypto.randomUUID(), email, name: 'Ida' };
-        expect(refusal(await signInAs(providerId, profile))).not.toBeNull();
+        expect(refusal(await signInAs(providerId, profile))).toBe('account not linked');
         expect(loginsOf(ida.id).filter((login) => login.providerId === providerId)).toHaveLength(0);
         mark(ida.id);
         expect((await signInAs(providerId, profile)).headers.get('location')).toBe(LOGIN_PAGE);
@@ -238,7 +239,7 @@ describe('signing in through a login system', () => {
         const email = `Jan.Doe-1@${domain}`;
         const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Jan Doe' });
         expect(res.headers.get('location')).toBe(LOGIN_PAGE);
-        expect(await getUserByEmail(email.toLowerCase())).not.toBeNull();
+        expect((await getUserByEmail(email.toLowerCase()))?.email).toBe(email.toLowerCase());
     });
 
     test('an address in capitals from the login system signs in and links the marked account', async () => {
@@ -358,7 +359,9 @@ describe('signing in through a login system', () => {
         expect(await hasSession(token)).toBe(false);
         expect(loginsOf(leaId).filter((login) => login.providerId === providerId)).toHaveLength(0);
         expect((await getUserByEmail(email))?.emailVerified).toBe(false);
-        await expect(verifyProtocolAuth(email, appPassword.key, 'mail')).rejects.toThrow('Unauthorized');
+        expect((await rejectionOf(verifyProtocolAuth(email, appPassword.key, 'mail'))).message).toContain(
+            'Unauthorized',
+        );
         expect(await signsIn(email, 'new-password-1')).toBe(true);
         // Marked, the account would link again, so it is the admin guard that refuses it.
         mark(leaId);
@@ -382,7 +385,9 @@ describe('signing in through a login system', () => {
         });
         expect(reset.status).toBe(200);
         expect(await hasSession(token)).toBe(false);
-        await expect(verifyProtocolAuth(email, appPassword.key, 'mail')).rejects.toThrow('Unauthorized');
+        expect((await rejectionOf(verifyProtocolAuth(email, appPassword.key, 'mail'))).message).toContain(
+            'Unauthorized',
+        );
         expect(loginsOf(ivoId).map((login) => login.providerId)).toEqual(['credential']);
         expect((await getUserByEmail(email))?.emailVerified).toBe(false);
         expect(refusal(await signInAs(providerId, { sub, email, name: 'Ivo' }))).toBe('account not linked');
@@ -449,7 +454,7 @@ describe('signing in through a login system', () => {
     });
 
     test('a password member and a call on the server make an app password from any session', async () => {
-        const member = await createTestUser(`rob-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Rob');
+        const member = await freshUser('Rob');
         await age(member.sessionToken);
         expect((await createAppPassword(member.sessionToken)).status).toBe(200);
 

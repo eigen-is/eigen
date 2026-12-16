@@ -1,22 +1,30 @@
 import { describe, expect, test } from 'bun:test';
 import { RWLock } from '../../utils/rw-lock';
+import { rejectionOf } from '../rejection-test-helpers';
 
 // Pure deferreds: a grant the lock withholds either reorders `order` or deadlocks the test.
 describe('RWLock', () => {
     test('two shared holders overlap', async () => {
         const lock = new RWLock();
+        const order: string[] = [];
         const aIn = Promise.withResolvers<void>();
         const bIn = Promise.withResolvers<void>();
         await Promise.all([
             lock.shared(async () => {
+                order.push('a');
                 aIn.resolve();
                 await bIn.promise;
+                order.push('a-end');
             }),
             lock.shared(async () => {
+                order.push('b');
                 bIn.resolve();
                 await aIn.promise;
+                order.push('b-end');
             }),
         ]);
+
+        expect(order.slice(0, 2).sort()).toEqual(['a', 'b']);
     });
 
     test('an exclusive waits for a shared holder and excludes a later shared', async () => {
@@ -95,7 +103,7 @@ describe('RWLock', () => {
             throw new Error('boom');
         });
         const next = lock.exclusive(async () => 'next');
-        await expect(failing).rejects.toThrow('boom');
+        expect((await rejectionOf(failing)).message).toContain('boom');
         expect(await next).toBe('next');
     });
 

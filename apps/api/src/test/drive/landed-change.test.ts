@@ -10,7 +10,8 @@ import * as thumbnails from '../../lib/shared/thumbnails';
 import type { User } from '../../lib/user';
 import { getUserById } from '../../lib/user';
 import * as references from '../../lib/user/references';
-import { getTestContext, rejectionOf, TEST_PNG_BYTES } from '../setup';
+import { rejectionOf } from '../rejection-test-helpers';
+import { getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // A change that has landed in the tree stays a success when the work after it fails, such as
 // telling the watchers. The caller sees the change, and no temp file stays behind.
@@ -77,9 +78,9 @@ describe('a change that has landed', () => {
             return committed;
         });
         try {
-            const result = await home.drive
-                .writeFileContent(mount.id, file.id, new Blob(['two']).stream(), { user: alice })
-                .catch((e: unknown) => e);
+            const result = await rejectionOf(
+                home.drive.writeFileContent(mount.id, file.id, new Blob(['two']).stream(), { user: alice }),
+            );
 
             expect(result).toBeInstanceOf(ApiError);
             expect(result instanceof ApiError && result.status).toBe(404);

@@ -24,8 +24,9 @@ import { captureCollabSource } from '../../lib/document/transform/collab-source'
 import { getHome } from '../../lib/home/get-home';
 import { seedBand, seedEigendoc } from '../fixtures/golden-documents';
 import { readPersistedDoc } from '../fixtures/transform-results';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { driveGet, drivePost, getTestContext, rejectionOf } from '../setup';
+import { driveGet, drivePost, getTestContext } from '../setup';
 
 const extensions = getDocExtensions();
 const schema = getSchema(extensions);

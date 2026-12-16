@@ -5,7 +5,7 @@ import type { Contact } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
 import { davRequest } from '../dav-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, findOrFail, freshUser, getTestContext } from '../setup';
 
 const LONG_TEXT = 'x'.repeat(713);
 
@@ -20,7 +20,7 @@ describe('the REST contact bounds against what a CardDAV PUT stores', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        user = await createTestUser('card-bounds@test.eigen.is', 'testpassword123', 'Card Bounds');
+        user = await freshUser('Card Bounds');
 
         const put = await davRequest('PUT', `/dav/addressbooks/${user.id}/contacts/wide-card.vcf`, {
             email: user.email,

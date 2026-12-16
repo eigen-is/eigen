@@ -163,7 +163,7 @@ describe('addressOwner', () => {
 
     // As a marked row left behind, which the save never writes.
     test('an alias of a team with no main address is free', async () => {
-        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'No Main Address');
+        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `No Main Address ${crypto.randomUUID()}`);
         const extra = fresh('orphan');
         giveExtra(extra, teamId);
         expect(await addressOwner(extra)).toEqual({ kind: 'free' });

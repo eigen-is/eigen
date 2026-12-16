@@ -1,7 +1,3 @@
-// An account's name keeps at most MEMBER_NAME_MAX_LENGTH characters where no form stops it: the hook every new member
-// passes, as an identity provider's name does, and a person's own card, which a contact app may write. A card with no
-// name leaves the account its old one.
-
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { writeUserProfile } from '../../lib/user/profile';
@@ -10,6 +6,8 @@ import { createTestUser, getTestContext } from '../setup';
 
 const address = (what: string) => `${what}-${crypto.randomUUID()}@test.eigen.is`;
 
+// No form stops a name in the hook every new member passes, as an identity provider's name does, nor in a person's
+// own card, which a contact app may write.
 describe("An account's name", () => {
     beforeAll(async () => {
         await getTestContext();

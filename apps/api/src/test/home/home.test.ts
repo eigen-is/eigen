@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { orgOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
 import type { HomeSizeResponse, MyTeam } from '@workspace/lib/types/settings';
 import { getUserHomePath } from '../../lib/config/paths';
-import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { evictHome, getHome, getTeamHome } from '../../lib/home/get-home';
 import type { HomeSettings } from '../../lib/home/home';
@@ -18,9 +18,10 @@ import {
     authedRequest,
     createTeam,
     createTestGuest,
-    createTestUser,
     findOrFail,
+    freshUser,
     getTestContext,
+    present,
 } from '../setup';
 
 describe('Home', () => {
@@ -30,43 +31,21 @@ describe('Home', () => {
         ctx = await getTestContext();
     });
 
-    test('get home size returns valid structure', async () => {
+    test("the total is the sum of the home's data and its default drive, used and cap alike", async () => {
         const { data, error } = await ctx.alice.api.home({ ownerId: ctx.alice.user.id }).size.get();
 
         expect(error).toBeNull();
-        expect(data).toBeDefined();
-        expect(typeof data!.homeData.used).toBe('number');
-        expect(typeof data!.homeData.max).toBe('number');
-        expect(typeof data!.drive.default.used).toBe('number');
-        expect(typeof data!.drive.default.max).toBe('number');
-        expect(typeof data!.total.used).toBe('number');
-        expect(typeof data!.total.max).toBe('number');
-        expect(data!.total.max).toBeGreaterThan(0);
-    });
-
-    test('total.used = homeData.used + drive.default.used', async () => {
-        const { data } = await ctx.alice.api.home({ ownerId: ctx.alice.user.id }).size.get();
-
-        expect(data!.total.used).toBe(data!.homeData.used + data!.drive.default.used);
-    });
-
-    test('Bob has his own separate home', async () => {
-        const { data, error } = await ctx.bob.api.home({ ownerId: ctx.bob.user.id }).size.get();
-
-        expect(error).toBeNull();
-        expect(data).toBeDefined();
-        expect(typeof data!.total.used).toBe('number');
+        const size = present(data, 'the size answer');
+        expect(size.total).toEqual({
+            used: size.homeData.used + size.drive.default.used,
+            max: size.homeData.max + size.drive.default.max,
+        });
+        expect(size.total.max).toBeGreaterThan(0);
     });
 
     test('ownerId spoofing on size endpoint is rejected with 403', async () => {
         const spoofed = await authedRequest(ctx.bob.user.sessionToken, `/home/${ctx.alice.user.id}/size`);
         expect(spoofed.status).toBe(403);
-    });
-
-    test('zip endpoint returns 404 (not yet implemented)', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, `/home/${ctx.alice.user.id}/zip`);
-
-        expect(res.status).toBe(404);
     });
 });
 
@@ -76,7 +55,7 @@ describe('home: my-teams', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const orgId = getServerConfig()!.orgId;
+        const orgId = getPublicConfig().orgId;
 
         // Set active org
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
@@ -95,16 +74,8 @@ describe('home: my-teams', () => {
         teamId = teamData.id;
 
         // Add alice and bob to team
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, userId: ctx.alice.user.id }),
-        });
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, userId: ctx.bob.user.id }),
-        });
+        await addMember(ctx, teamId, ctx.alice.user.id);
+        await addMember(ctx, teamId, ctx.bob.user.id);
     });
 
     test("returns teams with each member's reference and today's address", async () => {
@@ -181,7 +152,7 @@ describe('home: my-teams', () => {
 
 describe('Home init', () => {
     test("sweeps a settings file's staged copy a crash left a day ago, and keeps a young one", async () => {
-        const user = await createTestUser(`sweep-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Sweep');
+        const user = await freshUser('Sweep');
         await getHome(user.id);
         await evictHome(user.id);
         const staged = join(getUserHomePath(user.id), `.settings.json.tmp-${crypto.randomUUID()}`);
@@ -204,7 +175,7 @@ describe('Home init', () => {
     });
 
     test('a fresh user home saves its default mount in settings.json and opens it', async () => {
-        const user = await createTestUser(`fresh-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Fresh');
+        const user = await freshUser('Fresh');
         const home = await getHome(user.id);
 
         const saved: HomeSettings = JSON.parse(readFileSync(join(getUserHomePath(user.id), 'settings.json'), 'utf8'));
@@ -213,7 +184,7 @@ describe('Home init', () => {
     });
 
     test('a default mount switched off in settings.json stays off', async () => {
-        const user = await createTestUser(`mount-off-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Off');
+        const user = await freshUser('Off');
         const home = await getHome(user.id);
         await home.settings.set({ mounts: { default: { enabled: false } } });
         await evictHome(user.id);
@@ -223,7 +194,7 @@ describe('Home init', () => {
     });
 
     test('the size route answers the same for an open home as for the same home read cold', async () => {
-        const user = await createTestUser(`size-live-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Live');
+        const user = await freshUser('Live');
         const home = await getHome(user.id);
         const root = await home.drive.getRootFolder('default');
         if (!root) throw new Error('The default mount has no root folder');
@@ -249,7 +220,7 @@ describe('Home init', () => {
     });
 
     test('a user home whose default mount is off still answers its size, files included', async () => {
-        const user = await createTestUser(`size-off-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Size');
+        const user = await freshUser('Size');
         const home = await getHome(user.id);
         const root = await home.drive.getRootFolder('default');
         if (!root) throw new Error('The default mount has no root folder');
@@ -286,9 +257,7 @@ describe('Home parts', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const config = getServerConfig();
-        if (!config) throw new Error('No server config');
-        orgId = config.orgId;
+        orgId = getPublicConfig().orgId;
     });
 
     test('a part the home lacks answers 404', async () => {

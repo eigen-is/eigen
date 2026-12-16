@@ -187,16 +187,13 @@ export const driveContentRouter = new Elysia({ name: 'drive-content' })
     )
     .get(
         '/drive/:ownerId/:mountId/file/:pathId/preview',
-        async ({ params, user, set }): Promise<Buffer | undefined> => {
+        async ({ params, user, set, redirect }): Promise<Buffer | Response> => {
             const drive = await getReadDrive(params.ownerId, user);
             const { mount, path } = await drive.resolveFile(params.mountId, params.pathId);
-            const embedUrl = `/drive/${params.ownerId}/${params.mountId}/file/${params.pathId}/embed/preview`;
-            const result = await getScreenPreview(mount, path, embedUrl);
+            const result = await getScreenPreview(mount, path);
             if (!result) throw new ApiError(404, 'No preview available');
-            if (result.type === 'redirect') {
-                set.redirect = result.url;
-                return;
-            }
+            // Relative to this route, so it also holds behind a proxy that serves the API under a path.
+            if (result.type === 'redirect') return redirect('embed/preview');
             setCacheHeaders(set, PREVIEW_MAX_AGE_SECONDS);
             set.headers['Content-Type'] = result.contentType;
             // An SVG preview is the user's own bytes, so it goes out as /embed would serve it.

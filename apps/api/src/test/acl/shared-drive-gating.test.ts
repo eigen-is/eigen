@@ -5,6 +5,7 @@ import { SharedDrive } from '../../lib/drive/shared-drive';
 import { getHome } from '../../lib/home';
 import type { User } from '../../lib/user';
 import { getUserById } from '../../lib/user';
+import { statusOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, driveUpload, firstMountId, getTestContext } from '../setup';
 
@@ -45,7 +46,9 @@ describe('SharedDrive gating enumeration', () => {
         const token = ctx.alice.user.sessionToken;
         const aliceId = ctx.alice.user.id;
         const root = await driveGet(token, aliceId, mountId, 'root');
-        const folder = await drivePost(token, aliceId, mountId, `folder/${root.id}`, { folderName: 'Gating Probe' });
+        const folder = await drivePost(token, aliceId, mountId, `folder/${root.id}`, {
+            folderName: `Gating Probe ${crypto.randomUUID()}`,
+        });
         folderId = folder.id;
         const file = await driveUpload(
             token,
@@ -56,7 +59,7 @@ describe('SharedDrive gating enumeration', () => {
         );
         fileId = file.id;
         const doc = await drivePost(token, aliceId, mountId, `folder/${folderId}/create/doc`, {
-            fileName: 'Gating Doc',
+            fileName: `Gating Doc ${crypto.randomUUID()}`,
         });
         docId = doc.id;
 
@@ -130,7 +133,7 @@ describe('SharedDrive gating enumeration', () => {
         lockManager: {
             gate: 'ungated-by-design',
             reason: 'lock state is per-user; path ACL already checked in the WebDAV route',
-            call: async (sd) => expect(sd.lockManager).toBeDefined(),
+            call: async (sd) => expect(sd.lockManager).toBe((await getHome(ctx.alice.user.id)).drive.lockManager),
         },
         holdHome: {
             gate: 'ungated-by-design',
@@ -337,11 +340,6 @@ describe('SharedDrive gating enumeration', () => {
         // Owner-only (trash surface).
         restorePaths: { gate: 'denies', reason: 'owner-only', call: (sd) => sd.restorePaths(mountId, [fileId]) },
         listTrash: { gate: 'denies', reason: 'owner-only', call: (sd) => sd.listTrash(mountId) },
-        permanentlyDelete: {
-            gate: 'denies',
-            reason: 'owner-only',
-            call: (sd) => sd.permanentlyDelete(mountId, fileId),
-        },
         permanentlyDeletePaths: {
             gate: 'denies',
             reason: 'owner-only',
@@ -362,15 +360,9 @@ describe('SharedDrive gating enumeration', () => {
             const call = entry.call;
             if (!call) throw new Error(`classification for ${name} needs a call`);
             switch (entry.gate) {
-                case 'denies': {
-                    const err = await call(sd).then(
-                        () => null,
-                        (e: unknown) => e,
-                    );
-                    expect(err).toBeInstanceOf(ApiError);
-                    expect((err as ApiError).status).toBe(403);
+                case 'denies':
+                    expect(await statusOf(call(sd))).toBe(403);
                     break;
-                }
                 case 'denies-each':
                     expect(await call(sd)).toMatchObject({ failed: [{ id: fileId }] });
                     break;
@@ -400,7 +392,12 @@ describe('SharedDrive gating enumeration', () => {
         const home = await getHome(ctx.alice.user.id);
         const bob = await getUserById(ctx.bob.user.id);
         if (!bob) throw new Error('bob user not found');
-        const folder = await home.drive.createFolder(mountId, folderId, 'Read Only Probe', home.user);
+        const folder = await home.drive.createFolder(
+            mountId,
+            folderId,
+            `Read Only Probe ${crypto.randomUUID()}`,
+            home.user,
+        );
         const file = await home.drive.createFileFromData(
             mountId,
             folder.id,

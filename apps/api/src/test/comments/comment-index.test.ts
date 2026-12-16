@@ -14,12 +14,12 @@ import {
     authedRequest,
     call,
     chatPost,
-    createTestUser,
     driveGet,
     drivePost,
     drivePut,
     findOrFail,
     firstMountId,
+    freshUser,
     getTestContext,
 } from '../setup';
 
@@ -589,11 +589,7 @@ describe('Comment Index', () => {
 
         test('user without access gets 403 on list', async () => {
             const permDocId = await permDoc();
-            const stranger = await createTestUser(
-                `stranger-${crypto.randomUUID()}@test.eigen.is`,
-                'testpassword123',
-                'Stranger',
-            );
+            const stranger = await freshUser('Stranger');
             const res = await collabGet(stranger.sessionToken, ctx.alice.user.id, mountId, permDocId, 'comments');
             expect(res.status).toBe(403);
         });

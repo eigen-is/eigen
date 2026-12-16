@@ -1,42 +1,19 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
-import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { getHome } from '../../lib/home/get-home';
+import { makeSpyConn, syncUpdateMessage } from '../collab-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
-
-// Bun negotiates permessage-deflate but only deflates a frame when send() gets compress=true, so the
-// spy records that flag.
-type SpyConn = ServerWebSocket<undefined> & {
-    readyState: number;
-    sent: { bytes: number; compress: boolean | undefined }[];
-};
-
-function makeSpyConn(): SpyConn {
-    const conn = {
-        readyState: 1, // OPEN
-        sent: [] as { bytes: number; compress: boolean | undefined }[],
-        send(data: Uint8Array, compress?: boolean) {
-            conn.sent.push({ bytes: data.byteLength, compress });
-        },
-        close() {
-            conn.readyState = 3; // CLOSED
-        },
-    };
-    return conn as unknown as SpyConn;
-}
 
 function updateFrame(text: string): Uint8Array {
     const doc = new Y.Doc();
     doc.getMap('state').set(crypto.randomUUID(), text);
-    const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-    syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
+    const frame = syncUpdateMessage(doc);
     doc.destroy();
-    return encoding.toUint8Array(encoder);
+    return frame;
 }
 
 // What a fresh y-websocket client sends: sync step 1 with an empty state vector.
@@ -74,18 +51,19 @@ describe('Collab frame compression', () => {
         collab.subscribe(home.user, writer);
         collab.subscribe(home.user, peer);
         try {
-            peer.sent.length = 0;
+            // Bun negotiates permessage-deflate but deflates a frame only when send() gets compress=true.
+            const before = peer.compressed.length;
             await collab.handleMessage(writer, updateFrame('x'.repeat(64 * 1024)), async () => true);
             await collab.handleMessage(writer, updateFrame('y'), async () => true);
-            expect(peer.sent.map((f) => f.compress)).toEqual([true, false]);
+            expect(peer.compressed.slice(before)).toEqual([true, false]);
 
             const joiner = makeSpyConn();
             collab.subscribe(home.user, joiner);
-            joiner.sent.length = 0;
+            const joined = joiner.sent.length;
             await collab.handleMessage(joiner, syncStep1Frame(), async () => true);
-            expect(joiner.sent).toHaveLength(1);
-            expect(joiner.sent[0].bytes).toBeGreaterThan(64 * 1024);
-            expect(joiner.sent[0].compress).toBe(true);
+            expect(joiner.sent.slice(joined)).toHaveLength(1);
+            expect(joiner.sent[joined].byteLength).toBeGreaterThan(64 * 1024);
+            expect(joiner.compressed[joined]).toBe(true);
             collab.unsubscribe(joiner);
         } finally {
             collab.unsubscribe(writer);

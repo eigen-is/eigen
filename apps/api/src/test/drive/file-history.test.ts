@@ -40,7 +40,7 @@ import {
 const testActor = (name: string) => makeSyntheticUser(name.padEnd(32, '0'), name, `${name}@test`);
 const actorRef = (name: string) => testRef(name.padEnd(32, '0'));
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-file-history-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-file-history-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 const MOUNT_ID = 'test-mount';
 

@@ -25,6 +25,7 @@ import {
     drivePost,
     findOrFail,
     firstMountId,
+    freshUser,
     getTestContext,
 } from '../setup';
 
@@ -156,7 +157,7 @@ describe('New Anna gets nothing of old Anna on a card', () => {
 describe('An assignee is stored by reference', () => {
     test("a member is stored by id, given by id or by address, and mailed at today's address", async () => {
         await updateServerSettings({ notifications: { email: { userOnAssign: true } } });
-        const member = await createTestUser(`member-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Mo');
+        const member = await freshUser('Mo');
         const first = await docWithCard(member.email);
         const second = await docWithCard(member.email);
 

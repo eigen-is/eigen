@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { ZipStreamEntry } from '../../lib/core/zip';
 import { openZip, streamZip } from '../../lib/core/zip';
+import { rejectionOf } from '../rejection-test-helpers';
 
 const MODIFIED = new Date('2026-12-15T10:30:42Z');
 const LOCAL = 0x04034b50;
@@ -296,7 +297,7 @@ print(len(z.namelist()), z.testzip(), z.read('69999.txt').decode())
             return end.readUInt32LE(2 + 8);
         };
         expect(await written(3_932_107)).toBe(MAX32 - 1);
-        await expect(written(3_932_108)).rejects.toThrow('a holds far more than its size says');
+        expect((await rejectionOf(written(3_932_108))).message).toContain('a holds far more than its size says');
     });
 
     test('an entry and an offset past 4 GB, with ZIP64 only in the fields that need it', async () => {
@@ -368,7 +369,7 @@ describe('streamZip stops', () => {
     ])('at a name %s, with that entry closed', async (_, name, message) => {
         let closed = 0;
         const data = openData(() => closed++);
-        await expect(zipOf([file('a.txt'), file(name, data)])).rejects.toThrow(message);
+        expect((await rejectionOf(zipOf([file('a.txt'), file(name, data)]))).message).toContain(message);
         expect(closed).toBe(1);
     });
 
@@ -391,7 +392,7 @@ describe('streamZip stops', () => {
                 closed.push('walk');
             }
         }
-        await expect(Array.fromAsync(streamZip(walk()))).rejects.toBe(broken);
+        expect(await rejectionOf(Array.fromAsync(streamZip(walk())))).toBe(broken);
         expect(closed).toEqual(['walk']);
     });
 
@@ -401,7 +402,7 @@ describe('streamZip stops', () => {
             yield file('a.txt', bytesOf('a'));
             throw refused;
         }
-        await expect(Array.fromAsync(streamZip(walk()))).rejects.toBe(refused);
+        expect(await rejectionOf(Array.fromAsync(streamZip(walk())))).toBe(refused);
     });
 
     // Stop 1 is the local header, before the entry's first chunk is asked for, and stop 2 its first chunk.

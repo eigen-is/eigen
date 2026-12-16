@@ -11,6 +11,7 @@ import { evictHome, getTeamHome } from '../../lib/home/get-home';
 import type { TeamHome } from '../../lib/home/team-home';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { FakeS3Server } from '../fake-s3-server';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     addMember,
@@ -20,6 +21,7 @@ import {
     driveUpload,
     eventually,
     getTestContext,
+    present,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -69,8 +71,8 @@ describe('Changing a team mount', () => {
     }
 
     async function names(home: TeamHome, mountId: string): Promise<string[]> {
-        const root = await home.drive.getRootFolder(mountId);
-        return (await home.drive.getFolderContents(mountId, root!.id)).map((path) => path.name);
+        const root = present(await home.drive.getRootFolder(mountId), 'the root folder');
+        return (await home.drive.getFolderContents(mountId, root.id)).map((path) => path.name);
     }
 
     function objectCount(backing: string): number {
@@ -146,9 +148,10 @@ describe('Changing a team mount', () => {
             const { ownerId, home } = await newTeam();
             const mount = await home.addMount({ name: 'Checked', storageType: 's3', s3Config: bucketA });
 
-            await expect(
-                home.updateMount(mount.id, { s3Config: { ...bucketA, secretAccessKey: 'typo' } }),
-            ).rejects.toThrow('S3 connection failed');
+            expect(
+                (await rejectionOf(home.updateMount(mount.id, { s3Config: { ...bucketA, secretAccessKey: 'typo' } })))
+                    .message,
+            ).toContain('S3 connection failed');
 
             expect(home.closing).toBe(false);
             expect(await getTeamHome(ownerId)).toBe(home);
@@ -164,8 +167,8 @@ describe('Changing a team mount', () => {
         try {
             const { ownerId, home } = await newTeam();
             const mount = await home.addMount({ name: 'Before', storageType: 's3', s3Config: bucketA });
-            const root = await home.drive.getRootFolder(mount.id);
-            const doc = await home.drive.create(mount.id, root!.id, 'open', 'doc', home.user);
+            const root = present(await home.drive.getRootFolder(mount.id), 'the root folder');
+            const doc = await home.drive.create(mount.id, root.id, 'open', 'doc', home.user);
             await home.drive.getCollabDocument(mount.id, doc.id);
 
             // The edit dialog sends the saved bucket along with every rename.
@@ -187,8 +190,8 @@ describe('Changing a team mount', () => {
     test('a document open during a storage change closes with its edits saved', async () => {
         const { ownerId, home } = await newTeam();
         const mount = await home.addMount({ name: 'Docs', storageType: 'local' });
-        const root = await home.drive.getRootFolder(mount.id);
-        const created = await home.drive.create(mount.id, root!.id, 'edited', 'doc', home.user);
+        const root = present(await home.drive.getRootFolder(mount.id), 'the root folder');
+        const created = await home.drive.create(mount.id, root.id, 'edited', 'doc', home.user);
         const doc = await home.drive.getCollabDocument(mount.id, created.id);
         doc.doc.getText('body').insert(0, 'kept');
 
@@ -220,7 +223,10 @@ describe('Changing a team mount', () => {
             const before = readFileSync(settingsFile, 'utf8');
             answerCheck();
 
-            await expect(saving).rejects.toMatchObject({ status: 503, message: 'Reloading. Try again in a moment.' });
+            expect(await rejectionOf(saving)).toMatchObject({
+                status: 503,
+                message: 'Reloading. Try again in a moment.',
+            });
             expect(readFileSync(settingsFile, 'utf8')).toBe(before);
             expect(next.closing).toBe(false);
             expect(next.drive.getMountConfig(mount.id).s3Config).toEqual(bucketA);
@@ -234,7 +240,7 @@ describe('Changing a team mount', () => {
         const { home } = await newTeam();
         const closing = home.close();
 
-        await expect(home.addMount({ name: 'Refused', storageType: 'local' })).rejects.toMatchObject({
+        expect(await rejectionOf(home.addMount({ name: 'Refused', storageType: 'local' }))).toMatchObject({
             status: 503,
             message: 'Reloading. Try again in a moment.',
         });

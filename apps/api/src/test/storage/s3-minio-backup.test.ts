@@ -198,7 +198,7 @@ describe.skipIf(!live)('Backup round trip on a real S3 mount (MinIO)', () => {
         expect(await storage.delete(originalPngKey)).toBe(true);
         expect(await storage.delete(keyOf(metadataPath, textId))).toBe(true);
 
-        await restoreHome(artifact, userId, `minio-restore-${Date.now()}`);
+        await restoreHome(artifact, userId, `minio-restore-${crypto.randomUUID()}`);
 
         restoredPngKey = keyOf(metadataPath, pngId);
         restoredTextKey = keyOf(metadataPath, textId);

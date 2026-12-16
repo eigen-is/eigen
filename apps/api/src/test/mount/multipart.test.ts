@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { MultipartEvent } from '../../lib/multipart';
 import { MaxFileSizeExceededError, MultipartParseError, parseMultipartRequest } from '../../lib/multipart';
+import { rejectionOf } from '../rejection-test-helpers';
 
 const BOUNDARY = 'test-boundary-7MA4YWxkTrZu0gW';
 const enc = new TextEncoder();
@@ -162,7 +163,7 @@ describe('multipart parser', () => {
             body,
         });
 
-        await expect(collect(request, 1024)).rejects.toBeInstanceOf(MaxFileSizeExceededError);
+        expect(await rejectionOf(collect(request, 1024))).toBeInstanceOf(MaxFileSizeExceededError);
     });
 
     test('parses quoted filenames with escaped quotes and special characters', async () => {
@@ -228,7 +229,7 @@ describe('multipart parser', () => {
             headers: { 'content-type': 'application/json' },
             body: '{}',
         });
-        await expect(collect(request)).rejects.toBeInstanceOf(MultipartParseError);
+        expect(await rejectionOf(collect(request))).toBeInstanceOf(MultipartParseError);
     });
 
     test('parses a message with a 252-char boundary without hanging', async () => {
@@ -257,21 +258,21 @@ describe('multipart parser', () => {
             headers: { 'content-type': 'multipart/form-data' },
             body: 'x',
         });
-        await expect(collect(request)).rejects.toBeInstanceOf(MultipartParseError);
+        expect(await rejectionOf(collect(request))).toBeInstanceOf(MultipartParseError);
     });
 
     test('rejects a stream that does not start with the boundary', async () => {
         const request = requestOf([enc.encode('this is not multipart data at all, definitely long enough')]);
-        await expect(collect(request)).rejects.toBeInstanceOf(MultipartParseError);
+        expect(await rejectionOf(collect(request))).toBeInstanceOf(MultipartParseError);
     });
 
     test('rejects a truncated stream with no closing boundary', async () => {
         const message = filePart('file', 'a.txt', 'text/plain', 'truncated');
-        await expect(collect(requestOf([message]))).rejects.toBeInstanceOf(MultipartParseError);
+        expect(await rejectionOf(collect(requestOf([message])))).toBeInstanceOf(MultipartParseError);
     });
 
     test('rejects an oversized part header', async () => {
         const huge = `--${BOUNDARY}\r\nContent-Disposition: form-data; name="${'a'.repeat(64 * 1024)}"\r\n\r\nx\r\n`;
-        await expect(collect(requestOf([enc.encode(huge)]))).rejects.toBeInstanceOf(MultipartParseError);
+        expect(await rejectionOf(collect(requestOf([enc.encode(huge)])))).toBeInstanceOf(MultipartParseError);
     });
 });

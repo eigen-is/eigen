@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, mock, spyOn, test } from 'bun:test';
 import { ApiError } from '../../lib/core';
-import { evictHome, getHomeInTurn, HOME_OPENS_AT_ONCE, shutdownAllHomes } from '../../lib/home/get-home';
+import { atHome, evictHome, getHomeInTurn, HOME_OPENS_AT_ONCE, shutdownAllHomes } from '../../lib/home/get-home';
 import { Home } from '../../lib/home/home';
 import { createTestUser, eventually, getTestContext } from '../setup';
 
@@ -57,5 +57,7 @@ describe('A relay open that waits for a slot', () => {
         await shutdown;
 
         expect({ status, built: reached.has(queued.id) }).toEqual({ status: 503, built: false });
+        // The homes still being built when the shutdown began are closed too.
+        expect(cold.filter((owner) => atHome(owner.id))).toEqual([]);
     });
 });

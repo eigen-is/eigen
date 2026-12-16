@@ -9,6 +9,7 @@ import * as contactsSchema from '../../lib/contacts/schema';
 import { computeResourceEtag } from '../../lib/core';
 import { createVCard, parseVCard } from '../../lib/vcard';
 import { CONTACTS_TEST_ROOT, cardTextOf, makeContacts, validContact } from '../contacts-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 
 beforeAll(() => {
     rmSync(CONTACTS_TEST_ROOT, { recursive: true, force: true });
@@ -38,14 +39,10 @@ describe('a label a card mints', () => {
     });
 });
 
-// The search re-serializes a 5 MiB card ~23 times, so its result is memoized per target size and uid length
-// (randomUUID is always 36 chars) — the exact-size check below still re-verifies it against the caller's uid.
-const paddingCache = new Map<string, { notesLength: number; companyLength: number }>();
-
 // The 5 MiB ceiling is a property of the assembled card, not of any single field, so a test that wants to
-// sit exactly on it has to pad one: NOTE carries the bulk (folded, so its cost per character isn't 1) and a
-// short ORG line — which never folds — tops the card up to the exact byte. createVCard is the same
-// serializer addContact writes through, so the file it produces lands on the searched-for size.
+// sit exactly on it has to pad one: NOTE carries the bulk (folded, 74 characters to 77 bytes) and a short ORG
+// line, which never folds, tops the card up to the exact byte. createVCard is the same serializer addContact
+// writes through, so the file it produces lands on the size; each probe serializes 5 MiB, so a few, not a search.
 function contactOfExactly(bytes: number, uid: string): CreateContactInput {
     const base = { firstName: 'Max', lastName: 'Bytes', email: [], phone: [] };
     const sizeOf = (notesLength: number, companyLength: number) =>
@@ -53,60 +50,43 @@ function contactOfExactly(bytes: number, uid: string): CreateContactInput {
             createVCard({ ...base, company: 'c'.repeat(companyLength), notes: 'n'.repeat(notesLength) }, uid),
         ).byteLength;
 
-    const cacheKey = `${bytes}:${uid.length}`;
-    let padding = paddingCache.get(cacheKey);
-    if (!padding) {
-        // Largest NOTE that still leaves room for the ORG top-up (its line is 'ORG:' + padding + CRLF).
-        let low = 0;
-        let high = bytes;
-        while (low < high) {
-            const mid = Math.ceil((low + high) / 2);
-            if (sizeOf(mid, 0) <= bytes - 64) low = mid;
-            else high = mid - 1;
+    // Aim the NOTE so about 32 bytes are left for the ORG line ('ORG:' + padding + CRLF).
+    let notesLength = Math.floor(((bytes - 32 - sizeOf(0, 0)) * 74) / 77);
+    for (let probe = 0; probe < 8; probe++) {
+        const gap = bytes - sizeOf(notesLength, 0);
+        if (gap >= 7 && gap <= 64) {
+            const companyLength = gap - 6;
+            if (sizeOf(notesLength, companyLength) !== bytes) break;
+            return { ...base, company: 'c'.repeat(companyLength), notes: 'n'.repeat(notesLength) };
         }
-        padding = { notesLength: low, companyLength: bytes - sizeOf(low, 0) - 6 };
-        paddingCache.set(cacheKey, padding);
+        notesLength += Math.floor(((gap - 32) * 74) / 77);
     }
-
-    const { notesLength, companyLength } = padding;
-    if (sizeOf(notesLength, companyLength) !== bytes)
-        throw new Error('could not build a card of exactly the target size');
-    return { ...base, company: 'c'.repeat(companyLength), notes: 'n'.repeat(notesLength) };
+    throw new Error('could not build a card of exactly the target size');
 }
 
-// Whichever test warms the padding cache pays the ~23-probe serializer search; the default 5s leaves it no
-// headroom on a machine loaded by the rest of the suite.
-const CEILING_TIMEOUT_MS = 20_000;
-
 describe('CARD_MAX_BYTES', () => {
-    test(
-        'a card exactly at the ceiling is stored',
-        async () => {
-            const { instance: contacts } = await makeContacts();
-            const db = contacts.db;
-            const id = await contacts.addContact(contactOfExactly(CARD_MAX_BYTES, crypto.randomUUID()));
+    test('a card exactly at the ceiling is stored', async () => {
+        const { instance: contacts } = await makeContacts();
+        const db = contacts.db;
+        const id = await contacts.addContact(contactOfExactly(CARD_MAX_BYTES, crypto.randomUUID()));
 
-            const row = db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get()!;
-            expect(row.vcard.byteLength).toBe(CARD_MAX_BYTES);
-        },
-        CEILING_TIMEOUT_MS,
-    );
+        const row = db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get();
+        expect(row?.vcard.byteLength).toBe(CARD_MAX_BYTES);
+    });
 
-    test(
-        'one byte over the ceiling is refused with 413, and stores nothing',
-        async () => {
-            const { instance: contacts } = await makeContacts();
-            const db = contacts.db;
-            const exact = contactOfExactly(CARD_MAX_BYTES, crypto.randomUUID());
-            const before = db.select().from(contactsSchema.contacts).all().length;
+    test('one byte over the ceiling is refused with 413, and stores nothing', async () => {
+        const { instance: contacts } = await makeContacts();
+        const db = contacts.db;
+        const exact = contactOfExactly(CARD_MAX_BYTES, crypto.randomUUID());
+        const before = db.select().from(contactsSchema.contacts).all().length;
 
-            // One more ORG character is one more byte on the card.
-            await expect(contacts.addContact({ ...exact, company: `${exact.company}c` })).rejects.toThrow(/too large/i);
+        // One more ORG character is one more byte on the card.
+        expect((await rejectionOf(contacts.addContact({ ...exact, company: `${exact.company}c` }))).message).toMatch(
+            /too large/i,
+        );
 
-            expect(db.select().from(contactsSchema.contacts).all().length).toBe(before);
-        },
-        CEILING_TIMEOUT_MS,
-    );
+        expect(db.select().from(contactsSchema.contacts).all().length).toBe(before);
+    });
 
     test('an update that would push a card over the ceiling is refused and leaves the stored card intact', async () => {
         const { instance: contacts } = await makeContacts();
@@ -114,9 +94,16 @@ describe('CARD_MAX_BYTES', () => {
         const id = await contacts.addContact(validContact({ firstName: 'Grower' }));
         const row = db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get()!;
 
-        await expect(
-            contacts.updateContact(id, validContact({ firstName: 'Grower', notes: 'n'.repeat(CARD_MAX_BYTES) })),
-        ).rejects.toThrow(/too large/i);
+        expect(
+            (
+                await rejectionOf(
+                    contacts.updateContact(
+                        id,
+                        validContact({ firstName: 'Grower', notes: 'n'.repeat(CARD_MAX_BYTES) }),
+                    ),
+                )
+            ).message,
+        ).toMatch(/too large/i);
 
         const after = db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get()!;
         expect(after.vcard).toEqual(row.vcard);
@@ -265,7 +252,7 @@ describe('Contacts label membership (CATEGORIES)', () => {
 
         // One transaction, so both cards carry the same new cardCtag and the book advanced exactly once.
         expect(rowOf(first).cardCtag).toBe(rowOf(second).cardCtag);
-        expect(db.select().from(contactsSchema.book).get()!.ctag).toBe(before[1].cardCtag + 1);
+        expect(db.select().from(contactsSchema.book).get()?.ctag).toBe(before[1].cardCtag + 1);
 
         // CATEGORIES stays membership truth: the renamed category re-resolves to the same label.
         const links = db
@@ -305,7 +292,7 @@ describe('Contacts label membership (CATEGORIES)', () => {
         expect(await cardTextOf(contacts, rowOf(intact).uri)).toContain('CATEGORIES:Fanned Out');
         expect(await cardTextOf(contacts, brokenBefore.uri)).toBe('not a vCard at all');
         expect(rowOf(broken).etag).toBe(brokenBefore.etag);
-        expect(db.select().from(contactsSchema.labels).where(eq(contactsSchema.labels.id, labelId)).get()!.name).toBe(
+        expect(db.select().from(contactsSchema.labels).where(eq(contactsSchema.labels.id, labelId)).get()?.name).toBe(
             'Fanned Out',
         );
     });
@@ -327,9 +314,9 @@ describe('Contacts label membership (CATEGORIES)', () => {
         // A second label already holding the new name: the rename's UPDATE trips labels.nameKey, and the
         // transaction rolls the member rewrite back with it.
         await contacts.addLabel({ name: 'Taken', color: '#222222' });
-        await expect(contacts.updateLabel(labelId, { name: 'Taken', color: '#111111' })).rejects.toThrow(
-            'A label with this name already exists',
-        );
+        expect(
+            (await rejectionOf(contacts.updateLabel(labelId, { name: 'Taken', color: '#111111' }))).message,
+        ).toContain('A label with this name already exists');
 
         expect(db.select().from(contactsSchema.labels).where(eq(contactsSchema.labels.id, labelId)).get()).toEqual(
             labelBefore,
@@ -338,7 +325,7 @@ describe('Contacts label membership (CATEGORIES)', () => {
             db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, contactId)).get(),
         ).toEqual(rowBefore);
         expect(await cardTextOf(contacts, rowBefore.uri)).toContain('CATEGORIES:Before');
-        expect(db.select().from(contactsSchema.book).get()!.ctag).toBe(ctagBefore);
+        expect(db.select().from(contactsSchema.book).get()?.ctag).toBe(ctagBefore);
         expect(await contacts.size()).toBe(bytesBefore);
     });
 
@@ -380,9 +367,9 @@ describe('Contacts label membership (CATEGORIES)', () => {
         const { instance: contacts, broadcasts } = await makeContacts();
         broadcasts.length = 0;
 
-        await expect(contacts.updateLabel(crypto.randomUUID(), { name: 'Ghost', color: '#000000' })).rejects.toThrow(
-            'Label not found',
-        );
+        expect(
+            (await rejectionOf(contacts.updateLabel(crypto.randomUUID(), { name: 'Ghost', color: '#000000' }))).message,
+        ).toContain('Label not found');
 
         expect(broadcasts).toEqual([]);
     });

@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { treaty } from '@elysiajs/eden';
@@ -13,15 +13,15 @@ import { getDataRoot, USER_HOMES_DIR } from '../../lib/config/paths';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
 import * as homeRelay from '../../lib/home/home-relay';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { authedRequest, createTestUser, eventually, getTestContext, present, TEST_DATA_DIR } from '../setup';
+import { authedRequest, eventually, freshUser, getTestContext, present, TEST_DATA_DIR } from '../setup';
 import { holdCaptures, removeServerRecords, serverRecords, waitForJob, writeServerRecord } from './backup-test-helpers';
 
 describe('Server backup routes', () => {
     // Its own backups folder, so the exact lists below see no archive another file left behind.
     const backupsDir = join(TEST_DATA_DIR, 'backups-server-routes');
     let ctx: TestContext;
-    let previousBackupsDir: string | undefined;
     let admin: TestUser;
     let adminApi: ReturnType<typeof treaty<App>>;
     let send: ReturnType<typeof spyOn<typeof homeRelay, 'pushToHomes'>>;
@@ -33,29 +33,26 @@ describe('Server backup routes', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        previousBackupsDir = process.env['EIGEN_BACKUPS_DIR'];
-        process.env['EIGEN_BACKUPS_DIR'] = backupsDir;
         // A user who never signed in has no home folder, and the job skips a row without one.
         await getHome(ctx.alice.user.id);
-        admin = await createTestUser(
-            `ada-server-backup-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Ada Admin',
-        );
+        admin = await freshUser('Ada Admin');
         await getAuthDrizzleDb().update(memberSchema).set({ role: 'admin' }).where(membership(admin.id));
         adminApi = treaty<App>(ctx.app, { headers: { cookie: `better-auth.session_token=${admin.sessionToken}` } });
         send = spyOn(homeRelay, 'pushToHomes').mockResolvedValue(undefined);
     });
 
+    beforeEach(() => {
+        process.env['EIGEN_BACKUPS_DIR'] = backupsDir;
+    });
+    // Before the folder goes back to the default, since the records it removes are in this one.
     afterEach(() => {
         removeServerRecords();
     });
+    restoreEnvAfterEach(['EIGEN_BACKUPS_DIR']);
 
     afterAll(async () => {
         send.mockRestore();
         await getAuthDrizzleDb().update(memberSchema).set({ role: 'member' }).where(membership(admin.id));
-        if (previousBackupsDir === undefined) delete process.env['EIGEN_BACKUPS_DIR'];
-        else process.env['EIGEN_BACKUPS_DIR'] = previousBackupsDir;
         rmSync(backupsDir, { recursive: true, force: true });
     });
 

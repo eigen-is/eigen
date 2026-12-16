@@ -35,6 +35,7 @@ import type { SheetSpec } from '../fixtures/sheets-book';
 import { bookOf, sheetsDocOf } from '../fixtures/sheets-book';
 import { formatsOf, validationsByCell } from '../fixtures/validations';
 import { exportXlsx, rowsXml, styleSheet, xlsxFixture } from '../fixtures/xlsx';
+import { rejectionOf } from '../rejection-test-helpers';
 import { driveGet, drivePost, getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // The raw XML, for what the import doesn't read back: the form a part is written in.
@@ -1448,7 +1449,7 @@ describe('Sheets xlsx export — the stored workbook', () => {
     test('a doc whose snapshot is the old v2 text is refused, not exported', async () => {
         const doc = sheetsDocOf([{ cells: { A1: 'x' } }]);
         doc.getMap('state').set('snapshot', '{"version":2,"computed":true,"sheets":[]}');
-        const refused = await exported(doc).catch((error: unknown) => error);
+        const refused = await rejectionOf(exported(doc));
         expect(refused).toBeInstanceOf(ApiError);
         expect(refused).toMatchObject({
             status: 409,

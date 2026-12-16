@@ -7,10 +7,11 @@ import type { Contacts } from '../../lib/contacts/contacts';
 import * as contactsSchema from '../../lib/contacts/schema';
 import { CONTACTS_TEST_ROOT, cardTextOf, makeContacts, validContact } from '../contacts-test-helpers';
 import { breakTransaction } from '../db-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import { ensureServer, present } from '../setup';
 
 const rowOf = (db: Contacts['db'], id: string) =>
-    db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get()!;
+    present(db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get(), 'the row');
 
 describe('a write that does not commit', () => {
     beforeAll(() => {
@@ -23,25 +24,33 @@ describe('a write that does not commit', () => {
         const id = await contacts.addContact(validContact({ firstName: 'Before', email: ['before@example.com'] }));
         const before = rowOf(db, id);
         const bytesBefore = await contacts.size();
-        const ctagBefore = db.select().from(contactsSchema.book).get()!.ctag;
+        const ctagBefore = present(db.select().from(contactsSchema.book).get(), 'the row').ctag;
 
         const restore = breakTransaction(contacts);
         try {
-            await expect(
-                contacts.updateContact(
-                    id,
-                    validContact({ firstName: 'After', email: ['before@example.com'], notes: 'never committed' }),
-                ),
-            ).rejects.toThrow('transaction boom');
+            expect(
+                (
+                    await rejectionOf(
+                        contacts.updateContact(
+                            id,
+                            validContact({
+                                firstName: 'After',
+                                email: ['before@example.com'],
+                                notes: 'never committed',
+                            }),
+                        ),
+                    )
+                ).message,
+            ).toContain('transaction boom');
         } finally {
             restore();
         }
 
         // The stored bytes are the resource: a failed write hands the reader the previous ones, unchanged.
         expect(await cardTextOf(contacts, before.uri)).not.toContain('never committed');
-        expect((await contacts.getCard(before.uri))!.etag).toBe(before.etag);
+        expect(present(await contacts.getCard(before.uri), 'the card').etag).toBe(before.etag);
         expect(rowOf(db, id)).toEqual(before);
-        expect(db.select().from(contactsSchema.book).get()!.ctag).toBe(ctagBefore);
+        expect(present(db.select().from(contactsSchema.book).get(), 'the row').ctag).toBe(ctagBefore);
         // The delta is applied only once the transaction returns, so a rollback leaves no drift.
         expect(await contacts.size()).toBe(bytesBefore);
     });
@@ -54,9 +63,13 @@ describe('a write that does not commit', () => {
 
         const restore = breakTransaction(contacts);
         try {
-            await expect(
-                contacts.addContact(validContact({ firstName: 'Orphan', email: ['orphan@example.com'] })),
-            ).rejects.toThrow('transaction boom');
+            expect(
+                (
+                    await rejectionOf(
+                        contacts.addContact(validContact({ firstName: 'Orphan', email: ['orphan@example.com'] })),
+                    )
+                ).message,
+            ).toContain('transaction boom');
         } finally {
             restore();
         }
@@ -69,7 +82,8 @@ describe('a write that does not commit', () => {
 
 describe('the book row at init', () => {
     const syncGenOf = (contacts: Contacts) =>
-        contacts.db.select().from(contactsSchema.book).where(eq(contactsSchema.book.id, 1)).get()!.syncGen;
+        present(contacts.db.select().from(contactsSchema.book).where(eq(contactsSchema.book.id, 1)).get(), 'the row')
+            .syncGen;
 
     test('is minted under a clock-seeded syncGen, and a later book gets its own', async () => {
         const seconds = Math.floor(Date.now() / 1000);
@@ -95,12 +109,12 @@ describe('deleting a contact', () => {
         const id = await contacts.addContact(validContact({ firstName: 'Doomed', email: ['doomed@example.com'] }));
         const row = rowOf(db, id);
         const bytesBefore = await contacts.size();
-        const ctagBefore = db.select().from(contactsSchema.book).get()!.ctag;
+        const ctagBefore = present(db.select().from(contactsSchema.book).get(), 'the row').ctag;
 
         await contacts.deleteContacts([id]);
 
         expect(await contacts.getCard(row.uri)).toBeNull();
-        expect(db.select().from(contactsSchema.book).get()!.ctag).toBeGreaterThan(ctagBefore);
+        expect(present(db.select().from(contactsSchema.book).get(), 'the row').ctag).toBeGreaterThan(ctagBefore);
         expect(
             db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get(),
         ).toBeUndefined();
@@ -109,8 +123,8 @@ describe('deleting a contact', () => {
                 .select()
                 .from(contactsSchema.contactTombstones)
                 .where(eq(contactsSchema.contactTombstones.uri, row.uri))
-                .get(),
-        ).toBeTruthy();
+                .get()?.uri,
+        ).toBe(row.uri);
         expect(await contacts.size()).toBe(bytesBefore - row.vcard.byteLength);
     });
 
@@ -119,7 +133,7 @@ describe('deleting a contact', () => {
         const db = contacts.db;
         const id = await contacts.addContact(validContact({ firstName: 'Keep', email: ['keep@example.com'] }));
         const row = rowOf(db, id);
-        const ctagBefore = db.select().from(contactsSchema.book).get()!.ctag;
+        const ctagBefore = present(db.select().from(contactsSchema.book).get(), 'the row').ctag;
         const tombstonesBefore = db.select().from(contactsSchema.contactTombstones).all();
         const bytesBefore = await contacts.size();
 
@@ -132,9 +146,9 @@ describe('deleting a contact', () => {
             restore();
         }
 
-        expect(await contacts.getCard(row.uri)).not.toBeNull();
+        expect((await contacts.getCard(row.uri))?.etag).toBe(row.etag);
         expect(rowOf(db, id)).toEqual(row);
-        expect(db.select().from(contactsSchema.book).get()!.ctag).toBe(ctagBefore);
+        expect(present(db.select().from(contactsSchema.book).get(), 'the row').ctag).toBe(ctagBefore);
         expect(db.select().from(contactsSchema.contactTombstones).all()).toEqual(tombstonesBefore);
         expect(await contacts.size()).toBe(bytesBefore);
     });
@@ -146,17 +160,20 @@ describe('deleting a contact', () => {
         const row = rowOf(db, id);
 
         await contacts.deleteContacts([id]);
-        const ctagAfterDelete = db.select().from(contactsSchema.book).get()!.ctag;
-        const tombstone = db
-            .select()
-            .from(contactsSchema.contactTombstones)
-            .where(eq(contactsSchema.contactTombstones.uri, row.uri))
-            .get()!;
+        const ctagAfterDelete = present(db.select().from(contactsSchema.book).get(), 'the row').ctag;
+        const tombstone = present(
+            db
+                .select()
+                .from(contactsSchema.contactTombstones)
+                .where(eq(contactsSchema.contactTombstones.uri, row.uri))
+                .get(),
+            'the row',
+        );
 
         // REST delete is idempotent, unlike the DAV one: an unknown id changes nothing at all.
         await contacts.deleteContacts([id]);
 
-        expect(db.select().from(contactsSchema.book).get()!.ctag).toBe(ctagAfterDelete);
+        expect(present(db.select().from(contactsSchema.book).get(), 'the row').ctag).toBe(ctagAfterDelete);
         expect(
             db
                 .select()
@@ -201,7 +218,10 @@ describe('birthday normalization at the seam', () => {
             { ifMatch: null, ifNoneMatch: '*' },
         );
         expect(put.ok).toBe(true);
-        const row = db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.uri, uri)).get()!;
+        const row = present(
+            db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.uri, uri)).get(),
+            'the row',
+        );
         expect((await contacts.getContactById(row.id))?.birthday).toBe('1973-10-03');
 
         // The app echoes the bare-date projection; the phone's compact BDAY must survive byte-for-byte.
@@ -224,7 +244,7 @@ describe('self-profile propagation', () => {
     test('a failed profile push still reports the committed self-card edit as saved', async () => {
         const { instance: contacts, broadcasts, user } = await makeContacts();
         const db = contacts.db;
-        const me = (await contacts.getMe())!;
+        const me = present(await contacts.getMe(), 'the own card');
         const before = rowOf(db, me.id);
 
         const profile = await import('../../lib/user/profile');
@@ -281,7 +301,7 @@ describe('self-profile propagation', () => {
 
     test('a self card with only a first name writes that name without a trailing space', async () => {
         const { instance: contacts, user } = await makeContacts();
-        const me = (await contacts.getMe())!;
+        const me = present(await contacts.getMe(), 'the own card');
 
         const profile = await import('../../lib/user/profile');
         const names: string[] = [];
@@ -309,19 +329,23 @@ describe('owner-contact seeding (one-shot latch)', () => {
         await ensureServer();
     });
     const ownerSeededFlag = (db: Contacts['db']) =>
-        db.select().from(contactsSchema.book).where(eq(contactsSchema.book.id, 1)).get()!.ownerSeeded;
+        present(db.select().from(contactsSchema.book).where(eq(contactsSchema.book.id, 1)).get(), 'the row')
+            .ownerSeeded;
 
     test('a deleted owner contact stays deleted across a re-init', async () => {
         const { getOrgOwner } = await import('../../lib/user/user');
-        const owner = (await getOrgOwner())!;
+        const owner = present(await getOrgOwner(), 'the owner');
         const setting = getServerSettings().onboarding.autoAddOwnerContact;
         await updateServerSettings({ onboarding: { autoAddOwnerContact: true } });
 
         try {
             const { instance: contacts } = await makeContacts();
             const db = contacts.db;
-            const seeded = (await contacts.getContacts()).find((c) => c.email.includes(owner.email))!;
-            expect(seeded).toBeTruthy();
+            const seeded = present(
+                (await contacts.getContacts()).find((c) => c.email.includes(owner.email)),
+                'the seeded owner',
+            );
+            expect(seeded.email).toEqual([owner.email]);
             expect(ownerSeededFlag(db)).toBe(1);
 
             await contacts.deleteContacts([seeded.id]);
@@ -358,7 +382,7 @@ describe('owner-contact seeding (one-shot latch)', () => {
 
     test('an owner configured only later still seeds exactly once', async () => {
         const userModule = await import('../../lib/user/user');
-        const owner = (await userModule.getOrgOwner())!;
+        const owner = present(await userModule.getOrgOwner(), 'the owner');
         let configured = false;
         const lookup = spyOn(userModule, 'getOrgOwner').mockImplementation(async () => (configured ? owner : null));
         const setting = getServerSettings().onboarding.autoAddOwnerContact;

@@ -1,7 +1,8 @@
 import { describe, expect, jest, test } from 'bun:test';
 import { getEventListeners } from 'node:events';
 import { eventLoopTurn, readChunks, streamBody } from '../../lib/core';
-import { countLoopTurns, rejectionOf } from '../setup';
+import { rejectionOf } from '../rejection-test-helpers';
+import { countLoopTurns } from '../setup';
 
 const IDLE_MS = 30_000;
 

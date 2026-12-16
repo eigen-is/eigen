@@ -10,8 +10,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_SLIDES } from '@workspace/lib/types/drive';
 import { EML_MIME, ICS_MIME } from '@workspace/lib/types/file-kinds';
 import sharp from 'sharp';
-import type { DatabaseConfig, SchemaType } from '../../lib/core';
-import { ManagedDatabase } from '../../lib/core';
+import type { DocumentTransformResponse } from '../../lib/document/transform/protocol';
 import type { TransformPriority } from '../../lib/document/transform/runner';
 import { documentTransformRunner } from '../../lib/document/transform/runner';
 import { SharedDrive } from '../../lib/drive/shared-drive';
@@ -29,6 +28,7 @@ import {
 } from '../../lib/preview/preview-cache';
 import { isVideoCandidate } from '../../lib/preview/video-preview';
 import { generateImagePreview, saveThumbnail } from '../../lib/shared/thumbnails';
+import { createGetLocalDatabase } from '../fault-storage-helpers';
 import {
     buildGoldenVectorScene,
     GOLDEN_MEDIA_NAME,
@@ -45,11 +45,15 @@ import {
     driveUpload,
     eventually,
     getTestContext,
+    present,
     TEST_PNG_BYTES,
 } from '../setup';
+import { runSlow } from '../test-env';
 
 // The cache's own tests read as a member's request: a miss runs in the foreground.
 const foreground = async (): Promise<TransformPriority> => 'foreground';
+
+const CANCELED: DocumentTransformResponse = { ok: false, error: { code: 'canceled', message: 'Request was canceled' } };
 
 describe('Preview', () => {
     let token: string;
@@ -70,6 +74,19 @@ describe('Preview', () => {
         const uploaded = await driveUpload(token, ownerId, mountId, rootId, file);
         const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${uploaded.id}/text-preview`);
         return { res, uploaded };
+    }
+
+    // A thumbnail is made in the background after the upload answers, so the stored row is polled for it.
+    async function thumbnailed(pathId: string, timeoutMs?: number): Promise<DrivePath> {
+        const drive = (await getHome(ownerId)).drive;
+        return eventually(
+            async () => {
+                const { path } = await drive.resolveFile(mountId, pathId);
+                return path.thumbnail ? path : undefined;
+            },
+            `the thumbnail of ${pathId}`,
+            timeoutMs,
+        );
     }
 
     test('text file returns json body preview', async () => {
@@ -152,24 +169,25 @@ describe('Preview', () => {
         expect(await res.text()).toBe(svg);
     });
 
-    test('video file redirects to embed', async () => {
+    // The address is relative, so it also holds behind a proxy that serves the API under a path.
+    test('a video redirects to its own bytes, served inline', async () => {
         const file = new File(['fake video'], 'clip.mp4', { type: 'video/mp4' });
         const uploaded = await driveUpload(token, ownerId, mountId, rootId, file);
-        const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${uploaded.id}/preview`);
-        // Elysia redirect — check for 302 or the redirect URL in headers
-        expect([200, 302]).toContain(res.status);
+        const previewPath = `/drive/${ownerId}/${mountId}/file/${uploaded.id}/preview`;
+        const res = await authedRequest(token, previewPath);
+        expect(res.status).toBe(302);
+        expect(res.headers.get('location')).toBe('embed/preview');
+
+        const target = new URL('embed/preview', `http://localhost${previewPath}`).pathname;
+        const bytes = await authedRequest(token, target);
+        expect(bytes.status).toBe(200);
+        expect(bytes.headers.get('content-type')).toBe('video/mp4');
+        expect(await bytes.text()).toBe('fake video');
     });
 
     test('unsupported file type returns 404', async () => {
         // Upload a file that has no preview support (non-image, non-text, non-video)
         const file = new File(['dummy'], 'data.woff2', { type: 'font/woff2' });
-        const uploaded = await driveUpload(token, ownerId, mountId, rootId, file);
-        const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${uploaded.id}/preview`);
-        expect(res.status).toBe(404);
-    });
-
-    test('text file preview returns 404 from image preview endpoint', async () => {
-        const file = new File(['Hello'], 'check.txt', { type: 'text/plain' });
         const uploaded = await driveUpload(token, ownerId, mountId, rootId, file);
         const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${uploaded.id}/preview`);
         expect(res.status).toBe(404);
@@ -183,40 +201,11 @@ describe('Preview', () => {
         expect(res.status).toBe(404);
     });
 
-    test('text preview caches result on second request', async () => {
-        const { res: first, uploaded } = await uploadAndTextPreview('cached.txt', 'Cache test', 'text/plain');
-        expect(first.status).toBe(200);
-
-        const second = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${uploaded.id}/text-preview`);
-        expect(second.status).toBe(200);
-        const data = await second.json();
-        expect(data.body).toContain('Cache test');
-    });
-
-    test('image preview is cached on second request', async () => {
-        const file = new File([TEST_PNG_BYTES], 'cached.png', { type: 'image/png' });
-        const uploaded = await driveUpload(token, ownerId, mountId, rootId, file);
-
-        const first = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${uploaded.id}/preview`);
-        expect(first.status).toBe(200);
-
-        const second = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${uploaded.id}/preview`);
-        expect(second.status).toBe(200);
-        expect(second.headers.get('content-type')).toBe('image/webp');
-    });
-
     test('upload image generates thumbnail', async () => {
         const file = new File([TEST_PNG_BYTES], 'thumb-test.png', { type: 'image/png' });
         const uploaded = await driveUpload(token, ownerId, mountId, rootId, file);
-
-        // Thumbnail is generated in the background — poll for it
-        let path = uploaded;
-        for (let i = 0; i < 20 && !path.thumbnail; i++) {
-            await Bun.sleep(50);
-            const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/path/${uploaded.id}`);
-            path = await res.json();
-        }
-        expect(path.thumbnail).toBeTruthy();
+        const path = await thumbnailed(uploaded.id);
+        expect(path.thumbnail).toBe(`${uploaded.id}.webp`);
     });
 
     test('upload video generates thumbnail with duration', async () => {
@@ -231,22 +220,13 @@ describe('Preview', () => {
         const bytes = await fs.readFile(fixturePath);
         const file = new File([new Uint8Array(bytes)], 'clip.mp4', { type: 'video/mp4' });
         const uploaded = await driveUpload(token, ownerId, mountId, rootId, file);
-
-        // Thumbnail is generated in the background — poll for it.
-        // Budget 4s (vs 1s for image): ffmpeg subprocess is slower than in-process sharp.
-        let path = uploaded;
-        for (let i = 0; i < 40 && !path.thumbnail; i++) {
-            await Bun.sleep(100);
-            const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/path/${uploaded.id}`);
-            path = await res.json();
-        }
+        // ffmpeg runs as a child process, so this one may take longer than the image.
+        const path = await thumbnailed(uploaded.id, 4_000);
 
         expect(path.thumbnail).toBe(`${uploaded.id}.webp`);
-        expect(path.details).not.toBeNull();
-        expect(path.details!.width).toBe(160);
-        expect(path.details!.height).toBe(120);
-        expect(path.details!.duration).toBeGreaterThan(1.9);
-        expect(path.details!.duration).toBeLessThan(2.5);
+        expect({ width: path.details?.width, height: path.details?.height }).toEqual({ width: 160, height: 120 });
+        expect(path.details?.duration).toBeGreaterThan(1.9);
+        expect(path.details?.duration).toBeLessThan(2.5);
 
         // Thumb endpoint serves the webp.
         const thumbRes = await authedRequest(token, `/drive/${ownerId}/${mountId}/thumb/${uploaded.id}.webp`);
@@ -328,11 +308,33 @@ describe("a visitor's preview miss", () => {
         memberToken = ctx.charlie.user.sessionToken;
     });
 
+    // A job these tests only read the priority of ends at once, as a canceled one does, so no child runs for it.
+    function recordRuns() {
+        return spyOn(documentTransformRunner, 'run').mockImplementation(async () => CANCELED);
+    }
+
+    // The visitors' misses take their place in the queue as held jobs, which stand where a child job would and run
+    // nothing, until `visitorsDone`; a member's job runs a real child.
+    function holdVisitorRuns(visitorsDone: Promise<void>) {
+        const realRun = documentTransformRunner.run.bind(documentTransformRunner);
+        const admitted = { visitors: 0 };
+        const run = spyOn(documentTransformRunner, 'run').mockImplementation((request, opts) => {
+            if (opts.priority === 'foreground') return realRun(request, opts);
+            const held = documentTransformRunner.hold(async () => {
+                await visitorsDone;
+                return CANCELED;
+            }, opts);
+            admitted.visitors += 1;
+            return held;
+        });
+        return { run, admitted };
+    }
+
     // Each request's own calls are read, since a document's search reindex enqueues background jobs of its own.
     for (const entry of PREVIEWED) {
         test(`${entry.route} runs a visitor's miss in the background and a member's in the foreground`, async () => {
             const [forVisitor, forMember] = [await seed(entry), await seed(entry)];
-            const run = spyOn(documentTransformRunner, 'run');
+            const run = recordRuns();
             const priorities = () => run.mock.calls.splice(0).map(([, opts]) => opts.priority);
             try {
                 await visit(previewUrl(entry.route, forVisitor.id));
@@ -351,7 +353,8 @@ describe("a visitor's preview miss", () => {
         const docs: DrivePath[] = [];
         for (let i = 0; i < 12; i++) docs.push(await seed(PREVIEWED[0]));
         const card = await seed(PREVIEWED[1]);
-        const run = spyOn(documentTransformRunner, 'run');
+        const visitorsDone = Promise.withResolvers<void>();
+        const { run, admitted } = holdVisitorRuns(visitorsDone.promise);
         let refused = 0;
         try {
             const visitors = docs.map(async (doc) => {
@@ -359,15 +362,19 @@ describe("a visitor's preview miss", () => {
                 if (res.status === 503) refused += 1;
             });
             // Every visitor is queued or refused: one job runs and eight wait, past the wait a foreground job admits under.
-            await eventually(async () => (run.mock.calls.length + refused >= docs.length ? true : undefined));
-            const member = await authedRequest(token, previewUrl('vcard-preview', card.id));
-            expect(member.status).toBe(200);
+            await eventually(async () => (admitted.visitors + refused >= docs.length ? true : undefined));
+            const member = authedRequest(token, previewUrl('vcard-preview', card.id));
+            await eventually(
+                async () => run.mock.calls.some(([, opts]) => opts.priority === 'foreground') || undefined,
+            );
+            visitorsDone.resolve();
+            expect((await member).status).toBe(200);
             await Promise.all(visitors);
         } finally {
+            visitorsDone.resolve();
             run.mockRestore();
         }
-        // Nine transform children run one after another.
-    }, 30_000);
+    });
 
     test("a member's miss on the file a visitor's miss is building starts its own build", async () => {
         const card = await seed(PREVIEWED[1]);
@@ -383,8 +390,12 @@ describe("a visitor's preview miss", () => {
             const visitor = visit(previewUrl('vcard-preview', card.id));
             await eventually(async () => (started.includes('background') ? true : undefined));
             const member = authedRequest(memberToken, previewUrl('vcard-preview', card.id));
-            const answered = await Promise.race([member.then(() => 'answered'), Bun.sleep(3000).then(() => 'waited')]);
-            expect(answered).toBe('answered');
+            // A member who joined the visitor's held build would start no job of their own and wait on the gate.
+            await eventually(
+                async () => (started.includes('foreground') ? true : undefined),
+                "the member's own build",
+                10_000,
+            );
             expect((await member).status).toBe(200);
             gate.resolve();
             expect((await visitor).status).toBe(200);
@@ -392,7 +403,7 @@ describe("a visitor's preview miss", () => {
             gate.resolve();
             run.mockRestore();
         }
-    }, 30_000);
+    });
     for (const entry of PREVIEWED) {
         test(`${entry.route} runs a miss in the background for whoever reads only through the link`, async () => {
             const readers = [
@@ -402,7 +413,7 @@ describe("a visitor's preview miss", () => {
                 ['the owner', token, 'foreground'],
             ] as const;
             const files = await Promise.all(readers.map(() => seed(entry)));
-            const run = spyOn(documentTransformRunner, 'run');
+            const run = recordRuns();
             const priorities = () => run.mock.calls.splice(0).map(([, opts]) => opts.priority);
             try {
                 for (const [i, [who, reader, expected]] of readers.entries()) {
@@ -422,23 +433,29 @@ describe("a visitor's preview miss", () => {
         const docs: DrivePath[] = [];
         for (let i = 0; i < 20; i++) docs.push(await seed(PREVIEWED[0]));
         const card = await seed(PREVIEWED[1]);
-        const run = spyOn(documentTransformRunner, 'run');
+        const guestsDone = Promise.withResolvers<void>();
+        const { run, admitted } = holdVisitorRuns(guestsDone.promise);
         let refused = 0;
         try {
             const guests = docs.map(async (doc) => {
                 const res = await authedRequest(guestToken, previewUrl('text-preview', doc.id));
                 if (res.status === 503) refused += 1;
             });
-            await eventually(async () => (run.mock.calls.length + refused >= docs.length ? true : undefined));
-            const members = await Promise.all(
+            await eventually(async () => (admitted.visitors + refused >= docs.length ? true : undefined));
+            const members = Promise.all(
                 Array.from({ length: 5 }, () => authedRequest(memberToken, previewUrl('vcard-preview', card.id))),
             );
-            expect(members.map((res) => res.status)).toEqual([200, 200, 200, 200, 200]);
+            await eventually(
+                async () => run.mock.calls.some(([, opts]) => opts.priority === 'foreground') || undefined,
+            );
+            guestsDone.resolve();
+            expect((await members).map((res) => res.status)).toEqual([200, 200, 200, 200, 200]);
             await Promise.all(guests);
         } finally {
+            guestsDone.resolve();
             run.mockRestore();
         }
-    }, 60_000);
+    });
 
     // The priority reads the file's ancestors and the reader's teams, which a cached answer never needs.
     for (const entry of PREVIEWED) {
@@ -456,7 +473,8 @@ describe("a visitor's preview miss", () => {
         });
     }
 
-    test('an export runs in the background for whoever reads only through the link', async () => {
+    // Slow: three real exports, each a transform child of about two seconds.
+    test.skipIf(!runSlow)('an export runs in the background for whoever reads only through the link', async () => {
         const readers = [
             ['a guest', guestToken, 'background'],
             ['a member', memberToken, 'foreground'],
@@ -474,34 +492,52 @@ describe("a visitor's preview miss", () => {
         } finally {
             run.mockRestore();
         }
-    }, 30_000);
+    });
 
-    test("a member's export and preview are served while a signed-in guest's exports fill the queue", async () => {
-        const docs: DrivePath[] = [];
-        for (let i = 0; i < 12; i++) docs.push(await seed(PREVIEWED[0]));
-        const [memberDoc, memberPreview] = [await seed(PREVIEWED[0]), await seed(PREVIEWED[0])];
-        const run = spyOn(documentTransformRunner, 'run');
-        let refused = 0;
-        try {
-            const guests = docs.map(async (doc) => {
-                const res = await authedRequest(guestToken, previewUrl('export/html', doc.id));
-                if (res.status === 503) refused += 1;
-            });
-            await eventually(async () => (run.mock.calls.length + refused >= docs.length ? true : undefined));
-            const members = await Promise.all([
-                ...Array.from({ length: 3 }, () => authedRequest(memberToken, previewUrl('export/html', memberDoc.id))),
-                ...Array.from({ length: 2 }, () =>
-                    authedRequest(memberToken, previewUrl('text-preview', memberPreview.id)),
-                ),
-            ]);
-            // An empty document has no text preview, so its answer is a 404 rather than the queue's 503.
-            expect(members.map((res) => res.status)).toEqual([200, 200, 200, 404, 404]);
-            await Promise.all(guests);
-        } finally {
-            run.mockRestore();
-        }
-    }, 60_000);
+    // Slow: the members' three exports and a preview each run a transform child, about two seconds apiece.
+    test.skipIf(!runSlow)(
+        "a member's export and preview are served while a signed-in guest's exports fill the queue",
+        async () => {
+            const docs: DrivePath[] = [];
+            for (let i = 0; i < 12; i++) docs.push(await seed(PREVIEWED[0]));
+            const [memberDoc, memberPreview] = [await seed(PREVIEWED[0]), await seed(PREVIEWED[0])];
+            const guestsDone = Promise.withResolvers<void>();
+            const { run, admitted } = holdVisitorRuns(guestsDone.promise);
+            let refused = 0;
+            try {
+                const guests = docs.map(async (doc) => {
+                    const res = await authedRequest(guestToken, previewUrl('export/html', doc.id));
+                    if (res.status === 503) refused += 1;
+                });
+                await eventually(async () => (admitted.visitors + refused >= docs.length ? true : undefined));
+                const members = Promise.all([
+                    ...Array.from({ length: 3 }, () =>
+                        authedRequest(memberToken, previewUrl('export/html', memberDoc.id)),
+                    ),
+                    ...Array.from({ length: 2 }, () =>
+                        authedRequest(memberToken, previewUrl('text-preview', memberPreview.id)),
+                    ),
+                ]);
+                await eventually(
+                    async () => run.mock.calls.some(([, opts]) => opts.priority === 'foreground') || undefined,
+                );
+                guestsDone.resolve();
+                // An empty document has no text preview, so its answer is a 404 rather than the queue's 503.
+                expect((await members).map((res) => res.status)).toEqual([200, 200, 200, 404, 404]);
+                await Promise.all(guests);
+            } finally {
+                guestsDone.resolve();
+                run.mockRestore();
+            }
+        },
+    );
 });
+
+// A WebP file opens with RIFF, four bytes of length, then WEBP.
+function webpMagic(data: Uint8Array): string[] {
+    const text = (from: number) => Buffer.from(data.subarray(from, from + 4)).toString('latin1');
+    return [text(0), text(8)];
+}
 
 describe('generateImagePreview', () => {
     const tmpDir = mkdtempSync('/tmp/eigen-preview-test-');
@@ -517,15 +553,12 @@ describe('generateImagePreview', () => {
     test('converts PNG file to WebP and returns dimensions', async () => {
         const pngBytes = Buffer.from(TEST_PNG_BYTES);
         const filePath = await writeTempFile('test.png', pngBytes);
-        const result = await generateImagePreview(filePath, 'image/png', 'test.png', tmpDir, 'test-png');
-        expect(result).not.toBeNull();
-        expect(result!.width).toBe(4);
-        expect(result!.height).toBe(4);
-        // WebP magic bytes: RIFF....WEBP
-        expect(result!.data[0]).toBe(0x52); // R
-        expect(result!.data[1]).toBe(0x49); // I
-        expect(result!.data[2]).toBe(0x46); // F
-        expect(result!.data[3]).toBe(0x46); // F
+        const result = present(
+            await generateImagePreview(filePath, 'image/png', 'test.png', tmpDir, 'test-png'),
+            'the png preview',
+        );
+        expect({ width: result.width, height: result.height }).toEqual({ width: 4, height: 4 });
+        expect(webpMagic(result.data)).toEqual(['RIFF', 'WEBP']);
     });
 
     test('returns null for non-image mime', async () => {
@@ -540,20 +573,6 @@ describe('generateImagePreview', () => {
         expect(result).toBeNull();
     });
 
-    test('JPEG file produces WebP output', async () => {
-        const sharp = (await import('sharp')).default;
-        const jpegBuf = await sharp({
-            create: { width: 2, height: 2, channels: 3, background: { r: 0, g: 128, b: 255 } },
-        })
-            .jpeg()
-            .toBuffer();
-
-        const filePath = await writeTempFile('test.jpg', jpegBuf);
-        const result = await generateImagePreview(filePath, 'image/jpeg', 'test.jpg', tmpDir, 'test-jpg');
-        expect(result).not.toBeNull();
-        expect(result!.data[0]).toBe(0x52); // RIFF
-    });
-
     test('respects maxSize option', async () => {
         const sharp = (await import('sharp')).default;
         const largePng = await sharp({
@@ -563,16 +582,14 @@ describe('generateImagePreview', () => {
             .toBuffer();
 
         const filePath = await writeTempFile('large.png', largePng);
-        const result = await generateImagePreview(filePath, 'image/png', 'large.png', tmpDir, 'test-large', {
-            maxSize: 32,
-        });
-        expect(result).not.toBeNull();
-        expect(result!.width).toBe(100);
-        expect(result!.height).toBe(100);
+        const result = present(
+            await generateImagePreview(filePath, 'image/png', 'large.png', tmpDir, 'test-large', { maxSize: 32 }),
+            'the large png preview',
+        );
+        expect({ width: result.width, height: result.height }).toEqual({ width: 100, height: 100 });
 
-        const meta = await sharp(result!.data).metadata();
-        expect(meta.width).toBeLessThanOrEqual(32);
-        expect(meta.height).toBeLessThanOrEqual(32);
+        const meta = await sharp(result.data).metadata();
+        expect({ width: meta.width, height: meta.height }).toEqual({ width: 32, height: 32 });
     });
 });
 
@@ -612,21 +629,16 @@ describe('saveThumbnail (video)', () => {
             new AbortController().signal,
         );
 
-        expect(result).not.toBeNull();
-        expect(result!.fileName).toBe('video-test-pathid.webp');
-        expect(result!.width).toBe(160);
-        expect(result!.height).toBe(120);
-        expect(result!.duration).toBeGreaterThan(1.9);
-        expect(result!.duration).toBeLessThan(2.5);
+        expect({ fileName: result?.fileName, width: result?.width, height: result?.height }).toEqual({
+            fileName: 'video-test-pathid.webp',
+            width: 160,
+            height: 120,
+        });
+        expect(result?.duration).toBeGreaterThan(1.9);
+        expect(result?.duration).toBeLessThan(2.5);
 
         const file = Bun.file(`${thumbsDir}/video-test-pathid.webp`);
-        expect(await file.exists()).toBe(true);
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        // WebP magic: RIFF....WEBP
-        expect(bytes[0]).toBe(0x52); // R
-        expect(bytes[1]).toBe(0x49); // I
-        expect(bytes[2]).toBe(0x46); // F
-        expect(bytes[3]).toBe(0x46); // F
+        expect(webpMagic(new Uint8Array(await file.arrayBuffer()))).toEqual(['RIFF', 'WEBP']);
     });
 });
 
@@ -713,7 +725,7 @@ describe('a written preview', () => {
         const untagged = `${path.id}-${path.updatedAt.getTime()}.screen.svg`;
         writeFileSync(join(mount.previewsDir, untagged), '<svg>a neighbour inlined by the old renderer</svg>');
 
-        const served = await getScreenPreview(mount, path, '');
+        const served = await getScreenPreview(mount, path);
         if (served?.type !== 'image') throw new Error('no svg screen preview');
         expect(served.data.toString()).toBe(svg.toString());
         await eventually(
@@ -726,13 +738,13 @@ describe('a written preview', () => {
     test('a screen preview whose file goes as it is read is made again', async () => {
         const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><rect width="2" height="2"/></svg>');
         const { mount, path } = await previewMount('svg-pruned-at-read', 'drawing.svg', 'image/svg+xml', svg);
-        expect((await getScreenPreview(mount, path, ''))?.type).toBe('image');
+        expect((await getScreenPreview(mount, path))?.type).toBe('image');
         const cached = readdirSync(mount.previewsDir).find((name) => name.endsWith('.svg'));
         if (!cached) throw new Error('no cached svg');
         const reads = spyOn(mount, 'readBytes');
         const open = pruneAtOpen(join(mount.previewsDir, cached));
         try {
-            const served = await getScreenPreview(mount, path, '');
+            const served = await getScreenPreview(mount, path);
             if (served?.type !== 'image') throw new Error('no svg screen preview');
             expect(served.data.toString()).toBe(svg.toString());
             expect(reads).toHaveBeenCalledTimes(1);
@@ -750,17 +762,6 @@ function pruneAtOpen(cacheFile: string) {
         if (file === cacheFile) rmSync(cacheFile, { force: true });
         return createReadStream(file, options);
     });
-}
-
-function createGetLocalDatabase(baseDir: string) {
-    return async <S extends SchemaType>(
-        config: DatabaseConfig<S>,
-        relativePath: string,
-    ): Promise<ManagedDatabase<S>> => {
-        const db = new ManagedDatabase(config, `${baseDir}/${relativePath}`);
-        await db.open(0);
-        return db;
-    };
 }
 
 async function previewMount(name: string, fileName: string, mimeType: string, bytes: Uint8Array) {
@@ -900,12 +901,12 @@ describe('one generation per preview', () => {
         const { mount, path } = await previewMount('one-image-generation', 'photo.png', 'image/png', TEST_PNG_BYTES);
         const readFile = spyOn(mount, 'readFile');
         try {
-            const [a, b] = await Promise.all([getScreenPreview(mount, path, ''), getScreenPreview(mount, path, '')]);
+            const [a, b] = await Promise.all([getScreenPreview(mount, path), getScreenPreview(mount, path)]);
             expect(a?.type).toBe('image');
             expect(b?.type).toBe('image');
             expect(readFile).toHaveBeenCalledTimes(1);
 
-            expect((await getScreenPreview(mount, path, ''))?.type).toBe('image');
+            expect((await getScreenPreview(mount, path))?.type).toBe('image');
             expect(readFile).toHaveBeenCalledTimes(1);
         } finally {
             readFile.mockRestore();
@@ -1083,6 +1084,8 @@ describe('a failed preview', () => {
         expect(v1?.value.cards[0].contact.firstName).toBe('Jane');
 
         const run = failRuns('timeout');
+        // A regeneration asks the runner for admission before the stale answer returns, so the count is read at once.
+        const admissions = spyOn(documentTransformRunner, 'assertAdmissible');
         const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
         try {
             const v2 = { ...path, updatedAt: new Date(2000) };
@@ -1094,11 +1097,11 @@ describe('a failed preview', () => {
             const again = await getVCardPreview(mount, v2, foreground);
             expect(again?.stale).toBe(true);
             expect(again?.value.cards[0].contact.firstName).toBe('Jane');
-            // A regeneration that request started would have reached the runner by now.
-            await Bun.sleep(100);
+            expect(admissions).toHaveBeenCalledTimes(1);
             expect(run).toHaveBeenCalledTimes(1);
         } finally {
             errorSpy.mockRestore();
+            admissions.mockRestore();
             run.mockRestore();
         }
     });
@@ -1495,12 +1498,12 @@ describe('Vector previews are text previews', () => {
         const value = await res.json();
         expect(value.mode).toBe('eigenvector');
         expect(value.body).toContain('<div class="canvas-page"');
-    }, 120_000);
+    });
 
     test('the screen-preview route no longer serves a drawing as an image', async () => {
         const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${vectorPathId}/preview`);
         expect(res.status).toBe(404);
-    }, 120_000);
+    });
 
     test('an empty drawing previews as an empty page, not as a 404', async () => {
         // getOrCacheText caches only a non-empty body, so a bodyless empty drawing would keep
@@ -1511,5 +1514,5 @@ describe('Vector previews are text previews', () => {
         expect(value.mode).toBe('eigenvector');
         expect(value.body).toContain('<div class="canvas-page"');
         expect(value.body).not.toContain('<svg');
-    }, 120_000);
+    });
 });

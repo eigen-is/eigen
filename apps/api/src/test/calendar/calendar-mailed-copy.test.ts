@@ -8,8 +8,9 @@ import { getHome } from '../../lib/home';
 import * as relay from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
 import { testRef } from '../reference-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail, rejectionOf } from '../setup';
+import { assertJson, authedRequest, ensureServer, eventually, findOrFail, freshUser } from '../setup';
 
 const VERIFIED = { verified: true, reason: 'dkim=pass' };
 
@@ -19,7 +20,7 @@ let sent: Mock<typeof mailer.sendMail>;
 
 beforeAll(async () => {
     await ensureServer();
-    mira = await createTestUser(`mailed-mira-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Mira Mailed');
+    mira = await freshUser('Mira Mailed');
     const calendars = await assertJson<CalendarItem[]>(
         await authedRequest(mira.sessionToken, `/calendar/${mira.id}/calendars`),
     );

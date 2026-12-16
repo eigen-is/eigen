@@ -14,6 +14,7 @@ import {
 import { breakTransaction } from '../db-test-helpers';
 import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 
 beforeAll(() => {
     rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
@@ -323,7 +324,7 @@ describe('moveEvent', () => {
         const moved = await seriesOf(harness, source, 'move-2@eigen', 'a.ics');
         await putResource(harness.instance, target, 'b.ics', vcal(vevent('move-2@eigen', 'Twin')));
 
-        await expect(harness.instance.moveEvent(source, moved.id, target)).rejects.toThrow(
+        expect((await rejectionOf(harness.instance.moveEvent(source, moved.id, target))).message).toContain(
             'The target calendar already holds this event',
         );
         expect((await harness.instance.listResources(source)).map((r) => r.uri)).toEqual(['a.ics']);
@@ -373,7 +374,9 @@ describe('moveEvent', () => {
 
         const restore = breakTransaction(calendar);
         try {
-            await expect(calendar.moveEvent(source, moved.id, target)).rejects.toThrow('transaction boom');
+            expect((await rejectionOf(calendar.moveEvent(source, moved.id, target))).message).toContain(
+                'transaction boom',
+            );
         } finally {
             restore();
         }

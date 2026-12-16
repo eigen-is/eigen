@@ -19,8 +19,9 @@ import { getPublicConfig } from '../../lib/config/server-config';
 import { writeSecurityLog } from '../../lib/security-log/security-log';
 import { listWaitlist } from '../../lib/waitlist/waitlist';
 import { restoreEnvAfterEach } from '../env-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import { securityLogText } from '../security-log-test-helpers';
-import { findOrFail, getTestContext, rejectionOf, TEST_DATA_DIR } from '../setup';
+import { findOrFail, getTestContext, TEST_DATA_DIR } from '../setup';
 
 // What setup leaves in data/server/ beside the allowlist, and an older server's auth database.
 const STRAY_FILES = ['users3.backup-20260101-000000.db', 'auth.db'];

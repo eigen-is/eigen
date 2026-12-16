@@ -40,17 +40,9 @@ import * as alerts from '../../lib/user/alert-owner';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { seedFile } from '../mount-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import {
-    countLoopTurns,
-    createTeam,
-    createTestUser,
-    eventually,
-    findOrFail,
-    getTestContext,
-    present,
-    rejectionOf,
-} from '../setup';
+import { countLoopTurns, createTeam, eventually, findOrFail, freshUser, getTestContext, present } from '../setup';
 import type { RealShapeHome } from './backup-test-helpers';
 import {
     alertTitlesTo,
@@ -98,9 +90,11 @@ describe('Server backup job', () => {
         ctx = await getTestContext();
         // A user who never signed in has no home folder, and the job skips a row without one.
         for (const user of [ctx.alice.user, ctx.bob.user, ctx.charlie.user]) await getHome(user.id);
-        sleeperId = (await createTestUser(`sleeper-${Date.now()}@test.eigen.is`, 'testpassword123', 'Sleeper')).id;
+        sleeperId = (await freshUser('Sleeper')).id;
         await getHome(sleeperId);
-        teamOwner = teamOwnerId(await createTeam(ctx, getPublicConfig().orgId, `Server Job Team ${Date.now()}`));
+        teamOwner = teamOwnerId(
+            await createTeam(ctx, getPublicConfig().orgId, `Server Job Team ${crypto.randomUUID()}`),
+        );
         await getHome(teamOwner);
         realShape = await realShapeHome();
     });
@@ -255,7 +249,7 @@ describe('Server backup job', () => {
 
     test('a home backed up with warnings ends the job done, alerts the owner once, and the status turns yellow', async () => {
         const relay = quietRelay();
-        const damaged = await createTestUser(`warned-${Date.now()}@test.eigen.is`, 'testpassword123', 'Warned');
+        const damaged = await freshUser('Warned');
         const home = await getHome(damaged.id);
         const [mount] = home.drive.getMounts();
         const rootId = present(await mount.getRootFolder(), 'the root folder').id;
@@ -326,7 +320,7 @@ describe('Server backup job', () => {
 
     test('a home deleted during the backup is skipped, without failing the job or alerting anyone', async () => {
         const relay = quietRelay();
-        const doomed = await createTestUser(`doomed-${Date.now()}@test.eigen.is`, 'testpassword123', 'Doomed');
+        const doomed = await freshUser('Doomed');
         const deleted = doomed.id;
         await getHome(deleted);
         // Just before the job takes the home's slot: during the capture the deletion answers 409.
@@ -351,7 +345,7 @@ describe('Server backup job', () => {
 
     test('a home marked deleted whose row is still there is skipped, not failed', async () => {
         quietRelay();
-        const marked = await createTestUser(`marked-${Date.now()}@test.eigen.is`, 'testpassword123', 'Marked');
+        const marked = await freshUser('Marked');
         await getHome(marked.id);
         spies.push(
             spyOn(jobs, 'waitForHomeSlot').mockImplementation(async (ownerId, holder) => {
@@ -372,7 +366,7 @@ describe('Server backup job', () => {
 
     test('deleting a user mid-capture answers 409, and the home is archived', async () => {
         quietRelay();
-        const kept = await createTestUser(`mid-capture-${Date.now()}@test.eigen.is`, 'testpassword123', 'Kept');
+        const kept = await freshUser('Kept');
         await getHome(kept.id);
         let refused: unknown = null;
         // From inside the capture, past openHome, and straight into better-auth so only the
@@ -380,7 +374,7 @@ describe('Server backup job', () => {
         const { internalAdapter } = await auth.$context;
         spies.push(
             spyOn(snapshotModule, 'snapshotHome').mockImplementation(async (home, dir, options) => {
-                if (home.user.id === kept.id) refused = await internalAdapter.deleteUser(kept.id).catch((e) => e);
+                if (home.user.id === kept.id) refused = await rejectionOf(internalAdapter.deleteUser(kept.id));
                 return snapshotHome(home, dir, options);
             }),
         );

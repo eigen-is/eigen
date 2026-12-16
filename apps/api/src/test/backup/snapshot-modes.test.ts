@@ -23,19 +23,19 @@ import { deleteUserCompletely } from '../../lib/user/delete-user';
 import type { FaultStorage } from '../fault-storage-helpers';
 import { createHomeFaultMount, provisionDoc, registerFaultMount, unregisterFaultMount } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
 import {
     addMember,
     assertJson,
     authedRequest,
     createTeam,
-    createTestUser,
     drivePost,
     driveUpload,
     findOrFail,
+    freshUser,
     getTestContext,
     present,
-    rejectionOf,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -102,7 +102,7 @@ async function snapshotWhileVanishing(
 
 beforeAll(async () => {
     const ctx = await getTestContext();
-    user = await createTestUser(`backup-modes-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Backup Modes');
+    user = await freshUser('Backup Modes');
     home = await getHome(user.id);
 
     const mounts = await assertJson<{ id: string }[]>(
@@ -448,11 +448,7 @@ describe('Backup of an enabled mount being added', () => {
     // Adding a mount writes settings.json before the drive creates the folder: a capture in between must not fail.
     test('a mount in settings with no folder yet is skipped, not a failure', async () => {
         await getTestContext();
-        const owner = await createTestUser(
-            `backup-modes-adding-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Modes Adding',
-        );
+        const owner = await freshUser('Modes Adding');
         const ownerHome = await getHome(owner.id);
         await ownerHome.settings.set({
             mounts: { adding: { storageType: 'local', maxSizeMB: 100, enabled: true, name: 'Adding' } },
@@ -470,11 +466,7 @@ describe('Backup of an enabled mount the drive could not open', () => {
     // that mount's files, verify and pass: a restore would bring it back empty.
     test('fails the capture, naming the mount', async () => {
         await getTestContext();
-        const owner = await createTestUser(
-            `backup-modes-broken-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Modes Broken',
-        );
+        const owner = await freshUser('Modes Broken');
         const ownerHome = await getHome(owner.id);
         await ownerHome.settings.set({
             mounts: { broken: { storageType: 'local', maxSizeMB: 100, enabled: true, name: 'Broken' } },

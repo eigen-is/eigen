@@ -8,7 +8,7 @@ import { Mount } from '../../lib/mount/mount';
 import { countBackingRows, createFaultMount, createGetLocalDatabase, provisionDoc } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-document-db-size-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-document-db-size-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
 const docSchema = {
