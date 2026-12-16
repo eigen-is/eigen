@@ -10,7 +10,7 @@ import { parseVCard, splitVCards } from '../../lib/vcard';
 import { CONTACTS_TEST_ROOT, makeContacts, stageAvatar, validContact } from '../contacts-test-helpers';
 import { waitFor } from '../fault-storage-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
-import { freshUser, getTestContext } from '../setup';
+import { freshUser, getTestContext, present } from '../setup';
 
 // The fixtures are built as text, LF-terminated, the way every desktop client writes an export — the
 // importer's own transcode/normalization is what the tests are pinning. The domain takes the file's
@@ -87,7 +87,7 @@ describe('Contacts export', () => {
 
     test('the self card exports without the server-owned X-EIGEN-ID', async () => {
         const { instance: contacts, user } = await makeContacts();
-        const me = (await contacts.getMe())!;
+        const me = present(await contacts.getMe(), 'the own card');
 
         const text = await contacts.exportCards([me.id]);
 
@@ -215,7 +215,10 @@ describe('Contacts import', () => {
             failed: 0,
         });
 
-        const added = (await contacts.getContacts()).find((c) => !before.has(c.id))!;
+        const added = present(
+            (await contacts.getContacts()).find((c) => !before.has(c.id)),
+            'the imported card',
+        );
         const card = parseVCard(await contacts.exportCards([added.id]));
         expect(card.uid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
         expect(card.firstName).toBe('Grace');

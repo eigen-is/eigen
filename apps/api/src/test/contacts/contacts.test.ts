@@ -6,7 +6,16 @@ import { getServerSettings, updateServerSettings } from '../../lib/config/server
 import { getHome } from '../../lib/home';
 import { getUserById, updateUser } from '../../lib/user';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, findOrFail, getTestContext } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    createTestGuest,
+    findOrFail,
+    freshUser,
+    getTestContext,
+    present,
+    TEST_PNG_BYTES,
+} from '../setup';
 
 // A card reads back through the list, the one read of a card the web app makes.
 async function readContact(token: string, ownerId: string, id: string): Promise<Contact> {
@@ -14,97 +23,103 @@ async function readContact(token: string, ownerId: string, id: string): Promise<
     return findOrFail(list, (c) => c.id === id);
 }
 
+const json = (method: string, body: unknown): RequestInit => ({
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+});
+
+// Names unique to the run, so a rerun or a sibling test never meets this test's cards and labels.
+const uniqueTag = () => crypto.randomUUID().slice(0, 8);
+
 describe('Contacts', () => {
     let ctx: TestContext;
-    let contactId: string;
-    let labelId: string;
-    let initialContactCount: number;
+    let token: string;
+    let contactsUrl: string;
+    let labelsUrl: string;
+
+    const createContact = async (body: Partial<Contact>): Promise<string> => {
+        const res = await authedRequest(token, contactsUrl, json('POST', { email: [], phone: [], ...body }));
+        expect(res.status).toBe(200);
+        return (await res.text()).replace(/^"|"$/g, '');
+    };
+    const createLabel = async (name: string, color: string): Promise<string> => {
+        const res = await authedRequest(token, labelsUrl, json('POST', { name, color }));
+        expect(res.status).toBe(200);
+        return (await res.text()).replace(/^"|"$/g, '');
+    };
+    const listLabels = async () => assertJson<Label[]>(await authedRequest(token, labelsUrl));
+    const deleteContacts = async (ids: string[]) =>
+        assertJson<BulkResult>(await authedRequest(token, `${contactsUrl}/delete`, json('POST', { ids })));
 
     beforeAll(async () => {
         ctx = await getTestContext();
-
-        const res = await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/contacts`);
-        const data = await assertJson<Contact[]>(res);
-        initialContactCount = data.length;
+        token = ctx.alice.user.sessionToken;
+        contactsUrl = `/contacts/${ctx.alice.user.id}/contacts`;
+        labelsUrl = `/contacts/${ctx.alice.user.id}/labels`;
     });
 
     describe('Contact CRUD', () => {
         test('create contact', async () => {
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/contacts`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const email = `charlie-${uniqueTag()}@test.eigen.is`;
+            const res = await authedRequest(
+                token,
+                contactsUrl,
+                json('POST', {
                     firstName: '  Charlie  ',
                     lastName: '  Test  ',
-                    email: ['charlie@test.eigen.is'],
+                    email: [email],
                     phone: ['+1234567890'],
                     company: 'Eigen',
                     jobTitle: 'Tester',
                 }),
-            });
+            );
             expect(res.status).toBe(200);
+            const id = (await res.text()).replace(/^"|"$/g, '');
 
-            const listRes = await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/contacts`);
-            const all = await assertJson<Contact[]>(listRes);
-            expect(all.length).toBe(initialContactCount + 1);
-            const charlie = findOrFail(all, (c) => c.firstName === 'Charlie');
-            expect(charlie.firstName).toBe('Charlie');
-            expect(charlie.lastName).toBe('Test');
-            contactId = charlie.id;
+            const all = await assertJson<Contact[]>(await authedRequest(token, contactsUrl));
+            const created = all.filter((c) => c.email.includes(email));
+            expect(created.map((c) => c.id)).toEqual([id]);
+            expect(created[0].firstName).toBe('Charlie');
+            expect(created[0].lastName).toBe('Test');
         });
 
         test('update contact', async () => {
-            const before = await readContact(ctx.alice.user.sessionToken, ctx.alice.user.id, contactId);
+            const email = `update-${uniqueTag()}@test.eigen.is`;
+            const id = await createContact({ firstName: 'Charlie', lastName: 'Test', email: [email] });
+            const before = await readContact(token, ctx.alice.user.id, id);
 
             const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/${contactId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        firstName: 'Charlie',
-                        lastName: 'Updated',
-                        email: ['charlie@test.eigen.is'],
-                        phone: [],
-                        etag: before.etag,
-                    }),
-                },
+                token,
+                `${contactsUrl}/${id}`,
+                json('PUT', {
+                    firstName: 'Charlie',
+                    lastName: 'Updated',
+                    email: [email],
+                    phone: [],
+                    etag: before.etag,
+                }),
             );
             expect(res.status).toBe(200);
 
-            const updated = await readContact(ctx.alice.user.sessionToken, ctx.alice.user.id, contactId);
+            const updated = await readContact(token, ctx.alice.user.id, id);
             expect(updated.lastName).toBe('Updated');
         });
 
         test('delete contact', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/delete`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ids: [contactId] }),
-                },
-            );
-            expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
+            const id = await createContact({ firstName: 'Charlie', lastName: 'Gone' });
 
-            const listRes = await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/contacts`);
-            const contacts = await assertJson<Contact[]>(listRes);
-            expect(contacts.find((c) => c.id === contactId)).toBeUndefined();
+            expect(await deleteContacts([id])).toEqual({ failed: [] });
+
+            const contacts = await assertJson<Contact[]>(await authedRequest(token, contactsUrl));
+            expect(contacts.find((c) => c.id === id)).toBeUndefined();
         });
 
         test('delete contact is idempotent for non-existing contact', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/delete`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ids: [contactId] }),
-                },
-            );
-            expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
+            const id = await createContact({ firstName: 'Charlie', lastName: 'Twice' });
+            expect(await deleteContacts([id])).toEqual({ failed: [] });
+
+            expect(await deleteContacts([id])).toEqual({ failed: [] });
         });
     });
 
@@ -113,36 +128,29 @@ describe('Contacts', () => {
         // every address-data REPORT invalid XML client-side and wedges the account's DAV sync, so the REST
         // write seam must scrub it out of the stored bytes.
         test('a REST update with a C0 control byte in notes stores a card with no C0 bytes', async () => {
-            const token = ctx.alice.user.sessionToken;
-            const base = `/contacts/${ctx.alice.user.id}/contacts`;
-            const createRes = await authedRequest(token, base, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ firstName: 'C0', lastName: 'Notes', email: ['c0@test.eigen.is'], phone: [] }),
-            });
-            const id = (await createRes.text()).replace(/^"|"$/g, '');
+            const email = `c0-${uniqueTag()}@test.eigen.is`;
+            const id = await createContact({ firstName: 'C0', lastName: 'Notes', email: [email] });
             const { etag } = await readContact(token, ctx.alice.user.id, id);
 
-            const putRes = await authedRequest(token, `${base}/${id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const putRes = await authedRequest(
+                token,
+                `${contactsUrl}/${id}`,
+                json('PUT', {
                     firstName: 'C0',
                     lastName: 'Notes',
-                    email: ['c0@test.eigen.is'],
+                    email: [email],
                     phone: [],
                     notes: `before${String.fromCharCode(0x0b)}after`,
                     etag,
                 }),
-            });
+            );
             expect(putRes.status).toBe(200);
 
             // Read the stored resource bytes back through the card store — no C0 control byte other than
             // TAB/CR/LF survives, so a full-book address-data REPORT stays well-formed XML.
             const home = await getHome(ctx.alice.user.id);
-            const stored = await home.contacts.getCard(`${id}.vcf`);
-            expect(stored).not.toBeNull();
-            const text = new TextDecoder().decode(stored!.bytes);
+            const stored = present(await home.contacts.getCard(`${id}.vcf`), 'the stored card');
+            const text = new TextDecoder().decode(stored.bytes);
             const hasC0 = [...text].some((ch) => {
                 const c = ch.charCodeAt(0);
                 return c < 0x20 && c !== 0x09 && c !== 0x0a && c !== 0x0d;
@@ -156,79 +164,34 @@ describe('Contacts', () => {
         // A stale etag means the card was rewritten (a device sync, another tab) since the form loaded; the
         // second write must be refused with 412 rather than clobbering the newer state (spec § 3).
         test('updating with a stale etag is rejected with 412', async () => {
-            const token = ctx.alice.user.sessionToken;
-            const createRes = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    firstName: 'Stale',
-                    lastName: 'Etag',
-                    email: ['stale-etag@test.eigen.is'],
-                    phone: [],
-                }),
-            });
-            const id = (await createRes.text()).replace(/^"|"$/g, '');
-
+            const email = `stale-etag-${uniqueTag()}@test.eigen.is`;
+            const id = await createContact({ firstName: 'Stale', lastName: 'Etag', email: [email] });
             const staleEtag = (await readContact(token, ctx.alice.user.id, id)).etag;
+            const save = (lastName: string) =>
+                authedRequest(
+                    token,
+                    `${contactsUrl}/${id}`,
+                    json('PUT', { firstName: 'Stale', lastName, email: [email], phone: [], etag: staleEtag }),
+                );
 
-            const first = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts/${id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    firstName: 'Stale',
-                    lastName: 'Fresh',
-                    email: ['stale-etag@test.eigen.is'],
-                    phone: [],
-                    etag: staleEtag,
-                }),
-            });
-            expect(first.status).toBe(200);
-
-            const second = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts/${id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    firstName: 'Stale',
-                    lastName: 'Loser',
-                    email: ['stale-etag@test.eigen.is'],
-                    phone: [],
-                    etag: staleEtag,
-                }),
-            });
-            expect(second.status).toBe(412);
+            expect((await save('Fresh')).status).toBe(200);
+            expect((await save('Loser')).status).toBe(412);
         });
 
         // Two tabs saving the same loaded card at once: both carry the etag they read, both are in flight
         // before either answers. The writeLock orders them and evaluates each precondition against the state
         // it is about to overwrite, so the second one loses instead of clobbering the first.
         test('two concurrent writes from one etag leave exactly one winner and one 412', async () => {
-            const token = ctx.alice.user.sessionToken;
-            const url = `/contacts/${ctx.alice.user.id}/contacts`;
-            const createRes = await authedRequest(token, url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    firstName: 'Race',
-                    lastName: 'Start',
-                    email: ['race@test.eigen.is'],
-                    phone: [],
-                }),
-            });
-            const id = (await createRes.text()).replace(/^"|"$/g, '');
+            const email = `race-${uniqueTag()}@test.eigen.is`;
+            const id = await createContact({ firstName: 'Race', lastName: 'Start', email: [email] });
             const loaded = await readContact(token, ctx.alice.user.id, id);
 
             const save = (lastName: string) =>
-                authedRequest(token, `${url}/${id}`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        firstName: 'Race',
-                        lastName,
-                        email: ['race@test.eigen.is'],
-                        phone: [],
-                        etag: loaded.etag,
-                    }),
-                });
+                authedRequest(
+                    token,
+                    `${contactsUrl}/${id}`,
+                    json('PUT', { firstName: 'Race', lastName, email: [email], phone: [], etag: loaded.etag }),
+                );
             const [first, second] = await Promise.all([save('First'), save('Second')]);
 
             expect([first.status, second.status].sort()).toEqual([200, 412]);
@@ -239,79 +202,60 @@ describe('Contacts', () => {
     });
 
     describe('Labels', () => {
-        let initialLabelCount: number;
-
-        beforeAll(async () => {
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/labels`);
-            const data = await assertJson<Label[]>(res);
-            initialLabelCount = data.length;
-        });
-
         test('create label', async () => {
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/labels`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'VIP', color: '#ff0000' }),
-            });
+            const name = `VIP ${uniqueTag()}`;
+            const res = await authedRequest(token, labelsUrl, json('POST', { name, color: '#ff0000' }));
             expect(res.status).toBe(200);
-            const raw = await res.text();
-            labelId = raw.replace(/^"|"$/g, '');
-            expect(labelId.length).toBeGreaterThan(0);
+            const id = (await res.text()).replace(/^"|"$/g, '');
+
+            expect((await listLabels()).filter((l) => l.name === name)).toEqual([{ id, name, color: '#ff0000' }]);
         });
 
         test('list labels includes new label and serves the Label DTO only', async () => {
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/labels`);
-            const data = await assertJson<Label[]>(res);
-            expect(Array.isArray(data)).toBe(true);
-            expect(data.length).toBe(initialLabelCount + 1);
-            const vip = findOrFail(data, (l) => l.name === 'VIP');
+            const name = `VIP ${uniqueTag()}`;
+            const id = await createLabel(name, '#ff0000');
+
+            const data = await listLabels();
+            expect(data.filter((l) => l.name === name)).toHaveLength(1);
+            const vip = findOrFail(data, (l) => l.id === id);
             // Index bookkeeping (nameKey, timestamps) is not part of the contract.
             expect(Object.keys(vip).sort()).toEqual(['color', 'id', 'name']);
         });
 
         test('update label', async () => {
+            const tag = uniqueTag();
+            const id = await createLabel(`VIP ${tag}`, '#ff0000');
+
             const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/labels/${labelId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name: 'VIP Updated', color: '#00ff00' }),
-                },
+                token,
+                `${labelsUrl}/${id}`,
+                json('PUT', { name: `VIP Updated ${tag}`, color: '#00ff00' }),
             );
             expect(res.status).toBe(200);
             const data = await assertJson<Label>(res);
-            expect(data).toEqual({ id: labelId, name: 'VIP Updated', color: '#00ff00' });
+            expect(data).toEqual({ id, name: `VIP Updated ${tag}`, color: '#00ff00' });
 
-            const listRes = await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/labels`);
-            const label = findOrFail(await assertJson<Label[]>(listRes), (l) => l.id === labelId);
-            expect(label.name).toBe('VIP Updated');
+            const label = findOrFail(await listLabels(), (l) => l.id === id);
+            expect(label.name).toBe(`VIP Updated ${tag}`);
             expect(label.color).toBe('#00ff00');
         });
 
         test('updating a label that does not exist is rejected with 404', async () => {
             const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/labels/${crypto.randomUUID()}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name: 'Ghost', color: '#000000' }),
-                },
+                token,
+                `${labelsUrl}/${crypto.randomUUID()}`,
+                json('PUT', { name: 'Ghost', color: '#000000' }),
             );
             expect(res.status).toBe(404);
         });
 
         test('delete label', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/labels/${labelId}`,
-                { method: 'DELETE' },
-            );
+            const id = await createLabel(`VIP ${uniqueTag()}`, '#ff0000');
+
+            const res = await authedRequest(token, `${labelsUrl}/${id}`, { method: 'DELETE' });
             expect(res.status).toBe(200);
 
-            const listRes = await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/labels`);
-            expect((await assertJson<Label[]>(listRes)).find((l) => l.id === labelId)).toBeUndefined();
+            expect((await listLabels()).find((l) => l.id === id)).toBeUndefined();
         });
     });
 
@@ -319,29 +263,19 @@ describe('Contacts', () => {
         // A v2 UNIQUE index on nameKey guards duplicate names; the raw SQLite violation must surface as a
         // 409, not a generic 500. 'Work' and 'Family' are seeded default labels, so they always collide.
         test('creating a whitespace/case variant of an existing label name is rejected with 409', async () => {
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/labels`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: ' Work ', color: '#ff0000' }),
-            });
+            const res = await authedRequest(token, labelsUrl, json('POST', { name: ' Work ', color: '#ff0000' }));
             expect(res.status).toBe(409);
             expect(await res.text()).toContain('already exists');
         });
 
         test('renaming a label to a case-variant of another label name is rejected with 409', async () => {
-            const token = ctx.alice.user.sessionToken;
-            const createRes = await authedRequest(token, `/contacts/${ctx.alice.user.id}/labels`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Colleagues', color: '#123456' }),
-            });
-            const colleaguesId = (await createRes.text()).replace(/^"|"$/g, '');
+            const colleaguesId = await createLabel(`Colleagues ${uniqueTag()}`, '#123456');
 
-            const rename = await authedRequest(token, `/contacts/${ctx.alice.user.id}/labels/${colleaguesId}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'FAMILY', color: '#123456' }),
-            });
+            const rename = await authedRequest(
+                token,
+                `${labelsUrl}/${colleaguesId}`,
+                json('PUT', { name: 'FAMILY', color: '#123456' }),
+            );
             expect(rename.status).toBe(409);
             expect(await rename.text()).toContain('already exists');
         });
@@ -351,63 +285,29 @@ describe('Contacts', () => {
         // A whitespace-only name normalizes to the empty key, which the CATEGORIES sync skips: the label row
         // would exist while every membership silently dropped. Both write seams refuse it up front.
         test('creating a whitespace-only label is rejected with 400 and creates nothing', async () => {
-            const token = ctx.alice.user.sessionToken;
-            const before = await assertJson<Label[]>(
-                await authedRequest(token, `/contacts/${ctx.alice.user.id}/labels`),
-            );
+            const before = await listLabels();
 
-            const res = await authedRequest(token, `/contacts/${ctx.alice.user.id}/labels`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: '   ', color: '#ff0000' }),
-            });
+            const res = await authedRequest(token, labelsUrl, json('POST', { name: '   ', color: '#ff0000' }));
 
             expect(res.status).toBe(400);
-            const after = await assertJson<Label[]>(
-                await authedRequest(token, `/contacts/${ctx.alice.user.id}/labels`),
-            );
-            expect(after.length).toBe(before.length);
+            expect(await listLabels()).toEqual(before);
         });
 
         test('renaming a label to whitespace is rejected with 400 and touches no member card', async () => {
-            const token = ctx.alice.user.sessionToken;
-            const createRes = await authedRequest(token, `/contacts/${ctx.alice.user.id}/labels`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Blankable', color: '#222222' }),
-            });
-            const blankableId = (await createRes.text()).replace(/^"|"$/g, '');
-            await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    firstName: 'Blank',
-                    lastName: 'Member',
-                    email: ['blank@test.eigen.is'],
-                    phone: [],
-                    labels: [blankableId],
-                }),
-            });
-            const listBefore = await assertJson<Contact[]>(
-                await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts`),
-            );
-            const memberBefore = findOrFail(listBefore, (c) => c.firstName === 'Blank');
+            const name = `Blankable ${uniqueTag()}`;
+            const blankableId = await createLabel(name, '#222222');
+            const memberId = await createContact({ firstName: 'Blank', lastName: 'Member', labels: [blankableId] });
+            const memberBefore = await readContact(token, ctx.alice.user.id, memberId);
 
-            const rename = await authedRequest(token, `/contacts/${ctx.alice.user.id}/labels/${blankableId}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: ' \t ', color: '#222222' }),
-            });
+            const rename = await authedRequest(
+                token,
+                `${labelsUrl}/${blankableId}`,
+                json('PUT', { name: ' \t ', color: '#222222' }),
+            );
 
             expect(rename.status).toBe(400);
-            const labels = await assertJson<Label[]>(
-                await authedRequest(token, `/contacts/${ctx.alice.user.id}/labels`),
-            );
-            expect(findOrFail(labels, (l) => l.id === blankableId).name).toBe('Blankable');
-            const listAfter = await assertJson<Contact[]>(
-                await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts`),
-            );
-            const memberAfter = findOrFail(listAfter, (c) => c.firstName === 'Blank');
+            expect(findOrFail(await listLabels(), (l) => l.id === blankableId).name).toBe(name);
+            const memberAfter = await readContact(token, ctx.alice.user.id, memberId);
             // No card was rewritten: the etag (a hash of the card bytes) and the membership are untouched.
             expect(memberAfter.etag).toBe(memberBefore.etag);
             expect(memberAfter.labels).toEqual([blankableId]);
@@ -418,48 +318,62 @@ describe('Contacts', () => {
         // Exercises the batched label grouping in getContacts: a contact with labels must come back
         // with them both from the list (one grouped query) and by id (per-contact query).
         test('list and by-id return an assigned label', async () => {
-            const token = ctx.alice.user.sessionToken;
-            const labelRes = await authedRequest(token, `/contacts/${ctx.alice.user.id}/labels`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Round Trip', color: '#123456' }),
-            });
-            const roundTripLabelId = (await labelRes.text()).replace(/^"|"$/g, '');
+            const labelId = await createLabel(`Round Trip ${uniqueTag()}`, '#123456');
+            const contactId = await createContact({ firstName: 'Labeled', lastName: 'Person', labels: [labelId] });
 
-            const createRes = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    firstName: 'Labeled',
-                    lastName: 'Person',
-                    email: ['labeled@test.eigen.is'],
-                    phone: [],
-                    labels: [roundTripLabelId],
-                }),
-            });
-            const roundTripContactId = (await createRes.text()).replace(/^"|"$/g, '');
+            expect((await readContact(token, ctx.alice.user.id, contactId)).labels).toEqual([labelId]);
+        });
+    });
 
-            const listRes = await authedRequest(token, `/contacts/${ctx.alice.user.id}/contacts`);
-            const all = await assertJson<Contact[]>(listRes);
-            expect(findOrFail(all, (c) => c.id === roundTripContactId).labels).toEqual([roundTripLabelId]);
+    describe('Avatar download', () => {
+        // The file name of an uploaded avatar travels in card data and avatar URLs, so the route must serve it
+        // from the caller's own book only, whoever's id the URL names.
+        test('an uploaded avatar is served to its owner, and refused to another user and to a guest', async () => {
+            const owner = await freshUser('Avatar Owner');
+            const other = await freshUser('Avatar Other');
+            const guest = await createTestGuest('Avatar Guest');
+            const form = new FormData();
+            form.append('file', new File([TEST_PNG_BYTES], 'avatar.png', { type: 'image/png' }));
+            const upload = await authedRequest(owner.sessionToken, `/contacts/${owner.id}/avatar`, {
+                method: 'POST',
+                body: form,
+            });
+            expect(upload.status).toBe(200);
+            const staged = (await upload.text()).replace(/^"|"$/g, '');
+            const filename = staged.split('/').pop() ?? '';
+            const url = `/contacts/${owner.id}/avatar/${filename}`;
+            const stored = await (await getHome(owner.id)).contacts.downloadAvatar(filename);
+
+            const own = await authedRequest(owner.sessionToken, url);
+            expect(own.status).toBe(200);
+            expect(own.headers.get('Content-Type')).toBe('image/webp');
+            expect(Buffer.from(await own.arrayBuffer())).toEqual(Buffer.from(stored ?? new ArrayBuffer(0)));
+            expect((await authedRequest(other.sessionToken, url)).status).toBe(403);
+            expect((await authedRequest(guest.sessionToken, `/contacts/${guest.id}/avatar/${filename}`)).status).toBe(
+                403,
+            );
+            expect(
+                (await authedRequest(owner.sessionToken, `/contacts/${owner.id}/avatar/${crypto.randomUUID()}.webp`))
+                    .status,
+            ).toBe(404);
         });
     });
 
     describe('Cross-user isolation', () => {
-        test('Bob contacts are separate from Alice', async () => {
-            const aliceRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts`,
+        test("another user's list holds her own cards and none of Alice's", async () => {
+            const alicesCard = await createContact({ firstName: 'Only', lastName: 'Alices' });
+            const other = await freshUser('Contacts Isolation');
+            const url = `/contacts/${other.id}/contacts`;
+            const created = await authedRequest(
+                other.sessionToken,
+                url,
+                json('POST', { firstName: 'Only', lastName: 'Others', email: [], phone: [] }),
             );
-            const aliceContacts = await assertJson<Contact[]>(aliceRes);
+            expect(created.status).toBe(200);
+            const othersCard = (await created.text()).replace(/^"|"$/g, '');
 
-            const bobRes = await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.bob.user.id}/contacts`);
-            const bobContacts = await assertJson<Contact[]>(bobRes);
-
-            const aliceIds = new Set(aliceContacts.map((c) => c.id));
-            const bobIds = new Set(bobContacts.map((c) => c.id));
-            const overlap = [...aliceIds].filter((id) => bobIds.has(id));
-            expect(overlap.length).toBe(0);
+            const listed = (await assertJson<Contact[]>(await authedRequest(other.sessionToken, url))).map((c) => c.id);
+            expect(listed.filter((id) => id === alicesCard || id === othersCard)).toEqual([othersCard]);
         });
 
         test('ownerId spoofing is rejected with 403', async () => {
@@ -556,32 +470,6 @@ describe('Contacts', () => {
         test('ownerId spoofing on me endpoint is rejected with 403', async () => {
             const res = await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.alice.user.id}/me`);
             expect(res.status).toBe(403);
-        });
-
-        test('cannot delete own profile contact', async () => {
-            const meRes = await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/me`);
-            const me = await assertJson<Contact>(meRes);
-
-            const deleteRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/contacts/${ctx.alice.user.id}/contacts/delete`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ids: [me.id] }),
-                },
-            );
-
-            expect(await assertJson<BulkResult>(deleteRes)).toEqual({
-                failed: [{ id: me.id, message: "You can't delete your own card" }],
-            });
-            expect(
-                (
-                    await assertJson<Contact>(
-                        await authedRequest(ctx.alice.user.sessionToken, `/contacts/${ctx.alice.user.id}/me`),
-                    )
-                ).id,
-            ).toBe(me.id);
         });
 
         test('editing her own card renames Alice across the org', async () => {

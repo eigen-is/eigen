@@ -74,9 +74,8 @@ describe('putCard — create and read', () => {
         expect(res.ok).toBe(true);
 
         const got = await contacts.getCard(uri);
-        expect(got).not.toBeNull();
-        expect(new TextDecoder().decode(got!.bytes)).toBe(body);
-        expect(got!.etag).toBe((res as { etag: string }).etag);
+        expect(new TextDecoder().decode(got?.bytes)).toBe(body);
+        expect(got?.etag).toBe((res as { etag: string }).etag);
     });
 
     test('getCard is null for an unknown uri', async () => {
@@ -525,7 +524,7 @@ describe('putCard — self-link', () => {
 
         // The forged claim loses to the incumbent self row: it indexes with no link, and the file keeps the
         // verbatim (but inert) X-EIGEN-ID.
-        expect(rowByUri(db, uri)!.eigenId).toBe('');
+        expect(rowByUri(db, uri)?.eigenId).toBe('');
         expect(new TextDecoder().decode((await contacts.getCard(uri))!.bytes)).toContain(`X-EIGEN-ID:${user.id}`);
         expect((await contacts.getMe())?.id).toBe(self.id);
     });

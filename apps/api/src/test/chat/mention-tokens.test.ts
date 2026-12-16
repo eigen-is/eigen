@@ -121,7 +121,14 @@ describe('A mention is a token', () => {
         const chat = await chatWith(guest.email);
         await assertJson(await post(alice(), chat.id, { content: `hi ${mention(guest.email)}` }));
         const tag = chatMentionTag({ ownerId: alice().id, mountId, pathId: chat.id }, testRef(guest.email));
-        await eventually(async () => (await noticesOf(guest)).find((n) => n.tag === tag), 'the guest mention');
+        const notice = await eventually(
+            async () => (await noticesOf(guest)).find((n) => n.tag === tag),
+            'the guest mention',
+        );
+        expect({ type: notice.type, body: notice.body }).toEqual({
+            type: 'mention-chat',
+            body: `hi ${mention(guest.email)}`,
+        });
     });
 
     test('a message with only a typed address notifies nobody, and keeps the address as text', async () => {

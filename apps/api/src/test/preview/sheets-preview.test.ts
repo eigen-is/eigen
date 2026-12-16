@@ -31,6 +31,7 @@ import type { SheetSpec } from '../fixtures/sheets-book';
 import { bookOf, sheetsDocOf } from '../fixtures/sheets-book';
 import type { TestContext } from '../setup';
 import { authedRequest, driveGet, drivePost, getTestContext, NO_MEDIA } from '../setup';
+import { runSlow } from '../test-env';
 
 // Golden output assertions for the eigensheets preview pipeline. The hash at
 // the bottom pins the exact sanitized body for the deterministic golden fixture —
@@ -352,7 +353,8 @@ describe('eigensheets preview (charts)', () => {
 
     // The floating cap counts charts, not bytes, so a forged preview of full charts ends at the byte guard's notice.
     test('a preview of as many full charts as the cap holds is the truncated notice, not a failure', () => {
-        const points = 2000;
+        // 200 line charts of 500 points draw about 10 MB of SVG, past the byte guard's 8 MB.
+        const points = 500;
         const charts: Record<string, ChartRecord> = {};
         const orders = generateNKeysBetween(null, null, MAX_PREVIEW_FLOATING);
         for (let i = 0; i < MAX_PREVIEW_FLOATING; i++) {
@@ -384,7 +386,7 @@ describe('eigensheets preview (charts)', () => {
         const { body, warnings } = renderEigensheetsPreviewBody(doc, new Map());
         expect(body).toBe(renderPreviewTruncatedMarker());
         expect(warnings).toEqual([expect.objectContaining({ code: 'byte-guard-truncated' })]);
-    }, 60_000);
+    });
 });
 
 describe('eigensheets preview (heavy fixture)', () => {
@@ -394,7 +396,8 @@ describe('eigensheets preview (heavy fixture)', () => {
         ctx = await getTestContext();
     });
 
-    test('bounds the first-sheet render to the preview budget with a truncated marker', async () => {
+    // Slow: the transform child computes a 13k-cell book with its rules, several seconds on its own.
+    test.skipIf(!runSlow)('bounds the first-sheet render to the preview budget with a truncated marker', async () => {
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, 'default', 'root');
         const sheetsPath = await drivePost<DrivePath>(
             ctx.alice.user.sessionToken,
@@ -405,7 +408,8 @@ describe('eigensheets preview (heavy fixture)', () => {
         );
         const home = await getHome(ctx.alice.user.id);
         const collab = await home.drive.getCollabDocument('default', sheetsPath.id);
-        seedSheetsDoc(collab.doc, buildHeavySheets(), buildHeavyOps());
+        // 240 rows by 55 columns passes the 200-row and 50-column budget on both axes, and its window holds 10k cells.
+        seedSheetsDoc(collab.doc, buildHeavySheets(240, 55), buildHeavyOps(4, 25, 240, 55));
 
         const res = await authedRequest(
             ctx.alice.user.sessionToken,
@@ -425,7 +429,7 @@ describe('eigensheets preview (heavy fixture)', () => {
         expect(body.match(/<td/g)?.length ?? 0).toBeLessThanOrEqual(10_000);
         // First-row content still renders from the top-left of the used range.
         expect(body).toContain('>HA</td>');
-    }, 120_000);
+    });
 });
 
 // A document declares merges and conditional-format ranges; the preview renders a

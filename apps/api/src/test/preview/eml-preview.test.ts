@@ -272,6 +272,24 @@ describe('buildEmlPreviewPayload', () => {
         expect(html).not.toContain('data:text/html');
     });
 
+    // The sanitizer keeps a relative link and schemes such as ftp:, so only the allowlist, read from the start of
+    // the href, stops a link that merely names http: further on.
+    test('a link to a path on this origin or another scheme loses its href, even when it names http: inside', () => {
+        const payload = payloadOf(
+            htmlMessage(
+                [
+                    '<a href="/logout?next=http://evil.example">here</a>',
+                    '<a href="ftp://files.example/http:/x">ftp</a>',
+                ].join('\n'),
+            ),
+        );
+
+        expect(payload.html?.match(/<a\b[^>]*>/g)).toEqual([
+            '<a target="_blank" rel="noopener noreferrer">',
+            '<a target="_blank" rel="noopener noreferrer">',
+        ]);
+    });
+
     test('an inline cid image is served as the data: URI the parser built', () => {
         const payload = payloadOf(withInlineImage('<p>Logo: <img src="cid:logo@eigen"></p>', 1024));
 

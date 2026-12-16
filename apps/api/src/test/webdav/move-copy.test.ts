@@ -1,31 +1,36 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { getServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home';
-import type { TestContext, TestUser } from '../setup';
+import { restoreEnvAfterEach } from '../env-test-helpers';
+import type { TestContext } from '../setup';
 import {
     authedRequest,
     capUserDrive,
-    driveGet,
     drivePost,
     drivePut,
     freshUser,
     getTestContext,
     setMaxUploadSizeMB,
 } from '../setup';
-import { getDefaultMountId, webdavRequest } from './setup';
+import { getDefaultMountId, runFolder, webdavRequest } from './setup';
 
 describe('WebDAV MOVE/COPY', () => {
     let ctx: TestContext;
     let mountId: string;
     let baseHref: string;
+    let runPath: string;
+    let runFolderId: string;
     const lockBody = `<?xml version="1.0" encoding="utf-8" ?>
 <D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype></D:lockinfo>`;
 
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
-        baseHref = `/webdav/${ctx.alice.user.id}/${mountId}`;
+        ({ href: baseHref, path: runPath } = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId));
+        const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(mountId, runPath);
+        if (!folder) throw new Error('expected the run folder');
+        runFolderId = folder.id;
     });
 
     test('MOVE renames in place', async () => {
@@ -33,7 +38,7 @@ describe('WebDAV MOVE/COPY', () => {
         const res = await webdavRequest(ctx.alice.user.email, 'MOVE', `${baseHref}/move-rename.txt`, {
             headers: { Destination: `http://localhost${baseHref}/renamed.txt` },
         });
-        expect([201, 204]).toContain(res.status);
+        expect(res.status).toBe(201);
         const oldGet = await webdavRequest(ctx.alice.user.email, 'GET', `${baseHref}/move-rename.txt`);
         expect(oldGet.status).toBe(404);
         const newGet = await webdavRequest(ctx.alice.user.email, 'GET', `${baseHref}/renamed.txt`);
@@ -47,7 +52,7 @@ describe('WebDAV MOVE/COPY', () => {
         const res = await webdavRequest(ctx.alice.user.email, 'MOVE', `${baseHref}/move-into.txt`, {
             headers: { Destination: `http://localhost${baseHref}/MoveTarget/move-into.txt` },
         });
-        expect([201, 204]).toContain(res.status);
+        expect(res.status).toBe(201);
         const target = await webdavRequest(ctx.alice.user.email, 'GET', `${baseHref}/MoveTarget/move-into.txt`);
         expect(await target.text()).toBe('b');
     });
@@ -69,7 +74,7 @@ describe('WebDAV MOVE/COPY', () => {
         const res = await webdavRequest(ctx.alice.user.email, 'COPY', `${baseHref}/copy-src.txt`, {
             headers: { Destination: `http://localhost${baseHref}/copy-dst.txt` },
         });
-        expect([201, 204]).toContain(res.status);
+        expect(res.status).toBe(201);
         const src = await webdavRequest(ctx.alice.user.email, 'GET', `${baseHref}/copy-src.txt`);
         const dst = await webdavRequest(ctx.alice.user.email, 'GET', `${baseHref}/copy-dst.txt`);
         expect(await src.text()).toBe('orig');
@@ -92,7 +97,7 @@ describe('WebDAV MOVE/COPY', () => {
         const res = await webdavRequest(ctx.alice.user.email, 'COPY', `${baseHref}/CopyFrom`, {
             headers: { Destination: `http://localhost${baseHref}/CopyInto/CopyFrom` },
         });
-        expect([201, 204]).toContain(res.status);
+        expect(res.status).toBe(201);
         const copied = await webdavRequest(ctx.alice.user.email, 'GET', `${baseHref}/CopyInto/CopyFrom/note.txt`);
         expect(await copied.text()).toBe('hi');
     });
@@ -141,7 +146,7 @@ describe('WebDAV MOVE/COPY', () => {
         });
         expect(lock.status).toBe(200);
         const home = await getHome(ctx.alice.user.id);
-        const file = await home.drive.resolvePath(mountId, '/move-in-place.txt');
+        const file = await home.drive.resolvePath(mountId, `${runPath}/move-in-place.txt`);
         if (!file?.parentId) throw new Error('expected the file');
 
         const moved = await home.drive.movePathOver(mountId, file.id, file.parentId, file.name, null, home.user);
@@ -159,7 +164,7 @@ describe('WebDAV MOVE/COPY', () => {
         });
         expect(res.status).toBe(201);
         const { drive } = await getHome(ctx.alice.user.id);
-        expect((await drive.resolvePath(mountId, '/case-only.txt'))?.name).toBe('Case-Only.txt');
+        expect((await drive.resolvePath(mountId, `${runPath}/case-only.txt`))?.name).toBe('Case-Only.txt');
         expect((await drive.listTrash(mountId)).map((path) => path.name.toLowerCase())).not.toContain('case-only.txt');
         const after = await webdavRequest(ctx.alice.user.email, 'GET', `${baseHref}/Case-Only.txt`);
         expect(await after.text()).toBe('keep');
@@ -172,7 +177,7 @@ describe('WebDAV MOVE/COPY', () => {
         });
         expect(res.status).toBe(409);
         const { drive } = await getHome(ctx.alice.user.id);
-        expect((await drive.resolvePath(mountId, '/Case-Copy.txt'))?.name).toBe('case-copy.txt');
+        expect((await drive.resolvePath(mountId, `${runPath}/Case-Copy.txt`))?.name).toBe('case-copy.txt');
     });
 
     for (const verb of ['MOVE', 'COPY']) {
@@ -213,13 +218,9 @@ describe('WebDAV MOVE/COPY', () => {
     // Behind the bundled Caddy the API lives under /eigen. Caddy strips it from the request path but not from the
     // Destination header, so a client that sends back the full URL it was given names /eigen/webdav/...
     describe('a Destination under the API base path', () => {
-        const before = process.env['VITE_API_HOST'];
-        beforeAll(() => {
+        restoreEnvAfterEach(['VITE_API_HOST']);
+        beforeEach(() => {
             process.env['VITE_API_HOST'] = '/eigen';
-        });
-        afterAll(() => {
-            if (before === undefined) delete process.env['VITE_API_HOST'];
-            else process.env['VITE_API_HOST'] = before;
         });
 
         test('MOVE to https://host/eigen/webdav/... lands in the mount', async () => {
@@ -248,6 +249,8 @@ describe('WebDAV MOVE/COPY', () => {
                 headers: { Destination: `http://localhost${baseHref}/base-plain-copy.txt` },
             });
             expect(res.status).toBe(201);
+            const copied = await webdavRequest(ctx.alice.user.email, 'GET', `${baseHref}/base-plain-copy.txt`);
+            expect(await copied.text()).toBe('p');
         });
 
         test('a Destination outside /eigen/webdav, or under another prefix, → 400', async () => {
@@ -266,86 +269,100 @@ describe('WebDAV MOVE/COPY', () => {
 
     // A COPY writes what a PUT would, so it meets the same limits, before it writes anything.
     describe('the limits of a COPY', () => {
-        let user: TestUser;
-        let href: string;
         const MB = 1024 * 1024;
 
-        let restoreDrive: () => Promise<void>;
-
-        // The drive holds 100 MB: its own cap and the server default both, as the larger of the two applies.
-        beforeAll(async () => {
-            user = await freshUser('D');
+        // A fresh drive of `capMB` holding `files`, each a name and its size in MB: its own cap and the server
+        // default both, as the larger of the two applies.
+        async function cappedDrive(capMB: number, files: Record<string, number>) {
+            const user = await freshUser('D');
             const driveId = await getDefaultMountId(user.sessionToken, user.id);
-            restoreDrive = await capUserDrive(user.id, driveId, 100);
-            href = `/webdav/${user.id}/${driveId}`;
-            await webdavRequest(user.email, 'MKCOL', `${href}/big/`);
-            for (const name of ['a.bin', 'b.bin']) {
-                const put = await webdavRequest(user.email, 'PUT', `${href}/big/${name}`, {
-                    body: new Uint8Array(20 * MB),
+            const restore = await capUserDrive(user.id, driveId, capMB);
+            const href = `/webdav/${user.id}/${driveId}`;
+            for (const [name, mb] of Object.entries(files)) {
+                if (name.includes('/')) {
+                    const folder = name.slice(0, name.lastIndexOf('/'));
+                    await webdavRequest(user.email, 'MKCOL', `${href}/${folder}/`);
+                }
+                const put = await webdavRequest(user.email, 'PUT', `${href}/${name}`, {
+                    body: new Uint8Array(mb * MB),
                 });
                 expect(put.status).toBe(201);
             }
-        });
-
-        afterAll(async () => {
-            await restoreDrive();
-        });
-
-        function copyTo(source: string, destination: string): Promise<Response> {
-            return webdavRequest(user.email, 'COPY', `${href}/${source}`, {
-                headers: { Destination: `http://localhost${href}/${destination}` },
-            });
+            const copyTo = (source: string, destination: string): Promise<Response> =>
+                webdavRequest(user.email, 'COPY', `${href}/${source}`, {
+                    headers: { Destination: `http://localhost${href}/${destination}` },
+                });
+            const used = async (): Promise<number> => (await getHome(user.id)).drive.size(driveId);
+            const read = async (path: string): Promise<string> => {
+                const res = await webdavRequest(user.email, 'GET', `${href}/${path}`);
+                return `${res.status} ${await res.text()}`;
+            };
+            return { user, href, restore, copyTo, used, read };
         }
 
-        async function used(): Promise<number> {
-            const drive = (await getHome(user.id)).drive;
-            return drive.size(await getDefaultMountId(user.sessionToken, user.id));
-        }
-
-        test('a file past the per-file limit is a 413, as a PUT is, and writes nothing', async () => {
-            const put = await webdavRequest(user.email, 'PUT', `${href}/two-mb.bin`, { body: new Uint8Array(2 * MB) });
-            expect(put.status).toBe(201);
+        async function withMaxUploadMB<T>(mb: number, run: () => Promise<T>): Promise<T> {
             const before = getServerSettings().quotas.maxUploadSizeMB;
-            await setMaxUploadSizeMB(ctx.alice.user.sessionToken, 1);
+            await setMaxUploadSizeMB(ctx.alice.user.sessionToken, mb);
             try {
-                expect((await copyTo('two-mb.bin', 'two-mb-copy.bin')).status).toBe(413);
+                return await run();
             } finally {
                 await setMaxUploadSizeMB(ctx.alice.user.sessionToken, before);
             }
-            expect((await webdavRequest(user.email, 'GET', `${href}/two-mb-copy.bin`)).status).toBe(404);
+        }
+
+        test('a file past the per-file limit is a 413, as a PUT is, and writes nothing', async () => {
+            const drive = await cappedDrive(100, { 'two-mb.bin': 2 });
+            try {
+                expect((await withMaxUploadMB(1, () => drive.copyTo('two-mb.bin', 'two-mb-copy.bin'))).status).toBe(
+                    413,
+                );
+                expect(await drive.read('two-mb-copy.bin')).toBe('404 Not found');
+            } finally {
+                await drive.restore();
+            }
         });
 
         test('a folder past the free space is a 507, as a PUT is, and writes nothing', async () => {
-            expect((await copyTo('big', 'big-1')).status).toBe(201);
-            // The folder, its first copy and the 2 MB file use 82 MB, so 18 MB is free.
-            expect((await copyTo('big', 'big-2')).status).toBe(507);
-            expect(await used()).toBe(82 * MB);
-            const second = await webdavRequest(user.email, 'PROPFIND', `${href}/big-2`, { headers: { Depth: '0' } });
-            expect(second.status).toBe(404);
+            const drive = await cappedDrive(13, { 'big/a.bin': 3, 'big/b.bin': 3 });
+            try {
+                expect((await drive.copyTo('big', 'big-1')).status).toBe(201);
+                // The folder and its first copy use 12 MB, so 1 MB is free.
+                expect((await drive.copyTo('big', 'big-2')).status).toBe(507);
+                expect(await drive.used()).toBe(12 * MB);
+                const second = await webdavRequest(drive.user.email, 'PROPFIND', `${drive.href}/big-2`, {
+                    headers: { Depth: '0' },
+                });
+                expect(second.status).toBe(404);
+            } finally {
+                await drive.restore();
+            }
         });
 
         test('a file past the free space but under the per-file limit is a 507, as a PUT is', async () => {
-            // 18 MB is free, and the 20 MB file is under the 35 MB per-file limit.
-            expect((await copyTo('big/a.bin', 'a-copy.bin')).status).toBe(507);
-            expect(await used()).toBe(82 * MB);
-            expect((await webdavRequest(user.email, 'GET', `${href}/a-copy.bin`)).status).toBe(404);
+            // 2 MB is free, and the 3 MB file is under the 35 MB per-file limit.
+            const drive = await cappedDrive(5, { 'a.bin': 3 });
+            try {
+                expect((await drive.copyTo('a.bin', 'a-copy.bin')).status).toBe(507);
+                expect(await drive.used()).toBe(3 * MB);
+                expect(await drive.read('a-copy.bin')).toBe('404 Not found');
+            } finally {
+                await drive.restore();
+            }
         });
 
         // An Overwrite: T COPY trashes the destination only once nothing can refuse it any more.
         test('a COPY refused for space or size leaves the file it would overwrite', async () => {
-            for (const name of ['keep-507.txt', 'keep-413.txt']) {
-                expect((await webdavRequest(user.email, 'PUT', `${href}/${name}`, { body: 'old' })).status).toBe(201);
-            }
-            expect((await copyTo('big/a.bin', 'keep-507.txt')).status).toBe(507);
-            const before = getServerSettings().quotas.maxUploadSizeMB;
-            await setMaxUploadSizeMB(ctx.alice.user.sessionToken, 1);
+            const drive = await cappedDrive(5, { 'a.bin': 3 });
             try {
-                expect((await copyTo('two-mb.bin', 'keep-413.txt')).status).toBe(413);
+                for (const name of ['keep-507.txt', 'keep-413.txt']) {
+                    const put = await webdavRequest(drive.user.email, 'PUT', `${drive.href}/${name}`, { body: 'old' });
+                    expect(put.status).toBe(201);
+                }
+                expect((await drive.copyTo('a.bin', 'keep-507.txt')).status).toBe(507);
+                expect((await withMaxUploadMB(1, () => drive.copyTo('a.bin', 'keep-413.txt'))).status).toBe(413);
+                for (const name of ['keep-507.txt', 'keep-413.txt']) expect(await drive.read(name)).toBe('200 old');
             } finally {
-                await setMaxUploadSizeMB(ctx.alice.user.sessionToken, before);
-            }
-            for (const name of ['keep-507.txt', 'keep-413.txt']) {
-                expect(await (await webdavRequest(user.email, 'GET', `${href}/${name}`)).text()).toBe('old');
+                await drive.restore();
             }
         });
     });
@@ -368,7 +385,7 @@ describe('WebDAV MOVE/COPY', () => {
         test('of a file over a file keeps the file, with its sharing, type and history, and gives it the bytes', async () => {
             const { drive } = await getHome(ctx.alice.user.id);
             await webdavRequest(email(), 'PUT', `${baseHref}/report.docx`, { body: 'old' });
-            const created = await drive.resolvePath(mountId, '/report.docx');
+            const created = await drive.resolvePath(mountId, `${runPath}/report.docx`);
             if (!created) throw new Error('expected the file');
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${created.id}/acl`, {
                 add: [{ id: ctx.bob.user.email, read: true, write: false }],
@@ -380,7 +397,7 @@ describe('WebDAV MOVE/COPY', () => {
             await webdavRequest(email(), 'PUT', `${baseHref}/~WRD0001.tmp`, { body: 'new' });
             expect((await move('~WRD0001.tmp', 'report.docx')).status).toBe(204);
 
-            const saved = await drive.resolvePath(mountId, '/report.docx');
+            const saved = await drive.resolvePath(mountId, `${runPath}/report.docx`);
             expect(saved?.id).toBe(report.id);
             expect(saved?.mimeType).toBe(report.mimeType);
             expect(saved?.acl).toEqual(report.acl);
@@ -396,7 +413,7 @@ describe('WebDAV MOVE/COPY', () => {
 
             const events = (await drive.getFileHistory(mountId, report.id)).map((event) => event.eventType);
             expect(events.toSorted()).toEqual([...eventsBefore, 'uploaded' as const].toSorted());
-            expect(await drive.resolvePath(mountId, '/~WRD0001.tmp')).toBeNull();
+            expect(await drive.resolvePath(mountId, `${runPath}/~WRD0001.tmp`)).toBeNull();
             const trash = await trashNames();
             expect(trash).not.toContain('report.docx');
             expect(trash).not.toContain('~WRD0001.tmp');
@@ -443,18 +460,17 @@ describe('WebDAV MOVE/COPY', () => {
                 expect((await make(target, to)).status).toBe(201);
                 expect((await move(from, to)).status).toBe(204);
                 expect(await trashNames()).toContain(to);
-                const landed = await (await getHome(ctx.alice.user.id)).drive.resolvePath(mountId, `/${to}`);
+                const landed = await (await getHome(ctx.alice.user.id)).drive.resolvePath(mountId, `${runPath}/${to}`);
                 expect(landed?.type).toBe(source);
             }
         });
 
         test("over a file in a document's media/ is a 423 and changes nothing", async () => {
-            const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
             const doc = await drivePost<DrivePath>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `folder/${root.id}/create/doc`,
+                `folder/${runFolderId}/create/doc`,
                 { fileName: 'MvMediaDoc' },
             );
             await webdavRequest(email(), 'PUT', `${baseHref}/mv-into-media.txt`, { body: 'new' });
@@ -486,12 +502,11 @@ describe('WebDAV MOVE/COPY', () => {
         });
 
         test('of a part of a document is a 423 and leaves the destination', async () => {
-            const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
             const doc = await drivePost<DrivePath>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `folder/${root.id}/create/doc`,
+                `folder/${runFolderId}/create/doc`,
                 { fileName: 'MvDoc' },
             );
             await webdavRequest(email(), 'PUT', `${baseHref}/kept-423.db`, { body: 'old' });
@@ -521,8 +536,8 @@ describe('WebDAV MOVE/COPY', () => {
             await webdavRequest(email(), 'PUT', `${baseHref}/D0From/member.txt`, { body: 'm' });
             expect((await copy('D0From', 'D0To')).status).toBe(201);
             const { drive } = await getHome(ctx.alice.user.id);
-            expect((await drive.resolvePath(mountId, '/D0To'))?.name).toBe('D0To');
-            expect(await drive.resolvePath(mountId, '/D0To/member.txt')).toBeNull();
+            expect((await drive.resolvePath(mountId, `${runPath}/D0To`))?.name).toBe('D0To');
+            expect(await drive.resolvePath(mountId, `${runPath}/D0To/member.txt`)).toBeNull();
         });
 
         test('onto an existing folder is a 412 and leaves it with its members', async () => {
@@ -557,9 +572,9 @@ describe('WebDAV MOVE/COPY', () => {
             const { drive } = await getHome(ctx.alice.user.id);
             await webdavRequest(email(), 'PUT', `${baseHref}/over-new.txt`, { body: 'new' });
             await webdavRequest(email(), 'PUT', `${baseHref}/over-old.txt`, { body: 'old' });
-            const old = await drive.resolvePath(mountId, '/over-old.txt');
+            const old = await drive.resolvePath(mountId, `${runPath}/over-old.txt`);
             expect((await copy('over-new.txt', 'over-old.txt')).status).toBe(204);
-            expect((await drive.resolvePath(mountId, '/over-old.txt'))?.id).toBe(old?.id);
+            expect((await drive.resolvePath(mountId, `${runPath}/over-old.txt`))?.id).toBe(old?.id);
             expect(await (await webdavRequest(email(), 'GET', `${baseHref}/over-old.txt`)).text()).toBe('new');
             expect(await (await webdavRequest(email(), 'GET', `${baseHref}/over-new.txt`)).text()).toBe('new');
             expect(await trashNames()).not.toContain('over-old.txt');
@@ -583,12 +598,11 @@ describe('WebDAV MOVE/COPY', () => {
         });
 
         test("over a file in a document's media/ is a 423 and leaves the destination", async () => {
-            const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
             const doc = await drivePost<DrivePath>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `folder/${root.id}/create/doc`,
+                `folder/${runFolderId}/create/doc`,
                 { fileName: 'OverDoc' },
             );
             await webdavRequest(email(), 'PUT', `${baseHref}/over-423.txt`, { body: 'new' });
@@ -605,7 +619,7 @@ describe('WebDAV MOVE/COPY', () => {
     describe('a destination that appears after the request checked the name', () => {
         beforeAll(async () => {
             expect((await webdavRequest(ctx.alice.user.email, 'MKCOL', `${baseHref}/Appears`)).status).toBe(201);
-            const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(mountId, '/Appears');
+            const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(mountId, `${runPath}/Appears`);
             if (!folder) throw new Error('expected the folder');
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${folder.id}/acl`, {
                 add: [{ id: ctx.bob.user.email, read: true, write: true }],
@@ -618,7 +632,7 @@ describe('WebDAV MOVE/COPY', () => {
                 const dest = `${baseHref}/Appears/${verb}-dest.docx`;
                 expect((await webdavRequest(ctx.bob.user.email, 'PUT', src, { body: 'bob' })).status).toBe(201);
                 const { drive } = await getHome(ctx.alice.user.id);
-                const source = await drive.resolvePath(mountId, `/Appears/${verb}-src.txt`);
+                const source = await drive.resolvePath(mountId, `${runPath}/Appears/${verb}-src.txt`);
                 if (!source) throw new Error('expected the source');
                 const { mount } = await drive.resolveFile(mountId, source.id);
 
@@ -677,12 +691,13 @@ describe('WebDAV MOVE/COPY', () => {
 
     test('MOVE of a folder past 256 levels → 400 and leaves the folder it would overwrite', async () => {
         const home = await getHome(ctx.alice.user.id);
-        let parentId = (await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root')).id;
+        // The run folder is level 1.
+        let parentId = runFolderId;
+        const { mount } = await home.drive.resolveFile(mountId, parentId);
         const names: string[] = [];
-        for (let depth = 1; depth <= 255; depth++) {
-            const name = depth === 1 ? 'MvDeep' : `d${depth}`;
-            names.push(name);
-            parentId = (await home.drive.createFolder(mountId, parentId, name, home.user)).id;
+        for (let depth = 2; depth <= 255; depth++) {
+            names.push(`d${depth}`);
+            parentId = await mount.createFolder(parentId, `d${depth}`);
         }
         const kept = `${baseHref}/${names.join('/')}/kept`;
         expect((await webdavRequest(ctx.alice.user.email, 'MKCOL', kept)).status).toBe(201);

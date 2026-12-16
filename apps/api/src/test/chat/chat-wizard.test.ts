@@ -1,16 +1,17 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { ChatMatch } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Notification } from '@workspace/lib/types/notification';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
-import type { TestContext } from '../setup';
+import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
     assertJson,
     authedRequest,
+    bulkFailures,
     createTeam,
     createTestGuest,
     driveGet,
@@ -18,8 +19,11 @@ import {
     drivePost,
     driveTrash,
     driveUpload,
+    findOrFail,
     firstMountId,
+    freshUser,
     getTestContext,
+    present,
 } from '../setup';
 
 async function createChat(
@@ -49,8 +53,7 @@ function updateAcl(
 
 async function byMembers(token: string, ownerId: string, members: string): Promise<ChatMatch[]> {
     const res = await authedRequest(token, `/chat/${ownerId}/rooms/by-members?members=${encodeURIComponent(members)}`);
-    expect(res.status).toBe(200);
-    return ((await res.json()) as { matches: ChatMatch[] }).matches;
+    return (await assertJson<{ matches: ChatMatch[] }>(res)).matches;
 }
 
 describe('Chat wizard — chats folder', () => {
@@ -60,30 +63,32 @@ describe('Chat wizard — chats folder', () => {
         ctx = await getTestContext();
     });
 
-    test('seeds a chats folder in a fresh user default mount root', async () => {
-        const mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
-        const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
-        const children = await driveGetList(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            `folder/${root.id}`,
-        );
+    // A fresh user's default mount, its root and the folders at the root.
+    async function freshRoot(name: string): Promise<{ user: TestUser; mountId: string; rootId: string }> {
+        const user = await freshUser(name);
+        const mountId = await firstMountId(user.sessionToken, user.id);
+        const root = await driveGet(user.sessionToken, user.id, mountId, 'root');
+        return { user, mountId, rootId: root.id };
+    }
 
-        const chats = children.find((c) => c.name === 'chats');
-        expect(chats).toBeDefined();
-        expect(chats!.type).toBe('folder');
+    const childrenOf = (user: TestUser, mountId: string, folderId: string) =>
+        driveGetList(user.sessionToken, user.id, mountId, `folder/${folderId}`);
+
+    test('seeds a chats folder in a fresh user default mount root', async () => {
+        const { user, mountId, rootId } = await freshRoot('Seeded Chats');
+        const chats = findOrFail(await childrenOf(user, mountId, rootId), (c) => c.name === 'chats');
+        expect(chats.type).toBe('folder');
     });
 
     test('does not seed a chats folder in a team drive root', async () => {
-        const orgId = getServerConfig()!.orgId;
+        const orgId = present(getServerConfig(), 'the server config').orgId;
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ organizationId: orgId }),
         });
 
-        const teamId = await createTeam(ctx, orgId, 'Chat Wizard Team');
+        const teamId = await createTeam(ctx, orgId, `Chat Wizard Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addTeamMount(ctx, teamId, 'Team Drive');
 
@@ -92,60 +97,37 @@ describe('Chat wizard — chats folder', () => {
         const root = await driveGet(ctx.alice.user.sessionToken, teamOwner, teamMountId, 'root');
         const children = await driveGetList(ctx.alice.user.sessionToken, teamOwner, teamMountId, `folder/${root.id}`);
 
-        expect(children.find((c) => c.name === 'chats')).toBeUndefined();
+        expect(children.map((c) => c.name)).not.toContain('chats');
     });
 
     test('ensureChatsFolder recreates the folder after it is trashed', async () => {
-        const mountId = await firstMountId(ctx.bob.user.sessionToken, ctx.bob.user.id);
-        const root = await driveGet(ctx.bob.user.sessionToken, ctx.bob.user.id, mountId, 'root');
-        const before = await driveGetList(ctx.bob.user.sessionToken, ctx.bob.user.id, mountId, `folder/${root.id}`);
+        const { user, mountId, rootId } = await freshRoot('Trashed Chats');
+        const seeded = findOrFail(await childrenOf(user, mountId, rootId), (c) => c.name === 'chats');
+        expect(await bulkFailures(await driveTrash(user.sessionToken, user.id, mountId, [seeded.id]))).toEqual([]);
 
-        const seeded = before.find((c) => c.name === 'chats');
-        expect(seeded).toBeDefined();
-        await driveTrash(ctx.bob.user.sessionToken, ctx.bob.user.id, mountId, [seeded!.id]);
-
-        const home = await getHome(ctx.bob.user.id);
+        const home = await getHome(user.id);
         const chatsId = await home.drive.ensureChatsFolder(mountId, home.user);
-        expect(chatsId).not.toBe(seeded!.id);
+        expect(chatsId).not.toBe(seeded.id);
 
-        const after = await driveGetList(ctx.bob.user.sessionToken, ctx.bob.user.id, mountId, `folder/${root.id}`);
-        const chatsFolders = after.filter((c) => c.name === 'chats');
-        expect(chatsFolders).toHaveLength(1);
-        expect(chatsFolders[0].id).toBe(chatsId);
-        expect(chatsFolders[0].type).toBe('folder');
+        const chatsFolders = (await childrenOf(user, mountId, rootId)).filter((c) => c.name === 'chats');
+        expect(chatsFolders.map((c) => ({ id: c.id, type: c.type }))).toEqual([{ id: chatsId, type: 'folder' }]);
     });
 
     test('ensureChatsFolder falls back to the root when chats is a non-folder', async () => {
-        const mountId = await firstMountId(ctx.charlie.user.sessionToken, ctx.charlie.user.id);
-        const root = await driveGet(ctx.charlie.user.sessionToken, ctx.charlie.user.id, mountId, 'root');
-        const before = await driveGetList(
-            ctx.charlie.user.sessionToken,
-            ctx.charlie.user.id,
-            mountId,
-            `folder/${root.id}`,
-        );
-
-        const seeded = before.find((c) => c.name === 'chats');
-        expect(seeded).toBeDefined();
-        await driveTrash(ctx.charlie.user.sessionToken, ctx.charlie.user.id, mountId, [seeded!.id]);
+        const { user, mountId, rootId } = await freshRoot('File Chats');
+        const seeded = findOrFail(await childrenOf(user, mountId, rootId), (c) => c.name === 'chats');
+        expect(await bulkFailures(await driveTrash(user.sessionToken, user.id, mountId, [seeded.id]))).toEqual([]);
 
         const file = new File(['not a folder'], 'chats', { type: 'text/plain' });
-        await driveUpload(ctx.charlie.user.sessionToken, ctx.charlie.user.id, mountId, root.id, file);
+        await driveUpload(user.sessionToken, user.id, mountId, rootId, file);
 
-        const home = await getHome(ctx.charlie.user.id);
+        const home = await getHome(user.id);
         const result = await home.drive.ensureChatsFolder(mountId, home.user);
-        expect(result).toBe(root.id);
+        expect(result).toBe(rootId);
 
         // Nothing renamed or created: still exactly one untrashed `chats`, still the non-folder file.
-        const after = await driveGetList(
-            ctx.charlie.user.sessionToken,
-            ctx.charlie.user.id,
-            mountId,
-            `folder/${root.id}`,
-        );
-        const named = after.filter((c) => c.name === 'chats');
-        expect(named).toHaveLength(1);
-        expect(named[0].type).not.toBe('folder');
+        const named = (await childrenOf(user, mountId, rootId)).filter((c) => c.name === 'chats');
+        expect(named.map((c) => c.type)).toEqual(['file']);
     });
 });
 
@@ -158,12 +140,6 @@ describe('Chat wizard — by-members matching', () => {
     let charlieEmail: string;
     let teamAclId: string;
 
-    // Chats reused across tests (create-order matters — see the shared context DB).
-    let oneToOneId: string;
-    let groupId: string;
-    let sharedWritableId: string;
-    let sharedReadonlyId: string;
-
     beforeAll(async () => {
         ctx = await getTestContext();
         aliceEmail = ctx.alice.user.email;
@@ -175,36 +151,37 @@ describe('Chat wizard — by-members matching', () => {
         rootId = root.id;
 
         // A real team so the team-ACL exclusion test uses a valid team entry.
-        const orgId = getServerConfig()!.orgId;
+        const orgId = present(getServerConfig(), 'the server config').orgId;
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ organizationId: orgId }),
         });
-        const teamId = await createTeam(ctx, orgId, 'By-Members Team');
+        const teamId = await createTeam(ctx, orgId, `By-Members Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         teamAclId = teamOwnerId(teamId);
     });
 
+    // A chat of Alice's in `parentId`, shared with each entry given.
+    async function sharedChat(
+        shares: { id: string; read: boolean; write: boolean }[],
+        parentId = rootId,
+        name = `chat-${crypto.randomUUID()}`,
+    ): Promise<string> {
+        const chatId = await createChat(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, parentId, name);
+        await updateAcl(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, chatId, { add: shares });
+        return chatId;
+    }
+
+    const writer = (id: string) => ({ id, read: true, write: true });
+    const reader = (id: string) => ({ id, read: true, write: false });
+
     test('matches an exact 1:1 chat and marks it writable', async () => {
-        oneToOneId = await createChat(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, rootId, 'Alice & Bob');
-        await updateAcl(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, oneToOneId, {
-            add: [{ id: bobEmail, read: true, write: true }],
-        });
+        const oneToOneId = await sharedChat([writer(bobEmail)]);
 
         const matches = await byMembers(ctx.alice.user.sessionToken, ctx.alice.user.id, bobEmail);
-        const match = matches.find((m) => m.path.id === oneToOneId);
-        expect(match).toBeDefined();
-        expect(match!.canWrite).toBe(true);
-    });
-
-    test('treats the chat owner as an implicit member (self is never in the ACL)', async () => {
-        const matches = await byMembers(ctx.alice.user.sessionToken, ctx.alice.user.id, bobEmail);
-        const match = matches.find((m) => m.path.id === oneToOneId);
-        expect(match).toBeDefined();
-        // The query never named alice and alice is not an ACL entry — the match relies on the
-        // owner being folded into the effective member set implicitly.
-        expect(match!.path.acl?.some((e) => e.id === aliceEmail)).toBeFalsy();
+        const match = findOrFail(matches, (m) => m.path.id === oneToOneId);
+        expect(match.canWrite).toBe(true);
     });
 
     test('matches an own chat whose members are inherited from a shared parent folder', async () => {
@@ -213,10 +190,10 @@ describe('Chat wizard — by-members matching', () => {
             ctx.alice.user.id,
             mountId,
             `folder/${rootId}`,
-            { folderName: 'Shared Space' },
+            { folderName: `Shared Space ${crypto.randomUUID()}` },
         );
         await updateAcl(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, folder.id, {
-            add: [{ id: bobEmail, read: true, write: true }],
+            add: [writer(bobEmail)],
         });
         const inheritedId = await createChat(
             ctx.alice.user.sessionToken,
@@ -227,21 +204,15 @@ describe('Chat wizard — by-members matching', () => {
         );
 
         const matches = await byMembers(ctx.alice.user.sessionToken, ctx.alice.user.id, bobEmail);
-        const match = matches.find((m) => m.path.id === inheritedId);
-        expect(match).toBeDefined();
-        expect(match!.canWrite).toBe(true);
+        const match = findOrFail(matches, (m) => m.path.id === inheritedId);
+        expect(match.canWrite).toBe(true);
         // No direct ACL — the members come purely from the shared parent (effective-members walk).
-        expect(match!.path.acl ?? []).toHaveLength(0);
+        expect(match.path.acl ?? []).toHaveLength(0);
     });
 
     test('does not match on a subset or superset of members', async () => {
-        groupId = await createChat(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, rootId, 'Alice Bob Carol');
-        await updateAcl(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, groupId, {
-            add: [
-                { id: bobEmail, read: true, write: true },
-                { id: charlieEmail, read: true, write: true },
-            ],
-        });
+        const oneToOneId = await sharedChat([writer(bobEmail)]);
+        const groupId = await sharedChat([writer(bobEmail), writer(charlieEmail)]);
 
         // Superset query (bob + charlie) must not return the alice+bob 1:1 chat.
         const superset = await byMembers(ctx.alice.user.sessionToken, ctx.alice.user.id, `${bobEmail},${charlieEmail}`);
@@ -266,20 +237,9 @@ describe('Chat wizard — by-members matching', () => {
     });
 
     test('excludes team-ACL, non-private, and trashed chats', async () => {
+        const oneToOneId = await sharedChat([writer(bobEmail)]);
         // A chat with a team_* ACL entry — dynamic membership, never a fixed set of people.
-        const teamChatId = await createChat(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            rootId,
-            'Team Entry',
-        );
-        await updateAcl(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, teamChatId, {
-            add: [
-                { id: bobEmail, read: true, write: true },
-                { id: teamAclId, read: true, write: true },
-            ],
-        });
+        const teamChatId = await sharedChat([writer(bobEmail), writer(teamAclId)]);
 
         // A public-read chat — a public link means unbounded membership.
         const publicChatId = await createChat(
@@ -287,24 +247,15 @@ describe('Chat wizard — by-members matching', () => {
             ctx.alice.user.id,
             mountId,
             rootId,
-            'Public',
+            `Public ${crypto.randomUUID()}`,
         );
         await updateAcl(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, publicChatId, {
-            add: [{ id: bobEmail, read: true, write: true }],
+            add: [writer(bobEmail)],
             visibility: 'public-read',
         });
 
         // A trashed chat — never listed at all.
-        const trashedChatId = await createChat(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            rootId,
-            'Trashed',
-        );
-        await updateAcl(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, trashedChatId, {
-            add: [{ id: bobEmail, read: true, write: true }],
-        });
+        const trashedChatId = await sharedChat([writer(bobEmail)]);
         await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [trashedChatId]);
 
         const ids = (await byMembers(ctx.alice.user.sessionToken, ctx.alice.user.id, bobEmail)).map((m) => m.path.id);
@@ -316,50 +267,40 @@ describe('Chat wizard — by-members matching', () => {
     });
 
     test('matches chats shared with me and reflects my write permission', async () => {
-        sharedWritableId = await createChat(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            rootId,
-            'Shared Writable',
-        );
-        await updateAcl(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, sharedWritableId, {
-            add: [{ id: bobEmail, read: true, write: true }],
-        });
-
-        sharedReadonlyId = await createChat(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            rootId,
-            'Shared Readonly',
-        );
-        await updateAcl(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, sharedReadonlyId, {
-            add: [{ id: bobEmail, read: true, write: false }],
-        });
+        const sharedWritableId = await sharedChat([writer(bobEmail)]);
+        const sharedReadonlyId = await sharedChat([reader(bobEmail)]);
 
         // Bob resolves the same chats through his shared-with-me mirror; his ACL entry decides canWrite.
         const matches = await byMembers(ctx.bob.user.sessionToken, ctx.bob.user.id, aliceEmail);
-        const writable = matches.find((m) => m.path.id === sharedWritableId);
-        const readonly = matches.find((m) => m.path.id === sharedReadonlyId);
-        expect(writable).toBeDefined();
-        expect(writable!.canWrite).toBe(true);
-        expect(readonly).toBeDefined();
-        expect(readonly!.canWrite).toBe(false);
+        const writable = findOrFail(matches, (m) => m.path.id === sharedWritableId);
+        const readonly = findOrFail(matches, (m) => m.path.id === sharedReadonlyId);
+        expect({ writable: writable.canWrite, readonly: readonly.canWrite }).toEqual({
+            writable: true,
+            readonly: false,
+        });
     });
 
     test('orders writable matches before read-only matches', async () => {
+        // The read-only chat is the middle one by age, so no order by age alone puts it last.
+        const start = Date.now();
+        const made: string[] = [];
+        try {
+            for (const [i, share] of [writer(bobEmail), reader(bobEmail), writer(bobEmail)].entries()) {
+                setSystemTime(start + i * 10_000);
+                made.push(await sharedChat([share]));
+            }
+        } finally {
+            setSystemTime();
+        }
+
         const matches = await byMembers(ctx.bob.user.sessionToken, ctx.bob.user.id, aliceEmail);
-        const writableIndex = matches.findIndex((m) => m.path.id === sharedWritableId);
-        const readonlyIndex = matches.findIndex((m) => m.path.id === sharedReadonlyId);
-        expect(writableIndex).toBeGreaterThanOrEqual(0);
-        expect(readonlyIndex).toBeGreaterThanOrEqual(0);
-        expect(writableIndex).toBeLessThan(readonlyIndex);
+        const [oldest, readonly, newest] = made;
+        expect(matches.map((m) => m.path.id).filter((id) => made.includes(id))).toEqual([newest, oldest, readonly]);
 
         // Every read-only match sorts after every writable one.
         const lastWritable = matches.reduce((acc, m, i) => (m.canWrite ? i : acc), -1);
         const firstReadonly = matches.findIndex((m) => !m.canWrite);
-        if (firstReadonly >= 0) expect(lastWritable).toBeLessThan(firstReadonly);
+        expect(lastWritable).toBeLessThan(firstReadonly);
     });
 
     test('returns 400 when members is missing or empty', async () => {
@@ -431,7 +372,7 @@ describe('Chat wizard — create with members', () => {
             mountId,
             `folder/${rootId}`,
         );
-        chatsFolderId = children.find((c) => c.name === 'chats' && c.type === 'folder')!.id;
+        chatsFolderId = findOrFail(children, (c) => c.name === 'chats' && c.type === 'folder').id;
     });
 
     // userOnAclAdd is shared server state — reset around every test (JsonStore spans the run).
@@ -440,7 +381,7 @@ describe('Chat wizard — create with members', () => {
 
     test('creates a chat in the chats folder and shares it with the picked members', async () => {
         const res = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
-            fileName: 'Alice & Bob wizard',
+            fileName: `Alice & Bob wizard ${crypto.randomUUID()}`,
             members: [bobEmail],
         });
         const chat = await assertJson<DrivePath>(res);
@@ -450,9 +391,8 @@ describe('Chat wizard — create with members', () => {
 
         // Bob resolves the same chat through his shared-with-me mirror once the fan-out drains.
         const matches = await byMembers(ctx.bob.user.sessionToken, ctx.bob.user.id, aliceEmail);
-        const mirrored = matches.find((m) => m.path.id === chat.id);
-        expect(mirrored).toBeDefined();
-        expect(mirrored!.canWrite).toBe(true);
+        const mirrored = findOrFail(matches, (m) => m.path.id === chat.id);
+        expect(mirrored.canWrite).toBe(true);
     });
 
     test('notifies added members in-app but suppresses the share email', async () => {
@@ -462,8 +402,9 @@ describe('Chat wizard — create with members', () => {
         const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         spy.mockClear(); // spyOn returns a shared mock; reset call history per test
 
+        const fileName = `Suppressed email chat ${crypto.randomUUID()}`;
         const res = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
-            fileName: 'Suppressed email chat',
+            fileName,
             members: [bobEmail],
         });
         const chat = await assertJson<DrivePath>(res);
@@ -478,7 +419,7 @@ describe('Chat wizard — create with members', () => {
         );
         const shared = list.find((n) => n.tag === `share:${ctx.alice.user.id}:${mountId}:${chat.id}`);
         expect(shared?.title).toBe(`${ctx.alice.user.name} shared a chat`);
-        expect(shared?.body).toBe('Suppressed email chat');
+        expect(shared?.body).toBe(fileName);
     });
 
     test('still emails an unregistered external member while suppressing registered ones', async () => {
@@ -492,7 +433,7 @@ describe('Chat wizard — create with members', () => {
         spy.mockClear(); // spyOn returns a shared mock; reset call history per test
 
         const res = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
-            fileName: 'Outsider invite chat',
+            fileName: `Outsider invite chat ${crypto.randomUUID()}`,
             members: [bobEmail, outsiderEmail],
             dedupeName: true,
         });
@@ -518,9 +459,7 @@ describe('Chat wizard — create with members', () => {
             ctx.alice.user.id,
             mountId,
             `folder/${rootId}`,
-            {
-                folderName: 'Explicit Parent',
-            },
+            { folderName: `Explicit Parent ${crypto.randomUUID()}` },
         );
         const res = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
             parentId: folder.id,
@@ -532,36 +471,38 @@ describe('Chat wizard — create with members', () => {
     });
 
     test('returns 409 on a duplicate file name in the target folder', async () => {
+        const fileName = `Duplicate wizard chat ${crypto.randomUUID()}`;
         const first = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
-            fileName: 'Duplicate wizard chat',
+            fileName,
             members: [bobEmail],
         });
         expect(first.status).toBe(200);
 
         const second = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
-            fileName: 'Duplicate wizard chat',
+            fileName,
             members: [bobEmail],
         });
         expect(second.status).toBe(409);
     });
 
     test('dedupeName resolves a free name instead of 409ing on a duplicate', async () => {
+        const fileName = `Dedupe wizard chat ${crypto.randomUUID()}`;
         const first = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
-            fileName: 'Dedupe wizard chat',
+            fileName,
             members: [bobEmail],
             dedupeName: true,
         });
         const firstChat = await assertJson<DrivePath>(first);
-        expect(firstChat.name).toBe('Dedupe wizard chat.eigenchat');
+        expect(firstChat.name).toBe(`${fileName}.eigenchat`);
 
         const second = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
-            fileName: 'Dedupe wizard chat',
+            fileName,
             members: [bobEmail],
             dedupeName: true,
         });
         const secondChat = await assertJson<DrivePath>(second);
         // getUniqueFileName appends the drive-wide " (2)" suffix in the full-name (.eigenchat) space.
-        expect(secondChat.name).toBe('Dedupe wizard chat (2).eigenchat');
+        expect(secondChat.name).toBe(`${fileName} (2).eigenchat`);
     });
 
     test('rejects guest callers with 403', async () => {
@@ -600,7 +541,7 @@ describe('Chat wizard — create with members', () => {
         );
         // A team passes the share route, but a person chat takes people only.
         const res = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
-            fileName: 'Team member',
+            fileName: `Team member ${crypto.randomUUID()}`,
             members: [teamOwnerId(getServerConfig()?.defaultTeamId ?? '')],
         });
         expect(res.status).toBe(400);
@@ -611,7 +552,7 @@ describe('Chat wizard — create with members', () => {
             mountId,
             `folder/${chatsFolderId}`,
         );
-        expect(after.length).toBe(before.length);
+        expect(after.map((c) => c.id)).toEqual(before.map((c) => c.id));
     });
 
     test('by-members rejects a team with 400', async () => {
@@ -633,7 +574,7 @@ describe('Chat wizard — create with members', () => {
             ctx.alice.user.id,
             mountId,
             chatsFolderId,
-            'Plain share chat',
+            `Plain share chat ${crypto.randomUUID()}`,
         );
         await updateAcl(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, chatId, {
             add: [{ id: bobEmail, read: true, write: true }],
@@ -647,9 +588,6 @@ describe('Chat wizard — create with members', () => {
 
 describe('Chat wizard — team create', () => {
     let ctx: TestContext;
-    let teamOwner: string;
-    let teamMountId: string;
-    let teamRootId: string;
 
     function createRoom(
         token: string,
@@ -664,77 +602,76 @@ describe('Chat wizard — team create', () => {
         });
     }
 
-    async function teamChatsFolderId(): Promise<string | undefined> {
-        const children = await driveGetList(
-            ctx.alice.user.sessionToken,
-            teamOwner,
-            teamMountId,
-            `folder/${teamRootId}`,
-        );
-        return children.find((c) => c.name === 'chats' && c.type === 'folder')?.id;
-    }
-
-    beforeAll(async () => {
-        ctx = await getTestContext();
-        const orgId = getServerConfig()!.orgId;
+    // A team of its own with Alice as a member and a drive.
+    async function newTeamDrive(): Promise<{ teamOwner: string; teamMountId: string; teamRootId: string }> {
+        const orgId = present(getServerConfig(), 'the server config').orgId;
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ organizationId: orgId }),
         });
-        const teamId = await createTeam(ctx, orgId, 'Team Create Team');
+        const teamId = await createTeam(ctx, orgId, `Team Create Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addTeamMount(ctx, teamId, 'Team Drive');
-        teamOwner = teamOwnerId(teamId);
-        teamMountId = await firstMountId(ctx.alice.user.sessionToken, teamOwner);
+        const teamOwner = teamOwnerId(teamId);
+        const teamMountId = await firstMountId(ctx.alice.user.sessionToken, teamOwner);
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, teamOwner, teamMountId, 'root');
-        teamRootId = root.id;
+        return { teamOwner, teamMountId, teamRootId: root.id };
+    }
+
+    async function chatsFoldersOf(team: { teamOwner: string; teamMountId: string; teamRootId: string }) {
+        const children = await driveGetList(
+            ctx.alice.user.sessionToken,
+            team.teamOwner,
+            team.teamMountId,
+            `folder/${team.teamRootId}`,
+        );
+        return children.filter((c) => c.name === 'chats' && c.type === 'folder').map((c) => c.id);
+    }
+
+    beforeAll(async () => {
+        ctx = await getTestContext();
     });
 
     test('defaults a team chat into a lazily-created chats folder on the team drive', async () => {
+        const team = await newTeamDrive();
         // Teams never seed a chats folder, so the first wizard create must create it.
-        expect(await teamChatsFolderId()).toBeUndefined();
+        expect(await chatsFoldersOf(team)).toEqual([]);
 
-        const res = await createRoom(ctx.alice.user.sessionToken, teamOwner, teamMountId, {
+        const res = await createRoom(ctx.alice.user.sessionToken, team.teamOwner, team.teamMountId, {
             fileName: 'Team default chat',
             members: [],
         });
         const chat = await assertJson<DrivePath>(res);
         expect(chat.type).toBe('chat');
-
-        const chatsId = await teamChatsFolderId();
-        expect(chatsId).toBeDefined();
-        expect(chat.parentId).toBe(chatsId!);
+        expect(await chatsFoldersOf(team)).toEqual([present(chat.parentId, 'the parent')]);
     });
 
     test('reuses the same chats folder on a second create', async () => {
-        const chatsId = await teamChatsFolderId();
-        expect(chatsId).toBeDefined();
-        const res = await createRoom(ctx.alice.user.sessionToken, teamOwner, teamMountId, {
-            fileName: 'Team second chat',
-            members: [],
-        });
-        const chat = await assertJson<DrivePath>(res);
-        expect(chat.parentId).toBe(chatsId!);
-
-        const children = await driveGetList(
-            ctx.alice.user.sessionToken,
-            teamOwner,
-            teamMountId,
-            `folder/${teamRootId}`,
-        );
-        expect(children.filter((c) => c.name === 'chats' && c.type === 'folder')).toHaveLength(1);
+        const team = await newTeamDrive();
+        const create = async (fileName: string) =>
+            assertJson<DrivePath>(
+                await createRoom(ctx.alice.user.sessionToken, team.teamOwner, team.teamMountId, {
+                    fileName,
+                    members: [],
+                }),
+            );
+        const first = await create('Team first chat');
+        const second = await create('Team second chat');
+        expect(second.parentId).toBe(first.parentId);
+        expect(await chatsFoldersOf(team)).toEqual([present(first.parentId, 'the parent')]);
     });
 
     test('respects an explicit parentId in a team folder', async () => {
+        const team = await newTeamDrive();
         const folder = await drivePost<DrivePath>(
             ctx.alice.user.sessionToken,
-            teamOwner,
-            teamMountId,
-            `folder/${teamRootId}`,
+            team.teamOwner,
+            team.teamMountId,
+            `folder/${team.teamRootId}`,
             { folderName: 'Team Explicit' },
         );
-        const res = await createRoom(ctx.alice.user.sessionToken, teamOwner, teamMountId, {
+        const res = await createRoom(ctx.alice.user.sessionToken, team.teamOwner, team.teamMountId, {
             parentId: folder.id,
             fileName: 'Team explicit chat',
             members: [],
@@ -744,37 +681,35 @@ describe('Chat wizard — team create', () => {
     });
 
     test('lists both root-level and chats-folder team chats (mount-wide)', async () => {
-        const rootRes = await createRoom(ctx.alice.user.sessionToken, teamOwner, teamMountId, {
-            parentId: teamRootId,
+        const team = await newTeamDrive();
+        const rootRes = await createRoom(ctx.alice.user.sessionToken, team.teamOwner, team.teamMountId, {
+            parentId: team.teamRootId,
             fileName: 'Team root chat',
             members: [],
         });
         const rootChat = await assertJson<DrivePath>(rootRes);
-        expect(rootChat.parentId).toBe(teamRootId);
+        expect(rootChat.parentId).toBe(team.teamRootId);
 
-        const defaultRes = await createRoom(ctx.alice.user.sessionToken, teamOwner, teamMountId, {
+        const defaultRes = await createRoom(ctx.alice.user.sessionToken, team.teamOwner, team.teamMountId, {
             fileName: 'Team listed chat',
             members: [],
         });
         const folderChat = await assertJson<DrivePath>(defaultRes);
-        const chatsId = await teamChatsFolderId();
-        expect(chatsId).toBeDefined();
-        expect(folderChat.parentId).toBe(chatsId!);
+        expect(await chatsFoldersOf(team)).toEqual([present(folderChat.parentId, 'the parent')]);
 
         const listed = await driveGetList(
             ctx.alice.user.sessionToken,
-            teamOwner,
-            teamMountId,
+            team.teamOwner,
+            team.teamMountId,
             'mime',
             'application-eigenchat',
         );
-        const ids = listed.map((p) => p.id);
-        expect(ids).toContain(rootChat.id);
-        expect(ids).toContain(folderChat.id);
+        expect(listed.map((p) => p.id).sort()).toEqual([rootChat.id, folderChat.id].sort());
     });
 
     test('rejects a non-member with 403', async () => {
-        const res = await createRoom(ctx.bob.user.sessionToken, teamOwner, teamMountId, {
+        const team = await newTeamDrive();
+        const res = await createRoom(ctx.bob.user.sessionToken, team.teamOwner, team.teamMountId, {
             fileName: 'Intruder chat',
             members: [],
         });

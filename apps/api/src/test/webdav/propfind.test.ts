@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { getHome } from '../../lib/home';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 import { getDefaultMountId, webdavRequest } from './setup';
@@ -109,9 +110,9 @@ describe('WebDAV resource PROPFIND', () => {
             headers: { Depth: '0' },
         });
         const body = await res.text();
-        const m = body.match(/<D:getlastmodified>(.+?)<\/D:getlastmodified>/);
-        expect(m).toBeTruthy();
-        expect(m![1]).toMatch(/GMT$/);
+        expect(body.match(/<D:getlastmodified>(.+?)<\/D:getlastmodified>/)?.[1]).toMatch(
+            /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/,
+        );
     });
 
     test('quota-* properties present on collections', async () => {
@@ -124,24 +125,24 @@ describe('WebDAV resource PROPFIND', () => {
     });
 
     test('Depth 1 lists children', async () => {
+        const folderName = `PropfindFixture-${crypto.randomUUID()}`;
         const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
-        await drivePost(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `folder/${root.id}`, {
-            folderName: 'PropfindFixture',
-        });
+        await drivePost(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `folder/${root.id}`, { folderName });
 
         const res = await webdavRequest(ctx.alice.user.email, 'PROPFIND', `/webdav/${ctx.alice.user.id}/${mountId}/`, {
             headers: { Depth: '1' },
         });
         expect(res.status).toBe(207);
         const body = await res.text();
-        expect(body).toContain('PropfindFixture');
+        expect(body).toContain(`<D:href>/webdav/${ctx.alice.user.id}/${mountId}/${folderName}/</D:href>`);
     });
 
     // Behind the bundled Caddy the API lives under /eigen, so an href without it names a path the client can't reach.
-    test('every href names the path under the API base path', async () => {
-        const before = process.env['VITE_API_HOST'];
-        process.env['VITE_API_HOST'] = 'https://demo.example/eigen';
-        try {
+    describe('under an API base path', () => {
+        restoreEnvAfterEach(['VITE_API_HOST']);
+
+        test('every href names the path under the API base path', async () => {
+            process.env['VITE_API_HOST'] = 'https://demo.example/eigen';
             const res = await webdavRequest(
                 ctx.alice.user.email,
                 'PROPFIND',
@@ -150,11 +151,7 @@ describe('WebDAV resource PROPFIND', () => {
             );
             const hrefs = [...(await res.text()).matchAll(/<D:href>([^<]*)<\/D:href>/g)].map((m) => m[1]);
             expect(hrefs.length).toBeGreaterThan(1);
-            for (const href of hrefs)
-                expect(href.startsWith(`/eigen/webdav/${ctx.alice.user.id}/${mountId}/`)).toBe(true);
-        } finally {
-            if (before === undefined) delete process.env['VITE_API_HOST'];
-            else process.env['VITE_API_HOST'] = before;
-        }
+            for (const href of hrefs) expect(href).toStartWith(`/eigen/webdav/${ctx.alice.user.id}/${mountId}/`);
+        });
     });
 });

@@ -3,20 +3,32 @@ import type { XmlElement } from '../../lib/core/xml';
 import { parseXml, XML_NAMESPACE, xmlChild } from '../../lib/core/xml';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getUserById } from '../../lib/user';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext } from '../setup';
 import { getTestContext } from '../setup';
-import { getDefaultMountId, webdavRequest } from './setup';
+import { getDefaultMountId, runFolder, webdavRequest } from './setup';
 
 describe('WebDAV PROPPATCH', () => {
     let ctx: TestContext;
     let mountId: string;
     let baseHref: string;
+    let runPath: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
-        baseHref = `/webdav/${ctx.alice.user.id}/${mountId}`;
+        ({ href: baseHref, path: runPath } = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId));
     });
+
+    // The row of `name` in the run folder, read through Alice's drive, so a test can store what a PROPPATCH refuses.
+    async function stored(name: string) {
+        const user = await getUserById(ctx.alice.user.id);
+        if (!user) throw new Error('expected Alice');
+        const drive = await getSharedDrive(ctx.alice.user.id, user);
+        const path = await drive.resolvePath(mountId, `${runPath}/${name}`);
+        if (!path) throw new Error(`expected ${name}`);
+        return { drive, path };
+    }
 
     test('PROPPATCH set persists across PROPFIND', async () => {
         await webdavRequest(ctx.alice.user.email, 'PUT', `${baseHref}/proppatch.txt`, { body: 'a' });
@@ -67,19 +79,17 @@ describe('WebDAV PROPPATCH', () => {
         expect(await res.text()).toContain('HTTP/1.1 403 Forbidden');
     });
 
-    test('the href names the path under the API base path', async () => {
-        await webdavRequest(ctx.alice.user.email, 'PUT', `${baseHref}/proppatch-base.txt`, { body: 'b' });
-        const before = process.env['VITE_API_HOST'];
-        process.env['VITE_API_HOST'] = '/eigen';
-        try {
+    describe('under an API base path', () => {
+        restoreEnvAfterEach(['VITE_API_HOST']);
+
+        test('the href names the path under the API base path', async () => {
+            await webdavRequest(ctx.alice.user.email, 'PUT', `${baseHref}/proppatch-base.txt`, { body: 'b' });
+            process.env['VITE_API_HOST'] = '/eigen';
             const res = await webdavRequest(ctx.alice.user.email, 'PROPPATCH', `${baseHref}/proppatch-base.txt`, {
                 body: `<D:propertyupdate xmlns:D="DAV:" xmlns:Z="urn:eigen-test"><D:set><D:prop><Z:Tag>t</Z:Tag></D:prop></D:set></D:propertyupdate>`,
             });
             expect(await res.text()).toContain(`<D:href>/eigen${baseHref}/proppatch-base.txt</D:href>`);
-        } finally {
-            if (before === undefined) delete process.env['VITE_API_HOST'];
-            else process.env['VITE_API_HOST'] = before;
-        }
+        });
     });
 
     test('PROPPATCH with one refused op saves nothing: 403 for it, 424 for the rest', async () => {
@@ -206,11 +216,9 @@ describe('WebDAV PROPPATCH', () => {
 
     test('a prop in no namespace named like a live one, stored before the refusal, can still be removed', async () => {
         await webdavRequest(ctx.alice.user.email, 'PUT', `${baseHref}/proppatch-no-ns-stuck.txt`, { body: 'a' });
-        const user = await getUserById(ctx.alice.user.id);
-        const drive = await getSharedDrive(ctx.alice.user.id, user!);
-        const path = await drive.resolvePath(mountId, '/proppatch-no-ns-stuck.txt');
-        await drive.updatePathDetails(mountId, path!.id, {
-            ...(path!.details ?? {}),
+        const { drive, path } = await stored('proppatch-no-ns-stuck.txt');
+        await drive.updatePathDetails(mountId, path.id, {
+            ...(path.details ?? {}),
             webdavProps: [{ ns: '', name: 'getetag', value: 'stale' }],
         });
         expect((await deadProp('proppatch-no-ns-stuck.txt', 'getetag', ''))?.children).toEqual(['stale']);
@@ -248,11 +256,9 @@ describe('WebDAV PROPPATCH', () => {
     test('a prop in the xml namespace, stored before the refusal, lists as XML and can be removed', async () => {
         await webdavRequest(ctx.alice.user.email, 'MKCOL', `${baseHref}/proppatch-xml-stuck`);
         await webdavRequest(ctx.alice.user.email, 'PUT', `${baseHref}/proppatch-xml-stuck/f.txt`, { body: 'a' });
-        const user = await getUserById(ctx.alice.user.id);
-        const drive = await getSharedDrive(ctx.alice.user.id, user!);
-        const path = await drive.resolvePath(mountId, '/proppatch-xml-stuck/f.txt');
-        await drive.updatePathDetails(mountId, path!.id, {
-            ...(path!.details ?? {}),
+        const { drive, path } = await stored('proppatch-xml-stuck/f.txt');
+        await drive.updatePathDetails(mountId, path.id, {
+            ...(path.details ?? {}),
             webdavProps: [{ ns: XML_NAMESPACE, name: 'tag', value: 'red' }],
         });
 
@@ -269,7 +275,7 @@ describe('WebDAV PROPPATCH', () => {
         );
         expect(res.status).toBe(207);
         expect(await res.text()).toMatch(/<xml:tag\/>\s*<\/D:prop>\s*<D:status>HTTP\/1.1 200 OK/);
-        expect((await drive.resolvePath(mountId, '/proppatch-xml-stuck/f.txt'))?.details?.webdavProps).toBeUndefined();
+        expect((await stored('proppatch-xml-stuck/f.txt')).path.details?.webdavProps).toBeUndefined();
     });
 
     test('PROPPATCH whose root is not DAV:propertyupdate → 400, nothing persisted', async () => {

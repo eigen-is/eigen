@@ -13,7 +13,16 @@ import { Mount } from '../../lib/mount/mount';
 import { inlineSvgMediaRefs, SVG_INLINE_MAX_BYTES } from '../../lib/preview/svg-media-inline';
 import { embeddedSliceFiles, sliceFileOf } from '../fixtures/font-slices';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
-import { authedRequest, driveGet, drivePost, driveUpload, findOrFail, getTestContext, TEST_PNG_BYTES } from '../setup';
+import {
+    authedRequest,
+    driveGet,
+    drivePost,
+    driveUpload,
+    findOrFail,
+    getTestContext,
+    present,
+    TEST_PNG_BYTES,
+} from '../setup';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-svg-inline-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
@@ -118,9 +127,8 @@ describe('inlineSvgMediaRefs', () => {
         const out = (await inlineSvgMediaRefs(mount, folderId, Buffer.from(svg))).toString('utf8');
         expect(out).toContain('data:image/svg+xml;base64,');
         // The nested svg carries the resolved png data URI, so its base64 embeds the png's base64.
-        const nested = out.match(/data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)/);
-        expect(nested).not.toBeNull();
-        const decoded = Buffer.from(nested![1]!, 'base64').toString('utf8');
+        const nested = out.match(/data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)/)?.[1];
+        const decoded = Buffer.from(present(nested, 'the nested svg data URI'), 'base64').toString('utf8');
         expect(decoded).toContain(`data:image/png;base64,${pngBase64}`);
     });
 
@@ -401,20 +409,19 @@ describe('export media path (prepareMedia, then sanitizeExportMedia in the trans
         // collectExportMedia runs the real getScreenPreview (inlines) → sanitizeExportMedia (keeps data:
         // hrefs, strips the rest). The exported svg figure must therefore carry the png as a data: URI,
         // not an eigen-media ref WeasyPrint would try to fetch.
-        const container = (await mount.getPath(containerId))!;
+        const container = present(await mount.getPath(containerId), 'the container');
         const media = sanitizeExportMedia(await collectFigure(container, 'figure.svg'));
-        const svg = media.find((item) => item.name === 'figure.svg');
-        expect(svg).toBeDefined();
-        const html = Buffer.from(svg!.data).toString('utf8');
+        const svg = findOrFail(media, (item) => item.name === 'figure.svg');
+        const html = Buffer.from(svg.data).toString('utf8');
         expect(html).toContain(`data:image/png;base64,${pngBytes.toString('base64')}`);
         expect(html).not.toContain('eigen-media:');
     });
 
     test('a text svg figure reaches export html with its @font-face surviving sanitize', async () => {
         // getScreenPreview injects the face; sanitizeExportHtml keeps the <style> and its data: url().
-        const container = (await mount.getPath(containerId))!;
+        const container = present(await mount.getPath(containerId), 'the container');
         const media = sanitizeExportMedia(await collectFigure(container, 'text.svg'));
-        const html = Buffer.from(media.find((item) => item.name === 'text.svg')!.data).toString('utf8');
+        const html = Buffer.from(findOrFail(media, (item) => item.name === 'text.svg').data).toString('utf8');
         expect(html).toContain('@font-face');
         expect(html).toContain('data:font/woff2;base64,');
     });
@@ -422,9 +429,9 @@ describe('export media path (prepareMedia, then sanitizeExportMedia in the trans
     test('an already-fonted svg figure is not double-injected on the export path', async () => {
         // The figure already carries faces (as the vector export produces); the @font-face sniff makes
         // getScreenPreview skip re-injecting, so exactly one block survives.
-        const container = (await mount.getPath(containerId))!;
+        const container = present(await mount.getPath(containerId), 'the container');
         const media = sanitizeExportMedia(await collectFigure(container, 'fonted.svg'));
-        const html = Buffer.from(media.find((item) => item.name === 'fonted.svg')!.data).toString('utf8');
+        const html = Buffer.from(findOrFail(media, (item) => item.name === 'fonted.svg').data).toString('utf8');
         expect(occurrences(html, '@font-face')).toBe(1);
     });
 });
