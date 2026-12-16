@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/e6153819-1d7c-4029-aa0c-39928aaf8049
 
 <table>
   <tr>
-    <td width="33%" valign="top"><b>Use your favorite apps</b><br>Works with the mail, calendar, contacts and file apps on your phone, Mac or PC.<br><br><code>IMAP</code> <code>SMTP</code> <code>CalDAV</code> <code>CardDAV</code> <code>WebDAV</code></td>
+    <td width="33%" valign="top"><b>Use your favorite apps</b><br>Works with the mail, calendar, contacts and file apps on your phone, Mac or PC. Sign in with the login system you already have.<br><br><code>IMAP</code> <code>SMTP</code> <code>CalDAV</code> <code>CardDAV</code> <code>WebDAV</code> <code>OIDC</code></td>
     <td width="33%" valign="top"><b>Office compatible</b><br>Create and edit documents, spreadsheets and slides in your browser. Bring the files you have, and take them with you when you leave.<br><br><code>.docx</code> <code>.xlsx</code> <code>.pptx</code></td>
     <td width="33%" valign="top"><b>Built for data sovereignty</b><br>MIT-licensed code running on your own server. Your mail, contacts and calendars stay in open formats, so there is no lock-in.<br><br><code>.eml</code> <code>.vcf</code> <code>.ics</code></td>
   </tr>
@@ -34,6 +34,14 @@ The name Eigen is Dutch and German for "own". Given the power large tech compani
     <td width="33%" valign="top"><a href="https://eigen.is/about/stickies"><img src="apps/index/public/data/about/media/row-stickies.webp" alt="Eigen Stickies"></a><br><b>Stickies</b>: a board that shows who does what.</td>
   </tr>
 </table>
+
+## Keep your mail and your login
+
+**Mail is your choice.** Host your mailboxes on Eigen, or [leave them at your current provider](https://eigen.is/support/self-hosting/keep-your-mail) and use the other apps. Eigen's Mail can't read a mailbox at another provider yet. That is [planned](docs/ROADMAP.md) before 1.0.
+
+**Send through a relay.** With either choice, Eigen can send through [an SMTP service](https://eigen.is/support/self-hosting/mail-relay) such as Postmark, Brevo or Amazon SES. Your mail then leaves from servers other providers already know, which helps to keep it out of spam.
+
+**Single sign-on is included.** [Connect](https://eigen.is/support/admin/single-sign-on) Keycloak, authentik, Authelia or another OpenID Connect login system. There is no paid edition.
 
 ## Why not Nextcloud?
 

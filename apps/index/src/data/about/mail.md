@@ -32,3 +32,9 @@ The search at the top [looks through all your mail](/support/mail/search-your-em
 Every message is a plain `.eml` file on your server, and you can [download one](/support/mail/download-an-email), or [your whole mailbox](/support/mail/download-your-mailbox), and open it anywhere. Your mailbox speaks IMAP and SMTP, so [Thunderbird, Apple Mail](/support/connect/mail-client) and [the mail app on your phone](/support/connect/overview) read the same mail. Each app gets its own [app password](/support/connect/app-passwords), which you can revoke without touching your main one.
 
 Pictures a message loads from the internet stay hidden until you click Load images, so a sender can't tell when you read it.
+
+## Host your mail, or leave it where it is
+
+Eigen can [host the mailboxes](/support/self-hosting/host-your-mail) of your domain. Or [your mail stays](/support/self-hosting/keep-your-mail) with the provider you have now, such as Proton Mail or Google Workspace. Everyone then signs in to Eigen with the address they already have, keeps the mail app they use today and works in Eigen's other apps.
+
+Getting mail accepted by Gmail or Outlook is the hard part of running your own mail server, because a new server has no reputation yet. So Eigen can send through [a mail relay](/support/self-hosting/mail-relay), a service such as Postmark, Brevo or Amazon SES. Your mail then leaves from servers Gmail and Outlook already know, which helps to keep it out of spam. If your mail stays with your provider, Eigen's invitations and share notifications go out through a relay too.

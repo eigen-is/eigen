@@ -6,7 +6,7 @@ category: Mail
 tags: [self-hosting, mail, relay, smtp]
 related: [self-hosting/keep-your-mail, self-hosting/host-your-mail]
 order: 60
-updated: 2026-12-13
+updated: 2026-12-16
 ---
 
 A relay is a mail server that takes your mail after a sign-in and delivers it for you. This page tells you whether you need one, and what to check when you pick one.
@@ -16,7 +16,11 @@ A relay is a mail server that takes your mail after a sign-in and delivers it fo
 It depends on your answer to **Host email on this server?**:
 
 - **If your mail stays with your current provider (Proton Mail, Google Workspace, Microsoft 365, Fastmail…), always.** Everything Eigen sends goes through the relay: guest sign-in codes, invitations, share and access-request notifications, and calendar invitations and replies. Without a relay, every one of those fails.
-- **If Eigen hosts your mail, only when your provider blocks outgoing port 25.** Otherwise Eigen's mail server delivers straight to the receiving server. Hetzner and DigitalOcean block port 25 on new accounts. Ask them to open it, or send through a relay.
+- **If Eigen hosts your mail, when your provider blocks outgoing port 25 or your mail lands in spam.** Otherwise Eigen's mail server delivers straight to the receiving server. Hetzner and DigitalOcean block port 25 on new accounts. Ask them to open it, or send through a relay.
+
+A new server has no reputation yet with providers like Gmail and Outlook, so they may treat its mail as spam. A relay sends from servers they already know, which helps. The DNS records in [Host your mail on Eigen](/support/self-hosting/host-your-mail) still count, so add those too.
+
+All the mail Eigen sends to other servers passes through the relay, so pick a service you trust with it. Mail you receive doesn't.
 
 ## Which relays work
 

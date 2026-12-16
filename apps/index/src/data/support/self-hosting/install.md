@@ -6,7 +6,7 @@ category: Install
 tags: [self-hosting, install, setup, docker, dns]
 related: [self-hosting/requirements, admin/get-started, self-hosting/host-your-mail, self-hosting/keep-your-mail]
 order: 30
-updated: 2026-12-13
+updated: 2026-12-16
 ---
 
 This takes you from an empty server to your first sign-in. The install itself is two lines. Check [what you need](/support/self-hosting/requirements) first. If your server already runs a web server for other sites, read [Run Eigen behind your own web server](/support/self-hosting/behind-your-web-server) before you start.
@@ -69,7 +69,7 @@ Setup asks five questions and suggests an answer for each. Press Enter to keep t
 2. **Which mail domain will you use?** Every account's email address ends in it, like `jane@example.com`. It defaults to the web address. If your mail stays with your current provider, answer the domain your addresses are on now, so everyone signs in with the address they already have. You cannot change it later, because the accounts are made on it.
 3. **How do people reach Eigen over HTTPS?** Pick **Eigen handles it on ports 80 and 443**, and setup asks which email address Let's Encrypt may use. Or pick **My web server forwards to Eigen**, and setup asks where Eigen should listen for it.
 4. **Host email on this server?** Yes means Eigen hosts the mailboxes. No means your mail stays where it is. With yes, setup also asks **Check incoming mail for spam?**. Keep yes unless memory is tight: the filter takes about 120 MB.
-5. **Which mail relay should Eigen send through?** If your mail stays with your current provider, you need a relay, or Eigen sends no email at all. If Eigen hosts your mail, leave it empty unless your provider blocks outgoing port 25. See [Choose a mail relay](/support/self-hosting/mail-relay).
+5. **Which mail relay should Eigen send through?** If your mail stays with your current provider, you need a relay, or Eigen sends no email at all. If Eigen hosts your mail, you need one only when your provider blocks outgoing port 25. A relay also helps when your mail lands in spam, and you can add it later. See [Choose a mail relay](/support/self-hosting/mail-relay).
 
 Then setup saves your answers, lists the DNS records to add, and starts Eigen. Run `./eigen setup` again whenever you want to change an answer: it keeps the others. `./eigen setup --help` lists the flags for a run without questions.
 

@@ -106,6 +106,12 @@ export const appPrinciples = {
     ],
     admin: [
         {
+            principle: 'Use your favorite apps',
+            line: 'Works with your Keycloak or authentik.',
+            tags: ['OIDC'],
+            article: 'admin/single-sign-on',
+        },
+        {
             principle: 'Built for data sovereignty',
             line: 'Backups are plain .tar archives.',
             tags: ['.tar', '.tar.zst'],

@@ -29,7 +29,7 @@ describe('aboutApps', () => {
             expect(named.filter((principle) => !principles.includes(principle))).toEqual([]);
         }
         const articles = aboutApps.flatMap((app) => app.principles.map((entry) => entry.article));
-        expect(articles.length).toBe(12);
+        expect(articles.length).toBe(13);
         expect(articles.filter((article) => !slugs.has(article))).toEqual([]);
     });
 

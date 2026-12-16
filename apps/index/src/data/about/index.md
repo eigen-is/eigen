@@ -32,6 +32,12 @@ All the apps use one login and look alike, so once you know one, you know them a
 ::: apps
 :::
 
+## Keep your mail and your login
+
+Host your mailboxes on Eigen, or [leave them at the provider you have](/support/self-hosting/keep-your-mail) and use the other apps. Either way Eigen can send through [a mail relay](/support/self-hosting/mail-relay), a service whose servers other providers already know, which helps to keep your mail out of spam.
+
+If your organization has a login system, such as Keycloak, authentik or Authelia, people sign in to Eigen with [the login they already have](/support/admin/single-sign-on). Single sign-on is part of Eigen, like everything else: there is no paid edition.
+
 ## Support the project
 
 Eigen is independent, and sponsorship goes straight into building it. You can sponsor through [GitHub Sponsors](https://github.com/sponsors/eigen-is) or [Open Collective](https://opencollective.com/eigen). Choose Open Collective if your organization needs an invoice.

@@ -31,9 +31,12 @@ describe('LandingBlocks', () => {
         ]);
     });
 
-    test('shows the install lines only when the setting is on', () => {
-        expect(renderToStaticMarkup(<LandingBlocks showInstall={false} />)).not.toContain('curl');
+    test('shows the install lines and the choice of mail only when the setting is on', () => {
+        const off = renderToStaticMarkup(<LandingBlocks showInstall={false} />);
+        expect(off).not.toContain('curl');
+        expect(off).not.toContain('Host your mail on Eigen');
         const on = renderToStaticMarkup(<LandingBlocks showInstall />);
+        expect(on).toContain('Host your mail on Eigen, or keep the provider you have.');
         expect(on).toContain('Install in two lines');
         expect(on).toContain('mkdir -p /opt/eigen &amp;&amp; cd /opt/eigen\ncurl -fsSL https://eigen.is/install | sh');
     });
