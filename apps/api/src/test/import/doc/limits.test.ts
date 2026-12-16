@@ -794,7 +794,7 @@ describe('structure', () => {
     });
 
     // Each join copied the text joined so far into the next paragraph. Against as many paragraphs kept, the read costs
-    // about as much with the run joined at once and 16 to 20 times as much with a copy per join.
+    // about as much with the run joined at once and about 8 times as much with a copy per join.
     test('30,000 paragraphs whose marks are deleted join for what as many kept paragraphs cost', async () => {
         const deleted = paragraph(run('x'), '<w:rPr><w:del w:id="1" w:author="A"/></w:rPr>');
         const [joined, kept] = await Promise.all([
@@ -1336,10 +1336,9 @@ describe.skipIf(!runSlow)('an honest document just under the budget', () => {
 });
 
 // The transform process's memory limit is the backstop past the budgets. macOS refuses a limit on the data segment, so
-// the system is asked for one. At 1 GiB of data segment the child
-// has 0.35 to 0.7 GB to use, by architecture; empty paragraphs just under the tag budget cost the reader about 2.2 GB
-// before the weight refuses them, so the limit ends it with a crash, never the kernel's OOM killer, whose SIGKILL the job
-// line would show.
+// the system is asked for one. At 1 GiB of data segment the child has 0.35 to 0.7 GB to use, by architecture; empty
+// paragraphs just under the tag budget cost the reader about 2.2 GB before the weight refuses them, so the limit ends it
+// with a crash, never the kernel's OOM killer, whose SIGKILL the job line would show.
 const limitsDataSegment = Bun.spawnSync(['/bin/sh', '-c', 'ulimit -d 1048576'], { stderr: 'ignore' }).exitCode === 0;
 describe.skipIf(!runSlow || !limitsDataSegment)('a document past the memory of the transform process', () => {
     test('is 413, ended by the memory limit', async () => {
