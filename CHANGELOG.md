@@ -30,6 +30,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Backups in Admin** — the backups of the server, a user and a team look and work the same: make one at the top, with every backup below it. **Restore** is a button on each, where you had to hover for a small icon, and for the server it shows the commands with that backup's name in them
 - **Large mailboxes** — marking mail read, moving, deleting and receiving it no longer hold up the server for everyone. A mail app marking 10,000 messages read is done at once, where it took about 4 seconds
 - **Links in Mail** — a link in a mail opens in a new tab, where it took the place of Mail, and a web address written as plain text in a formatted mail can be clicked too
+- **Quotes in Mail** — quoted text in a mail you read or sent has a line at its left and grey italic text, as when you write a reply, where it was only indented. A quote the sender styled keeps its own look
 - **Plain-text mail** — it shows with the blank lines, indents and spaces its sender typed
 - **Very heavy mails** — a mail with over 2 MB of formatting, or one that takes over 5 seconds to prepare, shows as plain text, with **Download original** above it. A draft that heavy is not opened, so its formatting is never lost
 - **Memory for Mail** — with Mail on, the server keeps a process ready that prepares mail for reading, which takes about 120 MB

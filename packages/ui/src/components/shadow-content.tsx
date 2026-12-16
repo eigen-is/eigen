@@ -99,6 +99,14 @@ export function ShadowContent({
       mark.search-highlight { background-color: #fde047; color: #1f2937; border-radius: 2px; }
 
       p, ul, ol, blockquote { margin-bottom: 1em; }
+      /* The composer's quote. One the sender styled keeps that look, since some mail indents with a blockquote. */
+      blockquote:where(:not([style])) {
+        margin: 1em 0;
+        padding-left: 1em;
+        border-left: 3px solid #d1d5db;
+        color: #6b7280;
+        font-style: italic;
+      }
       h1, h2, h3, h4, h5, h6 { margin-top: 1.5em; margin-bottom: 0.5em; font-weight: var(--font-weight-medium); }
     `;
 

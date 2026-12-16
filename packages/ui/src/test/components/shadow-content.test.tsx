@@ -98,6 +98,18 @@ test('a heading in mail takes its weight from the type scale', () => {
     cleanup();
 });
 
+test('a quote has a line at its left unless the sender styled it', () => {
+    const { body, cleanup } = render(
+        '<blockquote>quoted</blockquote><blockquote style="margin: 0 0 0 40px; border: none">indented</blockquote>',
+    );
+    const [quoted, indented] = [...body.querySelectorAll('blockquote')].map((quote) => getComputedStyle(quote));
+    expect(quoted?.borderLeftWidth).toBe('3px');
+    expect(quoted?.marginLeft).toBe('0px');
+    expect(indented?.fontStyle).not.toBe('italic');
+    expect(indented?.marginLeft).toBe('40px');
+    cleanup();
+});
+
 const OUT = 'target="_blank" rel="noopener noreferrer"';
 const LINK = (address: string) => `<a class="bare-address" href="${address}" ${OUT}>${address}</a>`;
 
