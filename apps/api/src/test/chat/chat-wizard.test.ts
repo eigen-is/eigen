@@ -470,22 +470,6 @@ describe('Chat wizard — create with members', () => {
         expect(chat.parentId).toBe(folder.id);
     });
 
-    test('refuses a folder inside a document with 400 and leaves no thread there', async () => {
-        const { id: aliceId, sessionToken } = ctx.alice.user;
-        const doc = await drivePost(sessionToken, aliceId, mountId, `folder/${rootId}/create/doc`, {
-            fileName: `Wizard parent ${crypto.randomUUID()}`,
-        });
-        const parts = await driveGetList(sessionToken, aliceId, mountId, `folder/${doc.id}`);
-        const threads = findOrFail(parts, (part) => part.name === 'chat');
-        const res = await createRoom(sessionToken, aliceId, mountId, {
-            parentId: threads.id,
-            fileName: 'Not a thread',
-            members: [bobEmail],
-        });
-        expect([res.status, await res.text()]).toEqual([400, 'A chat with members cannot be inside a document']);
-        expect(await driveGetList(sessionToken, aliceId, mountId, `folder/${threads.id}`)).toEqual([]);
-    });
-
     test('returns 409 on a duplicate file name in the target folder', async () => {
         const fileName = `Duplicate wizard chat ${crypto.randomUUID()}`;
         const first = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {

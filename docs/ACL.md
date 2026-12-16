@@ -73,9 +73,9 @@ Strips entries an ancestor's ACL already grants to the same id, and a team entry
 
 ## A part of a document has no sharing of its own
 
-A part is anything inside a document or a chat, such as its `data.db`, a saved version, a comment thread or a picture in `media/`. Who reaches it is decided by the whole document and the folders above it, because no screen shows a grant on a part. With one, an editor who may not share a document could open its `data.db` to themselves and keep reading it, deleted text included, after the owner removed them. So `Drive.updateACLDelta` answers 400 "Share the document itself, not a part of it" when a change to a part adds an entry or sets a visibility other than `private`, for the owner too. Removing an entry and setting `private` still work, so a stored grant can be taken away, and a person it names can leave it.
+A part is anything inside a document or a chat, such as its `data.db`, a saved version, a comment thread or a picture in `media/`. Who reaches it is decided by the whole document and the folders above it, because no screen lists the grants on parts. With one, an editor who may not share a document could open its `data.db` to themselves and keep reading it, deleted text included, after the owner removed them. So `Drive.updateACLDelta` answers 400 "Share the document itself, not a part of it" when a change to a part adds an entry or sets a visibility other than `private`, for the owner too. Removing an entry and setting `private` still work, so a stored grant can be taken away, and a person it names can leave it.
 
-The callers that share on someone's behalf check this before they write anything. The drive `access-check` answers `canShare: false` for a part, so a mail send that names one is refused as a whole, and the wizard's create route refuses a chat with members in a folder inside a document.
+A mail send checks this before it writes anything. The drive `access-check` answers `canShare: false` for a part, so a mail send that names one is refused as a whole.
 
 Accepted: a grant stored on a part before this rule still lets its people in until it is removed, as the read checks count every entry and visibility in the chain. It is removed through the [ACL route](#acl-route) with the part's id. This read-only query on a mount's `metadata.db` lists them:
 

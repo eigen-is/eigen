@@ -338,7 +338,7 @@ describe('a live reader keeps the databases', () => {
     });
 });
 
-// Sharing belongs to the whole document, so a grant can't hide on a part that no screen shows.
+// Sharing belongs to the whole document, as no screen lists the grants on its parts.
 describe('a part of a document has no sharing of its own', () => {
     const REFUSAL = 'Share the document itself, not a part of it';
 
