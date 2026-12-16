@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2712 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2713 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1297,7 +1297,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1451)
+## Utilities & constants (1452)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2068,6 +2068,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `serverBackupNotUploadedTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `serverBackupWarningsTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `shareTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
+| `hasMailboxHere` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `setPrerenderedDemo` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `shownPerson` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-person.ts |
 | `reviveTimestamp` | `@workspace/lib/revive-timestamp` | packages/lib/src/core/revive-timestamp.ts |

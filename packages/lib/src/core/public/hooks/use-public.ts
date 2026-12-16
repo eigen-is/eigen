@@ -37,7 +37,12 @@ export function useHasMailbox(): boolean {
     const { data: config } = usePublicConfig();
     const { user } = useAuth();
     if (!config) return true;
-    return config.mailEnabled && (!user || addressDomain(user.email) === config.mailDomain);
+    return user ? hasMailboxHere(config, user.email) : config.mailEnabled;
+}
+
+// Whether this server keeps the mailbox of an address: hosted mail, and the address on its mail domain.
+export function hasMailboxHere(config: { mailEnabled: boolean; mailDomain: string }, email: string): boolean {
+    return config.mailEnabled && addressDomain(email) === config.mailDomain;
 }
 
 // Whether the Mail app has anything for the signed-in user: their own mailbox, or one of a team they are in. Only
