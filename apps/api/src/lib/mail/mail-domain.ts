@@ -49,6 +49,7 @@ import { MaxFileSizeExceededError, parseMultipartRequest } from '../multipart';
 import type { StorageFile } from '../storage';
 import { streamStorageFile } from '../storage';
 import type { User } from '../user';
+import { mailboxOf } from '../user/address-owner';
 import { calendarPersonOf } from '../user/references';
 import { grantAccessForReferences } from './access-grants';
 import { verifyImipSender } from './imip-auth';
@@ -59,7 +60,6 @@ import type { MaildirStore } from './maildir-store';
 import type { EmlAttachment } from './mailfile';
 import { createEmlContent } from './mailfile';
 import { createUniqueMessageId } from './mailutils';
-import { mailboxOf } from './recipient-lookup';
 import { MAX_PERSONALISED_SEND_BYTES } from './recipients';
 import { appendDraftReferences, appendReferenceLinks } from './reference-links';
 import { learn } from './rspamd';
@@ -502,8 +502,8 @@ export class Mail {
         return { draft, filename, bytes };
     }
 
-    // The mailbox writes from any address whose mail lands in it, the rule Postfix holds a mail app to. A save falls back
-    // to the main address, so typing is never lost; a send says so, as it would otherwise answer from another address.
+    // The mailbox writes from any address whose mail lands in it, the rule Postfix holds a mail app to. A save falls
+    // back to the main address, so typing is never lost; a send refuses, or it would go out from an address not asked.
     private async draftFrom(email: NewDraft, sending: boolean): Promise<string> {
         const address = this.home.mailAddress;
         const wanted = email.from?.value[0]?.address;
