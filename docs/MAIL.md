@@ -170,6 +170,18 @@ Nothing caches a parse: each part request parses the whole `.eml`. At the 25 MiB
 
 The app sends to Postfix on port 25 without a login. Mail clients send on 587 and 465, where a login may only send as its own address (`docker/postfix/sender_login.regexp`). A login names one mailbox by its main address, the only one it writes from, so login and sender are one string. A mail app signs in to a team mailbox with the team's main address, so it sends as the team ([IMAP.md](IMAP.md#a-team-mailbox-opens-with-a-members-own-app-password)). The empty sender `<>` is allowed, because read receipts and away replies must use it (RFC 3834).
 
+Postfix checks only the envelope sender, which no reader sees. The From line, which everyone sees, is OpenDKIM's, because our DKIM signature is what makes others believe it: a signed copy sent back in passes for the colleague in From, also to Calendar ([CALENDAR.md](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)). Its script `docker/postfix/submission_from.lua` signs a login's mail only when From is plainly the login's own address, with any name beside it. A From that is plainly another address on the mail domain is refused with 550 5.7.1.
+
+Any other From goes out unsigned, such as one with two addresses or a stray bracket. Mail readers, Eigen's parser and OpenDKIM take such a line apart differently, so guessing would refuse honest mail and sign a trick. Unsigned mail still passes SPF when it goes straight to its receiver. The script never touches mail without a login, such as the web app's and other servers', or a From on another domain, as on a message someone redirects.
+
+Accepted: redirecting a colleague's message from a mail app, so that it still shows the colleague as its sender, is refused, and so is a device that signs in with one address and writes another of ours. Neither can be told from a forgery. Forwarding works. Reopen if people redirect mail within the company.
+
+Accepted: a member can still make a reader show a colleague, with a From in an odd shape, and so can anyone outside. It carries no signature, so nothing acts on it. Reopen if it happens in practice.
+
+Accepted: when OpenDKIM doesn't run, a login's mail goes out unchecked and unsigned, because mail must not stop for it. Reopen if it is found down in practice.
+
+Accepted: OpenDKIM loses about 1.5 KB of memory on each message, in and out, because Debian's build leaks a little each time a script runs, and ours runs twice. At 1,000 messages a day that is some 45 MB a month, and a restart frees it. Reopen if a busy server runs short.
+
 Port 25 relays without a login only for loopback and the `eigen` Docker network, minus its gateway (`docker/postfix/entrypoint.sh`). Under Docker Desktop, under rootless Docker with its default `builtin` port driver, and from the host itself, outside clients arrive from that gateway, so trusting it would make Postfix an open relay. OpenDKIM leaves the gateway out too, or it would sign their forged mail as ours. The entrypoint finds the gateway from the default route. When another network's route wins, the gateway is unknown, so Postfix trusts loopback only and outbound mail stops until the `eigen` network has the default route ([SELF-HOSTING.md](SELF-HOSTING.md#docker-composeoverrideyml)).
 
 Password guessing meets three layers:

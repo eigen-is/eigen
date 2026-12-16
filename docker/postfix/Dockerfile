@@ -19,6 +19,7 @@ COPY master.cf.template /etc/postfix/master.cf.template
 COPY sender_login.regexp /etc/postfix/sender_login.regexp
 COPY null_sender.regexp /etc/postfix/null_sender.regexp
 COPY header_checks /etc/postfix/header_checks
+COPY submission_from.lua /etc/opendkim/submission_from.lua
 COPY eigen-deliver /usr/local/bin/eigen-deliver
 COPY queue-monitor.sh /usr/local/bin/queue-monitor.sh
 COPY entrypoint.sh /entrypoint.sh

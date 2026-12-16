@@ -134,6 +134,8 @@ UserID              opendkim
 InternalHosts       /etc/opendkim/TrustedHosts
 AuthservID          ${MAIL_DOMAIN}
 RemoveARFrom        ${MAIL_DOMAIN}
+SetupPolicyScript   /etc/opendkim/submission_from.lua
+FinalPolicyScript   /etc/opendkim/submission_from.lua
 EOF
 
 # --- Start services ---
