@@ -9,6 +9,7 @@ import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
+    call,
     createTestGuest,
     findOrFail,
     freshUser,
@@ -23,12 +24,6 @@ async function readContact(token: string, ownerId: string, id: string): Promise<
     return findOrFail(list, (c) => c.id === id);
 }
 
-const json = (method: string, body: unknown): RequestInit => ({
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-});
-
 // Names unique to the run, so a rerun or a sibling test never meets this test's cards and labels.
 const uniqueTag = () => crypto.randomUUID().slice(0, 8);
 
@@ -39,18 +34,18 @@ describe('Contacts', () => {
     let labelsUrl: string;
 
     const createContact = async (body: Partial<Contact>): Promise<string> => {
-        const res = await authedRequest(token, contactsUrl, json('POST', { email: [], phone: [], ...body }));
+        const res = await call(ctx.alice.user, 'POST', contactsUrl, { email: [], phone: [], ...body });
         expect(res.status).toBe(200);
         return (await res.text()).replace(/^"|"$/g, '');
     };
     const createLabel = async (name: string, color: string): Promise<string> => {
-        const res = await authedRequest(token, labelsUrl, json('POST', { name, color }));
+        const res = await call(ctx.alice.user, 'POST', labelsUrl, { name, color });
         expect(res.status).toBe(200);
         return (await res.text()).replace(/^"|"$/g, '');
     };
     const listLabels = async () => assertJson<Label[]>(await authedRequest(token, labelsUrl));
     const deleteContacts = async (ids: string[]) =>
-        assertJson<BulkResult>(await authedRequest(token, `${contactsUrl}/delete`, json('POST', { ids })));
+        assertJson<BulkResult>(await call(ctx.alice.user, 'POST', `${contactsUrl}/delete`, { ids }));
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -62,18 +57,14 @@ describe('Contacts', () => {
     describe('Contact CRUD', () => {
         test('create contact', async () => {
             const email = `charlie-${uniqueTag()}@test.eigen.is`;
-            const res = await authedRequest(
-                token,
-                contactsUrl,
-                json('POST', {
-                    firstName: '  Charlie  ',
-                    lastName: '  Test  ',
-                    email: [email],
-                    phone: ['+1234567890'],
-                    company: 'Eigen',
-                    jobTitle: 'Tester',
-                }),
-            );
+            const res = await call(ctx.alice.user, 'POST', contactsUrl, {
+                firstName: '  Charlie  ',
+                lastName: '  Test  ',
+                email: [email],
+                phone: ['+1234567890'],
+                company: 'Eigen',
+                jobTitle: 'Tester',
+            });
             expect(res.status).toBe(200);
             const id = (await res.text()).replace(/^"|"$/g, '');
 
@@ -89,17 +80,13 @@ describe('Contacts', () => {
             const id = await createContact({ firstName: 'Charlie', lastName: 'Test', email: [email] });
             const before = await readContact(token, ctx.alice.user.id, id);
 
-            const res = await authedRequest(
-                token,
-                `${contactsUrl}/${id}`,
-                json('PUT', {
-                    firstName: 'Charlie',
-                    lastName: 'Updated',
-                    email: [email],
-                    phone: [],
-                    etag: before.etag,
-                }),
-            );
+            const res = await call(ctx.alice.user, 'PUT', `${contactsUrl}/${id}`, {
+                firstName: 'Charlie',
+                lastName: 'Updated',
+                email: [email],
+                phone: [],
+                etag: before.etag,
+            });
             expect(res.status).toBe(200);
 
             const updated = await readContact(token, ctx.alice.user.id, id);
@@ -132,18 +119,14 @@ describe('Contacts', () => {
             const id = await createContact({ firstName: 'C0', lastName: 'Notes', email: [email] });
             const { etag } = await readContact(token, ctx.alice.user.id, id);
 
-            const putRes = await authedRequest(
-                token,
-                `${contactsUrl}/${id}`,
-                json('PUT', {
-                    firstName: 'C0',
-                    lastName: 'Notes',
-                    email: [email],
-                    phone: [],
-                    notes: `before${String.fromCharCode(0x0b)}after`,
-                    etag,
-                }),
-            );
+            const putRes = await call(ctx.alice.user, 'PUT', `${contactsUrl}/${id}`, {
+                firstName: 'C0',
+                lastName: 'Notes',
+                email: [email],
+                phone: [],
+                notes: `before${String.fromCharCode(0x0b)}after`,
+                etag,
+            });
             expect(putRes.status).toBe(200);
 
             // Read the stored resource bytes back through the card store — no C0 control byte other than
@@ -168,11 +151,13 @@ describe('Contacts', () => {
             const id = await createContact({ firstName: 'Stale', lastName: 'Etag', email: [email] });
             const staleEtag = (await readContact(token, ctx.alice.user.id, id)).etag;
             const save = (lastName: string) =>
-                authedRequest(
-                    token,
-                    `${contactsUrl}/${id}`,
-                    json('PUT', { firstName: 'Stale', lastName, email: [email], phone: [], etag: staleEtag }),
-                );
+                call(ctx.alice.user, 'PUT', `${contactsUrl}/${id}`, {
+                    firstName: 'Stale',
+                    lastName,
+                    email: [email],
+                    phone: [],
+                    etag: staleEtag,
+                });
 
             expect((await save('Fresh')).status).toBe(200);
             expect((await save('Loser')).status).toBe(412);
@@ -187,11 +172,13 @@ describe('Contacts', () => {
             const loaded = await readContact(token, ctx.alice.user.id, id);
 
             const save = (lastName: string) =>
-                authedRequest(
-                    token,
-                    `${contactsUrl}/${id}`,
-                    json('PUT', { firstName: 'Race', lastName, email: [email], phone: [], etag: loaded.etag }),
-                );
+                call(ctx.alice.user, 'PUT', `${contactsUrl}/${id}`, {
+                    firstName: 'Race',
+                    lastName,
+                    email: [email],
+                    phone: [],
+                    etag: loaded.etag,
+                });
             const [first, second] = await Promise.all([save('First'), save('Second')]);
 
             expect([first.status, second.status].sort()).toEqual([200, 412]);
@@ -204,7 +191,7 @@ describe('Contacts', () => {
     describe('Labels', () => {
         test('create label', async () => {
             const name = `VIP ${uniqueTag()}`;
-            const res = await authedRequest(token, labelsUrl, json('POST', { name, color: '#ff0000' }));
+            const res = await call(ctx.alice.user, 'POST', labelsUrl, { name, color: '#ff0000' });
             expect(res.status).toBe(200);
             const id = (await res.text()).replace(/^"|"$/g, '');
 
@@ -226,11 +213,10 @@ describe('Contacts', () => {
             const tag = uniqueTag();
             const id = await createLabel(`VIP ${tag}`, '#ff0000');
 
-            const res = await authedRequest(
-                token,
-                `${labelsUrl}/${id}`,
-                json('PUT', { name: `VIP Updated ${tag}`, color: '#00ff00' }),
-            );
+            const res = await call(ctx.alice.user, 'PUT', `${labelsUrl}/${id}`, {
+                name: `VIP Updated ${tag}`,
+                color: '#00ff00',
+            });
             expect(res.status).toBe(200);
             const data = await assertJson<Label>(res);
             expect(data).toEqual({ id, name: `VIP Updated ${tag}`, color: '#00ff00' });
@@ -241,11 +227,10 @@ describe('Contacts', () => {
         });
 
         test('updating a label that does not exist is rejected with 404', async () => {
-            const res = await authedRequest(
-                token,
-                `${labelsUrl}/${crypto.randomUUID()}`,
-                json('PUT', { name: 'Ghost', color: '#000000' }),
-            );
+            const res = await call(ctx.alice.user, 'PUT', `${labelsUrl}/${crypto.randomUUID()}`, {
+                name: 'Ghost',
+                color: '#000000',
+            });
             expect(res.status).toBe(404);
         });
 
@@ -263,7 +248,7 @@ describe('Contacts', () => {
         // A v2 UNIQUE index on nameKey guards duplicate names; the raw SQLite violation must surface as a
         // 409, not a generic 500. 'Work' and 'Family' are seeded default labels, so they always collide.
         test('creating a whitespace/case variant of an existing label name is rejected with 409', async () => {
-            const res = await authedRequest(token, labelsUrl, json('POST', { name: ' Work ', color: '#ff0000' }));
+            const res = await call(ctx.alice.user, 'POST', labelsUrl, { name: ' Work ', color: '#ff0000' });
             expect(res.status).toBe(409);
             expect(await res.text()).toContain('already exists');
         });
@@ -271,11 +256,10 @@ describe('Contacts', () => {
         test('renaming a label to a case-variant of another label name is rejected with 409', async () => {
             const colleaguesId = await createLabel(`Colleagues ${uniqueTag()}`, '#123456');
 
-            const rename = await authedRequest(
-                token,
-                `${labelsUrl}/${colleaguesId}`,
-                json('PUT', { name: 'FAMILY', color: '#123456' }),
-            );
+            const rename = await call(ctx.alice.user, 'PUT', `${labelsUrl}/${colleaguesId}`, {
+                name: 'FAMILY',
+                color: '#123456',
+            });
             expect(rename.status).toBe(409);
             expect(await rename.text()).toContain('already exists');
         });
@@ -287,7 +271,7 @@ describe('Contacts', () => {
         test('creating a whitespace-only label is rejected with 400 and creates nothing', async () => {
             const before = await listLabels();
 
-            const res = await authedRequest(token, labelsUrl, json('POST', { name: '   ', color: '#ff0000' }));
+            const res = await call(ctx.alice.user, 'POST', labelsUrl, { name: '   ', color: '#ff0000' });
 
             expect(res.status).toBe(400);
             expect(await listLabels()).toEqual(before);
@@ -299,11 +283,10 @@ describe('Contacts', () => {
             const memberId = await createContact({ firstName: 'Blank', lastName: 'Member', labels: [blankableId] });
             const memberBefore = await readContact(token, ctx.alice.user.id, memberId);
 
-            const rename = await authedRequest(
-                token,
-                `${labelsUrl}/${blankableId}`,
-                json('PUT', { name: ' \t ', color: '#222222' }),
-            );
+            const rename = await call(ctx.alice.user, 'PUT', `${labelsUrl}/${blankableId}`, {
+                name: ' \t ',
+                color: '#222222',
+            });
 
             expect(rename.status).toBe(400);
             expect(findOrFail(await listLabels(), (l) => l.id === blankableId).name).toBe(name);
@@ -364,11 +347,12 @@ describe('Contacts', () => {
             const alicesCard = await createContact({ firstName: 'Only', lastName: 'Alices' });
             const other = await freshUser('Contacts Isolation');
             const url = `/contacts/${other.id}/contacts`;
-            const created = await authedRequest(
-                other.sessionToken,
-                url,
-                json('POST', { firstName: 'Only', lastName: 'Others', email: [], phone: [] }),
-            );
+            const created = await call(other, 'POST', url, {
+                firstName: 'Only',
+                lastName: 'Others',
+                email: [],
+                phone: [],
+            });
             expect(created.status).toBe(200);
             const othersCard = (await created.text()).replace(/^"|"$/g, '');
 

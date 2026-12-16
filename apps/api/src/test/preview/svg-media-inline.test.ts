@@ -4,13 +4,12 @@ import { join } from 'node:path';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { eigenMediaHref } from '@workspace/lib/vector';
-import type { DatabaseConfig, SchemaType } from '../../lib/core';
-import { ManagedDatabase } from '../../lib/core';
 import { drawnCodePoints, slicesFaceCss } from '../../lib/export/fonts';
 import { collectExportMedia } from '../../lib/export/media';
 import { sanitizeExportMedia } from '../../lib/export/sanitize';
 import { Mount } from '../../lib/mount/mount';
 import { inlineSvgMediaRefs, SVG_INLINE_MAX_BYTES } from '../../lib/preview/svg-media-inline';
+import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { embeddedSliceFiles, sliceFileOf } from '../fixtures/font-slices';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
 import {
@@ -27,17 +26,6 @@ import {
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-svg-inline-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 const SVG_MIME = 'image/svg+xml';
-
-function createGetLocalDatabase(baseDir: string) {
-    return async <S extends SchemaType>(
-        config: DatabaseConfig<S>,
-        relativePath: string,
-    ): Promise<ManagedDatabase<S>> => {
-        const db = new ManagedDatabase(config, join(baseDir, relativePath));
-        await db.open(0);
-        return db;
-    };
-}
 
 function svgReferencing(...names: string[]): string {
     const images = names.map((name) => `<image href="${eigenMediaHref(name)}"/>`).join('');

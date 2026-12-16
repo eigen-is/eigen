@@ -1,6 +1,6 @@
 // What tests share to reach a SQLite file past the domain code: a transaction that rolls back on purpose, a file
-// as an older build left it, and reads of its stamp, its rows and what a statement wrote. Migration and store tests
-// call them with no server booted.
+// as an older build left it, and reads of its stamp, its rows and what a statement wrote. They boot no server
+// themselves.
 
 import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';

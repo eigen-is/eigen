@@ -4,7 +4,7 @@ import { session } from '../../../auth-schema';
 import { deleteExpiredSessions, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getSessionUser } from '../../lib/user';
 import type { TestContext } from '../setup';
-import { authedRequest, createTestUser, getTestContext, hasSession, sessionIdOf } from '../setup';
+import { authedRequest, createTestUser, freshUser, getTestContext, hasSession, sessionIdOf } from '../setup';
 import { PASSWORD } from '../two-factor-test-helpers';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -81,7 +81,7 @@ describe('Expired sessions', () => {
 
     // An open event stream or collab socket rechecks its session through getSessionUser, so a row past its expiry ends it.
     test('a session past its expiry has no user, though its row is still there', async () => {
-        const gus = await createTestUser(`gus-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`, PASSWORD, 'Gus');
+        const gus = await freshUser('Gus');
         const [expiredId] = insertExpiredSessions(gus.id, 1);
 
         expect(await getSessionUser(expiredId)).toBeNull();

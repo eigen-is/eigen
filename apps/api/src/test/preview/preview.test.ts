@@ -10,8 +10,6 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_SLIDES } from '@workspace/lib/types/drive';
 import { EML_MIME, ICS_MIME } from '@workspace/lib/types/file-kinds';
 import sharp from 'sharp';
-import type { DatabaseConfig, SchemaType } from '../../lib/core';
-import { ManagedDatabase } from '../../lib/core';
 import type { DocumentTransformResponse } from '../../lib/document/transform/protocol';
 import type { TransformPriority } from '../../lib/document/transform/runner';
 import { documentTransformRunner } from '../../lib/document/transform/runner';
@@ -30,6 +28,7 @@ import {
 } from '../../lib/preview/preview-cache';
 import { isVideoCandidate } from '../../lib/preview/video-preview';
 import { generateImagePreview, saveThumbnail } from '../../lib/shared/thumbnails';
+import { createGetLocalDatabase } from '../fault-storage-helpers';
 import {
     buildGoldenVectorScene,
     GOLDEN_MEDIA_NAME,
@@ -726,7 +725,7 @@ describe('a written preview', () => {
         const untagged = `${path.id}-${path.updatedAt.getTime()}.screen.svg`;
         writeFileSync(join(mount.previewsDir, untagged), '<svg>a neighbour inlined by the old renderer</svg>');
 
-        const served = await getScreenPreview(mount, path, '');
+        const served = await getScreenPreview(mount, path);
         if (served?.type !== 'image') throw new Error('no svg screen preview');
         expect(served.data.toString()).toBe(svg.toString());
         await eventually(
@@ -739,13 +738,13 @@ describe('a written preview', () => {
     test('a screen preview whose file goes as it is read is made again', async () => {
         const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><rect width="2" height="2"/></svg>');
         const { mount, path } = await previewMount('svg-pruned-at-read', 'drawing.svg', 'image/svg+xml', svg);
-        expect((await getScreenPreview(mount, path, ''))?.type).toBe('image');
+        expect((await getScreenPreview(mount, path))?.type).toBe('image');
         const cached = readdirSync(mount.previewsDir).find((name) => name.endsWith('.svg'));
         if (!cached) throw new Error('no cached svg');
         const reads = spyOn(mount, 'readBytes');
         const open = pruneAtOpen(join(mount.previewsDir, cached));
         try {
-            const served = await getScreenPreview(mount, path, '');
+            const served = await getScreenPreview(mount, path);
             if (served?.type !== 'image') throw new Error('no svg screen preview');
             expect(served.data.toString()).toBe(svg.toString());
             expect(reads).toHaveBeenCalledTimes(1);
@@ -763,17 +762,6 @@ function pruneAtOpen(cacheFile: string) {
         if (file === cacheFile) rmSync(cacheFile, { force: true });
         return createReadStream(file, options);
     });
-}
-
-function createGetLocalDatabase(baseDir: string) {
-    return async <S extends SchemaType>(
-        config: DatabaseConfig<S>,
-        relativePath: string,
-    ): Promise<ManagedDatabase<S>> => {
-        const db = new ManagedDatabase(config, `${baseDir}/${relativePath}`);
-        await db.open(0);
-        return db;
-    };
 }
 
 async function previewMount(name: string, fileName: string, mimeType: string, bytes: Uint8Array) {
@@ -913,12 +901,12 @@ describe('one generation per preview', () => {
         const { mount, path } = await previewMount('one-image-generation', 'photo.png', 'image/png', TEST_PNG_BYTES);
         const readFile = spyOn(mount, 'readFile');
         try {
-            const [a, b] = await Promise.all([getScreenPreview(mount, path, ''), getScreenPreview(mount, path, '')]);
+            const [a, b] = await Promise.all([getScreenPreview(mount, path), getScreenPreview(mount, path)]);
             expect(a?.type).toBe('image');
             expect(b?.type).toBe('image');
             expect(readFile).toHaveBeenCalledTimes(1);
 
-            expect((await getScreenPreview(mount, path, ''))?.type).toBe('image');
+            expect((await getScreenPreview(mount, path))?.type).toBe('image');
             expect(readFile).toHaveBeenCalledTimes(1);
         } finally {
             readFile.mockRestore();

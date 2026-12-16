@@ -143,7 +143,6 @@ export async function restoreHome(
 }
 
 // A remote mount needs no work: every restore takes fresh keys, so the objects the copy points at are still there.
-// The route has judged the copy a pre-restore one before it starts the job.
 export async function restoreSafetyCopy(
     ownerId: string,
     name: string,

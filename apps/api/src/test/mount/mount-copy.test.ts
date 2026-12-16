@@ -3,32 +3,24 @@ import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { sql } from 'drizzle-orm';
-import type { DatabaseConfig, SchemaType } from '../../lib/core';
-import { ManagedDatabase } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
 import { setFileSize } from '../../lib/mount/sizes';
 import * as tempFiles from '../../lib/mount/temp-files';
 import { LocalStorage, S3Storage, writeTempWithHash } from '../../lib/storage';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { FakeS3Server } from '../fake-s3-server';
-import { createS3MountConfig, FaultStorage, openFaultMount, passPutDeadline } from '../fault-storage-helpers';
+import {
+    createGetLocalDatabase,
+    createS3MountConfig,
+    FaultStorage,
+    openFaultMount,
+    passPutDeadline,
+} from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-copy-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-copy';
-
-function createGetLocalDatabase(baseDir: string) {
-    return async <S extends SchemaType>(
-        config: DatabaseConfig<S>,
-        relativePath: string,
-    ): Promise<ManagedDatabase<S>> => {
-        const fullPath = join(baseDir, relativePath);
-        const db = new ManagedDatabase(config, fullPath);
-        await db.open(0);
-        return db;
-    };
-}
 
 beforeAll(() => {
     mkdirSync(TEST_DIR, { recursive: true });
