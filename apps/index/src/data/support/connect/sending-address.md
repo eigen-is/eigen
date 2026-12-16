@@ -10,11 +10,11 @@ order: 210
 updated: 2026-12-16
 ---
 
-Your mail app has to send from the exact address you sign in with. If it uses any other address, your mail still comes in, but every message you send is refused.
+Your mail app has to send from the exact address you sign in with, or for a team mailbox from one of the team's email aliases. If it uses any other address, your mail still comes in, but every message you send is refused.
 
 ## Mail arrives, but nothing sends
 
-**The address your mail app sends from doesn't match the address you sign in with.** Eigen sends mail only from the address that signed in, so nobody can send mail in your name. The app shows an error, often with the code `553 5.7.1` or `550 5.7.1`. Some apps blame the recipient's address, but the address to fix is yours.
+**The address your mail app sends from doesn't match the address you sign in with.** Eigen sends mail only from the address that signed in, or from an alias of the team mailbox that signed in, so nobody can send mail in your name. The app shows an error, often with the code `553 5.7.1` or `550 5.7.1`. Some apps blame the recipient's address, but the address to fix is yours.
 
 ## Fix it
 
@@ -23,7 +23,7 @@ Your mail app has to send from the exact address you sign in with. If it uses an
 3. Paste your address in. Capitals don't matter, spelling does.
 4. Send a test message to yourself.
 
-Some apps keep an earlier address as a second identity. Remove or correct that one too, or the app may go back to it.
+Some apps keep an earlier address as a second identity. Remove or correct that one too, or the app may go back to it. In a team mailbox's account, an identity with one of the team's aliases can stay.
 
 ## Redirecting a colleague's email fails
 
