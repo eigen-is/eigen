@@ -17,12 +17,15 @@ import type {
     NewDraft,
 } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
+import { cleanAddress } from '@workspace/lib/validation';
 import { useEffect, useReducer, useRef } from 'react';
 
 const AUTO_SAVE_DEBOUNCE_MS = 2500;
 
 type DraftFields = {
     id?: string;
+    // One of the account's addresses, which the server checks again at the send.
+    from: string;
     to: string;
     cc: string;
     bcc: string;
@@ -37,7 +40,7 @@ type DraftFields = {
     messageId?: string;
 };
 
-type DraftEditableField = 'to' | 'cc' | 'bcc' | 'subject' | 'body' | 'bodyText';
+type DraftEditableField = 'from' | 'to' | 'cc' | 'bcc' | 'subject' | 'body' | 'bodyText';
 
 type DraftState = {
     fields: DraftFields;
@@ -94,7 +97,7 @@ export function useDraft({
 }: UseDraftOptions): Draft {
     const account = useMailAccount();
     const [state, dispatch] = useReducer(draftReducer, undefined, () =>
-        savedState(initFields(email, prefillTo, prefillDraft, signatureHtml)),
+        savedState(initFields(account, email, prefillTo, prefillDraft, signatureHtml)),
     );
 
     const inFlightRef = useRef<Promise<EmailDraft> | null>(null);
@@ -226,7 +229,15 @@ function plainSignature(sig: string | undefined): string {
         .trim();
 }
 
+// The address the draft or prefill names when the account holds it, else the account's main address.
+function heldFrom(account: MailAccount, from: AddressObject | undefined): string {
+    const wanted = from?.value[0]?.address;
+    const held = wanted && [account.address, ...account.aliases].find((a) => cleanAddress(a) === cleanAddress(wanted));
+    return held || account.address;
+}
+
 function initFields(
+    account: MailAccount,
     email: EmailDraft | null,
     prefillTo?: string,
     prefillDraft?: NewDraft,
@@ -236,6 +247,7 @@ function initFields(
         // The saved body already holds the signature and quote, so neither is added again.
         return {
             id: email.id,
+            from: heldFrom(account, email.from),
             to: addressObjectToString(email.to),
             cc: addressObjectToString(email.cc),
             bcc: addressObjectToString(email.bcc),
@@ -259,6 +271,7 @@ function initFields(
     if (prefillDraft) {
         // A reply or forward opens on an empty paragraph above its quote, where the user types.
         return {
+            from: heldFrom(account, prefillDraft.from),
             to: addressObjectToString(prefillDraft.to),
             cc: addressObjectToString(prefillDraft.cc),
             bcc: addressObjectToString(prefillDraft.bcc),
@@ -274,6 +287,7 @@ function initFields(
         };
     }
     return {
+        from: account.address,
         to: prefillTo || '',
         cc: '',
         bcc: '',
@@ -303,6 +317,7 @@ function fingerprintFields(f: DraftFields): string {
     const attachments = f.attachments.map((a) => `${a.key}:${a.tempId ?? ''}`).join('|');
     const refs = f.driveReferences.map((r) => r.id).join(',');
     return JSON.stringify({
+        from: f.from,
         to: f.to,
         cc: f.cc,
         bcc: f.bcc,
@@ -317,7 +332,7 @@ function fieldsToDraft(f: DraftFields, account: MailAccount): NewDraft {
     return {
         id: f.id,
         from: {
-            value: [{ name: account.name, address: account.address }],
+            value: [{ name: account.name, address: f.from }],
             text: '',
         },
         to: stringToAddressObject(f.to),
