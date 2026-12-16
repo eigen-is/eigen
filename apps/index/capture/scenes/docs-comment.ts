@@ -1,6 +1,6 @@
 // A comment thread on the production plan: the production lead rests on the highlighted crew shortage, its card shows,
-// and a click opens the thread where the volunteer coordinator took it on. The lead closes the thread and the comments
-// panel again, so the loop ends where it began.
+// and a click opens the thread where the volunteer coordinator took it on. The lead closes the comments column again,
+// so the loop ends where it began.
 
 import { pointOn } from '../lib/cursor';
 import type { Scene, SceneContext } from '../lib/scene';
@@ -38,13 +38,12 @@ async function openAndCloseThread({ pages: [page], cursors: [cursor] }: SceneCon
     await Bun.sleep(1800);
     await cursor.click(passage);
     await Bun.sleep(1200);
-    // The dialog opens its replies scrolled to the newest, which cuts off the first one's name at this height.
+    // The thread opens scrolled to its newest reply, which cuts off the first one's name at this height.
     await cursor.moveTo(await pointOn(page.getByText('On it, sending a fresh call-out')));
     await page.mouse.wheel(0, -200);
     await Bun.sleep(3800);
-    await page.keyboard.press('Escape');
-    await Bun.sleep(1000);
-    // Opening the thread also opened the comments panel, which the loop's first frame does not have.
-    await cursor.click(await pointOn(page.getByRole('button', { name: /^Comments/ })));
+    const close = page.getByRole('button', { name: 'Close', exact: true });
+    await cursor.click(await pointOn(close));
+    await close.waitFor({ state: 'detached' });
     await Bun.sleep(600);
 }

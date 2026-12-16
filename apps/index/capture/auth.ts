@@ -4,7 +4,8 @@
 // a few sign-ins a minute. Before each context opens, the persona's own theme setting is saved as the scene's, since a
 // signed-in user's setting outranks the browser's copy. The session token then goes into the context with the scene's
 // viewport at double density and that copy set, so the first frame is drawn in the theme too, and a video's or a
-// pointing still's context gets the visible cursor.
+// pointing still's context gets the visible cursor. Chrome's spellcheck is off, or it underlines the demo's made-up
+// names mid-film.
 
 import type { Browser, BrowserContext } from 'playwright-core';
 import { THEME_COPY_KEY } from '../../../packages/lib/src/constants/theme';
@@ -52,6 +53,9 @@ export async function personaContext(
     const context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
     await context.addCookies([{ name: SESSION_COOKIE, value: token, domain: 'localhost', path: '/' }]);
     await context.addInitScript(`localStorage.setItem(${JSON.stringify(THEME_COPY_KEY)}, ${JSON.stringify(theme)});`);
+    await context.addInitScript(
+        `addEventListener('DOMContentLoaded', () => { document.documentElement.spellcheck = false; });`,
+    );
     if (kind === 'video' || pointer) await context.addInitScript(CURSOR_SCRIPT);
     return context;
 }

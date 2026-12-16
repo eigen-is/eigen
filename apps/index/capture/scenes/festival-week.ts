@@ -62,8 +62,12 @@ export async function openView(page: Page, stack: Stack, view: View): Promise<vo
 }
 
 // On a computer the view is picked in the toolbar's select; the sidebar has no view links. The new view keeps the day
-// the last one was on.
+// the last one was on. The select takes the focus back as its list closes, and its ring would draw the eye.
 export async function pickView(page: Page, view: View): Promise<void> {
-    await page.getByRole('combobox').click();
-    await page.getByRole('option', { name: view, exact: true }).click();
+    const select = page.getByRole('combobox');
+    const option = page.getByRole('option', { name: view, exact: true });
+    await select.click();
+    await option.click();
+    await option.waitFor({ state: 'detached' });
+    await select.blur();
 }
