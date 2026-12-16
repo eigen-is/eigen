@@ -57,3 +57,15 @@ test("nobody else lists, marks read or deletes the owner's notifications", async
     expect(await asBob(`/${id}`, 'DELETE')).toBe(403);
     expect(notifications.unreadCount()).toBe(1);
 });
+
+test('the owner marks all her notifications read', async () => {
+    const owner = await freshUser('Mark All');
+    const { notifications } = await getHome(owner.id);
+    for (const i of [1, 2]) notifications.persist({ type: 'share', title: `Share ${i}`, tag: `share:${i}` });
+
+    const path = `/notifications/${owner.id}`;
+    const marked = await authedRequest(owner.sessionToken, `${path}/mark-all-read`, { method: 'POST' });
+    expect(await assertJson<{ success: boolean }>(marked)).toEqual({ success: true });
+    const list = await assertJson<Notification[]>(await authedRequest(owner.sessionToken, path));
+    expect(list.map((n) => n.read)).toEqual([true, true]);
+});
