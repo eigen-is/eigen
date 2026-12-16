@@ -270,12 +270,21 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     };
 
     // flattenAddresses expands RFC 2822 groups: a bare group container has no address, and would reach the composer as
-    // `Team <>` and fail the send-path canonicaliser.
+    // `Team <>` and fail the send-path canonicaliser. An answer starts from the one alias the mail was sent to, unless
+    // the main address or another alias was on it too, as nothing then says which was meant.
     const reply = async (emailId: string, all: boolean) => {
         const email = await getEmailById(emailId);
         if (!email) return;
         const sender = email.replyTo || email.from;
         const mine = new Set([myAddress, ...aliases].map(cleanAddress));
+        const sentTo = new Set(
+            [email.to, email.cc]
+                .flat()
+                .flatMap((field) => flattenAddresses(field?.value))
+                .map((a) => cleanAddress(a.address)),
+        );
+        const answered = aliases.filter((alias) => sentTo.has(cleanAddress(alias)));
+        const from = answered.length === 1 && !sentTo.has(cleanAddress(myAddress)) ? answered[0] : myAddress;
         const everyone = [sender, email.to, email.cc]
             .flat()
             .flatMap((field) => flattenAddresses(field?.value))
@@ -284,6 +293,7 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         detail.open({
             prefillDraft: {
                 ...createDraftEmail({
+                    from: { value: [{ name: '', address: from }], text: '' },
                     to: all ? { value: everyone, text: '' } : sender,
                     subject: replySubject(email.subject),
                     html: formatEmailQuote(email),

@@ -178,7 +178,10 @@ export type NewDraft = {
     repliedToId?: string;
 };
 
-export type DraftInput = Pick<NewDraft, 'to' | 'cc' | 'bcc' | 'subject' | 'text' | 'html' | 'inReplyTo' | 'references'>;
+export type DraftInput = Pick<
+    NewDraft,
+    'from' | 'to' | 'cc' | 'bcc' | 'subject' | 'text' | 'html' | 'inReplyTo' | 'references'
+>;
 
 // Sent with a draft save: staged uploads to embed and parsed attachments to keep.
 export type DraftUpdateOptions = {

@@ -29,6 +29,7 @@ export function createDraftEmail(input: DraftInput): NewDraft {
         subject: input.subject ?? '',
         text: input.text ?? '',
         html: input.html ?? '',
+        from: input.from,
         to: input.to,
         cc: input.cc,
         bcc: input.bcc,
