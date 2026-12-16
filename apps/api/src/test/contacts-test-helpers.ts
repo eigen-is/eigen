@@ -7,7 +7,7 @@ import { Contacts } from '../lib/contacts/contacts';
 import type { TestHome } from './home-test-helpers';
 import { makeTestHome } from './home-test-helpers';
 
-// One scratch root per worker, wiped by each test file's beforeAll.
+// One scratch root per test file, wiped by each test file's beforeAll.
 export const CONTACTS_TEST_ROOT = join(import.meta.dir, `../../../../data-test/test-contacts-${crypto.randomUUID()}`);
 
 export function makeContacts(email?: string): Promise<TestHome<Contacts>> {
