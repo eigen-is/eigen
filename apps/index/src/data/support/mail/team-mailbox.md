@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, team, shared mailbox, email]
 related: [mail/get-started, connect/mail-client, admin/teams, mail/download-your-mailbox]
 order: 35
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 A team mailbox holds the mail sent to your team, such as `support@`. Everyone in the team reads the same messages and answers from the team's address. An admin sets it up: see [Give a team a mail address](/support/admin/teams#give-a-team-a-mail-address).
