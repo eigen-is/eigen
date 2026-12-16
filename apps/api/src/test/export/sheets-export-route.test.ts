@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type * as Y from 'yjs';
 import { EXPORT_CSP } from '../../lib/export/sanitize';
+import { htmlToPdf } from '../../lib/export/weasyprint';
 import { getHome } from '../../lib/home/get-home';
 import { buildGoldenOps, buildGoldenSheets, GOLDEN_ROW1_TOTAL, seedSheetsDoc } from '../fixtures/heavy-sheets';
 import { cellAt, formulaAt, importedSheets } from '../fixtures/imported-sheets';
@@ -72,7 +73,7 @@ describe('Sheets export route — response contract', () => {
         expect(html).toContain(`>${GOLDEN_ROW1_TOTAL}</td>`);
         expect(html).toContain('SHEET2-ONLY-CONTENT');
         expect(html).not.toMatch(/<script/i);
-    }, 60_000);
+    });
 
     test('xlsx export serves a workbook with the spreadsheet content type', async () => {
         const res = await exportRequest('xlsx');
@@ -91,46 +92,45 @@ describe('Sheets export route — response contract', () => {
         // The server-side recalc ran before the workbook was built.
         expect(formulaAt(sheets[0], 'F2')).toBe('=SUM(B2:E2)');
         expect(cellAt(sheets[0], 'F2')?.v).toBe(GOLDEN_ROW1_TOTAL);
-    }, 60_000);
+    });
 
     test('an unsupported format is rejected with 400', async () => {
         const res = await exportRequest('docx');
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('not supported');
-    }, 60_000);
+    });
 });
 
 // A workbook no book loads from is refused with the reason, on every format: an old v2 snapshot, which no reader opens
 // any more, and a snapshot that is no workbook at all.
 describe('Sheets export route — a workbook the book cannot open', () => {
-    test.each(['html', 'xlsx'])(
-        'refuses the %s export of an old v2 snapshot with 409',
-        async (format) => {
-            const old = await sheetsFile(`Old Snapshot ${format}`, (doc) =>
-                doc.getMap('state').set('snapshot', '{"version":2,"computed":true,"sheets":[]}'),
-            );
-            const res = await exportRequest(format, old);
-            expect(res.status).toBe(409);
-            expect(await res.text()).toContain('This workbook does not open (unreadable) and cannot be exported');
-        },
-        60_000,
-    );
+    const REFUSAL = 'This workbook does not open (unreadable) and cannot be exported';
 
-    test('refuses a snapshot that is no workbook as it refuses an old one', async () => {
-        const old = await sheetsFile('Old Snapshot again', (doc) =>
+    test.each(['html', 'xlsx'])('refuses the %s export of an old v2 snapshot with 409', async (format) => {
+        const old = await sheetsFile(`Old Snapshot ${format}`, (doc) =>
             doc.getMap('state').set('snapshot', '{"version":2,"computed":true,"sheets":[]}'),
         );
+        const res = await exportRequest(format, old);
+        expect(res.status).toBe(409);
+        expect(await res.text()).toBe(REFUSAL);
+    });
+
+    test('refuses a snapshot that is no workbook as it refuses an old one', async () => {
         const corrupt = await sheetsFile('Corrupt', (doc) => doc.getMap('state').set('snapshot', '{"f":"no format"}'));
-        const refused = await exportRequest('html', old);
-        const held = await exportRequest('html', corrupt);
-        expect(held.status).toBe(409);
-        expect(await held.text()).toBe(await refused.text());
-    }, 60_000);
+        const res = await exportRequest('html', corrupt);
+        expect(res.status).toBe(409);
+        expect(await res.text()).toBe(REFUSAL);
+    });
 });
 
 const suite = weasyPrintPython ? describe : describe.skip;
 
 suite('Sheets export route — PDF (WeasyPrint end-to-end)', () => {
+    // The first render looks for WeasyPrint, which imports it once more.
+    beforeAll(async () => {
+        await htmlToPdf('<p>x</p>');
+    });
+
     test('pdf export serves a rendered PDF as an attachment', async () => {
         const res = await exportRequest('pdf');
         expect(res.status).toBe(200);
@@ -138,5 +138,5 @@ suite('Sheets export route — PDF (WeasyPrint end-to-end)', () => {
         expect(res.headers.get('content-disposition')).toBe('attachment; filename="Export Contract.pdf"');
         const pdf = Buffer.from(await res.arrayBuffer());
         expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
-    }, 120_000);
+    });
 });

@@ -3,6 +3,7 @@ import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { ConditionalFormatRule, DataValidationRule, SheetValidation } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -19,7 +20,6 @@ import { exportDocument } from '../../lib/export/export-document';
 import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
 import { getHome } from '../../lib/home/get-home';
 import { parseOoxml, SML_NS } from '../../lib/ooxml/ooxml';
-import { cpuClock } from '../cpu-time';
 import { seedDocumentMedia } from '../fixtures/golden-documents';
 import {
     cellAt,
@@ -621,19 +621,28 @@ describe('Sheets xlsx export — conditional formatting', () => {
     // A number test that backtracks is quadratic in a run of digits: 100,000 of them took 9 s.
     // Past Excel's 255 characters a quoted string drops the rule, counted.
     test('weighs a text operand of 100,000 digits in linear time and drops it', async () => {
-        const operand = `${'1'.repeat(100_000)}x`;
-        const rule: FormatList[number] = {
-            type: 'default',
+        const rule = {
+            type: 'default' as const,
             ranges: [{ row: [0, 0], column: [0, 0] }],
             format: { textColor: '#AA0000', cellColor: null },
-            conditionName: 'equal',
+            conditionName: 'equal' as const,
             conditionRange: [],
-            conditionValue: [operand],
         };
-        const cpuMs = cpuClock();
+        const digits = bookOf(cfSheet([{ ...rule, conditionValue: [`${'1'.repeat(100_000)}x`] }], {}));
+        const letters = bookOf(cfSheet([{ ...rule, conditionValue: ['x'.repeat(100_000)] }], {}));
         const warnings: TransformWarning[] = [];
-        const buffer = exportXlsx(bookOf(cfSheet([rule], {})), { warnings });
-        expect(cpuMs()).toBeLessThan(1_000);
+        const buffer = exportXlsx(digits, { warnings });
+        // One export of the digits against a hundred of as many letters, which no number test walks: far under 1,
+        // and hundreds where the test backtracks.
+        const ratio = await costRatio(
+            { run: () => exportXlsx(digits) },
+            {
+                run: () => {
+                    for (let i = 0; i < 100; i++) exportXlsx(letters);
+                },
+            },
+        );
+        expect(ratio).toBeLessThan(1);
         expect(writtenFormats(buffer).size).toBe(0);
         expect(warnings).toEqual([{ code: 'conditional-formats-dropped', count: 1 }]);
     });
@@ -1508,5 +1517,5 @@ describe('an xlsx export carries the sheets’ images', () => {
         expect(contentTypes).toContain('<Default Extension="jpeg" ContentType="image/jpeg"/>');
         expect(contentTypes).toContain('<Default Extension="png" ContentType="image/png"/>');
         expect(readZipEntry(result.data, 'xl/drawings/_rels/drawing2.xml.rels')).toContain('../media/image1.jpeg');
-    }, 120_000);
+    });
 });

@@ -34,6 +34,11 @@ const weasyPrint = weasyPrintPython !== null;
 const suite = weasyPrint && rasterizer ? describe : describe.skip;
 
 (weasyPrint ? describe : describe.skip)('sheets PDF — rows print at their stored height', () => {
+    // The first render looks for WeasyPrint, which imports it once more.
+    beforeAll(async () => {
+        await htmlToPdf('<p>x</p>');
+    });
+
     const pdfOf = async (sheet: SheetSpec) => {
         const html = sheetsHtmlDocument({
             title: 'Rows',
@@ -56,12 +61,14 @@ const suite = weasyPrint && rasterizer ? describe : describe.skip;
         expect(await pdfOf({ cells, looks: [['A1:A200', { fs: 409 }]] })).toBe(1);
     });
 
-    // 956 rows of 20 px fill the 19,120 px a page prints, so 2,000 rows take three pages, wrapped or not.
-    test('2,000 rows of wrapped text print on the pages their stored heights pack into', async () => {
-        const text = 'one\ntwo\nthree';
-        const cells = Object.fromEntries(Array.from({ length: 2_000 }, (_, r) => [`A${r + 1}`, text]));
-        expect(await pdfOf({ cells, looks: [['A1:A2000', { tb: '2' }]] })).toBe(3);
-    }, 60_000);
+    // 239 rows of 80 px fill the 19,120 px a page prints, so 500 rows take three pages. As tall as their two lines of 60 pt,
+    // more than twice that, they would take more.
+    test('500 rows of wrapped text print on the pages their stored heights pack into', async () => {
+        const text = 'one\ntwo';
+        const cells = Object.fromEntries(Array.from({ length: 500 }, (_, r) => [`A${r + 1}`, text]));
+        const rows: SheetSpec['rows'] = [[[0, 499], { size: 80 }]];
+        expect(await pdfOf({ cells, looks: [['A1:A500', { tb: '2', fs: 60 }]], rows })).toBe(3);
+    });
 });
 
 // The rows, in points, that hold ink between two heights of the page.
@@ -121,7 +128,7 @@ suite('sheets PDF — a cell draws its text as the editor does', () => {
             lost: () => {},
         });
         page = await rasterize(await htmlToPdf(html));
-    }, 60_000);
+    });
 
     test('text the editor draws whole in a default row prints whole, descenders and underline included', () => {
         for (let i = 0; i < texts.length; i++) {

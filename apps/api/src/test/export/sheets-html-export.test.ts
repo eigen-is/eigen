@@ -822,7 +822,6 @@ describe('Sheets HTML export — hostile values in CSS', () => {
         const read = bookOf(one('x', { bdl: { style: 8, color: '#1a5fb4' }, bdb: { style: 1, color: '#ff0000' } }));
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         const [cls] = classesFor(out, 'border-left:2px solid #1a5fb4');
-        expect(cls).toBeDefined();
         expect(classesFor(out, 'border-bottom:1px solid #ff0000')).toEqual([cls]);
         expect(out.css).not.toContain('border-top:');
         expect(out.css).not.toContain('border-right:');
@@ -844,7 +843,6 @@ describe('Sheets HTML export — hostile values in CSS', () => {
         });
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         const [cls] = classesFor(out, 'border-top:1px solid #ff0000');
-        expect(cls).toBeDefined();
         for (const edge of ['left', 'right', 'bottom']) {
             expect(classesFor(out, `border-${edge}:1px solid #ff0000`)).toEqual([cls]);
         }

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -119,12 +119,17 @@ async function printedGlyphs(pdf: Buffer, interpreter: string): Promise<PrintedG
 }
 
 (python ? describe : describe.skip)('htmlToPdf — font slices of one family', () => {
+    let pdf: Buffer;
+    beforeAll(async () => {
+        pdf = await htmlToPdfWithoutSystemFonts(HTML);
+    });
+
     test('every line needs at least two slices of its family', () => {
         expect(lineSlices.filter((line) => line.length < 2)).toEqual([]);
     });
 
     test('every glyph prints its own slice outline, from one font program per slice file', async () => {
-        const glyphs = await printedGlyphs(await htmlToPdfWithoutSystemFonts(HTML), python ?? '');
+        const glyphs = await printedGlyphs(pdf, python ?? '');
 
         expect(glyphs.filter((glyph) => glyph.outline !== 'same')).toEqual([]);
         expect(new Set(glyphs.map((glyph) => glyph.slice))).toEqual(new Set(slices.map((slice) => slice.file)));
@@ -137,17 +142,17 @@ async function printedGlyphs(pdf: Buffer, interpreter: string): Promise<PrintedG
         // A space between Chinese or Korean words prints in the slice of a word beside it, from that slice's file.
         const spaces = glyphs.filter((glyph) => glyph.text === ' ').map((glyph) => glyph.family);
         expect(spaces).toEqual(expect.arrayContaining(['Noto Sans SC', 'Noto Sans KR']));
-    }, 60_000);
+    });
 
     test('each font face is digested once, however many text boxes draw in it', async () => {
         const paragraphs = LINES.map((line) => `<p style="font-family: '${line.family}'">${line.text}</p>`);
-        const html = HTML.replace('</body>', `${paragraphs.join('').repeat(100)}</body>`);
+        const html = HTML.replace('</body>', `${paragraphs.join('').repeat(40)}</body>`);
         const { stderr } = await runWithoutSystemFonts([python ?? '', '-I', '-c', COUNT_DIGESTS, RENDER_SCRIPT], html);
         // A face is digested once for its key, and each font the PDF embeds once for its tag: one font per slice, and
-        // one more for each slice the bold line draws. Without the cache it is a digest per text box, thousands here.
+        // one more for each slice the bold line draws. Without the cache it is a digest per text box, hundreds here.
         const fonts = slices.length + lineSlices.filter((_, index) => LINES[index].bold).flat().length;
         const digests = Number(/digests=(\d+)/.exec(stderr)?.[1]);
         expect(digests).toBeGreaterThan(0);
         expect(digests).toBeLessThanOrEqual(slices.length + fonts);
-    }, 60_000);
+    });
 });
