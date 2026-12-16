@@ -18,8 +18,8 @@
 # access, or the mailbox, cuts off the open clients. Then a team's aliases: mail to one goes where the team's
 # address sends it, once, an internal-only team refuses outside mail there too, none of them logs in, and one removed
 # is refused at RCPT. Then a mailbox download: the zip holds a message an IMAP client left in new/ and one delivered
-# from outside, and moves nothing. Last, the From a mail app writes: another address of ours is refused, and every honest
-# From still goes out, signed.
+# from outside, and moves nothing. Last, the From a mail app writes: its own address goes out signed, a colleague's is refused,
+# and an odd shape goes out unsigned.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -2560,7 +2560,7 @@ else
 fi
 
 ##############################################################################
-header "Probe 48 — a signed-in mail app puts no other address of ours in From, and every other From still goes out"
+header "Probe 48 — a mail app's own From goes out signed, a colleague's is refused, and an odd one goes out unsigned"
 ##############################################################################
 # A new app password of Bob's, since probe 41 deletes the one team_mailbox made.
 # submit_from <login> <app password> <envelope sender> <From value>...: sends Alice one message a value in one session,
@@ -2576,40 +2576,53 @@ submit_from() {
         sed -nE 's/^(250) 2\.0\.0 Ok: queued.*/\1/p; s/^(550) 5\.7\.1 From must be .*/\1/p' | tr '\n' ' ' || true
 }
 
+# from_arrivals <subject> <count>: waits for that many messages, then prints how many came and how many are signed as ours.
+from_arrivals() {
+    local arrived=''
+    for _ in $(seq 1 30); do
+        arrived=$(dc exec -T -e SUBJECT="$1" eigen-api sh -c 'cd /app/data/home || exit
+            files=$(grep -rl "^Subject: $SUBJECT" .)
+            echo "$(echo "$files" | grep -c .) $(echo "$files" | xargs -r grep -l "^DKIM-Signature:.* d=$0;" | wc -l)"' \
+            "$MAIL_DOMAIN" 2>/dev/null | tr -d '\r' || true)
+        [ "${arrived%% *}" = "$2" ] && break
+        sleep 1
+    done
+    echo "$arrived"
+}
+
 if should_run 48; then
     deliver_mail
     team_mailbox
     read -r key _ <<<"$(app_password "$BOB_JAR")"
-    anvil_reserve 4
+    anvil_reserve 6
     from_subject="from-own-probe-$RUN"
     own=$(submit_from "$ALICE_EMAIL" "$ALICE_KEY" "$ALICE_EMAIL" "Alice <$ALICE_EMAIL>" "$ALICE_EMAIL (Alice)" \
-        "\"Alice, $BOB_EMAIL\" <$ALICE_EMAIL>" "Pat <$SENDER_FOREIGN>")
-    receipt=$(submit_from "$ALICE_EMAIL" "$ALICE_KEY" '' "Alice <$ALICE_EMAIL>")
-    team=$(submit_from "$DESK" "$key" "$DESK" "Desk <$DESK>")
-    signed=0
-    for _ in $(seq 1 30); do
-        signed=$(dc exec -T -e SUBJECT="$from_subject" eigen-api sh -c \
-            'cd /app/data/home && grep -rl "^Subject: $SUBJECT" . | xargs -r grep -l "^DKIM-Signature:.* d=$0;" | wc -l' \
-            "$MAIL_DOMAIN" 2>/dev/null | tr -dc '0-9' || true)
-        [ "$signed" = 5 ] && break
-        sleep 1
-    done
+        "$ALICE_EMAIL <$ALICE_EMAIL>" "\"Bob <$BOB_EMAIL> via Alice\" <$ALICE_EMAIL>")
+    own+=$(submit_from "$ALICE_EMAIL" "$ALICE_KEY" '' "Alice <$ALICE_EMAIL>")
+    own+=$(submit_from "$DESK" "$key" "$DESK" "Desk <$DESK>")
+    own_arrived=$(from_arrivals "$from_subject" 6)
+    # An outside address, as on a redirected message, then shapes readers take apart differently. The API reads the last
+    # From line and decodes an address hidden in base64, so those two would show Bob.
+    from_subject="from-odd-probe-$RUN"
+    odd=$(submit_from "$ALICE_EMAIL" "$ALICE_KEY" "$ALICE_EMAIL" "Pat <$SENDER_FOREIGN>" "<mailto:$ALICE_EMAIL>" \
+        "Alice <$ALICE_EMAIL>\nFrom: Bob <$BOB_EMAIL>" \
+        "Alice <$ALICE_EMAIL>\nFrom: =?utf-8?B?$(printf 'Bob <%s>' "$BOB_EMAIL" | base64 | tr -d '\n')?=")
+    odd_arrived=$(from_arrivals "$from_subject" 4)
     from_subject="from-other-probe-$RUN"
-    other=$(submit_from "$ALICE_EMAIL" "$ALICE_KEY" "$ALICE_EMAIL" "Bob <$BOB_EMAIL>" \
-        "Alice <$ALICE_EMAIL>, Bob <$BOB_EMAIL>" "Bob <${BOB_EMAIL%@*}@(x)$MAIL_DOMAIN>")
+    other=$(submit_from "$ALICE_EMAIL" "$ALICE_KEY" "$ALICE_EMAIL" "Bob <$BOB_EMAIL>" "\"$ALICE_EMAIL\" <$BOB_EMAIL>")
     other+=$(submit_from "$ALICE_EMAIL" "$ALICE_KEY" '' "Bob <$BOB_EMAIL>")
     if [ "$MAILBOX" != ready ]; then
         no_mailbox
-    elif [ "$own$receipt$team" != '250 250 250 250 250 250 ' ]; then
-        fail "honest mail was not all taken: Alice's '$own', her read receipt '$receipt', the team's '$team'"
-    elif [ "$signed" != 5 ]; then
-        fail "$signed of the 5 honest messages from $MAIL_DOMAIN arrived with its DKIM signature"
-    elif [ "$other" != '550 550 550 550 ' ]; then
+    elif [ "$own" != '250 250 250 250 250 250 ' ] || [ "$own_arrived" != '6 6' ]; then
+        fail "a From of the login's own was not taken and signed each time: '$own', arrived and signed '$own_arrived'"
+    elif [ "$odd" != '250 250 250 250 ' ] || [ "$odd_arrived" != '4 0' ]; then
+        fail "an odd or outside From was not taken unsigned each time: '$odd', arrived and signed '$odd_arrived'"
+    elif [ "$other" != '550 550 550 ' ]; then
         fail "Alice's mail app was not refused each time it wrote as <$BOB_EMAIL>: '$other'"
     elif [ -n "$(mail_owners "$from_subject")" ]; then
         fail "a message Alice's mail app wrote as <$BOB_EMAIL> arrived"
     else
-        ok "Alice's mail app sends under any name, for an outside address, as a read receipt and as her team, signed for our addresses, and gets 550 5.7.1 as <$BOB_EMAIL>"
+        ok "a mail app sends under any name, as a read receipt and as its team, signed; an odd From goes out unsigned, and one as <$BOB_EMAIL> gets 550 5.7.1"
     fi
 else
     skip "probe 48 not selected"

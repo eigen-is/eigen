@@ -121,7 +121,6 @@ mkdir -p /etc/opendkim
 # the API reads is only ever ours, OpenDKIM or not; RemoveARFrom does the same for ours alone.
 # RequireSafeKeys, on by default, takes the 0640 key because group 1000 exists in the image and has no members (the
 # Dockerfile); it still refuses the key at 0644 ("can be read or written by other users").
-# FinalPolicyScript refuses a mail app's message whose From shows another address of ours, before it is signed.
 cat > /etc/opendkim.conf <<EOF
 Syslog              yes
 LogWhy              yes
@@ -135,6 +134,7 @@ UserID              opendkim
 InternalHosts       /etc/opendkim/TrustedHosts
 AuthservID          ${MAIL_DOMAIN}
 RemoveARFrom        ${MAIL_DOMAIN}
+SetupPolicyScript   /etc/opendkim/submission_from.lua
 FinalPolicyScript   /etc/opendkim/submission_from.lua
 EOF
 
