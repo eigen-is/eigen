@@ -1,5 +1,0 @@
-# smtpd_sender_login_maps: which SASL login owns an envelope sender address.
-# A login names one mailbox, a person's or a team's, by its main address, the only one it writes from, so the map is
-# the identity: the login must equal the MAIL FROM address, and a team mailbox's login sends as the team.
-# `regexp:` is built into Postfix — `pcre:` would need an extra Debian package.
-/^(.+)$/ ${1}

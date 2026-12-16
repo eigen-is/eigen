@@ -316,7 +316,7 @@ fi
 header "Probe 5 — an authenticated null sender is still accepted"
 ##############################################################################
 # Delivery notifications and vacation replies must carry an empty envelope sender (RFC 3834), and
-# the identity sender/login map gives <> no owner — so without the null_sender.regexp exemption the
+# the sender/login map (the API's mailbox map) gives <> no owner — so without the null_sender.regexp exemption the
 # mismatch check 553s exactly the mail a client is required to send that way.
 if should_run 5 && [ "$HAVE_LOGIN" = 1 ]; then
     probe_submission "AUTH $ALICE_EMAIL + MAIL FROM <>" \
@@ -330,8 +330,8 @@ header "Probe 6 — a capitalised login and sender still own the lowercase addre
 ##############################################################################
 # Postfix's SASL login is the stored address Dovecot names the session by, whatever case the
 # client typed, so the case that varies is the sender's. The login/sender comparison must be
-# case-insensitive, or every client that stores the address capitalised breaks. If this one
-# fails, the fix is a /i pattern in sender_login.regexp.
+# case-insensitive, or every client that stores the address capitalised breaks. The mailbox map
+# answers the stored address for a key in any case, and Postfix compares it with the login without case.
 if should_run 6 && [ "$HAVE_LOGIN" = 1 ]; then
     MIXED_LOGIN=$(printf '%s' "$ALICE_EMAIL" | tr '[:lower:]' '[:upper:]')
     probe_submission "AUTH $MIXED_LOGIN + MAIL FROM <$MIXED_LOGIN>" \
