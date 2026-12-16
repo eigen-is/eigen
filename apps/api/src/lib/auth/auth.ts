@@ -278,23 +278,20 @@ export const auth = betterAuth({
             if (ctx.path === '/sign-in/sso' && !ssoStartBody.safeParse(ctx.body).success) {
                 throw new APIError('BAD_REQUEST', { message: 'Sign-in must return to a page of this server' });
             }
-            if (ROSTER_PATHS.includes(ctx.path)) {
-                const userId = (await getSessionFromCtx(ctx))?.user.id;
-                // Every app reads the caller's own role, and names no user for it.
-                const ownRole =
-                    ctx.path === '/organization/get-active-member-role' &&
-                    [undefined, userId].includes(ctx.query?.['userId']);
-                if (!userId || ownRole || isAdminRole(await getOrgRole(userId))) return;
+            // Every app reads the caller's own role, and names no user for it.
+            const ownRole = ctx.path === '/organization/get-active-member-role' && ctx.query?.['userId'] === undefined;
+            if (ROSTER_PATHS.includes(ctx.path) && !ownRole) {
+                const signedIn = await getSessionFromCtx(ctx);
+                if (!signedIn || isAdminRole(await getOrgRole(signedIn.user.id))) return;
                 throw new APIError('FORBIDDEN', { message: 'Admin or owner role required' });
             }
             if (ctx.path !== '/api-key/create') return;
             const signedIn = await getSessionFromCtx(ctx);
             if (!signedIn) return;
-            const userId = signedIn.user.id;
-            if (isGuest(await getUserById(userId))) {
+            if (isGuest(await getUserById(signedIn.user.id))) {
                 throw new APIError('FORBIDDEN', { message: 'Guests cannot make app passwords' });
             }
-            if (hasPassword(getLogins(userId))) return;
+            if (hasPassword(getLogins(signedIn.user.id))) return;
             if (Date.now() - signedIn.session.createdAt.getTime() >= APP_PASSWORD_FRESH_MS) {
                 throw APIError.from('FORBIDDEN', BASE_ERROR_CODES.SESSION_NOT_FRESH);
             }

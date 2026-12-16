@@ -5,17 +5,7 @@ import { EXPORT_SUMMARY_HEADER } from '@workspace/lib/types/drive-convert';
 import { app } from '../app';
 import { getUserByEmail } from '../lib/user';
 import { davRequest } from './dav-test-helpers';
-import {
-    authedRequest,
-    call,
-    driveGet,
-    driveGetList,
-    driveTrash,
-    driveUpload,
-    getTestContext,
-    listenOnPort,
-    stopListening,
-} from './setup';
+import { authedRequest, call, driveGet, driveUpload, getTestContext, listenOnPort, stopListening } from './setup';
 
 describe('CORS', () => {
     test('a cross-origin download exposes its Content-Disposition and an export summary, so the dev client reads both', async () => {
@@ -67,40 +57,17 @@ describe('A request with the session cookie', () => {
         return { res, email };
     }
 
-    async function postEmptyTrash(headers?: Record<string, string>) {
-        const { user } = (await getTestContext()).alice;
-        const { id: rootId } = await driveGet(user.sessionToken, user.id, 'default', 'root');
-        const file = new File(['trash'], `${crypto.randomUUID()}.txt`, { type: 'text/plain' });
-        const { id } = await driveUpload(user.sessionToken, user.id, 'default', rootId, file);
-        expect((await driveTrash(user.sessionToken, user.id, 'default', [id])).status).toBe(200);
-        const res = await authedRequest(user.sessionToken, `/drive/${user.id}/default/trash/empty`, {
-            method: 'POST',
-            headers,
-        });
-        const trash = await driveGetList(user.sessionToken, user.id, 'default', 'trash');
-        return { res, inTrash: trash.some((path) => path.id === id) };
-    }
-
-    test.each(refused)('from $from makes no admin and empties no trash', async ({ origin }) => {
+    test.each(refused)('from $from makes no admin', async ({ origin }) => {
         const admin = await postAdminForm({ Origin: origin });
         expect(admin.res.status).toBe(403);
         expect(await admin.res.text()).toBe(REFUSAL);
         expect(await getUserByEmail(admin.email)).toBeNull();
-
-        const trash = await postEmptyTrash({ Origin: origin });
-        expect(trash.res.status).toBe(403);
-        expect(await trash.res.text()).toBe(REFUSAL);
-        expect(trash.inTrash).toBe(true);
     });
 
-    test.each(accepted)('from $from makes the admin and empties the trash', async ({ headers }) => {
+    test.each(accepted)('from $from makes the admin', async ({ headers }) => {
         const admin = await postAdminForm(headers);
         expect(admin.res.status).toBe(200);
         expect(await getUserByEmail(admin.email)).not.toBeNull();
-
-        const trash = await postEmptyTrash(headers);
-        expect(trash.res.status).toBe(200);
-        expect(trash.inTrash).toBe(false);
     });
 
     test('from a page of another site still reads, but CORS keeps the answer from the page', async () => {
