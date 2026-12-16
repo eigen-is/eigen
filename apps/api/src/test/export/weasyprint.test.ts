@@ -120,6 +120,26 @@ describe('htmlToPdf with a stub WeasyPrint', () => {
         expect(stderr).toContain('SIGSEGV');
     });
 
+    test('what a render that succeeds says on stderr goes to the log, its PDF whole', async () => {
+        const { exported, stderr } = await exportWithStubPython(
+            'echo 70.0; exit 0',
+            "echo 'bands grow no margin' >&2; printf '%%PDF-'",
+        );
+        expect(exported).toEqual({ pdf: '%PDF-' });
+        expect(stderr).toContain('[export] WeasyPrint: bands grow no margin');
+    });
+
+    test("a launcher's python without WeasyPrint leaves the render to python3", async () => {
+        const { result } = await runWithStubPython(
+            'case "$0" in */python3) echo 70.0; exit 0;; *) exit 1;; esac',
+            '/usr/bin/basename "$0"',
+            `const { copyFile } = await import('node:fs/promises');
+            await copyFile(process.env.PATH + '/python3.13', process.env.PATH + '/python3');
+            process.stdout.write(JSON.stringify(await outcome(htmlToPdf(HTML))));`,
+        );
+        expect(result).toEqual({ pdf: 'python3\n' });
+    });
+
     test('a render that segfaults twice answers a bare 500', async () => {
         const { exported } = await exportWithStubPython('echo 70.0; exit 0', 'kill -SEGV $$');
         expect(exported).toEqual({ status: 500, message: 'PDF generation failed' });
