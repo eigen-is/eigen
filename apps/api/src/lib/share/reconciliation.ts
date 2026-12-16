@@ -8,7 +8,7 @@ import { homeFolderExists } from '../config/paths';
 import { callerOf } from '../drive/acl';
 import { getFromHomes, pushToHomes } from '../home/home-relay';
 import { getTeam } from '../team';
-import type { User } from '../user';
+import type { Memberships, User } from '../user';
 import { getMemberships, getUserById, isGuest } from '../user';
 import { referenceOfUser } from '../user/references';
 import { getEntriesForTarget } from './registry';
@@ -18,42 +18,44 @@ export async function reconcileShares(user: User, teamId?: string): Promise<void
     const target = teamId ? teamOwnerId(teamId) : referenceOfUser(user);
     const fromUserIds = await getEntriesForTarget(target);
     if (fromUserIds.length === 0) return;
-
-    const caller = callerOf(user, await getMemberships(user.id));
-
+    const memberships = await getMemberships(user.id);
     for (const fromUserId of fromUserIds) {
-        try {
-            // A team source has no user row, and a team shares drive paths only.
-            const parsed = parseOwnerId(fromUserId);
-            const team = parsed.type === 'team' ? await getTeam(parsed.id) : null;
-            const owner = parsed.type === 'team' ? null : await getUserById(fromUserId);
-            const actor = team
-                ? { actorName: team.name }
-                : owner && { actor: referenceOfUser(owner), actorName: owner.name };
-            if (!actor) continue;
+        await reconcileSource(user, memberships, fromUserId, target);
+    }
+}
 
-            const paths = (await getFromHomes([fromUserId], 'drive:shared-with', { user })).get(fromUserId) ?? [];
-            for (const path of paths) {
-                await pushToHomes([user.id], { type: 'drive:acl-change', path, acl: path.acl, ...actor });
-            }
+async function reconcileSource(user: User, memberships: Memberships, fromUserId: string, target: string) {
+    try {
+        // A team source has no user row, and a team shares drive paths only.
+        const parsed = parseOwnerId(fromUserId);
+        const team = parsed.type === 'team' ? await getTeam(parsed.id) : null;
+        const owner = parsed.type === 'team' ? null : await getUserById(fromUserId);
+        const actor = team
+            ? { actorName: team.name }
+            : owner && { actor: referenceOfUser(owner), actorName: owner.name };
+        if (!actor) return;
 
-            // A guest's home has no calendar, so a read would scan the owner's calendar for nothing.
-            if (!owner || isGuest(user)) continue;
-            const source = [fromUserId].filter(homeFolderExists);
-            const shares = await getFromHomes(source, 'calendar:shared-with', caller);
-            for (const result of shares.get(fromUserId) ?? []) {
-                await pushToHomes([user.id], {
-                    type: 'calendar:share',
-                    ownerId: fromUserId,
-                    calendarId: result.calendarId,
-                    name: result.name,
-                    permission: result.permission,
-                    actor: referenceOfUser(owner),
-                    actorName: owner.name,
-                });
-            }
-        } catch (error) {
-            console.error(`Failed to reconcile shares from ${fromUserId} to ${target} for user ${user.id}:`, error);
+        const paths = (await getFromHomes([fromUserId], 'drive:shared-with', { user })).get(fromUserId) ?? [];
+        for (const path of paths) {
+            await pushToHomes([user.id], { type: 'drive:acl-change', path, acl: path.acl, ...actor });
         }
+
+        // A guest's home has no calendar, so a read would scan the owner's calendar for nothing.
+        if (!owner || isGuest(user)) return;
+        const source = [fromUserId].filter(homeFolderExists);
+        const shares = await getFromHomes(source, 'calendar:shared-with', callerOf(user, memberships));
+        for (const result of shares.get(fromUserId) ?? []) {
+            await pushToHomes([user.id], {
+                type: 'calendar:share',
+                ownerId: fromUserId,
+                calendarId: result.calendarId,
+                name: result.name,
+                permission: result.permission,
+                actor: referenceOfUser(owner),
+                actorName: owner.name,
+            });
+        }
+    } catch (error) {
+        console.error(`Failed to reconcile shares from ${fromUserId} to ${target} for user ${user.id}:`, error);
     }
 }
