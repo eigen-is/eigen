@@ -202,6 +202,14 @@ describe('lookupRecipient', () => {
             });
         });
 
+        test('takes no deactivated member until they are reactivated', async () => {
+            const away = await createTestUser(fresh('away'), 'testpassword123', 'Away');
+            setDeactivatedAt(away.id, new Date());
+            expect(await lookupRecipient('mailbox', away.email)).toBe(NOTFOUND);
+            setDeactivatedAt(away.id, null);
+            expect(await lookupRecipient('mailbox', away.email)).toBe('OK yes');
+        });
+
         test('takes no guest, even one whose address the mail domain now covers', async () => {
             const guest = await createTestGuest('Mail Guest');
             await onMailDomain(guest.email.slice(guest.email.indexOf('@') + 1), async () => {

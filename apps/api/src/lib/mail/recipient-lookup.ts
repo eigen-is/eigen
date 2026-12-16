@@ -18,7 +18,9 @@ export async function lookupRecipient(map: string, key: string): Promise<string>
     if (!isInternalAddress(key)) return NOTFOUND;
     const owner = await addressOwner(key);
     if (map === 'mailbox') {
-        if (owner.kind === 'user') return isGuest(owner.user) ? NOTFOUND : 'OK yes';
+        // A deactivated person keeps their address, so nobody else can take it, but a sender hears they left. A team's
+        // copy still reaches them, since Postfix asks this map only for the address the sender named.
+        if (owner.kind === 'user') return isGuest(owner.user) || owner.user.deactivatedAt ? NOTFOUND : 'OK yes';
         // RFC 5321 asks every server to take postmaster@, but with no admin to hand it to, a message taken here would
         // only bounce after the sender left; refused at RCPT, the sender hears it at once, as for a team with nobody.
         if (owner.kind === 'role') return (await hostedAdmins()).length ? 'OK yes' : NOTFOUND;
