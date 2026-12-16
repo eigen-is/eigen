@@ -7,7 +7,7 @@ tags: [mail, getting-started, email, inbox]
 related: [mail/read-and-reply, mail/compose-and-send, mail/team-mailbox, drive/get-started]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 
 Mail is your email in Eigen. You read, write, and organize messages without leaving the browser.
@@ -40,7 +40,7 @@ When you're in a team with its own mailbox, your name and address show at the to
 
 The middle column lists the messages in the mailbox you've opened, newest first. Each row shows who the message is from, the subject, a short preview of the text, and when it arrived.
 
-Unread messages are shown in bold, so they stand out. A paperclip next to a message means it has an attachment, and a curved arrow next to the date means you've replied to it.
+Unread messages are shown in bold, so they stand out. A paperclip next to a message means it has an attachment, and a curved arrow to the left of its subject means you've replied to it.
 
 To find a message, type in the **Search emails...** box at the top of the list. See [Search your email](/support/mail/search-your-email) for more.
 

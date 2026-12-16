@@ -234,13 +234,22 @@ export function EmailList({
                                         {...longPress.bind(email)}
                                         {...drag.getDragProps(email)}
                                     >
-                                        {/* Centered in the row's left gutter, so the text keeps the list's one left edge. */}
+                                        {/* Both marks sit centered in the row's left gutter, so the text keeps the list's one left
+                                        edge: the dot beside the sender, the arrow beside the subject. */}
                                         {!email.isRead && (
                                             <span
                                                 aria-hidden
                                                 className="absolute left-0 top-3.5 flex w-(--app-gutter-x) justify-center"
                                             >
                                                 <UnreadDot className="static bg-(--app-current-color)" />
+                                            </span>
+                                        )}
+                                        {email.isReplied && (
+                                            <span
+                                                aria-hidden
+                                                className="absolute left-0 top-8.5 flex w-(--app-gutter-x) justify-center"
+                                            >
+                                                <Reply className="h-3 w-3 text-muted-foreground" />
                                             </span>
                                         )}
                                         <div className="flex-1 min-w-0">
@@ -255,12 +264,6 @@ export function EmailList({
                                                     {correspondent || 'Unknown'}
                                                 </div>
                                                 <div className="flex items-center gap-1 ml-2 shrink-0">
-                                                    {email.isReplied && (
-                                                        <Reply
-                                                            aria-hidden
-                                                            className="h-3 w-3 shrink-0 text-muted-foreground"
-                                                        />
-                                                    )}
                                                     {email.isFlagged && (
                                                         // As tall as the date's text, so a flagged row's line grows
                                                         // no taller and the date stays put.
