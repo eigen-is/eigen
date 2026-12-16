@@ -2637,8 +2637,7 @@ header "Probe 49 — a team mailbox's login sends from its alias on 465 and 587,
 # Postfix asks the API's mailbox map who signs in to the mailbox a sender's mail lands in: for Desk's alias that is
 # <$DESK>, so only the team's login may use it, in any case; Bob signed in as himself may not, nor Alice, who is not in
 # Desk. A copy team's address and alias land in no mailbox, so nobody sends from them. Once removed, the alias is
-# nobody's. A new app password of Bob's, since probe 41 deletes the one team_mailbox made. (Probe 47 is taken by
-# another branch.)
+# nobody's. A new app password of Bob's, since probe 41 deletes the one team_mailbox made.
 if should_run 49; then
     team_mailbox
     team_people
