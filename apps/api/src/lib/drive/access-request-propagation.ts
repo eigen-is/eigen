@@ -4,7 +4,7 @@
 // a second email within the hour. The access-request route opens the owner's Home and passes it in.
 
 import { accessRequestTag } from '@workspace/lib/notification/tags';
-import { stripEigenExtension } from '@workspace/lib/types/drive';
+import { isDocumentType, stripEigenExtension } from '@workspace/lib/types/drive';
 import { getServerSettings } from '../config/server-settings';
 import { WindowLimiter } from '../core/window-limiter';
 import type { Home } from '../home';
@@ -27,11 +27,10 @@ export async function propagateAccessRequest(
     requester: User,
     message: string | null,
 ): Promise<void> {
-    const asked = await home.drive.getPath(mountId, pathId);
-    if (!asked) return;
     // A part of a document, such as a comment thread, is shared only with its document.
-    const path = (await home.drive.findContainerPath(mountId, pathId)) ?? asked;
-    if (path.trashedAt) return;
+    const crumbs = await home.drive.breadCrumb(mountId, pathId);
+    const path = crumbs.find((crumb) => isDocumentType(crumb.type)) ?? crumbs.at(-1);
+    if (!path || path.trashedAt) return;
     const ownerId = home.user.id;
     const actor = referenceOfUser(requester);
     const tag = accessRequestTag({ ownerId, mountId, pathId: path.id }, actor);
