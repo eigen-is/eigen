@@ -576,7 +576,7 @@ describe('CalDAV round-trip fidelity', () => {
             const title = 'Board; agenda: budget, planning\nsecond line';
             const description = `Emoji 😀 and a very long line ${'x'.repeat(200)} with, commas; and\\ backslashes`;
             const escapeText = (s: string) =>
-                s.replace(/\\/g, '\\\\').replace(/;/g, ';').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+                s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
             const uid = await stored([
                 'DTSTART:20260601T100000Z',
                 'DTEND:20260601T110000Z',

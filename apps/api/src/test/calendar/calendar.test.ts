@@ -1139,6 +1139,7 @@ describe('Event move across calendars', () => {
         sent.mockClear();
         try {
             const moved = await moveToTarget(linked.calendarId, linked.id);
+            expect(moved.calendarId).toBe(targetCalId);
             expect(moved.data?.organizer?.email).toBe('org@example.com');
 
             const removed = await call(alice, 'DELETE', `${eventsUrl(alice, control.calendarId)}/${control.id}`);

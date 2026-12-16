@@ -197,8 +197,6 @@ describe('An invitation between two Homes', () => {
         });
     });
 
-    // Cancelling one occurrence writes the attendee's own calendar, so every Home that calendar is shared
-    // with owes an announcement: the attendee's own tabs already hear it as CALENDAR_INVITE_CANCELLED.
     test('a relay invitation carries no X-EIGEN- line', async () => {
         const push = spyOn(homeRelay, 'pushToHomes');
         try {
@@ -217,6 +215,8 @@ describe('An invitation between two Homes', () => {
         }
     });
 
+    // Cancelling one occurrence writes the attendee's own calendar, so every Home that calendar is shared
+    // with owes an announcement: the attendee's own tabs already hear it as CALENDAR_INVITE_CANCELLED.
     test('cancelling one occurrence of a linked series reaches the Homes the calendar is shared with', async () => {
         const { calendar } = await getHome(alice.id);
         const shared = await calendar.createCalendar({ name: 'Shared invites', color: '#aabbcc' });
