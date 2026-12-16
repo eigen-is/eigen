@@ -162,7 +162,7 @@ describe('The From of a draft and a send', () => {
         });
 
         expect(res.status).toBe(403);
-        expect(await res.text()).toContain(`You can't write from ${gone} any more`);
+        expect(await res.text()).toContain(`You can't write from ${gone}. Pick another address in From.`);
         expect(sent).toEqual([]);
         expect((await rowsOf(ownerId, MAILBOX_DRAFTS)).map((m) => m.id)).toContain(draft.id);
     });

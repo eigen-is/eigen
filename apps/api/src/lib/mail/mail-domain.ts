@@ -510,10 +510,7 @@ export class Mail {
         if (!wanted || wireAddress(wanted) === address) return address;
         if ((await mailboxOf(wanted))?.ownerId === this.home.user.id) return wireAddress(wanted);
         if (!sending) return address;
-        throw new ApiError(
-            403,
-            `You can't write from ${wanted} any more. Pick another address in From. Your message is in Drafts.`,
-        );
+        throw new ApiError(403, `You can't write from ${wanted}. Pick another address in From.`);
     }
 
     public async uploadDraftAttachment(request: Request, maxSize: number): Promise<DraftAttachmentUpload> {

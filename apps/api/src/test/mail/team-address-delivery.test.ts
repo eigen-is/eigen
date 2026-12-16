@@ -207,7 +207,7 @@ describe('A team mailbox', () => {
             const draft = await mail.messageHandleDraft(crafted);
             expect(draft.from?.value).toEqual([{ address, name: user.name }]);
             await expect(mail.messageSend(crafted, user)).rejects.toThrow(
-                `You can't write from ${ctx.bob.user.email} any more`,
+                `You can't write from ${ctx.bob.user.email}. Pick another address in From.`,
             );
         } finally {
             send.mockRestore();
