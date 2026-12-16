@@ -215,7 +215,7 @@ Postfix keeps no list of addresses. It asks the API over socketmap, Postfix's lo
 | Map | Postfix asks it for | Found |
 |---|---|---|
 | `alias` | Every recipient of every new message (`virtual_alias_maps`) | An address of a team on Copy to every member, answered with its members' addresses, and an alias of a team mailbox, answered with the mailbox's main address |
-| `mailbox` | Whether an address on the mail domain is a recipient (`virtual_mailbox_maps`) | A member's account, a team mailbox's main address, or a role address such as `postmaster` while an admin has a mailbox here |
+| `mailbox` | Whether an address on the mail domain is a recipient (`virtual_mailbox_maps`) | A member's account unless it is deactivated, a team mailbox's main address, or a role address such as `postmaster` while an admin has a mailbox here |
 | `internal` | Mail from another server on port 25 (`check_recipient_access`) | An internal-only team, answered with a 550 5.7.1 refusal |
 
 Each lookup reads `users3.db`, so a new team, member or account counts from the next message. A team on Copy to every member is found only through `alias`, so one that expands to nobody is refused at the door instead of reaching `eigen-deliver` and bouncing.
@@ -235,6 +235,8 @@ The port is fixed because the Postfix config names it, and nothing publishes it.
 With `virtual_mailbox_maps` set, Postfix's `reject_unlisted_recipient` refuses with 550 5.1.1 any address on the mail domain that neither `alias` nor `mailbox` finds. It holds on every port: Postfix runs the check after the recipient restrictions even when they permitted the mail, so the web app's mail and a login's submission meet it too. The sending server tells its own user at once, and no bounce goes to a sender a spammer may have forged.
 
 The restriction list names `reject_unlisted_recipient` before the `internal` check, though Postfix would run it anyway, so that while the API is down a sender gets the plain 451 4.3.0 of a failed lookup rather than the 451 4.3.5 configuration error of a failed access table.
+
+**A deactivated person's address is refused the same way.** `mailbox` finds no deactivated account, so another server, the web app and a mail app get 550 5.1.1 for it, and the sender learns at once that the person is gone. The check is in `lookupRecipient`, not in `addressOwner`, so the account still holds its address and no team or new account can take it while the person may come back. Reactivate stores nothing: the next lookup finds the account. A team's copy still reaches a deactivated member ([§ Copy to every member is a rewrite in Postfix's lookup](#copy-to-every-member-is-a-rewrite-in-postfixs-lookup)), because Postfix checks the recipients a sender names and not the addresses `alias` expands them to, and `mailboxDeliver` delivers to any account. Mail Postfix took before Deactivate is delivered too. `docker/test-mail-hardening.sh` probe 52 pins it against a real Postfix.
 
 Accepted: an outsider can test which names exist on the mail domain, one RCPT at a time, and an internal-only team answers 5.7.1 rather than 5.1.1. Port 25 keeps Postfix's defaults, which slow a session to one reply a second after 10 errors and end it after 20, and nothing limits new sessions. A bounce would give the same answer, only slower, and most names are people's, which their mail shows anyway. Reopen if harvesting shows up in the logs, with a connection rate limit on port 25 or a fail2ban jail.
 
