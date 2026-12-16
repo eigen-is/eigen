@@ -1,6 +1,6 @@
 // Asks before an admin deactivates someone who left, or reactivates them. A user's detail opens it from its danger
-// zone, or from its Deactivated row. Deactivate is red and names what stops, every sign-in and the connected mail apps,
-// and what stays, the person's data and the mail sent to them; for a guest, the code by email and what was shared with
+// zone, or from its Deactivated row. Deactivate is red and names what stops, every sign-in, the connected mail apps and
+// the mail to their address, and what stays, the person's data; for a guest, the code by email and what was shared with
 // them. Reactivate says they sign in again as before.
 
 import { useSetUserActive } from '@workspace/lib/admin';
@@ -51,7 +51,7 @@ function ActiveText({ name, guest, active }: { name: string; guest?: boolean; ac
             {bold} is signed out everywhere and can't sign in again, in a browser or in a mail, calendar or file app,
             until you reactivate the account. Connected mail apps are disconnected.
             <span className="mt-2 block">
-                Their files, mail and calendars stay, and mail sent to them still arrives.
+                Their files, mail and calendars stay. Mail sent to them is refused, so its sender learns they left.
             </span>
         </>
     );

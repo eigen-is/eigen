@@ -801,7 +801,7 @@ test('Deactivate asks first in red, naming what stops and what stays', async () 
         "Ada is signed out everywhere and can't sign in again, in a browser or in a mail, calendar or file app, until you reactivate the account. Connected mail apps are disconnected.",
     );
     expect(paragraphsOf(prompt())).toContain(
-        'Their files, mail and calendars stay, and mail sent to them still arrives.',
+        'Their files, mail and calendars stay. Mail sent to them is refused, so its sender learns they left.',
     );
     expect(promptButton('Deactivate')?.getAttribute('data-variant')).toBe('destructive');
     await act(async () => promptButton('Deactivate')?.click());
