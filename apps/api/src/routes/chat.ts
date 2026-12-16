@@ -86,6 +86,11 @@ export const chatRouter = new Elysia({ name: 'chat' })
             const fileName = body.fileName.trim().normalize('NFC');
             if (!fileName) throw new ApiError(422, 'A chat name is required');
 
+            // A thread is shared with its document, so it takes no members of its own.
+            if (!isTeam && body.parentId && (await drive.findContainerPath(params.mountId, body.parentId))) {
+                throw new ApiError(400, 'A chat with members cannot be inside a document');
+            }
+
             const parentId = body.parentId ?? (await drive.ensureChatsFolder(params.mountId, user));
 
             // A chat the wizard named gets a free name beside its siblings, and a typed name is a 409 on a clash.
