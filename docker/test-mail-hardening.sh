@@ -2665,6 +2665,27 @@ if should_run 49; then
         else
             fail "AUTH <$DESK> on 587 + MAIL FROM <$send_alias> was not accepted at RCPT: $(oneline "$on587")"
         fi
+        # OpenDKIM's script holds From to the envelope sender Postfix checked: the alias in both goes out signed, and
+        # From and MAIL FROM that differ are refused, also with <> and with a bare local part Postfix completes.
+        deliver_mail
+        anvil_reserve 5
+        from_subject="from-alias-probe-$RUN"
+        alias_from=$(submit_from "$DESK" "$key" "$send_alias" "Desk <$send_alias>")
+        alias_arrived=$(from_arrivals "$from_subject" 1)
+        from_subject="from-alias-mismatch-probe-$RUN"
+        mismatch=$(submit_from "$DESK" "$key" "$send_alias" "Desk <$DESK>")
+        mismatch+=$(submit_from "$DESK" "$key" "$DESK" "Desk <$send_alias>")
+        mismatch+=$(submit_from "$DESK" "$key" '' "Desk <$send_alias>")
+        mismatch+=$(submit_from "$DESK" "$key" "${DESK%@*}" "Bob <$BOB_EMAIL>")
+        if [ "$alias_from" != '250 ' ] || [ "$alias_arrived" != '1 1' ]; then
+            fail "From and MAIL FROM <$send_alias> were not taken and signed: '$alias_from', arrived and signed '$alias_arrived'"
+        elif [ "$mismatch" != '550 550 550 550 ' ]; then
+            fail "a From that differs from the checked envelope sender was not refused each time: '$mismatch'"
+        elif [ -n "$(mail_owners "$from_subject")" ]; then
+            fail "a message whose From differs from its envelope sender arrived"
+        else
+            ok "From <$send_alias> with that envelope sender goes out signed; a From that differs from it gets 550, also with <> and MAIL FROM:<${DESK%@*}>"
+        fi
         removed=$(team_extra "$DESK_ID" remove "$send_alias")
         if [ -z "$removed" ] || printf '%s' "$removed" | grep -qF "\"$send_alias\""; then
             fail "removing <$send_alias> from Desk did not take: $(oneline "$removed")"
