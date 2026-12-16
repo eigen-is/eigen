@@ -21,7 +21,6 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 ## Mail
 
 - **The body lives in the `emails` row** (M, migration): A read of many rows that no index covers pages through every body, and a `from:` or `to:` search scans them all, about 0.4 s at 100,000 messages. The fix is a side table for the body, filled in the update pass.
-- **A mail app can put a colleague's address in the header From** (M, package if a new milter): on 587 and 465 `reject_authenticated_sender_login_mismatch` holds only the envelope sender to the login, as [postconf(5) `smtpd_sender_login_maps`](https://www.postfix.org/postconf.5.html#smtpd_sender_login_maps) says it owns the MAIL FROM address, so a signed-in app can write any address on our domain in From and OpenDKIM signs it. The fix compares the header From with the `mailbox` map's login for the signed-in user, either as an rspamd rule, which means adding rspamd to the submission ports' milters (today only OpenDKIM runs there), or in a milter of its own, which needs the owner's yes.
 
 ## Comments, chat and notifications
 
