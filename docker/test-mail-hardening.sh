@@ -17,16 +17,18 @@
 # open on it, two IMAP clients and the API write it at once without losing a message, and whatever ends a member's
 # access, or the mailbox, cuts off the open clients. Then a team's aliases: mail to one goes where the team's
 # address sends it, once, an internal-only team refuses outside mail there too, none of them logs in, and one removed
-# is refused at RCPT.
+# is refused at RCPT. Last a mailbox download: the zip holds a message an IMAP client left in new/ and one delivered
+# from outside, and moves nothing.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
 #   PROBES=2,3,4 ./docker/test-mail-hardening.sh   # subset
 #   PROBES=36,37,38,39,40,41 ...                   # the team mailbox alone
 #   PROBES=42,43,44,45,46 ...                      # a team's aliases alone
+#   PROBES=47 ...                                  # the mailbox download alone
 #   HARNESS_KEEP=1 ...                             # leave the scratch install up
 #
-# Needs:  docker, openssl, nc, curl, git. The install is fresh, so the script creates the admin
+# Needs:  docker, openssl, nc, curl, git, unzip. The install is fresh, so the script creates the admin
 #         alice@eigen.test through the setup wizard's API and logs in as her.
 #
 # Probes 8, 13, 16, 17 to 20, 22, 23 and 33 set `defer_transports` and seed queue files, probes 19, 20, 22, 23 and 24
@@ -2263,8 +2265,8 @@ fi
 header "Probe 41 — whatever ends a member's access, or the mailbox, cuts off the open IMAP client and refuses the next login"
 ##############################################################################
 # Five ends, each on a client that idles on the team mailbox. After each one a login that should still work must work, so
-# a refusal is not a Dovecot or a mailbox that broke; and what the next end needs is put back. Runs last, since it
-# deletes Bob's app password.
+# a refusal is not a Dovecot or a mailbox that broke; and what the next end needs is put back. Runs after the other team
+# mailbox probes, since it deletes Bob's app password.
 # access_ends <what> <app password> <method> <path> <json>: opens the client, makes the call, and adds to WRONG what
 # still works after it.
 WRONG=''
@@ -2488,6 +2490,75 @@ if should_run 46; then
     fi
 else
     skip "probe 46 not selected"
+fi
+
+##############################################################################
+header "Probe 47 — a mailbox download holds a message waiting in new/ and a delivered one, and moves nothing"
+##############################################################################
+# Eve, a person of her own, gets a message from another server and one her mail app appends, which Dovecot leaves in
+# new/. Nothing lists her mailboxes through the API before the download, since a sync moves new/ to cur/. Both are
+# Inbox/<id>.eml in the zip, and the appended one is still in new/ afterwards. A HEAD is refused before the walk.
+# inbox_files <user ID> <subject>: "<new|cur> <message ID>" of each file with that subject in the person's inbox.
+inbox_files() {
+    dc exec -T -e SUBJECT="$2" -e DIR="/app/data/home/$1/eigen.mail/Maildir" eigen-api sh -c \
+        'cd "$DIR" && grep -r -l -m1 "^Subject: $SUBJECT" new cur' 2>/dev/null | tr -d '\r' |
+        sed -nE 's#^(new|cur)/([^,:]+).*#\1 \2#p' || true
+}
+
+if should_run 47; then
+    deliver_mail
+    eve_email="eve-export-$RUN@$MAIL_DOMAIN"
+    eve_password="probe-$RUN-eve-password"
+    eve_jar="$SCRATCH/session-eve"
+    eve_id=$(api POST /settings/users \
+        "{\"name\":\"Eve\",\"email\":\"$eve_email\",\"password\":\"$eve_password\",\"role\":\"member\"}" | first_id)
+    curl -sk -c "$eve_jar" -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
+        -d "{\"email\":\"$eve_email\",\"password\":\"$eve_password\"}" "$BASE/auth/sign-in/email" || true
+    read -r eve_key _ <<<"$(app_password "$eve_jar")"
+    delivered_subject="export-delivered-probe-$RUN"
+    appended_subject="export-appended-probe-$RUN"
+    export_url="$BASE/mail/$eve_id/export"
+    sent=$(outside_dialog "$delivered_subject" "$eve_email")
+    left_queue "$delivered_subject" || true
+    delivered=''
+    for _ in $(seq 1 30); do
+        delivered=$(inbox_files "$eve_id" "$delivered_subject")
+        [ -n "$delivered" ] && break
+        sleep 1
+    done
+    appended=$(imap_session "$eve_email" "$eve_key" "$(imap_append a2 "$appended_subject")\r\n")
+    waiting=$(inbox_files "$eve_id" "$appended_subject")
+    code=$(curl -sk -b "$eve_jar" -H 'Origin: https://localhost' -D "$SCRATCH/export-headers" \
+        -o "$SCRATCH/export.zip" -w '%{http_code}' "$export_url" || echo 000)
+    headers=$(tr -d '\r' <"$SCRATCH/export-headers" 2>/dev/null || true)
+    names=$(unzip -Z1 "$SCRATCH/export.zip" 2>/dev/null || true)
+    after=$(inbox_files "$eve_id" "$appended_subject")
+    head_code=$(curl -sk -I -b "$eve_jar" -H 'Origin: https://localhost' -o /dev/null -w '%{http_code}' "$export_url" ||
+        echo 000)
+    if [ -z "$eve_id" ] || [ -z "$eve_key" ]; then
+        fail "creating $eve_email in Admin or her app password failed (id '$eve_id')"
+    elif [ "$(printf '%s\n' "$delivered" | grep -c . || true)" != 1 ]; then
+        fail "the message from another server to <$eve_email> is not one file in her inbox ('$delivered'): $(oneline "$sent")"
+    elif ! printf '%s\n' "$appended" | grep -q '^a2 OK' || [ "${waiting%% *}" != new ]; then
+        fail "the appended message is not waiting in new/ before the download ('$waiting'): $(oneline "$appended")"
+    elif [ "$code" != 200 ]; then
+        fail "the download answered $code, expected 200: $(oneline "$headers")"
+    elif ! printf '%s\n' "$headers" | grep -qix 'content-type: application/zip'; then
+        fail "the download is not a zip: $(oneline "$headers")"
+    elif ! printf '%s\n' "$headers" | grep -qiF "content-disposition: attachment; filename=\"$eve_email.zip\""; then
+        fail "the download is not named $eve_email.zip: $(oneline "$headers")"
+    elif ! printf '%s\n' "$names" | grep -qFx "Inbox/${waiting#* }.eml" ||
+        ! printf '%s\n' "$names" | grep -qFx "Inbox/${delivered#* }.eml"; then
+        fail "the zip lacks Inbox/${waiting#* }.eml or Inbox/${delivered#* }.eml: $(oneline "$names" | cut -c1-300)"
+    elif [ "$after" != "$waiting" ]; then
+        fail "the appended message moved during the download: '$waiting' before, '$after' after"
+    elif [ "$head_code" != 405 ]; then
+        fail "a HEAD of the download answered $head_code, expected 405"
+    else
+        ok "Eve's download is $eve_email.zip with the delivered message and the one waiting in new/ as Inbox/<id>.eml, the file stayed in new/, and a HEAD gets 405"
+    fi
+else
+    skip "probe 47 not selected"
 fi
 
 ##############################################################################

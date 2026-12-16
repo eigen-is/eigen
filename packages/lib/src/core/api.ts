@@ -202,6 +202,7 @@ export const getDriveFileUploadUrl = (ownerId: string, mountId: string, pathId: 
 export const getMailDraftAttachmentUploadUrl = (ownerId: string) =>
     `${API_HOST}/mail/${ownerId}/message/draft/attachment`;
 export const getMailImportUrl = (ownerId: string) => `${API_HOST}/mail/${ownerId}/import`;
+export const getMailExportUrl = (ownerId: string) => `${API_HOST}/mail/${ownerId}/export`;
 export const getCalendarImportUrl = (ownerId: string, calendarId: string) =>
     `${API_HOST}/calendar/${ownerId}/import?calendarId=${encodeURIComponent(calendarId)}`;
 export const getCalendarExportUrl = (ownerId: string) => `${API_HOST}/calendar/${ownerId}/export`;

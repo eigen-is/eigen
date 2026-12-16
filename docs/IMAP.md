@@ -77,7 +77,7 @@ Accepted: a mailbox whose first use is a mail app gets no welcome mail, since th
 
 ## A read answers from the index
 
-`mailboxesList` returns the standard six first, then every other `.Folder` sorted by name, each with `total` and `unread` from the index. It skips a directory whose name fails validation: Dovecot accepts names this store can't address, and one of them must not break the listing. That folder stays reachable over IMAP. It also skips a directory that canonicalizes onto a standard mailbox (`.archive`, `.INBOX`), since that is the standard mailbox under another spelling.
+`mailboxesList` returns the standard six first, then every other `.Folder` sorted by name, each with `total` and `unread` from the index. It skips a directory whose name fails validation: Dovecot accepts names this store can't address, and one of them must not break the listing. That folder stays reachable over IMAP, and a mailbox download lists every dot directory itself, so it goes in the zip too ([MAIL.md](MAIL.md#a-mailbox-downloads-as-a-zip-of-its-files)). It also skips a directory that canonicalizes onto a standard mailbox (`.archive`, `.INBOX`), since that is the standard mailbox under another spelling.
 
 For each folder without a live watcher, a listing starts a background reconcile, at most once a minute per folder, and the sync's SSE events carry the counts. A listing never waits for it. The throttle exists because every burst of mail SSE events re-lists the mailboxes, and each reconcile takes the lock user mutations need.
 

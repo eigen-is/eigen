@@ -60,9 +60,14 @@ export function triggerDownload(url: string, filename = ''): void {
     a.remove();
 }
 
-// Posts the fields as a form into a hidden frame, so the browser saves the answer straight to disk, however big. A
-// download loads nothing in the frame, so what does load there is a refusal.
-export function submitDownload(url: string, fields: Record<string, string>, onRefused: (error: Error) => void): void {
+// Sends the fields as a form into a hidden frame, so the browser saves the answer straight to disk, however big. A
+// download loads nothing in the frame, so what does load there is a refusal. A GET form replaces the URL's query.
+export function submitDownload(
+    url: string,
+    fields: Record<string, string>,
+    onRefused: (error: Error) => void,
+    method: 'get' | 'post' = 'post',
+): void {
     // A frame of its own: a second submit into the same one would cancel a download that has not begun.
     const frame = document.createElement('iframe');
     frame.name = `download-${crypto.randomUUID()}`;
@@ -78,7 +83,7 @@ export function submitDownload(url: string, fields: Record<string, string>, onRe
     });
 
     const form = document.createElement('form');
-    form.method = 'post';
+    form.method = method;
     form.action = url;
     form.target = frame.name;
     for (const [name, value] of Object.entries(fields)) {
@@ -93,8 +98,8 @@ export function submitDownload(url: string, fields: Record<string, string>, onRe
     form.remove();
 }
 
-// The server's own words. A proxy's HTML page has none, and a page of another origin can't be read, such as the API's in
-// dev or Chrome's for a server it can't reach. Firefox and Safari load no page at all for that one.
+// The server's own words. A proxy's HTML page has none, and a page of another origin can't be read, such as the API's
+// in dev or Chrome's for a server it can't reach. Firefox and Safari load no page at all for that one.
 function refusalIn(page: Document | null): string | undefined {
     if (!page || page.contentType === 'text/html') return undefined;
     const text = page.body.textContent;
