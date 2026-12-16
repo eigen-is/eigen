@@ -75,7 +75,7 @@ When someone leaves, or has to stay out for a while, lock them out and keep thei
 1. In the member's detail panel, scroll to **Danger zone** and click **Deactivate**.
 2. Click **Deactivate** to confirm.
 
-The person is signed out everywhere and locked out of every way to sign in, app passwords included. Their files, mail, and calendars stay. Mail sent to their address is refused, so the sender learns they left. Their copy of a [team's mail](/support/admin/teams#give-a-team-a-mail-address) still arrives. The list shows their name struck through.
+The person is signed out everywhere and locked out of every way to sign in, app passwords included. Their files, mail, and calendars stay. When your server hosts their mail, mail sent to their address is refused, so the sender learns they left. Their copy of a [team's mail](/support/admin/teams#give-a-team-a-mail-address) still arrives, so when someone has left for good, also [remove them from their teams](/support/admin/teams#remove-a-member-from-a-team). The list shows their name struck through.
 
 To let them back in, click **Edit** in their detail panel, then **Reactivate** beside the **Deactivated** date, and confirm.
 
