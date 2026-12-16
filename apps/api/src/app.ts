@@ -98,15 +98,16 @@ export const app = new Elysia({
             exposeHeaders: ['Content-Disposition', EXPORT_SUMMARY_HEADER, 'ETag'],
         }),
     )
-    // A page on a sibling subdomain sends the session cookie too, and CORS stops neither its form posts nor its
-    // WebSockets. A client that is no browser names no origin, or, as some DAV clients do, sends no cookie.
-    .onRequest(({ request: { headers, method } }) => {
+    // CORS stops no form post and no WebSocket, so another site's page could use a person's login or sign them in to an
+    // account of its own. DAV reads no cookie, and its clients may name an origin.
+    .onRequest(({ request: { headers, method, url } }) => {
         const origin = headers.get('origin');
-        if (origin === null || !headers.has('cookie') || getTrustedOrigins().includes(origin)) return;
+        if (origin === null || getTrustedOrigins().includes(origin)) return;
         const upgrades = headers.get('upgrade')?.toLowerCase() === 'websocket';
-        if (upgrades || !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-            throw new ApiError(403, 'This page may not use your Eigen login');
-        }
+        if (!upgrades && ['GET', 'HEAD', 'OPTIONS'].includes(method)) return;
+        const { pathname } = new URL(url);
+        if (pathname.startsWith('/webdav') || pathname.startsWith('/dav')) return;
+        throw new ApiError(403, 'Only a page of this server may do this');
     })
     .use(
         rateLimit({

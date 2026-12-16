@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { EXPORT_SUMMARY_HEADER } from '@workspace/lib/types/drive-convert';
+import { app } from '../app';
 import { getUserByEmail } from '../lib/user';
 import { davRequest } from './dav-test-helpers';
 import {
@@ -82,12 +83,12 @@ describe('A request with the session cookie', () => {
     test.each(refused)('from $from makes no admin and empties no trash', async ({ origin }) => {
         const admin = await postAdminForm({ Origin: origin });
         expect(admin.res.status).toBe(403);
-        expect(await admin.res.text()).toBe('This page may not use your Eigen login');
+        expect(await admin.res.text()).toBe('Only a page of this server may do this');
         expect(await getUserByEmail(admin.email)).toBeNull();
 
         const trash = await postEmptyTrash({ Origin: origin });
         expect(trash.res.status).toBe(403);
-        expect(await trash.res.text()).toBe('This page may not use your Eigen login');
+        expect(await trash.res.text()).toBe('Only a page of this server may do this');
         expect(trash.inTrash).toBe(true);
     });
 
@@ -101,7 +102,7 @@ describe('A request with the session cookie', () => {
         expect(trash.inTrash).toBe(false);
     });
 
-    test('from a page of another site still reads, as a link there does', async () => {
+    test('from a page of another site still reads, but CORS keeps the answer from the page', async () => {
         const { user } = (await getTestContext()).alice;
         const res = await authedRequest(user.sessionToken, `/drive/${user.id}/default/root`, {
             headers: { Origin: FOREIGN_ORIGIN },
@@ -109,6 +110,25 @@ describe('A request with the session cookie', () => {
         expect(res.status).toBe(200);
         expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
     });
+});
+
+// The code would be one the page's maker asked for, so the visitor would go on in an account its maker can open too.
+test('a page of another site cannot sign a visitor in as its own guest', async () => {
+    const email = `visitor-${crypto.randomUUID()}@example.com`;
+    for (const [path, fields] of [
+        ['/guest-auth/request-otp', { email }],
+        ['/guest-auth/verify-otp', { email, otp: '000000' }],
+    ] as const) {
+        const res = await app.handle(
+            new Request(`http://localhost${path}`, {
+                method: 'POST',
+                headers: { Origin: FOREIGN_ORIGIN, 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: new URLSearchParams(fields),
+            }),
+        );
+        expect({ path, status: res.status }).toEqual({ path, status: 403 });
+        expect(await res.text()).toBe('Only a page of this server may do this');
+    }
 });
 
 test('a WebDAV client that names an origin of its own writes with its password', async () => {
