@@ -15,11 +15,13 @@ import {
     authedRequest,
     createTestGuest,
     driveGet,
+    driveGetList,
     drivePost,
     driveTrash,
     eventually,
     firstMountId,
     getTestContext,
+    present,
 } from '../setup';
 
 let ctx: TestContext;
@@ -101,6 +103,25 @@ describe('Access-request email', () => {
         expect(req?.title).toBe(`${ctx.bob.user.name} requested access`);
         expect(req?.body).toBe('access-request-on');
         expect(req?.details).toEqual({ message: 'Please', pathType: 'doc' });
+    });
+
+    test('a request for a part of a document asks for the document, which is what the owner can share', async () => {
+        const { spy, toAlice } = catchMail();
+        const doc = await createDoc('access-request-part');
+        const { sessionToken, id } = ctx.alice.user;
+        const parts = await driveGetList(sessionToken, id, aliceMountId, `folder/${doc.id}`);
+        await requestAccess(
+            present(
+                parts.find((part) => part.name === 'chat'),
+                'the chat folder',
+            ).id,
+        );
+
+        await eventually(async () => (toAlice().length > 0 ? toAlice() : undefined), 'the mail');
+        spy.mockRestore();
+        const notifs = await assertJson<Notification[]>(await authedRequest(sessionToken, `/notifications/${id}`));
+        const asked = notifs.find((n) => n.tag === `access-request:${id}:${aliceMountId}:${doc.id}:${ctx.bob.user.id}`);
+        expect(asked?.body).toBe('access-request-part');
     });
 
     test('still mails the owner when their home refuses the notification', async () => {

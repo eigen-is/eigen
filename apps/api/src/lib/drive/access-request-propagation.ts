@@ -27,11 +27,14 @@ export async function propagateAccessRequest(
     requester: User,
     message: string | null,
 ): Promise<void> {
-    const path = await home.drive.getPath(mountId, pathId);
-    if (!path || path.trashedAt) return;
+    const asked = await home.drive.getPath(mountId, pathId);
+    if (!asked) return;
+    // A part of a document, such as a comment thread, is shared only with its document.
+    const path = (await home.drive.findContainerPath(mountId, pathId)) ?? asked;
+    if (path.trashedAt) return;
     const ownerId = home.user.id;
     const actor = referenceOfUser(requester);
-    const tag = accessRequestTag({ ownerId, mountId, pathId }, actor);
+    const tag = accessRequestTag({ ownerId, mountId, pathId: path.id }, actor);
     // Detached, so the answer doesn't wait on the team's size or tell whether the path exists. It needs no hold on
     // the Home: past this point it reads only memory and the auth database.
     (async () => {
