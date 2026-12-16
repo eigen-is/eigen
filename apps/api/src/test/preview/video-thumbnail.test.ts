@@ -20,6 +20,11 @@ describe('video-thumbnail', () => {
         }
     });
 
+    // Every video test returns early without ffmpeg, so a probe that wrongly says no would leave them all green.
+    test('isFfmpegAvailable says whether ffmpeg is on the PATH', () => {
+        expect(ffmpegAvailable).toBe(Bun.which('ffmpeg') !== null);
+    });
+
     test('extractVideoFrame returns dims + duration + JPEG buffer from 2s fixture', async () => {
         if (!ffmpegAvailable) return;
         const result = await extractVideoFrame(TINY, TMP_DIR, 'tiny-pathid', Date.now() + 20_000);
