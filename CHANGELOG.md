@@ -37,6 +37,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Very heavy mails** — a mail with over 2 MB of formatting, or one that takes over 5 seconds to prepare, shows as plain text, with **Download original** above it. A draft that heavy is not opened, so its formatting is never lost
 - **Memory for Mail** — with Mail on, the server keeps a process ready that prepares mail for reading, which takes about 120 MB
 - **Mail to an unknown address** — another server sending to an address on your mail domain that nobody holds is refused at once, instead of the mail bouncing later. While Eigen restarts or updates, other servers are told to try again later. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Writing as a colleague from a mail app** — a mail app, printer or script that signs in with one address and puts another address of your mail domain in **From** is refused, also when it redirects a colleague's mail. Forwarding works
 - **Connected mail apps** — the mail server takes up to 100 connections to one mailbox from one internet address, where it took 10, and more than 100 in all
 - **The row under the pointer** — in every list it turns grey, and at once, where it looked the same as the open row. In Drive's grid a hovered file gets a fainter border than the open one
 - **Delete questions** — they read the same in every app: what is deleted, what else goes with it, and that it cannot be undone when that is so
