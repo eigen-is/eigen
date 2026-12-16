@@ -24,6 +24,7 @@ const ROUTES: BulkRoute[] = [
         path: `/drive/:ownerId/${MOUNT}/path/copy`,
         rest: () => ({ targetOwnerId: alice.id, targetMountId: MOUNT, targetParentId: rootId }),
     },
+    { method: 'POST', path: `/drive/:ownerId/${MOUNT}/path/compress`, rest: () => ({}) },
     { method: 'POST', path: `/drive/:ownerId/${MOUNT}/trash/restore`, rest: () => ({}) },
     { method: 'POST', path: `/drive/:ownerId/${MOUNT}/trash/delete`, rest: () => ({}) },
     { method: 'POST', path: '/mail/:ownerId/message/delete', rest: () => ({}) },
@@ -97,7 +98,7 @@ describe.each(ROUTES)('$method $path', (route) => {
         expect([...REFUSED, 403]).toContain((await send(route, '{"ids": [', 'application/json', bob.id)).status);
     });
 
-    // An id is a key the route looks up, never a path it walks, so these name nothing: skipped, or failed by a copy.
+    // An id is a key the route looks up, never a path it walks, so these name nothing: skipped, failed by a copy, or nothing to zip.
     test('takes traversal names and a ghost named three times as ids of nothing', async () => {
         const ids = ['../../etc/passwd', '..', '.trash', '%2e%2e', 'a/b', ghost, ghost, ghost];
         const res = await send(route, JSON.stringify({ ...route.rest(), ids }));
@@ -105,6 +106,8 @@ describe.each(ROUTES)('$method $path', (route) => {
             const { copies, failed } = await assertJson<DriveCopyResult>(res);
             expect(copies).toEqual([]);
             expect(failed.map(({ id }) => id)).toEqual([...new Set(ids)]);
+        } else if (route.path.endsWith('/path/compress')) {
+            expect(res.status).toBe(404);
         } else {
             expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
         }

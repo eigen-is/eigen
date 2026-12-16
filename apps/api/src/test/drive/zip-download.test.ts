@@ -1,11 +1,12 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { readdirSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { getServerConfig } from '../../lib/config/server-config';
-import { updateServerSettings } from '../../lib/config/server-settings';
+import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { eventLoopTurn } from '../../lib/core';
 import { openZip } from '../../lib/core/zip';
 import type { Home } from '../../lib/home';
@@ -31,6 +32,7 @@ import {
     assertJson,
     authedRequest,
     call,
+    capUserDrive,
     countLoopTurns,
     createTeam,
     createTestGuest,
@@ -52,7 +54,7 @@ import {
 } from '../setup';
 import { runSlow } from '../test-env';
 
-const NOTE = 'Not in this download.txt';
+const NOTE = 'Not in this zip.txt';
 const AN_EIGEN_DOCUMENT = 'an Eigen document. Open it and use Download to save it as a file.';
 const GONE = 'removed or no longer shared with you.';
 const SQLITE_HEADER = 'SQLite format 3';
@@ -136,6 +138,24 @@ class Place {
             ? app.handle(new Request(`http://localhost${this.url}`, init))
             : authedRequest(token, this.url, init);
     }
+
+    public compress(paths: readonly { id: string }[], token = this.token): Promise<Response> {
+        return authedRequest(token, `/drive/${this.ownerId}/${this.mountId}/path/compress`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids: paths.map(({ id }) => id) }),
+        });
+    }
+
+    // What a stored zip holds, read back as a user downloads it.
+    public async stored({ id }: DrivePath): Promise<Record<string, string>> {
+        const res = await authedRequest(this.token, `/drive/${this.ownerId}/${this.mountId}/file/${id}/download`);
+        return (await unzip(res)).files;
+    }
+
+    public async names(path: DrivePath): Promise<string[]> {
+        return (await this.list(path)).map(({ name }) => name).sort();
+    }
 }
 
 const reader = (ref: string) => ({ add: [{ id: ref, read: true, write: false }] });
@@ -152,7 +172,7 @@ async function unzip(res: Response): Promise<{ files: Record<string, string>; ra
     };
 }
 
-const noteOf = (...lines: string[]) => `Not in this download:\n\n${lines.join('\n')}\n`;
+const noteOf = (...lines: string[]) => `Not in this zip:\n\n${lines.join('\n')}\n`;
 
 function fileNameOf(res: Response): string {
     return res.headers.get('content-disposition') ?? '';
@@ -285,7 +305,7 @@ describe('what goes in', () => {
             'a.txt': '1',
             'a (2).txt': '2',
             'a (3).txt': '3',
-            'Not in this download (2).txt': 'mine',
+            'Not in this zip (2).txt': 'mine',
             [NOTE]: noteOf(`Plan: ${AN_EIGEN_DOCUMENT}`),
         });
     });
@@ -312,7 +332,7 @@ describe('what goes in', () => {
         const { files, raw } = await unzip(await alice.zip([folder]));
         expect(Object.keys(files).sort()).toEqual([NOTE, 'Photos/']);
         const [title, blank, ...lines] = files[NOTE].trimEnd().split('\n');
-        expect([title, blank]).toEqual(['Not in this download:', '']);
+        expect([title, blank]).toEqual(['Not in this zip:', '']);
         expect(lines.sort()).toEqual([
             "Photos/Board: this can't be downloaded.",
             `Photos/Plan: ${AN_EIGEN_DOCUMENT}`,
@@ -753,6 +773,129 @@ describe.each(['local-fullnames', 'local-id'] as const)('on a %s drive', (storag
     });
 });
 
+describe('Compress', () => {
+    let alice: Place;
+
+    beforeAll(async () => {
+        alice = await Place.of(ctx.alice.user);
+    });
+
+    test('a folder lands beside itself as a zip of all it holds', async () => {
+        const parent = await alice.fresh();
+        const photos = await alice.folder(parent, 'Photos');
+        await alice.file(await alice.folder(photos, 'Trip'), 'b.txt', 'second');
+        const zip = await assertJson<DrivePath>(await alice.compress([photos]));
+        expect(zip).toMatchObject({ name: 'Photos.zip', parentId: parent.id, mimeType: 'application/zip' });
+        expect(await alice.stored(zip)).toEqual({ 'Photos/': '', 'Photos/Trip/': '', 'Photos/Trip/b.txt': 'second' });
+        expect(await alice.names(parent)).toEqual(['Photos', 'Photos.zip']);
+    });
+
+    test('a file keeps its extension, and a name too long for .zip is cut', async () => {
+        const parent = await alice.fresh();
+        const long = 'x'.repeat(255);
+        for (const [name, expected] of [
+            ['photo.jpg', 'photo.jpg.zip'],
+            [long, `${'x'.repeat(251)}.zip`],
+        ]) {
+            const zip = await assertJson<DrivePath>(await alice.compress([await alice.file(parent, name, 'x')]));
+            expect(zip.name).toBe(expected);
+            expect(await alice.stored(zip)).toEqual({ [name]: 'x' });
+        }
+    });
+
+    test('a selection is named Archive, the next one is numbered, and a document is named in the note', async () => {
+        const parent = await alice.fresh();
+        const picks = [
+            await alice.file(parent, 'a.txt'),
+            await alice.file(parent, 'b.txt'),
+            await alice.document(parent, 'doc', 'Plan'),
+        ];
+        for (const name of ['Archive.zip', 'Archive (2).zip']) {
+            const zip = await assertJson<DrivePath>(await alice.compress(picks));
+            expect(zip.name).toBe(name);
+            expect(await alice.stored(zip)).toEqual({
+                'a.txt': 'a.txt',
+                'b.txt': 'b.txt',
+                [NOTE]: noteOf(`Plan: ${AN_EIGEN_DOCUMENT}`),
+            });
+        }
+    });
+
+    test('someone who may only read the folder gets a 403, and an editor gets the zip', async () => {
+        const parent = await alice.fresh();
+        const file = await alice.file(parent, 'a.txt');
+        await alice.share(parent, reader(ctx.bob.user.id));
+        const refused = await alice.compress([file], ctx.bob.user.sessionToken);
+        expect(refused.status).toBe(403);
+        expect(await alice.names(parent)).toEqual(['a.txt']);
+        await alice.share(parent, { add: [{ id: ctx.bob.user.id, read: true, write: true }] });
+        const zip = await assertJson<DrivePath>(await alice.compress([file], ctx.bob.user.sessionToken));
+        expect(await alice.stored(zip)).toEqual({ 'a.txt': 'a.txt' });
+    });
+
+    test('the root of a drive has no folder to hold its zip', async () => {
+        expect((await alice.compress([alice.root])).status).toBe(400);
+    });
+
+    // A folder of its own user, so nothing else writes to the drive or its temp folder.
+    async function ownFolder() {
+        const user = await createTestUserOnStorage('local-id', 'Compress');
+        const place = await Place.of(user);
+        const home = await getHome(place.ownerId);
+        const folder = await place.folder(await place.fresh(), 'Photos');
+        const beside = { ...folder, id: present(folder.parentId, 'a parent') };
+        return { user, place, home, mount: home.drive.getMounts()[0], folder, beside };
+    }
+
+    test.each([
+        ['no room', 0, 0],
+        ['less room than the zip takes', 0.5, 1],
+    ])('a drive with %s refuses with a 507 and keeps nothing', async (_, roomMB, listings) => {
+        const { place, home, mount, folder, beside } = await ownFolder();
+        await place.file(folder, 'big.bin', 'x'.repeat(1024 * 1024));
+        const list = spyOn(home.drive, 'getFolderContents');
+        const temps = readdirSync(mount.tmpDir);
+        const usedMB = home.drive.size(place.mountId) / (1024 * 1024);
+        const restore = await capUserDrive(place.ownerId, place.mountId, usedMB + roomMB);
+        try {
+            expect((await place.compress([folder])).status).toBe(507);
+            expect(list).toHaveBeenCalledTimes(listings);
+        } finally {
+            await restore();
+        }
+        expect(await place.names(beside)).toEqual(['Photos']);
+        expect(readdirSync(mount.tmpDir)).toEqual(temps);
+    });
+
+    test('a zip past the cap of one upload is kept, as a copy is', async () => {
+        const { place, mount, folder } = await ownFolder();
+        const bytes = new Uint8Array(2 * 1024 * 1024);
+        await seedFile(mount, folder.id, 'big.bin', 'application/octet-stream', bytes.length, bytes);
+        const { maxUploadSizeMB } = getServerSettings().quotas;
+        await updateServerSettings({ quotas: { maxUploadSizeMB: 1 } });
+        try {
+            const zip = await assertJson<DrivePath>(await place.compress([folder]));
+            expect(zip.size).toBeGreaterThan(bytes.length);
+        } finally {
+            await updateServerSettings({ quotas: { maxUploadSizeMB } });
+        }
+    });
+
+    test('a sign-out on the way ends it and keeps nothing', async () => {
+        const { user, place, home, mount, folder, beside } = await ownFolder();
+        await place.file(folder, 'a.txt');
+        afterListing(home, folder, () => authedRequest(user.sessionToken, '/auth/sign-out', { method: 'POST' }));
+        const temps = readdirSync(mount.tmpDir);
+        const downloads = countDownloads(home);
+        expect((await place.compress([folder])).status).toBe(401);
+        expect(downloads).toEqual({ open: 0, taken: 1 });
+        expect((await home.drive.getFolderContents(place.mountId, beside.id)).map(({ name }) => name)).toEqual([
+            'Photos',
+        ]);
+        expect(readdirSync(mount.tmpDir)).toEqual(temps);
+    });
+});
+
 describe('on an s3 drive', () => {
     let home: Home;
     let s3: FakeS3Mount;
@@ -834,6 +977,18 @@ describe('on an s3 drive', () => {
         expect(await settlesWithin([started], STALL_BOUND_MS)).toBe(true);
         expect(await started).toMatchObject({ status: 503 });
         expect(downloads.open).toBe(0);
+    });
+
+    test('a Home that closes ends a Compress whose read hangs, and no zip lands', async () => {
+        const { key } = await stored('a.bin');
+        s3.fake.faults.set(key, 'stall-body');
+        const downloads = countDownloads(home);
+        const compressing = place.compress([folder]);
+        await eventually(async () => s3.fake.heldCount > 0 || undefined, 'the read to hang');
+        home.endHolders();
+        expect((await compressing).status).toBe(503);
+        expect(downloads).toEqual({ open: 0, taken: 1 });
+        expect(await place.names(place.root)).toEqual(['Photos']);
     });
 
     test('a client that leaves while a read hangs lets go of the Home and the read at once', async () => {

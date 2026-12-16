@@ -10,6 +10,7 @@ export type DriveActionId =
     | 'open-new-tab'
     | 'rename'
     | 'duplicate'
+    | 'compress'
     | 'move-to'
     | 'copy-to'
     | 'download'

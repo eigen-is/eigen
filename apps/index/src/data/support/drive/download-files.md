@@ -30,7 +30,7 @@ Once your browser shows the download, you can leave Drive and it carries on. Not
 
 <div class="eigen-callout">
 
-Documents, spreadsheets, presentations, drawings, boards, and chats are not in the zip. A file in the zip, `Not in this download.txt`, names what was left out. Save a document, spreadsheet, presentation, or drawing on its own, as in the next section.
+Documents, spreadsheets, presentations, drawings, boards, and chats are not in the zip. A file in the zip, `Not in this zip.txt`, names what was left out. Save a document, spreadsheet, presentation, or drawing on its own, as in the next section.
 
 </div>
 

@@ -8,6 +8,7 @@ import { copyToClipboard } from '@workspace/lib/clipboard';
 import {
     movesAcrossDrives,
     PartialBatchError,
+    useCompressPaths,
     useCopyToFolder,
     useDeletePaths,
     useDownloadPaths,
@@ -81,6 +82,7 @@ export function useDriveActionRunner({
     const movePathsMutation = useMovePaths();
     const { mutateAsync: copyToFolder } = useCopyToFolder();
     const { mutate: duplicatePaths } = useDuplicatePaths();
+    const { mutate: compressPaths } = useCompressPaths();
     const deletePathsMutation = useDeletePaths();
     const downloadPaths = useDownloadPaths();
     const isCoarsePointer = useIsCoarsePointer();
@@ -151,6 +153,9 @@ export function useDriveActionRunner({
                 return;
             case 'duplicate':
                 duplicatePaths(items);
+                return;
+            case 'compress':
+                compressPaths(items);
                 return;
             case 'move-to':
                 copyMoveDialog.openDialog({ items, mode: 'move' });

@@ -1,17 +1,21 @@
-// Answers a download of several Drive paths, such as a folder or a selection, as one zip that is streamed while it is
-// made. The route hands serveZip the drive its caller may read. Every folder is listed and every file resolved through
-// that drive right before it goes in, so nobody gets a file they can't open, and the mount only gives the bytes of a
-// file the drive answered. What can't go in, such as an Eigen document, is named in a note at the end of the zip. The
-// download ends with the session that asked for it.
+// Zips several Drive paths, such as a folder or a selection: serveZip streams the zip to the browser while it is made,
+// and compressPaths writes it into the folder the paths are in. The route hands both the drive its caller may read.
+// Every folder is listed and every file resolved through that drive right before it goes in, so nobody gets a file they
+// can't open. What can't go in, such as an Eigen document, is named in a note at the end of the zip. Both end with the
+// session that asked for them.
 
 import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_FOLDER, exportFormatsFor, isDocumentType, stripEigenExtension } from '@workspace/lib/types/drive';
-import { ApiError, eventLoopTurn, storageUnavailable } from '../core';
+import { fitName } from '@workspace/lib/validation';
+import { getMountRoom } from '../config/enforcement';
+import { ApiError, eventLoopTurn, insufficientStorage, storageUnavailable } from '../core';
 import type { ZipStreamEntry } from '../core/zip';
+import { streamZip } from '../core/zip';
 import { zipResponse } from '../core/zip-response';
 import type { Mount } from '../mount';
 import { readFreshest } from '../mount/temp-files';
 import { openStorageFile } from '../storage';
+import type { User } from '../user';
 import { getSessionUser } from '../user';
 import type { DriveLike } from './get-drive';
 import type { LinkDrive } from './link-drive';
@@ -19,10 +23,13 @@ import { uniqueNames } from './naming';
 
 type ReadDrive = DriveLike | LinkDrive;
 
+// What goes in a zip, and how many of the ids asked for the caller may not read.
+type Picked = { mount: Mount; picks: DrivePath[]; refused: number };
+
 // A path with the name it has in the zip, its folders included.
 type ZipItem = { path: DrivePath; name: string };
 
-const NOTE_NAME = 'Not in this download.txt';
+const NOTE_NAME = 'Not in this zip.txt';
 
 // The longest path in the zip. A Mac can't unpack one past 1,024 bytes, and the writer keeps every path in memory.
 const MAX_PATH_BYTES = 900;
@@ -40,6 +47,51 @@ export async function serveZip(
     ids: readonly string[],
     sessionId: string | null,
 ): Promise<Response> {
+    const { mount, picks, refused } = await resolvePicks(drive, mountId, ids);
+    return zipResponse(
+        await zipFileName(drive, mountId, picks),
+        (onClosing) => drive.holdHome(onClosing),
+        'The drive closed during a download',
+        (signal) => zipEntries(drive, mount, picks, refused, sessionId, signal),
+    );
+}
+
+// The zip lands beside the first pick, named as Finder names it.
+export async function compressPaths(
+    drive: DriveLike,
+    mountId: string,
+    ids: readonly string[],
+    user: User,
+    sessionId: string,
+): Promise<DrivePath> {
+    const abort = new AbortController();
+    const release = drive.holdHome(() => abort.abort());
+    try {
+        const { mount, picks, refused } = await resolvePicks(drive, mountId, ids);
+        const [{ name, parentId }] = picks;
+        if (parentId === null) throw new ApiError(400, "A whole drive can't be compressed");
+        const room = await getMountRoom(mount.ownerId, mountId);
+        if (room <= 0) throw insufficientStorage();
+        const zip = streamZip(zipEntries(drive, mount, picks, refused, sessionId, abort.signal));
+        const zipName = picks.length === 1 ? fitName(name, '.zip') : 'Archive.zip';
+        const bytes = withinRoom(zip, room);
+        return await drive.createFileFromData(mountId, parentId, zipName, 'application/zip', bytes, user);
+    } finally {
+        release();
+    }
+}
+
+// The size of a zip is known only once it is written.
+async function* withinRoom(chunks: AsyncGenerator<Uint8Array>, room: number): AsyncGenerator<Uint8Array> {
+    let size = 0;
+    for await (const chunk of chunks) {
+        size += chunk.length;
+        if (size > room) throw insufficientStorage();
+        yield chunk;
+    }
+}
+
+async function resolvePicks(drive: ReadDrive, mountId: string, ids: readonly string[]): Promise<Picked> {
     const found: { mount: Mount; path: DrivePath }[] = [];
     const refusals: ApiError[] = [];
     for (const id of new Set(ids)) {
@@ -58,12 +110,7 @@ export async function serveZip(
         mountId,
         found.map(({ path }) => path),
     );
-    return zipResponse(
-        await zipFileName(drive, mountId, picks),
-        (onClosing) => drive.holdHome(onClosing),
-        'The drive closed during a download',
-        (signal) => zipEntries(drive, mount, picks, refusals.length, sessionId, signal),
-    );
+    return { mount, picks, refused: refusals.length };
 }
 
 function isRefusal(error: unknown): error is ApiError {
@@ -123,7 +170,7 @@ async function* zipEntries(
         const { path, name } = item;
         await eventLoopTurn();
         if (sessionId !== null && !(await getSessionUser(sessionId))) {
-            throw new ApiError(401, 'The session ended during a download');
+            throw new ApiError(401, 'The session ended before the zip was done');
         }
         if (Buffer.byteLength(name) > MAX_PATH_BYTES) {
             const below = path.type === DRIVE_TYPE_FOLDER ? ', and so is everything in it' : '';
@@ -155,7 +202,7 @@ async function* zipEntries(
     if (lost > 0 && read === 0) throw storageUnavailable(new Error(`mount ${mount.id}: no file could be read`));
     if (refused > 0) note.push(`${refused === 1 ? '1 item' : `${refused} items`} you can't open.`);
     if (note.length === 0) return;
-    const data = new TextEncoder().encode(`Not in this download:\n\n${note.join('\n')}\n`);
+    const data = new TextEncoder().encode(`Not in this zip:\n\n${note.join('\n')}\n`);
     yield { name: NOTE_NAME, modified: new Date(), data };
 }
 

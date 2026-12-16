@@ -150,7 +150,15 @@ describe('driveActionsFor on a multi-selection', () => {
     const items = [doc, pdf];
 
     test('offers only the rows that act on a set', () => {
-        expect(idsFor({ items })).toEqual(['duplicate', 'move-to', 'copy-to', 'download', 'mail-to', 'trash']);
+        expect(idsFor({ items })).toEqual([
+            'compress',
+            'duplicate',
+            'move-to',
+            'copy-to',
+            'download',
+            'mail-to',
+            'trash',
+        ]);
     });
 
     test('a set shared with the viewer is removed', () => {
@@ -209,6 +217,29 @@ describe('Download as a zip', () => {
     ])('%s', (_name, items, offered) => {
         expect(idsFor({ items }).includes('download')).toBe(offered);
         expect(idsFor({ items, capabilities: readOnly }).includes('download')).toBe(offered);
+    });
+});
+
+describe('Compress', () => {
+    const inOtherFolder = path({ name: 'Away.pdf', parentId: 'parent-2' });
+    const files = (count: number) => Array.from({ length: count }, (_, i) => path({ name: `${i}.txt`, id: `${i}` }));
+
+    test.each<[string, DrivePath[], boolean]>([
+        ['one folder', [folder], true],
+        ['one file', [pdf], true],
+        ['a file and a document', [pdf, doc], true],
+        ['only documents', [doc, sharedDoc], false],
+        ['the root of a drive', [root], false],
+        ['items of two folders', [pdf, inOtherFolder], false],
+        ['as many items as one request takes', files(MAX_BULK_IDS), true],
+        ['one item more', files(MAX_BULK_IDS + 1), false],
+    ])('%s', (_name, items, offered) => {
+        expect(idsFor({ items }).includes('compress')).toBe(offered);
+    });
+
+    test('needs write access to a folder of the viewer, where the zip lands', () => {
+        expect(idsFor({ items: [pdf], capabilities: readOnly })).not.toContain('compress');
+        expect(idsFor({ items: [pdf, folder], isSharedWithMe: (item) => item === folder })).not.toContain('compress');
     });
 });
 

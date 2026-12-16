@@ -2,6 +2,7 @@
 // to an editor and hides it from a guest editor. A drop the server refuses ends in its toast, not an
 // unhandled rejection, and a delete that only partly goes through still updates the view for what it trashed.
 // Download hands the items to the zip download once, and does nothing for a lone file, which has its own Download.
+// Compress hands them to its hook, a lone file too.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveActionRunner } from '../../../components/drive/drive-action-runner';
@@ -20,8 +21,14 @@ mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session,
 
 const zips: (readonly DrivePath[])[] = [];
 const downloadPaths = (items: readonly DrivePath[]) => zips.push(items);
+const compressed: (readonly DrivePath[])[] = [];
+const compressPaths = { mutate: (items: readonly DrivePath[]) => compressed.push(items) };
 const realDrive = { ...(await import('@workspace/lib/drive')) };
-mock.module('@workspace/lib/drive', () => ({ ...realDrive, useDownloadPaths: () => downloadPaths }));
+mock.module('@workspace/lib/drive', () => ({
+    ...realDrive,
+    useDownloadPaths: () => downloadPaths,
+    useCompressPaths: () => compressPaths,
+}));
 afterAll(() => {
     mock.module('@workspace/lib/drive', () => realDrive);
 });
@@ -146,4 +153,14 @@ test('Download zips a folder or a selection once, and leaves a lone file to the 
     runner.run('download', [folder, file]);
     runner.run('download', [file]);
     expect(zips).toEqual([[folder], [folder, file]]);
+});
+
+test('Compress zips a file or a selection, and never a document alone', async () => {
+    isGuest = false;
+    const file = drivePath({ id: 'a', name: 'a.txt', mimeType: 'text/plain', ownerId: ME, parentId: 'root' });
+    const runner = await renderRunner();
+    runner.run('compress', [file]);
+    runner.run('compress', [file, sharedDoc]);
+    runner.run('compress', [sharedDoc]);
+    expect(compressed).toEqual([[file], [file, sharedDoc]]);
 });

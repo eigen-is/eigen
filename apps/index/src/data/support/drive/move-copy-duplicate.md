@@ -3,10 +3,10 @@ title: "Move, copy, and duplicate files"
 description: "Use Move to, Copy to, and Duplicate to put a file somewhere else in Drive, including another drive."
 type: how-to
 category: Basics
-tags: [drive, files, folders, move, copy, duplicate, organize]
-related: [drive/rename-move-organise, drive/share-a-file]
+tags: [drive, files, folders, move, copy, duplicate, compress, zip, organize]
+related: [drive/rename-move-organise, drive/share-a-file, drive/download-files]
 order: 75
-updated: 2026-12-13
+updated: 2026-12-16
 ---
 
 Dragging works well for a folder you can see on screen. For a folder somewhere else, or in another drive, the right-click menu has **Move to…**, **Copy to…**, and **Duplicate**. For dragging, see [Rename, move, and organize files](/support/drive/rename-move-organise).
@@ -34,9 +34,15 @@ Right-click a file and choose **Duplicate** to make a copy next to it. The copy 
 
 With a document, spreadsheet, presentation, board, or drawing open, choose **File → Make a copy** for the same copy.
 
+## Compress items into a zip
+
+Right-click a file, a folder, or a selection in one folder and choose **Compress**. The zip appears next to the originals, which stay where they are. One item gives its name to the zip, such as **Photos.zip**, and a selection becomes **Archive.zip**.
+
+The zip takes about as much storage as the files in it. Documents, spreadsheets, presentations, drawings, boards, and chats are not in it, and a file in the zip, `Not in this zip.txt`, names what was left out. To save a folder to your computer as a zip, see [Download files](/support/drive/download-files).
+
 ## Work on several items at once
 
-Hold Shift and click to select a range, or hold Ctrl (Command on a Mac) and click to add items one at a time. Right-click the selection, and the menu counts them for you: **Move 3 items to…**, **Copy 3 items to…**, or **Duplicate 3 items**.
+Hold Shift and click to select a range, or hold Ctrl (Command on a Mac) and click to add items one at a time. Right-click the selection, and the menu counts them for you: **Move 3 items to…**, **Copy 3 items to…**, **Duplicate 3 items**, or **Compress 3 items**.
 
 ## What happens to sharing
 
