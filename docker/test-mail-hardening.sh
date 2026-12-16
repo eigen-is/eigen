@@ -2638,7 +2638,9 @@ if should_run 52; then
     outside=$(outside_dialog '' "$fay_email" "$ALICE_EMAIL")
     from_api=$(smtp25_from_api "EHLO $HELO_NAME\nMAIL FROM:<$ALICE_EMAIL>\nRCPT TO:<$fay_email>\nQUIT\n")
     team_sent=$(outside_dialog "$team_subject" "$leavers")
-    left_queue "$team_subject" || true
+    # Reactivate only once the team's copy has had its delivery, so a slow queue can't deliver it to a reactivated Fay.
+    team_delivered=no
+    if left_queue "$team_subject"; then team_delivered=yes; fi
     reactivated=$(api PUT "/settings/user/$fay_id/active" '{"active":true}')
     back=$(outside_dialog "$back_subject" "$fay_email")
     left_queue "$back_subject" || true
@@ -2659,6 +2661,8 @@ if should_run 52; then
         fail "the API's own RCPT TO <$fay_email> while she is deactivated was not refused with 550 5.1.1: $(oneline "$from_api")"
     elif ! printf '%s\n' "$team_sent" | grep -q '^250 2\.1\.5'; then
         fail "another server's RCPT TO <$leavers> was not taken: $(oneline "$team_sent")"
+    elif [ "$team_delivered" != yes ]; then
+        fail "the mail to <$leavers> was still in Postfix's queue 60 s later, before Reactivate"
     elif ! printf '%s' "$reactivated" | grep -q '"success":true'; then
         fail "Reactivate did not answer success: $(oneline "$reactivated")"
     elif ! printf '%s\n' "$back" | grep -q '^250 2\.1\.5'; then
