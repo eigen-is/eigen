@@ -259,7 +259,7 @@ describe('export sanitize — url() is refused on its token', () => {
 // A collaborator's string sizes the scan, so every token pattern runs in one pass. A whitespace run after `url(` cost
 // its square in the allowed-ref read (3.8 s for 100 KB) and a run of backslashes the escape check's (2.1 s).
 describe('export sanitize — a long crafted value costs one pass', () => {
-    const LONG = 16 * 1024;
+    const LONG = 4 * 1024;
     test.each([
         ['spaces after url( in a style attribute', (n: number) => `<p style="url(${' '.repeat(n)}x">a</p>`],
         ['spaces after url( in a style element', (n: number) => `<style>.a{b:url(${' '.repeat(n)}x}</style>`],
@@ -276,7 +276,7 @@ describe('export sanitize — a long crafted value costs one pass', () => {
             for (let i = 0; i < count; i++) sanitizeExportHtml(value);
         };
         // The same characters in values eight times as long: about 1, and 8 where the cost of a value is its square.
-        const ratio = await costRatio({ run: rounds(html(LONG * 8), 8) }, { run: rounds(html(LONG), 64) });
+        const ratio = await costRatio({ run: rounds(html(LONG * 8), 32) }, { run: rounds(html(LONG), 256) });
         expect(ratio).toBeLessThan(4);
     });
 });

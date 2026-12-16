@@ -153,20 +153,25 @@ describe('htmlToPdf with a stub WeasyPrint', () => {
         expect(exported).toEqual({ status: 500, message: 'PDF generation failed' });
     });
 
-    // `exec`, so the timeout kills the sleep itself and nothing holds the probe's stdout open. The script cuts every
-    // spawn's timeout to a fifth, so the probe's five seconds pass in one.
+    // `exec`, so the timeout kills the sleep itself and nothing holds the probe's stdout open. The script cuts the
+    // first spawn's timeout, so the probe's five seconds pass in one, and reports the one it was given.
     test('a probe that hangs answers 501 and the next export probes again', async () => {
         const { result } = await runWithStubPython(
             `if [ ! -e "$0.hung" ]; then : > "$0.hung"; exec /bin/sleep 30; fi\necho 70.0; exit 0`,
             "printf '%%PDF-'",
             `const { spawn } = Bun;
-            Bun.spawn = (command, options) => spawn(command, { ...options, timeout: options.timeout / 5 });
-            process.stdout.write(JSON.stringify([await outcome(htmlToPdf(HTML)), await outcome(htmlToPdf(HTML))]));`,
+            const timeouts = [];
+            Bun.spawn = (command, options) => {
+                timeouts.push(options.timeout);
+                return spawn(command, timeouts.length === 1 ? { ...options, timeout: 1_000 } : options);
+            };
+            const outcomes = [await outcome(htmlToPdf(HTML)), await outcome(htmlToPdf(HTML))];
+            process.stdout.write(JSON.stringify({ outcomes, probeTimeout: timeouts[0] }));`,
         );
-        expect(result).toEqual([
-            { status: 501, message: expect.stringContaining('WeasyPrint 68 or later.') },
-            { pdf: '%PDF-' },
-        ]);
+        expect(result).toEqual({
+            outcomes: [{ status: 501, message: expect.stringContaining('WeasyPrint 68 or later.') }, { pdf: '%PDF-' }],
+            probeTimeout: 5_000,
+        });
     });
 
     // A render holds GBs, as a transform child does, so it holds the runner's one slot: each stub render takes a lock
@@ -220,7 +225,7 @@ describe('htmlToPdf with a stub WeasyPrint', () => {
     test('an aborted export kills its render, and one still waiting never starts', async () => {
         const { result } = await runWithStubPython(
             'echo 70.0; exit 0',
-            `${ANNOUNCE}; exec /bin/sleep 30`,
+            `${ANNOUNCE}; exec /bin/sleep 120`,
             `const controller = new AbortController();
             const renders = [outcome(htmlToPdf(HTML, 1, controller.signal)), outcome(htmlToPdf(HTML, 1, controller.signal))];
             await started();
