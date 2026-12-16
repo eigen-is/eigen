@@ -276,7 +276,11 @@ export const auth = betterAuth({
             }
             if (ctx.path !== '/api-key/create') return;
             const signedIn = await getSessionFromCtx(ctx);
-            if (!signedIn || hasPassword(getLogins(signedIn.user.id))) return;
+            if (!signedIn) return;
+            if (isGuest(await getUserById(signedIn.user.id))) {
+                throw new APIError('FORBIDDEN', { message: 'Guests cannot make app passwords' });
+            }
+            if (hasPassword(getLogins(signedIn.user.id))) return;
             if (Date.now() - signedIn.session.createdAt.getTime() >= APP_PASSWORD_FRESH_MS) {
                 throw APIError.from('FORBIDDEN', BASE_ERROR_CODES.SESSION_NOT_FRESH);
             }

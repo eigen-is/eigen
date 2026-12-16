@@ -23,6 +23,7 @@ The home is on disk rather than in memory so it reuses Drive and NotificationCen
 | No personal drive | GuestHome's Drive has no mounts                            |
 | No mail, contacts or calendar | The services are absent, and `requireNonGuest()` guards every mail, contacts and calendar route |
 | No org or team membership | Guest creation skips the auth hooks, and `ensureDefaultOrgMembership` skips guests on sign-in |
+| No app passwords  | `hooks.before` in `apps/api/src/lib/auth/auth.ts` refuses a guest on `/api-key/create`, and `verifyProtocolAuth` treats a guest's address as unknown, so a key would open nothing |
 | No admin          | Admin checks read the org role, and a guest has none       |
 | No sharing, access requests or mail to collaborators | `requireNonGuest()` on the ACL route, the chat `/invite` route, the drive `access-check`, `request-access` and `email-collaborators`. The File menu and Drive's item menu hide **Email collaborators** from a guest. One exception: a guest who assigns a comment or card mails the assignee, as anyone does ([COMMENTS.md](COMMENTS.md#assignment-is-a-reference-set-by-the-server)). The assignee must already be on the document, since a guest can add no one to an ACL. It goes out as `{name} via {org}` with Reply-To the guest ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#one-rule-decides-who-a-mail-is-from)) |
 | Read/write per ACL| SharedDrive enforces the entries the owner set             |

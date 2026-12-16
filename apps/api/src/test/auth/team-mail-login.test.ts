@@ -44,10 +44,7 @@ describe('Signing a mail app in to a team mailbox', () => {
     }
 
     async function appPasswordOf(user: TestUser): Promise<{ id: string; key: string }> {
-        return auth.api.createApiKey({
-            body: { name: 'phone' },
-            headers: { cookie: `better-auth.session_token=${user.sessionToken}` },
-        });
+        return auth.api.createApiKey({ body: { name: 'phone', userId: user.id } });
     }
 
     async function setAddress(wanted: TeamAddress): Promise<void> {
