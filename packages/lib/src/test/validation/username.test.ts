@@ -59,8 +59,8 @@ describe('the reserved names', () => {
     });
 });
 
-// An extra address may have the local parts an account signed in through SSO may, but no leading hyphen, so a leaver's address can pass on.
-describe('the local part of an extra address', () => {
+// An alias may have the local parts an account signed in through SSO may, but no leading hyphen, so a leaver's address can pass on.
+describe('the local part of an alias', () => {
     const FORMAT = 'The address may have letters, digits, dots, hyphens and underscores, with dots only between them';
 
     test('takes letters, digits, underscores, hyphens and dots between them, in any case and from one character', () => {

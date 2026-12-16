@@ -21,7 +21,7 @@ A `401 Unauthorized` error means Eigen got your username and password but couldn
 
 **The username is wrong.** Use your Eigen **email address**, as shown in the **Username** field on the [**Integrations**](/space/services) page.
 
-**The app opens a team mailbox.** Use the team's main address as the username, not an extra one, and an app password of your own, not your main password. See [Add a team mailbox](/support/connect/mail-client#add-a-team-mailbox).
+**The app opens a team mailbox.** Use the team's main address as the username, not an alias, and an app password of your own, not your main password. See [Add a team mailbox](/support/connect/mail-client#add-a-team-mailbox).
 
 **An admin signed you out everywhere or reset your password.** Both delete every app password you had. Make a new one and enter it in the app.
 

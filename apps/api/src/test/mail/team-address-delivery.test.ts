@@ -168,13 +168,13 @@ describe('A team mailbox', () => {
 
         expect(await senderOf()).toBe(second);
         expect((await deliver(second, makeEml('To the new address'))).status).toBe(200);
-        // The old address stayed on as an extra one.
+        // The old address stayed on as an alias.
         expect((await deliver(first, makeEml('To the old address'))).status).toBe(200);
         // Only a switch of the mailbox closes the Home.
         expect(await getTeamHome(teamOwnerId(teamId))).toBe(home);
     });
 
-    test('writes from the main address, not from an extra one', async () => {
+    test('writes from the main address, not from an alias', async () => {
         const teamId = await makeTeam();
         const main = fresh('main');
         const db = getAuthDrizzleDb();

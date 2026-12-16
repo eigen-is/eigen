@@ -1,7 +1,7 @@
 // A team's own settings, such as whether it has a calendar, whether access requests notify its members and the quota
 // overrides it gives them. The admin's team page reads them here, with the team's mail addresses and whether mail to
 // them reaches a member, and saves them, with the main address, the team's name and calendar access, through one Save.
-// An extra address is added or removed on its own.
+// An alias is added or removed on its own.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { calendarApi, teamApi } from '@workspace/lib/api';

@@ -23,7 +23,7 @@ The sidebar and the message list now show the team's mail. To go back, pick your
 
 You write from the mailbox that's on screen. In the team's mailbox, **Compose**, **Reply**, and **Forward** all send from the team's address, and the **From** line shows it. The message is kept in the team's **Sent**, so your colleagues see what was answered.
 
-If your team has extra addresses, such as `press@` beside `support@`, their mail lands in this mailbox too. Your answer goes out from the team's main address, and **Reply all** leaves the team's addresses out.
+If your team has email aliases, such as `press@` beside `support@`, their mail lands in this mailbox too. Your answer goes out from the team's main address, and **Reply all** leaves the team's addresses out.
 
 To answer as yourself, forward the message to your own address and reply from there.
 
@@ -39,4 +39,4 @@ New mail in a team mailbox sends no notification. Instead, a dot at the top of t
 
 ## Use your own mail app
 
-You can add the team mailbox to Thunderbird, Apple Mail, or your phone with one of your own app passwords. Sign in with the team's main address, not an extra one. See [Add a team mailbox](/support/connect/mail-client#add-a-team-mailbox).
+You can add the team mailbox to Thunderbird, Apple Mail, or your phone with one of your own app passwords. Sign in with the team's main address, not an alias. See [Add a team mailbox](/support/connect/mail-client#add-a-team-mailbox).

@@ -1,7 +1,7 @@
 // A team's own address on the mail domain, and where its mail goes: into the team's own mailbox, or as a copy to each
 // member, and then perhaps only from inside the server. The team's Home reads it as the address of its mail, the
 // browser as an account to switch to, and Postfix's lookup expands it to the members. It is the team's one unmarked
-// row in users3.db, beside any extra addresses, and setTeamAddress writes it.
+// row in users3.db, beside any aliases, and setTeamAddress writes it.
 
 import type { TeamAddress, TeamMail } from '@workspace/lib/types/settings';
 import { and, eq } from 'drizzle-orm';

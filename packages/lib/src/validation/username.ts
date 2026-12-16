@@ -1,5 +1,5 @@
-// Which local parts an address on the mail domain may have, for a person's username, a team's address and an extra
-// address. Some names are reserved: the ones teams want most a team may take but a person may not, and the rest nobody
+// Which local parts an address on the mail domain may have, for a person's username, a team's address and an
+// alias. Some names are reserved: the ones teams want most a team may take but a person may not, and the rest nobody
 // may take. Forms check a name before sending it, and the server checks it again, such as at setup and on the waitlist.
 
 import { isSsoAddress } from './email';

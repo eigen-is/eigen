@@ -1,6 +1,6 @@
-// Gives a team its main mail address, changes it or takes it away, and adds or removes one extra address, when an org
+// Gives a team its main mail address, changes it or takes it away, and adds or removes one alias, when an org
 // admin does so on the team's page. It refuses an address that is a person's or another team's, or that no team may
-// have. A renamed main address stays on as an extra one. After a change of the main address it ends the IMAP sessions
+// have. A renamed main address stays on as an alias. After a change of the main address it ends the IMAP sessions
 // the old one no longer opens, and closes a Home that opened with or without the mailbox.
 
 import { TEAM_ALIASES_MAX } from '@workspace/lib/constants/settings';
@@ -49,7 +49,7 @@ export async function addTeamAlias(teamId: string, typed: string): Promise<strin
         if (held.some((row) => row.address === address)) return null;
         if (held.every((row) => row.alias)) throw new ApiError(400, 'Give the team an address first');
         if (held.filter((row) => row.alias).length >= TEAM_ALIASES_MAX) {
-            throw new ApiError(400, `A team can have up to ${TEAM_ALIASES_MAX} extra addresses`);
+            throw new ApiError(400, `A team can have up to ${TEAM_ALIASES_MAX} email aliases`);
         }
         const added = tx
             .insert(mailAddress)
@@ -62,7 +62,7 @@ export async function addTeamAlias(teamId: string, typed: string): Promise<strin
     });
 }
 
-// The address it removed, or null when it is none of the team's extra ones.
+// The address it removed, or null when it is none of the team's aliases.
 export function removeTeamAlias(teamId: string, typed: string): string | null {
     const address = memberAddress(typed, getMailDomain());
     const removed = getAuthDrizzleDb()

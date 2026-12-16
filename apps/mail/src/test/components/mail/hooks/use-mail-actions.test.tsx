@@ -74,7 +74,7 @@ const LETTER = {
     cc: { value: [{ name: 'Bob', address: 'bob@example.org' }], text: '' },
 };
 
-// A letter to an extra address of the team mailbox on screen, with the team's main address and a colleague on Cc.
+// A letter to an alias of the team mailbox on screen, with the team's main address and a colleague on Cc.
 const TO_PRESS = {
     ...message('press1', 'INBOX'),
     attachments: [],
@@ -197,7 +197,7 @@ test('Reply all leaves you out in either spelling of your domain', async () => {
     ]);
 });
 
-test("Reply all in a team mailbox leaves out the team's address and its extra addresses", async () => {
+test("Reply all in a team mailbox leaves out the team's address and its aliases", async () => {
     const actions = await renderActions(DESK);
     await act(() => actions.handleReplyAllEmail('press1'));
 

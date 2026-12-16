@@ -87,7 +87,7 @@ export type SecurityLogAdminChange =
     | { action: 'team.member-added'; target: Reference; member: Reference }
     | { action: 'team.member-removed'; target: Reference; member: Reference }
     | { action: 'team.settings-changed'; target: Reference; changed: SettingChanges }
-    // A team's addresses are stored as text, since no account holds them. An extra one may have been a former member's.
+    // A team's addresses are stored as text, since no account holds them. An alias may have been a former member's.
     | {
           action: 'team.address-changed';
           target: Reference;
@@ -96,7 +96,7 @@ export type SecurityLogAdminChange =
           // Missing on a line written before a team could have a mailbox.
           mailbox?: boolean;
           internalOnly: boolean;
-          // The extra addresses that went when the team's mail was turned off.
+          // The aliases that went when the team's mail was turned off.
           removed?: string[];
       }
     | { action: 'team.address-added'; target: Reference; address: string }

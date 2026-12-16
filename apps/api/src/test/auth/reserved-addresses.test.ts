@@ -94,7 +94,7 @@ describe('Reserved mail addresses', () => {
         expect(await getUserByEmail(email)).toBeNull();
     });
 
-    test("an extra address of a team is refused with 409, as the team's own address is", async () => {
+    test("an alias of a team is refused with 409, as the team's own address is", async () => {
         const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Reserved Extra Team');
         const email = `press-${crypto.randomUUID()}@test.eigen.is`;
         getAuthDrizzleDb()

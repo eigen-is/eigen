@@ -68,14 +68,14 @@ With **Copy to every member**, mail goes to your organization's admins while no 
 
 With **Team mailbox**, every member reads all its mail, also what came in before they joined. To read it yourself, add yourself to the team. Members find out how it works in [Work from a team mailbox](/support/mail/team-mailbox).
 
-### Add extra addresses
+### Add email aliases
 
-A team can take mail at more addresses than one, such as `contact@` and `press@` beside `support@`. Mail to them goes wherever the team's mail goes: into the team mailbox, or as a copy to every member.
+An email alias is one more address for the team, such as `contact@` or `press@` beside `support@`. Mail sent to an alias arrives just like mail sent to the team's main address: in the team mailbox, or as a copy to every member.
 
-The **Extra addresses** section shows once the team has a saved address. If it has none yet, choose a **Team mail** other than **Off**, type the address, and click **Save** first.
+The **Email aliases** section shows once the team has a saved address. If it has none yet, choose a **Team mail** other than **Off**, type the address, and click **Save** first.
 
 1. On the **Teams** page, click the team.
-2. In the **Extra addresses** section, click **Add**.
+2. In the **Email aliases** section, click **Add**.
 3. Type the part before the @ and click **Add**. A team can have up to 30.
 
 To take one away, click the **×** button to the right of it, then click **Remove**. Mail to it is refused from then on, and someone else can get the address.
@@ -84,9 +84,9 @@ An address that a person or another team already uses can't be added, and neithe
 
 ### Change it later
 
-You can switch at any time, and Admin tells you what changes before you save. When you turn a team mailbox off or switch it to copies, its mail stays on the server out of sight, and comes back when you choose **Team mailbox** again. Choosing **Off** removes the extra addresses for good.
+You can switch at any time, and Admin tells you what changes before you save. When you turn a team mailbox off or switch it to copies, its mail stays on the server out of sight, and comes back when you choose **Team mailbox** again. Choosing **Off** removes the email aliases for good.
 
-When you change the address, the old one stays under **Extra addresses**, so its mail still arrives. Remove it there when you no longer need it. Members who open the team mailbox in a mail app sign in again with the new address.
+When you change the address, the old one stays under **Email aliases**, so its mail still arrives. Remove it there when you no longer need it. Members who open the team mailbox in a mail app sign in again with the new address.
 
 ### Use an address that is an account now
 

@@ -1,4 +1,4 @@
-// Add extra address keeps the dialog contract and adds the typed name on the mail domain. A name no extra address may
+// Add email alias keeps the dialog contract and adds the typed name on the mail domain. A name no alias may
 // have, or one the team already has, is refused under the field before anything is sent. An address the server finds
 // taken is refused there too, with the typed text kept, until other text is typed.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
@@ -49,7 +49,7 @@ const clickAdd = () =>
     act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add')?.click());
 const fieldError = () => document.querySelector('[data-slot="field-error"]')?.textContent;
 
-test('Add extra address keeps the dialog contract', async () => {
+test('Add email alias keeps the dialog contract', async () => {
     await expectFormContract({
         kind: 'dialog',
         render: () => createElement(Section),

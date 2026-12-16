@@ -98,7 +98,7 @@ export type TeamSettingsView = Omit<TeamSettings, 'mounts'>;
 // each member's, and internalOnly, which refuses mail from outside the server, goes with the copies alone.
 export type TeamAddress = { address: string | null; mailbox: boolean; internalOnly: boolean };
 
-// A team's address with its extra addresses, sorted, whose mail goes wherever the main address's goes.
+// A team's address with its aliases, sorted, whose mail goes wherever the main address's goes.
 export type TeamMail = TeamAddress & { aliases: string[] };
 
 // What a member reads of the team: its settings, its addresses and whether no active member has a mailbox on this
@@ -247,7 +247,7 @@ export type MyTeam = {
     calendars: Pick<CalendarItem, 'id' | 'name' | 'color'>[];
     // The team mailbox's address, null when the team has no mailbox.
     mailAddress: string | null;
-    // The team mailbox's extra addresses, empty when the team has no mailbox.
+    // The team mailbox's aliases, empty when the team has no mailbox.
     mailAliases: string[];
 };
 

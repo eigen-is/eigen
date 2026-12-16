@@ -272,7 +272,7 @@ describe('Backup restore of the identity an archive carries', () => {
         expect(readdirSync(join(TEST_DATA_DIR, 'home')).filter((name) => name.startsWith(deleted.id))).toEqual([]);
     });
 
-    test("an archive whose address is now a team's extra address is refused before the home is taken", async () => {
+    test("an archive whose address is now a team's alias is refused before the home is taken", async () => {
         const email = 'backup-authrows-extra@test.eigen.is';
         const deleted = await createTestUser(email, PASSWORD, 'Auth Rows Extra');
         await authedRequest(deleted.sessionToken, `/drive/${deleted.id}/mounts`);

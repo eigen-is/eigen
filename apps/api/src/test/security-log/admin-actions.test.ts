@@ -642,7 +642,7 @@ describe('the security log of admin actions', () => {
         await as('PUT', path, { address: null, mailbox: false, internalOnly: false });
     });
 
-    test("adding and removing a team's extra address is logged by address, and doing it again writes nothing", async () => {
+    test("adding and removing a team's alias is logged by address, and doing it again writes nothing", async () => {
         const target = teamOwnerId(teamId);
         const path = `/team/${target}/address`;
         const fresh = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@${getMailDomain()}`;

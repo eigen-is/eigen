@@ -203,7 +203,7 @@ describe('Signing a mail app in to a team mailbox', () => {
         await setAddress({ address, mailbox: true, internalOnly: false });
     });
 
-    test("an extra address of the team is no login, and guesses at it don't count against the team", async () => {
+    test("an alias of the team is no login, and guesses at it don't count against the team", async () => {
         const extra = freshAddress('press');
         const db = getAuthDrizzleDb();
         db.insert(mailAddress).values({ address: extra, teamId, alias: true }).run();

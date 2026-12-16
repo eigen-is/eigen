@@ -187,7 +187,7 @@ describe('Delete team', () => {
         expect((await removeTeam(kept)).status).toBe(200);
     });
 
-    test('deleting a team frees its extra addresses too', async () => {
+    test('deleting a team frees its aliases too', async () => {
         const teamId = await createTeam(ctx, orgId, 'Team With Extras');
         const extra = `press-${crypto.randomUUID()}@test.eigen.is`;
         getAuthDrizzleDb()

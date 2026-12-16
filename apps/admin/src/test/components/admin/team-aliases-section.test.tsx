@@ -1,4 +1,4 @@
-// A team's Extra addresses section lists its extra mail addresses, each with a remove button named after it that asks
+// A team's Email aliases section lists its email aliases, each with a remove button named after it that asks
 // first. It says where their mail goes, and for a team mailbox where answers come from. Add stops at the cap and the
 // section says why. There is no section while the team has no address or this server hosts no mail.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
@@ -59,26 +59,26 @@ const button = (root: Element | null, text: string) =>
 
 test('counts and lists the addresses, and says where their mail goes', async () => {
     const section = await render();
-    expect(section.textContent).toContain('Extra addresses (2)');
-    expect(section.textContent).toContain("Mail to these goes wherever the team's mail goes.");
-    expect(section.textContent).not.toContain('Answers go out from');
+    expect(section.textContent).toContain('Email aliases (2)');
+    expect(section.textContent).toContain('Mail sent to an alias arrives just like mail sent to sales@test.eigen.is.');
+    expect(section.textContent).not.toContain('Replies');
     for (const alias of COPIES.aliases) expect(section.textContent).toContain(alias);
 });
 
-test('of a team mailbox says which address answers go out from', async () => {
+test('of a team mailbox says that replies come from the main address', async () => {
     settings = { ...COPIES, mailbox: true };
-    expect((await render()).textContent).toContain('Answers go out from sales@test.eigen.is.');
+    expect((await render()).textContent).toContain('Replies still come from that address.');
 });
 
 test('with none says so, and Add opens the dialog', async () => {
     settings = { ...COPIES, aliases: [] };
     const section = await render();
-    expect(section.textContent).toContain('No extra addresses yet.');
+    expect(section.textContent).toContain('No email aliases yet.');
     await act(async () => button(section, 'Add')?.click());
-    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Add extra address');
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Add email alias');
 });
 
-test("Add refuses the team's main address and its extra ones under the field", async () => {
+test("Add refuses the team's main address and its aliases under the field", async () => {
     const section = await render();
     await act(async () => button(section, 'Add')?.click());
     const dialog = document.querySelector('[role="dialog"]');
@@ -94,7 +94,7 @@ test(`Add stops at ${TEAM_ALIASES_MAX}, and the section says why`, async () => {
     settings = { ...COPIES, aliases: Array.from({ length: TEAM_ALIASES_MAX }, (_, i) => `desk${i}@test.eigen.is`) };
     const section = await render();
     expect(button(section, 'Add')?.disabled).toBe(true);
-    expect(section.textContent).toContain(`A team can have up to ${TEAM_ALIASES_MAX}.`);
+    expect(section.textContent).toContain(`A team can have up to ${TEAM_ALIASES_MAX} aliases.`);
 });
 
 test('the remove button is named after the address and asks first', async () => {

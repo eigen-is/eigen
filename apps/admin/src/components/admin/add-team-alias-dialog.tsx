@@ -1,5 +1,5 @@
-// The dialog that gives a team one more extra mail address, which the Add button of the team's Extra addresses section
-// opens. The admin types the part before the mail domain. A name no extra address may have, or an address the team
+// The dialog that gives a team one more email alias, which the Add button of the team's Email aliases section
+// opens. The admin types the part before the mail domain. A name no alias may have, or an address the team
 // already has, is refused under the field, and so is one the server finds taken, until other text is typed.
 
 import { isTeamAddressTaken, useAddTeamAlias } from '@workspace/lib/team';
@@ -13,13 +13,13 @@ type AddTeamAliasDialogProps = {
     onOpenChange: (open: boolean) => void;
     teamId: string;
     mailDomain: string;
-    // The main one and the extra ones.
+    // The main one and the aliases.
     teamAddresses: readonly string[];
 };
 
 export function AddTeamAliasDialog({ open, onOpenChange, ...form }: AddTeamAliasDialogProps) {
     return (
-        <FormDialog open={open} onOpenChange={onOpenChange} title="Add extra address">
+        <FormDialog open={open} onOpenChange={onOpenChange} title="Add email alias">
             <AddTeamAliasForm {...form} />
         </FormDialog>
     );

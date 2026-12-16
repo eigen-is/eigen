@@ -99,7 +99,7 @@ describe('the mail lookup socket', () => {
         expect(replies).toEqual(['OK yes']);
     });
 
-    test("answers an extra address of a team mailbox with the team's main address", async () => {
+    test("answers an alias of a team mailbox with the team's main address", async () => {
         const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `Socket Desk ${crypto.randomUUID()}`);
         const main = `desk-${crypto.randomUUID()}@test.eigen.is`;
         const extra = `press-${crypto.randomUUID()}@test.eigen.is`;

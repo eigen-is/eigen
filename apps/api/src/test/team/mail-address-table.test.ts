@@ -78,7 +78,7 @@ describe('The mail_address table', () => {
         ]);
     });
 
-    // As made by a build that knew a team mailbox but no extra address: each team's one row stays its main address.
+    // As made by a build that knew a team mailbox but no alias: each team's one row stays its main address.
     test('a table without the alias column gets it with its unique index, and every row stays a main address', () => {
         const db = olderInstall();
         db.run(`CREATE TABLE "mail_address" (
@@ -105,7 +105,7 @@ describe('The mail_address table', () => {
         ).toThrow('UNIQUE constraint failed');
     });
 
-    test('a team has one main address and any number of extra ones', () => {
+    test('a team has one main address and any number of aliases', () => {
         const db = olderInstall();
         ensureAuthSchemaColumns(db);
         const insert = (address: string, teamId: string, alias: number) =>

@@ -1,6 +1,6 @@
 // Answers Postfix's questions about an address on the mail domain, which it asks over the lookup socket while a message
-// arrives, in socketmap's words. The alias map turns a team's address into its members', or a team mailbox's extra
-// address into its main one; the mailbox map says whether an address gets mail here, such as a member's; the internal
+// arrives, in socketmap's words. The alias map turns a team's address into its members', or a team mailbox's alias
+// into its main address; the mailbox map says whether an address gets mail here, such as a member's; the internal
 // map refuses outside mail to an internal-only team.
 
 import { isInternalAddress } from '../config/server-config';

@@ -1,4 +1,4 @@
-// Who owns an address: a team, by its main or an extra address, an account, a role mailbox or nobody. The checks that
+// Who owns an address: a team, by its main address or an alias, an account, a role mailbox or nobody. The checks that
 // hand an address out or read who holds it ask here, such as the hook that creates an account, a per-home restore, a
 // team's address, a share, an event's guest and the stamp an event gives an address.
 
@@ -17,7 +17,7 @@ export type AddressOwner =
     | { kind: 'role' }
     | { kind: 'free' };
 
-// An account beside a team's main address got past the check later, so the team keeps it; an extra address yields to
+// An account beside a team's main address got past the check later, so the team keeps it; an alias yields to
 // an account, so nobody loses their own mail to a team. Off the mail domain no row counts.
 export async function addressOwner(address: string): Promise<AddressOwner> {
     const stored = memberAddress(address, getMailDomain());

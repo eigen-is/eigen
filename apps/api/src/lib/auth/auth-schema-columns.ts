@@ -89,7 +89,7 @@ export function ensureAuthSchemaColumns(db: Database): void {
             CHECK (("team_id" IS NULL) <> ("user_id" IS NULL)),
             CHECK ("address" = lower("address"))
         )`);
-        // A team's unmarked row is its one main address; its extra addresses are marked.
+        // A team's unmarked row is its one main address; its aliases are marked.
         db.run(`CREATE UNIQUE INDEX IF NOT EXISTS "mail_address_team_main_unique" ON "mail_address" ("team_id")
             WHERE "alias" = 0`);
     }

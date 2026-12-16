@@ -494,7 +494,7 @@ test("my teams name a team mailbox's address, and none for a team on copies or w
     expect([teamId, copies, none].map(addressOf)).toEqual([address, null, null]);
 });
 
-test("my teams list a team mailbox's extra addresses, and none for a team on copies", async () => {
+test("my teams list a team mailbox's aliases, and none for a team on copies", async () => {
     const [press, contact] = [fresh('press'), fresh('contact')];
     const desk = await makeTeam(fresh('desk'), true, [member]);
     const copies = await makeTeam(fresh('copies'), false, [member]);

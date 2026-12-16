@@ -230,8 +230,8 @@ describe('lookupRecipient', () => {
         });
     });
 
-    // Mail to an extra address goes wherever mail to the team's main address goes, so each map answers as for the main.
-    describe("a team's extra address", () => {
+    // Mail to an alias goes wherever mail to the team's main address goes, so each map answers as for the main.
+    describe("a team's alias", () => {
         test('of a team mailbox is rewritten to the main address, which the mailbox map takes', async () => {
             const support = fresh('support');
             const press = fresh('press');

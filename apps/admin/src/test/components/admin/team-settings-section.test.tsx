@@ -361,9 +361,9 @@ test('with hosted mail off there is no Team mail choice', async () => {
 
 const CLOSED_WARNING =
     "The mailbox's mail stays on this server out of sight, and comes back when the mailbox is turned on again. Until then members can't open it, and the team's events stop sending updates to guests outside this server.";
-const RENAMED_WARNING = 'The old address stays as an extra address, so its mail still arrives.';
+const RENAMED_WARNING = 'The old address stays as an email alias, so its mail still arrives.';
 const SIGN_IN_WARNING = 'Members must sign in again with the new address in their mail apps.';
-const EXTRAS_WARNING = 'The extra addresses are removed for good, and mail to them is refused.';
+const EXTRAS_WARNING = 'The email aliases are removed for good, and mail to them is refused.';
 const OPENED_WARNING = 'Internal only turns off, so people outside this server can write to the team.';
 const NO_MEMBERS_NOTE = 'This team has no members, so nobody can read its mailbox.';
 
@@ -395,7 +395,7 @@ for (const [kind, settings, expected] of [
     });
 }
 
-test('a team with extra addresses switched Off warns that they go, until it is switched back', async () => {
+test('a team with aliases switched Off warns that they go, until it is switched back', async () => {
     teamSettings = { ...SALES, aliases: ['press@test.eigen.is'] };
     await openForm();
     expect(warnings()).toEqual([]);

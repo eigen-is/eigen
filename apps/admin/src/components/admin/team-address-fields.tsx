@@ -64,7 +64,7 @@ export function TeamAddressFields({
         draft.mail !== 'off' &&
         memberAddress(draft.address, mailDomain) !== memberAddress(saved.address, mailDomain)
     ) {
-        warnings.push('The old address stays as an extra address, so its mail still arrives.');
+        warnings.push('The old address stays as an email alias, so its mail still arrives.');
         if (saved.mail === 'mailbox' && draft.mail === 'mailbox') {
             warnings.push('Members must sign in again with the new address in their mail apps.');
         }
@@ -74,7 +74,7 @@ export function TeamAddressFields({
     }
     if (saved.mail !== 'mailbox' && draft.mail === 'mailbox' && noMembers) warnings.push(NO_MEMBERS_NOTE);
     if (hasAliases && draft.mail === 'off') {
-        warnings.push('The extra addresses are removed for good, and mail to them is refused.');
+        warnings.push('The email aliases are removed for good, and mail to them is refused.');
     }
 
     return (
@@ -137,7 +137,7 @@ export function teamAddressDraft(saved: TeamAddress | undefined): TeamAddressDra
 }
 
 // What the address write sends, or undefined while the address is as saved. An address switched off goes as none,
-// which frees it and the extra ones.
+// which frees it and the aliases.
 export function teamAddressChange(
     saved: TeamAddressDraft,
     draft: TeamAddressDraft,

@@ -1,4 +1,4 @@
-// The Extra addresses section of a team's detail in the Admin app: the addresses that take mail for the team beside its
+// The Email aliases section of a team's detail in the Admin app: the addresses that take mail for the team beside its
 // main one, each with a button that removes it after a confirmation, and an Add button that opens a dialog for one more.
 // It shows only while this server hosts mail and the team has a main address, which the settings above it give.
 
@@ -30,11 +30,11 @@ export function TeamAliasesSection({ teamId }: { teamId: string }) {
 
     return (
         <SettingsSection
-            title={`Extra addresses (${aliases.length})`}
+            title={`Email aliases (${aliases.length})`}
             description={[
-                "Mail to these goes wherever the team's mail goes.",
-                mailbox && `Answers go out from ${address}.`,
-                full && `A team can have up to ${TEAM_ALIASES_MAX}.`,
+                `More addresses for this team. Mail sent to an alias arrives just like mail sent to ${address}.`,
+                mailbox && 'Replies still come from that address.',
+                full && `A team can have up to ${TEAM_ALIASES_MAX} aliases.`,
             ]
                 .filter(Boolean)
                 .join(' ')}
@@ -53,7 +53,7 @@ export function TeamAliasesSection({ teamId }: { teamId: string }) {
             />
 
             {aliases.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No extra addresses yet.</p>
+                <p className="text-sm text-muted-foreground">No email aliases yet.</p>
             ) : (
                 <DetailList>
                     {aliases.map((alias) => (
@@ -75,7 +75,7 @@ export function TeamAliasesSection({ teamId }: { teamId: string }) {
                     size="lg"
                     open={removeDialog.open}
                     onOpenChange={removeDialog.setOpen}
-                    title="Remove extra address"
+                    title="Remove email alias"
                     description={
                         <>
                             Remove <strong>{removing}</strong>? Mail to it is refused from now on, and a person or

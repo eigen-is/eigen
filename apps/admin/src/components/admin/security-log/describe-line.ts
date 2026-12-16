@@ -172,8 +172,8 @@ function describeAdminAction(line: LineOf<'admin'>, nameOf: NameOf): string {
         case 'team.address-changed': {
             const team = nameOf(line.target);
             if (!line.to) {
-                const extras = line.removed ? ` and its extra addresses: ${line.removed.join(', ')}` : '';
-                return `Removed the address of ${team}${extras}`;
+                const aliases = line.removed ? ` and its email aliases: ${line.removed.join(', ')}` : '';
+                return `Removed the address of ${team}${aliases}`;
             }
             const kind = line.mailbox
                 ? 'team mailbox'
@@ -183,9 +183,9 @@ function describeAdminAction(line: LineOf<'admin'>, nameOf: NameOf): string {
             return `Changed the address of ${team} from ${line.from} to ${line.to} (${kind})`;
         }
         case 'team.address-added':
-            return `Gave ${nameOf(line.target)} the extra address ${line.address}`;
+            return `Gave ${nameOf(line.target)} the email alias ${line.address}`;
         case 'team.address-removed':
-            return `Removed the extra address ${line.address} of ${nameOf(line.target)}`;
+            return `Removed the email alias ${line.address} of ${nameOf(line.target)}`;
         case 'team.mount-added':
             return `Added the drive ${line.name} to ${nameOf(line.target)}`;
         case 'team.mount-changed':

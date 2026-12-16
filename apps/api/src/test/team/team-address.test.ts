@@ -32,7 +32,7 @@ describe("A team's mail address", () => {
         });
     });
 
-    // A new address keeps the old one as an extra, so each test starts from a team of its own.
+    // A new address keeps the old one as an alias, so each test starts from a team of its own.
     beforeEach(async () => {
         teamId = await createTeam(ctx, orgId, 'Address Team');
         await addMember(ctx, teamId, ctx.bob.user.id);
@@ -162,7 +162,7 @@ describe("A team's mail address", () => {
         ]);
     });
 
-    test('a new address keeps the old one as an extra address, which no other team can take', async () => {
+    test('a new address keeps the old one as an alias, which no other team can take', async () => {
         const other = await createTeam(ctx, orgId, 'Address Taker');
         const [old, next] = [fresh('old'), fresh('new')];
         await assertJson<TeamMail>(await putAddress(teamId, { address: old, mailbox: true, internalOnly: false }));
@@ -297,9 +297,9 @@ describe("A team's mail address", () => {
     });
 });
 
-// An org admin gives a team that has an address extra ones, and mail to them goes wherever the team's mail goes. Each
+// An org admin gives aliases to a team that has an address, and mail to them goes wherever the team's mail goes. Each
 // request adds one or removes one.
-describe("A team's extra addresses", () => {
+describe("A team's aliases", () => {
     let ctx: TestContext;
     let orgId: string;
 
@@ -408,7 +408,7 @@ describe("A team's extra addresses", () => {
         expect(getTeamAliases(id)).toEqual([]);
     });
 
-    test("a person's address and another team's main or extra one are refused as in use", async () => {
+    test("a person's address and another team's main one or alias are refused as in use", async () => {
         const { id } = await makeTeam();
         const other = await makeTeam();
         const theirs = fresh('theirs');
@@ -419,7 +419,7 @@ describe("A team's extra addresses", () => {
         expect(getTeamAliases(id)).toEqual([]);
     });
 
-    test('a team without a main address gets no extra one', async () => {
+    test('a team without a main address gets no alias', async () => {
         const id = await createTeam(ctx, orgId, 'No Address');
         await refused(await put(id, { add: fresh('lost') }), 400, 'Give the team an address first');
         expect(getTeamAliases(id)).toEqual([]);
@@ -430,7 +430,7 @@ describe("A team's extra addresses", () => {
         const last = fresh('last');
         const extras = [...fill(id, TEAM_ALIASES_MAX - 1), last];
         expect((await assertJson<TeamMail>(await put(id, { add: last }))).aliases).toEqual([...extras].sort());
-        const over = `A team can have up to ${TEAM_ALIASES_MAX} extra addresses`;
+        const over = `A team can have up to ${TEAM_ALIASES_MAX} email aliases`;
         await refused(await put(id, { add: fresh('over') }), 400, over);
         expect(getTeamAliases(id)).toEqual([...extras].sort());
         const renamed = { address: fresh('renamed'), mailbox: false, internalOnly: false };
@@ -450,7 +450,7 @@ describe("A team's extra addresses", () => {
         }
     });
 
-    test('an extra address made the main one swaps with it', async () => {
+    test('an alias made the main one swaps with it', async () => {
         const { id, main } = await makeTeam(true);
         const extra = fresh('next');
         await assertJson<TeamMail>(await put(id, { add: extra }));
@@ -464,7 +464,7 @@ describe("A team's extra addresses", () => {
         });
     });
 
-    test("a rename to another team's extra address is refused, and the team keeps its own address", async () => {
+    test("a rename to another team's alias is refused, and the team keeps its own address", async () => {
         const { id, main } = await makeTeam(true);
         const other = await makeTeam();
         const theirs = fresh('theirs');

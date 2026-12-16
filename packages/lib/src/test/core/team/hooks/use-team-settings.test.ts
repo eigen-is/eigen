@@ -1,7 +1,7 @@
 // Team settings has one Save for the team's mail address, name, its default calendar's member access and its settings.
 // The writes go one after another and say "Team settings saved" once; a refused write stops the ones after it and
 // toasts only its error, and a retry sends them again. A taken address is not toasted, since the form shows it under
-// its field. A name or address the form leaves out is not written. An extra address is added or removed by a write of
+// its field. A name or address the form leaves out is not written. An alias is added or removed by a write of
 // its own, which refreshes the settings, and only a taken one is left to the form to show.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types/owner';
@@ -245,7 +245,7 @@ for (const [name, useChange] of [
     ['add', useAddTeamAlias],
     ['remove', useRemoveTeamAlias],
 ] as const) {
-    test(`an extra address is sent as ${name} alone, and the settings are read again`, async () => {
+    test(`an alias is sent as ${name} alone, and the settings are read again`, async () => {
         const { queryClient, invalidated } = trackingClient();
         const { latest, unmount } = await renderHook(() => useChange(TEAM), queryClient);
         await act(async () => latest.mutateAsync(PRESS));
@@ -256,7 +256,7 @@ for (const [name, useChange] of [
         expect(toasts).toEqual([]);
     });
 
-    test(`an extra address whose ${name} fails is toasted`, async () => {
+    test(`an alias whose ${name} fails is toasted`, async () => {
         refuse = `${name} ${PRESS}`;
         const { latest, unmount } = await renderHook(() => useChange(TEAM), trackingClient().queryClient);
         await act(async () => {
@@ -268,7 +268,7 @@ for (const [name, useChange] of [
     });
 }
 
-test('an extra address that is taken is not toasted', async () => {
+test('an alias that is taken is not toasted', async () => {
     refuse = `add ${PRESS}`;
     refusal = { status: 409, value: 'This address is already in use' };
     const { latest, unmount } = await renderHook(() => useAddTeamAlias(TEAM), trackingClient().queryClient);

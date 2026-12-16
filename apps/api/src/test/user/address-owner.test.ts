@@ -136,7 +136,7 @@ describe('addressOwner', () => {
         });
     });
 
-    test("an extra address is its team's, with the main address and the main address's choices", async () => {
+    test("an alias is its team's, with the main address and the main address's choices", async () => {
         const cases = [{}, { internalOnly: true }, { mailbox: true }];
         for (const row of cases) {
             const main = fresh('support');
@@ -154,7 +154,7 @@ describe('addressOwner', () => {
         }
     });
 
-    test('an account keeps its address beside an extra address of a team', async () => {
+    test('an account keeps its address beside an alias of a team', async () => {
         const holder = await createTestUser(fresh('anna_b'), 'testpassword123', 'Extra Holder');
         giveExtra(holder.email, await giveTeam(ctx, fresh('desk')));
         const owner = await addressOwner(holder.email);
@@ -162,14 +162,14 @@ describe('addressOwner', () => {
     });
 
     // As a marked row left behind, which the save never writes.
-    test('an extra address of a team with no main address is free', async () => {
+    test('an alias of a team with no main address is free', async () => {
         const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'No Main Address');
         const extra = fresh('orphan');
         giveExtra(extra, teamId);
         expect(await addressOwner(extra)).toEqual({ kind: 'free' });
     });
 
-    test("an extra address off the mail domain is nobody's", async () => {
+    test("an alias off the mail domain is nobody's", async () => {
         const extra = `press-${crypto.randomUUID()}@other.org`;
         giveExtra(extra, await giveTeam(ctx, fresh('desk')));
         expect(await addressOwner(extra)).toEqual({ kind: 'free' });

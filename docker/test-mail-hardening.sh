@@ -15,7 +15,7 @@
 # Then a folder deleted over IMAP leaves search and the storage count. Last, a team mailbox: its mail lands in the team's
 # Maildir alone, a member's app password opens it and sends as the team, more clients than Dovecot's default limit stay
 # open on it, two IMAP clients and the API write it at once without losing a message, and whatever ends a member's
-# access, or the mailbox, cuts off the open clients. Then a team's extra addresses: mail to one goes where the team's
+# access, or the mailbox, cuts off the open clients. Then a team's aliases: mail to one goes where the team's
 # address sends it, once, an internal-only team refuses outside mail there too, none of them logs in, and one removed
 # is refused at RCPT.
 #
@@ -23,7 +23,7 @@
 #   ./docker/test-mail-hardening.sh
 #   PROBES=2,3,4 ./docker/test-mail-hardening.sh   # subset
 #   PROBES=36,37,38,39,40,41 ...                   # the team mailbox alone
-#   PROBES=42,43,44,45,46 ...                      # a team's extra addresses alone
+#   PROBES=42,43,44,45,46 ...                      # a team's aliases alone
 #   HARNESS_KEEP=1 ...                             # leave the scratch install up
 #
 # Needs:  docker, openssl, nc, curl, git. The install is fresh, so the script creates the admin
@@ -2328,16 +2328,16 @@ else
     skip "probe 41 not selected"
 fi
 
-# team_extra <team ID> <add|remove> <extra address>: Alice adds that extra address to the team or removes it; prints the
-# team's extra addresses after it.
+# team_extra <team ID> <add|remove> <alias>: Alice adds that alias to the team or removes it; prints the
+# team's aliases after it.
 team_extra() {
     api PUT "/team/team_$1/address" "{\"$2\":\"$3\"}" | grep -o '"aliases":\[[^]]*\]' || true
 }
 
 ##############################################################################
-header "Probe 42 — mail to an extra address of a team mailbox lands once, in the team's Maildir"
+header "Probe 42 — mail to an alias of a team mailbox lands once, in the team's Maildir"
 ##############################################################################
-# The alias map rewrites the extra address to Desk's own, so a message To Desk and Cc the extra is one recipient after
+# The alias map rewrites the alias to Desk's own, so a message To Desk and Cc the alias is one recipient after
 # the rewrite, and cleanup keeps one copy.
 if should_run 42; then
     deliver_mail
@@ -2355,7 +2355,7 @@ if should_run 42; then
     if [ "$MAILBOX" != ready ]; then
         no_mailbox
     elif ! printf '%s' "$extras" | grep -qF "\"$desk_extra\""; then
-        fail "Desk did not get the extra address <$desk_extra>: $(oneline "$extras")"
+        fail "Desk did not get the alias <$desk_extra>: $(oneline "$extras")"
     elif [ "$extra" != "team/$DESK_ID " ]; then
         fail "expected the mail to <$desk_extra> once in team/$DESK_ID, found it in '$extra': $(oneline "$extra_sent")"
     elif [ "$both" != "team/$DESK_ID " ]; then
@@ -2368,7 +2368,7 @@ else
 fi
 
 ##############################################################################
-header "Probe 43 — an extra address of a copy team reaches each member once"
+header "Probe 43 — an alias of a copy team reaches each member once"
 ##############################################################################
 # Counted on disk, since probe 41 deactivates Carol, which ends her session.
 if should_run 43; then
@@ -2392,7 +2392,7 @@ if should_run 43; then
     if [ "$TEAMS" != ready ]; then
         no_teams
     elif ! printf '%s' "$extras" | grep -qF "\"$sales_extra\""; then
-        fail "Sales did not get the extra address <$sales_extra>: $(oneline "$extras")"
+        fail "Sales did not get the alias <$sales_extra>: $(oneline "$extras")"
     elif [ "$(printf '%s\n' "$sent" | grep -c '^250 2\.1\.5' || true)" != 3 ]; then
         fail "another server's three recipients were not all taken: $(oneline "$sent")"
     elif [ -n "$wrong" ]; then
@@ -2405,7 +2405,7 @@ else
 fi
 
 ##############################################################################
-header "Probe 44 — an internal-only team's extra address refuses outside mail with 5.7.1, as its address does"
+header "Probe 44 — an internal-only team's alias refuses outside mail with 5.7.1, as its address does"
 ##############################################################################
 if should_run 44; then
     team_people
@@ -2415,7 +2415,7 @@ if should_run 44; then
     if [ "$TEAMS" != ready ]; then
         no_teams
     elif ! printf '%s' "$extras" | grep -qF "\"$billing_extra\""; then
-        fail "Billing did not get the extra address <$billing_extra>: $(oneline "$extras")"
+        fail "Billing did not get the alias <$billing_extra>: $(oneline "$extras")"
     elif ! printf '%s\n' "$outside" | grep -q "^550 5\.7\.1 <$billing_extra>" ||
         ! printf '%s\n' "$outside" | grep -q "^550 5\.7\.1 <$BILLING>"; then
         fail "another server's RCPT TO <$billing_extra> and <$BILLING> did not both get 550 5.7.1: $(oneline "$outside")"
@@ -2429,10 +2429,10 @@ else
 fi
 
 ##############################################################################
-header "Probe 45 — an extra address of a team mailbox does not log in, over IMAP or on 587"
+header "Probe 45 — an alias of a team mailbox does not log in, over IMAP or on 587"
 ##############################################################################
 # A team mailbox opens only with its main address. The same app password opens it as <$DESK> on IMAP and on 587, so a
-# refusal is about the extra address. A new app password of Bob's, since probe 41 deletes the one team_mailbox made.
+# refusal is about the alias. A new app password of Bob's, since probe 41 deletes the one team_mailbox made.
 # smtp587 <dialog>: the dialog on 587 after STARTTLS, which s_client sends itself.
 smtp587() {
     printf '%b' "$1" | openssl s_client -connect "localhost:$PORT_SUBMISSION" -starttls smtp -quiet -crlf 2>/dev/null
@@ -2451,7 +2451,7 @@ if should_run 45; then
     if [ "$MAILBOX" != ready ] || [ -z "$key" ]; then
         no_mailbox
     elif ! printf '%s' "$extras" | grep -qF "\"$desk_extra\""; then
-        fail "Desk did not get the extra address <$desk_extra>: $(oneline "$extras")"
+        fail "Desk did not get the alias <$desk_extra>: $(oneline "$extras")"
     elif ! imap_opened "$imap_main" || ! printf '%s\n' "$smtp_main" | grep -q '^235'; then
         fail "Bob's app password does not open <$DESK> over IMAP and on 587, so a refusal proves nothing: $(oneline "$imap_main $smtp_main")"
     elif ! imap_refused "$imap_extra"; then
@@ -2466,7 +2466,7 @@ else
 fi
 
 ##############################################################################
-header "Probe 46 — an extra address removed through the API is refused at RCPT with 5.1.1"
+header "Probe 46 — an alias removed through the API is refused at RCPT with 5.1.1"
 ##############################################################################
 if should_run 46; then
     team_people
@@ -2478,7 +2478,7 @@ if should_run 46; then
     if [ "$TEAMS" != ready ]; then
         no_teams
     elif ! printf '%s' "$added" | grep -qF "\"$gone_extra\"" || ! printf '%s\n' "$before" | grep -q '^250 2\.1\.5'; then
-        fail "Sales's extra address <$gone_extra> was not added and taken before the removal: $(oneline "$added $before")"
+        fail "Sales's alias <$gone_extra> was not added and taken before the removal: $(oneline "$added $before")"
     elif [ -z "$removed" ] || printf '%s' "$removed" | grep -qF "\"$gone_extra\""; then
         fail "removing <$gone_extra> from Sales did not take: $(oneline "$removed")"
     elif ! printf '%s\n' "$after" | grep -q "^550 5\.1\.1 <$gone_extra>"; then
