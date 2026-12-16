@@ -290,15 +290,19 @@ Accepted: documents, boards and chats stay out, also when picked by hand, and a 
 
 ## Compress writes the same zip into the folder
 
-**Compress** on a file, a folder or a selection within one folder puts the zip beside them, named as Finder names it: `photo.jpg.zip` for one item, `Archive.zip` for more. `compressPaths` (`apps/api/src/lib/drive/zip-download.ts`) walks with the download's `zipEntries`, so the access rule, the session check, the note and what stays out are the same. Its chunks go to `createFileFromData`, the way any made file enters Drive: through a temp file that a failure removes, under a free name such as `Archive (2).zip`, with write access on the folder checked before the first byte. A failure therefore leaves nothing behind, and no half zip ever shows.
+**Compress** on a file, a folder or a selection within one folder puts the zip beside them, named as Finder names it: `photo.jpg.zip` for one item, `Archive.zip` for more. `compressPaths` (`apps/api/src/lib/drive/zip-download.ts`) walks with the download's `zipEntries`, so the access rule, the session check, the note and what stays out are the same. Its chunks go to `createFileFromData`, the way any made file enters Drive: through a temp file that a failure removes, under a free name such as `Archive (2).zip`, with write access on the folder checked once, before the first byte. A failure while the zip is made leaves nothing behind, and no half zip ever shows.
 
 **The quota holds it, not the upload cap.** The cap, 35 MB by default, limits one uploaded file, and would refuse most folders. So Compress is held to the room left in the drive alone, as a folder's copy is. The size is known only at the end, so the bytes are counted as they come and the write stops with a 507 once they pass the room, which is read once at the start.
 
-The request lasts as long as the work, so the route lifts the idle timeout as the bulk routes do, and it holds the Home. A Home that closes ends it through the signal its storage reads take. Nothing waits on a slow browser, so closing the tab doesn't end it and the zip still lands.
+The request lasts as long as the work, so the route lifts the idle timeout as the bulk routes do, and it holds the Home. A Home that closes ends the walk through the signal its storage reads take, but not the write of the finished zip into storage. Nothing waits on a slow browser, so closing the tab doesn't end it and the zip still lands.
 
 Accepted: a write from elsewhere during a Compress is not in the room it read, so the two together can overshoot the quota, as two single writes already can. Reopen if drives end far over their quota.
 
 Accepted: a zip can be far larger than any upload, and a copy inside an `s3` bucket takes at most 5 GB and 120 s. So Duplicate or Copy to… of a larger zip in that bucket fails with a 503, while the zip itself still downloads. Reopen if people copy such zips.
+
+Accepted: the finished zip goes into an `s3` bucket with one direct PUT, which can't be aborted and isn't tried again ([KNOWN-ISSUES.md](KNOWN-ISSUES.md)). One the bucket refuses answers a 500 and leaves nothing. A server that stops or a Home that closes during the PUT can leave an object no row names, as with an upload, only larger. Reopen if people make zips of many GB on `s3`.
+
+Accepted: on `local` the finished zip is copied into place under the tree lock, so a rename or a move waits for that one copy, and the disk holds the zip twice for a moment. Reopen if people see Drive stall after a large Compress.
 
 ## A streamed zip compresses nothing and avoids what older readers refuse
 
