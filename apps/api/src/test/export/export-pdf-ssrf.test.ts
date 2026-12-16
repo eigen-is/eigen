@@ -4,12 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
+import type { VectorElement } from '@workspace/lib/vector';
 import * as Y from 'yjs';
 import { parseXml } from '../../lib/core/xml';
 import { toTransferableText } from '../../lib/document/transform/protocol';
 import { renderEigenslidesHtml } from '../../lib/export/canvas/transform';
 import { renderEigendocExport } from '../../lib/export/doc/transform';
 import { drawnCodePoints, slicesFaceCss } from '../../lib/export/fonts';
+import { exportHtmlDocument } from '../../lib/export/html-document';
 import { sanitizeExportHtml, sanitizeExportMedia, sanitizeSceneHtml } from '../../lib/export/sanitize';
 import { htmlToPdf } from '../../lib/export/weasyprint';
 import { buildGoldenDeckScene, seedDeckDoc, seedEigendoc } from '../fixtures/golden-documents';
@@ -89,12 +91,24 @@ describe('export sanitize — SSRF surface', () => {
 
     test("a shape's text is filtered to the text box's tags, and an element with no text skips the filter", () => {
         const scene = buildGoldenDeckScene();
-        const [first, second] = scene.elements.filter((el) => el.type === 'rectangle' && el.autoFit);
+        const [first, second] = scene.elements.flatMap((el) => (el.type === 'rectangle' && el.autoFit ? [el] : []));
         const shape = { ...first, autoFit: false, html: '<p>Shape</p><table><tr><td>x</td></tr></table>' };
+        const shapes: VectorElement[] = [
+            shape,
+            { ...shape, type: 'ellipse' },
+            { ...shape, type: 'diamond' },
+            { ...shape, type: 'pie', startAngle: 0, sweepAngle: 90 },
+            { ...shape, type: 'path', path: 'M 0 0 L 1 0 L 1 1 Z', closed: true },
+        ];
         const empty = { ...second, html: '' };
-        const [kept, skipped] = sanitizeSceneHtml({ ...scene, elements: [shape, empty] }).elements;
-        expect(kept).toMatchObject({ type: 'rectangle', html: '<p>Shape</p>x' });
-        expect(skipped).toBe(empty);
+        const kept = sanitizeSceneHtml({ ...scene, elements: [...shapes, empty] }).elements;
+        expect(kept.slice(0, -1)).toEqual(shapes.map((el) => ({ ...el, html: '<p>Shape</p>x' })));
+        expect(kept.at(-1)).toBe(empty);
+    });
+
+    test("a document's name can't close the <title> it stands in", () => {
+        const html = exportHtmlDocument({ title: '</title><h1>x</h1>', css: '', body: '', cssFamilies: [] });
+        expect(html).toContain('<title>&lt;/title&gt;&lt;h1&gt;x&lt;/h1&gt;</title>');
     });
 });
 
@@ -566,6 +580,11 @@ describe('export sanitize — SVG media <use> depth', () => {
             'a <use> of a <use>',
             '<defs><path id="p" d="M0 0"/><use id="u" href="#p"/></defs><use href="#u"/>',
             ['<use id="u" href="#p"/>'],
+        ],
+        [
+            'a <use> of a group that holds one two levels down',
+            '<defs><path id="p" d="M0 0"/><g id="g"><g><use href="#p"/></g></g></defs><use href="#g"/>',
+            ['<use href="#p"/>'],
         ],
         ['a <use> with a missing target', '<use href="#nowhere"/>', []],
         [

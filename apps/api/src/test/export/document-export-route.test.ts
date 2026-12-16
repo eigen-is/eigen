@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { inflateSync } from 'node:zlib';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { EXPORT_SUMMARY_HEADER } from '@workspace/lib/types/drive-convert';
@@ -8,6 +8,8 @@ import { writeMathml } from '@workspace/math';
 import type { Sharp } from 'sharp';
 import sharp from 'sharp';
 import { openZip } from '../../lib/core/zip';
+import type { DocumentTransformResponse } from '../../lib/document/transform/protocol';
+import { documentTransformRunner } from '../../lib/document/transform/runner';
 import { EXPORT_CSP } from '../../lib/export/sanitize';
 import { htmlToPdf } from '../../lib/export/weasyprint';
 import { getHome } from '../../lib/home/get-home';
@@ -84,10 +86,11 @@ beforeAll(async () => {
     await seedDocumentMedia(hatchedDeck.mount, hatchedDeck.path, GOLDEN_MEDIA_NAME, TEST_PNG_BYTES);
 });
 
-function exportRequest(pathId: string, format: string) {
+function exportRequest(pathId: string, format: string, signal?: AbortSignal) {
     return authedRequest(
         ctx.alice.user.sessionToken,
         `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/export/${format}`,
+        { signal },
     );
 }
 
@@ -132,6 +135,29 @@ describe('Eigendoc export route — response contract', () => {
         const res = await exportRequest(docPath.id, format);
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('not supported');
+    });
+
+    // The client leaves once the runner has the job. The runner also takes background reindexes, so only exports count.
+    test('an export whose client is gone is canceled, not rendered', async () => {
+        const controller = new AbortController();
+        const exports: Promise<DocumentTransformResponse>[] = [];
+        const real = documentTransformRunner.run.bind(documentTransformRunner);
+        const run = spyOn(documentTransformRunner, 'run').mockImplementation((request, opts) => {
+            const job = real(request, opts);
+            if (request.kind === 'export') {
+                exports.push(job);
+                controller.abort();
+            }
+            return job;
+        });
+        try {
+            await exportRequest(docPath.id, 'docx', controller.signal);
+            expect(await Promise.all(exports)).toEqual([
+                { ok: false, error: expect.objectContaining({ code: 'canceled' }) },
+            ]);
+        } finally {
+            run.mockRestore();
+        }
     });
 });
 
