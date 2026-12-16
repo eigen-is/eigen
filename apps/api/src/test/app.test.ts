@@ -1,8 +1,8 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { EXPORT_SUMMARY_HEADER } from '@workspace/lib/types/drive-convert';
-import { authedRequest, driveGet, driveUpload, getTestContext } from './setup';
+import { authedRequest, driveGet, driveUpload, getTestContext, listenOnPort, stopListening } from './setup';
 
 describe('CORS', () => {
     test('a cross-origin download exposes its Content-Disposition and an export summary, so the dev client reads both', async () => {
@@ -25,6 +25,42 @@ describe('CORS', () => {
         const exposed = (res.headers.get('Access-Control-Expose-Headers') ?? '').toLowerCase().split(/\s*,\s*/);
         expect(exposed).toContain('content-disposition');
         expect(exposed).toContain(EXPORT_SUMMARY_HEADER.toLowerCase());
+    });
+});
+
+// CORS covers no WebSocket, and a browser sends the session cookie from a page on a sibling subdomain, such as a login
+// system's. Needs a real listening server, since only that upgrades a request.
+describe('A WebSocket', () => {
+    let port: number | undefined;
+
+    beforeAll(() => {
+        port = listenOnPort();
+    });
+
+    afterAll(async () => {
+        await stopListening();
+    });
+
+    test.each([
+        { from: "an app's own page", origin: 'http://localhost:3001', opens: true },
+        { from: 'a client that is no browser', origin: undefined, opens: true },
+        { from: 'a page of another site', origin: 'https://sso.example.org', opens: false },
+        { from: 'a sandboxed page', origin: 'null', opens: false },
+    ])('asked for by $from opens: $opens', async ({ origin, opens }) => {
+        const { user } = (await getTestContext()).alice;
+        const cookie = `better-auth.session_token=${user.sessionToken}`;
+        // Bun's WebSocket takes headers, which the DOM type the compiler sees does not know. The document need not
+        // exist: its check comes after the upgrade.
+        const ws: WebSocket = Reflect.construct(WebSocket, [
+            `ws://localhost:${port}/ws/collab/${user.id}/default/${crypto.randomUUID()}`,
+            { headers: origin === undefined ? { cookie } : { cookie, origin } },
+        ]);
+        const opened = await new Promise<boolean>((resolve) => {
+            ws.onopen = () => resolve(true);
+            ws.onclose = () => resolve(false);
+        });
+        ws.close();
+        expect(opened).toBe(opens);
     });
 });
 

@@ -13,7 +13,7 @@ import { getTrustedOrigins } from './lib/auth/auth';
 import { caldavRouter } from './lib/caldav/caldav-router';
 import { carddavRouter } from './lib/carddav/carddav-router';
 import { isProduction } from './lib/config/env';
-import { handleApiError } from './lib/core/errors';
+import { ApiError, handleApiError } from './lib/core/errors';
 import { webdavRouter } from './lib/webdav/webdav-router';
 import { betterAuth } from './routes/auth';
 import { backupRouter } from './routes/backup';
@@ -98,6 +98,15 @@ export const app = new Elysia({
             exposeHeaders: ['Content-Disposition', EXPORT_SUMMARY_HEADER, 'ETag'],
         }),
     )
+    // CORS covers no WebSocket, and a page on a sibling subdomain sends the session cookie too. Only a browser names an
+    // origin, so a client without one stays welcome.
+    .onRequest(({ request }) => {
+        if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return;
+        const origin = request.headers.get('origin');
+        if (origin !== null && !getTrustedOrigins().includes(origin)) {
+            throw new ApiError(403, 'This page may not open a WebSocket here');
+        }
+    })
     .use(
         rateLimit({
             duration: 60_000,

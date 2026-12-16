@@ -164,6 +164,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Team mounts** — team members can no longer read a team mount's S3 secret in the team's settings, which the fix in 0.3.3 missed. Only the owner backs up or downloads a team, whose backup holds that secret
 - **S3 secrets** — a saved S3 secret is never shown again, in **Settings** or in a team's **Edit mount**. Leave the field empty to keep it while the bucket and prefix stay the same. A new team mount asks for its secret
 - **Crafted mails** — a mail written to overload the server can no longer hold it up for everyone, when it arrives or when someone opens it
+- **Open documents** — a website on a sibling subdomain of your server, such as a login system's, can no longer open a document in Docs, Sheets, Slides, Stickies or Vector as the person signed in
 
 ## [0.5.1] - 2026-12-09
 
