@@ -10,13 +10,12 @@ import { ApiError, eventLoopTurn, storageUnavailable } from '../core';
 import type { ZipStreamEntry } from '../core/zip';
 import { zipResponse } from '../core/zip-response';
 import type { Mount } from '../mount';
-import { foldName } from '../mount/names';
 import { readFreshest } from '../mount/temp-files';
 import { openStorageFile } from '../storage';
 import { getSessionUser } from '../user';
 import type { DriveLike } from './get-drive';
 import type { LinkDrive } from './link-drive';
-import { getUniqueFileName } from './naming';
+import { uniqueNames } from './naming';
 
 type ReadDrive = DriveLike | LinkDrive;
 
@@ -160,19 +159,12 @@ async function* zipEntries(
     yield { name: NOTE_NAME, modified: new Date(), data };
 }
 
-// The picks at the top of the zip. Two can have one name, as a search finds items of many folders, so the second is
-// numbered. The name given last is kept per name, so thousands of one name don't each count from the start.
+// The picks at the top of the zip. Two can have one name, as a search finds items of many folders.
 function topItems(picks: readonly DrivePath[]): ZipItem[] {
-    const given = new Map([[foldName(NOTE_NAME), NOTE_NAME]]);
-    return picks.map((path) => {
-        // A document takes no name in the zip.
-        if (isDocumentType(path.type)) return { path, name: path.name };
-        const folded = foldName(path.name);
-        const last = given.get(folded);
-        const name = last === undefined ? path.name : getUniqueFileName(last, (free) => given.has(foldName(free)));
-        given.set(folded, name).set(foldName(name), name);
-        return { path, name };
-    });
+    const nameOf = uniqueNames();
+    nameOf(NOTE_NAME);
+    // A document takes no name in the zip.
+    return picks.map((path) => ({ path, name: isDocumentType(path.type) ? path.name : nameOf(path.name) }));
 }
 
 // What becomes of an Eigen document, board or chat: a line in the note.

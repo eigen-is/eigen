@@ -77,3 +77,16 @@ export function getUniqueFileName(name: string, isTaken: (candidate: string) => 
     }
     return fitName(base, ` (${Date.now()})${ext}`);
 }
+
+// Hands out each name as it is, or numbered when one given before folds alike. The name given last is kept per name, so
+// thousands of one name don't each count from the start.
+export function uniqueNames(): (name: string) => string {
+    const given = new Map<string, string>();
+    return (name) => {
+        const folded = foldName(name);
+        const last = given.get(folded);
+        const free = last === undefined ? name : getUniqueFileName(last, (candidate) => given.has(foldName(candidate)));
+        given.set(folded, free).set(foldName(free), free);
+        return free;
+    };
+}
