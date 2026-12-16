@@ -21,9 +21,9 @@ The sidebar and the message list now show the team's mail. To go back, pick your
 
 ## Answer as the team
 
-You write from the mailbox that's on screen. In the team's mailbox, **Compose**, **Reply**, and **Forward** all send from the team's address, and the **From** line shows it. The message is kept in the team's **Sent**, so your colleagues see what was answered.
+You write from the mailbox that's on screen, so in the team's mailbox from the team's address, which the **From** line shows. The message is kept in the team's **Sent**, so your colleagues see what was answered.
 
-If your team has email aliases, such as `press@` beside `support@`, their mail lands in this mailbox too, and you can write from them. Click the **From** line and pick the address. A reply starts from the alias the message was sent to, unless it went to the team's main address too. **Reply all** leaves the team's addresses out.
+If your team has email aliases, such as `press@` beside `support@`, their mail lands in this mailbox too, and you can write from them. Click the **From** line and pick the address. A reply starts from the alias the message was sent to, unless it also went to the main address or to a second alias. **Reply all** leaves the team's addresses out.
 
 To answer as yourself, forward the message to your own address and reply from there.
 
@@ -39,6 +39,6 @@ New mail in a team mailbox sends no notification. Instead, a dot at the top of t
 
 ## Use your own mail app
 
-You can add the team mailbox to Thunderbird, Apple Mail, or your phone with one of your own app passwords. Sign in with the team's main address, not an alias. To send from an alias there, add it to the team's account in your mail app yourself. Not every app can. See [Add a team mailbox](/support/connect/mail-client#add-a-team-mailbox).
+You can add the team mailbox to Thunderbird, Apple Mail, or your phone with one of your own app passwords. Sign in with the team's main address, not an alias. To send from an alias there, check that your app lets you add another address to an account, often called an identity, and add the alias. See [Add a team mailbox](/support/connect/mail-client#add-a-team-mailbox).
 
 To save all of the team's mail to your computer, see [Download a whole mailbox](/support/mail/download-your-mailbox).

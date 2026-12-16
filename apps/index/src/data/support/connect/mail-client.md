@@ -56,7 +56,7 @@ Add a [team mailbox](/support/mail/team-mailbox) to your mail app as an account 
 
 Your main password doesn't open a team mailbox. What you send from this account goes out from the team's address.
 
-To send from one of the team's email aliases, such as `press@`, add the alias to this account in your mail app as another address you send from. Apps call it an identity or an extra address. Keep signing in with the team's main address. Not every app can add an address this way.
+To send from one of the team's email aliases, such as `press@`, check that your mail app lets you add another address to an account, often called an identity. Add the alias to this account that way, and keep signing in with the team's main address.
 
 ## If something doesn't work
 
