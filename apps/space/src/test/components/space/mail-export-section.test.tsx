@@ -1,5 +1,5 @@
 // The Download your mail section: a row for each mailbox the user reads in Mail, their own and each team's, named and
-// addressed as Mail names them, whose button downloads that mailbox. Rows wait for the team mailboxes, and those that
+// addressed as Mail names them, whose button downloads that mailbox by its address. Rows wait for the team mailboxes, and those that
 // failed to load can be asked for again.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -18,11 +18,11 @@ let accounts: { accounts: Account[]; isPending: boolean; error: Error | null } =
     error: null,
 };
 const refetch = mock(() => {});
-const exportMailbox = mock((_ownerId: string) => {});
+const submitDownload = mock((_url: string, _what: string) => {});
 afterEach(() => {
     accounts = { accounts: [OWN], isPending: false, error: null };
     refetch.mockClear();
-    exportMailbox.mockClear();
+    submitDownload.mockClear();
 });
 
 // A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
@@ -30,9 +30,13 @@ const realMail = { ...(await import('@workspace/lib/mail')) };
 mock.module('@workspace/lib/mail', () => ({
     ...realMail,
     useMailAccounts: () => ({ ...accounts, refetch }),
-    useExportMailbox: () => exportMailbox,
 }));
-afterAll(() => mock.module('@workspace/lib/mail', () => realMail));
+const realDownload = { ...(await import('@workspace/lib/download')) };
+mock.module('@workspace/lib/download', () => ({ ...realDownload, submitDownload }));
+afterAll(() => {
+    mock.module('@workspace/lib/mail', () => realMail);
+    mock.module('@workspace/lib/download', () => realDownload);
+});
 
 const { act, createElement } = await import('react');
 const { MailExportSection } = await import('../../../components/space/mail-export-section');
@@ -78,7 +82,9 @@ test("a row's Download downloads that row's mailbox", async () => {
     accounts = { ...accounts, accounts: [OWN, SUPPORT] };
     const section = await renderSection();
     await act(async () => downloads(section)[1]?.click());
-    expect(exportMailbox.mock.calls).toEqual([['team_support']]);
+    expect(submitDownload.mock.calls).toEqual([
+        [expect.stringMatching(/\/mail\/team_support\/export$/), '"support@example.com"'],
+    ]);
 });
 
 test('team mailboxes that failed to load are asked for again', async () => {

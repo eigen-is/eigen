@@ -17,7 +17,7 @@ Save every message in a mailbox to your computer as one zip file. You can downlo
 2. Under **Download your mail**, find the mailbox. Each one shows its name and address.
 3. Click **Download** next to it.
 
-Your browser saves the zip, named after the mailbox's address. A large mailbox takes a while, and your browser's downloads show how far it has come.
+Your browser saves the zip, named after the mailbox's address. A large mailbox takes a while. Once your browser shows the download, you can leave Space and it carries on. If it breaks off, start it again from the beginning.
 
 ## What's in the zip
 

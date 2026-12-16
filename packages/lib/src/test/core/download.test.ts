@@ -1,8 +1,9 @@
 // The name a download saves under comes from the response's Content-Disposition (RFC 6266), which
 // useFileDownload reads off the anchor it clicks. A failed download toasts what the server said, and a
 // proxy's HTML error page reads as its status rather than as markup. submitDownload sends a form into a
-// hidden frame, so the browser saves the answer itself, and hands on a refusal that loads there instead.
-import { afterAll, afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
+// hidden frame, so the browser saves the answer itself. It says for three seconds that the download starts, or until a
+// refusal loads in the frame, which it toasts instead.
+import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { installHappyDom } from '../happy-dom';
 import { renderHook } from '../render-hook';
@@ -11,7 +12,19 @@ const window = installHappyDom();
 
 const realSonnerModule = { ...(await import('sonner')) };
 const toasts: string[] = [];
-mock.module('sonner', () => ({ toast: { error: (message: string) => toasts.push(message) } }));
+let spinning: string[] = [];
+mock.module('sonner', () => ({
+    toast: {
+        error: (message: string) => toasts.push(message),
+        loading: (message: string) => {
+            spinning.push(message);
+            return message;
+        },
+        dismiss: (id: string) => {
+            spinning = spinning.filter((message) => message !== id);
+        },
+    },
+}));
 afterAll(() => {
     mock.module('sonner', () => realSonnerModule);
 });
@@ -27,11 +40,7 @@ afterEach(() => {
 // The form as it was when the browser submitted it, since submitDownload takes it off the page right after.
 type Submitted = { method: string; action: string; fields: [string, string][]; frame: HTMLIFrameElement };
 
-function submitted(
-    fields: Record<string, string>,
-    onRefused: (error: Error) => void = () => {},
-    method?: 'get' | 'post',
-): Submitted {
+function submitted(fields?: Record<string, string>): Submitted {
     const seen: Submitted[] = [];
     const submit = spyOn(window.HTMLFormElement.prototype, 'submit').mockImplementation(() => {
         const form = document.querySelector('form');
@@ -45,7 +54,7 @@ function submitted(
             frame,
         });
     });
-    submitDownload('http://localhost:3000/eigen/zip', fields, onRefused, method);
+    submitDownload('http://localhost:3000/eigen/zip', '"Photos"', fields);
     submit.mockRestore();
     expect(seen).toHaveLength(1);
     return seen[0];
@@ -141,7 +150,12 @@ describe('submitDownload', () => {
     const URL_OF_ZIP = 'http://localhost:3000/eigen/zip';
     const frames = () => document.querySelectorAll('iframe').length;
 
+    beforeEach(() => {
+        jest.useFakeTimers();
+        spinning = [];
+    });
     afterEach(() => {
+        jest.useRealTimers();
         document.body.replaceChildren();
     });
 
@@ -154,6 +168,20 @@ describe('submitDownload', () => {
         ]);
         expect(frame.hidden).toBe(true);
         expect(document.querySelector('form')).toBeNull();
+    });
+
+    test('without fields it is a GET', () => {
+        const { method, action, fields } = submitted();
+        expect([method, action, fields]).toEqual(['get', URL_OF_ZIP, []]);
+    });
+
+    test('says for three seconds that the download starts', () => {
+        submitted();
+        jest.advanceTimersByTime(2999);
+        expect(spinning).toEqual(['Starting download of "Photos"']);
+        jest.advanceTimersByTime(1);
+        expect(spinning).toEqual([]);
+        expect(toasts).toEqual([]);
     });
 
     test('a second download gets a frame of its own, so it never cancels the first', () => {
@@ -170,34 +198,27 @@ describe('submitDownload', () => {
         ['JSON without words', 'application/json', '{"type":"validation"}', 'The download could not start'],
         ['an empty body', 'text/plain', '', 'The download could not start'],
         ["a proxy's HTML page", 'text/html', '502 Bad Gateway', 'The download could not start'],
-    ])('a refusal in %s is handed on and its frame goes', (_name, contentType, text, message) => {
-        const errors: string[] = [];
-        const { frame } = submitted({ ids: 'a' }, (error) => errors.push(error.message));
-        answerWith(frame, { URL: URL_OF_ZIP, contentType, text });
-        expect(errors).toEqual([message]);
-        expect(frames()).toBe(0);
-    });
+    ])(
+        'a refusal in %s takes the place of the starting toast and its frame goes',
+        (_name, contentType, text, message) => {
+            const { frame } = submitted({ ids: 'a' });
+            answerWith(frame, { URL: URL_OF_ZIP, contentType, text });
+            expect(spinning).toEqual([]);
+            expect(toasts).toEqual([message]);
+            expect(frames()).toBe(0);
+        },
+    );
 
     test('a refusal from another origin, which no page may read, still says the download failed', () => {
-        const errors: string[] = [];
-        const { frame } = submitted({ ids: 'a' }, (error) => errors.push(error.message));
+        const { frame } = submitted({ ids: 'a' });
         answerWith(frame, null);
-        expect(errors).toEqual(['The download could not start']);
-    });
-
-    test('a download by GET sends no fields, and its refusal is handed on too', () => {
-        const errors: string[] = [];
-        const { method, action, fields, frame } = submitted({}, (error) => errors.push(error.message), 'get');
-        expect([method, action, fields]).toEqual(['get', URL_OF_ZIP, []]);
-        answerWith(frame, { URL: URL_OF_ZIP, contentType: 'text/plain', text: 'Not a member of this team' });
-        expect(errors).toEqual(['Not a member of this team']);
+        expect(toasts).toEqual(['The download could not start']);
     });
 
     test("the load of the frame's own empty page is no refusal", () => {
-        const errors: string[] = [];
-        const { frame } = submitted({ ids: 'a' }, (error) => errors.push(error.message));
+        const { frame } = submitted({ ids: 'a' });
         answerWith(frame, { URL: 'about:blank', contentType: 'text/html', text: '' });
-        expect(errors).toEqual([]);
+        expect(toasts).toEqual([]);
         expect(frame.isConnected).toBe(true);
     });
 });
