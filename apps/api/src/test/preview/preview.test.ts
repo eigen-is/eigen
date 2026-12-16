@@ -726,7 +726,7 @@ describe('a written preview', () => {
         const untagged = `${path.id}-${path.updatedAt.getTime()}.screen.svg`;
         writeFileSync(join(mount.previewsDir, untagged), '<svg>a neighbour inlined by the old renderer</svg>');
 
-        const served = await getScreenPreview(mount, path, '');
+        const served = await getScreenPreview(mount, path);
         if (served?.type !== 'image') throw new Error('no svg screen preview');
         expect(served.data.toString()).toBe(svg.toString());
         await eventually(
@@ -739,13 +739,13 @@ describe('a written preview', () => {
     test('a screen preview whose file goes as it is read is made again', async () => {
         const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><rect width="2" height="2"/></svg>');
         const { mount, path } = await previewMount('svg-pruned-at-read', 'drawing.svg', 'image/svg+xml', svg);
-        expect((await getScreenPreview(mount, path, ''))?.type).toBe('image');
+        expect((await getScreenPreview(mount, path))?.type).toBe('image');
         const cached = readdirSync(mount.previewsDir).find((name) => name.endsWith('.svg'));
         if (!cached) throw new Error('no cached svg');
         const reads = spyOn(mount, 'readBytes');
         const open = pruneAtOpen(join(mount.previewsDir, cached));
         try {
-            const served = await getScreenPreview(mount, path, '');
+            const served = await getScreenPreview(mount, path);
             if (served?.type !== 'image') throw new Error('no svg screen preview');
             expect(served.data.toString()).toBe(svg.toString());
             expect(reads).toHaveBeenCalledTimes(1);
@@ -913,12 +913,12 @@ describe('one generation per preview', () => {
         const { mount, path } = await previewMount('one-image-generation', 'photo.png', 'image/png', TEST_PNG_BYTES);
         const readFile = spyOn(mount, 'readFile');
         try {
-            const [a, b] = await Promise.all([getScreenPreview(mount, path, ''), getScreenPreview(mount, path, '')]);
+            const [a, b] = await Promise.all([getScreenPreview(mount, path), getScreenPreview(mount, path)]);
             expect(a?.type).toBe('image');
             expect(b?.type).toBe('image');
             expect(readFile).toHaveBeenCalledTimes(1);
 
-            expect((await getScreenPreview(mount, path, ''))?.type).toBe('image');
+            expect((await getScreenPreview(mount, path))?.type).toBe('image');
             expect(readFile).toHaveBeenCalledTimes(1);
         } finally {
             readFile.mockRestore();
