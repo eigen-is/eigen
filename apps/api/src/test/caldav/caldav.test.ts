@@ -6,7 +6,7 @@ import { EVENT_MAX_BYTES } from '../../lib/calendar/resource-store';
 import { ApiError } from '../../lib/core';
 import { REPORT_DATA_BUDGET_BYTES } from '../../lib/dav/report-row';
 import { getHome } from '../../lib/home/get-home';
-import { receiveMailed, storedEvents } from '../calendar-test-helpers';
+import { putResource, receiveMailed, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
@@ -186,6 +186,47 @@ describe('CalDAV', () => {
     test('cross-user access denied', async () => {
         const res = await propfind(`/dav/calendars/${bob.id}/`, undefined, { Depth: '1' });
         expect(res.status).toBe(403);
+    });
+
+    // Every method checks for itself that the path names the home of the user who signed in.
+    test.each([
+        ['PROPFIND', ''],
+        ['PROPFIND', '/'],
+        ['GET', '/event.ics'],
+        ['PUT', '/event.ics'],
+        ['DELETE', '/event.ics'],
+        ['DELETE', '/'],
+        ['REPORT', '/'],
+        ['MKCALENDAR', '/'],
+        ['PROPPATCH', '/'],
+    ])("%s on somebody else's calendar%s is refused", async (method, tail) => {
+        const { calendar } = await getHome(bob.id);
+        const shared = await calendar.createCalendar({ name: 'Bob alone', color: '#2563eb' });
+        await calendar.updateCalendar(shared.id, { shares: [{ targetId: alice.email, permission: 'write' }] });
+        const uid = crypto.randomUUID();
+        await putResource(calendar, shared.id, 'event.ics', ics(uid, 'Private'));
+
+        const body = method === 'GET' ? undefined : ics(uid, 'Hijacked');
+        const res = await dav(method, `/dav/calendars/${bob.id}/${shared.id}${tail}`, body);
+        expect(res.status).toBe(403);
+        expect(await resourceTextOf(calendar, shared.id, 'event.ics')).toContain('SUMMARY:Private');
+    });
+
+    test.each(['', '/calendar'])('the principal of somebody else%s is refused', async (tail) => {
+        expect((await propfind(`/dav/principals/${bob.id}${tail}`)).status).toBe(403);
+    });
+
+    test.each([
+        ['a calendar home', ''],
+        ['a calendar', 'collection'],
+    ])('a GET of %s answers a person who opens it in a browser', async (_what, kind) => {
+        const res = await dav('GET', kind && collection());
+        expect(res.status).toBe(200);
+        expect(await res.text()).toBe('This is a CalDAV endpoint. Use a CalDAV client.');
+    });
+
+    test.each(['PROPFIND', 'REPORT'])('%s of a calendar that does not exist is 404', async (method) => {
+        expect((await dav(method, `${crypto.randomUUID()}/`)).status).toBe(404);
     });
 
     describe('one resource', () => {

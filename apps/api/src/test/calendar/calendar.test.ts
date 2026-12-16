@@ -29,7 +29,16 @@ import {
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, call, eventually, findOrFail, freshUser, getTestContext, present } from '../setup';
+import {
+    assertJson,
+    call,
+    createTestGuest,
+    eventually,
+    findOrFail,
+    freshUser,
+    getTestContext,
+    present,
+} from '../setup';
 
 let ctx: TestContext;
 let alice: TestUser;
@@ -452,6 +461,43 @@ describe('Calendar', () => {
             expect((await put(crypto.randomUUID(), { visible: true })).status).toBe(404);
         });
 
+        test('Bob takes one shared calendar off his list, and nobody else can', async () => {
+            const gone = await sharedCalendar(grant(bob, 'read'));
+            const kept = await sharedCalendar(grant(bob, 'read'));
+            const listed = async () => (await sharedWith(bob)).map((s) => s.calendarId);
+            const { id } = findOrFail(await sharedWith(bob), (s) => s.calendarId === gone.calendarId);
+            const guest = await createTestGuest('Calendar Guest');
+
+            for (const [who, owner, message] of [
+                [charlie, bob, 'ownerId does not match'],
+                [guest, bob, 'Guests cannot access'],
+                [guest, guest, 'Guests cannot access'],
+            ] as const) {
+                const refused = await call(who, 'DELETE', `/calendar/${owner.id}/shared/${id}`);
+                expect(refused.status).toBe(403);
+                expect(await refused.text()).toContain(message);
+            }
+            expect(await listed()).toEqual(expect.arrayContaining([gone.calendarId, kept.calendarId]));
+
+            expect((await call(bob, 'DELETE', `/calendar/${bob.id}/shared/${id}`)).status).toBe(200);
+            const after = await listed();
+            expect(after).not.toContain(gone.calendarId);
+            expect(after).toContain(kept.calendarId);
+        });
+
+        test('only somebody who may write a calendar sees who else it is shared with', async () => {
+            const { calendarId } = await sharedCalendar(grant(bob, 'write'), grant(charlie, 'read'));
+            const accessOf = async (user: TestUser) =>
+                assertJson(await call(user, 'GET', `${calendarsUrl(alice)}/${calendarId}/access`));
+            const shares = [
+                { targetId: testRef(bob.id), permission: 'write' },
+                { targetId: testRef(charlie.id), permission: 'read' },
+            ];
+            expect(await accessOf(alice)).toEqual({ ownerUserId: alice.id, shares });
+            expect(await accessOf(bob)).toEqual({ ownerUserId: alice.id, shares });
+            expect(await accessOf(charlie)).toEqual({ ownerUserId: alice.id, shares: [] });
+        });
+
         const notificationsOf = async (user: TestUser) =>
             assertJson<Notification[]>(await call(user, 'GET', `/notifications/${user.id}`));
 
@@ -548,6 +594,19 @@ describe('Calendar', () => {
             const { calendarId } = await sharedCalendar(grant(bob, 'write'), grant(charlie, 'free-busy'));
             const blocks = await assertJson<FreeBusyBlock[]>(await readRange(charlie, calendarId));
             expect(blocks).toEqual([{ ...ONE_HOUR, status: 'confirmed' }]);
+        });
+
+        test('free-busy permission hides a cancelled event and refuses to open any', async () => {
+            const { calendarId, eventUrl } = await sharedCalendar(grant(charlie, 'free-busy'));
+            await newEvent(alice, calendarId, { title: 'Called off', status: 'cancelled' });
+            const own = await assertJson<CalendarEventOccurrence[]>(await readRange(alice, calendarId));
+            expect(own.map((e) => e.status).sort()).toEqual(['cancelled', 'confirmed']);
+            const blocks = await assertJson<FreeBusyBlock[]>(await readRange(charlie, calendarId));
+            expect(blocks.map((b) => b.status)).toEqual(['confirmed']);
+
+            const opened = await call(charlie, 'GET', eventUrl);
+            expect(opened.status).toBe(403);
+            expect(await opened.text()).toContain('Read permission required');
         });
 
         test('unshare removes from Bob shared list', async () => {
