@@ -28,6 +28,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Changed
 
+- **Updating the images by hand** — update the `postfix` and `api` images together, as `./eigen update` does, or mail apps can no longer send
 - **Admin's sidebar** — pages are grouped under People, Security and Server, and **Backups** and **Landing page** have pages of their own under Server instead of sections in **Settings**. A new page opens at its top
 - **A user's and a team's page in Admin** — a user's details read as plain text, and **Edit** changes the role, removes 2FA, allows SSO or reactivates. **Reset password** and **Sign out everywhere** are buttons under Sign-in, and **Deactivate**, **Delete user** and **Delete team** sit in a Danger zone at the bottom, where the toolbar had small icons. The groups look like those in **Settings**
 - **Backups in Admin** — the backups of the server, a user and a team look and work the same: make one at the top, with every backup below it. **Restore** is a button on each, where you had to hover for a small icon, and for the server it shows the commands with that backup's name in them
