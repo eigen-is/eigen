@@ -8,7 +8,7 @@ import type { Scene } from '../lib/scene';
 import { VIEWPORT } from '../lib/scene';
 
 // The sidebar's empty foot, so the resting pointer lights up no row.
-const REST = { x: 91, y: 448 };
+const REST = { x: 91, y: 560 };
 
 export const adminBackup = {
     name: 'admin-backup',
@@ -21,8 +21,8 @@ export const adminBackup = {
         await page.goto(`${stack.appUrl('admin')}/users`);
         await page.getByText(personaByKey('saar').name).first().dispatchEvent('click');
         await page.getByText('No backups yet.').waitFor();
-        // Scrolled as far down as the panel goes, so the warning, the job's line and the archive fit under Backups.
-        await page.getByRole('heading', { name: 'Storage' }).evaluate((heading) => heading.scrollIntoView());
+        // Scrolled as far down as the panel goes, where it also ends once the archive is gone, so the loop has no jump.
+        await page.getByRole('button', { name: 'Delete user' }).evaluate((button) => button.scrollIntoView());
         await Bun.sleep(2500);
         await cursor.moveTo(REST, { duration: 1 });
     },

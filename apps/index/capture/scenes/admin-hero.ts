@@ -8,7 +8,7 @@ import type { Scene } from '../lib/scene';
 import { VIEWPORT } from '../lib/scene';
 
 // The sidebar's empty foot, so the resting pointer lights up no row.
-const REST = { x: 91, y: 448 };
+const REST = { x: 91, y: 560 };
 
 export const adminHero = {
     name: 'admin-hero',
@@ -31,17 +31,23 @@ export const adminHero = {
         await page.mouse.wheel(0, (await pointOn(saar)).y - VIEWPORT.height / 2);
         await Bun.sleep(900);
         await cursor.click(await pointOn(saar));
-        await page.getByRole('heading', { name: 'Storage' }).waitFor();
-        await Bun.sleep(3000);
+        const storage = page.getByRole('heading', { name: 'Storage' });
+        await storage.waitFor();
+        await Bun.sleep(1500);
+        // The disk she uses sits below the fold, so he scrolls her panel down to it, her teams above it.
+        await cursor.moveTo(await pointOn(page.getByRole('heading', { name: 'Sign-in' })), { duration: 700 });
+        await page.mouse.wheel(0, (await pointOn(storage)).y - VIEWPORT.height / 2);
+        await Bun.sleep(2500);
         await cursor.click(await pointOn(page.getByRole('link', { name: 'Teams' })));
         await page.getByText(TEAM_NAME).first().waitFor();
         await Bun.sleep(1000);
         await cursor.click(await pointOn(page.getByRole('main').getByText(TEAM_NAME)));
         await Bun.sleep(1500);
-        // The members sit below the fold, so he scrolls the team's panel until its drive heads it.
-        await cursor.moveTo(await pointOn(page.getByText('No backups yet.')), { duration: 700 });
-        await page.mouse.wheel(0, (await pointOn(page.getByText('Mounts (1)'))).y - 120);
-        await Bun.sleep(3000);
+        // Its drive shows at the foot of the panel. The members sit below the fold, so he scrolls until they head it.
+        await cursor.moveTo(await pointOn(page.getByRole('heading', { name: 'Mounts (1)' })), { duration: 700 });
+        await Bun.sleep(800);
+        await page.mouse.wheel(0, (await pointOn(page.getByRole('heading', { name: /^Members/ }))).y - 120);
+        await Bun.sleep(2500);
         await cursor.click(await pointOn(page.getByRole('link', { name: 'Users' })));
         await page.getByText(personaByKey('saar').name).first().waitFor();
         await Bun.sleep(800);
