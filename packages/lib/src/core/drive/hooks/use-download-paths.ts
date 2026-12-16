@@ -1,6 +1,6 @@
 // Download a folder or a selection from Drive as one zip, which the browser saves straight to disk while the server
 // streams it. The Drive action runner calls this for its Download row. Documents and chats can't go in a zip, so the
-// ones picked are counted in a toast here; the server's note in the zip names every one left out.
+// ones picked are counted in a toast, as Compress does too; the server's note in the zip names every one left out.
 
 import { getDriveZipUrl } from '@workspace/lib/api';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -13,15 +13,21 @@ import { submitDownload } from '../../download';
 export function useDownloadPaths(): (items: readonly DrivePath[]) => void {
     return useCallback((items) => {
         const [{ ownerId, mountId }] = items;
-        const zipped = items.filter((item) => !isDocumentType(item.type));
-        const what = zipped.length === 1 ? `"${zipped[0].name}"` : `${zipped.length} items`;
-        submitDownload(getDriveZipUrl(ownerId, mountId), what, { ids: items.map((item) => item.id).join(',') });
-        const leftOut = items.length - zipped.length;
-        if (leftOut === 0) return;
+        const ids = items.map((item) => item.id).join(',');
+        submitDownload(getDriveZipUrl(ownerId, mountId), announceZip(items), { ids });
+    }, []);
+}
+
+// Counts the picks that stay out of the zip in a toast, and answers how a toast names the rest.
+export function announceZip(items: readonly DrivePath[]): string {
+    const zipped = items.filter((item) => !isDocumentType(item.type));
+    const leftOut = items.length - zipped.length;
+    if (leftOut > 0) {
         toast.info(
             leftOut === 1
                 ? "1 item can't go in a zip and is left out"
                 : `${leftOut} items can't go in a zip and are left out`,
         );
-    }, []);
+    }
+    return zipped.length === 1 ? `"${zipped[0].name}"` : `${zipped.length} items`;
 }

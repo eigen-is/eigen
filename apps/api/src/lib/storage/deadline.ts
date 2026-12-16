@@ -172,7 +172,8 @@ export async function writeTempWithHash(
     const writer = Bun.file(tempPath).writer({ highWaterMark: 256 * 1024 });
     let size = 0;
     try {
-        const chunks = data instanceof ReadableStream ? readChunks(data) : await openStorageFile(data, opts);
+        const source = data instanceof ReadableStream ? readChunks(data) : data;
+        const chunks = Symbol.asyncIterator in source ? source : await openStorageFile(source, opts);
         for await (const chunk of chunks) {
             size += chunk.byteLength;
             hasher.update(chunk);

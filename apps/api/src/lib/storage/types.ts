@@ -7,8 +7,8 @@ import type { WriteData } from '../core';
 
 export type StorageFile = BunFile | S3File;
 
-// A file's bytes as a write takes them: held in memory, read from storage or streamed from a request.
-export type FileBytes = Buffer | Uint8Array | StorageFile | ReadableStream<Uint8Array>;
+// A file's bytes as a write takes them: held in memory, read from storage, streamed from a request or made on the way.
+export type FileBytes = Buffer | Uint8Array | StorageFile | ReadableStream<Uint8Array> | AsyncGenerator<Uint8Array>;
 
 export interface StorageBackend {
     read(key: string): StorageFile;

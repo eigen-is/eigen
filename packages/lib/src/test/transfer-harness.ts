@@ -40,6 +40,8 @@ export function installTransferHarness(): void {
             success: (message: string) => toasts.push(`success: ${message}`),
             error: (message: string) => toasts.push(`error: ${message}`),
             info: (message: string) => toasts.push(`info: ${message}`),
+            loading: (message: string) => toasts.push(`loading: ${message}`),
+            dismiss: (id: number) => toasts.push(`dismiss: ${toasts[id - 1]}`),
         },
     }));
 

@@ -1,6 +1,6 @@
-// The hooks that change Drive, such as create, upload, copy, move, rename and delete. A rename, move or delete shows
-// in every cached list before it is sent, a new folder once it is answered, and then each joins the burst of its own
-// stream echo, whose refetch puts back what failed. An upload or a copy refreshes its folder once answered. A
+// The hooks that change Drive, such as create, upload, copy, compress, move, rename and delete. A rename, move or
+// delete shows in every cached list before it is sent, a new folder once it is answered, and then each joins the burst
+// of its own stream echo, whose refetch puts back what failed. An upload or a copy refreshes its folder once answered. A
 // selection goes through sendByDrive, one bulk call per drive: when only part of it goes through, the hook says which
 // items did, so a dialog can retry the rest. A taken name gets no toast: the form that typed it says why.
 
@@ -31,6 +31,7 @@ import {
     patchDrivePaths,
 } from './keys';
 import { folderContentQueryConfig } from './reads';
+import { announceZip } from './use-download-paths';
 
 const ITEMS = { one: 'The item', many: 'items' };
 
@@ -242,6 +243,30 @@ export function useDuplicatePaths(): UseMutationResult<DrivePath[], unknown, rea
     return useMutation({
         mutationFn: (sources) => copyEach(queryClient, sources, besideOriginal),
         onError: onMutationError,
+    });
+}
+
+// The items sit in one folder, as the Compress row offers no others, and the zip lands there. It can take minutes, so a
+// toast stays until it is done.
+export function useCompressPaths() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (items: readonly DrivePath[]) => {
+            const [{ ownerId, mountId }] = items;
+            const ids = items.map((item) => item.id);
+            const response = await driveApi({ ownerId })({ mountId }).path.compress.post({ ids });
+            if (response.error) throw new AppError(response);
+            return response.data;
+        },
+        onMutate: (items) => toast.loading(`Compressing ${announceZip(items)}`),
+        onSuccess: (zip, _items, running) => {
+            toast.success(`"${zip.name}" created`, { id: running });
+            invalidateItemCreated(queryClient, zip.ownerId, zip.mountId, zip.parentId, zip.mimeType);
+        },
+        onError: (error, _items, running) => {
+            toast.dismiss(running);
+            onMutationError(error);
+        },
     });
 }
 

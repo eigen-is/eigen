@@ -1,8 +1,8 @@
 // The Drive HTTP routes for the tree itself: a mount's root, listing a folder, creating, uploading, downloading,
-// copying, renaming, moving and deleting, a document's versions and the trash. A route may serve another owner's drive,
-// such as a team drive or a path shared with the user, so it gets its drive from getSharedDrive, which checks the
-// access, and never compares ownerId with user.id itself. A few reads also answer a visitor without a login. Listings
-// across a drive, sharing and file contents such as previews have route files of their own.
+// copying, compressing, renaming, moving and deleting, a document's versions and the trash. A route may serve another
+// owner's drive, such as a team drive or a path shared with the user, so it gets its drive from getSharedDrive, which
+// checks the access, and never compares ownerId with user.id itself. A few reads also answer a visitor without a login.
+// Listings across a drive, sharing and file contents such as previews have route files of their own.
 
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { BulkResult } from '@workspace/lib/types/bulk';
@@ -13,7 +13,7 @@ import { getUploadMaxSize } from '../lib/config/enforcement';
 import { ApiError } from '../lib/core';
 import { getReadDrive, getSharedDrive } from '../lib/drive';
 import { serveFile } from '../lib/drive/serve-file';
-import { serveZip } from '../lib/drive/zip-download';
+import { compressPaths, serveZip } from '../lib/drive/zip-download';
 import { SNAPSHOT_NAME_FORMAT } from '../lib/versioning/timestamp';
 import { betterAuth } from './auth';
 import { bulkIdsSchema, eigenDocTypeSchema, idSchema } from './shared-schemas';
@@ -134,6 +134,15 @@ export const driveRouter = new Elysia({ name: 'drive' })
             }),
             auth: true,
         },
+    )
+    .post(
+        '/drive/:ownerId/:mountId/path/compress',
+        async ({ params, body, request, user, session, server }): Promise<DrivePath> => {
+            server?.timeout(request, 0);
+            const drive = await getSharedDrive(params.ownerId, user);
+            return await compressPaths(drive, params.mountId, body.ids, user, session.id);
+        },
+        { body: t.Object({ ids: bulkIdsSchema }), auth: true },
     )
     .get(
         '/drive/:ownerId/:mountId/file/:pathId/versions',

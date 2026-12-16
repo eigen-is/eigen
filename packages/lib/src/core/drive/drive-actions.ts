@@ -10,6 +10,7 @@ import {
     CopyPlus,
     Download,
     ExternalLink,
+    FileArchive,
     FileDown,
     FolderInput,
     Link,
@@ -28,6 +29,15 @@ import { getDriveItemUrl } from '../api';
 
 const one = ({ items }: DriveActionSubject) => items.length === 1;
 const byName = ({ capabilities }: DriveActionSubject, item: DrivePath) => capabilities.writesByName?.(item) ?? true;
+// What lands beside its source needs a folder there, which a root has not. An item shared with the viewer sits in its
+// owner's folder, where the server refuses the write.
+const writesBeside = ({ items, capabilities, isSharedWithMe }: DriveActionSubject) =>
+    capabilities.canWrite && items.every((item) => item.parentId !== null) && !items.some(isSharedWithMe);
+// One zip of one drive. Documents and chats can't go in.
+const zips = ({ items }: DriveActionSubject) =>
+    items.length <= MAX_BULK_IDS &&
+    !movesAcrossDrives(items, items[0]) &&
+    items.some((item) => !isDocumentType(item.type));
 
 // A row with a plural label is one a multi-selection offers too; the others act on a single item.
 const DRIVE_ACTIONS: readonly DriveAction[] = [
@@ -60,12 +70,15 @@ const DRIVE_ACTIONS: readonly DriveAction[] = [
         pluralLabel: 'Duplicate {n} items',
         icon: CopyPlus,
         group: 'create',
-        // A copy lands beside its source, so a root has no folder to land in. An item shared with the
-        // viewer sits in its owner's folder, where the server refuses the copy.
-        applies: (s) =>
-            s.capabilities.canWrite &&
-            s.items.every((item) => item.parentId !== null) &&
-            !s.items.some(s.isSharedWithMe),
+        applies: writesBeside,
+    },
+    {
+        id: 'compress',
+        label: 'Compress',
+        pluralLabel: 'Compress {n} items',
+        icon: FileArchive,
+        group: 'create',
+        applies: (s) => writesBeside(s) && zips(s) && s.items.every((item) => item.parentId === s.items[0].parentId),
     },
     {
         id: 'move-to',
@@ -93,11 +106,8 @@ const DRIVE_ACTIONS: readonly DriveAction[] = [
         pluralLabel: 'Download {n} items',
         icon: Download,
         group: 'output',
-        // One zip of one drive. A lone file has the file action's Download, and documents and chats can't go in.
-        applies: ({ items }) =>
-            items.length <= MAX_BULK_IDS &&
-            !movesAcrossDrives(items, items[0]) &&
-            (items.length === 1 ? isFolderType(items[0].type) : items.some((item) => !isDocumentType(item.type))),
+        // A lone file has the file action's Download.
+        applies: (s) => zips(s) && (!one(s) || isFolderType(s.items[0].type)),
         visitorAllowed: true,
     },
     {
