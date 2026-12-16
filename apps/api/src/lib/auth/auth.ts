@@ -14,6 +14,7 @@ import {
     CREDENTIAL_PROVIDER_ID,
     MEMBER_NAME_MAX_LENGTH,
 } from '@workspace/lib/constants/auth';
+import { isAdminRole } from '@workspace/lib/types/admin';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
 import {
@@ -80,6 +81,9 @@ const DEV_ORIGINS = [
     'https://localhost',
     ...Array.from({ length: 15 }, (_, index) => `http://localhost:${3000 + index}`),
 ];
+
+// The plugin answers these to any member, but who is an admin and which teams exist are for admins.
+const ROSTER_PATHS = ['/organization/list-teams', '/organization/list-members', '/organization/get-active-member-role'];
 
 // Where an SSO sign-in may send the person back: a page on this server's own origins. The sign-in's state stores it as
 // JSON, so it is bounded and canonical, with no backslash, the one character JSON escapes that canonical form keeps.
@@ -234,7 +238,7 @@ export const auth = betterAuth({
             },
             update: {
                 // The hook gets the changed fields, not the row, so an address no account holds in that very spelling is
-                // a new one. An update that only changes the name or the image has no email.
+                // a new one. An update of other fields, such as 2FA turned on, has no email.
                 before: async (user, ctx) => {
                     if (user.email !== undefined && (await getUserByEmail(user.email))?.email !== user.email) {
                         throw new APIError('BAD_REQUEST', { message: "An account's address can't be changed" });
@@ -274,9 +278,23 @@ export const auth = betterAuth({
             if (ctx.path === '/sign-in/sso' && !ssoStartBody.safeParse(ctx.body).success) {
                 throw new APIError('BAD_REQUEST', { message: 'Sign-in must return to a page of this server' });
             }
-            if (ctx.path !== '/api-key/create') return;
+            const readsRoster = ROSTER_PATHS.includes(ctx.path);
+            if (!readsRoster && ctx.path !== '/api-key/create') return;
             const signedIn = await getSessionFromCtx(ctx);
-            if (!signedIn || hasPassword(getLogins(signedIn.user.id))) return;
+            if (!signedIn) return;
+            const userId = signedIn.user.id;
+            if (readsRoster) {
+                // Every app reads the caller's own role, and names no user for it.
+                const ownRole =
+                    ctx.path === '/organization/get-active-member-role' &&
+                    [undefined, userId].includes(ctx.query?.['userId']);
+                if (ownRole || isAdminRole(await getOrgRole(userId))) return;
+                throw new APIError('FORBIDDEN', { message: 'Admin or owner role required' });
+            }
+            if (isGuest(await getUserById(userId))) {
+                throw new APIError('FORBIDDEN', { message: 'Guests cannot make app passwords' });
+            }
+            if (hasPassword(getLogins(userId))) return;
             if (Date.now() - signedIn.session.createdAt.getTime() >= APP_PASSWORD_FRESH_MS) {
                 throw APIError.from('FORBIDDEN', BASE_ERROR_CODES.SESSION_NOT_FRESH);
             }
@@ -398,8 +416,8 @@ export const auth = betterAuth({
     // Where an SSO failure goes when the sign-in names no page of its own, such as a callback whose state is lost. Its
     // default, the API's own error page, sends a browser to the public site.
     onAPIError: { errorURL: `${getPublicAppUrl('VITE_APP_SPACE_URL', 'http://localhost:3004/space')}/login` },
-    // Each route would get around a rule Eigen keeps elsewhere, such as who holds a role or which ways in a password
-    // reset ends, or is one Eigen does not use.
+    // Each route would get around a rule Eigen keeps elsewhere, such as who holds a role, how long a name may be
+    // or which ways in a password reset ends, or is one Eigen does not use.
     disabledPaths: [
         '/organization/create',
         '/organization/update',
@@ -424,6 +442,7 @@ export const auth = betterAuth({
         '/organization/list-invitations',
         '/organization/list-user-invitations',
         '/unlink-account',
+        '/update-user',
     ],
     secret: getAuthSecret(),
 });

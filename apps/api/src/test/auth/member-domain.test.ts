@@ -7,7 +7,7 @@ import { getUserByEmail, getUserById } from '../../lib/user';
 import { createMember } from '../../lib/user/member';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { authedRequest, createTeam, createTestGuest, extractSessionToken, freshUser, getTestContext } from '../setup';
+import { authedRequest, createTeam, freshUser, getTestContext } from '../setup';
 
 // A member's address is on a member domain and never changes; a guest's is outside and never changes either.
 describe('Member addresses', () => {
@@ -47,13 +47,6 @@ describe('Member addresses', () => {
         expect(await getUserByEmail(email)).toBeNull();
     });
 
-    test('a guest changes their name', async () => {
-        const guest = await createTestGuest('Renaming Guest');
-        const res = await post(guest.sessionToken, '/auth/update-user', { name: 'Jan Renamed' });
-        expect(res.status).toBe(200);
-        expect((await getUserById(guest.id))?.name).toBe('Jan Renamed');
-    });
-
     test('no server path changes an address, and an update that repeats it passes', async () => {
         const { internalAdapter } = await auth.$context;
         const moved = `moved-${crypto.randomUUID()}@test.eigen.is`;
@@ -86,12 +79,10 @@ describe('Member addresses', () => {
         const kept = await freshUser('Kept');
         const outside = `kept-${crypto.randomUUID()}@other.org`;
         getAuthDrizzleDb().update(userSchema).set({ email: outside }).where(eq(userSchema.id, kept.id)).run();
-        const signIn = await auth.api.signInEmail({
-            returnHeaders: true,
-            body: { email: outside, password: 'testpassword123' },
-        });
-        expect(signIn.response.user.id).toBe(kept.id);
-        const res = await post(extractSessionToken(signIn.headers), '/auth/update-user', { name: 'Kept Renamed' });
-        expect(res.status).toBe(200);
+        const signIn = await auth.api.signInEmail({ body: { email: outside, password: 'testpassword123' } });
+        expect(signIn.user.id).toBe(kept.id);
+        const { internalAdapter } = await auth.$context;
+        await internalAdapter.updateUser(kept.id, { email: outside, name: 'Kept Renamed' });
+        expect((await getUserById(kept.id))?.name).toBe('Kept Renamed');
     });
 });
