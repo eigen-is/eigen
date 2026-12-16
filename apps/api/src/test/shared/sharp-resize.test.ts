@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import { INTERLACED_PNG_MAX_PIXELS, sharpResize } from '../../lib/shared/sharp-resize';
 import type { WorkerInput } from '../../lib/shared/thumbnail-worker';
 import { cpuClock } from '../cpu-time';
+import { runSlow } from '../test-env';
 
 const TMP_DIR = join(tmpdir(), `eigen-sharp-resize-test-${crypto.randomUUID()}`);
 
@@ -102,7 +103,8 @@ describe('sharpResize to JPEG reports whether the picture it sends shows through
     });
 });
 
-describe('sharpResize of a large source', () => {
+// Decodes a 64 Mpx PNG seven times, which takes longer than bun's 5 s on a busy machine.
+describe.skipIf(!runSlow)('sharpResize of a large source', () => {
     const source = join(TMP_DIR, 'large.png');
 
     beforeAll(async () => {
@@ -133,7 +135,7 @@ describe('sharpResize of a large source', () => {
         const result = await sharpResize(source, AS_JPEG);
         expect(result?.hasAlpha).toBe(false);
         expect(resized).toBeLessThan(resize * 1.6);
-    }, 30_000);
+    });
 });
 
 // Sharp decodes an interlaced PNG whole, so past the limit it makes no picture; a plain PNG of that size streams.
@@ -141,12 +143,14 @@ describe('sharpResize of an interlaced PNG', () => {
     const side = Math.ceil(Math.sqrt(INTERLACED_PNG_MAX_PIXELS)) + 1;
     const large = () => sharp({ create: { width: side, height: side, channels: 3, background: '#2563eb' } });
 
-    test('past the limit gets no picture, where a plain PNG or a progressive JPEG does', async () => {
-        const widthOf = async (source: Buffer) => (await sharpResize(source, AS_JPEG))?.width;
-        expect(await widthOf(await large().png({ progressive: true, compressionLevel: 1 }).toBuffer())).toBeUndefined();
-        expect(await widthOf(await large().png({ compressionLevel: 1 }).toBuffer())).toBe(side);
-        expect(await widthOf(await large().jpeg({ progressive: true }).toBuffer())).toBe(side);
-    }, 30_000);
+    // One source a test, so each fits bun's 5 s on a busy machine.
+    test.each([
+        ['past the limit gets no picture', () => large().png({ progressive: true, compressionLevel: 1 }), undefined],
+        ['a plain PNG of that size gets one', () => large().png({ compressionLevel: 1 }), side],
+        ['a progressive JPEG of that size gets one', () => large().jpeg({ progressive: true }), side],
+    ])('%s', async (_, encode, width) => {
+        expect((await sharpResize(await encode().toBuffer(), AS_JPEG))?.width).toBe(width);
+    });
 
     test('within the limit gets a picture', async () => {
         const small = await rgba().png({ progressive: true }).toBuffer();

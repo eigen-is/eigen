@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
 import { getAvatarsDir } from '../../lib/config/paths';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import type { TestContext } from '../setup';
 import { addMember, authedRequest, createTeam, getTestContext, TEST_PNG_BYTES } from '../setup';
 
@@ -19,7 +19,7 @@ describe('Team Avatar', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const orgId = getServerConfig()!.orgId;
+        const orgId = getPublicConfig().orgId;
 
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
@@ -42,7 +42,8 @@ describe('Team Avatar', () => {
         const avatarRes = await ctx.app.handle(new Request(`http://localhost/p/avatar/${teamOwnerId(teamId)}`));
         expect(avatarRes.status).toBe(200);
         expect(avatarRes.headers.get('Content-Type')).toBe('image/webp');
-        expect((await avatarRes.arrayBuffer()).byteLength).toBeGreaterThan(0);
+        const stored = fs.readFileSync(path.join(getAvatarsDir(), `${teamOwnerId(teamId)}.webp`));
+        expect(new Uint8Array(await avatarRes.arrayBuffer())).toEqual(new Uint8Array(stored));
     });
 
     // A write into the file keeps its inode, and a reader then sees it half-written. A rename brings a new one.

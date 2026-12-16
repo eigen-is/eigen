@@ -9,7 +9,7 @@ import { sendMail } from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, extractSessionToken, getTestContext } from '../setup';
+import { assertJson, authedRequest, extractSessionToken, getTestContext } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
 
 async function resolveUserId(res: Response): Promise<string> {
@@ -32,9 +32,12 @@ describe('Demo mode', () => {
         orgId = config.orgId;
     });
 
-    // Restore the toggle after every test — a leaked EIGEN_DEMO would 403 api-key creation and
-    // skip sendMail across the rest of the shared suite.
-    restoreEnvAfterEach(['EIGEN_DEMO']);
+    // A leaked EIGEN_DEMO would 403 api-key creation and skip sendMail for the rest of the worker.
+    restoreEnvAfterEach(['EIGEN_DEMO', 'MAIL_ENABLED', 'PRODUCTION', 'SMTP_HOST']);
+
+    async function config(): Promise<{ demoMode: boolean; mailEnabled: boolean }> {
+        return assertJson(await ctx.app.handle(new Request('http://localhost/p/config')));
+    }
 
     // Optional X-Real-IP so loop tests spread across distinct IPs and never trip the per-IP
     // entry limiter (10/min); the burst test reuses one dedicated IP to prove the cap.
@@ -48,10 +51,7 @@ describe('Demo mode', () => {
         test('GET /p/demo/enter is 404 and /p/config reports demoMode:false', async () => {
             const enterRes = await enter();
             expect(enterRes.status).toBe(404);
-
-            const configRes = await ctx.app.handle(new Request('http://localhost/p/config'));
-            const config = (await configRes.json()) as { demoMode: boolean };
-            expect(config.demoMode).toBe(false);
+            expect((await config()).demoMode).toBe(false);
         });
 
         test('the auth guard is inert: a member can create an api key', async () => {
@@ -67,22 +67,14 @@ describe('Demo mode', () => {
     describe('demo ON', () => {
         test('/p/config reports demoMode:true', async () => {
             process.env['EIGEN_DEMO'] = '1';
-            const configRes = await ctx.app.handle(new Request('http://localhost/p/config'));
-            const config = (await configRes.json()) as { demoMode: boolean };
-            expect(config.demoMode).toBe(true);
+            expect((await config()).demoMode).toBe(true);
         });
 
         test('the Mail app stays on without hosted mail: seeded mailboxes, no MTA', async () => {
             process.env['EIGEN_DEMO'] = '1';
             process.env['MAIL_ENABLED'] = '0';
-            try {
-                const configRes = await ctx.app.handle(new Request('http://localhost/p/config'));
-                const config = (await configRes.json()) as { mailEnabled: boolean };
-                expect(config.mailEnabled).toBe(true);
-                expect(() => requireMailEnabled()).not.toThrow();
-            } finally {
-                delete process.env['MAIL_ENABLED'];
-            }
+            expect((await config()).mailEnabled).toBe(true);
+            expect(() => requireMailEnabled()).not.toThrow();
         });
 
         test('GET /p/demo/enter signs in a random org member (never the owner)', async () => {
@@ -90,7 +82,7 @@ describe('Demo mode', () => {
             const res = await enter();
             expect(res.status).toBe(302);
             expect(res.headers.get('location')).toBe('/space');
-            expect(res.headers.get('set-cookie') || '').toContain('better-auth.session_token');
+            expect(res.headers.get('set-cookie') ?? '').toContain('better-auth.session_token');
 
             // The pool is org members only, so the owner is never a candidate, whatever the draw.
             expect(getDemoPersonaPool(orgId).some((p) => p.id === ctx.alice.user.id)).toBe(false);
@@ -121,7 +113,7 @@ describe('Demo mode', () => {
             }
             const limited = await enter(ip);
             expect(limited.status).toBe(429);
-        }, 20000);
+        });
 
         test('a 2FA-enabled member is excluded from the pool', () => {
             const db = getAuthDrizzleDb();
@@ -205,24 +197,14 @@ describe('Demo mode', () => {
     });
 
     test('sendMail skips delivery in demo mode even in production', async () => {
-        const prevProduction = process.env['PRODUCTION'];
-        const prevSmtp = process.env['SMTP_HOST'];
         process.env['PRODUCTION'] = '1';
         process.env['EIGEN_DEMO'] = '1';
         delete process.env['SMTP_HOST'];
-        try {
-            const ok = await sendMail({
-                to: [{ name: 'Demo', address: 'demo@test.eigen.is' }],
-                subject: 'demo skip',
-                text: 'should be skipped',
-            });
-            expect(ok).toBe(true);
-        } finally {
-            if (prevProduction === undefined) delete process.env['PRODUCTION'];
-            else process.env['PRODUCTION'] = prevProduction;
-            if (prevSmtp === undefined) delete process.env['SMTP_HOST'];
-            else process.env['SMTP_HOST'] = prevSmtp;
-            delete process.env['EIGEN_DEMO'];
-        }
+        const ok = await sendMail({
+            to: [{ name: 'Demo', address: 'demo@test.eigen.is' }],
+            subject: 'demo skip',
+            text: 'should be skipped',
+        });
+        expect(ok).toBe(true);
     });
 });

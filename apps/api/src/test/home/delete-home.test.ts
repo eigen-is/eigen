@@ -9,7 +9,7 @@ import { sizeUserHome } from '../../lib/home/home-jobs';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { authedRequest, createTestUser, eventually, getTestContext, TEST_DATA_DIR } from '../setup';
+import { authedRequest, eventually, freshUser, getTestContext, TEST_DATA_DIR } from '../setup';
 
 // Enough files that a delete of the folder spans many turns of the event loop, few enough to stay fast.
 const FILES = 3_000;
@@ -23,8 +23,8 @@ describe('Deleting a home', () => {
         ctx = await getTestContext();
     });
 
-    async function homeOnDisk(email: string): Promise<{ user: TestUser; homeDir: string }> {
-        const user = await createTestUser(email, 'testpassword123', 'Delete Home');
+    async function homeOnDisk(name: string): Promise<{ user: TestUser; homeDir: string }> {
+        const user = await freshUser(name);
         const home = await getHome(user.id);
         const root = await home.drive.getRootFolder('default');
         if (!root) throw new Error('The default mount has no root folder');
@@ -68,7 +68,7 @@ describe('Deleting a home', () => {
     }
 
     test('lets the event loop turn while a large folder goes', async () => {
-        const { user, homeDir } = await homeOnDisk('delete-home-loop@test.eigen.is');
+        const { user, homeDir } = await homeOnDisk('delete-home-loop');
         mkdirSync(join(homeDir, 'mail-files'));
         for (let i = 0; i < FILES; i++) writeFileSync(join(homeDir, 'mail-files', `${i}.eml`), 'x');
 
@@ -95,7 +95,7 @@ describe('Deleting a home', () => {
     });
 
     test('a reader of the home folder finds nothing to open while the folder goes', async () => {
-        const { user, homeDir } = await homeOnDisk('delete-home-reader@test.eigen.is');
+        const { user, homeDir } = await homeOnDisk('delete-home-reader');
         expect((await sizeUserHome(user.id)).drive.default.used).toBeGreaterThan(0);
 
         const gate = holdFirstRemoval();
@@ -115,7 +115,7 @@ describe('Deleting a home', () => {
     });
 
     test('an open, a restore and a safety-copy delete during the removal find nothing', async () => {
-        const { user, homeDir } = await homeOnDisk('delete-home-marks@test.eigen.is');
+        const { user, homeDir } = await homeOnDisk('delete-home-marks');
         const copyName = `${user.id}${PRE_RESTORE_SUFFIX}20200101-000000`;
         const copyDir = join(TEST_DATA_DIR, 'home', copyName);
         cpSync(homeDir, copyDir, { recursive: true });

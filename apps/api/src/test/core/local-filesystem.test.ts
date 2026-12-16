@@ -48,7 +48,7 @@ const recordSyncs = async (store: LocalFilesystem, fn: () => Promise<void>): Pro
 // The prototype every FileHandle shares, so a spy on it catches the fsync of a directory nothing else names.
 async function syncProto(): Promise<{ sync: () => Promise<void> }> {
     const probe = await open(TEST_DIR, 'r');
-    const proto = Object.getPrototypeOf(probe) as { sync: () => Promise<void> };
+    const proto: { sync: () => Promise<void> } = Object.getPrototypeOf(probe);
     await probe.close();
     return proto;
 }
@@ -112,6 +112,17 @@ describe('sweepAtomicTemps', () => {
         await sweepLater(store, 'cards');
 
         expect(readdirSync(base).sort()).toEqual(['.backup.vcf', 'real.vcf', 'stray.txt']);
+    });
+
+    test('an old file with .tmp- in its name but no leading dot is not a staged write and survives', async () => {
+        const store = nextStore();
+        const base = join(TEST_DIR, `store-${counter - 1}`, 'cards');
+        await store.mkdir('cards');
+        writeFileSync(join(base, 'notes.vcf.tmp-abc'), 'x');
+
+        await sweepLater(store, 'cards');
+
+        expect(readdirSync(base)).toEqual(['notes.vcf.tmp-abc']);
     });
 
     test('a directory holding nothing but temp debris survives its own sweep', async () => {
@@ -190,7 +201,9 @@ describe('unlinkDurable', () => {
         const store = nextStore();
         await store.mkdir('cards');
 
-        await store.unlinkDurable('cards/ghost.vcf');
+        const synced = await recordSyncs(store, () => store.unlinkDurable('cards/ghost.vcf'));
+
+        expect(synced).toEqual(['cards']);
     });
 
     test('a non-ENOENT unlink failure stays fatal', async () => {

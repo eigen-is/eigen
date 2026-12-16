@@ -11,7 +11,8 @@ import type { getPublicConfig } from '../../lib/config/server-config';
 import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
-import type { TestContext } from '../setup';
+import { restoreEnvAfterEach } from '../env-test-helpers';
+import type { TestContext, TestUser } from '../setup';
 import {
     assertJson,
     authedRequest,
@@ -33,6 +34,8 @@ describe('Public Routes', () => {
     });
 
     describe('/p/config', () => {
+        restoreEnvAfterEach(['MAIL_ENABLED', 'EIGEN_DEMO']);
+
         test('returns public config without authentication', async () => {
             const response = await ctx.app.handle(new Request('http://localhost/p/config'));
             const data = await assertJson<ReturnType<typeof getPublicConfig>>(response);
@@ -94,14 +97,10 @@ describe('Public Routes', () => {
             expect(on.mailEnabled).toBe(true);
 
             process.env['MAIL_ENABLED'] = '0';
-            try {
-                const off = await assertJson<{ mailEnabled: boolean }>(
-                    await ctx.app.handle(new Request('http://localhost/p/config')),
-                );
-                expect(off.mailEnabled).toBe(false);
-            } finally {
-                delete process.env['MAIL_ENABLED'];
-            }
+            const off = await assertJson<{ mailEnabled: boolean }>(
+                await ctx.app.handle(new Request('http://localhost/p/config')),
+            );
+            expect(off.mailEnabled).toBe(false);
         });
 
         test('reports whether public links are on: the setting, and never on a demo server', async () => {
@@ -114,11 +113,8 @@ describe('Public Routes', () => {
             expect(await config()).toBe(true);
 
             process.env['EIGEN_DEMO'] = '1';
-            try {
-                expect(await config()).toBe(false);
-            } finally {
-                delete process.env['EIGEN_DEMO'];
-            }
+            expect(await config()).toBe(false);
+            delete process.env['EIGEN_DEMO'];
 
             await updateServerSettings({ sharing: { publicLinks: false } });
             try {
@@ -234,65 +230,54 @@ describe('Public Routes', () => {
             expect(await response.text()).toContain('<svg');
         });
 
-        test('returns uploaded avatar as WebP after profile update', async () => {
-            // Create a small test image (4x4 PNG — same bytes used in preview.test.ts)
-            const file = new File([TEST_PNG_BYTES], 'test-avatar.png', { type: 'image/png' });
+        // Sets a user's own card's photo, which writes their profile picture.
+        async function setAvatar(owner: TestUser, avatar: string): Promise<void> {
+            const meRes = await authedRequest(owner.sessionToken, `/contacts/${owner.id}/me`);
+            const meContact = present(await assertJson<Contact | null>(meRes), 'the own contact');
+            const res = await authedRequest(owner.sessionToken, `/contacts/${owner.id}/contacts/${meContact.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...meContact, avatar, labels: [] }),
+            });
+            expect(res.status).toBe(200);
+        }
 
-            // Upload avatar via contacts route
+        async function uploadAvatar(owner: TestUser): Promise<string> {
             const formData = new FormData();
-            formData.append('file', file);
-            const uploadRes = await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.bob.user.id}/avatar`, {
+            formData.append('file', new File([TEST_PNG_BYTES], 'test-avatar.png', { type: 'image/png' }));
+            const res = await authedRequest(owner.sessionToken, `/contacts/${owner.id}/avatar`, {
                 method: 'POST',
                 body: formData,
             });
-            expect(uploadRes.status).toBe(200);
-            const avatarPath = await uploadRes.text();
+            expect(res.status).toBe(200);
+            return res.text();
+        }
 
-            // Get bob's "me" contact to update it with the avatar
-            const meRes = await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.bob.user.id}/me`);
-            const meContact = present(await assertJson<Contact | null>(meRes), "bob's own contact");
+        const avatarOf = (id: string) => ctx.app.handle(new Request(`http://localhost/p/avatar/${id}`));
 
-            // Update contact with avatar (triggers writeUserProfile)
-            await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.bob.user.id}/contacts/${meContact.id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    ...meContact,
-                    avatar: avatarPath,
-                    labels: [],
-                }),
-            });
+        test('returns uploaded avatar as WebP after profile update', async () => {
+            const owner = await freshUser('Avatar Owner');
+            await setAvatar(owner, await uploadAvatar(owner));
 
-            // Public avatar endpoint should now return WebP
-            const avatarRes = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.bob.user.id}`));
+            const avatarRes = await avatarOf(owner.id);
             expect(avatarRes.status).toBe(200);
             expect(avatarRes.headers.get('Content-Type')).toBe('image/webp');
 
             // Asked by address, the route gives the generic picture: never the photo of who holds the address now.
-            const generic = await (await ctx.app.handle(new Request('http://localhost/p/avatar/'))).text();
-            const byAddress = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.bob.user.email}`));
+            const generic = await (await avatarOf('')).text();
+            const byAddress = await avatarOf(owner.email);
             expect(byAddress.headers.get('Content-Type')).toBe('image/svg+xml');
             expect(await byAddress.text()).toBe(generic);
         });
 
         test('returns fallback SVG after avatar removal', async () => {
-            // Get bob's "me" contact
-            const meRes = await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.bob.user.id}/me`);
-            const meContact = present(await assertJson<Contact | null>(meRes), "bob's own contact");
+            const owner = await freshUser('Avatar Remover');
+            await setAvatar(owner, await uploadAvatar(owner));
+            expect((await avatarOf(owner.id)).headers.get('Content-Type')).toBe('image/webp');
 
-            // Update contact with empty avatar (triggers deletion)
-            await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.bob.user.id}/contacts/${meContact.id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    ...meContact,
-                    avatar: '',
-                    labels: [],
-                }),
-            });
+            await setAvatar(owner, '');
 
-            // Public avatar endpoint should return fallback SVG
-            const avatarRes = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.bob.user.id}`));
+            const avatarRes = await avatarOf(owner.id);
             expect(avatarRes.status).toBe(200);
             expect(avatarRes.headers.get('Content-Type')).toBe('image/svg+xml');
         });

@@ -28,7 +28,6 @@ describe('OrgHome', () => {
 
     test('getHome resolves for org ownerId', async () => {
         const home = await getHome(orgOwnerId(orgId));
-        expect(home).toBeDefined();
         expect(home.user.id).toBe(orgOwnerId(orgId));
     });
 

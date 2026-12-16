@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { orgOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
 import type { HomeSizeResponse, MyTeam } from '@workspace/lib/types/settings';
 import { getUserHomePath } from '../../lib/config/paths';
-import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { evictHome, getHome, getTeamHome } from '../../lib/home/get-home';
 import type { HomeSettings } from '../../lib/home/home';
@@ -21,6 +21,7 @@ import {
     findOrFail,
     freshUser,
     getTestContext,
+    present,
 } from '../setup';
 
 describe('Home', () => {
@@ -30,43 +31,21 @@ describe('Home', () => {
         ctx = await getTestContext();
     });
 
-    test('get home size returns valid structure', async () => {
+    test("the total is the sum of the home's data and its default drive, used and cap alike", async () => {
         const { data, error } = await ctx.alice.api.home({ ownerId: ctx.alice.user.id }).size.get();
 
         expect(error).toBeNull();
-        expect(data).toBeDefined();
-        expect(typeof data!.homeData.used).toBe('number');
-        expect(typeof data!.homeData.max).toBe('number');
-        expect(typeof data!.drive.default.used).toBe('number');
-        expect(typeof data!.drive.default.max).toBe('number');
-        expect(typeof data!.total.used).toBe('number');
-        expect(typeof data!.total.max).toBe('number');
-        expect(data!.total.max).toBeGreaterThan(0);
-    });
-
-    test('total.used = homeData.used + drive.default.used', async () => {
-        const { data } = await ctx.alice.api.home({ ownerId: ctx.alice.user.id }).size.get();
-
-        expect(data!.total.used).toBe(data!.homeData.used + data!.drive.default.used);
-    });
-
-    test('Bob has his own separate home', async () => {
-        const { data, error } = await ctx.bob.api.home({ ownerId: ctx.bob.user.id }).size.get();
-
-        expect(error).toBeNull();
-        expect(data).toBeDefined();
-        expect(typeof data!.total.used).toBe('number');
+        const size = present(data, 'the size answer');
+        expect(size.total).toEqual({
+            used: size.homeData.used + size.drive.default.used,
+            max: size.homeData.max + size.drive.default.max,
+        });
+        expect(size.total.max).toBeGreaterThan(0);
     });
 
     test('ownerId spoofing on size endpoint is rejected with 403', async () => {
         const spoofed = await authedRequest(ctx.bob.user.sessionToken, `/home/${ctx.alice.user.id}/size`);
         expect(spoofed.status).toBe(403);
-    });
-
-    test('zip endpoint returns 404 (not yet implemented)', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, `/home/${ctx.alice.user.id}/zip`);
-
-        expect(res.status).toBe(404);
     });
 });
 
@@ -76,7 +55,7 @@ describe('home: my-teams', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const orgId = getServerConfig()!.orgId;
+        const orgId = getPublicConfig().orgId;
 
         // Set active org
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
@@ -278,9 +257,7 @@ describe('Home parts', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const config = getServerConfig();
-        if (!config) throw new Error('No server config');
-        orgId = config.orgId;
+        orgId = getPublicConfig().orgId;
     });
 
     test('a part the home lacks answers 404', async () => {

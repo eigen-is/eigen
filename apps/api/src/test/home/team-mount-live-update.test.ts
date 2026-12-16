@@ -21,6 +21,7 @@ import {
     driveUpload,
     eventually,
     getTestContext,
+    present,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -70,8 +71,8 @@ describe('Changing a team mount', () => {
     }
 
     async function names(home: TeamHome, mountId: string): Promise<string[]> {
-        const root = await home.drive.getRootFolder(mountId);
-        return (await home.drive.getFolderContents(mountId, root!.id)).map((path) => path.name);
+        const root = present(await home.drive.getRootFolder(mountId), 'the root folder');
+        return (await home.drive.getFolderContents(mountId, root.id)).map((path) => path.name);
     }
 
     function objectCount(backing: string): number {
@@ -166,8 +167,8 @@ describe('Changing a team mount', () => {
         try {
             const { ownerId, home } = await newTeam();
             const mount = await home.addMount({ name: 'Before', storageType: 's3', s3Config: bucketA });
-            const root = await home.drive.getRootFolder(mount.id);
-            const doc = await home.drive.create(mount.id, root!.id, 'open', 'doc', home.user);
+            const root = present(await home.drive.getRootFolder(mount.id), 'the root folder');
+            const doc = await home.drive.create(mount.id, root.id, 'open', 'doc', home.user);
             await home.drive.getCollabDocument(mount.id, doc.id);
 
             // The edit dialog sends the saved bucket along with every rename.
@@ -189,8 +190,8 @@ describe('Changing a team mount', () => {
     test('a document open during a storage change closes with its edits saved', async () => {
         const { ownerId, home } = await newTeam();
         const mount = await home.addMount({ name: 'Docs', storageType: 'local' });
-        const root = await home.drive.getRootFolder(mount.id);
-        const created = await home.drive.create(mount.id, root!.id, 'edited', 'doc', home.user);
+        const root = present(await home.drive.getRootFolder(mount.id), 'the root folder');
+        const created = await home.drive.create(mount.id, root.id, 'edited', 'doc', home.user);
         const doc = await home.drive.getCollabDocument(mount.id, created.id);
         doc.doc.getText('body').insert(0, 'kept');
 
