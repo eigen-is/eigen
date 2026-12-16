@@ -404,4 +404,118 @@ describe('share reconciliation', () => {
 
         expect(await storedPermission(user.id, share.calendarId)).toBe('read');
     });
+
+    // A member sees the team's own paths in its drive and holds no row for them, so leaving decides what lists.
+    describe('leaving a team', () => {
+        async function teamWithDrive(label: string): Promise<{ teamId: string; team: string; mountId: string }> {
+            const orgId = getServerConfig()?.orgId;
+            if (!orgId) throw new Error('the test server has no org');
+            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ organizationId: orgId }),
+            });
+            const teamId = await createTeam(ctx, orgId, `Recon ${label} ${crypto.randomUUID()}`);
+            await addMember(ctx, teamId, ctx.alice.user.id);
+            await addTeamMount(ctx, teamId, `${label} drive`);
+            const team = teamOwnerId(teamId);
+            return { teamId, team, mountId: await firstMountId(ctx.alice.user.sessionToken, team) };
+        }
+
+        async function teamShares(team: string, mountId: string, id: string): Promise<DrivePath> {
+            const alice = await getHome(ctx.alice.user.id);
+            const teamDrive = (await getHome(team)).drive;
+            const root = await driveGet(ctx.alice.user.sessionToken, team, mountId, 'root');
+            const name = `${crypto.randomUUID()}.txt`;
+            const file = await teamDrive.createFileFromData(
+                mountId,
+                root.id,
+                name,
+                'text/plain',
+                Buffer.from('x'),
+                alice.user,
+            );
+            await teamDrive.updateACLDelta(
+                mountId,
+                file.id,
+                { add: [{ id, read: true, write: false }] },
+                undefined,
+                undefined,
+                alice.user,
+            );
+            await relay.drainHomeDeliveries();
+            return file;
+        }
+
+        async function removeMember(teamId: string, userId: string): Promise<void> {
+            await assertJson(
+                await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ teamId, userId }),
+                }),
+            );
+            await relay.drainHomeDeliveries();
+        }
+
+        test("a member who leaves lists the team's paths shared with them by name", async () => {
+            const { teamId, team, mountId } = await teamWithDrive('left by name');
+            const member = await freshUser('Leaver');
+            await addMember(ctx, teamId, member.id);
+            const file = await teamShares(team, mountId, member.id);
+            expect(await sharedWithMe(member.sessionToken, member.id)).not.toContain(file.id);
+
+            await removeMember(teamId, member.id);
+
+            expect(await sharedWithMe(member.sessionToken, member.id)).toContain(file.id);
+        });
+
+        test('a member who leaves no longer lists a path shared with the team only', async () => {
+            const { teamId, team } = await teamWithDrive('left team only');
+            const member = await freshUser('Leaver');
+            await addMember(ctx, teamId, member.id);
+            const { root } = await aliceFolderAndRoot();
+            const file = await aliceShares(root.id, team);
+            expect(await sharedWithMe(member.sessionToken, member.id)).toContain(file.id);
+
+            await removeMember(teamId, member.id);
+
+            expect(await sharedWithMe(member.sessionToken, member.id)).not.toContain(file.id);
+        });
+
+        test('a member who leaves keeps a path shared with them both by name and through the team', async () => {
+            const { teamId, team } = await teamWithDrive('left both');
+            const member = await freshUser('Leaver');
+            await addMember(ctx, teamId, member.id);
+            const { root } = await aliceFolderAndRoot();
+            const file = await aliceShares(root.id, team);
+            const alice = await getHome(ctx.alice.user.id);
+            await alice.drive.updateACLDelta(
+                'default',
+                file.id,
+                { add: [{ id: member.id, read: true, write: false }] },
+                undefined,
+                undefined,
+                alice.user,
+            );
+            await relay.drainHomeDeliveries();
+
+            await removeMember(teamId, member.id);
+
+            expect(await sharedWithMe(member.sessionToken, member.id)).toContain(file.id);
+        });
+
+        test("a member who rejoins sees the team's path in its drive, not in Shared with me", async () => {
+            const { teamId, team, mountId } = await teamWithDrive('rejoined');
+            const member = await freshUser('Rejoiner');
+            await addMember(ctx, teamId, member.id);
+            const file = await teamShares(team, mountId, member.id);
+            await removeMember(teamId, member.id);
+
+            await addMember(ctx, teamId, member.id);
+            await relay.drainHomeDeliveries();
+
+            expect(await sharedWithMe(member.sessionToken, member.id)).not.toContain(file.id);
+        });
+    });
 });

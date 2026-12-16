@@ -1,7 +1,7 @@
-// Reconciliation: when a guest signs in or someone joins a team, it reads the share registry for that address or team
-// and asks each listed owner what it currently shares with the user, such as shared paths and calendars, for the
-// user's home. A member's account waits for nothing: a share names a member by id. An owner's current shares decide
-// what arrives, so an entry left by a revoked share delivers nothing.
+// Reconciliation: when a guest signs in or someone joins or leaves a team, it asks each owner what it currently shares
+// with the user, such as shared paths and calendars, and delivers that to the user's home. The share registry names the
+// owners who shared with an address or a team. A member's account waits for nothing: a share names a member by id. An
+// owner's current shares decide what arrives, so an entry left by a revoked share delivers nothing.
 
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
 import { homeFolderExists } from '../config/paths';
@@ -13,15 +13,23 @@ import { getMemberships, getUserById, isGuest } from '../user';
 import { referenceOfUser } from '../user/references';
 import { getEntriesForTarget } from './registry';
 
-// Without a team, the target is the user's own reference, which the registry holds only for a guest.
+// Without a team, the target is the user's own reference, which the registry holds only for a guest. With one, the
+// team's own paths are asked too: a member sees them in the team drive, so their push drops a row from before the join.
 export async function reconcileShares(user: User, teamId?: string): Promise<void> {
     const target = teamId ? teamOwnerId(teamId) : referenceOfUser(user);
     const fromUserIds = await getEntriesForTarget(target);
-    if (fromUserIds.length === 0) return;
+    if (teamId) fromUserIds.push(target);
     const memberships = await getMemberships(user.id);
     for (const fromUserId of fromUserIds) {
         await reconcileSource(user, memberships, fromUserId, target);
     }
+}
+
+// A member who left no longer sees the team's paths in its drive, so each one still shared with them, by name or
+// through another team, gets its row.
+export async function reconcileLeftTeam(user: User, teamId: string): Promise<void> {
+    const team = teamOwnerId(teamId);
+    await reconcileSource(user, await getMemberships(user.id), team, team);
 }
 
 async function reconcileSource(user: User, memberships: Memberships, fromUserId: string, target: string) {

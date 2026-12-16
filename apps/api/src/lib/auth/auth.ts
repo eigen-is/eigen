@@ -352,8 +352,12 @@ export const auth = betterAuth({
                     const { reconcileShares } = await import('../share');
                     await reconcileShares(user, teamMember.teamId);
                 },
-                afterRemoveTeamMember: async ({ team }) => {
+                afterRemoveTeamMember: async ({ team, teamMember }) => {
                     await kickTeam(team.id);
+                    const user = await getUserById(teamMember.userId);
+                    if (!user) return;
+                    const { reconcileLeftTeam } = await import('../share');
+                    await reconcileLeftTeam(user, team.id);
                 },
                 // The team row still exists here, and a throw keeps it, as user.delete.before does for a user.
                 // The default team holds the org-wide drive every member joins, and its teardown can't be undone.

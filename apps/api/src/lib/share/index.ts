@@ -1,2 +1,2 @@
-export { reconcileShares } from './reconciliation';
+export { reconcileLeftTeam, reconcileShares } from './reconciliation';
 export { addRegistryEntry, getEntriesForTarget } from './registry';
