@@ -370,7 +370,7 @@ describe('Delivery to an address that is no team mailbox', () => {
 
 // Postfix refuses a deactivated person's address at RCPT, but a copy-mode team's mail is expanded to them after that.
 describe('Delivery to a deactivated member', () => {
-    test("takes a team's copy, which waits for them until they are reactivated", async () => {
+    test('lands mail Postfix hands over for a deactivated account in its Inbox', async () => {
         const away = await createTestUser(fresh('away'), 'testpassword123', 'Away');
         const subject = `Team copy ${crypto.randomUUID()}`;
         setDeactivatedAt(away.id, new Date());
