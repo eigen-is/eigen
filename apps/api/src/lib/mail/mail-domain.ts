@@ -450,10 +450,8 @@ export class Mail {
         }
         if (sending && keep?.length) {
             const names = keep.map((k) => k.filename).join(', ');
-            throw new ApiError(
-                412,
-                `Nothing was sent: this draft no longer has ${names}. Attach what is missing, or press Send to go without.`,
-            );
+            const advice = 'Attach what is missing, or press Send to go without.';
+            throw new ApiError(412, `Nothing was sent: this draft no longer has ${names}. ${advice}`);
         }
         for (const tempId of options.tempAttachmentIds ?? []) {
             const temp = await this.store.readDraftTempFile(tempId);

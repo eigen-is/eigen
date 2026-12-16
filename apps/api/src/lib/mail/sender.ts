@@ -42,7 +42,7 @@ export function draftToOutboundMail(draft: EmailDraft, fallbackEmail: string): O
     if (draft.html) message.html = draft.html;
 
     if (draft.attachments.length) {
-        // Spelled out because MailComposer marks a message/* part inline, and a recipient's client would draw it in the body.
+        // Spelled out because MailComposer marks a message/* part inline, which a recipient's client draws in the body.
         message.attachments = draft.attachments.map((a) => ({
             filename: mailAttachmentName(a, a.index),
             content: Buffer.from(a.content),
