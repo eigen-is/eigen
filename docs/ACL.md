@@ -75,8 +75,6 @@ Strips entries an ancestor's ACL already grants to the same id, and a team entry
 
 A part is anything inside a document or a chat, such as its `data.db`, a saved version, a comment thread or a picture in `media/`. Who reaches it is decided by the whole document and the folders above it, because no screen lists the grants on parts. With one, an editor who may not share a document could open its `data.db` to themselves and keep reading it, deleted text included, after the owner removed them. So `Drive.updateACLDelta` answers 400 "Share the document itself, not a part of it" when a change to a part adds an entry or sets a visibility other than `private`, for the owner too. Removing an entry and setting `private` still work, so a stored grant can be taken away, and a person it names can leave it.
 
-A mail send checks this before it writes anything. The drive `access-check` answers `canShare: false` for a part, so a mail send that names one is refused as a whole.
-
 Accepted: a grant stored on a part before this rule still lets its people in until it is removed, as the read checks count every entry and visibility in the chain. It is removed through the [ACL route](#acl-route) with the part's id. This read-only query on a mount's `metadata.db` lists them:
 
 ```sql
@@ -122,7 +120,7 @@ Accepted: every signed-in reader gets the access lists of what they can read, in
 
 **The server switch closes every link for everyone.** `sharing.publicLinks` is on by default and never on a demo server: `arePublicLinksEnabled()` in `lib/config/server-settings.ts` ([SERVER-SETTINGS.md](SERVER-SETTINGS.md)). `LinkDrive` refuses every path while it is off, before it opens the owner's Home, so with links off a request with no login opens no Home and an unknown owner answers 403, and `grantsPublicRead` counts `link` only while it is on, so a signed-in non-member or a guest loses the read too. People with an ACL entry, the owner and the team keep theirs. The stored value stays, so turning the switch on opens the same URLs again.
 
-**`Drive.updateACLDelta` is the one place that refuses a new link**: 403 while public links are off, and 400 on anything but a file, a folder or a collab document (`canHaveLink`). A part of a document gets no visibility at all. A path that already has `link` saves as before, so its people can still be changed, or the link closed, while the switch is off. Who may turn a link on is who may make any sharing change: write by name, and the owner when sharing is restricted ([Re-Share Prevention](#re-share-prevention)).
+**`Drive.updateACLDelta` is the one place that refuses a new link**: 403 while public links are off, and 400 on anything but a file, a folder or a collab document (`canHaveLink`). A path that already has `link` saves as before, so its people can still be changed, or the link closed, while the switch is off. Who may turn a link on is who may make any sharing change: write by name, and the owner when sharing is restricted ([Re-Share Prevention](#re-share-prevention)).
 
 Accepted: the read-only `DriveAccessList`, in the details pane and a viewer's Share dialog, names the stored value without reading the switch, so it says "No sign-in needed" for a public item while public links are off. Reopen if a viewer acts on it.
 

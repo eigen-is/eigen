@@ -110,8 +110,8 @@ probe_collab() {
     fi
 }
 
-# The web server itself refuses the routes only the mail containers call, with an empty 404. The API answers these POSTs
-# otherwise: 422 to the first, 403 to the second.
+# The web server itself refuses the routes only the mail containers call, with an empty 404. The API's own refusals have
+# a body.
 probe_internal_routes() {
     local path code
     for path in /internal/auth/verify /mail/deliver/x; do
