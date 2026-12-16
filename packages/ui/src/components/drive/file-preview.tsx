@@ -13,7 +13,7 @@ import type { FileSubject, MailPartRef } from '@workspace/lib/types/file-subject
 import type { TextPreviewResult } from '@workspace/lib/types/preview';
 import { cn, IMAGE_CHECKERBOARD_STYLE } from '@workspace/ui/lib/utils';
 import { ArrowRight, FolderDown } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { EigenLoader } from '../braket/eigen-loader';
 import { useFileActionRunner } from '../file-actions/use-file-action-runner';
 import { PREVIEW_BODY_MAX_HEIGHT, PreviewLightbox, previewFitStyle } from '../preview-lightbox';
@@ -89,49 +89,52 @@ export function FilePreview({ subject, siblings, onClose, onPrev, onNext }: File
                 </>
             }
         >
-            {previewMode === 'image' && (
-                // Keyed so a sibling never inherits the previous image's loaded flag or measured ratio.
-                <ProgressiveImage
-                    key={previewUrl}
-                    thumbnailUrl={info.thumbnailUrl}
-                    previewUrl={previewUrl}
-                    alt={info.name}
-                    aspectRatio={aspectRatio}
-                />
-            )}
-            {previewMode === 'video' && (
-                <PreviewVideo key={info.embedUrl} src={info.embedUrl} aspectRatio={aspectRatio} />
-            )}
-            {previewMode === 'audio' && (
-                <div className="bg-background rounded-lg p-8 flex flex-col items-center gap-4">
-                    <span className="text-sm text-muted-foreground">{info.name}</span>
-                    <audio src={info.embedUrl} controls autoPlay className="w-80" />
-                </div>
-            )}
-            {previewMode === 'pdf' && (
-                <iframe src={info.embedUrl} className={cn(PREVIEW_PANE_CLASS, 'rounded bg-background')} />
-            )}
-            {/* A Drive item and a mail part preview alike. Each loads through its own hook, so each
+            {/* Keyed so a file never inherits the previous one's scroll position, loaded flag or measured ratio. */}
+            <Fragment key={info.embedUrl}>
+                {previewMode === 'image' && (
+                    <ProgressiveImage
+                        thumbnailUrl={info.thumbnailUrl}
+                        previewUrl={previewUrl}
+                        alt={info.name}
+                        aspectRatio={aspectRatio}
+                    />
+                )}
+                {previewMode === 'video' && <PreviewVideo src={info.embedUrl} aspectRatio={aspectRatio} />}
+                {previewMode === 'audio' && (
+                    <div className="bg-background rounded-lg p-8 flex flex-col items-center gap-4">
+                        <span className="text-sm text-muted-foreground">{info.name}</span>
+                        <audio src={info.embedUrl} controls autoPlay className="w-80" />
+                    </div>
+                )}
+                {previewMode === 'pdf' && (
+                    <iframe src={info.embedUrl} className={cn(PREVIEW_PANE_CLASS, 'rounded bg-background')} />
+                )}
+                {/* A Drive item and a mail part preview alike. Each loads through its own hook, so each
                                 has its own component. */}
-            {previewMode === 'text' && drive && <TextPreviewContent path={drive} />}
-            {previewMode === 'text' && subject.mail && <MailTextPreviewContent part={subject.mail} />}
-            {previewMode === 'vcard' && drive && <VCardPreviewContent path={drive} />}
-            {previewMode === 'vcard' && subject.mail && (
-                <MailVCardPreviewContent part={subject.mail} size={info.size} />
-            )}
-            {previewMode === 'eml' && drive && <EmlPreviewContent path={drive} />}
-            {previewMode === 'eml' && subject.mail && <MailEmlPreviewContent part={subject.mail} size={info.size} />}
-            {previewMode === 'ics' && drive && <IcsPreviewContent path={drive} />}
-            {previewMode === 'ics' && subject.mail && <MailIcsPreviewContent part={subject.mail} size={info.size} />}
-            {previewMode === 'fallback' && (
-                <div className="flex flex-col items-center gap-4 text-white">
-                    {getFileIcon(info.mimeType, drive?.type ?? 'file', info.name, {
-                        className: 'size-16 text-muted-foreground',
-                    })}
-                    <span className="eigen-title">{info.name}</span>
-                    <span className="text-sm text-muted-foreground">No preview available</span>
-                </div>
-            )}
+                {previewMode === 'text' && drive && <TextPreviewContent path={drive} />}
+                {previewMode === 'text' && subject.mail && <MailTextPreviewContent part={subject.mail} />}
+                {previewMode === 'vcard' && drive && <VCardPreviewContent path={drive} />}
+                {previewMode === 'vcard' && subject.mail && (
+                    <MailVCardPreviewContent part={subject.mail} size={info.size} />
+                )}
+                {previewMode === 'eml' && drive && <EmlPreviewContent path={drive} />}
+                {previewMode === 'eml' && subject.mail && (
+                    <MailEmlPreviewContent part={subject.mail} size={info.size} />
+                )}
+                {previewMode === 'ics' && drive && <IcsPreviewContent path={drive} />}
+                {previewMode === 'ics' && subject.mail && (
+                    <MailIcsPreviewContent part={subject.mail} size={info.size} />
+                )}
+                {previewMode === 'fallback' && (
+                    <div className="flex flex-col items-center gap-4 text-white">
+                        {getFileIcon(info.mimeType, drive?.type ?? 'file', info.name, {
+                            className: 'size-16 text-muted-foreground',
+                        })}
+                        <span className="eigen-title">{info.name}</span>
+                        <span className="text-sm text-muted-foreground">No preview available</span>
+                    </div>
+                )}
+            </Fragment>
         </PreviewLightbox>
     );
 }

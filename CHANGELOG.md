@@ -141,6 +141,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Older messages in Chat** — scrolling to the top of a chat keeps loading older messages, where it stopped after one batch
 - **Links in Chat** — a web address with brackets in it, such as many on Wikipedia, links whole
 - **Reply counts on comments** — deleting a reply that another open tab already deleted no longer lowers the comment's reply count a second time
+- **Quick preview** — the next file opens at its top, where it opened as far down as you had scrolled the one before
 - **Drive links ending in /root** — the link opens the drive of the owner and mount the address names, where it always opened your own
 - **Default storage in Admin** — S3 details you typed under **Server settings** › **Defaults** stay when you switch the storage type away and back
 - **Landing page buttons in Admin** — a button with only a title or only an address says what is missing, where Save dropped it without a word
