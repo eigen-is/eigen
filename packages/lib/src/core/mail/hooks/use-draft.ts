@@ -61,8 +61,8 @@ export function useUpdateDraft() {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        // A navigation back would otherwise read the pre-edit copy before a closing save lands, under staleTime: Infinity.
-        // Assigned with no `?? previous`, so clearing a field, such as the sole recipient, reaches the cache.
+        // A navigation back would otherwise read the pre-edit copy before a closing save lands, under staleTime:
+        // Infinity. Assigned with no `?? previous`, so clearing a field, such as the sole recipient, reaches the cache.
         onMutate: ({ draft }) => {
             if (!draft.id) return;
             queryClient.setQueryData<EmailDraft>(emailKeys.detail(ownerId, draft.id), (previous) =>

@@ -6,7 +6,7 @@
 import { useBlocker } from '@tanstack/react-router';
 import { AppError, rethrowUntoasted } from '@workspace/lib/api-error';
 import type { MailAccount } from '@workspace/lib/mail';
-import { flattenAddresses, useMailAccount } from '@workspace/lib/mail';
+import { flattenAddresses, mailAccountAddresses, useMailAccount } from '@workspace/lib/mail';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type {
     AddressObject,
@@ -103,7 +103,7 @@ export function useDraft({
     const inFlightRef = useRef<Promise<EmailDraft> | null>(null);
     const disabledRef = useRef(false);
 
-    // For code that runs after an `await`, such as the timer or the send flush, where the captured closure may be stale.
+    // For code after an `await`, such as the timer or the send flush, where the captured closure may be stale.
     const latestRef = useRef({ state, onSave, onDraftIdAssigned });
     latestRef.current = { state, onSave, onDraftIdAssigned };
 
@@ -149,7 +149,7 @@ export function useDraft({
     // navigation goes at once, since unmounting runs the closing save.
     useBlocker({ shouldBlockFn: () => false, enableBeforeUnload: () => hasUnsavedEdit(latestRef.current.state) });
 
-    // The editor's first output is its own normalization of the seeded body, not an edit, so it becomes the saved state.
+    // The editor's first output normalizes the seeded body and is no edit, so it becomes the saved state.
     const editorReadyRef = useRef(false);
     const markEditorReady = (html: string, text: string) => {
         if (editorReadyRef.current) return;
@@ -197,7 +197,7 @@ export function useDraft({
 function addressObjectToString(addr?: AddressObject): string {
     if (!addr) return '';
     if (addr.text) return addr.text;
-    // Reply-all builds AddressObjects with only `value` set. Flattened so an RFC 2822 group can never render as `Team <>`.
+    // Reply-all builds AddressObjects with only `value` set, flattened so an RFC 2822 group never shows as `Team <>`.
     return flattenAddresses(addr.value)
         .map(({ name, address }) => (name ? `${name} <${address}>` : address))
         .join(', ');
@@ -232,7 +232,7 @@ function plainSignature(sig: string | undefined): string {
 // The address the draft or prefill names when the account holds it, else the account's main address.
 function heldFrom(account: MailAccount, from: AddressObject | undefined): string {
     const wanted = from?.value[0]?.address;
-    const held = wanted && [account.address, ...account.aliases].find((a) => cleanAddress(a) === cleanAddress(wanted));
+    const held = wanted && mailAccountAddresses(account).find((a) => cleanAddress(a) === cleanAddress(wanted));
     return held || account.address;
 }
 
@@ -359,8 +359,8 @@ function buildSaveOptions(fields: DraftFields): DraftUpdateOptions {
     };
 }
 
-// Edits made while the save was in flight: `serverActual` is what the server has now, with local keys kept so chips don't
-// remount, and `localNext` is the user's intent. Drift between the two re-triggers the auto-save.
+// Edits made while the save was in flight: `serverActual` is what the server has now, with local keys kept so chips
+// don't remount, and `localNext` is the user's intent. Drift between the two re-triggers the auto-save.
 function mergeServerAttachments(
     local: readonly AttachmentMeta[],
     sent: readonly AttachmentMeta[],
@@ -432,8 +432,8 @@ function draftReducer(state: DraftState, action: Action): DraftState {
                 },
             };
         case 'sync-editor': {
-            // TipTap's normalization of the seeded body would otherwise drift from the seed on first interaction and fire the
-            // auto-save without any user edit.
+            // TipTap's normalization of the seeded body would otherwise drift from the seed on first interaction and
+            // fire the auto-save without any user edit.
             return savedState({ ...state.fields, body: action.html, bodyText: action.text });
         }
         case 'save-completed': {
@@ -442,8 +442,8 @@ function draftReducer(state: DraftState, action: Action): DraftState {
                 action.sentFields.attachments,
                 action.saved.attachments,
             );
-            // What the server has: the fields we sent and its post-parse attachment list. An edit made during the save diffs against
-            // this and saves again.
+            // What the server has: the fields we sent and its post-parse attachment list. An edit made during the save
+            // diffs against this and saves again.
             const serverHas = { ...action.sentFields, attachments: serverActual };
             return {
                 ...state,
