@@ -43,5 +43,5 @@ The [Settings page](/support/admin/server-settings) shows how the server is doin
 
 ::: carousel
 ![The top of Settings: the organization's name, how the server is doing and who Eigen's mail comes from](/data/about/media/admin-still-settings.webp)
-![Backups: the nightly backup turned on, and a backup of the whole server made by hand, verified](/data/about/media/admin-still-backups.webp)
+![Backups: seven nightly backups kept, a bucket for copies, and a backup of the whole server made by hand, verified](/data/about/media/admin-still-backups.webp)
 :::
