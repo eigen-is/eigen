@@ -31,7 +31,7 @@ import {
     patchDrivePaths,
 } from './keys';
 import { folderContentQueryConfig } from './reads';
-import { announceZip } from './use-download-paths';
+import { toastLeftOut, zipLabel } from './use-download-paths';
 
 const ITEMS = { one: 'The item', many: 'items' };
 
@@ -258,7 +258,11 @@ export function useCompressPaths() {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onMutate: (items) => toast.loading(`Compressing ${announceZip(items)}`),
+        onMutate: (items) => {
+            const running = toast.loading(`Compressing ${zipLabel(items)}`);
+            toastLeftOut(items);
+            return running;
+        },
         onSuccess: (zip, _items, running) => {
             toast.success(`"${zip.name}" created`, { id: running });
             invalidateItemCreated(queryClient, zip.ownerId, zip.mountId, zip.parentId, zip.mimeType);

@@ -64,12 +64,12 @@ test('one request zips the items, the toast ends with the name the server gave, 
     expect(hasKey(invalidated, ['drive', OWNER, 'folder', 'm1', 'folder'])).toBe(true);
 });
 
-test('a picked document is counted as left out, and the rest is named', async () => {
+test('a picked document is counted as left out, in a toast on top of the running one', async () => {
     served.importResponse = item({ id: 'Archive.zip', type: 'file', mimeType: 'application/zip' });
     await compress([folder, doc]);
     expect(toasts).toEqual([
-        "info: 1 item can't go in a zip and is left out",
         'loading: Compressing "Photos"',
+        "info: 1 item can't go in a zip and is left out",
         'success: "Archive.zip" created',
     ]);
 });
