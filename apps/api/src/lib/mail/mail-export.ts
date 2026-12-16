@@ -3,7 +3,7 @@
 // calls serveMailExport once the caller may open the mailbox, and the download ends with that access.
 
 import { MAILBOX_INBOX, mailboxDisplayName, SIDEBAR_MAILBOXES } from '@workspace/lib/constants/mailboxes';
-import { fitName } from '@workspace/lib/validation';
+import { NAME_MAX_BYTES, truncateToBytes } from '@workspace/lib/validation';
 import { requireSelfOrMember } from '../auth/access';
 import { ApiError, eventLoopTurn } from '../core';
 import type { ZipStreamEntry } from '../core/zip';
@@ -63,6 +63,8 @@ export function zipFolderPaths(): (dir: string) => string {
 // A decoded name can hold a separator, be `..` or be longer than on disk, and Windows refuses the other characters and
 // a trailing dot or space.
 function safeSegment(segment: string): string {
-    const name = mailboxDisplayName(segment).replace(/[/\\:*?"<>|\p{Cc}]/gu, '_');
-    return fitName(name, '').replace(/[. ]+$/, '') || '_';
+    const name = mailboxDisplayName(segment)
+        .toWellFormed()
+        .replace(/[/\\:*?"<>|\p{Cc}]/gu, '_');
+    return truncateToBytes(name, NAME_MAX_BYTES).replace(/[. ]+$/, '') || '_';
 }

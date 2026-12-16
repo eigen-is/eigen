@@ -98,6 +98,10 @@ describe('folder names in the zip', () => {
     });
 
     // Modified UTF-7 writes three of these characters in 8 bytes, and the zip's UTF-8 in 9.
+    test('two names that no text holds, so UTF-8 writes them alike, are numbered', () => {
+        expect(Object.values(pathsOf(['.&2AA-', '.&2AE-']))).toEqual(['\uFFFD', '\uFFFD (2)']);
+    });
+
     test('a name that grows past what a disk takes when it is decoded is cut', () => {
         const path = zipFolderPaths()(`.&${'Ti1OLU4t'.repeat(30)}-`);
         expect(path).toMatch(/^(中中中|.)+$/u);
@@ -315,6 +319,23 @@ describe('what goes in', () => {
         expect(deleted).toBe(true);
         expect(names.filter((name) => name.startsWith('Gone'))).toEqual([]);
         expect(names).toContain('Archive/');
+    });
+
+    test('a message renamed between its check and its read goes in once', async () => {
+        const user = await mailUser('Late');
+        const path = seedMaildirFile(user.id, 'Sent', 'late.1', makeEml('Late'));
+        const file = LocalFilesystem.prototype.file;
+        let renamed = false;
+        spyOn(LocalFilesystem.prototype, 'file').mockImplementation(function (this: LocalFilesystem, name: string) {
+            if (!renamed && name.endsWith(basename(path))) {
+                renameSync(path, `${path}F`);
+                renamed = true;
+            }
+            return file.call(this, name);
+        });
+        const names = await namesOf(user);
+        expect(renamed).toBe(true);
+        expect(names.filter((name) => name.includes('late.1'))).toEqual(['Sent/late.1.eml']);
     });
 
     test('a folder renamed while it is read goes in under its new name too, so no message is missing', async () => {
