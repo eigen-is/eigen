@@ -21,7 +21,11 @@
     header Referrer-Policy "strict-origin-when-cross-origin"
     header Permissions-Policy "camera=(), microphone=(), geolocation=()"
 
-    @static path *.js *.css *.png *.jpg *.svg *.woff2 *.ttf *.woff *.eot
+    # Only the apps' own files: an answer of the API can be private, whatever its path ends in.
+    @static {
+        path *.js *.css *.png *.jpg *.svg *.woff2 *.ttf *.woff *.eot
+        not path /eigen/* /dav/* /.well-known/*
+    }
     header @static Cache-Control "public, max-age=31536000, immutable"
 
     # HTML shells revalidate so a deploy isn't masked by the browser's heuristic cache; `?` keeps what @static set.
