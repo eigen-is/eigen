@@ -1,7 +1,8 @@
 // Mail is the mail part of a Home, a user's or a team's: the inbox, folders, drafts and sending, as the mail routes
 // and the mail app use them. It keeps the messages in a mail store and turns the changes the store
 // discovers, such as new mail arriving, into live updates and, for a user, notifications. Arriving mail
-// lands in the inbox, or in Junk when the spam filter marked it, and a move can teach that filter.
+// lands in the inbox, or in Junk when the spam filter marked it, and may get the person's away reply. A move can teach
+// that filter.
 
 import { MAIL_PAGE_SIZE } from '@workspace/lib/constants/mail';
 import {
@@ -44,7 +45,7 @@ import type { Home } from '../home';
 import { broadcastToHomes } from '../home/home-relay';
 import { renderAttachmentLinksText } from '../mailer/mail-template';
 import type { OutboundMail } from '../mailer/mailer';
-import { trySendMail } from '../mailer/mailer';
+import { sendMail, trySendMail } from '../mailer/mailer';
 import { MaxFileSizeExceededError, parseMultipartRequest } from '../multipart';
 import type { StorageFile } from '../storage';
 import { streamStorageFile } from '../storage';
@@ -52,6 +53,8 @@ import type { User } from '../user';
 import { addressOwner, mailboxOf } from '../user/address-owner';
 import { calendarPersonOf } from '../user/references';
 import { grantAccessForReferences } from './access-grants';
+import type { AwayRecipient } from './away-reply';
+import { awayReplyFor } from './away-reply';
 import { verifyImipSender } from './imip-auth';
 import type { PartHeaders } from './mail-parser';
 import { parseMail, splitMime } from './mail-parser';
@@ -222,7 +225,7 @@ export class Mail {
 
     // Without a mailbox here the address is unknown to delivery, and a 404 makes Postfix bounce rather than retry. One
     // the store has not opened yet answers 503, which makes Postfix try again.
-    public async mailboxDeliver(message: Buffer, receivedAt?: Date): Promise<string> {
+    public async mailboxDeliver(message: Buffer, receivedAt?: Date, away?: AwayRecipient): Promise<string> {
         if (!isHostedAddress(this.home.mailAddress)) throw new ApiError(404, 'This account has no mailbox here');
         let parsed: ParsedMail | undefined;
         try {
@@ -231,6 +234,15 @@ export class Mail {
             console.error('mail: a delivered message does not parse, so it goes to the inbox unread for spam', error);
         }
         const spam = isSpamFilterEnabled() && parsed?.spam === true;
+        // Decided before the store, so the lookup of earlier mail can't find this one.
+        let reply: OutboundMail | null = null;
+        if (away && parsed && !spam) {
+            try {
+                reply = awayReplyFor(this, away, parsed, Date.now());
+            } catch (error) {
+                console.error('mail: deciding on an away reply failed, so none goes out', error);
+            }
+        }
         const uniqueId = await this.store.append(spam ? MAILBOX_JUNK : MAILBOX_INBOX, message, parsed, {
             arrival: true,
             receivedAt,
@@ -239,6 +251,8 @@ export class Mail {
         if (parsed && !spam) {
             await this.actOnInvitation(parsed).catch((error) => console.error('iMIP processing failed:', error));
         }
+        // Not awaited: Postfix gives up on a delivery after 30 seconds and delivers it again.
+        if (reply) void sendMail(reply).catch((error) => console.error('mail: sending an away reply failed', error));
         return uniqueId;
     }
 

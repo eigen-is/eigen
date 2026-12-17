@@ -59,7 +59,7 @@ export type OutboundMail = {
 // Whether the server took the message for anyone, and the recipients it refused; unsent, only those refused for good.
 export type SendOutcome = { sent: boolean; refused: string[] };
 
-function systemSender(): OutboundAddress {
+export function systemSender(): OutboundAddress {
     const { senderName, senderAddress } = getServerSettings().mail;
     return { name: senderName || getOrgName(), address: senderAddress || defaultSenderAddress(getMailDomain()) };
 }
