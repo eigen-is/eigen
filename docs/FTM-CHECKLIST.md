@@ -170,7 +170,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 62 | Forward mail automatically | No | Forward is a button only | [Mail pack](ROADMAP.md#mail-pack) |
 | 63 | Rules to tag or forward mail | No | No Sieve and no rules | [Mail pack](ROADMAP.md#mail-pack) |
 | 64 | Folders and/or labels | Partly | Folders show and take messages by move or drag, but a new folder can be made only in an IMAP client. No labels | [Mail pack](ROADMAP.md#mail-pack) |
-| 65 | An automatic away reply | Yes | Set in Space under Mail, with a first and an optional last day. Each sender's first mail gets it once, while the spam filter runs | |
+| 65 | An automatic away reply | Yes | Set in Space under Mail, with a first and an optional last day. Each sender gets it once, while the spam filter runs | |
 | 66 | A mail signature | Yes | Set in Space under Mail | |
 | 67 | Conversation view | No | The list is flat, one row per message | [Mail pack](ROADMAP.md#mail-pack) |
 | 68 | Full-text search of the mailbox | Yes | SQLite full-text search, from the folder's search box and ⌘K | |

@@ -104,11 +104,14 @@ test('a new reply starts today, and Save sends it on from local midnight', async
     ]);
 });
 
-test('a cleared last day saves no end, and leaves the rest alone', async () => {
+test.each([
+    ['Last day (optional)', { end: null }],
+    ['First day', { start: null }],
+])('a cleared %s saves no day, and leaves the rest alone', async (label, change) => {
     await render(STORED);
-    await type('Last day (optional)', '');
+    await type(label, '');
     await clickSave();
-    expect(saved()).toEqual([{ end: null }]);
+    expect(saved()).toEqual([change]);
 });
 
 // A day read in another time zone would move, and a tab that missed a Turn off in Mail would turn the reply on again.

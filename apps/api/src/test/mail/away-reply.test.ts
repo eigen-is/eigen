@@ -170,9 +170,11 @@ describe('an away reply on delivery', () => {
         expect(await write()).toBe(1);
         await saveReply(person, { end: Date.now() + 24 * 60 * 60 * 1000 });
         expect(await write()).toBe(2);
+        await saveReply(person, { start: Date.now() - 24 * 60 * 60 * 1000 });
+        expect(await write()).toBe(3);
         await saveReply(person, { on: false });
         await saveReply(person, { on: true });
-        expect(await write()).toBe(3);
+        expect(await write()).toBe(4);
     });
 
     test.each<[string, () => Message]>([
@@ -315,14 +317,17 @@ describe('an away reply on delivery', () => {
         for (let i = 0; i < 99; i++) await write();
         await waitUntil(() => replies().length === 100, '100 replies');
         await write();
+        await (await getUserHome(capped.id)).settings.settled();
         expect(await repliesBefore()).toHaveLength(100);
     });
 
     test('a full list of who got the reply sends no more, and none of it reaches the browser', async () => {
         const person = await awayUser({ on: true, html: HTML });
         const told = Array.from({ length: AWAY_TOLD_MAX }, (_, i) => [`told-${i}@external.com`, true as const]);
-        await (await getUserHome(person.id)).settings.set({ awayTold: Object.fromEntries(told) });
+        const { settings } = await getUserHome(person.id);
+        await settings.set({ awayTold: Object.fromEntries(told) });
         expect((await deliver(message({ to: person.email }), person.email)).status).toBe(200);
+        await settings.settled();
         expect(await repliesBefore()).toEqual([]);
 
         const view = await authedRequest(person.sessionToken, `/space/${person.id}/settings`);

@@ -21,7 +21,7 @@ export type AwayPerson = { user: User; settings: JsonStore<UserSettings> };
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAILY = new WindowLimiter(DAY_MS, 100);
 
-// Past it no reply goes out, so the settings file stays under a megabyte however long someone is away.
+// Past it no reply goes out, so the settings file stays a few megabytes at most however long someone is away.
 export const AWAY_TOLD_MAX = 10_000;
 
 // Mailing lists and programs, which read no reply (RFC 3834 § 3.2).
