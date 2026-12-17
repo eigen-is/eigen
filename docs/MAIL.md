@@ -216,6 +216,24 @@ Accepted: when the API dies after it stored a message but before `eigen-deliver`
 
 Only delivered mail counts as new mail ([IMAP.md](IMAP.md#only-a-delivered-message-is-new-mail)) and raises a notification, though never for a team mailbox. An imported `.eml` lands unread, raises nothing and runs no invitation, since this server never checked its signature.
 
+## An away reply answers a sender's first mail since it started
+
+A person turns on an away reply in Space's Mail settings, with a first and an optional last day and a message in HTML, stored in their settings (`EmailSettings.awayReply`). The browser sends the days as the local midnights that start the first day and end the last, so the server needs no time zone. The settings route stamps `since` when the reply turns on, or when an ended one is saved again (`withAwayReplySince`), and the reply counts from the later of the first day and `since`, so somebody who wrote that morning still gets it. It answers only mail to the person: `mailboxDeliver` (`lib/mail/mail.ts`) hands `Mail.mailboxDeliver` the person `addressOwner` just read, since the Home's copy may miss a deactivation, and a team, a role address or a guest gets no reply.
+
+The rule needs no list of who got a reply, since the index already knows. Before the store, `awayReplyFor` (`lib/mail/away-reply.ts`) asks `hasMailFromSince` whether mail from the same From arrived since the start, outside Junk and with the person's own address in To or Cc, so a copy of a team's mail on Monday doesn't stop the reply to a direct mail on Tuesday. The lookup finds the sender as one phrase on the `fromAddress` column of `emails_fts`, which keeps a mailbox that is away for months fast, and the rows decide the exact address without case. Trash counts. It runs before the store, so it never finds the mail it answers, and the daily cap of 100 replies a person (`WindowLimiter`) is taken last, so only a reply that goes out uses it.
+
+Everything that isn't a person writing gets no reply (RFC 3834): mail without a From or with an empty Return-Path, as a bounce has, a From or Return-Path that is the person's own, a program's (`MAILER-DAEMON`, `listserv`, `majordomo`, `owner-*`, `*-request`, `noreply`) or the server's own sender, and mail the parser marks `automated` for `Auto-Submitted`, any `List-*` header, `Precedence: bulk`, `list` or `junk`, or `X-Auto-Response-Suppress` naming All or OOF. The parser reads the Return-Path from the topmost header, which Postfix's pipe to `eigen-deliver` prepends. Spam and a deactivated person get none either, and no reply goes out while the spam filter is off, since without its verdict the reply would answer spam and forged senders.
+
+The reply goes to the Return-Path, from the person, as `Auto:` and the sender's subject, or `Automated reply` without one, in the sender's thread when the mail has a Message-ID, with a plain part from `htmlToText`. The mailer sends it with an empty envelope sender, `MAIL FROM:<>`, and `Auto-Submitted: auto-replied`, `X-Auto-Response-Suppress: All` and `Precedence: bulk`, so neither a bounce nor another away reply answers it; `docker/test-mail-hardening.sh` checks both ends (probe 53). Nothing waits for the send, because `eigen-deliver` gives up after 30 seconds and Postfix would deliver the mail again. A throw while deciding is logged, and the mail is stored. While the reply is on and before its end, Mail shows a line above the list of the person's own mailbox, with Turn off, since a reply without a last day is easy to forget.
+
+Accepted: the first mail counts by From, not Return-Path, because a mailing service sends each mail with a bounce address of its own. Reopen if people get the reply on every mail from one sender.
+
+Accepted: two first mails from one sender delivered at once can both get a reply, since neither is in the index when the other looks. A first mail deleted for good brings a second reply, a first mail over the daily cap gets none and still counts, and a restart empties the cap. Reopen if senders complain.
+
+Accepted: an address the index holds no word of, such as one of punctuation only, makes the lookup throw, and that mail gets no reply. Reopen if a real sender meets it.
+
+Accepted: the plain part keeps a link's words and drops its address. Reopen if plain-text readers ask for it.
+
 ## Postfix asks the API who is behind an address
 
 Postfix keeps no list of addresses. It asks the API over socketmap, Postfix's lookup protocol of length-prefixed strings on a TCP connection it keeps open: each request names a map and an address, and the answer is found, not found, or an error. The listener is `routes/mail-lookup.ts` on port 8001, and `lookupRecipient` (`lib/mail/recipient-lookup.ts`) answers it from `addressOwner`, the one answer to who owns an address ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#a-teams-mail-address-is-a-row-in-users3db)). `docker/postfix/main.cf.template` asks three maps:
@@ -365,8 +383,10 @@ Accepted: there is no setting to turn it off. Reopen if a self-hoster must keep 
 ## What we could add next
 
 - Make, rename and delete folders in the web app, which today only a mail client can.
-- Forwarding, an away reply and filter rules, a conversation view, and aliases for a person.
+- Forwarding and filter rules, a conversation view, and aliases for a person.
 - The refusal of mail to a deactivated person naming a colleague or a team to write to instead, set by an admin, once somebody asks for it ([#38](https://github.com/eigen-is/eigen/issues/38)).
+- Separate away replies for people inside and outside the organization, and one only for the person's contacts, as Gmail, Outlook and Fastmail offer.
+- An away reply from the alias a mail was sent to, once a person has aliases.
 - rspamd rejecting the worst spam at the door, where it only goes to Junk today. The score, and whether to greylist, wait until real servers have measured theirs, because a rejected good mail is lost for good ([#18](https://github.com/eigen-is/eigen/issues/18)).
 - rspamd learning from a move into or out of Junk in a mail client, through a Dovecot hook that applies the web app's rule.
 - rspamd signing outbound DKIM and ARC in place of OpenDKIM, with automatic key rotation, for a DNS change on every server. It may add no `Authentication-Results` above the one invitations rely on ([CALENDAR.md](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)).

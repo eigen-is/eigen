@@ -74,7 +74,7 @@ The mail basics people expect on day one.
 - **Search mail by date and attachment** (S): `after:`, `before:` and `has:attachment`, as `from:` and `to:` work today. The index already holds both.
 - **Answer an invitation and save a sender from the mail** (S): An invitation in Mail only links to Calendar. Add its answer buttons, and Add to contacts on a sender.
 - **Make, rename and delete mail folders in the web app** (S–M, route): Today only an IMAP client can.
-- **Forwarding, an away reply and filter rules** (M–L, package): Space writes one Sieve script per user from three simple forms. Forwarding outside the server also needs SRS, or the receiver refuses it.
+- **Forwarding and filter rules** (M, each its own issue): Checks in the API's delivery (`Mail.mailboxDeliver`), as the away reply runs, with no Sieve. Forwarding outside the server also needs SRS, or the receiver refuses it. As with the away reply, it stops for a deactivated person.
 - **Conversation view** (M, migration): Group the list by thread and read the whole thread in the reader.
 - **Aliases for a person** ([proposal](proposals/PROPOSAL_MAIL_ALIASES.md), [#35](https://github.com/eigen-is/eigen/issues/35)) (M, route): A team's aliases are built, and a team mailbox writes from them. Next an admin gives a person aliases too, which needs a route and an invitation to an alias reaching that person's calendar.
 - **Autoconfig on the mail domain, and Autodiscover for Outlook** (S–M): The `autoconfig.` record that setup suggests reaches no site when mail has a domain of its own, and Outlook finds nothing. Serve both, or drop the record from setup and its article.
