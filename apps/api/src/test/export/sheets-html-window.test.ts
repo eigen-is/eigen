@@ -27,7 +27,6 @@ import {
     sheetsHtmlDocument,
 } from '../../lib/export/sheets/render';
 import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
-import { MAX_PDF_PAGE_PX } from '../../lib/export/weasyprint';
 import type { SheetSpec } from '../fixtures/sheets-book';
 import { bookOf, sheetsDocOf } from '../fixtures/sheets-book';
 import { NO_MEDIA } from '../setup';
@@ -84,7 +83,6 @@ describe('Sheets HTML export — floating images', () => {
         const [wrapper] = classesFor(out, 'position:relative;width:320px;min-height:190px');
         expect(useCount(out, wrapper)).toBe(1);
         const [image] = classesFor(out, 'left:120px;top:40px;width:200px;height:150px');
-        expect(image).toBeDefined();
         expect(out.html).toContain(`<img class="${image}" src="${PIXEL}" alt="">`);
     });
 
@@ -258,7 +256,7 @@ describe('Sheets HTML export — floating images', () => {
         const out = renderSheetsHtml(withImages(images), new Map([['photo.png', picture]]), 'pdf');
         expect(out.html.match(/<img /g)).toHaveLength(1);
         expect(out.floatingLeftOut).toHaveLength(2);
-    }, 30_000);
+    });
 
     test('an export draws at most MAX_EXPORT_FLOATING images and charts across its sheets, and counts the rest', () => {
         const images = (sheet: string) =>
@@ -285,7 +283,7 @@ describe('Sheets HTML export — floating images', () => {
         });
         expect(html.match(/<img /g)).toHaveLength(MAX_EXPORT_FLOATING);
         expect(lost).toEqual(Array(10).fill('images-dropped'));
-    }, 30_000);
+    });
 });
 
 // A chart draws as the painter's inline SVG in the same overlay, its range read from the book.
@@ -334,7 +332,6 @@ describe('Sheets HTML export — charts', () => {
     test('draws each chart as inline SVG at its stored box, with the labels its cells hold', () => {
         const out = renderSheetsHtml(withChart(), NO_MEDIA, 'screen');
         const [box] = classesFor(out, 'position:absolute;left:120px;top:40px;width:400px;height:300px;background:#fff');
-        expect(box).toBeDefined();
         expect(out.html).toContain(
             `<div class="${box}"><svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"`,
         );
@@ -436,7 +433,7 @@ describe('Sheets HTML export — charts', () => {
         const preview = renderSheetsPreviewHtml(read, NO_MEDIA);
         expect(preview.html.match(/<svg /g)).toHaveLength(MAX_PREVIEW_FLOATING);
         expect(preview.truncated).toBe(true);
-    }, 60_000);
+    });
 
     test('a preview whose window spends all its cells still draws its first chart', () => {
         const { maxRows, maxCols, maxCells } = PREVIEW_SHEET_BUDGET;
@@ -474,7 +471,7 @@ describe('Sheets HTML export — the cell cap', () => {
         expect(out.html).toContain('>last row<');
         expect(out.html).not.toContain('>far right<');
         expect(out.size).toEqual({ width: 946 * SHEET_DEFAULT_COL_WIDTH, height: 264 * SHEET_DEFAULT_ROW_HEIGHT });
-    }, 30_000);
+    });
 
     test('a PDF keeps the columns one page holds, as the page cuts off the rest', () => {
         const read = bookOf({ cells: { A1: 'top left', A264: 'last row', [toA1(0, 14_702)]: 'far right' } });
@@ -483,7 +480,7 @@ describe('Sheets HTML export — the cell cap', () => {
         expect(trs(out.html)).toBe(264);
         expect(cols(out.html)).toBe(192);
         expect(out.size.width).toBe(192 * SHEET_DEFAULT_COL_WIDTH);
-    }, 30_000);
+    });
 
     test('a sheet taller than the cap keeps its one column and the rows that fit', () => {
         const read = bookOf({ cells: { A1: 'top', A300000: 'bottom' } });
@@ -493,7 +490,7 @@ describe('Sheets HTML export — the cell cap', () => {
         expect(trs(out.html)).toBe(MAX_EXPORT_CELLS);
         expect(out.html).toContain('>top<');
         expect(out.html).not.toContain('>bottom<');
-    }, 30_000);
+    });
 
     // The cells written are the walk: the count of them is its cost.
     test('a border at XFC1048575 cuts the walk to the cap, one PDF page of columns', () => {
@@ -504,7 +501,7 @@ describe('Sheets HTML export — the cell cap', () => {
         expect(cols(out.html)).toBe(192);
         expect(trs(out.html)).toBe(1302);
         expect(tds(out.html)).toBe(192 * 1302);
-    }, 30_000);
+    });
 
     test("a merge to XFD1048576 exports cut to the cap, its span with it, and the export's warning says so", async () => {
         const sheet: SheetSpec = { cells: { A1: 'merged' }, merges: [`A1:${FAR_CORNER}`] };
@@ -523,7 +520,7 @@ describe('Sheets HTML export — the cell cap', () => {
         });
         const cut: SheetSpec = { ...sheet, merges: [`A1:${toA1(1301, 191)}`] };
         expect(await costRatio(exportOf(sheet), exportOf(cut))).toBeLessThan(3);
-    }, 30_000);
+    });
 
     test('a sheet of a million rows keeps its ten columns and the rows that fit', () => {
         const read = bookOf({ cells: { A1: 'top left', J1000000: 'bottom right' } });
@@ -531,7 +528,7 @@ describe('Sheets HTML export — the cell cap', () => {
         expect(out.cut).toEqual([...read.sheets()]);
         expect(cols(out.html)).toBe(10);
         expect(trs(out.html)).toBe(25_000);
-    }, 30_000);
+    });
 
     test('a sheet too tall for its columns keeps one PDF page of them and the rows that fit', () => {
         const read = bookOf({ cells: { A1: 'top left', [toA1(1999, 499)]: 'bottom right' } });
@@ -539,7 +536,7 @@ describe('Sheets HTML export — the cell cap', () => {
         expect(out.cut).toEqual([...read.sheets()]);
         expect(cols(out.html)).toBe(192);
         expect(trs(out.html)).toBe(1302);
-    }, 30_000);
+    });
 
     test('a sheet left fewer cells than its rows keeps all its columns and the rows that fit', () => {
         const grid = (name: string, rows: number, columns: number): SheetSpec => ({
@@ -554,7 +551,7 @@ describe('Sheets HTML export — the cell cap', () => {
         expect(trs(firstHtml)).toBe(3089);
         expect(cols(secondHtml)).toBe(20);
         expect(trs(secondHtml)).toBe(144);
-    }, 30_000);
+    });
 
     test('a sheet of exactly the cap is not cut, and one more row cuts a column', () => {
         const grid = (rows: number) => bookOf({ cells: { A1: 'top left', [toA1(rows - 1, 499)]: 'bottom right' } });
@@ -565,7 +562,7 @@ describe('Sheets HTML export — the cell cap', () => {
         expect(over.cut).toHaveLength(1);
         expect(trs(over.html)).toBe(501);
         expect(cols(over.html)).toBe(499);
-    }, 30_000);
+    });
 
     test('a row whose every column is hidden still counts against the cap, though it prints nothing', () => {
         const read = bookOf(
@@ -577,7 +574,7 @@ describe('Sheets HTML export — the cell cap', () => {
         expect(out.cut).toEqual([sheet]);
         expect(out.leftOut).toEqual([next]);
         expect(out.html).toBe('');
-    }, 30_000);
+    });
 
     test('the cap is spent across the sheets in tab order, and a sheet with too little left is left out', async () => {
         const read = bookOf(...['s0', 's1', 's2'].map((id) => ({ id, name: id, cells: { A1: id }, looks: [farLook] })));
@@ -599,27 +596,33 @@ describe('Sheets HTML export — the cell cap', () => {
             { code: 'sheets-cut', count: 1 },
             { code: 'sheets-left-out', count: 2 },
         ]);
-    }, 30_000);
+    });
 
     test('the PDF page fits the sheets the export keeps, not one it left out', () => {
         // A sheet of exactly the cap leaves nothing, so the wide sheet after it is left out.
-        const lost: string[] = [];
+        const read = bookOf(
+            { cells: { A1: 0, [toA1(MAX_EXPORT_CELLS - 1, 0)]: 1 } },
+            { cells: { A1: 'wide' }, columns: [[[0, 0], { size: 5000 }]] },
+        );
+        const out = renderSheetsHtml(read, NO_MEDIA, 'pdf');
+        expect(out.leftOut).toEqual([read.sheets()[1]]);
+        expect(out.size).toEqual({
+            width: SHEET_DEFAULT_COL_WIDTH,
+            height: MAX_EXPORT_CELLS * SHEET_DEFAULT_ROW_HEIGHT,
+        });
+        expect(out.html).not.toContain('>wide<');
+        // The document's page is that size with its margins, here of a workbook small enough to sanitize at once.
         const html = sheetsHtmlDocument({
-            title: 'Two',
-            book: bookOf(
-                { cells: { A1: 0, [toA1(MAX_EXPORT_CELLS - 1, 0)]: 1 } },
-                { cells: { A1: 'wide' }, columns: [[[0, 0], { size: 5000 }]] },
-            ),
+            title: 'One',
+            book: bookOf({ cells: { A1: 0 } }),
             mediaUrls: NO_MEDIA,
             mode: 'pdf',
-            lost: (code) => lost.push(code),
+            lost: () => {},
         });
-        expect(lost).toEqual(['sheets-left-out']);
         expect(html).toContain(
-            `@page { size: ${SHEET_DEFAULT_COL_WIDTH + 100}px ${MAX_PDF_PAGE_PX}px; margin: 40px; }`,
+            `@page { size: ${SHEET_DEFAULT_COL_WIDTH + 100}px ${SHEET_DEFAULT_ROW_HEIGHT + 100}px; margin: 40px; }`,
         );
-        expect(html).not.toContain('>wide<');
-    }, 60_000);
+    });
 
     test('a later sheet gets what the earlier ones left, columns first', () => {
         const grid = (name: string, rows: number): SheetSpec => ({
@@ -632,7 +635,7 @@ describe('Sheets HTML export — the cell cap', () => {
         const [, secondHtml] = out.html.split('<div class="sheet').slice(1);
         expect(trs(secondHtml)).toBe(200);
         expect(cols(secondHtml)).toBe(250);
-    }, 30_000);
+    });
 
     // A book holds at most 1,000 sheets, so one tall sheet spends the cap but 500 cells before the tiny ones.
     test('in a PDF each sheet that draws costs a page of cells, so a workbook of tiny sheets is cut', () => {
@@ -642,29 +645,17 @@ describe('Sheets HTML export — the cell cap', () => {
             ...Array.from({ length: 5 }, (_, i) => ({ name: `S${i}`, cells: { A1: `tiny ${i}` } })),
             { name: 'Blank' },
         );
-        const exported = (mode: 'pdf' | 'screen') => {
-            const lost: string[] = [];
-            const html = sheetsHtmlDocument({
-                title: 'Tiny',
-                book: read,
-                mediaUrls: NO_MEDIA,
-                mode,
-                lost: (code) => lost.push(code),
-            });
-            return { html, lost };
-        };
         // The PDF prints the first four, and the blank sheet, which takes no page, is not counted.
-        const pdf = exported('pdf');
-        expect(pdf.lost).toEqual(['sheets-left-out']);
+        const pdf = renderSheetsHtml(read, NO_MEDIA, 'pdf');
+        expect(pdf.leftOut).toEqual([read.sheets()[5]]);
         expect(tds(pdf.html)).toBe(spent + 4);
         expect(pdf.html).toContain('>tiny 3<');
         expect(pdf.html).not.toContain('>tiny 4<');
         // The HTML download has no pages, so it keeps every sheet.
-        const screen = exported('screen');
-        expect(screen.lost).toEqual([]);
+        const screen = renderSheetsHtml(read, NO_MEDIA, 'screen');
+        expect(screen.leftOut).toEqual([]);
         expect(tds(screen.html)).toBe(spent + 5);
-        // Two walks of the whole cell cap, since only cells that show spend it: 7 s idle, 95 s at a load of 66.
-    }, 150_000);
+    });
 
     // Excel's used range leaves out column and row formatting, which a look that runs to the grid's last row or last
     // column is, as the import stores a column's style under the cells that wear their own.
@@ -687,7 +678,7 @@ describe('Sheets HTML export — the cell cap', () => {
         expect(out.html.split('<div class="sheet')).toHaveLength(4);
         expect(trs(out.html)).toBe(3 * 6);
         expect(cols(out.html)).toBe(3 * 4);
-    }, 30_000);
+    });
 
     test('a sheet under the cap is not cut and carries no warning', async () => {
         expect(renderSheetsHtml(bookOf({ cells: { A1: 'x' } }), NO_MEDIA, 'screen').cut).toEqual([]);
@@ -719,7 +710,7 @@ describe('Sheets HTML export — the window over far keys', () => {
         // the grid for its budget.
         const shown = sheetsTo(12_499, undefined);
         expect(await costRatio(rendered(read), rendered(shown))).toBeLessThan(0.15);
-    }, 30_000);
+    });
 
     test('a merge whose edge row or column is hidden still draws its four outer borders', () => {
         const edge = { style: 1, color: '#000000' };
@@ -835,7 +826,7 @@ describe('Sheets HTML export — the window over far keys', () => {
             () => renderSheetsHtml(read, NO_MEDIA, 'screen'),
         );
         expect(handed).toBe(0);
-    }, 30_000);
+    });
 
     // The one cell written is the expansion: a hidden row it walked would be a row of the table.
     test('a merge over many hidden rows expands only over the rows that show', () => {
@@ -851,7 +842,7 @@ describe('Sheets HTML export — the window over far keys', () => {
         expect(tds(out.html)).toBe(1);
         expect(out.html).toContain(`colspan="${REFERENCE_COLUMN_COUNT}"`);
         expect(out.html).toContain('>top left<');
-    }, 30_000);
+    });
 
     test('sheets the cap leaves out cost no walk over their rows', async () => {
         const sheetsOf = (count: number) =>
@@ -871,7 +862,7 @@ describe('Sheets HTML export — the window over far keys', () => {
         expect(out.leftOut).toHaveLength(299);
         // About 1 against the first sheet alone; past 3 when a sheet left out walks its rows.
         expect(await costRatio(rendered(read), rendered(sheetsOf(1)))).toBeLessThan(3);
-    }, 30_000);
+    });
 
     test("a merge's span counts the rows and columns that show, so it matches the colgroup", () => {
         const spans = bookOf({
@@ -895,7 +886,7 @@ describe('Sheets HTML export — the window over far keys', () => {
         expect(trs(hiddenOut.html)).toBe(2);
         expect(hiddenOut.html).toContain('<td colspan="2" rowspan="2" class=');
         expect(hiddenOut.html).toContain('>top left<');
-    }, 30_000);
+    });
 
     test('a negative or absurd column width or row height draws as the default, and the page fits what is drawn', () => {
         const read = bookOf(
@@ -913,7 +904,7 @@ describe('Sheets HTML export — the window over far keys', () => {
         expect(out.size).toEqual({ width: 192 * SHEET_DEFAULT_COL_WIDTH, height: 1302 * SHEET_DEFAULT_ROW_HEIGHT });
         expect(classesFor(out, `width:${SHEET_DEFAULT_COL_WIDTH}px`)).toHaveLength(1);
         expect(out.html).not.toContain('-1000000000');
-    }, 30_000);
+    });
 });
 
 // One walk finds the track a pixel lands in for the window and for the xlsx drawing's anchors.

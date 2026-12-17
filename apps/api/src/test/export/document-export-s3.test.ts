@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { openZip } from '../../lib/core/zip';
+import { htmlToPdf } from '../../lib/export/weasyprint';
 import { getHome } from '../../lib/home';
 import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount } from '../fault-storage-helpers';
@@ -37,6 +38,13 @@ beforeAll(async () => {
     mediaKey = await mount.getStorageKey(mediaId);
 });
 
+// An html export leaves its screen preview in the local cache, which would spare the next export its read.
+beforeEach(() => {
+    for (const name of readdirSync(s3.mount.previewsDir)) {
+        if (name.startsWith(`${mediaId}-`)) rmSync(join(s3.mount.previewsDir, name));
+    }
+});
+
 afterAll(async () => {
     await removeFakeS3Mount(s3, [docPath.id]);
     rmSync(TEST_DIR, { recursive: true, force: true });
@@ -51,13 +59,14 @@ function exportRequest(format: string): Promise<Response> {
 
 describe('Eigendoc export from an S3 mount', () => {
     test('a docx export whose image HEAD answers 503 SlowDown once still embeds the image', async () => {
+        const before = s3.fake.heads.get(mediaKey) ?? 0;
         s3.fake.slowDowns.set(mediaKey, 1);
         const res = await exportRequest('docx');
         expect(res.status).toBe(200);
         const zip = openZip(new Uint8Array(await res.arrayBuffer()));
         expect(zip.names()).toContain('word/media/image1.jpeg');
-        expect(s3.fake.heads.get(mediaKey)).toBe(2);
-    }, 120_000);
+        expect((s3.fake.heads.get(mediaKey) ?? 0) - before).toBe(2);
+    });
 
     test('an html export inlines the image its screen preview reads from the bucket', async () => {
         const before = s3.fake.gets.get(mediaKey) ?? 0;
@@ -65,17 +74,18 @@ describe('Eigendoc export from an S3 mount', () => {
         expect(res.status).toBe(200);
         expect(await res.text()).toContain('src="data:image/');
         expect(s3.fake.gets.get(mediaKey) ?? 0).toBeGreaterThan(before);
-    }, 120_000);
+    });
 });
 
 const pdfSuite = weasyPrintPython ? describe : describe.skip;
 
 pdfSuite('Eigendoc PDF export from an S3 mount', () => {
+    // The first render looks for WeasyPrint, which imports it once more.
+    beforeAll(async () => {
+        await htmlToPdf('<p>x</p>');
+    });
+
     test('a pdf export draws the image from the bucket', async () => {
-        // The html case leaves the screen preview in the local cache, which would spare the bucket its read.
-        for (const name of readdirSync(s3.mount.previewsDir)) {
-            if (name.startsWith(`${mediaId}-`)) rmSync(join(s3.mount.previewsDir, name));
-        }
         const before = s3.fake.gets.get(mediaKey) ?? 0;
         const res = await exportRequest('pdf');
         expect(res.status).toBe(200);
@@ -83,5 +93,5 @@ pdfSuite('Eigendoc PDF export from an S3 mount', () => {
         expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
         expect(pdf.toString('latin1')).toContain('/Subtype /Image');
         expect(s3.fake.gets.get(mediaKey) ?? 0).toBeGreaterThan(before);
-    }, 120_000);
+    });
 });

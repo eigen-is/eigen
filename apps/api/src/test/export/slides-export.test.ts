@@ -163,9 +163,10 @@ describe('deck export — assembled HTML surface', () => {
         );
         const home = await getHome(ctx.alice.user.id);
         const { mount, path } = await home.drive.resolveFile('default', deckPath.id);
-        expect((await rejectionOf(exportDocument(mount, path, 'html', 'foreground'))).message).toContain(
-            'The deck is empty',
-        );
+        expect(await rejectionOf(exportDocument(mount, path, 'html', 'foreground'))).toMatchObject({
+            status: 400,
+            message: 'The deck is empty',
+        });
     });
 });
 
@@ -255,5 +256,5 @@ describe('deck export — pptx', () => {
         // The scene's rich-text filter keeps a javascript: link out of the file.
         expect(rels).toContain('https://example.com/q');
         expect(`${slide}${rels}`).not.toMatch(/javascript:/i);
-    }, 120_000);
+    });
 });

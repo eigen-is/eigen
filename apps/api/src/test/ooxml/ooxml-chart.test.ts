@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
 import { chartColor, DEFAULT_CHART_SERIES_STYLE, MAX_CHART_POINTS, MAX_CHART_SERIES } from '@workspace/lib/charts';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import type { ChartSpec } from '@workspace/lib/types/chart';
 import { TRANSPARENT_COLOR } from '@workspace/lib/vector';
@@ -669,13 +670,17 @@ describe('the data from the caches', () => {
     });
 
     // A chart refused for its size is a kind Eigen draws, so its line names no kind.
-    test('a cache past the point limit is no spec, and its declared count is never allocated', () => {
-        const huge = `<c:barChart><c:barDir val="col"/><c:ser><c:idx val="0"/><c:order val="0"/><c:val><c:numLit><c:ptCount val="1000000000"/><c:pt idx="999999999"><c:v>1</c:v></c:pt></c:numLit></c:val></c:ser></c:barChart>`;
-        const started = performance.now();
+    test('a cache past the point limit is no spec, and its declared count is never allocated', async () => {
+        const huge = `<c:barChart><c:barDir val="col"/><c:ser><c:idx val="0"/><c:order val="0"/><c:val><c:numLit><c:ptCount val="3000000"/><c:pt idx="2999999"><c:v>1</c:v></c:pt></c:numLit></c:val></c:ser></c:barChart>`;
         expect(read(space(huge + AXES, { head: title('Big') }))).toEqual({ unsupported: { title: 'Big', name: '' } });
-        expect(performance.now() - started).toBeLessThan(100);
-        const noCount = huge.replace('<c:ptCount val="1000000000"/>', '');
+        const noCount = huge.replace('<c:ptCount val="3000000"/>', '');
         expect(read(space(noCount + AXES))).toEqual({ unsupported: { title: '', name: '' } });
+        // As cheap as reading a cache of one point; filling the declared count first costs dozens of times as much.
+        const small = huge.replace('3000000', '1').replace('2999999', '0');
+        const rounds = (chart: string) => () => {
+            for (let i = 0; i < 500; i++) read(space(chart + AXES));
+        };
+        expect(await costRatio({ run: rounds(huge) }, { run: rounds(small) })).toBeLessThan(4);
     });
 
     test('more points in all than the limit, or more series than the limit, is no spec, and names no kind', () => {
