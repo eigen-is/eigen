@@ -7,6 +7,7 @@
 // share question names a recipient on this server with no account, unless they can read it already. A team mailbox
 // with aliases picks the address it writes from, and keeps showing one removed while the draft is open.
 import { afterEach, describe, expect, jest, mock, test } from 'bun:test';
+import type { Editor } from '@tiptap/react';
 import type { MailAccount } from '@workspace/lib/mail';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
@@ -678,4 +679,39 @@ describe('the From of a team mailbox', () => {
         await send();
         expect(sentFrom(sendDraft)).toEqual(['press@test.eigen.is']);
     });
+});
+
+test('a reply opens with the caret above the quote, and Enter in the quote makes room for an answer', async () => {
+    await renderUnderRoute(
+        createElement(EmailDraft, {
+            email: null,
+            prefillDraft: {
+                subject: 'RE: Lunch',
+                html: '<p>Bob wrote:</p><blockquote><p>Soup?<br>Bread?</p></blockquote>',
+                repliedToId: 'm1',
+            },
+            sendDraft: async () => {},
+            onAutoSave: async () => savedForward,
+            isSending: false,
+            onPreparingSendChange: () => {},
+            onAttachingChange: () => {},
+            filePickerOpen: false,
+            onFilePickerOpenChange: () => {},
+        }),
+    );
+    const body: (HTMLElement & { editor?: Editor }) | null = document.querySelector('.ProseMirror');
+    const editor = body?.editor;
+    if (!editor) throw new Error('no editor');
+    expect(document.activeElement === body).toBe(true);
+    await act(async () => void editor.commands.insertContent('Hi Bob'));
+    const question = document.querySelector('blockquote p')?.firstChild;
+    if (!question) throw new Error('no quote');
+    await act(async () => {
+        editor.commands.setTextSelection(editor.view.posAtDOM(question, 'Soup?'.length));
+        body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        editor.commands.insertContent('Yes');
+    });
+    expect(editor.getHTML()).toStartWith(
+        '<p>Hi Bob</p><p>Bob wrote:</p><blockquote><p>Soup?</p></blockquote><p>Yes</p><blockquote><p>Bread?</p></blockquote>',
+    );
 });

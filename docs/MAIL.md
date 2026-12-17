@@ -124,9 +124,15 @@ Accepted: two tabs on one draft, or two members in one draft of a team mailbox, 
 
 Accepted: a colleague who saves a draft while it is being sent keeps their newer version in Drafts, where it can be sent as a second mail, since moving it to Sent would lose what they typed. Reopen if a customer gets two answers this way.
 
-## The composer is seeded in TipTap's own form
+## One Enter leaves a quote
 
-The composer seeds its HTML exactly as TipTap writes it: an empty paragraph is `<p><br></p>` (`EMPTY_PARA` in `use-draft.ts`). Anything else, and TipTap's first clean-up looks like an edit, so a draft the user never touched gets saved.
+People answer a mail line by line, so in the composer Enter in a quote splits it at the caret and puts the caret on a normal line between the halves (`LeaveQuoteOnEnter`). TipTap's own Enter leaves a quote only from an empty paragraph. That took three presses in a quote of paragraphs, and never worked in a quoted plain-text mail, which is one paragraph with line breaks. The breaks and blank lines at the split go, a numbered list counts on in the second half, and a quote in a quote is left in one go. Backspace on the new line while it is empty joins the halves, and Shift+Enter adds a line to the quote. Accepted: a quote the user starts with `> ` is left by one Enter too, since nothing tells it from a quoted mail. The editor's other places, such as a card's description, keep TipTap's Enter.
+
+## A blank line is `<p><br></p>` in a mail and an empty paragraph in the editor
+
+A mail client gives an empty `<p></p>` no height, and the editor draws the line break in `<p><br></p>` as a second line. So `LightEditor` drops a line break that ends a paragraph, which shows nothing in HTML, whenever it reads or pastes content, and `showBlankLines` puts one in each empty paragraph of a mail that goes out: in the composer's save (`fieldsToDraft`) and in `renderEigenEmail`. The editor's first output becomes the saved state (`markEditorReady`), so this clean-up never saves a draft the user didn't touch.
+
+The plain-text part of a mail is `lightEditorText`, with `> ` before quoted lines and a marker before list items, so a reader without HTML can tell an answer from the quote. It stops adding prefixes at `MAX_PREFIXED_DEPTH`, for the reason the text of a received mail has none ([§ Only the reader's parse sanitizes](#only-the-readers-parse-sanitizes)).
 
 ## The open message and the composer share one detail column
 

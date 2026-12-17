@@ -409,6 +409,13 @@ describe('a reply opens on an empty line above its quote', () => {
     });
 });
 
+test('a blank line goes out with the line break a mail client needs to draw it', async () => {
+    const { saves, run, flush } = await openDraft({ email: savedDraft([]) });
+    await run((d) => d.setField('body', '<p>Hi</p><p></p><p>Bob</p>'));
+    await flush();
+    expect(saves[0].draft.html).toBe('<p>Hi</p><p><br></p><p>Bob</p>');
+});
+
 describe('a forward carries the parts of the message it forwards', () => {
     const forward: NewDraft = { subject: 'FW: Lunch', html: '<p>quoted</p>', text: 'quoted' };
     const part = (tempId: string, filename: string): AttachmentMeta => ({

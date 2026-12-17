@@ -3,7 +3,7 @@
 // into each app, because the recipient clicks them in an inbox, not in Eigen. adminUrl gives the same kind
 // of absolute link to the admin app.
 
-import { escapeHtml } from '@workspace/lib/html';
+import { escapeHtml, showBlankLines } from '@workspace/lib/html';
 import {
     DRIVE_TYPE_CHAT,
     DRIVE_TYPE_DOC,
@@ -135,7 +135,7 @@ export function renderEigenEmail(input: EmailShellInput): string {
     return `<div style="font-family:${EMAIL_FONT};padding:0 16px">
   <div style="background:#ffffff;border:1px solid ${EMAIL_BORDER};border-radius:${EMAIL_RADIUS};padding:24px;margin:16px 0;color:${EMAIL_TEXT}">
     ${banner}${title}
-    ${autolinkUrls(input.bodyHtml)}
+    ${autolinkUrls(showBlankLines(input.bodyHtml))}
     ${pills}
   </div>
   ${footer}

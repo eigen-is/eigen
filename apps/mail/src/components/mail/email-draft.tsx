@@ -571,12 +571,17 @@ export function EmailDraft({
                         content={state.body}
                         onChange={(html) => setField('body', html)}
                         onChangeText={(text) => setField('bodyText', text)}
-                        onReady={({ html, text }) => markEditorReady(html, text)}
+                        onReady={({ editor, html, text }) => {
+                            markEditorReady(html, text);
+                            // A reply has its recipients, so the user types at once, above the quote.
+                            if (!email && prefillDraft?.repliedToId) editor.view.focus();
+                        }}
                         placeholder="Write your message here..."
                         toolbar="floating"
                         className="w-full h-full"
                         editable={!isSending}
                         submitOnModEnter
+                        leaveQuoteOnEnter
                     />
                 </div>
             </form>

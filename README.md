@@ -95,6 +95,10 @@ The server is [Bun](https://bun.sh) with [Elysia](https://elysiajs.com) and [Dri
 
 [docs/README.md](docs/README.md) lists every doc by topic, [ARCHITECTURE.md](docs/ARCHITECTURE.md) says where each kind of code lives, [CODE-STANDARDS.md](docs/CODE-STANDARDS.md) covers how it is written and [AGENTS.md](AGENTS.md) holds the rules every change follows.
 
+## Contributing
+
+Eigen is looking for people who want to help, and a first pull request doesn't have to be perfect. Start with a [good first issue](https://github.com/eigen-is/eigen/labels/good%20first%20issue), adopt an app, or use Eigen and report what breaks. [CONTRIBUTING.md](docs/CONTRIBUTING.md) says how.
+
 ## Security
 
 Found a security issue? Do not open a public issue. [SECURITY.md](SECURITY.md) says how to report it privately.
