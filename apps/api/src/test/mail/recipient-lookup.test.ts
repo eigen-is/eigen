@@ -173,7 +173,7 @@ describe('lookupRecipient', () => {
             }
         });
 
-        test('answers a role address with itself, which no login is named', async () => {
+        test('answers a role address with itself, so no login may send from it', async () => {
             expect(await lookupRecipient('mailbox', 'postmaster@test.eigen.is')).toBe('OK postmaster@test.eigen.is');
             expect(await lookupRecipient('mailbox', 'Abuse@test.eigen.is')).toBe('OK abuse@test.eigen.is');
             expect(await lookupRecipient('mailbox', 'noreply@test.eigen.is')).toBe('OK noreply@test.eigen.is');

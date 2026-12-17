@@ -8,7 +8,7 @@ import type { OutboundMail } from '../mailer/mailer';
 import { buildMessageId } from './mailutils';
 import { canonicalizeRecipients } from './recipients';
 
-// `from` is the draft's From, which every draft save holds to an address of the mailbox, else the account's; the mailer
+// `from` is the draft's From, which a send holds to an address of the mailbox, else the account's; the mailer
 // decides whether it goes out as that address.
 export function draftToOutboundMail(draft: EmailDraft, fallbackEmail: string): OutboundMail {
     const fromValue = draft.from?.value[0];

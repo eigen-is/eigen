@@ -87,7 +87,8 @@ describe('The From of a draft and a send', () => {
         expect(row.fromAddress).toBe(press);
     });
 
-    test('a draft from an address its mailbox does not hold is saved from the main address', async () => {
+    test('a draft keeps a From its mailbox does not hold, and its send is refused', async () => {
+        captureSends();
         const otherAlias = fresh('contact');
         await teamMailbox(fresh('other'), otherAlias);
         const copies = fresh('copies');
@@ -99,15 +100,24 @@ describe('The From of a draft and a send', () => {
         await changeAlias(copiesTeam, { add: copiesAlias });
 
         for (const wanted of [member.email, ctx.bob.user.email, otherAlias, copies, copiesAlias, 'someone@other.org']) {
-            const draft = await putDraft(member.sessionToken, desk, { subject: 'Wrong', from: fromOf(wanted) });
-            expect(draft.from?.value[0]?.address).toBe(support);
+            const mail = { subject: 'Wrong', text: 'Hello.', to: CUSTOMER, from: fromOf(wanted) };
+            const draft = await putDraft(member.sessionToken, desk, mail);
+            expect(draft.from?.value[0]?.address).toBe(wanted);
+
+            const res = await call(member, 'POST', `/mail/${desk}/message/send`, { mail: { ...mail, id: draft.id } });
+            expect(res.status).toBe(403);
         }
+        expect(sent).toEqual([]);
     });
 
-    test("a person's draft goes out from their own address, never from a team's alias", async () => {
-        const draft = await putDraft(member.sessionToken, member.id, { subject: 'Mine', from: fromOf(press) });
+    test("a member can't send from the team's alias in their own mailbox", async () => {
+        captureSends();
+        const mail = { subject: 'Mine', text: 'Hello.', to: CUSTOMER, from: fromOf(press) };
 
-        expect(draft.from?.value[0]).toEqual({ address: member.email, name: 'Member' });
+        const res = await call(member, 'POST', `/mail/${member.id}/message/send`, { mail });
+
+        expect(res.status).toBe(403);
+        expect(sent).toEqual([]);
     });
 
     // An account beside a team's main address, as a race or a restore can leave, gets no say over the team's aliases.
@@ -121,12 +131,10 @@ describe('The From of a draft and a send', () => {
         db.insert(mailAddress).values({ address: shared, teamId, mailbox: true }).run();
         db.insert(mailAddress).values({ address: alias, teamId, alias: true }).run();
 
-        const draft = await putDraft(person.sessionToken, person.id, { subject: 'Jobs', from: fromOf(alias) });
         const res = await call(person, 'POST', `/mail/${person.id}/message/send`, {
             mail: { subject: 'Jobs', text: 'Hello.', to: CUSTOMER, from: fromOf(alias) },
         });
 
-        expect(draft.from?.value[0]?.address).toBe(shared);
         expect(res.status).toBe(403);
         expect(sent).toEqual([]);
     });
@@ -181,15 +189,5 @@ describe('The From of a draft and a send', () => {
         expect(await res.text()).toContain(`You can't write from ${gone}. Pick another address in From.`);
         expect(sent).toEqual([]);
         expect((await rowsOf(ownerId, MAILBOX_DRAFTS)).map((m) => m.id)).toContain(draft.id);
-    });
-
-    test("a send from a colleague's address is refused", async () => {
-        captureSends();
-        const mail = { subject: 'Forged', text: 'Hello.', to: CUSTOMER, from: fromOf(ctx.bob.user.email) };
-
-        const res = await call(member, 'POST', `/mail/${desk}/message/send`, { mail });
-
-        expect(res.status).toBe(403);
-        expect(sent).toEqual([]);
     });
 });

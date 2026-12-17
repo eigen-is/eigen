@@ -229,11 +229,12 @@ function plainSignature(sig: string | undefined): string {
         .trim();
 }
 
-// The address the draft or prefill names when the account holds it, else the account's main address.
-function heldFrom(account: MailAccount, from: AddressObject | undefined): string {
-    const wanted = from?.value[0]?.address;
-    const held = wanted && mailAccountAddresses(account).find((a) => cleanAddress(a) === cleanAddress(wanted));
-    return held || account.address;
+// In the account's own spelling, which the From list compares. An alias removed since stays, so nothing goes out from an
+// address the user didn't pick.
+function writtenFrom(account: MailAccount, from: AddressObject | undefined): string {
+    const address = from?.value[0]?.address;
+    if (!address) return account.address;
+    return mailAccountAddresses(account).find((a) => cleanAddress(a) === cleanAddress(address)) ?? address;
 }
 
 function initFields(
@@ -247,7 +248,7 @@ function initFields(
         // The saved body already holds the signature and quote, so neither is added again.
         return {
             id: email.id,
-            from: heldFrom(account, email.from),
+            from: writtenFrom(account, email.from),
             to: addressObjectToString(email.to),
             cc: addressObjectToString(email.cc),
             bcc: addressObjectToString(email.bcc),
@@ -271,7 +272,7 @@ function initFields(
     if (prefillDraft) {
         // A reply or forward opens on an empty paragraph above its quote, where the user types.
         return {
-            from: heldFrom(account, prefillDraft.from),
+            from: writtenFrom(account, prefillDraft.from),
             to: addressObjectToString(prefillDraft.to),
             cc: addressObjectToString(prefillDraft.cc),
             bcc: addressObjectToString(prefillDraft.bcc),

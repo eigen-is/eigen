@@ -513,13 +513,13 @@ describe('the address a draft in a team mailbox is written from', () => {
         expect(from()).toBe('press@test.eigen.is');
     });
 
-    test('a saved draft from an address the account does not hold reopens on the main address, and saves nothing', async () => {
+    test('a saved draft whose alias was removed since reopens on it, and saves nothing', async () => {
         const { saves, flush, from } = await openDraft(
             { email: { ...savedDraft([]), from: fromOf('jobs@test.eigen.is') } },
             [],
             desk,
         );
-        expect(from()).toBe('support@test.eigen.is');
+        expect(from()).toBe('jobs@test.eigen.is');
         await flush();
         expect(saves).toEqual([]);
     });
@@ -550,26 +550,5 @@ describe('the address a draft in a team mailbox is written from', () => {
         expect(from()).toBe('press@test.eigen.is');
         await flush();
         expect(saves).toEqual([]);
-    });
-
-    // The server falls back to the main address when the alias is gone; the composer keeps showing what the user picked,
-    // so the send is refused with a sentence instead of going out from another address.
-    test("keeps the picked address when the save's answer names the main one", async () => {
-        const { saves, run, flush, from } = await openDraft(
-            {
-                email: savedDraft([]),
-                onSave: async (draft) => {
-                    saves.push({ draft });
-                    return { ...savedDraft([]), from: fromOf('support@test.eigen.is') };
-                },
-            },
-            [],
-            desk,
-        );
-        await run((d) => d.setField('from', 'press@test.eigen.is'));
-        await flush();
-        expect(from()).toBe('press@test.eigen.is');
-        await flush();
-        expect(saves.map(({ draft }) => sentFrom(draft))).toEqual(['press@test.eigen.is']);
     });
 });
