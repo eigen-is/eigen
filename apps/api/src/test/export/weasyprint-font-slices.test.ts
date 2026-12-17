@@ -59,9 +59,10 @@ ${LINES.map((line) => `<p style="font-family: '${line.family}'${line.bold ? '; f
 </body></html>`;
 
 // The render script run in place, with every md5 it computes counted and the count printed on stderr. WeasyPrint is
-// imported first, so its own md5 calls are not counted. Run as a module, the script leaves the exit to this wrapper.
+// imported first, so its own md5 calls are not counted. Run as a module, the script leaves the exit to this wrapper,
+// which leaves at once as the script does: Python's own exit can die of a SIGSEGV in a thread of WeasyPrint's.
 const COUNT_DIGESTS = `
-import hashlib, runpy, sys
+import hashlib, os, runpy, sys
 import weasyprint
 digests, md5 = 0, hashlib.md5
 def counted(*args, **kwargs):
@@ -71,7 +72,8 @@ def counted(*args, **kwargs):
 hashlib.md5 = counted
 sys.argv = sys.argv[1:]
 runpy.run_path(sys.argv[0])
-print(f'digests={digests}', file=sys.stderr)
+print(f'digests={digests}', file=sys.stderr, flush=True)
+os._exit(0)
 `;
 
 // A command under a fontconfig that lists no font directory, so only the HTML's @font-face fonts load. A spawn inherits
