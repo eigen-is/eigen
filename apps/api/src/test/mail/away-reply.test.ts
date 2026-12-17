@@ -158,13 +158,18 @@ describe('an away reply on delivery', () => {
         expect((await repliesBefore()).map((reply) => reply.subject)).toEqual(['Auto: By hand']);
     });
 
-    test('a new day or switch tells everybody again, and a corrected message nobody', async () => {
-        const person = await awayUser({ on: true, html: HTML });
+    // Writes to the person from one address, and says how many replies that address has by then.
+    function sender(person: TestUser): () => Promise<number> {
         const from = `again-${crypto.randomUUID()}@external.com`;
-        const write = async () => {
+        return async () => {
             expect((await deliver(message({ from, to: person.email }), person.email)).status).toBe(200);
             return (await repliesBefore(person)).length;
         };
+    }
+
+    test('a new day or switch tells everybody again, and a corrected message nobody', async () => {
+        const person = await awayUser({ on: true, html: HTML });
+        const write = sender(person);
         expect(await write()).toBe(1);
         await saveReply(person, { html: '<p>Away, sorry.</p>' });
         expect(await write()).toBe(1);
@@ -175,6 +180,23 @@ describe('an away reply on delivery', () => {
         await saveReply(person, { on: false });
         await saveReply(person, { on: true });
         expect(await write()).toBe(4);
+    });
+
+    // A second tab still shows the days from before, and saves as new what the first one saved already.
+    test('the same switch and days saved again tell nobody again', async () => {
+        const person = await awayUser({ on: true, html: HTML });
+        const write = sender(person);
+        expect(await write()).toBe(1);
+        await saveReply(person, { on: true, start: null, end: null });
+        expect(await write()).toBe(1);
+
+        const days = { start: Date.now() - 24 * 60 * 60 * 1000, end: Date.now() + 24 * 60 * 60 * 1000 };
+        await saveReply(person, days);
+        expect(await write()).toBe(2);
+        await saveReply(person, { on: true, ...days });
+        expect(await write()).toBe(2);
+        await saveReply(person, { start: null });
+        expect(await write()).toBe(3);
     });
 
     test.each<[string, () => Message]>([
