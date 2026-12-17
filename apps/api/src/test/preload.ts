@@ -1,7 +1,12 @@
-// test-env sets EIGEN_DATA_ROOT before the app/auth imports below open their SQLite files. Keep it first.
-import './test-env';
-import { afterAll } from 'bun:test';
+// Preloaded before every API test file. Importing test-env sets EIGEN_DATA_ROOT, so nothing here may import the app or
+// auth modules statically: they open their SQLite files as they load.
+
+import { afterAll, setDefaultTimeout } from 'bun:test';
 import { clearSucroseCache } from 'elysia/sucrose';
+import { runSlow } from './test-env';
+
+// A slow test can't fit bun's 5 s.
+if (runSlow) setDefaultTimeout(30_000);
 
 // Loading the homes costs a file about a second, so only a file that loaded them shuts them.
 const getHomePath = require.resolve('../lib/home/get-home');

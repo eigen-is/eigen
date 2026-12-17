@@ -103,7 +103,7 @@ Globals and the DOM:
 
 ## Slow and Linux-only suites run on CI
 
-A test that can't fit bun's 5 s alone is skipped unless `runSlow` (`test-env.ts`) is true, which it is when `CI` or `EIGEN_SLOW_TESTS=1` is set. Locally, `EIGEN_SLOW_TESTS=1` goes with `--timeout=30000`. The demo seeder contract test (`server/seed-demo.test.ts`) is one: run it after touching `apps/api/src/scripts/demo/` or a reader it decodes with. The docx import round trip (`import/doc/round-trip.test.ts`) runs its first block of 200 random seeds locally, and all 5,000 on CI or with `EIGEN_SLOW_TESTS=1`.
+A test that can't fit bun's 5 s alone is skipped unless `runSlow` (`test-env.ts`) is true, which it is when `CI` or `EIGEN_SLOW_TESTS=1` is set. The preload then raises the default timeout to 30 s. `bun run check` sets the flag for the API suite, so only a run by hand skips these tests. The demo seeder contract test (`server/seed-demo.test.ts`) is one: run it after touching `apps/api/src/scripts/demo/` or a reader it decodes with. The docx import round trip (`import/doc/round-trip.test.ts`) runs its first block of 200 random seeds locally, and all 5,000 with `runSlow`.
 
 macOS refuses `setrlimit` for the data segment, so the transform's memory limit is tested on Linux only ([DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md#a-child-runs-under-the-machines-memory)). On a Mac, run those tests in an `oven/bun` container with a copy of the checkout and its own `bun install --frozen-lockfile`, since the Mac's `node_modules` holds macOS binaries.
 
