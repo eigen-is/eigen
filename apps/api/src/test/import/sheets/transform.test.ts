@@ -135,6 +135,65 @@ describe('a replacing import', () => {
         ]);
     });
 
+    test('holds the hidden lines, borders, merges and rules the reader read', () => {
+        const xlsx = toTransferableBuffer(
+            xlsxFixture({
+                styles: styleSheet({
+                    borders: [
+                        '<border><left style="thin"><color rgb="FFFF0000"/></left><right/><top/><bottom/><diagonal/></border>',
+                    ],
+                    xfs: ['<xf numFmtId="0" fontId="0" fillId="0" borderId="1"/>'],
+                    dxfs: ['<dxf><font><color rgb="FF0000FF"/></font></dxf>'],
+                }),
+                sheets: [
+                    {
+                        before: '<cols><col min="3" max="4" width="9" hidden="1" customWidth="1"/></cols>',
+                        data: rowsXml(
+                            [
+                                ['A1', 'Title', 1],
+                                ['A2', 5],
+                            ],
+                            { 2: 'hidden="1"' },
+                        ),
+                        after: '<mergeCells><mergeCell ref="A1:B1"/></mergeCells><conditionalFormatting sqref="A2:A4"><cfRule type="cellIs" dxfId="0" priority="1" operator="greaterThan"><formula>3</formula></cfRule></conditionalFormatting><dataValidations><dataValidation type="list" sqref="A5"><formula1>"Yes,No"</formula1></dataValidation></dataValidations>',
+                    },
+                ],
+            }),
+        );
+        const [sheet] = bookOf(importXlsxBook(xlsx, JOB, later()).snapshotJson)?.sheets ?? [];
+        expect(sheet.columns).toEqual([[[2, 3], { size: 63, hidden: 1 }]]);
+        expect(sheet.rows).toEqual([[[1, 1], { hidden: 1 }]]);
+        expect(lookAt(sheet, 'A1').bdl).toEqual({ style: 1, color: '#FF0000' });
+        expect(sheet.records).toEqual({
+            merge: { 'sheet-0/0_0': { rect: [0, 0, 0, 1] } },
+            conditionalFormat: {
+                'sheet-0/format-1': {
+                    type: 'default',
+                    order: 'a0',
+                    ranges: [[1, 0, 3, 0]],
+                    format: { textColor: '#0000FF', cellColor: null },
+                    conditionName: 'greaterThan',
+                    conditionValue: ['3'],
+                },
+            },
+            validation: {
+                'sheet-0/validation-1': {
+                    order: 'a0',
+                    ranges: [[4, 0, 4, 0]],
+                    rule: {
+                        type: 'dropdown',
+                        type2: '',
+                        value1: 'Yes,No',
+                        value2: '',
+                        prohibitInput: false,
+                        hintShow: false,
+                        hintValue: '',
+                    },
+                },
+            },
+        });
+    });
+
     // The pictures cross back beside the snapshot, each the file an image names, for the main thread to write.
     test('brings back the media its images name', () => {
         const image = { index: 'a0', x: 10, y: 10, width: 40, height: 30, mediaName: 'photo.png' };
