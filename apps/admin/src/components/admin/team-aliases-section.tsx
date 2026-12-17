@@ -33,7 +33,7 @@ export function TeamAliasesSection({ teamId }: { teamId: string }) {
             title={`Email aliases (${aliases.length})`}
             description={[
                 `More addresses for this team. Mail sent to an alias arrives just like mail sent to ${address}.`,
-                mailbox && 'Replies still come from that address.',
+                mailbox && 'Members can also write from an alias.',
                 full && `A team can have up to ${TEAM_ALIASES_MAX} aliases.`,
             ]
                 .filter(Boolean)
