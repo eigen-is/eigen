@@ -4,7 +4,7 @@
 // sends the guest's answer back, and the organizer's Home records it through receiveAttendeeStatus and
 // receiveRsvpForOccurrence. Callers, such as the home relay and inbound mail, use Calendar.
 
-import { isAttendee, truncateRRule } from '@workspace/lib/calendar/calendar-utils';
+import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import { calendarInviteTag } from '@workspace/lib/notification/tags';
 import type {
     Attendee,
@@ -23,7 +23,6 @@ import { ApiError } from '../core';
 import {
     applyEdits,
     buildResource,
-    cutGuestCopy,
     guestCutOf,
     isNewerRevision,
     patchEvent,
@@ -42,10 +41,11 @@ import type { Calendar } from './calendar';
 import { eventForResource } from './event-input';
 import * as events from './events';
 import { answerOrganizer } from './invite-propagation';
-import { constrainRRule, expandRecurrence, seriesMoves } from './recurrence';
+import { constrainRRule, expandRecurrence } from './recurrence';
 import { prepareResource } from './resource-store';
 import * as schema from './schema';
 import { dateOf, exceptionOf, seriesOf } from './series';
+import { exceptionEdit } from './series-edit';
 import { buildCalendarEvent } from './sse-events';
 import type { InvitationLink, OccurrenceRef } from './types';
 
@@ -111,10 +111,15 @@ export async function cancelInvitationOccurrence(
                 if (linked.recurrenceDate) {
                     const date = copies.find((e) => e.recurrenceDate === key);
                     if (!date) return null;
-                    await events.eraseStoredEvent(calendar, date.calendarId, date.id);
+                    await events.writeSeries(calendar, date.calendarId, date.id, {}, null);
                     return { linked: date, startTime: date.startTime };
                 }
-                await removeOccurrence(calendar, linked.id, key, occurrence);
+                const exclusion = {
+                    kind: 'exclusion' as const,
+                    id: crypto.randomUUID(),
+                    ctx: events.writeContext(false, occurrence),
+                };
+                await events.editResource(calendar, resource, (c) => applyEdits(c, new Map([[key, exclusion]])));
                 return { linked, startTime: computeOccurrenceTimes(linked, key).startTime };
             }),
         null,
@@ -196,8 +201,8 @@ export async function rsvp(
 
     // A copy without a rule has one occurrence, so an answer for this one is an answer for all of it.
     const scope = input.scope === 'this' && !event.rrule ? 'all' : (input.scope ?? 'all');
-    // An answer names its date as the guest saw it and as the stored file names it, so both are read before a removal
-    // erases them. A copy of one date has no series to ask.
+    // An answer names its date as the guest saw it and as the stored file names it. A copy of one date has no series to
+    // ask.
     const answered = (date: CalendarEvent): EventToBuild => {
         const resource = events.resourceOf(calendar, eventId);
         const key = date.recurrenceDate;
@@ -206,26 +211,15 @@ export async function rsvp(
         return { ...date, recurrenceId: stored };
     };
 
-    if (scope === 'this' && input.recurrenceDate) {
+    if (input.remove) {
+        const at = input.recurrenceDate ? { scope, occurrence: input.recurrenceDate } : {};
+        await events.deleteEvent(calendar, event.calendarId, eventId, user, undefined, at);
+    } else if (scope === 'this' && input.recurrenceDate) {
         const recurrenceDate = parseRecurrenceKey(input.recurrenceDate);
         if (!recurrenceDate) throw new ApiError(400, 'Invalid recurrenceDate');
         const date = answered(dateOf(seriesOf(calendar, event), recurrenceDate));
-        if (input.remove) {
-            await calendar.writeLock.run(() => removeOccurrence(calendar, eventId, recurrenceDate));
-            calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, event.calendarId);
-        } else {
-            const occurrence = { recurrenceDate, recurrenceId: null };
-            await rsvpForOccurrence(calendar, eventId, who, input.status, occurrence, true);
-        }
-        answerOrganizer(date, user, input.remove ? 'declined' : input.status, recurrenceDate);
-    } else if (scope === 'this-and-following' && input.remove && input.recurrenceDate) {
-        const recurrenceDate = parseRecurrenceKey(input.recurrenceDate);
-        if (!recurrenceDate) throw new ApiError(400, 'Invalid recurrenceDate');
-        const series = answered(event);
-        await removeThisAndFuture(calendar, eventId, recurrenceDate);
-        answerOrganizer(series, user, 'declined');
-    } else if (input.remove) {
-        await events.deleteEvent(calendar, event.calendarId, eventId, user);
+        await rsvpForOccurrence(calendar, eventId, who, input.status, { recurrenceDate, recurrenceId: null }, true);
+        answerOrganizer(date, user, input.status, recurrenceDate);
     } else {
         await updateAttendeeStatus(calendar, eventId, who, input.status);
         answerOrganizer(answered(event), user, input.status);
@@ -399,7 +393,7 @@ function requestedEdit(
         data: { ...series.data, attendees: attendees ?? (existing ?? series).data?.attendees ?? [] },
         createByUserId: series.createByUserId,
     };
-    return events.exceptionEdit(series, exception, events.writeContext(false, parsed));
+    return exceptionEdit(series, exception, events.writeContext(false, parsed));
 }
 
 // The caller holds the write lock. A new copy is built from the message in the default calendar. A copy of single dates
@@ -567,22 +561,6 @@ function findLinkedEvents(calendar: Calendar, organizerEventId: string, organize
         .map((row) => calendar.toEvent(row));
 }
 
-// The caller holds the write lock. A CANCEL's revision is stored, so a stale redelivery can be ordered against it; the
-// guest's own removal states none.
-async function removeOccurrence(
-    calendar: Calendar,
-    eventId: string,
-    recurrenceDate: string,
-    revision?: Revision,
-): Promise<void> {
-    const resource = events.resourceOf(calendar, eventId);
-    if (!resource) throw new ApiError(404, 'Event not found');
-    const ctx = events.writeContext(false, revision);
-    await events.editResource(calendar, resource, (component) =>
-        applyEdits(component, new Map([[recurrenceDate, { kind: 'exclusion', id: crypto.randomUUID(), ctx }]])),
-    );
-}
-
 function notifyInvitationCancelled(
     calendar: Calendar,
     linked: CalendarEvent,
@@ -684,7 +662,7 @@ async function rsvpForOccurrence(
                 (candidate) => candidate.occurrenceDate === key,
             );
         if (!slot) return null;
-        const answered = events.exceptionEdit(
+        const answered = exceptionEdit(
             parent,
             {
                 title: slot.title,
@@ -705,22 +683,4 @@ async function rsvpForOccurrence(
         return parent.calendarId;
     });
     if (calendarId) calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
-}
-
-async function removeThisAndFuture(calendar: Calendar, eventId: string, recurrenceDate: string): Promise<void> {
-    await calendar.writeLock.run(async () => {
-        const event = events.eventById(calendar, eventId);
-        if (!event) throw new ApiError(404, 'Event not found');
-        if (!event.rrule) throw new ApiError(400, 'Not a recurring event');
-        const resource = events.resourceOf(calendar, eventId);
-        if (!resource) throw new ApiError(404, 'Event not found');
-        const rrule = truncateRRule(event.rrule, recurrenceDate, event);
-        const { moves } = seriesMoves(seriesOf(calendar, event), { ...event, rrule });
-        await events.editResource(calendar, resource, (component) => {
-            const ctx = events.writeContext(false);
-            applyEdits(component, new Map([[null, { kind: 'patch', patch: { rrule }, ctx, moves }]]));
-            cutGuestCopy(component, recurrenceDate);
-            return true;
-        });
-    });
 }

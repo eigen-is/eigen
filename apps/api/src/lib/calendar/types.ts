@@ -1,7 +1,13 @@
 // Types the calendar store's own modules share, such as the arguments of an event write, and the link the home relay
 // and inbound mail vouch for when a REQUEST arrives. The types the web app reads live with the shared calendar types.
 
-import type { Attendee, CalendarEvent, CreateEventInput, EventData } from '@workspace/lib/types/calendar';
+import type {
+    Attendee,
+    CalendarEvent,
+    CreateEventInput,
+    EventData,
+    RecurrenceScope,
+} from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
@@ -51,6 +57,9 @@ export type CreateEventArgs = Omit<CreateEventInput, 'calendarId'> & {
 export type AttendeeInput = Omit<Attendee, 'ref'> & { ref?: string };
 export type EventDataInput = Omit<EventData, 'attendees'> & { attendees?: AttendeeInput[] };
 
+// Which dates of a series a web write changes, from the date the user opened: by default all of them, from the first.
+export type SeriesScope = { scope?: RecurrenceScope; occurrence?: string };
+
 // A create and a patch as they reach the store, before their people are stamped.
 export type CreateEventRequest = Omit<CreateEventArgs, 'data'> & { data?: EventDataInput | null };
-export type EventPatchRequest = Omit<EventPatch, 'data'> & { data?: EventDataInput | null };
+export type EventPatchRequest = Omit<EventPatch, 'data'> & { data?: EventDataInput | null } & SeriesScope;

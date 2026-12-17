@@ -68,6 +68,9 @@ export type PreparedResource = {
     duplicateMaster: boolean;
 };
 
+// One file a write stores at `uri`. `creditBytes` is the size of the stored file it replaces.
+export type ResourceWrite = { calendarId: string; uri: string; prepared: PreparedResource; creditBytes: number };
+
 // The pure half of a resource write: a component in, the bytes it serializes to and the rows they project
 // to out. `existingId` is the id of the resource this one replaces, so a rewrite keeps its row.
 export function prepareResource(

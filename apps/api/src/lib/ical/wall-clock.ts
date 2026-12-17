@@ -66,28 +66,27 @@ export function expandWallClock(
         }));
 }
 
-// Whether a rule yields a key, for keys up to the last of `keys`. The walk from DTSTART stops after as many dates as an
-// expansion yields, at its last year, or a century on, since a rule that rarely fires steps by the day. A key past where
-// it stopped counts as yielded, and a rule the expansion refuses, such as one with no dates, yields nothing unwalked.
-export function ruleYields(
-    rrule: string | null,
-    dtstart: Date,
-    tz: string | null,
-    keys: readonly string[],
-): (key: string) => boolean {
+// Which keys a rule yields, up to the last of `keys`, and how many it yields before one of them. The walk from DTSTART
+// stops after as many dates as an expansion yields, at its last year, or a century on, since a rule that rarely fires
+// steps by the day. A key past where it stopped counts as yielded, and a rule the expansion refuses, such as one with
+// no dates, yields nothing unwalked.
+export type RuleWalk = { yields: (key: string) => boolean; before: (key: string) => number };
+
+export function ruleYields(rrule: string | null, dtstart: Date, tz: string | null, keys: readonly string[]): RuleWalk {
     const start = tz ? wallClockDate(dtstart, tz) : dtstart;
-    if (!rrule || !isExpandableRrule(rrule, start)) return () => false;
+    if (!rrule || !isExpandableRrule(rrule, start)) return { yields: () => false, before: () => 0 };
     const cap = Math.min(start.getTime() + WALK_YEARS * YEAR_MS, MAX_RECURRENCE_START);
     const end = Math.min(Math.max(...keys.map((key) => Date.parse(key))) + DAY_MS, cap);
     let past = occurrenceDateToString(new Date(cap));
-    const yielded = new Set<string>();
+    const yielded: string[] = [];
     new RRule({ ...wallClockRule(rrule, tz), dtstart: start }).all((date, len) => {
         if (len >= MAX_OCCURRENCES) past = occurrenceDateToString(date);
         if (len >= MAX_OCCURRENCES || date.getTime() > end) return false;
-        yielded.add(occurrenceDateToString(date));
+        yielded.push(occurrenceDateToString(date));
         return true;
     });
-    return (key) => yielded.has(key) || key > past;
+    const set = new Set(yielded);
+    return { yields: (key) => set.has(key) || key > past, before: (key) => yielded.filter((d) => d < key).length };
 }
 
 // RFC 5545 makes a UTC UNTIL beside a zoned start an instant, so it moves into the wall clock the rule steps in. A

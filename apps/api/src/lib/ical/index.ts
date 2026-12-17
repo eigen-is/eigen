@@ -3,6 +3,7 @@ export {
     adoptAlarms,
     applyEdits,
     buildResource,
+    copyResource,
     cutGuestCopy,
     guestCutOf,
     isNewerRevision,

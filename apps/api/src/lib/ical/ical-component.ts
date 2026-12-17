@@ -276,6 +276,20 @@ export function cutGuestCopy(resource: ICAL.Component, fromKey: string): void {
     if (master) setProperty(master, rawProperty(EIGEN.guestCut, fromKey));
 }
 
+// The series of a file under a fresh UID, each of its rows and cancelled dates with an id of its own, so a split's later
+// half is a series of its own from the lines the earlier half held.
+export function copyResource(resource: ICAL.Component): ICAL.Component {
+    const copy = new ICAL.Component(structuredClone(resource.toJSON()));
+    const uid = crypto.randomUUID();
+    for (const vevent of copy.getAllSubcomponents('vevent')) {
+        setProperty(vevent, textProperty('uid', uid));
+        setProperty(vevent, rawProperty(EIGEN.eventId, crypto.randomUUID()));
+        for (const stamp of vevent.getAllProperties(EIGEN.exdate))
+            stamp.setParameter(EIGEN.eventId, crypto.randomUUID());
+    }
+    return copy;
+}
+
 // The first date a guest's own cut removed from their copy, null on a copy never cut.
 export function guestCutOf(resource: ICAL.Component): string | null {
     const master = keyVEvents(resource).get(null);

@@ -1,0 +1,401 @@
+import { describe, expect, test } from 'bun:test';
+import type { CalendarEvent, RecurrenceScope } from '@workspace/lib/types/calendar';
+import type { Calendar } from '../../lib/calendar/calendar';
+import type { CreateEventRequest, EventPatchRequest } from '../../lib/calendar/types';
+import type { User } from '../../lib/user';
+import { defaultCalendarId, makeCalendar, resourceTextOf, storedEvents } from '../calendar-test-helpers';
+import { statusOf } from '../rejection-test-helpers';
+import { findOrFail } from '../setup';
+
+const TZ = 'Europe/Amsterdam';
+
+type Organizer = { calendar: Calendar; calendarId: string; user: User };
+
+async function organizer(): Promise<Organizer> {
+    const harness = await makeCalendar();
+    return {
+        calendar: harness.instance,
+        calendarId: await defaultCalendarId(harness),
+        user: harness.instance.home.user,
+    };
+}
+
+// What the calendar shows from January to March 2027: each date's start and title, in order.
+async function shown(o: Organizer): Promise<string[]> {
+    const rows = await o.calendar.getEventsInRange(
+        new Date('2027-01-01T00:00:00Z'),
+        new Date('2027-03-31T00:00:00Z'),
+        o.calendarId,
+    );
+    return rows.map((row) => `${row.startTime.toISOString().slice(5, 16)} ${row.title}`).toSorted();
+}
+
+// Each stored file's unfolded lines that start with one of the names, a file per entry.
+async function files(o: Organizer, ...names: string[]): Promise<string[][]> {
+    const uris = [...new Set(storedEvents(o.calendar, o.calendarId).map((row) => row.uri))];
+    const texts = await Promise.all(uris.map((uri) => resourceTextOf(o.calendar, o.calendarId, uri)));
+    return texts
+        .map((text) =>
+            text
+                .replace(/\r\n[ \t]/g, '')
+                .split('\r\n')
+                .filter((line) => names.some((name) => line.startsWith(name))),
+        )
+        .toSorted((a, b) => a.join().localeCompare(b.join()));
+}
+
+const master = async (o: Organizer, uid?: string): Promise<CalendarEvent> =>
+    findOrFail(storedEvents(o.calendar, o.calendarId), (row) => !row.parentEventId && (!uid || row.uid === uid));
+
+const update = (o: Organizer, id: string, input: EventPatchRequest, etag?: string) =>
+    o.calendar.updateEvent(o.calendarId, id, input, o.user, etag);
+
+const remove = (o: Organizer, id: string, scope: RecurrenceScope, occurrence?: string, etag?: string) =>
+    o.calendar.deleteEvent(o.calendarId, id, o.user, etag, { scope, occurrence });
+
+function series(o: Organizer, input: Partial<CreateEventRequest> = {}): Promise<CalendarEvent> {
+    return o.calendar.createEvent(
+        o.calendarId,
+        {
+            title: 'Weekly',
+            startTime: new Date('2027-01-04T09:00:00Z'),
+            endTime: new Date('2027-01-04T10:00:00Z'),
+            allDay: false,
+            rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=8',
+            timezone: TZ,
+            ...input,
+        },
+        o.user,
+    );
+}
+
+// Eight Mondays at 10:00 in Amsterdam: 18 January renamed, 1 February moved to 15:00, 8 February cancelled.
+async function editedSeries(o: Organizer, input: Partial<CreateEventRequest> = {}): Promise<CalendarEvent> {
+    const { id } = await series(o, input);
+    await update(o, id, { scope: 'this', occurrence: '2027-01-18', title: 'Renamed' });
+    await update(o, id, {
+        scope: 'this',
+        occurrence: '2027-02-01',
+        title: 'Moved',
+        startTime: new Date('2027-02-01T14:00:00Z'),
+        endTime: new Date('2027-02-01T15:00:00Z'),
+    });
+    await remove(o, id, 'this', '2027-02-08');
+    return master(o);
+}
+
+const EDITED = [
+    '01-04T09:00 Weekly',
+    '01-11T09:00 Weekly',
+    '01-18T09:00 Renamed',
+    '01-25T09:00 Weekly',
+    '02-01T14:00 Moved',
+    '02-15T09:00 Weekly',
+    '02-22T09:00 Weekly',
+];
+
+// The kinds of date a user can open, by the key the series gives each.
+const KINDS = [
+    ['a plain date', '2027-01-11'],
+    ['an edited date', '2027-01-18'],
+    ['a moved date', '2027-02-01'],
+    ['the first date', '2027-01-04'],
+    ['the last date', '2027-02-22'],
+] as const;
+
+// The shown line of each date by its key, for expectations built from EDITED.
+const LINE: Record<string, number> = {
+    '2027-01-04': 0,
+    '2027-01-11': 1,
+    '2027-01-18': 2,
+    '2027-01-25': 3,
+    '2027-02-01': 4,
+    '2027-02-15': 5,
+    '2027-02-22': 6,
+};
+const retitled = (lines: readonly string[], at: (index: number) => boolean) =>
+    lines.map((line, i) => (at(i) ? line.replace(/ .*/, ' Changed') : line));
+
+describe('Editing one date of a series', () => {
+    test.each(KINDS)('%s takes the typed title, and every other date stays', async (_, key) => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await update(o, id, { scope: 'this', occurrence: key, title: 'Changed' });
+        expect(await shown(o)).toEqual(retitled(EDITED, (i) => i === LINE[key]));
+        expect(storedEvents(o.calendar, o.calendarId).filter((row) => !row.parentEventId)).toHaveLength(1);
+    });
+
+    test('a moved date takes a new time, and keeps its title', async () => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await update(o, id, {
+            scope: 'this',
+            occurrence: '2027-02-01',
+            startTime: new Date('2027-02-02T08:00:00Z'),
+            endTime: new Date('2027-02-02T09:00:00Z'),
+        });
+        expect(await shown(o)).toEqual(EDITED.with(4, '02-02T08:00 Moved').toSorted());
+    });
+
+    test('a cancelled date stays cancelled, and comes back when the edit confirms it', async () => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await update(o, id, { scope: 'this', occurrence: '2027-02-08', title: 'Changed' });
+        expect(await shown(o)).toEqual(EDITED);
+        await update(o, id, { scope: 'this', occurrence: '2027-02-08', title: 'Back', status: 'confirmed' });
+        expect(await shown(o)).toEqual([...EDITED, '02-08T09:00 Back'].toSorted());
+    });
+});
+
+describe('Editing a whole series from one of its dates', () => {
+    test.each(KINDS)('from %s, a new title reaches every date that had the old one', async (_, key) => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await update(o, id, { scope: 'all', occurrence: key, title: 'Changed' });
+        // The opened date takes what the user typed, whatever it held of its own.
+        expect(await shown(o)).toEqual(retitled(EDITED, (i) => EDITED[i].endsWith('Weekly') || i === LINE[key]));
+    });
+
+    test('from a cancelled date, the series takes the title and the date stays cancelled', async () => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await update(o, id, { scope: 'all', occurrence: '2027-02-08', title: 'Changed' });
+        expect(await shown(o)).toEqual(retitled(EDITED, (i) => EDITED[i].endsWith('Weekly')));
+    });
+
+    test('an hour later from an edited date moves every slot by the hour, and the moved date keeps its clock', async () => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await update(o, id, {
+            scope: 'all',
+            occurrence: '2027-01-18',
+            startTime: new Date('2027-01-18T10:00:00Z'),
+            endTime: new Date('2027-01-18T11:00:00Z'),
+        });
+        expect(await shown(o)).toEqual(EDITED.map((line) => line.replace('T09:00', 'T10:00')));
+    });
+
+    test('two days later from a moved date moves the series to Wednesday with its edited and cancelled dates', async () => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await update(o, id, {
+            scope: 'all',
+            occurrence: '2027-02-01',
+            startTime: new Date('2027-02-03T14:00:00Z'),
+            endTime: new Date('2027-02-03T15:00:00Z'),
+        });
+        expect(await shown(o)).toEqual([
+            '01-06T09:00 Weekly',
+            '01-13T09:00 Weekly',
+            '01-20T09:00 Renamed',
+            '01-27T09:00 Weekly',
+            '02-03T14:00 Moved',
+            '02-17T09:00 Weekly',
+            '02-24T09:00 Weekly',
+        ]);
+    });
+});
+
+describe('Deleting dates of a series', () => {
+    test.each(KINDS)('this date: %s goes, and only it', async (_, key) => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await remove(o, id, 'this', key);
+        expect(await shown(o)).toEqual(EDITED.toSpliced(LINE[key], 1));
+    });
+
+    test('this date: a cancelled date stays gone and nothing is written', async () => {
+        const o = await organizer();
+        const before = await editedSeries(o);
+        await remove(o, before.id, 'this', '2027-02-08');
+        expect((await master(o)).etag).toBe(before.etag);
+    });
+
+    test.each([...KINDS, ['a cancelled date', '2027-02-08']] as const)(
+        'this and following: from %s, the dates before it stay',
+        async (_, key) => {
+            const o = await organizer();
+            const { id } = await editedSeries(o);
+            await remove(o, id, 'this-and-following', key);
+            expect(await shown(o)).toEqual(EDITED.filter((line) => line < key.slice(5)));
+            if (key === '2027-01-04') expect(storedEvents(o.calendar, o.calendarId)).toEqual([]);
+        },
+    );
+
+    test('this and following leaves no edited or cancelled date from the cut on in the file', async () => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await remove(o, id, 'this-and-following', '2027-01-25');
+        expect(await files(o, 'RRULE:FREQ=WEEKLY', 'RECURRENCE-ID', 'EXDATE')).toEqual([
+            [
+                'RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20270124T225959Z',
+                'RECURRENCE-ID;TZID=Europe/Amsterdam:20270118T100000',
+            ],
+        ]);
+    });
+
+    test.each(KINDS)('all: from %s, the whole series goes', async (_, key) => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await remove(o, id, 'all', key);
+        expect(storedEvents(o.calendar, o.calendarId)).toEqual([]);
+    });
+});
+
+describe('Splitting a series at a date', () => {
+    test('a COUNT series keeps its eight dates, and the later edited and cancelled dates move to the new series', async () => {
+        const o = await organizer();
+        const old = await editedSeries(o);
+        const created = await update(o, old.id, {
+            scope: 'this-and-following',
+            occurrence: '2027-01-11',
+            title: 'Later',
+        });
+
+        expect(await shown(o)).toEqual([
+            '01-04T09:00 Weekly',
+            '01-11T09:00 Later',
+            '01-18T09:00 Renamed',
+            '01-25T09:00 Later',
+            '02-01T14:00 Moved',
+            '02-15T09:00 Later',
+            '02-22T09:00 Later',
+        ]);
+        expect(await files(o, 'RRULE:FREQ=WEEKLY', 'RECURRENCE-ID', 'EXDATE')).toEqual([
+            [
+                'EXDATE;TZID=Europe/Amsterdam:20270208T100000',
+                'RRULE:FREQ=WEEKLY;COUNT=7;BYDAY=MO',
+                'RECURRENCE-ID;TZID=Europe/Amsterdam:20270118T100000',
+                'RECURRENCE-ID;TZID=Europe/Amsterdam:20270201T100000',
+            ],
+            ['RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20270110T225959Z'],
+        ]);
+        // The new series is a series of its own: its UID, its rows and its cancelled date's row are new.
+        expect(created.uid).not.toBe(old.uid);
+        const rows = storedEvents(o.calendar, o.calendarId);
+        const oldIds = new Set([old.id, ...rows.filter((r) => r.uid === old.uid).map((r) => r.id)]);
+        const newRows = rows.filter((row) => row.uid === created.uid);
+        expect(newRows.map((row) => row.recurrenceDate ?? 'series').toSorted()).toEqual([
+            '2027-01-18',
+            '2027-02-01',
+            '2027-02-08',
+            'series',
+        ]);
+        expect(newRows.filter((row) => oldIds.has(row.id))).toEqual([]);
+        expect(created.id).toBe((await master(o, created.uid)).id);
+    });
+
+    test('an UNTIL series ends where it ended, and the old one ends before the cut', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20270222T225959Z' });
+        await update(o, id, { scope: 'this-and-following', occurrence: '2027-02-01', title: 'Later' });
+        expect(await shown(o)).toEqual([
+            '01-04T09:00 Weekly',
+            '01-11T09:00 Weekly',
+            '01-18T09:00 Weekly',
+            '01-25T09:00 Weekly',
+            '02-01T09:00 Later',
+            '02-08T09:00 Later',
+            '02-15T09:00 Later',
+            '02-22T09:00 Later',
+        ]);
+    });
+
+    test('an endless series goes on in the new one', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO' });
+        await update(o, id, { scope: 'this-and-following', occurrence: '2027-03-15', title: 'Later' });
+        const dates = await shown(o);
+        expect(dates.filter((line) => line.endsWith('Weekly'))).toHaveLength(10);
+        expect(dates.filter((line) => line.endsWith('Later'))).toEqual([
+            '03-15T09:00 Later',
+            '03-22T09:00 Later',
+            '03-29T08:00 Later',
+        ]);
+        expect((await files(o, 'RRULE:FREQ=WEEKLY')).flat()).toContain('RRULE:FREQ=WEEKLY;BYDAY=MO');
+    });
+
+    test('a new time, day and rule in one save move the later dates with the new series', async () => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await update(o, id, {
+            scope: 'this-and-following',
+            occurrence: '2027-01-18',
+            startTime: new Date('2027-01-20T10:00:00Z'),
+            endTime: new Date('2027-01-20T11:00:00Z'),
+            rrule: 'FREQ=WEEKLY;BYDAY=WE;COUNT=3',
+        });
+        expect(await shown(o)).toEqual([
+            '01-04T09:00 Weekly',
+            '01-11T09:00 Weekly',
+            '01-20T10:00 Renamed',
+            '01-27T10:00 Weekly',
+            '02-03T14:00 Moved',
+        ]);
+    });
+
+    test('a new day with the rule kept moves the rule and keeps what is left of its count', async () => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await update(o, id, {
+            scope: 'this-and-following',
+            occurrence: '2027-01-25',
+            startTime: new Date('2027-01-27T09:00:00Z'),
+            endTime: new Date('2027-01-27T10:00:00Z'),
+        });
+        expect(await shown(o)).toEqual([
+            '01-04T09:00 Weekly',
+            '01-11T09:00 Weekly',
+            '01-18T09:00 Renamed',
+            '01-27T09:00 Weekly',
+            '02-03T14:00 Moved',
+            '02-17T09:00 Weekly',
+            '02-24T09:00 Weekly',
+        ]);
+    });
+
+    test('from the first date it edits the whole series in its own file', async () => {
+        const o = await organizer();
+        const old = await editedSeries(o);
+        const saved = await update(o, old.id, {
+            scope: 'this-and-following',
+            occurrence: '2027-01-04',
+            title: 'Changed',
+        });
+        expect(saved.uid).toBe(old.uid);
+        expect(await shown(o)).toEqual(retitled(EDITED, (i) => EDITED[i].endsWith('Weekly')));
+        expect(await files(o, 'UID')).toHaveLength(1);
+    });
+});
+
+describe('What a scoped write refuses', () => {
+    test.each(['this', 'this-and-following', 'all'] as const)(
+        '%s: a date the series does not hold is a 404, and an edited date named by its own id a 400',
+        async (scope) => {
+            const o = await organizer();
+            const { id } = await editedSeries(o);
+            const renamed = findOrFail(storedEvents(o.calendar, o.calendarId), (row) => row.title === 'Renamed');
+            expect(await statusOf(update(o, id, { scope, occurrence: '2027-01-05', title: 'X' }))).toBe(404);
+            expect(await statusOf(remove(o, id, scope, '2027-01-05'))).toBe(404);
+            expect(await statusOf(update(o, renamed.id, { scope, occurrence: '2027-01-18', title: 'X' }))).toBe(400);
+            expect(await statusOf(remove(o, renamed.id, scope, '2027-01-18'))).toBe(400);
+            expect(await shown(o)).toEqual(EDITED);
+        },
+    );
+
+    test.each(['this', 'this-and-following', 'all'] as const)(
+        '%s: a stale etag is a 412 and writes nothing',
+        async (scope) => {
+            const o = await organizer();
+            const opened = await editedSeries(o);
+            await update(o, opened.id, { scope: 'this', occurrence: '2027-01-25', description: 'elsewhere' });
+            const rows = storedEvents(o.calendar, o.calendarId).length;
+            const stale = opened.etag;
+            const edit = { scope, occurrence: '2027-01-11', title: 'X' };
+            expect(await statusOf(update(o, opened.id, edit, stale))).toBe(412);
+            expect(await statusOf(remove(o, opened.id, scope, '2027-01-11', stale))).toBe(412);
+            expect(await shown(o)).toEqual(EDITED);
+            expect(storedEvents(o.calendar, o.calendarId)).toHaveLength(rows);
+        },
+    );
+});

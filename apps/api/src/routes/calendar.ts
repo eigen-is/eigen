@@ -89,6 +89,9 @@ const EventDataSchema = t.Object({
     color: t.Optional(t.String(TEXT)),
 });
 
+// Which dates of a series a write changes, from the date the user opened. Without them it changes the whole series.
+const SeriesScopeSchema = { scope: optionalEnum(RECURRENCE_SCOPES), occurrence: t.Optional(t.String(TEXT)) };
+
 const CreateEventSchema = t.Object({
     title: t.String(FREE_TEXT),
     startTime: t.Date(),
@@ -118,6 +121,7 @@ const UpdateEventSchema = t.Object({
     status: t.Optional(EventStatusSchema),
     data: t.Optional(t.Nullable(EventDataSchema)),
     etag: LoadedEtag,
+    ...SeriesScopeSchema,
 });
 
 const MoveEventSchema = t.Object({
@@ -254,7 +258,8 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             requireNonGuest(user);
             const { calendar, permission } = await checkCalendarAccess(user, params.ownerId, params.calId);
             if (permission !== 'write') throw new ApiError(403, 'Write permission required');
-            return calendar.updateEvent(params.calId, params.id, body, user, body.etag);
+            const { etag, ...input } = body;
+            return calendar.updateEvent(params.calId, params.id, input, user, etag);
         },
         { body: UpdateEventSchema, auth: true },
     )
@@ -265,9 +270,10 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             requireNonGuest(user);
             const { calendar, permission } = await checkCalendarAccess(user, params.ownerId, params.calId);
             if (permission !== 'write') throw new ApiError(403, 'Write permission required');
-            await calendar.deleteEvent(params.calId, params.id, user, query.etag);
+            const { etag, ...at } = query;
+            await calendar.deleteEvent(params.calId, params.id, user, etag, at);
         },
-        { query: t.Object({ etag: LoadedEtag }), auth: true },
+        { query: t.Object({ etag: LoadedEtag, ...SeriesScopeSchema }), auth: true },
     )
 
     // The server moves the event, so the move keeps the organizer link, the timezone and the data a client cannot

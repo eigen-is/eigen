@@ -3,7 +3,7 @@
 // hands its event changes to it, so the routes and the invitation code share one path.
 
 import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
-import type { CalendarEvent, EventData } from '@workspace/lib/types/calendar';
+import type { CalendarEvent, RecurrenceScope } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { and, eq } from 'drizzle-orm';
@@ -12,6 +12,7 @@ import { ApiError } from '../core';
 import {
     applyEdits,
     buildResource,
+    cutGuestCopy,
     keepOrganizers,
     parseResource,
     raisedSequence,
@@ -20,7 +21,8 @@ import {
     storedRevisions,
     userStampsOf,
 } from '../ical';
-import type { EventPatch, EventToBuild, Revision, VEventEdit, WriteContext } from '../ical/ical-component';
+import type { EventPatch, Revision, WriteContext } from '../ical/ical-component';
+import type { RecurrenceId } from '../ical/ical-parse';
 import { parseRecurrenceKey } from '../ical/wall-clock';
 import type { User } from '../user';
 import { calendarPersonOf } from '../user/references';
@@ -28,11 +30,11 @@ import type { Calendar } from './calendar';
 import * as davStore from './dav-store';
 import { eventForResource, stampPeople, validateEventInput } from './event-input';
 import { answerOrganizer, organizerOf, tellGuests } from './invite-propagation';
-import { seriesMoves } from './recurrence';
 import { prepareResource, resourceBytes } from './resource-store';
 import * as schema from './schema';
 import { dateOf, seriesOf } from './series';
-import type { CreateEventArgs, CreateEventRequest, EventPatchRequest, Series } from './types';
+import { editSeries } from './series-edit';
+import type { CreateEventRequest, EventPatchRequest, Series, SeriesScope } from './types';
 
 // Where an edit writes and what it credits against the quota; the bytes are the one column no caller needs by default.
 const STORED_RESOURCE = {
@@ -56,18 +58,23 @@ export async function createEvent(
     input: CreateEventRequest,
     user?: User,
 ): Promise<CalendarEvent> {
+    // Until the browser saves one date through its series, a date it posts is saved that way.
+    if (input.parentEventId) {
+        const { title, description, location, startTime, endTime, allDay, timezone, status, data } = input;
+        const fields = { title, description, location, startTime, endTime, allDay, timezone, status, data };
+        const at = { scope: 'this' as const, occurrence: input.recurrenceDate ?? undefined };
+        return updateEvent(calendar, calendarId, input.parentEventId, { ...fields, ...at }, user, input.etag);
+    }
     const recurrenceDate = input.recurrenceDate ? parseRecurrenceKey(input.recurrenceDate) : null;
     if (input.recurrenceDate && !recurrenceDate) throw new ApiError(400, 'Invalid occurrence date');
     // Looked up before the lock, so no other write waits on the users database.
-    const data = await stampPeople(input.data, heldStamps(calendar, input.parentEventId));
-    const args = { ...input, recurrenceDate, data };
+    const args = { ...input, recurrenceDate, data: await stampPeople(input.data, new Map()) };
 
     // The checks that decide which resource is written run inside the lock.
     const { created, before, after } = await calendar.writeLock.run(async () => {
         // A resource under a calendar nobody owns any more would dangle on its foreign key.
         if (!calendar.calendarRow(calendarId)) throw new ApiError(404, 'Calendar not found');
         validateEventInput(args);
-        if (args.parentEventId) return writeOverride(calendar, calendarId, args.parentEventId, args, user);
         // Eigen mints every name it writes: a UID is its author's string and may carry `/`, `..` or quotes.
         const uri = `${crypto.randomUUID()}.ics`;
         const uid = args.uid || crypto.randomUUID();
@@ -95,58 +102,42 @@ export async function updateEvent(
     user?: User,
     expectedEtag?: string,
 ): Promise<CalendarEvent> {
-    const data = await stampPeople(input.data, heldStamps(calendar, id));
-    const { updated, before, after } = await calendar.writeLock.run(() =>
-        patchStoredEvent(calendar, calendarId, id, { ...input, data }, user, expectedEtag),
+    const { scope, occurrence, ...fields } = input;
+    const data = await stampPeople(fields.data, heldStamps(calendar, id));
+    const written = await calendar.writeLock.run(() =>
+        writeSeries(calendar, calendarId, id, { scope, occurrence }, { ...fields, data }, user, expectedEtag),
     );
-    // Judged on the bytes by their hash, as a PUT is: a save that moved nothing tells nobody.
-    if (updated.etag === before.master.etag) return updated;
-
-    calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
-    if (user && !updated.invitation) tellGuests(calendar.home, user, before, after).catch(console.error);
-    return updated;
+    if (written.changed) {
+        calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
+        tellAll(calendar, user, written);
+    }
+    return written.saved;
 }
 
+// A guest's delete declines what it removed of what listed them: one date, or the series.
 export async function deleteEvent(
     calendar: Calendar,
     calendarId: string,
     id: string,
     user?: User,
     expectedEtag?: string,
+    at: SeriesScope = {},
 ): Promise<void> {
-    const erased = await calendar.writeLock.run(async () => {
-        const target = eventById(calendar, id);
-        const before = target && seriesOf(calendar, target);
-        const existing = await eraseStoredEvent(calendar, calendarId, id, expectedEtag);
-        if (!before || !existing) return null;
-        // An erased master leaves no file, so the series after it is the one before, cancelled at the raised revision.
-        const after = existing.parentEventId
-            ? seriesOf(calendar, existing)
-            : {
-                  ...before,
-                  master: {
-                      ...before.master,
-                      status: 'cancelled' as const,
-                      sequence: existing.sequence,
-                      updatedAt: existing.updatedAt,
-                  },
-              };
-        return { existing, before, after };
-    });
-    if (!erased) return;
-    const { existing, before, after } = erased;
-
-    if (!existing.invitation) {
-        if (user) tellGuests(calendar.home, user, before, after).catch(console.error);
-    } else if (user) {
-        // A guest's delete declines what listed them, and a cancelled date or series lists nobody.
+    // An event deleted already is gone, as a second delete of any row finds it.
+    const written = await calendar.writeLock.run(async () =>
+        eventById(calendar, id) ? writeSeries(calendar, calendarId, id, at, null, user, expectedEtag) : null,
+    );
+    if (!written?.changed) return;
+    const { before, scope, key, recurrenceId } = written;
+    if (user && before.master.invitation) {
         const me = calendarPersonOf(user);
-        const held = existing.parentEventId ? [existing] : [before.master, ...before.dates];
+        const date = scope === 'this' ? dateOf(before, key) : null;
+        const held = date ? [date] : [before.master, ...before.dates];
         if (held.some((e) => e.status !== 'cancelled' && e.data?.attendees?.some((a) => isAttendee(a, me)))) {
-            answerOrganizer(existing, user, 'declined');
+            answerOrganizer({ ...(date ?? before.master), recurrenceId }, user, 'declined', date ? key : undefined);
         }
     }
-
+    tellAll(calendar, user, written);
     calendar.announce(SSEventType.CALENDAR_EVENT_DELETED, calendarId);
 }
 
@@ -208,41 +199,6 @@ export async function moveEvent(
     return requireEvent(calendar, id);
 }
 
-// Caller holds the write lock; the row it answers with is what the decline or cancellation mail is composed from, its
-// occurrence named as the bytes it erases named it.
-export async function eraseStoredEvent(
-    calendar: Calendar,
-    calendarId: string,
-    id: string,
-    expectedEtag?: string,
-): Promise<(CalendarEvent & Pick<EventToBuild, 'recurrenceId'>) | null> {
-    const existing = eventById(calendar, id);
-    // A cancelled date is gone already, so deleting its row again changes nothing, as a second delete does.
-    if (!existing || (existing.parentEventId && existing.status === 'cancelled')) return null;
-    if (existing.calendarId !== calendarId) throw new ApiError(404, 'Event not found');
-    const resource = resourceOf(calendar, id);
-    if (!resource) throw new ApiError(404, 'Event not found');
-    assertEtag(resource, expectedEtag);
-
-    const ctx = writeContext(!existing.invitation);
-    const component = storedComponent(calendar, resource);
-    if (!existing.recurrenceDate) {
-        // The purge leaves no file to hold the revision, so the series' CANCEL or the guest's REPLY takes it here.
-        const { sequence } = revisionAfter(ctx, raisedSequence(storedRevisions(component)), existing);
-        await calendar.purgeResource(resource);
-        return { ...existing, sequence, updatedAt: ctx.now };
-    }
-    // A copy of single dates has no master: it loses one date at a time, and goes whole with its last.
-    const recurrenceId = storedRecurrenceIds(component).get(existing.recurrenceDate);
-    applyEdits(component, new Map([[existing.recurrenceDate, { kind: 'exclusion', id: existing.id, ctx }]]));
-    if (component.getFirstSubcomponent('vevent')) await writeComponent(calendar, resource, component);
-    else await calendar.purgeResource(resource);
-    if (!existing.parentEventId) return { ...existing, recurrenceId };
-    // The CANCEL names the revision the exclusion was stamped with.
-    const { sequence, updatedAt } = requireEvent(calendar, id);
-    return { ...existing, recurrenceId, sequence, updatedAt };
-}
-
 // The stored component of a resource: the bytes are the truth, so every path that parses them reads them itself.
 export function storedComponent(calendar: Calendar, resource: Pick<StoredResource, 'id'>): ICAL.Component {
     const row = calendar.db
@@ -292,150 +248,102 @@ export async function editResource(
     return changed;
 }
 
-// An exception is one VEVENT inside its master's file; a cancellation rides as an EXDATE plus its stamp.
-export function exceptionEdit(parent: CalendarEvent, input: CreateEventArgs, ctx: WriteContext): VEventEdit {
-    const id = crypto.randomUUID();
-    if (input.status === 'cancelled') return { kind: 'exclusion', id, ctx };
-    const event = eventForResource({
-        id,
-        calendarId: parent.calendarId,
-        uid: parent.uid,
-        input: { ...input, rrule: null },
-        now: ctx.now,
-    });
-    return { kind: 'override', event, ctx };
-}
-
 // `revision` is what a message states for the item an edit names; a local write states none.
 export function writeContext(actorIsOrganizer: boolean, revision?: Revision): WriteContext {
     return { now: new Date(), actorIsOrganizer, sequence: revision?.sequence, dtstamp: revision?.dtstamp };
 }
 
 // Every address the stored series of an event lists, on any of its dates, with the person stamp it carries there.
-function heldStamps(
-    calendar: Calendar,
-    eventId: string | null | undefined,
-): ReadonlyMap<string, Reference | undefined> {
-    const resource = eventId ? resourceOf(calendar, eventId) : null;
+function heldStamps(calendar: Calendar, eventId: string): ReadonlyMap<string, Reference | undefined> {
+    const resource = resourceOf(calendar, eventId);
     return userStampsOf(resource && storedComponent(calendar, resource));
 }
 
-// Caller holds the write lock, so the row the patch is computed against is the row the write overwrites.
-async function patchStoredEvent(
+// What a scoped write did: the series before it and after it, a split's new series, and the event it answers with.
+// `recurrenceId` is the deleted date's as its own VEVENT stated it, for a guest's decline.
+type Written = {
+    changed: boolean;
+    saved: CalendarEvent;
+    before: Series;
+    after: Series;
+    born: Series | null;
+    scope: RecurrenceScope;
+    key: string;
+    recurrenceId: RecurrenceId | null;
+};
+
+// Caller holds the write lock, so the series judged and the etag checked are the ones the write replaces. `patch` null
+// deletes. On an invitation the guest sets reminders and color alone, and a copy goes whole with its last date.
+export async function writeSeries(
     calendar: Calendar,
     calendarId: string,
     id: string,
-    input: EventPatch,
+    at: SeriesScope,
+    patch: EventPatch | null,
     user?: User,
     expectedEtag?: string,
-): Promise<{ updated: CalendarEvent; before: Series; after: Series }> {
-    const existing = eventById(calendar, id);
+): Promise<Written> {
+    const target = eventById(calendar, id);
     // 404 (not 403) on calendar mismatch so a share on one calendar can't oracle event ids in another.
-    if (!existing || existing.calendarId !== calendarId) throw new ApiError(404, 'Event not found');
-    const before = seriesOf(calendar, existing);
-
-    const organizer = !existing.invitation;
-    if (!organizer) input = { data: guestData(existing.data, input.data) };
-
-    // The stored rule passed these checks when it was projected, so it is checked again only beside a moved start.
-    const rrule = input.rrule || input.startTime ? (input.rrule ?? existing.rrule) : null;
-    validateEventInput({
-        rrule,
-        startTime: input.startTime ?? existing.startTime,
-        endTime: input.endTime ?? existing.endTime,
-    });
-
+    if (!target || target.calendarId !== calendarId) throw new ApiError(404, 'Event not found');
+    // Until the browser names its series, an edited date's own id names that date of it.
+    if (target.parentEventId && (at.scope || at.occurrence)) throw new ApiError(400, 'Name the series of this date');
+    const occurrence = target.recurrenceDate ?? at.occurrence;
+    const key = occurrence === undefined ? null : parseRecurrenceKey(occurrence);
+    if (occurrence !== undefined && !key) throw new ApiError(400, 'Invalid occurrence date');
     const resource = resourceOf(calendar, id);
     if (!resource) throw new ApiError(404, 'Event not found');
     assertEtag(resource, expectedEtag);
 
-    if (existing.parentEventId && input.status === 'cancelled') {
-        const exclusion: VEventEdit = { kind: 'exclusion', id: existing.id, ctx: writeContext(organizer) };
-        await editResource(calendar, resource, (component) =>
-            applyEdits(component, new Map([[existing.recurrenceDate, exclusion]])),
-        );
-        const cancelled = requireEvent(calendar, id);
-        return { updated: cancelled, before, after: seriesOf(calendar, cancelled) };
-    }
-
-    const startMoved = input.startTime !== undefined && input.startTime.getTime() !== existing.startTime.getTime();
-    const endMoved = input.endTime !== undefined && input.endTime.getTime() !== existing.endTime.getTime();
-    const allDayMoved = input.allDay !== undefined && input.allDay !== existing.allDay;
-
-    const ctx = writeContext(!!user && organizer);
-    const allDay = input.allDay ?? existing.allDay;
-    const to = {
-        startTime: input.startTime ?? existing.startTime,
-        endTime: input.endTime ?? existing.endTime,
-        allDay,
-        timezone: allDay ? null : (input.timezone ?? existing.timezone),
-        // An empty rule changes nothing, as the patch reads it.
-        rrule: input.rrule || existing.rrule,
-    };
-    const moved = startMoved || allDayMoved || to.timezone !== existing.timezone || to.rrule !== existing.rrule;
-    const { moves, patches } = moved && !existing.parentEventId ? seriesMoves(before, to) : {};
-    const patch = {
-        title: input.title?.trim(),
-        description: input.description,
-        location: input.location,
-        startTime: startMoved ? input.startTime : undefined,
-        endTime: endMoved ? input.endTime : undefined,
-        allDay: allDayMoved ? input.allDay : undefined,
-        rrule: input.rrule ?? undefined,
-        timezone: input.timezone,
-        status: input.status,
-        data: input.data ?? undefined,
-    };
-    await editResource(calendar, resource, (component) => {
-        const edits = new Map<string | null, VEventEdit>([
-            [existing.recurrenceDate, { kind: 'patch', patch, ctx, moves }],
-        ]);
-        for (const [key, moved] of patches ?? []) edits.set(key, { kind: 'patch', patch: moved, ctx });
-        const patched = applyEdits(component, edits);
-        const organized = organizer && keepOrganizers(component, organizerOf(calendar.home, user), ctx);
-        return patched || organized;
-    });
-
-    const updated = requireEvent(calendar, id);
-    return { updated, before, after: seriesOf(calendar, updated) };
-}
-
-async function writeOverride(
-    calendar: Calendar,
-    calendarId: string,
-    parentEventId: string,
-    input: CreateEventArgs,
-    user: User | undefined,
-): Promise<{ created: CalendarEvent; before: Series; after: Series }> {
-    const parent = eventById(calendar, parentEventId);
-    if (!parent || parent.calendarId !== calendarId || parent.parentEventId) {
-        throw new ApiError(404, 'Event not found');
-    }
-    const resource = resourceOf(calendar, parent.id);
-    if (!resource) throw new ApiError(404, 'Event not found');
-    assertEtag(resource, input.etag);
-    // A RECURRENCE-ID and an EXDATE are both written from this key.
-    const key = input.recurrenceDate;
-    if (!key) throw new ApiError(400, 'Invalid occurrence date');
-
-    const before = seriesOf(calendar, parent);
-    const date = dateOf(before, key);
-    const organizer = !parent.invitation;
-    const own = organizer ? input : { ...date, data: guestData(date.data, input.data) };
+    const before = seriesOf(calendar, target);
+    const organizer = !before.master.invitation;
+    const component = storedComponent(calendar, resource);
     const ctx = writeContext(organizer);
-    const edit = exceptionEdit(parent, own, ctx);
-    await editResource(calendar, resource, (component) => {
-        const edited = applyEdits(component, new Map([[key, edit]]));
-        const organized = organizer && keepOrganizers(component, organizerOf(calendar.home, user), ctx);
-        return edited || organized;
-    });
-    const after = seriesOf(calendar, parent);
-    return { created: after.dates.find((d) => d.recurrenceDate === key) ?? after.master, before, after };
+    const { reminders, color } = patch?.data ?? {};
+    const own = organizer || !patch ? patch : { data: { ...(reminders && { reminders }), ...(color && { color }) } };
+    const edit = editSeries(component, before, target.parentEventId ? 'this' : (at.scope ?? 'all'), key, own, ctx);
+    if (!organizer && edit.split) throw new ApiError(400, 'Only the organizer splits a series');
+    const recurrenceId = storedRecurrenceIds(component).get(edit.key) ?? null;
+    const written = { ...edit, before, recurrenceId, born: null };
+
+    const split = edit.split;
+    if (edit.edits) applyEdits(component, edit.edits);
+    if (!organizer && edit.scope === 'this-and-following') cutGuestCopy(component, edit.key);
+    if (split) applyEdits(split.file, split.edits);
+    if (organizer) {
+        const named = organizerOf(calendar.home, user);
+        for (const file of split ? [component, split.file] : [component]) keepOrganizers(file, named, ctx);
+    }
+    // A date or series that went is cancelled for its guests, at a revision the purge leaves no file to hold.
+    const { sequence } = revisionAfter(ctx, raisedSequence(storedRevisions(component)), before.master);
+    const gone = { ...before.master, status: 'cancelled' as const, sequence, updatedAt: ctx.now };
+    if (!edit.edits || !component.getFirstSubcomponent('vevent')) {
+        await calendar.purgeResource(resource);
+        return { ...written, changed: true, saved: gone, after: { ...before, master: gone } };
+    }
+    const prepared = prepareResource(calendarId, component, resource.id);
+    const born = split && prepareResource(calendarId, split.file, null);
+    const changed = !!born || prepared.etag !== resource.etag;
+    if (changed) {
+        const rewrite = { calendarId, uri: resource.uri, prepared, creditBytes: resource.size };
+        const added = born ? [{ calendarId, uri: `${crypto.randomUUID()}.ics`, prepared: born, creditBytes: 0 }] : [];
+        await calendar.writeResource(rewrite, ...added);
+    }
+    // A copy of single dates loses its dates one at a time.
+    const kept = eventById(calendar, before.master.id);
+    const after = kept ? seriesOf(calendar, kept) : { ...before, master: gone };
+    const bornMaster = born?.rows.find((row) => !row.recurrenceDate);
+    const bornSeries = bornMaster ? seriesOf(calendar, requireEvent(calendar, bornMaster.id)) : null;
+    const date = edit.scope === 'this' ? after.dates.find((d) => d.recurrenceDate === edit.key) : undefined;
+    const saved = bornSeries?.master ?? date ?? after.master;
+    return { ...written, changed, saved, after, born: bornSeries };
 }
 
-// On a linked copy the guest's own reminders and color are theirs to change, and the rest stays the organizer's.
-function guestData(held: EventData | null, edit: EventData | null | undefined): EventData {
-    return { ...held, reminders: edit?.reminders ?? held?.reminders, color: edit?.color ?? held?.color };
+// Once the organizer's write commits, its guests hear it, and a split's new series invites them as new.
+function tellAll(calendar: Calendar, user: User | undefined, { before, after, born }: Written): void {
+    if (!user || before.master.invitation) return;
+    tellGuests(calendar.home, user, before, after).catch(console.error);
+    if (born) tellGuests(calendar.home, user, null, born).catch(console.error);
 }
 
 // An event a write under the lock just stored or read through its series, so only a delete since then misses it.

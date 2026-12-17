@@ -1,0 +1,185 @@
+// What one web write does to a series: the date the user opened alone, that date and every later one, or all of them,
+// worked out from the series as it is. It returns the edits applyEdits makes to the stored file, and for a split the
+// file of the new series with the edits that file takes. The event writes call it inside the write lock, and the
+// invitation receiver builds a new date of a series here too. It reads and writes nothing itself.
+
+import {
+    guestKey,
+    occurrenceDateToString,
+    seriesDay,
+    shiftRRuleDays,
+    truncateRRule,
+} from '@workspace/lib/calendar/calendar-utils';
+import type { Attendee, CalendarEvent, RecurrenceScope } from '@workspace/lib/types/calendar';
+import type ICAL from 'ical.js';
+import { ApiError } from '../core';
+import { copyResource } from '../ical';
+import type { EventPatch, VEventEdit, WriteContext } from '../ical/ical-component';
+import type { RuleWalk } from '../ical/wall-clock';
+import { computeOccurrenceTimes, ruleYields } from '../ical/wall-clock';
+import { eventForResource, validateEventInput } from './event-input';
+import { seriesMoves } from './recurrence';
+import { dateOf } from './series';
+import type { CreateEventArgs, Series } from './types';
+
+export type Edits = Map<string | null, VEventEdit>;
+
+// `scope` and `key` are what the write took: a split from the first date is the whole series. `edits` null means the
+// whole series goes.
+export type SeriesEdit = {
+    scope: RecurrenceScope;
+    key: string;
+    edits: Edits | null;
+    split: { file: ICAL.Component; edits: Edits } | null;
+};
+
+// `key` null names the series' first date, and `patch` null deletes. A copy of single dates is only ever one date.
+export function editSeries(
+    file: ICAL.Component,
+    series: Series,
+    scope: RecurrenceScope,
+    key: string | null,
+    patch: EventPatch | null,
+    ctx: WriteContext,
+): SeriesEdit {
+    const { master } = series;
+    const keys = series.dates.flatMap((date) => date.recurrenceDate ?? []);
+    const first = master.recurrenceDate ?? occurrenceDateToString(seriesDay(master));
+    const at = key ?? first;
+    // One walk answers whether the rule yields the date, how many dates come before it, and which edited dates it held.
+    const walked = ruleYields(master.rrule, master.startTime, master.timezone, [at, ...keys]);
+    if (at !== first && !keys.includes(at) && !walked.yields(at)) throw new ApiError(404, 'Event not found');
+    const took = (taken: RecurrenceScope, edits: Edits | null, split: SeriesEdit['split'] = null): SeriesEdit => ({
+        scope: taken,
+        key: at,
+        edits,
+        split,
+    });
+
+    if (master.recurrenceDate || (scope === 'this' && master.rrule)) {
+        return took('this', dateEdits(series, at, patch, ctx));
+    }
+    if (!master.rrule || scope === 'all' || at === first) {
+        return took('all', patch && seriesEdits(master, series, walked, at, patch, ctx, new Map()));
+    }
+    const later = new Map(keys.filter((date) => date >= at).map((date) => [date, null]));
+    const rrule = truncateRRule(master.rrule, at, master);
+    const cut: Edits = new Map([[null, { kind: 'patch', patch: { rrule }, ctx, moves: later }]]);
+    if (!patch) return took('this-and-following', cut);
+    // The later half starts at the date's own slot, and a COUNT keeps what the earlier half didn't spend.
+    const left = master.rrule.replace(/COUNT=(\d+)/i, (_, count) => `COUNT=${Number(count) - walked.before(at)}`);
+    const rest = {
+        master: { ...master, ...computeOccurrenceTimes(master, at), rrule: left },
+        dates: series.dates.filter((date) => later.has(date.recurrenceDate ?? '')),
+    };
+    const earlier = new Map(keys.filter((date) => !later.has(date)).map((date) => [date, null]));
+    const edits = seriesEdits(master, rest, walked, at, patch, ctx, earlier);
+    return took('this-and-following', cut, { file: copyResource(file), edits });
+}
+
+// A new date of a series is one VEVENT inside its master's file, and a cancelled one rides as an EXDATE.
+export function exceptionEdit(parent: CalendarEvent, input: CreateEventArgs, ctx: WriteContext): VEventEdit {
+    const id = crypto.randomUUID();
+    if (input.status === 'cancelled') return { kind: 'exclusion', id, ctx };
+    const event = eventForResource({
+        id,
+        calendarId: parent.calendarId,
+        uid: parent.uid,
+        input: { ...input, rrule: null },
+        now: ctx.now,
+    });
+    return { kind: 'override', event, ctx };
+}
+
+// One date as the write leaves it: its own VEVENT patched, a new one from the date as it shows, or an EXDATE. A date
+// cancelled already stays so, unless the edit confirms it again.
+function dateEdits(series: Series, key: string, patch: EventPatch | null, ctx: WriteContext): Edits {
+    const held = [series.master, ...series.dates].find((date) => date.recurrenceDate === key);
+    const excluded = !!held?.parentEventId && held.status === 'cancelled';
+    const fields = patch ?? { status: 'cancelled' as const };
+    if (excluded && (fields.status ?? 'cancelled') === 'cancelled') return new Map();
+    if (fields.status === 'cancelled') {
+        return new Map([[key, { kind: 'exclusion', id: held?.id ?? crypto.randomUUID(), ctx }]]);
+    }
+    if (held && !excluded) {
+        return new Map([[key, { kind: 'patch', patch: { ...moved(fields, held), rrule: undefined }, ctx }]]);
+    }
+    const date = dateOf(series, key);
+    const own = { ...date, ...fields, recurrenceDate: key, data: { ...date.data, ...fields.data } };
+    return new Map([[key, exceptionEdit(series.master, own, ctx)]]);
+}
+
+// The whole series from the date the user opened: its times move by what the user moved that date, a kept rule moves
+// with them, and its guests change by whom the user added to that date or dropped from it. The opened date takes what
+// was typed too, or its own title and time would win. `stored` is the master as the file holds it, and `dropped` the
+// dates a split's later half leaves out.
+function seriesEdits(
+    stored: CalendarEvent,
+    series: Series,
+    walked: RuleWalk,
+    key: string,
+    typed: EventPatch,
+    ctx: WriteContext,
+    dropped: ReadonlyMap<string, null>,
+): Edits {
+    const { master } = series;
+    const date = dateOf(series, key);
+    const by = (to: Date | undefined, from: Date, base: Date) =>
+        new Date(base.getTime() + (to ? to.getTime() - from.getTime() : 0));
+    const allDay = typed.allDay ?? master.allDay;
+    const timezone = allDay ? null : (typed.timezone ?? master.timezone);
+    const startTime = by(typed.startTime, date.startTime, master.startTime);
+    const endTime = by(typed.endTime, date.endTime, master.endTime);
+    // A rule the user picked names its days already, and the one they kept moves with the start.
+    const kept = !typed.rrule || typed.rrule === stored.rrule;
+    const to = { startTime: typed.startTime ?? date.startTime, allDay, timezone };
+    const rrule = kept && master.rrule ? shiftRRuleDays(master.rrule, date, to) : typed.rrule || master.rrule;
+    validateEventInput({ startTime, endTime, rrule });
+
+    const after = { startTime, endTime, allDay, timezone, rrule };
+    const moving =
+        startTime.getTime() !== master.startTime.getTime() ||
+        allDay !== master.allDay ||
+        timezone !== master.timezone ||
+        rrule !== master.rrule;
+    const { moves, patches } = moving
+        ? seriesMoves(series, walked, after)
+        : { moves: new Map<string, string | null>(), patches: new Map<string, EventPatch>() };
+    const attendees = typed.data?.attendees;
+    const patch = {
+        ...moved({ ...typed, startTime, endTime, allDay }, stored),
+        rrule: rrule && rrule !== stored.rrule ? rrule : undefined,
+        data: typed.data && { ...typed.data, attendees: attendees && seriesGuests(master, date, attendees) },
+    };
+    const edits: Edits = new Map([[null, { kind: 'patch', patch, ctx, moves: new Map([...dropped, ...moves]) }]]);
+    for (const [at, shifted] of patches) edits.set(at, { kind: 'patch', patch: shifted, ctx });
+    if (date.parentEventId && date.status !== 'cancelled') {
+        const shifted = patches.get(key);
+        const own = moved(typed, date);
+        const times = {
+            startTime: own.startTime ?? shifted?.startTime,
+            endTime: own.endTime ?? shifted?.endTime,
+            allDay: own.allDay ?? shifted?.allDay,
+            timezone: own.timezone ?? shifted?.timezone,
+        };
+        edits.set(key, { kind: 'patch', patch: { ...own, ...times, rrule: undefined }, ctx });
+    }
+    return edits;
+}
+
+// The form restates every field, so a bound is written only where it moved against the row.
+function moved(patch: EventPatch, row: CalendarEvent): EventPatch {
+    return {
+        ...patch,
+        title: patch.title?.trim(),
+        startTime: patch.startTime?.getTime() !== row.startTime.getTime() ? patch.startTime : undefined,
+        endTime: patch.endTime?.getTime() !== row.endTime.getTime() ? patch.endTime : undefined,
+        allDay: patch.allDay !== row.allDay ? patch.allDay : undefined,
+    };
+}
+
+// The series' guests, less those the opened date had and the save left out, plus every guest the save lists.
+function seriesGuests(master: CalendarEvent, date: CalendarEvent, typed: readonly Attendee[]): Attendee[] {
+    const away = new Set([...(date.data?.attendees ?? []), ...typed].map(guestKey));
+    return [...(master.data?.attendees ?? []).filter((guest) => !away.has(guestKey(guest))), ...typed];
+}
