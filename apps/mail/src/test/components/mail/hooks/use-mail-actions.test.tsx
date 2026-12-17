@@ -107,6 +107,13 @@ const TO_TWO_ALIASES = {
     cc: { value: [{ name: '', address: 'privacy@test.eigen.is' }], text: '' },
 };
 
+const TO_PRESS_IN_MUNICH = {
+    ...TO_PRESS,
+    id: 'press4',
+    to: { value: [{ name: '', address: 'press@münchen.de' }], text: '' },
+    cc: undefined,
+};
+
 // The server records each change's body. It fails a whole request that names broken1, answers stuck1 and m2 as
 // failed, and has no other route: an action asks for no message first.
 const changes: unknown[] = [];
@@ -119,6 +126,7 @@ globalThis.fetch = Object.assign(
         if (url.endsWith('/message/press1')) return Response.json(TO_PRESS);
         if (url.endsWith('/message/press2')) return Response.json(TO_PRESS_ALONE);
         if (url.endsWith('/message/press3')) return Response.json(TO_TWO_ALIASES);
+        if (url.endsWith('/message/press4')) return Response.json(TO_PRESS_IN_MUNICH);
         const route = ['/message/move', '/message/delete', '/message/flags'].find((r) => url.endsWith(r));
         if (!route || init?.method === 'GET') throw new TypeError('A hook test has no network');
         const body: { ids: string[]; mailbox?: string } = JSON.parse(String(init?.body));
@@ -244,12 +252,20 @@ test('Reply in a team mailbox starts from the alias the mail was sent to, in its
     expect(openedFrom()).toBe('press@test.eigen.is');
 });
 
-test('Reply all starts from the main address when the mail was also sent to it, or to two aliases', async () => {
-    for (const id of ['press1', 'press3']) {
-        const actions = await renderActions(DESK);
-        await act(() => actions.handleReplyAllEmail(id));
-        expect(openedFrom()).toBe('desk@test.eigen.is');
-    }
+// The alias is stored in its `xn--` form, and a message's addresses arrive in the letters people read.
+test('Reply starts from an alias on a mail domain with letters beyond ASCII', async () => {
+    const actions = await renderActions({ ...DESK, aliases: ['press@xn--mnchen-3ya.de'] });
+    await act(() => actions.handleReplyEmail('press4'));
+    expect(openedFrom()).toBe('press@xn--mnchen-3ya.de');
+});
+
+test.each([
+    ['it', 'press1'],
+    ['two aliases', 'press3'],
+])('Reply all starts from the main address when the mail was also sent to %s', async (_also, id) => {
+    const actions = await renderActions(DESK);
+    await act(() => actions.handleReplyAllEmail(id));
+    expect(openedFrom()).toBe('desk@test.eigen.is');
 });
 
 test('Forward names no From, so the composer starts on the main address, though the mail was sent to an alias', async () => {

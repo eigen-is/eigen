@@ -100,7 +100,7 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     const { mailId } = Route.useSearch();
     const navigate = useNavigate();
     const account = useMailAccount();
-    const { ownerId, address: myAddress, aliases } = account;
+    const { ownerId } = account;
     const moveMails = useMoveEmails();
     const deleteMails = useDeleteEmails();
     const setFlags = useSetEmailFlags();
@@ -272,16 +272,16 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     };
 
     // flattenAddresses expands RFC 2822 groups: a bare group container has no address, and would reach the composer
-    // as `Team <>` and fail the send-path canonicaliser.
+    // as `Team <>` and fail the send-path canonicalizer.
     const reply = async (emailId: string, all: boolean) => {
         const email = await getEmailById(emailId);
         if (!email) return;
         const sender = email.replyTo || email.from;
         const recipients = [email.to, email.cc].flat().flatMap((field) => flattenAddresses(field?.value));
         const sentTo = new Set(recipients.map((a) => cleanAddress(a.address)));
-        const answered = aliases.filter((alias) => sentTo.has(cleanAddress(alias)));
-        // Starts from the one alias the mail went to, unless the main address or a second alias was on it too.
-        const from = answered.length === 1 && !sentTo.has(cleanAddress(myAddress)) ? answered[0] : myAddress;
+        // With two of the account's addresses on the mail, nothing says which one the sender meant.
+        const answered = mailAccountAddresses(account).filter((a) => sentTo.has(cleanAddress(a)));
+        const from = answered.length === 1 ? answered[0] : account.address;
         const mine = new Set(mailAccountAddresses(account).map(cleanAddress));
         const everyone = [...flattenAddresses(sender?.value), ...recipients].filter(
             (addr) => !mine.has(cleanAddress(addr.address)),

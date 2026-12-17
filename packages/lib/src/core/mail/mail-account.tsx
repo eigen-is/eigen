@@ -1,6 +1,6 @@
-// The mail account on screen: the Home whose mail it is, a person's own or a team's, with its name and addresses.
-// The Mail app provides it from its URL, and every mail hook reads it to know whose mail to ask for. Anywhere else,
-// such as in Contacts, the account is the signed-in user's own.
+// The mail account on screen: the Home whose mail it is, a person's own or a team's, with its name and addresses. The
+// Mail app provides it from its URL, and every mail hook reads it to know whose mail to ask for. Anywhere else, such
+// as in Contacts, the account is the signed-in user's own.
 
 import { useAuth } from '@workspace/lib/auth';
 import type { ReactNode } from 'react';
@@ -27,7 +27,6 @@ export function useMailAccount(): MailAccount {
     return account ?? { ownerId: user?.id ?? '', name: user?.name ?? '', address: user?.email ?? '', aliases: [] };
 }
 
-// The main address first, then the aliases.
 export function mailAccountAddresses(account: MailAccount): readonly string[] {
     return [account.address, ...account.aliases];
 }
