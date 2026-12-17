@@ -283,7 +283,7 @@ describe('a drive at v13', () => {
 
         await (await openLocalDatabase(MOUNT_DB_CONFIG, filePath)).close();
 
-        expect(schemaVersionAt(filePath)).toBe(14);
+        expect(schemaVersionAt(filePath)).toBe(15);
         const inside = readRows<{ id: string }>(filePath, `SELECT id FROM paths WHERE inDocument = 1 ORDER BY id`);
         expect(inside.map((row) => row.id)).toEqual(
             sorted([

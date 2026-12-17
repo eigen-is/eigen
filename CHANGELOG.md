@@ -104,6 +104,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Teams with a long name** — a team whose name is over 200 characters opens, where its files and settings failed to load. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Team files shared with you by name** — show in **Shared with me** with a notice, and stay there after you leave the team. One shared before this update shows once its sharing changes. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **A link to a text file you may not open** — shows **You need access** with a way to ask the owner, where the page stayed blank
+- **A crash while items move in Drive** — when the server crashes as you rename, move, trash or restore a file or folder, it is where it was after the restart, where a file on the server's own disk could be listed but not open, or a restored folder showed empty
 - **Text files in Drive** — an open editor keeps your unsaved text when the connection drops or your access ends, where it made way for an error
 - **Your name in Personal info** — a first name of only spaces is refused, where without a last name it left your account nameless
 - **Folders deleted in a mail app** — once you open Mail, the messages of a folder you deleted in another mail app no longer show in search, where they failed to open, or count toward your storage. Thanks to [Tobias Sattler](https://github.com/seitsu)
@@ -118,6 +119,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Email addresses in plain-text mail** — an address such as `sean.o'brien@example.com` links whole, where a click wrote to `brien@example.com`, and a name such as `@John` is no longer a dead link
 - **Sending while a file uploads** — **Send** in Mail waits until every attachment is in, where a quick send went out without the file
 - **Reloading while you write an email** — Mail opens the saved draft with its text and attachments, where it opened an empty email and typing on made a second draft
+- **Drafts someone else changed** — a draft opens with what a colleague or your other tab saved last, where it could open on an older copy and your next edit wrote that over theirs
+- **Deleting a draft you just typed in** — it stays in Trash, with your last edit, where it came back in Drafts
+- **Opening another email while one is being sent** — it stays open, where it closed as soon as the send was done
+- **Dropping an email on the folder it is in** — it stays in the list, where it was gone until the list loaded again
 - **Your own copy of a team's event** — when you change a team's event you are a guest of, the event in your own calendar changes too
 - **Invitations in Mail** — an invitation that doesn't list you, such as a forwarded one, stays an email and no longer lands on your calendar. A cancellation that names only other guests leaves your event in place.
 - **Invitations from a sender Eigen can't verify** — Mail says that the event is not in your calendar, where **View in Calendar** opened on nothing

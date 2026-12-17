@@ -93,14 +93,15 @@ export function invalidateEmailDetails(queryClient: QueryClient, ownerId: string
     queryClient.invalidateQueries(detailsOf(ownerId, ids));
 }
 
-// A deleted message's previews go with it, or an id seen again would show the parts it had. A copy on screen stays
-// until it closes: TanStack fetches a removed query on screen again, and the server answers 404.
+// For a deleted message and a closed draft. The previews go too, or an id seen again would show the parts it had. A
+// copy on screen stays until it closes: TanStack fetches a removed query on screen again, and the server answers 404.
 export function removeEmailDetails(queryClient: QueryClient, ownerId: string, ids: readonly string[]): void {
     queryClient.removeQueries({ ...detailsOf(ownerId, ids), type: 'inactive' });
 }
 
-// A move or delete takes the messages out of every list; a flag change sets them on each copy.
-export type EmailPatch = 'remove' | Partial<EmailFlags>;
+// A delete takes the messages out of every list, and a move those that aren't in its target yet; a flag change sets them
+// on each copy.
+export type EmailPatch = 'remove' | { moveTo: string } | Partial<EmailFlags>;
 
 // One pass over every list, search and open message, since a message may sit in any of them. What doesn't change keeps
 // its reference, so nothing renders again.
@@ -111,11 +112,15 @@ export function patchEmails(
     patch: EmailPatch,
 ): void {
     const named = new Set<unknown>(ids);
+    const patchRow = <T extends EmailSummary>(e: T): T | undefined => {
+        if (!named.has(e.id)) return e;
+        if (patch === 'remove') return undefined;
+        if ('moveTo' in patch) return e.mailbox === patch.moveTo ? e : undefined;
+        return withFlags(e, patch);
+    };
     const patchRows = <T extends EmailSummary>(rows: readonly T[]): T[] | undefined => {
-        if (!rows.some((e) => named.has(e.id))) return undefined;
-        if (patch === 'remove') return rows.filter((e) => !named.has(e.id));
-        const next = rows.map((e) => (named.has(e.id) ? withFlags(e, patch) : e));
-        return next.some((e, i) => e !== rows[i]) ? next : undefined;
+        const next = rows.flatMap((e) => patchRow(e) ?? []);
+        return next.length < rows.length || next.some((e, i) => e !== rows[i]) ? next : undefined;
     };
     patchCached<InfiniteData<MailboxPage>>(queryClient, { queryKey: emailKeys.lists(ownerId) }, (data) => {
         const pages = data.pages.map((page) => {
@@ -128,7 +133,7 @@ export function patchEmails(
         const mail = patchRows(data.mail);
         return mail && { ...data, mail };
     });
-    if (patch !== 'remove') patchDetailFlags(queryClient, ownerId, ids, patch);
+    if (patch !== 'remove' && !('moveTo' in patch)) patchDetailFlags(queryClient, ownerId, ids, patch);
 }
 
 // A message as it is after a change elsewhere, from the stream. It leaves every other list and takes its place in its

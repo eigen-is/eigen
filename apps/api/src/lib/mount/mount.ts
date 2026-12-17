@@ -35,16 +35,15 @@ import { ContentReindexQueue } from './content-reindex-queue';
 import type { Copied, CopyTree, DiscardCopy } from './copy';
 import * as copy from './copy';
 import { MOUNT_DB_CONFIG } from './db-config';
+import { claimDiskKey, moveItem, undoPendingMove } from './disk-moves';
 import type { DatabaseHold, DocumentDbSlot } from './document-db';
 import * as documentDb from './document-db';
 import {
     ancestorIds,
     buildUploadDestinationKey,
-    claimDiskKey,
     createMountStorage,
     descendantIds,
     nameTakenError,
-    renameThenWriteRow,
     rethrowPathWriteError,
 } from './helpers';
 import type { FolderLocks } from './locks';
@@ -204,6 +203,7 @@ export class Mount {
         for (const dir of dirs) fs.mkdirSync(dir, { recursive: true });
 
         await this.ensureRootFolder();
+        if (this.isPathBased) await this.withTreeExclusive(() => undoPendingMove(this));
         await this.deleteOldSheets();
 
         // Pending uploads resume before the tmp sweep below. Their staged copies live in stagingDir,
@@ -618,9 +618,7 @@ export class Mount {
         this.assertLiveFolder(id, parentId);
         this.assertUniqueName(parentId, name);
         const key = await this.resolveWriteKey(parentId, fileValue);
-        if (this.isPathBased && this.storage.rename) {
-            await claimDiskKey(this, this.storage.rename.bind(this.storage), id, parentId, key);
-        }
+        if (this.isPathBased) await claimDiskKey(this, id, parentId, key);
         return key;
     }
 
@@ -700,8 +698,7 @@ export class Mount {
                 .returning({ id: paths.id })
                 .get();
             if (live && !written) throw new ApiError(404, 'File is in trash');
-        } else if (this.isPathBased && this.storage.rename) {
-            const rename = this.storage.rename.bind(this.storage);
+        } else if (this.isPathBased) {
             await this.withPathLock(pathId, () =>
                 this.withTreeExclusive(async () => {
                     // Read under the locks, so a move of this item that took them first counts.
@@ -711,14 +708,13 @@ export class Mount {
                     const name = updates.name ?? path.posix.basename(oldKey);
                     const parentId = updates.parentId ?? current.parentId;
                     const newKey = await this.resolveWriteKey(parentId, name);
-                    const writeRow = async () => this.writePlace(pathId, { ...set, file: name }, name);
+                    const writeRow = () => this.writePlace(pathId, { ...set, file: name }, name);
                     if (oldKey === newKey) return writeRow();
                     // Checked before the bytes move. A disk rename would replace a sibling that raced in at the
                     // target, and a rename into its own subtree throws a bare EINVAL.
                     this.assertUniqueName(parentId, name, pathId);
                     this.db.transaction((tx) => this.assertMovableInTx(tx, pathId, updates.parentId));
-                    await claimDiskKey(this, rename, pathId, parentId, newKey, oldKey);
-                    await renameThenWriteRow(rename, oldKey, newKey, writeRow);
+                    await moveItem(this, pathId, parentId, newKey, writeRow);
                 }),
             );
         } else {

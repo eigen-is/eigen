@@ -61,9 +61,8 @@ function MailRoute() {
     const { user } = useAuth();
     const { mailId, mode, to, attach, q } = Route.useSearch();
     const navigate = useNavigate();
-    // Reply, Forward and Compose hand the composer its prefill through history state. A new composeSessionKey
-    // starts a new compose session, which remounts the composer.
-    const { prefillDraft, forwardedParts, composeSessionKey } = useLocation().state;
+    // Reply, Forward and Compose hand the composer its prefill through history state.
+    const { prefillDraft, forwardedParts } = useLocation().state;
 
     const {
         data: selectedEmail = null,
@@ -244,9 +243,7 @@ function MailRoute() {
 
     const detailToolbar = isMissing ? null : isComposing ? (
         <EmailDraftToolbar
-            onDelete={() =>
-                isEmailDraft(selectedEmail) && actions.handleDeleteEmail(selectedEmail).then(confirmIfNeeded)
-            }
+            onDelete={() => selectedEmail && confirmIfNeeded(actions.handleDeleteEmailsByIds([selectedEmail.id]))}
             onAttach={() => setFilePickerOpen(true)}
             isSending={isSending}
             isAttaching={isAttaching}
@@ -278,9 +275,10 @@ function MailRoute() {
         )
     ) : isComposing ? (
         <EmailDraft
-            // A compose session stays mounted across auto-save's URL update. An open
-            // draft keys on its id, because the editor reads its content on mount only.
-            key={mode === 'compose' ? `compose-${composeSessionKey ?? 'fresh'}` : (selectedEmail?.id ?? 'empty')}
+            // A compose session stays mounted across auto-save's URL update. Another draft mounts anew, because the
+            // editor reads its content on mount only.
+            key={actions.detailKey}
+            ref={actions.composerRef}
             email={isEmailDraft(selectedEmail) ? selectedEmail : null}
             prefillDraft={prefillDraft}
             forwardedParts={forwardedParts}
@@ -339,8 +337,9 @@ function MailRoute() {
                     destructive
                 />
             )}
-            {/* display:contents, so the ref hangs on a real node without changing the layout. */}
-            <div ref={mailSurfaceRef} className="contents">
+            {/* display:contents, so the ref hangs on a real node without changing the layout. The sidebar moves a message
+                dropped on a folder and knows no composer, so a drag saves the open draft as it starts. */}
+            <div ref={mailSurfaceRef} className="contents" onDragStart={actions.saveComposer}>
                 <ListDetailLayout
                     listToolbar={listToolbar}
                     detail={detail}

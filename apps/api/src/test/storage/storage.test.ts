@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { ApiError, eventLoopTurn } from '../../lib/core';
+import { ApiError, eventLoopTurn, LocalFilesystem } from '../../lib/core';
 import { errnoOf } from '../../lib/storage/deadline';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { S3Storage } from '../../lib/storage/s3-storage';
@@ -63,6 +63,17 @@ describe('LocalStorage', () => {
         await storage.rename('flat-file.txt', 'deep/nested/moved.txt');
         expect(await storage.exists('flat-file.txt')).toBe(false);
         expect(await storage.exists('deep/nested/moved.txt')).toBe(true);
+    });
+
+    test('a rename fsyncs the folder it moves into, so a power loss keeps the new name', async () => {
+        await storage.write('synced.txt', Buffer.from('synced'));
+        const spy = spyOn(LocalFilesystem.prototype, 'syncDir');
+        try {
+            await storage.rename('synced.txt', 'synced-into/synced.txt');
+            expect(spy.mock.calls).toEqual([[join(TEST_DIR, 'local-storage', 'data', 'synced-into')]]);
+        } finally {
+            spy.mockRestore();
+        }
     });
 
     test('a rename of a missing key is a 404', async () => {

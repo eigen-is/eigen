@@ -46,10 +46,13 @@ export const spaceRouter = new Elysia({ name: 'space' })
             const home = await getUserHome(user.id);
             const change = body.email?.awayReply;
             if (!change) return ownView(await home.settings.set(body));
-            const { on, html = '' } = { ...home.settings.get().email?.awayReply, ...change };
-            if (on && !htmlToText(html).trim()) throw new ApiError(400, 'Add a message');
-            // With a new switch or day everybody may hear it again; a corrected message alone goes to nobody twice.
-            const startsOver = change.on !== undefined || change.start !== undefined || change.end !== undefined;
+            const stored = home.settings.get().email?.awayReply;
+            const reply = { ...stored, ...change };
+            if (reply.on && !htmlToText(reply.html ?? '').trim()) throw new ApiError(400, 'Add a message');
+            // With a new switch or day everybody may hear it again; a corrected message alone goes to nobody twice. A
+            // field that is missing says the same as off or null.
+            const isNew = (field: 'on' | 'start' | 'end') => (reply[field] || null) !== (stored?.[field] || null);
+            const startsOver = isNew('on') || isNew('start') || isNew('end');
             return ownView(await home.settings.set(startsOver ? { ...body, awayTold: undefined } : body));
         },
         {

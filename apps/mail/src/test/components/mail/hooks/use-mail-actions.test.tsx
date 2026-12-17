@@ -35,6 +35,7 @@ mock.module('@tanstack/react-router', () => ({
     ...realRouter,
     useNavigate: () => navigate,
     useRouter: () => router,
+    useLocation: () => ({ state: {} }),
     useMatch: () => ({ params, search: {} }),
 }));
 mock.module('../../../../routes/_auth.$ownerId.$mailbox', () => ({

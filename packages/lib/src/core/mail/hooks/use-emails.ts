@@ -78,11 +78,14 @@ export function useEmailById(): (messageId: string) => Promise<Email | null> {
     return async (messageId: string): Promise<Email | null> => {
         if (!ownerId) return null;
         try {
-            return await queryClient.fetchQuery({
+            const email = await queryClient.fetchQuery({
                 queryKey: emailKeys.detail(ownerId, messageId),
                 queryFn: () => fetchEmail(ownerId, messageId),
                 staleTime: Infinity,
             });
+            // A closed draft keeps no copy, or its composer would open on it after a colleague saved.
+            if (email.isDraft) removeEmailDetails(queryClient, ownerId, [messageId]);
+            return email;
         } catch (error) {
             if (!(error instanceof CancelledError)) onMutationError(error);
             return null;
@@ -104,7 +107,7 @@ export function useMoveEmails() {
                 if (response.error) throw new AppError(response);
                 return response.data;
             }),
-        onMutate: ({ ids }) => cancelListsAndPatch(queryClient, ownerId, ids, 'remove'),
+        onMutate: ({ ids, mailbox }) => cancelListsAndPatch(queryClient, ownerId, ids, { moveTo: mailbox }),
         onSuccess: reportFailed(MESSAGES, 'moved'),
         onSettled: (result, _error, { ids }) => {
             invalidateEmailDetails(queryClient, ownerId, ids);

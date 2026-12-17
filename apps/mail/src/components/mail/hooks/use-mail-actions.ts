@@ -1,9 +1,10 @@
 // The actions the mail route offers on messages: open and close through useMailDetail, move, delete, flag and read,
 // each one request for the whole selection, with a one-step undo, plus reply, reply all and forward, which open the
-// composer prefilled through history state. The route and its keyboard shortcuts both call them, so a button and a key
-// do the same thing.
+// composer prefilled through history state. An open draft saves its last edit before it goes, and a finished send closes
+// only its own mail. The route and its keyboard shortcuts both call them, so a button and a key do the same thing.
 
-import { useNavigate } from '@tanstack/react-router';
+import { useLocation, useNavigate } from '@tanstack/react-router';
+import { rethrowUntoasted } from '@workspace/lib/api-error';
 import {
     canReportSpam,
     MAILBOX_ARCHIVE,
@@ -36,9 +37,11 @@ import type {
 } from '@workspace/lib/types/mail';
 import { isListedFile } from '@workspace/lib/types/mail';
 import { cleanAddress } from '@workspace/lib/validation';
+import type { RefObject } from 'react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Route } from '../../../routes/_auth.$ownerId.$mailbox';
+import type { EmailDraftHandle } from '../email-draft';
 import { useMailDetail } from './use-mail-detail';
 
 // The undo slot's one action, with what it takes to go back. `done` stops a second reverse, such as by `z` and then the
@@ -64,10 +67,12 @@ export function canMoveOneClick(mailbox: string, move: OneClickMove): boolean {
 export type DeleteResult = { needsConfirmation: true; emails: EmailSummary[] } | { needsConfirmation: false };
 
 type MailActions = {
+    detailKey: string | undefined;
+    composerRef: RefObject<EmailDraftHandle | null>;
+    saveComposer: () => void;
     closeDetail: () => void;
     handleRowClick: (emailId: string) => void;
     openCompose: () => void;
-    handleDeleteEmail: (mail: Email) => Promise<DeleteResult>;
     confirmDeleteEmails: (pendingEmails: readonly EmailSummary[]) => Promise<void>;
     handleDeleteEmailsByIds: (emailIds: readonly string[]) => DeleteResult;
     handleMoveEmailsToFolderByIds: (emailIds: readonly string[], folderId: string) => void;
@@ -97,7 +102,8 @@ type MailActions = {
 // and asks the server for no message first.
 export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     const { mailbox } = Route.useParams();
-    const { mailId } = Route.useSearch();
+    const { mailId, mode } = Route.useSearch();
+    const { composeSessionKey } = useLocation().state;
     const navigate = useNavigate();
     const account = useMailAccount();
     const { ownerId } = account;
@@ -108,6 +114,7 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     const sendDraftMutation = useSendDraft();
     const getEmailById = useEmailById();
 
+    const composerRef = useRef<EmailDraftHandle>(null);
     const lastAction = useRef<Undoable | null>(null);
     // The one message whose remote images the reader shows, until another is loaded.
     const [imagesLoadedFor, setImagesLoadedFor] = useState<string | null>(null);
@@ -115,6 +122,16 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     const rowsOf = (ids: readonly string[]): EmailSummary[] => {
         const byId = new Map(shown.map((e) => [e.id, e]));
         return ids.flatMap((id) => byId.get(id) ?? []);
+    };
+
+    // A draft that goes takes its composer's last edit along. A save puts a draft back in Drafts, so it comes before the
+    // move or delete, and when it fails the draft stays.
+    const saveIfOpen = async (ids: readonly string[]) => {
+        if (mailId && ids.includes(mailId)) await composerRef.current?.save();
+    };
+    const moveSaved = async (ids: readonly string[], mailbox: string) => {
+        await saveIfOpen(ids);
+        return moveMails.mutateAsync({ ids, mailbox });
     };
 
     // The raw mutations, or the undo would record itself. It waits for the action's answer, or an undo pressed at once
@@ -164,7 +181,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
             action.items = [];
             if (lastAction.current === action) lastAction.current = null;
         };
-        const answered = moveMails.mutateAsync({ ids: rows.map((e) => e.id), mailbox }).then(({ failed }) => {
+        const ids = rows.map((e) => e.id);
+        const answered = moveSaved(ids, mailbox).then(({ failed }) => {
             const stayed = new Set(failed.map((f) => f.id));
             action.items = action.items.filter((item) => !stayed.has(item.emailId));
             const moved = action.items.length;
@@ -198,6 +216,10 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     };
 
     const detail = useMailDetail();
+    // What the detail column shows: a message by its id, or one compose session, also once auto-save gave it an id.
+    const detailKey = mode === 'compose' ? `compose-${composeSessionKey ?? 'fresh'}` : mailId;
+    const detailKeyRef = useRef(detailKey);
+    detailKeyRef.current = detailKey;
     // A batch closes the open message at once when it is among the emails that go. A single message's key moves on to
     // the next message itself.
     const closeIfAmong = (ids: readonly string[]) => {
@@ -206,7 +228,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
 
     const handleSendEmail = async (mail: NewDraft, options: SendDraftOptions) => {
         await sendDraftMutation.mutateAsync({ draft: mail, ...options });
-        detail.close();
+        // The user may have opened another mail while this one went out.
+        if (detailKeyRef.current === detailKey) detail.close();
     };
 
     // Adds ?mailId=... so a reload lands on the same draft. Mode and history state stay, or the EmailDraft remount key
@@ -232,19 +255,11 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         });
     };
 
-    const handleDeleteEmail = async (mail: Email): Promise<DeleteResult> => {
-        if (mail.mailbox === MAILBOX_TRASH) {
-            return { needsConfirmation: true, emails: [mail] };
-        }
-        await moveMails.mutateAsync({ ids: [mail.id], mailbox: MAILBOX_TRASH });
-        detail.close();
-        return { needsConfirmation: false };
-    };
-
     const handleDeleteEmailsByIds = (emailIds: readonly string[]): DeleteResult => {
         const rows = rowsOf(emailIds);
+        const result = deleteRows(rows);
         closeIfAmong(rows.filter((e) => e.mailbox !== MAILBOX_TRASH).map((e) => e.id));
-        return deleteRows(rows);
+        return result;
     };
 
     // Rows already as asked are left out, and one Undoable holds every row the request changes. The hook toasts a
@@ -320,20 +335,23 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     };
 
     return {
+        detailKey,
+        composerRef,
+        saveComposer: () => void composerRef.current?.save().catch(rethrowUntoasted),
         closeDetail: detail.close,
         handleRowClick: detail.open,
         openCompose: () => detail.open({}),
-        handleDeleteEmail,
         confirmDeleteEmails: async (pendingEmails) => {
             const ids = pendingEmails.map((e) => e.id);
+            await saveIfOpen(ids);
             const { failed } = await deleteMails.mutateAsync({ ids });
             const kept = new Set(failed.map((f) => f.id));
             closeIfAmong(ids.filter((id) => !kept.has(id)));
         },
         handleDeleteEmailsByIds,
         handleMoveEmailsToFolderByIds: (emailIds, folderId) => {
+            moveSaved(emailIds, folderId).catch(rethrowUntoasted);
             closeIfAmong(emailIds);
-            moveMails.mutate({ ids: emailIds, mailbox: folderId });
         },
         handleArchiveEmailsByIds: (emailIds) =>
             closeIfAmong(moveOneClick(rowsOf(emailIds), 'archive').map((e) => e.id)),
