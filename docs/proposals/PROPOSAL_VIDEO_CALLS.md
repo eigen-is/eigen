@@ -55,6 +55,7 @@ How Eigen gets its own calls, in an app called Meet: send someone a link and tal
 | **New call**, in Meet | The call window opens, with a link to send |
 | A chat | The same, and the link is posted in the chat as a message with a Join button |
 | A colleague or a team, in the contacts menu | The same, and they get a notification with Join |
+| A document, from its File menu or Drive's right-click menu | The call window opens with the document ready on the stage, and you pick who to call ([below](#start-a-call-from-a-document)) |
 | A calendar event | **Add call** puts the link in the event ([below](#meetings-in-the-calendar)) |
 
 - **Meet's start page:** a New call button and your calls, newest first, fifty at a time, each with Copy link, Rename, People, Closed and Delete.
@@ -63,7 +64,7 @@ How Eigen gets its own calls, in an app called Meet: send someone a link and tal
 - **You can see who is really who.** A colleague shows with their name and photo. A guest account shows its name, and its address to colleagues. Someone who isn't signed in shows the name they typed with "Not signed in" beside it, always, so nobody passes for a colleague.
 - **The call's chat is for the call.** It is plain text with links, someone who joins later sees what was written before, and it is gone when the call ends. A call that began in a chat has that chat for what should stay.
 - **Sharing a document is putting it on the stage.** It opens in everyone's call window ([below](#the-stage)).
-- **A call rings once,** when you start it from a chat, a person or a team. In a chat this replaces the notification of the message that carries the link. An event's call rings nobody, since the guests have the event. You can ring only a team you are in, of at most 25 people, since a call holds no more. So one click in the contacts menu never rings the whole organization.
+- **A call rings once,** when you start it from a chat, a person or a team, or tick people as you start it from a document. In a chat this replaces the notification of the message that carries the link. An event's call rings nobody, since the guests have the event. You can ring only a team you are in, of at most 25 people, since a call holds no more. So one click in the contacts menu never rings the whole organization.
 - **One call at a time in a browser.** Joining a second call asks "Leave your other call and join this one?". Opening the same call in another window moves it there, and the old window says "This call moved to another window".
 - **Audio first,** then screen sharing, then camera. Desktop browsers. At most 25 people. No recording, no end-to-end encryption, no phone dial-in, no AI.
 - **Phones** can join as a tab, nothing more: iPhone Safari mutes the microphone and camera while the tab is hidden, so "talk while editing" can't work there.
@@ -122,6 +123,24 @@ Tried on 17 Dec 2026 with the code as it was: a throwaway call page with two peo
 - **A reload ends at the frame.** When access is lost or a backup is restored, the document's page reloads itself, and the call around it runs on. Edits that have not reached the server ask first, as they do when you leave a document's page, so the window moves the frame and never throws it away.
 - **The window has to grow.** It opens small, and a page may resize only a window that was opened as a popup. Where that fails, the notice says "Make this window larger to see it". To be tried in each browser.
 - **In development every app has a port of its own,** so the call page and its frame don't share an address, and in the trial the frame did not load that way. A dev server that serves all apps on one address comes with this step.
+
+### Start a call from a document
+
+**Start a call** is one new row in the list of Drive actions (`DRIVE_ACTIONS` in `packages/lib/src/core/drive/drive-actions.ts`). The right-click menu in Drive, the File menu of the five editors and the command palette all draw from that list, so one row and what it runs give all three. It shows for one item of the five document types, for a member, on a server that offers calls. Someone who may only view the document may start a call about it. On a stage the row is hidden, since you are in a call already.
+
+1. The click opens the call window on its check of microphone and camera, with the document named as what will be on the stage. Nothing exists yet, so closing the window leaves nothing behind.
+2. Under it stand the colleagues who may open the document (`getEffectiveMembers`, which counts a team as its members). **Nobody is ticked,** or one click on a document shared with a large team would ring all of it. You can tick at most 24, since a call holds 25. A guest account is not in the list: send them the link.
+3. **Join** makes the call, puts the document on the stage and rings the people you ticked. With nobody ticked it rings nobody, and you send the link yourself.
+
+So the people you call can open what is on the stage. The call gets no title by itself: everyone in a call reads its title, and the document's name is only for those who may open it. You can type one on the check screen.
+
+Folders and mail get no such row. A call starts where the people are, or where the work is.
+
+### Join from a document that is in a call
+
+Later, someone who has the document open sees "Anna is in a call about this" with **Join** in the editor's toolbar. Nobody has to be rung.
+
+It needs no route and nothing on the server. Everyone who has the document on their stage is present in it already, as a cursor with a name, over the document's own socket. The frame's address names the call, and the editor in it publishes the call's owner and id beside that cursor. The other editors build the link from those two ids, never from an address someone sent, and the call itself decides who may join. The button goes when the last of them leaves the call or the document.
 
 ### Follow me
 
@@ -389,12 +408,14 @@ What it costs, honestly:
 | 0 | A trial, thrown away: LiveKit in Docker with one published UDP port on a real server, joined from an office network, a home network, 4G, and the network the server itself stands in, where a router may not send traffic for its own public address back inside. Rootless Docker too. It decides whether the rest is worth building | S |
 | 1 | The `calls` profile, setup's question and the image; `calls.db`, knocking, the socket, and the rule that colleagues join and everyone else knocks; Meet and its call window, with audio and the call's chat | L |
 | 2 | The stage: showing a document to everyone, the notice and Ask for access, the lock with its Share dialog, New whiteboard, the hidden top bar, and a dev server on one address | M |
-| 3 | The Call button in chat and the contacts menu, and the notification that rings | S–M |
-| 4 | Follow me, in Slides and Vector first, then Docs, Sheets and Stickies | M |
-| 5 | The calendar: Add call, the live guest check and Join. Closed calls and the list of people come with it, as two columns in `calls.db` | M |
-| 6 | Screen sharing, the camera, and the floating window | M |
+| 3 | Start a call from a document, with its list of people, and the notification that rings | S–M |
+| 4 | The Call button in chat and the contacts menu | S |
+| 5 | Follow me, in Slides and Vector first, then Docs, Sheets and Stickies | M |
+| 6 | Join from a document that is in a call | S |
+| 7 | The calendar: Add call, the live guest check and Join. Closed calls and the list of people come with it, as two columns in `calls.db` | M |
+| 8 | Screen sharing, the camera, and the floating window | M |
 
-Step 1 is a useful release by itself: New call, a link, and people who knock. Step 5 is the only one that needs rules 3 and 4 of the check, so it can wait until people ask for it.
+Step 1 is a useful release by itself: New call, a link, and people who knock. Step 7 is the only one that needs rules 3 and 4 of the check, so it can wait until people ask for it.
 
 ## What needs the owner's yes
 
@@ -406,7 +427,8 @@ Product choices:
 - Someone outside needs no account and no code, only a name and a colleague who lets them in.
 - Only colleagues let people in and remove them, and a call runs only while a colleague is in it.
 - The call's chat is gone when the call ends.
-- You can ring only a team you are in, of at most 25 people.
+- You can ring only a team you are in, of at most 25 people. From a document you tick at most 24 colleagues by name, and nobody is ticked beforehand.
+- Everyone who has a document open sees that a call is going on about it, and who is in it.
 - Any colleague in the call may put a document on the stage, and someone outside may not.
 - Others in the call see who can't open the document on the stage.
 - A knock shows up a few seconds late, because someone outside gets no socket until they are let in.
@@ -414,8 +436,8 @@ Product choices:
 
 Each of these as its own question right before it is built (AGENTS.md Critical Rules):
 
-- **A new database,** `calls.db` in a user's or team's Home, and in step 5 its two extra columns and **a migration of `calendar.db`:** the `callId` column on `resources`, with its index.
-- **New routes:** make, list, change and delete a call, ring a person, a team or a chat for it, knock on it without a login, and the call socket, which also takes someone without a login who was let in. The stage needs no route of its own.
+- **A new database,** `calls.db` in a user's or team's Home, and in step 7 its two extra columns and **a migration of `calendar.db`:** the `callId` column on `resources`, with its index.
+- **New routes:** make, list, change and delete a call, ring people, a team or a chat for it, knock on it without a login, and the call socket, which also takes someone without a login who was let in. The stage needs no route of its own.
 - **A new image:** LiveKit server 1.14 or newer, built as `docker/livekit/` under an optional `calls` profile. Go, Apache-2.0.
 - **A new package:** `livekit-client` (about 611 kB minified, 159 kB gzipped, 11 dependencies, to be measured again at the time), loaded only by the call window.
 - **A LiveKit binary for dev and CI tests,** so the socket and its removals can be tested against the real thing.
@@ -426,9 +448,8 @@ Each of these as its own question right before it is built (AGENTS.md Critical R
 
 1. Is a separate call window good enough on a laptop with Safari, where there is no floating mini window? Google lives with the same gap.
 2. Should someone who knocks while nobody is in the call reach the owner with a notification? It helps an early guest, and it lets anyone with the link ring you. The proposal says no.
-3. Does a document get a Call button, with the people it is shared with to pick from? It is the same call as from a chat, with the document on the stage from the start, and can come after step 3.
-4. Should a call ring the members' phones when no Eigen tab is open? That is the planned web-push service worker, not a new mechanism.
-5. Which of these ideas are worth building after the steps above? The cursor of whoever is talking lights up in the document. After the call, its chat or event gets the list of what was shown, with a link to each document's history. A notes doc is made from a calendar event, with its guests filled in.
+3. Should a call ring the members' phones when no Eigen tab is open? That is the planned web-push service worker, not a new mechanism.
+4. Which of these ideas are worth building after the steps above? The cursor of whoever is talking lights up in the document. After the call, its chat or event gets the list of what was shown, with a link to each document's history. A notes doc is made from a calendar event, with its guests filled in.
 
 ## Appendix: MiroTalk commits
 
@@ -456,4 +477,4 @@ Hashes are in github.com/miroslavpejic85/mirotalk (P2P, HEAD `62468dff`) unless 
 - Browsers: w3c.github.io/webrtc-pc/ (calls only in windows); html.spec.whatwg.org/multipage/nav-history-apis.html (popup window features); wicg.github.io/document-picture-in-picture/ and developer.mozilla.org/en-US/docs/Mozilla/Firefox/Releases/151; w3c.github.io/web-locks/; iPhone capture in hidden tabs: WebKit bugs 172200 and 198307 and `InterruptAudioOnPageVisibilityChangeEnabled` in WebKit's `UnifiedWebPreferences.yaml`.
 - Calendar: rfc-editor.org/rfc/rfc7986.html; icscalendar.com/no-one-wants-to-adhere-to-a-standard/; workspaceupdates.googleblog.com/2025/09/meet-link-visible-other-calendar-apps-outlook.html.
 - Google Meet's access types and knocking: support.google.com/meet/answer/9302870, support.google.com/a/users/answer/12172260, workspaceupdates.googleblog.com/2023/06/simplified-access-controls-for-google-meet.html.
-- Eigen: `apps/api/src/routes/collab.ts` (`checkAccess`, `holdHome`), `apps/api/src/routes/auth.ts` (`optionalAuth`, `linkAuth`), `apps/api/src/lib/home/home.ts`, `apps/api/src/lib/home/get-home.ts` (`loadedHome`), `apps/api/src/lib/home/home-relay.ts` (`pushToHomes`), `packages/lib/src/types/drive-access.ts` (`isReference`, `readerRefs`), `apps/api/src/lib/user/references.ts` (`acceptReference`), `apps/api/src/lib/drive/drive.ts` (`getEffectiveMembers`), `apps/api/src/routes/drive-sharing.ts` (`permissions`, `request-access`), `packages/ui/src/components/drive/drive-access-dialog.tsx` (`requester`), `packages/ui/src/components/layout/app/app-shell.tsx`, `packages/ui/src/components/layout/app/request-access-view.tsx`, `apps/api/src/lib/core/window-limiter.ts`, `apps/api/src/lib/auth/access.ts` (`clientIpKey`), `apps/api/src/lib/config/server-settings.ts` (`arePublicLinksEnabled`), `apps/api/src/lib/calendar/schema.ts`, `apps/api/src/lib/calendar/events.ts`, `apps/api/src/lib/ical/ical-component.ts` (`restampResource`), `packages/lib/src/core/calendar/hooks/use-save-occurrence.ts`, `apps/api/src/lib/backup/archive-layout.ts`, `apps/api/src/lib/config/release.ts`, `docker/caddy/site.Caddyfile`, `packages/lib/src/types/public.ts`, [ACL.md](../ACL.md), [CALENDAR.md](../CALENDAR.md), [CHAT.md](../CHAT.md), [COLLAB.md](../COLLAB.md), [GUEST-ACCESS.md](../GUEST-ACCESS.md), [IDENTITY.md](../IDENTITY.md), [SELF-HOSTING.md](../SELF-HOSTING.md).
+- Eigen: `apps/api/src/routes/collab.ts` (`checkAccess`, `holdHome`), `apps/api/src/routes/auth.ts` (`optionalAuth`, `linkAuth`), `apps/api/src/lib/home/home.ts`, `apps/api/src/lib/home/get-home.ts` (`loadedHome`), `apps/api/src/lib/home/home-relay.ts` (`pushToHomes`), `packages/lib/src/types/drive-access.ts` (`isReference`, `readerRefs`), `apps/api/src/lib/user/references.ts` (`acceptReference`), `apps/api/src/lib/drive/drive.ts` (`getEffectiveMembers`), `apps/api/src/routes/drive-sharing.ts` (`permissions`, `request-access`), `packages/ui/src/components/drive/drive-access-dialog.tsx` (`requester`), `packages/lib/src/core/drive/drive-actions.ts` (`DRIVE_ACTIONS`), `packages/ui/src/components/layout/toolbar/file-menu.tsx`, `packages/ui/src/components/layout/app/app-shell.tsx`, `packages/ui/src/components/layout/app/request-access-view.tsx`, `apps/api/src/lib/core/window-limiter.ts`, `apps/api/src/lib/auth/access.ts` (`clientIpKey`), `apps/api/src/lib/config/server-settings.ts` (`arePublicLinksEnabled`), `apps/api/src/lib/calendar/schema.ts`, `apps/api/src/lib/calendar/events.ts`, `apps/api/src/lib/ical/ical-component.ts` (`restampResource`), `packages/lib/src/core/calendar/hooks/use-save-occurrence.ts`, `apps/api/src/lib/backup/archive-layout.ts`, `apps/api/src/lib/config/release.ts`, `docker/caddy/site.Caddyfile`, `packages/lib/src/types/public.ts`, [ACL.md](../ACL.md), [CALENDAR.md](../CALENDAR.md), [CHAT.md](../CHAT.md), [COLLAB.md](../COLLAB.md), [GUEST-ACCESS.md](../GUEST-ACCESS.md), [IDENTITY.md](../IDENTITY.md), [SELF-HOSTING.md](../SELF-HOSTING.md).
