@@ -15,11 +15,10 @@ An away reply tells people who write to you that you're away, for example on hol
 ## Turn on your away reply
 
 1. Open [**Mail**](/space/email) in Space.
-2. Under **Away reply**, click **Edit**.
-3. Turn on **Send an away reply**.
-4. Pick the **First day**, and a **Last day (optional)** if you know when you're back. Without a last day, the reply runs until you turn it off.
-5. Write your message under **Message**. To format it, select some text and use the toolbar that appears.
-6. Click **Save**.
+2. Under **Away reply**, turn on **Send an away reply**.
+3. The **First day** is today. Pick another if you leave later, and a **Last day (optional)** if you know when you're back. Without a last day, the reply runs until you turn it off.
+4. Write your message under **Message**. To format it, select some text and use the toolbar that appears.
+5. Click **Save**. Nothing is sent before you do.
 
 The reply starts at midnight on the first day and stops at the end of the last day. **Away reply** in Space shows until when it's on. If you change the days later, people who write again get the reply once more.
 
@@ -35,6 +34,6 @@ Replies go out only while your server's spam filter is on. If nobody gets your r
 
 ## Turn it off
 
-While your away reply is on, Mail shows a line above your messages, such as "Your away reply is on until Fri, 8 Jan". Click **Turn off** there. You can also turn off **Send an away reply** in Space and click **Save**.
+While your away reply is on, Mail shows a line above your messages, such as "Your away reply is on until Fri, 8 Jan". Click **Turn off** there. You can also turn off **Send an away reply** in Space.
 
-Turning it off keeps your message, so you don't have to write it again. Next time, pick new days and turn it on.
+Turning it off keeps your message, so you don't have to write it again. Next time, turn it on and pick new days.

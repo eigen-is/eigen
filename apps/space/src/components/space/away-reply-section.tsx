@@ -1,37 +1,190 @@
-// The Away reply section of Space's Mail settings: what the reply does, or how it stands once it is on, and an Edit
-// button that opens the dialog where it is turned on, dated and written. The server sends the reply as mail arrives;
-// this only stores it.
+// The Away reply section of Space's Mail settings: how the reply stands, the switch that turns it on, and under it,
+// while it is on, its first and last day and the message with their Save. Turning it on waits for that Save, since a
+// reply needs a message; turning it off works at once, as the line above Mail's list does. The days are local dates,
+// saved as the local midnight that starts the first day and the one that ends the last, so the server needs no time zone.
 
-import { awayReplySentence } from '@workspace/lib/mail';
-import { useSpaceSettings } from '@workspace/lib/space';
-import { Button } from '@workspace/ui/components/button';
-import { ErrorState, LoadingState, SettingsSection } from '@workspace/ui/components/layout/app';
+import { addDays, toLocalDateString } from '@workspace/lib/calendar';
+import { AWAY_REPLY_HTML_MAX_LENGTH } from '@workspace/lib/constants/mail';
+import { awayReplyLastDay, awayReplySentence } from '@workspace/lib/mail';
+import { useSaveAwayReply, useSpaceSettings, useUpdateSpaceSettings } from '@workspace/lib/space';
+import type { AwayReply } from '@workspace/lib/types/settings';
+import { awayReplyState } from '@workspace/lib/types/settings';
+import { LightEditor } from '@workspace/ui/components/editor';
+import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
+import { useFormSubmitted } from '@workspace/ui/components/form-shell';
+import {
+    ErrorState,
+    LoadingState,
+    PageForm,
+    SettingsRows,
+    SettingsSection,
+    SwitchRow,
+} from '@workspace/ui/components/layout/app';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useNow } from '@workspace/ui/hooks/use-now';
-import { useState } from 'react';
-import { AwayReplyDialog } from './away-reply-dialog';
+import { useId, useState } from 'react';
+
+// Without it the year takes six digits, which Date can't parse.
+const MAX_DAY = '9999-12-31';
+
+type Fields = { firstDay: string; lastDay: string; html: string };
 
 export function AwayReplySection() {
     const { data, isError } = useSpaceSettings();
-    const [open, setOpen] = useState(false);
+    if (data) return <AwayReplySettings reply={data.email?.awayReply} />;
+    return isError ? <ErrorState message="Failed to load your away reply." /> : <LoadingState />;
+}
+
+function AwayReplySettings({ reply }: { reply: AwayReply | undefined }) {
+    const turnOff = useUpdateSpaceSettings();
+    const save = useSaveAwayReply();
     const now = useNow();
+    const state = awayReplyState(reply, now.getTime());
+    const running = state === 'running' || state === 'scheduled';
+    const stored = fieldsOf(reply);
 
-    if (!data) return isError ? <ErrorState message="Failed to load your away reply." /> : <LoadingState />;
+    // Switched on here and not saved yet.
+    const [starting, setStarting] = useState(false);
+    const [typed, setTyped] = useState<Partial<Fields>>({});
+    const fields = { ...stored, ...typed };
+    const edit = (change: Partial<Fields>) => setTyped((current) => ({ ...current, ...change }));
 
-    const reply = data.email?.awayReply;
+    // Once a save arrives the fields follow what is stored, or a tab that missed a Turn off in Mail would turn the reply
+    // on again with its next Save. What was typed while the save ran stays.
+    const [seen, setSeen] = useState(reply);
+    if (reply !== seen) {
+        setSeen(reply);
+        setStarting(false);
+        setTyped(changedFields(stored, fields));
+    }
+
+    const today = toLocalDateString(now);
+    const { firstDay, lastDay, html } = fields;
+    const lastDayProblem =
+        (firstDay && lastDay && lastDay < firstDay && 'The last day is before the first') ||
+        (lastDay && lastDay < today && 'The last day has passed');
+    const messageProblem =
+        html.length > AWAY_REPLY_HTML_MAX_LENGTH
+            ? `Shorten the message to ${AWAY_REPLY_HTML_MAX_LENGTH.toLocaleString()} characters, formatting included`
+            : !html && 'Add a message';
+
+    const toggle = (on: boolean) => {
+        setStarting(on);
+        if (!on) {
+            if (running) turnOff.mutate({ email: { awayReply: { on } } });
+            return;
+        }
+        // The days of the last time are still there.
+        if (firstDay < today) edit({ firstDay: today });
+        if (lastDay < today) edit({ lastDay: '' });
+    };
+
+    const change: AwayReply = { ...(!running && { on: true }), ...toReply(changedFields(stored, fields)) };
+    const changed = Object.keys(change).length > 0;
+
     return (
-        <SettingsSection
-            title="Away reply"
-            description={
-                awayReplySentence(reply, now.getTime()) ??
-                "Off. Turn it on to tell people who write to you that you're away."
-            }
-            action={
-                <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-                    Edit
-                </Button>
-            }
-        >
-            <AwayReplyDialog open={open} onOpenChange={setOpen} reply={reply} />
+        <SettingsSection title="Away reply" description={awayReplySentence(reply, now.getTime())}>
+            <SettingsRows>
+                <SwitchRow
+                    label="Send an away reply"
+                    description="Each person who writes to you gets it once. Only sent while the spam filter is on."
+                    checked={running || starting}
+                    onChange={toggle}
+                />
+            </SettingsRows>
+            {(running || starting) && (
+                <PageForm
+                    changed={changed}
+                    submitLabel="Save"
+                    autoFocus={false}
+                    onSubmit={async () => {
+                        if (lastDayProblem || messageProblem) return false;
+                        if (changed) await save.mutateAsync(change);
+                    }}
+                >
+                    <SettingsRows>
+                        <TextField
+                            label="First day"
+                            type="date"
+                            max={MAX_DAY}
+                            value={firstDay}
+                            onChange={(firstDay) => edit({ firstDay })}
+                        />
+                        <TextField
+                            label="Last day (optional)"
+                            type="date"
+                            max={MAX_DAY}
+                            value={lastDay}
+                            onChange={(lastDay) => edit({ lastDay })}
+                            problem={lastDayProblem}
+                        />
+                    </SettingsRows>
+                    <MessageField html={html} onChange={(html) => edit({ html })} problem={messageProblem} />
+                </PageForm>
+            )}
         </SettingsSection>
     );
+}
+
+// Its own component, since the form's submitted state is read inside the form.
+function MessageField({
+    html,
+    onChange,
+    problem,
+}: {
+    html: string;
+    onChange: (html: string) => void;
+    problem: string | false;
+}) {
+    const labelId = useId();
+    const errorId = useId();
+    const submitted = useFormSubmitted();
+    const error = submitted && problem;
+    return (
+        <Field>
+            <FieldLabel id={labelId}>Message</FieldLabel>
+            <LightEditor
+                content={html}
+                onChange={onChange}
+                labelledBy={labelId}
+                errorId={error ? errorId : undefined}
+                submitOnModEnter
+                placeholder="I'm away until..."
+                className="p-4"
+                containerClassName="relative flex flex-col min-h-[200px] border rounded-md bg-background has-[[aria-invalid=true]]:border-destructive"
+            />
+            {error && <FieldError id={errorId}>{error}</FieldError>}
+        </Field>
+    );
+}
+
+function fieldsOf(reply: AwayReply | undefined): Fields {
+    const { start, end, html = '' } = reply ?? {};
+    return {
+        firstDay: start == null ? '' : toLocalDateString(new Date(start)),
+        lastDay: end == null ? '' : toLocalDateString(awayReplyLastDay(end)),
+        html,
+    };
+}
+
+// Only these are saved: a day read in another time zone than it was saved in would move with a corrected message.
+function changedFields(stored: Fields, { firstDay, lastDay, html }: Fields): Partial<Fields> {
+    return {
+        ...(firstDay !== stored.firstDay && { firstDay }),
+        ...(lastDay !== stored.lastDay && { lastDay }),
+        ...(html !== stored.html && { html }),
+    };
+}
+
+function toReply({ firstDay, lastDay, html }: Partial<Fields>): AwayReply {
+    return {
+        ...(firstDay !== undefined && { start: firstDay ? localMidnight(firstDay).getTime() : null }),
+        ...(lastDay !== undefined && { end: lastDay ? addDays(localMidnight(lastDay), 1).getTime() : null }),
+        ...(html !== undefined && { html }),
+    };
+}
+
+// A date and time without a zone reads as local time, where a bare date would read as UTC.
+function localMidnight(day: string): Date {
+    return new Date(`${day}T00:00`);
 }
