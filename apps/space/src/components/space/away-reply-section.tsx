@@ -1,6 +1,6 @@
 // The Away reply section of Space's Mail settings: how the reply stands, the switch that turns it on, and under it,
 // while it is on, its first and last day and the message with their Save. Turning it on waits for that Save, since a
-// reply needs a message; turning it off works at once, as the line above Mail's list does. The days are local dates,
+// reply needs a message; turning it off leaves no Save to wait for, so it works at once. The days are local dates,
 // saved as the local midnight that starts the first day and the one that ends the last, so the server needs no time zone.
 
 import { addDays, toLocalDateString } from '@workspace/lib/calendar';
@@ -49,7 +49,7 @@ function AwayReplySettings({ reply }: { reply: AwayReply | undefined }) {
     const fields = { ...stored, ...typed };
     const edit = (change: Partial<Fields>) => setTyped((current) => ({ ...current, ...change }));
 
-    // Once a save arrives the fields follow what is stored, or a tab that missed a Turn off in Mail would turn the reply
+    // Once a save arrives the fields follow what is stored, or a tab that missed a turn off in another would turn it
     // on again with its next Save. What was typed while the save ran stays.
     const [seen, setSeen] = useState(reply);
     if (reply !== seen) {

@@ -169,7 +169,6 @@ const settings: EmailSettings = { keyboardShortcuts: false };
 mock.module('@workspace/lib/space', () => ({
     ...realSpace,
     useSpaceSettings: () => ({ data: { email: settings } }),
-    useUpdateSpaceSettings: () => mutation,
 }));
 // Any search finds the message in Spam, and a test can have it refetch.
 const searchState = { isFetching: false };

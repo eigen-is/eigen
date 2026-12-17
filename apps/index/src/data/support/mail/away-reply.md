@@ -34,6 +34,6 @@ Replies go out only while your server's spam filter is on. If nobody gets your r
 
 ## Turn it off
 
-While your away reply is on, Mail shows a line above your messages, such as "Your away reply is on until Fri, 8 Jan". Click **Turn off** there. You can also turn off **Send an away reply** in Space.
+While your away reply is on, Mail shows a line above your messages, such as "Your away reply is on until Fri, 8 Jan". Click **Change** there to open **Away reply** in Space, and turn off **Send an away reply**. It stops straight away.
 
 Turning it off keeps your message, so you don't have to write it again. Next time, turn it on and pick new days.

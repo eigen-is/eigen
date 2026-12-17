@@ -222,7 +222,7 @@ A person turns on an away reply in Space's Mail settings, with a first and an op
 
 Who got the reply is a list of addresses in the person's own settings (`UserSettings.awayTold`), which no browser reads. The mailbox can't answer that question: a sender's list post or their own away reply is earlier mail too, and it got no answer. The settings route empties the list on a save that changes the switch or a day, so everybody may hear the new dates, while a corrected message goes to nobody twice. An address joins the list before the send, so a failure leaves somebody untold and never tells them twice. A person sends at most 100 replies a day, and a full list (`AWAY_TOLD_MAX`) sends no more, which bounds the file.
 
-The days are stored as the midnights that start the first and end the last, in the time zone of the browser that saved them, so the server needs none. Space sends only the fields that changed, or a message corrected in another time zone would move the days, and a tab that missed a Turn off in Mail would turn the reply on again.
+The days are stored as the midnights that start the first and end the last, in the time zone of the browser that saved them, so the server needs none. Space sends only the fields that changed, or a message corrected in another time zone would move the days, and a tab that missed a turn off in another would turn the reply on again.
 
 ## An away reply answers people and never programs
 

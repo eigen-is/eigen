@@ -212,7 +212,7 @@ test('a corrected message saves the message alone, and a clean Save sends nothin
     expect(saved()).toEqual([{ html: '<p>Back on Monday. See you.</p>' }]);
 });
 
-test('a save that arrives keeps what was typed meanwhile, and a Turn off in Mail turns it off here', async () => {
+test('a save that arrives keeps what was typed meanwhile, and a turn off in another tab turns it off here', async () => {
     await render({ ...STORED, on: false });
     await toggle();
     await clickSave();
