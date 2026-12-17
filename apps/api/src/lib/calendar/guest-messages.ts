@@ -1,6 +1,7 @@
 // Who hears what after the organizer's own write, decided from the series before and after it, as sabre/vobject's
 // iTIP broker does. A guest on the series hears the whole series when it changed for them, and otherwise each of its
-// dates that changed, as a guest of single dates does. The event writes hand the result to tellGuests after the commit.
+// dates that changed, as a guest of single dates does. tellGuests calls it once the write is committed and delivers the
+// result.
 
 import { guestKey } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent } from '@workspace/lib/types/calendar';
@@ -20,47 +21,42 @@ export function guestMessages(before: Series | null, after: Series): GuestMessag
 
     const cancels: GuestMessage[] = [];
     const requests: GuestMessage[] = [];
-    const wasOnSeries = keysOf(held?.master);
-    const isOnSeries = keysOf(after.master);
-    const seriesChanged = !held || viewOf(held.master) !== viewOf(after.master);
-    if (seriesChanged) {
+    // Whoever the series' own messages reach hears nothing more about its dates.
+    const onSeries = new Set<string>();
+    if (!held || !sameView(held.master, after.master)) {
+        const wasOn = keysOf(held?.master);
         for (const guest of firstLines(guestsOf(after.master))) {
-            requests.push(request(guest, !wasOnSeries.has(guestKey(guest)), null, after.master));
+            const key = guestKey(guest);
+            requests.push(request(guest, !wasOn.has(key), null, after.master));
+            onSeries.add(key);
         }
-        if (held) {
-            const master = slotSeen(held.master, after.master);
-            for (const guest of firstLines(guestsOf(held.master))) {
-                if (!isOnSeries.has(guestKey(guest))) cancels.push(cancel(guest, null, master));
-            }
+        for (const guest of firstLines(guestsOf(held?.master))) {
+            const key = guestKey(guest);
+            if (held && !onSeries.has(key)) cancels.push(cancel(guest, null, slotSeen(held.master, after.master)));
+            onSeries.add(key);
         }
     }
 
-    // Whoever the series' own messages reach hears nothing more about its dates.
-    const onSeries = new Set(seriesChanged ? [...wasOnSeries, ...isOnSeries] : []);
-    // A line spelled as a series line is on the series, so only the rest are cleaned: a series of thousands of guests
-    // lists them on every date.
-    const seriesLines = new Set([held?.master, after.master].flatMap(guestsOf).map((g) => g.ref ?? g.email));
-    const holdsOthers = (date: CalendarEvent | undefined) =>
-        guestsOf(date).some((g) => !seriesLines.has(g.ref ?? g.email) && !onSeries.has(guestKey(g)));
+    const holdsOthers = (date: CalendarEvent | null) => guestsOf(date).some((guest) => !onSeries.has(guestKey(guest)));
     const days = new Set([...(held?.dates ?? []), ...after.dates].flatMap((date) => date.recurrenceDate ?? []));
     for (const day of days) {
         const is = dateOf(after, day);
-        const was = held && { date: dateOf(held, day), master: held.master };
-        if (seriesChanged && !holdsOthers(was?.date) && !holdsOthers(is)) continue;
+        const was = held && dateOf(held, day);
+        if (!holdsOthers(was) && !holdsOthers(is)) continue;
         // Dates pair by their original instant, so a series moved to another time holds new dates, not moved ones.
-        const paired =
-            was && (!seriesChanged || instantOf(was.master, day) === instantOf(after.master, day)) ? was : null;
-        if (paired && viewOf(paired.date) === viewOf(is)) continue;
-        const wasOn = keysOf(paired?.date);
-        const isOn = paired ? keysOf(is) : new Set<string>();
+        const paired = !!held && slotOf(held, day) === slotOf(after, day);
+        if (paired && was && sameView(was, is)) continue;
+        const wasOn = keysOf(paired ? was : null);
+        const isOn = keysOf(paired ? is : null);
         for (const guest of firstLines(guestsOf(is))) {
             const key = guestKey(guest);
             if (!onSeries.has(key)) requests.push(request(guest, !wasOn.has(key), is, after.master));
         }
-        if (!was) continue;
-        for (const guest of firstLines(guestsOf(was.date))) {
+        for (const guest of firstLines(guestsOf(was))) {
             const key = guestKey(guest);
-            if (!onSeries.has(key) && !isOn.has(key)) cancels.push(cancel(guest, slotSeen(was.date, is), was.master));
+            if (held && was && !onSeries.has(key) && !isOn.has(key)) {
+                cancels.push(cancel(guest, slotSeen(was, is), held.master));
+            }
         }
     }
     return [...cancels, ...requests];
@@ -93,27 +89,20 @@ function firstLines(lines: readonly Attendee[]): Attendee[] {
     return [...Map.groupBy(lines, guestKey).values()].flatMap((group) => group.slice(0, 1));
 }
 
-function instantOf(master: CalendarEvent, key: string): number {
+function slotOf({ master }: Series, key: string): number {
     return computeOccurrenceTimes(master, key).startTime.getTime();
 }
 
-// What a guest gets of an event, minus its revision and ORGANIZER, which no save changes for them. A zone counts only
-// beside a rule, which steps in it, and each guest by its key, so a swapped stamp reaches its new person.
-function viewOf(event: CalendarEvent): string {
+// Whether a guest gets the same event, its revision and ORGANIZER aside, which no save changes for them. A date mostly
+// repeats the lines of its series, so the addresses are cleaned only where the lines differ.
+function sameView(a: CalendarEvent, b: CalendarEvent): boolean {
+    return viewOf(a) === viewOf(b) || viewOf(a, cleanAddress) === viewOf(b, cleanAddress);
+}
+
+// A zone counts only beside a rule, which steps in it.
+function viewOf(event: CalendarEvent, spell = (email: string) => email): string {
     const { title, description, location, startTime, endTime, allDay, rrule, status, data } = event;
-    const guests = data?.attendees?.map((a) => [guestKey(a), cleanAddress(a.email), a.name, a.status, a.role]);
-    const timezone = rrule && event.timezone;
-    return JSON.stringify([
-        title,
-        description,
-        location,
-        startTime,
-        endTime,
-        allDay,
-        rrule,
-        timezone,
-        status,
-        data?.url,
-        guests,
-    ]);
+    const when = [startTime, endTime, allDay, rrule, rrule && event.timezone, status];
+    const guests = data?.attendees?.map((guest) => ({ ...guest, email: spell(guest.email) }));
+    return JSON.stringify([title, description, location, when, data?.url, guests]);
 }
