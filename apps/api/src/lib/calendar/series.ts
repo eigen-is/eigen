@@ -3,7 +3,7 @@
 // every caller sees a date the same way: its own row when it has one, else the occurrence its master yields.
 
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
-import { and, eq, or } from 'drizzle-orm';
+import { and, eq, getTableColumns, or } from 'drizzle-orm';
 import { ApiError } from '../core';
 import { computeOccurrenceTimes } from '../ical/wall-clock';
 import type { Calendar } from './calendar';
@@ -11,17 +11,26 @@ import * as schema from './schema';
 import type { Series } from './types';
 
 // One read of the series `event` belongs to, whichever of its rows `event` is. A copy of single dates has no master, so
-// each of its dates is a series of its own.
+// each of its dates is a series of its own. Every date is judged by its master's data, which is read once here rather
+// than joined onto each date, as a series of thousands of guests lists them on every date.
 export function seriesOf(calendar: Calendar, event: CalendarEvent): Series {
     const masterId = event.parentEventId ?? event.id;
-    const rows = calendar
-        .joinedEvents()
+    const rows = calendar.db
+        .select({
+            events: getTableColumns(schema.events),
+            resources: { uri: schema.resources.uri, etag: schema.resources.etag },
+        })
+        .from(schema.events)
+        .innerJoin(schema.resources, eq(schema.events.resourceId, schema.resources.id))
         .where(or(eq(schema.events.id, masterId), eq(schema.events.parentEventId, masterId)))
-        .all()
-        .map((row) => calendar.toEvent(row));
-    const master = rows.find((row) => row.id === masterId);
-    if (!master) throw new ApiError(404, 'Event not found');
-    return { master, dates: rows.filter((row) => row !== master) };
+        .all();
+    const head = rows.find((row) => row.events.id === masterId);
+    if (!head) throw new ApiError(404, 'Event not found');
+    const series = { id: masterId, data: head.events.data };
+    const [master, ...dates] = [head, ...rows.filter((row) => row !== head)].map((row) =>
+        calendar.toEvent({ ...row, series: row === head ? null : series }),
+    );
+    return { master, dates };
 }
 
 export function dateOf(series: Series, key: string): CalendarEvent {
@@ -46,13 +55,4 @@ export function exceptionOf(
         .where(and(eq(schema.events.parentEventId, parentEventId), eq(schema.events.recurrenceDate, recurrenceDate)))
         .get();
     return row ? calendar.toEvent(row) : null;
-}
-
-// Every exception a master holds, overrides and cancellations alike, in the order the file lists them.
-export function exceptionsOf(calendar: Calendar, parentEventId: string): CalendarEvent[] {
-    return calendar
-        .joinedEvents()
-        .where(eq(schema.events.parentEventId, parentEventId))
-        .all()
-        .map((row) => calendar.toEvent(row));
 }

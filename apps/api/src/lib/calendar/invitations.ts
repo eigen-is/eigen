@@ -45,7 +45,7 @@ import { answerOrganizer } from './invite-propagation';
 import { constrainRRule, expandRecurrence } from './recurrence';
 import { prepareResource } from './resource-store';
 import * as schema from './schema';
-import { dateOf, exceptionOf, exceptionsOf, seriesOf } from './series';
+import { dateOf, exceptionOf, seriesOf } from './series';
 import { buildCalendarEvent } from './sse-events';
 import type { InvitationLink, OccurrenceRef } from './types';
 
@@ -600,7 +600,7 @@ async function updateAttendeeStatus(
         const resource = events.resourceOf(calendar, eventId);
         if (!resource) return null;
 
-        const dates = event.recurrenceDate ? [] : exceptionsOf(calendar, eventId);
+        const dates = event.recurrenceDate ? [] : seriesOf(calendar, event).dates;
         const edits = new Map<string | null, VEventEdit>();
         for (const held of [event, ...dates]) {
             if (!held.data?.attendees?.length) continue;

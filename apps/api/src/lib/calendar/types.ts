@@ -26,6 +26,16 @@ export type OccurrenceRef = { recurrenceDate: string; recurrenceId: RecurrenceId
 // A master and its exceptions, cancelled ones included. An event that doesn't repeat is a master with no dates.
 export type Series = { master: CalendarEvent; dates: readonly CalendarEvent[] };
 
+// What one guest hears after an organizer's write: `date` null is the whole series, and `master` is the series the
+// message names its date through, as the guest last saw it for a CANCEL and as it is now for a REQUEST.
+export type GuestMessage = {
+    guest: Attendee;
+    method: 'REQUEST' | 'CANCEL';
+    isNew: boolean;
+    date: CalendarEvent | null;
+    master: CalendarEvent;
+};
+
 // The wire shape minus the positional calendarId, plus the fields only the server sets, which the web app never sends.
 export type CreateEventArgs = Omit<CreateEventInput, 'calendarId'> & {
     sequence?: number;

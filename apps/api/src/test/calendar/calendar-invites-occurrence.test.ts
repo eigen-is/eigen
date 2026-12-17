@@ -389,6 +389,38 @@ describe('Occurrence edits of an invited series', () => {
         await untilBob(series.uid, (occ) => occ.length === 0);
     });
 
+    test('a rule cut short cancels a dropped date for the guests of that date only', async () => {
+        const CAROL = 'carol.date-only-cut@example.org';
+        const series = await createSeries('Weekly Date Guests Cut');
+        const date = '2027-02-23';
+        const attendees = [...guests(), { email: CAROL, name: 'Carol', status: 'pending', role: 'required' }];
+        await editOccurrence(series.id, date, { title: series.title, data: { attendees } });
+        await untilBob(series.uid, (occ) => occ.length === 4);
+
+        const rrule = truncateRRule(series.rrule ?? '', '2027-02-16', series);
+        const { ics } = await cancelMailTo(CAROL, () => putEvent(series.id, { rrule }));
+        expect(ics).toContain(`RECURRENCE-ID;TZID=${TZ}:20270223T100000`);
+        expect(ics).toContain('STATUS:CANCELLED');
+    });
+
+    test('a guest of one date hears a series-wide change of that date', async () => {
+        const CAROL = 'carol.date-only-rename@example.org';
+        const series = await createSeries('Weekly Date Guests Rename');
+        const date = '2027-02-09';
+        const attendees = [...guests(), { email: CAROL, name: 'Carol', status: 'pending', role: 'required' }];
+        await editOccurrence(series.id, date, { title: series.title, data: { attendees } });
+        await untilBob(series.uid, (occ) => occ.length === 4);
+
+        const mail = await catchMail();
+        try {
+            expect((await putEvent(series.id, { title: 'Weekly Date Guests Renamed' })).status).toBe(200);
+            const update = await mail.to(CAROL, 'Updated invitation: Weekly Date Guests Renamed');
+            expect(unfolded(update)).toContain(`RECURRENCE-ID;TZID=${TZ}:20270209T100000`);
+        } finally {
+            mail.restore();
+        }
+    });
+
     test('deleting a cancelled series tells its guests nothing more', async () => {
         const CAROL = 'carol.cancelled-delete@example.org';
         const carol = { email: CAROL, name: 'Carol', status: 'pending' as const, role: 'required' as const };
