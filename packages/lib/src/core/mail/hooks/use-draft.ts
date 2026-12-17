@@ -70,6 +70,7 @@ export function useUpdateDraft() {
                     ? {
                           ...previous,
                           subject: draft.subject ?? '',
+                          from: draft.from,
                           to: draft.to,
                           cc: draft.cc,
                           bcc: draft.bcc,
