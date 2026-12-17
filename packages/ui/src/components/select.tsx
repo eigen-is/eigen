@@ -1,5 +1,5 @@
 // shadcn's Select on Radix: a dropdown that picks one value from a list, such as a calendar's view or an event's
-// repeat rule. Cmd or Ctrl+Enter on its trigger opens no list, so the form around it submits.
+// repeat rule. Cmd or Ctrl+Enter belongs to the form or the page around it, so it opens no list and picks nothing.
 
 import { cn } from '@workspace/ui/lib/utils';
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
@@ -18,6 +18,11 @@ function SelectValue({ ...props }: React.ComponentProps<typeof SelectPrimitive.V
     return <SelectPrimitive.Value data-slot="select-value" {...props} />;
 }
 
+// Radix skips its own Enter, which opens the list or picks from it, once the key is prevented.
+function preventModEnter(event: React.KeyboardEvent): void {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) event.preventDefault();
+}
+
 function SelectTrigger({
     className,
     size = 'default',
@@ -31,10 +36,9 @@ function SelectTrigger({
         <SelectPrimitive.Trigger
             data-slot="select-trigger"
             data-size={size}
-            // Radix skips its own Enter, which opens the list, once the key is prevented.
             onKeyDown={(event) => {
                 onKeyDown?.(event);
-                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) event.preventDefault();
+                preventModEnter(event);
             }}
             className={cn(
                 "flex w-fit items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[placeholder]:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 data-[size=xs]:h-7 data-[size=xs]:py-0 data-[size=xs]:text-xs *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
@@ -79,12 +83,17 @@ function SelectItem({
     className,
     children,
     variant = 'default',
+    onKeyDown,
     ...props
 }: React.ComponentProps<typeof SelectPrimitive.Item> & { variant?: 'default' | 'destructive' }) {
     return (
         <SelectPrimitive.Item
             data-slot="select-item"
             data-variant={variant}
+            onKeyDown={(event) => {
+                onKeyDown?.(event);
+                preventModEnter(event);
+            }}
             className={cn(
                 "data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
                 className,

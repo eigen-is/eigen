@@ -17,6 +17,7 @@ import {
     createDraftEmail,
     flattenAddresses,
     formatReplyQuote,
+    mailAccountAddresses,
     useDeleteEmails,
     useEmailById,
     useMailAccount,
@@ -98,7 +99,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     const { mailbox } = Route.useParams();
     const { mailId } = Route.useSearch();
     const navigate = useNavigate();
-    const { ownerId, address: myAddress, aliases } = useMailAccount();
+    const account = useMailAccount();
+    const { ownerId } = account;
     const moveMails = useMoveEmails();
     const deleteMails = useDeleteEmails();
     const setFlags = useSetEmailFlags();
@@ -245,8 +247,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         return deleteRows(rows);
     };
 
-    // Rows already as asked are left out, and one Undoable holds every row the request changes. The hook toasts a failed
-    // change, so its undo only waits for the answer.
+    // Rows already as asked are left out, and one Undoable holds every row the request changes. The hook toasts a
+    // failed change, so its undo only waits for the answer.
     const setReadByIds = (rows: readonly EmailSummary[], isRead: boolean) => {
         const ids = rows.filter((e) => e.isRead !== isRead).map((e) => e.id);
         if (ids.length === 0) return;
@@ -269,21 +271,26 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         };
     };
 
-    // flattenAddresses expands RFC 2822 groups: a bare group container has no address, and would reach the composer as
-    // `Team <>` and fail the send-path canonicaliser.
+    // flattenAddresses expands RFC 2822 groups: a bare group container has no address, and would reach the composer
+    // as `Team <>` and fail the send-path canonicalizer.
     const reply = async (emailId: string, all: boolean) => {
         const email = await getEmailById(emailId);
         if (!email) return;
         const sender = email.replyTo || email.from;
-        const mine = new Set([myAddress, ...aliases].map(cleanAddress));
-        const everyone = [sender, email.to, email.cc]
-            .flat()
-            .flatMap((field) => flattenAddresses(field?.value))
-            .filter((addr) => !mine.has(cleanAddress(addr.address)));
+        const recipients = [email.to, email.cc].flat().flatMap((field) => flattenAddresses(field?.value));
+        const sentTo = new Set(recipients.map((a) => cleanAddress(a.address)));
+        // With two of the account's addresses on the mail, nothing says which one the sender meant.
+        const answered = mailAccountAddresses(account).filter((a) => sentTo.has(cleanAddress(a)));
+        const from = answered.length === 1 ? answered[0] : account.address;
+        const mine = new Set(mailAccountAddresses(account).map(cleanAddress));
+        const everyone = [...flattenAddresses(sender?.value), ...recipients].filter(
+            (addr) => !mine.has(cleanAddress(addr.address)),
+        );
         const prior = email.references ? (Array.isArray(email.references) ? email.references : [email.references]) : [];
         detail.open({
             prefillDraft: {
                 ...createDraftEmail({
+                    from: { value: [{ name: '', address: from }], text: '' },
                     to: all ? { value: everyone, text: '' } : sender,
                     subject: replySubject(email.subject),
                     html: formatEmailQuote(email),

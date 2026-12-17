@@ -1,13 +1,16 @@
-// Who owns an address: a team, by its main address or an alias, an account, a role mailbox or nobody. The checks that
-// hand an address out or read who holds it ask here, such as the hook that creates an account, a per-home restore, a
-// team's address, a share, an event's guest and the stamp an event gives an address.
+// Who owns an address: a team, by its main address or an alias, an account, a role mailbox or nobody. The checks
+// that hand an address out or read who holds it ask here, such as the hook that creates an account, a per-home
+// restore, a team's address, a share and an event's guest. mailboxOf says which mailbox that owner's mail lands in,
+// which also decides who may write from the address, for Postfix's lookup and a send from the web app alike.
 
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import { memberAddress } from '@workspace/lib/validation';
 import { and, eq } from 'drizzle-orm';
 import { alias as aliasedTable } from 'drizzle-orm/sqlite-core';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../auth/auth';
 import { getMailDomain, isInternalAddress, isRoleAddress } from '../config/server-config';
+import { isGuest } from './guest';
 import type { User } from './user';
 import { getUserByEmail } from './user';
 
@@ -41,4 +44,12 @@ export async function addressOwner(address: string): Promise<AddressOwner> {
     }
     if (user) return { kind: 'user', user };
     return isRoleAddress(stored) ? { kind: 'role' } : { kind: 'free' };
+}
+
+// The mailbox this owner's mail lands in: the login that opens it and the Home that keeps it. Only a Home says whose it
+// is, since an account beside a team's main address has the same login.
+export function mailboxOf(owner: AddressOwner): { login: string; ownerId: string } | null {
+    if (owner.kind === 'user' && !isGuest(owner.user)) return { login: owner.user.email, ownerId: owner.user.id };
+    if (owner.kind === 'team' && owner.mailbox) return { login: owner.mainAddress, ownerId: teamOwnerId(owner.teamId) };
+    return null;
 }

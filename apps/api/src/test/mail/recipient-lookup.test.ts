@@ -164,27 +164,28 @@ describe('lookupRecipient', () => {
         });
     });
 
+    // Postfix also checks a mail app's sender against this map: a login may send from an address the map answers with
+    // that login, so each answer names the mailbox the mail lands in by the address its owner signs in with.
     describe('the mailbox map', () => {
-        test('takes a member and every role address, in any case', async () => {
-            for (const key of [
-                ctx.bob.user.email,
-                ctx.bob.user.email.toUpperCase(),
-                'postmaster@test.eigen.is',
-                'Abuse@test.eigen.is',
-                'noreply@test.eigen.is',
-            ]) {
-                expect(await lookupRecipient('mailbox', key)).toBe('OK yes');
+        test('answers a member with their own address, in any case of the key', async () => {
+            for (const key of [ctx.bob.user.email, ctx.bob.user.email.toUpperCase(), 'Bob@Test.Eigen.IS']) {
+                expect(await lookupRecipient('mailbox', key)).toBe(`OK ${ctx.bob.user.email}`);
             }
         });
 
-        test('takes a team mailbox, with members or without', async () => {
+        test('answers a role address with itself, so no login may send from it', async () => {
+            expect(await lookupRecipient('mailbox', 'postmaster@test.eigen.is')).toBe('OK postmaster@test.eigen.is');
+            expect(await lookupRecipient('mailbox', 'Abuse@test.eigen.is')).toBe('OK abuse@test.eigen.is');
+            expect(await lookupRecipient('mailbox', 'noreply@test.eigen.is')).toBe('OK noreply@test.eigen.is');
+        });
+
+        test('answers a team mailbox with its main address, with members or without', async () => {
             const support = fresh('support');
             giveMailbox(support, await teamOf('Desk', ctx.bob.user.id));
             const empty = fresh('nobody-yet');
             giveMailbox(empty, await teamOf('Empty Desk'));
-            for (const key of [support, support.toUpperCase(), empty]) {
-                expect(await lookupRecipient('mailbox', key)).toBe('OK yes');
-            }
+            expect(await lookupRecipient('mailbox', support.toUpperCase())).toBe(`OK ${support}`);
+            expect(await lookupRecipient('mailbox', empty)).toBe(`OK ${empty}`);
         });
 
         test('takes no team on copies, reserved name, unknown name or outside address', async () => {
@@ -193,6 +194,23 @@ describe('lookupRecipient', () => {
             for (const key of [sales, 'admin@test.eigen.is', fresh('nobody'), 'someone@other.org', jan.email]) {
                 expect(await lookupRecipient('mailbox', key)).toBe(NOTFOUND);
             }
+        });
+
+        test('takes no key without a local part or a domain, whatever is on the mail domain', async () => {
+            const desk = fresh('desk');
+            giveMailbox(desk, await teamOf('Bare Desk', ctx.bob.user.id));
+            for (const key of ['@test.eigen.is', 'test.eigen.is', 'bob', desk.slice(0, desk.indexOf('@'))]) {
+                expect(await lookupRecipient('mailbox', key)).toBe(NOTFOUND);
+            }
+        });
+
+        test('folds a mail domain written in Unicode to the stored address', async () => {
+            await onMailDomain('xn--bcher-kva.test', async () => {
+                const desk = `desk-${crypto.randomUUID()}@xn--bcher-kva.test`;
+                giveMailbox(desk, await teamOf('Bücher Desk', ctx.bob.user.id));
+                const typed = `${desk.slice(0, desk.indexOf('@')).toUpperCase()}@Bücher.test`;
+                expect(await lookupRecipient('mailbox', typed)).toBe(`OK ${desk}`);
+            });
         });
 
         test('takes no role address while no admin has a mailbox here to hand it to', async () => {
@@ -232,7 +250,7 @@ describe('lookupRecipient', () => {
 
     // Mail to an alias goes wherever mail to the team's main address goes, so each map answers as for the main.
     describe("a team's alias", () => {
-        test('of a team mailbox is rewritten to the main address, which the mailbox map takes', async () => {
+        test('of a team mailbox is rewritten to the main address, and the mailbox map names the main', async () => {
             const support = fresh('support');
             const press = fresh('press');
             const teamId = await teamOf('Press Desk', ctx.bob.user.id);
@@ -240,8 +258,8 @@ describe('lookupRecipient', () => {
             giveExtra(press, teamId);
             expect(await lookupRecipient('alias', press.toUpperCase())).toBe(`OK ${support}`);
             expect(await lookupRecipient('alias', support)).toBe(NOTFOUND);
-            expect(await lookupRecipient('mailbox', press)).toBe(NOTFOUND);
-            expect(await lookupRecipient('mailbox', support)).toBe('OK yes');
+            expect(await lookupRecipient('mailbox', press.toUpperCase())).toBe(`OK ${support}`);
+            expect(await lookupRecipient('mailbox', support)).toBe(`OK ${support}`);
         });
 
         test('of a team on copies expands to its members, or to the admins while it has none', async () => {
@@ -253,12 +271,22 @@ describe('lookupRecipient', () => {
             expect(await lookupRecipient('alias', contact)).toBe(await lookupRecipient('alias', sales));
             expect(await lookupRecipient('alias', contact)).toContain(ctx.charlie.user.email);
             expect(await lookupRecipient('mailbox', contact)).toBe(NOTFOUND);
+            expect(await lookupRecipient('mailbox', sales)).toBe(NOTFOUND);
 
             const nobody = await teamOf('Nobody');
             const lonely = fresh('lonely');
             giveTeam(fresh('empty'), nobody);
             giveExtra(lonely, nobody);
             expect(await lookupRecipient('alias', lonely)).toBe(`OK ${ctx.alice.user.email}`);
+        });
+
+        test('yields to an account with the same address, whose owner keeps writing from it', async () => {
+            const desk = fresh('desk');
+            const teamId = await teamOf('Yield Desk', ctx.charlie.user.id);
+            giveMailbox(desk, teamId);
+            const dana = await createTestUser(fresh('dana'), 'testpassword123', 'Dana Test');
+            giveExtra(dana.email, teamId);
+            expect(await lookupRecipient('mailbox', dana.email)).toBe(`OK ${dana.email}`);
         });
 
         test('of an internal-only team refuses outside mail too', async () => {

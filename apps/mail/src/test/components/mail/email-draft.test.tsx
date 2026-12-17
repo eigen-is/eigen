@@ -1,12 +1,14 @@
 // A forward's parts are fetched and attached once, while the forward has no saved draft: a composer that
 // opens on the saved draft already holds them, so it fetches none of them again. The route drops them from
 // history state only once a saved draft holds them all. A send with no recipient, or with neither a subject nor a
-// message, says so under To or Subject and focuses it. Cmd+Enter sends, except while a dialog is open over the draft, and
+// message, says so under To or Subject and focuses it. Cmd+Enter sends, except while a dialog or a list is open, and
 // a running send keeps Send's label beside a spinner. Send waits for a file still on its way to the draft. A send refused
 // because the draft lost a file leaves the composer open without that chip, and the next one goes. A linked document's
-// share question names a recipient on this server with no account, unless they can read it already.
+// share question names a recipient on this server with no account, unless they can read it already. A team mailbox
+// with aliases picks the address it writes from, and keeps showing one removed while the draft is open.
 import { afterEach, describe, expect, jest, mock, test } from 'bun:test';
 import type { Editor } from '@tiptap/react';
+import type { MailAccount } from '@workspace/lib/mail';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
@@ -15,13 +17,14 @@ import { drivePath } from '@workspace/ui/test/drive-path';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
-import type { ComponentProps, ReactElement } from 'react';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
 
 installHappyDom();
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
 const { AppError, onMutationError } = await import('@workspace/lib/api-error');
 const { AuthProvider } = await import('@workspace/lib/auth');
+const { MailAccountProvider } = await import('@workspace/lib/mail');
 const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { EmailDraft, EmailDraftToolbar } = await import('../../../components/mail/email-draft');
 
@@ -195,9 +198,11 @@ function input(id: string): HTMLInputElement {
 }
 
 // Off a Mac, which happy-dom says it is not, Mod is Ctrl.
-const pressModEnter = () =>
+const pressModEnter = (target: Element = document.body) =>
     act(async () => {
-        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+        target.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }),
+        );
     });
 
 test('a send with no recipient says so under To and focuses it, with no alert', async () => {
@@ -565,6 +570,115 @@ test("a running send keeps Send's label beside a spinner and ignores another cli
     await act(async () => sendButton?.click());
     expect(submitted).not.toHaveBeenCalled();
     form.remove();
+});
+
+describe('the From of a team mailbox', () => {
+    const desk: MailAccount = {
+        ownerId: 'team_desk',
+        name: 'Desk',
+        address: 'support@test.eigen.is',
+        aliases: ['press@test.eigen.is', 'privacy@test.eigen.is'],
+    };
+    let changeAccount = (_account: MailAccount) => {};
+
+    // The account can change under an open composer, as when an admin removes an alias.
+    function Account({ initial, children }: { initial: MailAccount; children: ReactNode }) {
+        const [account, setAccount] = useState(initial);
+        changeAccount = (next) => setAccount(next);
+        return createElement(MailAccountProvider, { account, children });
+    }
+
+    async function openTeamMail(account: MailAccount) {
+        const sendDraft = mock(async (_draft: NewDraft, _options: SendDraftOptions) => {});
+        await renderUnderRoute(
+            createElement(Account, {
+                initial: account,
+                children: createElement(EmailDraft, {
+                    email: null,
+                    to: 'editor@paper.example',
+                    sendDraft,
+                    onAutoSave: async () => savedForward,
+                    isSending: false,
+                    onPreparingSendChange: () => {},
+                    onAttachingChange: () => {},
+                    filePickerOpen: false,
+                    onFilePickerOpenChange: () => {},
+                }),
+            }),
+        );
+        await type(input('subject'), 'Hello');
+        return sendDraft;
+    }
+
+    const press = (element: Element | null | undefined) =>
+        act(async () => {
+            if (!element) throw new Error('nothing to press');
+            element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+            element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+            element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        });
+    const fromField = () => document.getElementById('from');
+    const options = () => [...document.querySelectorAll('[role="option"]')];
+    async function choose(label: string) {
+        await press(fromField());
+        await press(options().find((o) => o.textContent === label));
+        // A closed select gives its focus back on the next timer, which would take it from what the test does next.
+        await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+    }
+    const sentFrom = (sendDraft: Awaited<ReturnType<typeof openTeamMail>>) =>
+        sendDraft.mock.calls.map(([draft]) => draft.from?.value[0]?.address);
+
+    test('without aliases shows its one address, with nothing to pick', async () => {
+        await openTeamMail({ ...desk, aliases: [] });
+        expect(input('from').value).toBe('Desk <support@test.eigen.is>');
+        expect(input('from').disabled).toBe(true);
+    });
+
+    test('with aliases starts on the main address and lists it first, then each alias', async () => {
+        await openTeamMail(desk);
+        expect(fromField()?.textContent).toBe('Desk <support@test.eigen.is>');
+        await press(fromField());
+        expect(options().map((o) => o.textContent)).toEqual([
+            'Desk <support@test.eigen.is>',
+            'Desk <press@test.eigen.is>',
+            'Desk <privacy@test.eigen.is>',
+        ]);
+    });
+
+    test('sends from the alias picked', async () => {
+        const sendDraft = await openTeamMail(desk);
+        await choose('Desk <press@test.eigen.is>');
+        await send();
+        expect(sentFrom(sendDraft)).toEqual(['press@test.eigen.is']);
+    });
+
+    test('Cmd+Enter in the open list of addresses picks nothing and sends nothing', async () => {
+        const sendDraft = await openTeamMail(desk);
+        await press(fromField());
+        const alias = options().find((o) => o.textContent === 'Desk <press@test.eigen.is>');
+        await pressModEnter(alias);
+        expect(sendDraft).not.toHaveBeenCalled();
+        expect(fromField()?.textContent).toBe('Desk <support@test.eigen.is>');
+        await press(alias);
+        await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+        await pressModEnter();
+        expect(sentFrom(sendDraft)).toEqual(['press@test.eigen.is']);
+    });
+
+    test('keeps showing an alias removed while the draft is open, which can no longer be picked', async () => {
+        const sendDraft = await openTeamMail(desk);
+        await choose('Desk <press@test.eigen.is>');
+        await act(async () => changeAccount({ ...desk, aliases: ['privacy@test.eigen.is'] }));
+
+        expect(fromField()?.textContent).toBe('Desk <press@test.eigen.is>');
+        await press(fromField());
+        const gone = options().find((o) => o.textContent === 'Desk <press@test.eigen.is>');
+        expect(gone?.getAttribute('aria-disabled')).toBe('true');
+        await press(gone);
+        await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+        await send();
+        expect(sentFrom(sendDraft)).toEqual(['press@test.eigen.is']);
+    });
 });
 
 test('a reply opens with the caret above the quote, and Enter in the quote makes room for an answer', async () => {

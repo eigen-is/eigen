@@ -29,6 +29,7 @@ export function createDraftEmail(input: DraftInput): NewDraft {
         subject: input.subject ?? '',
         text: input.text ?? '',
         html: input.html ?? '',
+        from: input.from,
         to: input.to,
         cc: input.cc,
         bcc: input.bcc,
@@ -60,8 +61,8 @@ export function useUpdateDraft() {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        // A navigation back would otherwise read the pre-edit copy before a closing save lands, under staleTime: Infinity.
-        // Assigned with no `?? previous`, so clearing a field, such as the sole recipient, reaches the cache.
+        // A navigation back would otherwise read the pre-edit copy before a closing save lands, under staleTime:
+        // Infinity. Assigned with no `?? previous`, so clearing a field, such as the sole recipient, reaches the cache.
         onMutate: ({ draft }) => {
             if (!draft.id) return;
             queryClient.setQueryData<EmailDraft>(emailKeys.detail(ownerId, draft.id), (previous) =>
@@ -69,6 +70,7 @@ export function useUpdateDraft() {
                     ? {
                           ...previous,
                           subject: draft.subject ?? '',
+                          from: draft.from,
                           to: draft.to,
                           cc: draft.cc,
                           bcc: draft.bcc,

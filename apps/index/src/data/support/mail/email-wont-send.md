@@ -6,7 +6,7 @@ category: Troubleshooting
 tags: [mail, sending, attachments, errors, troubleshooting]
 related: [mail/compose-and-send, mail/attach-files]
 order: 200
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 When a message doesn't go, Mail tells you why, under a field or in a short message at the bottom of the window. A message that fails to send stays in your **Drafts** folder, so you can fix the problem and try again.
@@ -28,6 +28,10 @@ If you see **Failed to send email**, the server couldn't take the message at all
 ## "This draft no longer has…"
 
 **A file was removed from the draft while you had it open**, for example by a colleague in a [team mailbox](/support/mail/team-mailbox), or in another tab or mail app. Nothing was sent. Attach the file again, or click **Send** again to send the email without it.
+
+## "You can't write from…"
+
+**The address in From is one you can't send from**, often an alias of a [team mailbox](/support/mail/team-mailbox) that an admin removed after you started the draft. Nothing was sent. Pick another address in **From** and click **Send** again.
 
 ## It reached some people but not others
 

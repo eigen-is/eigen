@@ -187,7 +187,7 @@ describe('A team mailbox', () => {
         expect((await mail.messageHandleDraft({ subject: 'Answer' })).from?.value[0].address).toBe(main);
     });
 
-    test("sends a draft with a crafted From as the team, by the team's name and address", async () => {
+    test("saves a draft with a crafted From under the team's name, and refuses its send", async () => {
         const teamId = await makeTeam();
         const address = fresh('answers');
         await setAddress(teamId, address, true);
@@ -205,12 +205,12 @@ describe('A team mailbox', () => {
         });
         try {
             const draft = await mail.messageHandleDraft(crafted);
-            expect(draft.from?.value).toEqual([{ address, name: user.name }]);
-            await mail.messageSend(crafted, user);
+            expect(draft.from?.value).toEqual([{ address: ctx.bob.user.email, name: user.name }]);
+            expect(await statusOf(mail.messageSend(crafted, user))).toBe(403);
         } finally {
             send.mockRestore();
         }
-        expect(handed.map(({ from }) => from)).toEqual([{ address, name: user.name }]);
+        expect(handed).toEqual([]);
         expect(user.name).toStartWith('Delivery ');
     });
 

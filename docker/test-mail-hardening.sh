@@ -18,8 +18,10 @@
 # access, or the mailbox, cuts off the open clients. Then a team's aliases: mail to one goes where the team's
 # address sends it, once, an internal-only team refuses outside mail there too, none of them logs in, and one removed
 # is refused at RCPT. Then a mailbox download: the zip holds a message an IMAP client left in new/ and one delivered
-# from outside, and moves nothing. Last, the From a mail app writes: its own address goes out signed, a colleague's is
-# refused, and an odd shape goes out unsigned.
+# from outside, and moves nothing. Then the From a mail app writes: its own address goes out signed, a colleague's is
+# refused, and an odd shape goes out unsigned. Last, writing from an alias: the team mailbox's login sends from it on
+# 465 and 587 and nobody else does, and its mail leaves DKIM-signed with that From, from the web app and a mail app, and
+# keeps it in Sent.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -28,6 +30,7 @@
 #   PROBES=42,43,44,45,46 ...                      # a team's aliases alone
 #   PROBES=47 ...                                  # the mailbox download alone
 #   PROBES=1,38,48 ...                             # whom a mail app may send as
+#   PROBES=2,3,4,5,6,38,49,50,51 ...               # who may send from which address
 #   HARNESS_KEEP=1 ...                             # leave the scratch install up
 #
 # Needs:  docker, openssl, nc, curl, git, unzip. The install is fresh, so the script creates the admin
@@ -316,7 +319,7 @@ fi
 header "Probe 5 — an authenticated null sender is still accepted"
 ##############################################################################
 # Delivery notifications and vacation replies must carry an empty envelope sender (RFC 3834), and
-# the identity sender/login map gives <> no owner — so without the null_sender.regexp exemption the
+# the sender/login map (the API's mailbox map) gives <> no owner — so without the null_sender.regexp exemption the
 # mismatch check 553s exactly the mail a client is required to send that way.
 if should_run 5 && [ "$HAVE_LOGIN" = 1 ]; then
     probe_submission "AUTH $ALICE_EMAIL + MAIL FROM <>" \
@@ -330,8 +333,8 @@ header "Probe 6 — a capitalised login and sender still own the lowercase addre
 ##############################################################################
 # Postfix's SASL login is the stored address Dovecot names the session by, whatever case the
 # client typed, so the case that varies is the sender's. The login/sender comparison must be
-# case-insensitive, or every client that stores the address capitalised breaks. If this one
-# fails, the fix is a /i pattern in sender_login.regexp.
+# case-insensitive, or every client that stores the address capitalised breaks. The mailbox map
+# answers the stored address for a key in any case, and Postfix compares it with the login without case.
 if should_run 6 && [ "$HAVE_LOGIN" = 1 ]; then
     MIXED_LOGIN=$(printf '%s' "$ALICE_EMAIL" | tr '[:lower:]' '[:upper:]')
     probe_submission "AUTH $MIXED_LOGIN + MAIL FROM <$MIXED_LOGIN>" \
@@ -2626,6 +2629,158 @@ if should_run 48; then
     fi
 else
     skip "probe 48 not selected"
+fi
+
+##############################################################################
+header "Probe 49 — a team mailbox's login sends from its alias on 465 and 587, and nobody else does"
+##############################################################################
+# Postfix asks the API's mailbox map who signs in to the mailbox a sender's mail lands in: for Desk's alias that is
+# <$DESK>, so only the team's login may use it, in any case; Bob signed in as himself may not, nor Alice, who is not in
+# Desk. A copy team's address and alias land in no mailbox, so nobody sends from them. Once removed, the alias is
+# nobody's. A new app password of Bob's, since probe 41 deletes the one team_mailbox made.
+if should_run 49; then
+    team_mailbox
+    team_people
+    send_alias="desk-press-$RUN@$MAIL_DOMAIN"
+    copy_alias="sales-press-$RUN@$MAIL_DOMAIN"
+    extras=$(team_extra "$DESK_ID" add "$send_alias")
+    copy_extras=$(team_extra "$SALES_ID" add "$copy_alias")
+    read -r key _ <<<"$(app_password "$BOB_JAR")"
+    if [ "$MAILBOX" != ready ] || [ -z "$key" ]; then
+        no_mailbox
+    elif ! printf '%s' "$extras" | grep -qF "\"$send_alias\"" || ! printf '%s' "$copy_extras" | grep -qF "\"$copy_alias\""; then
+        fail "Desk and Sales did not get their aliases: $(oneline "$extras $copy_extras")"
+    else
+        mixed_alias=$(printf '%s' "$send_alias" | tr '[:lower:]' '[:upper:]')
+        anvil_reserve 8
+        probe_submission "AUTH <$DESK> with Bob's app password + MAIL FROM <$send_alias>" "$DESK" "$key" "$send_alias" accept
+        probe_submission "AUTH <$DESK> with Bob's app password + MAIL FROM <$mixed_alias>" "$DESK" "$key" "$mixed_alias" accept
+        probe_submission "AUTH <$BOB_EMAIL>, a member, + MAIL FROM <$send_alias>" "$BOB_EMAIL" "$key" "$send_alias" reject
+        probe_submission "AUTH <$ALICE_EMAIL>, not a member, + MAIL FROM <$send_alias>" "$ALICE_EMAIL" "$ALICE_KEY" "$send_alias" reject
+        probe_submission "AUTH <$DESK> + MAIL FROM <$copy_alias>, a copy team's alias" "$DESK" "$key" "$copy_alias" reject
+        probe_submission "AUTH <$BOB_EMAIL> + MAIL FROM <$SALES>, a copy team Bob is in" "$BOB_EMAIL" "$key" "$SALES" reject
+        on587=$(smtp587 "EHLO $HELO_NAME\nAUTH PLAIN $(auth_plain "$DESK" "$key")\nMAIL FROM:<$send_alias>\nRCPT TO:<$RCPT_PROBE>\nQUIT\n") || true
+        if printf '%s\n' "$on587" | grep -q '^235' && printf '%s\n' "$on587" | grep -q '^250 2\.1\.5'; then
+            ok "AUTH <$DESK> on 587 + MAIL FROM <$send_alias> → accepted"
+        else
+            fail "AUTH <$DESK> on 587 + MAIL FROM <$send_alias> was not accepted at RCPT: $(oneline "$on587")"
+        fi
+        # OpenDKIM's script holds From to the envelope sender Postfix checked: the alias in both goes out signed, and
+        # From and MAIL FROM that differ are refused, also with <> and with a bare local part Postfix completes.
+        deliver_mail
+        anvil_reserve 5
+        from_subject="from-alias-probe-$RUN"
+        alias_from=$(submit_from "$DESK" "$key" "$send_alias" "Desk <$send_alias>")
+        alias_arrived=$(from_arrivals "$from_subject" 1)
+        from_subject="from-alias-mismatch-probe-$RUN"
+        mismatch=$(submit_from "$DESK" "$key" "$send_alias" "Desk <$DESK>")
+        mismatch+=$(submit_from "$DESK" "$key" "$DESK" "Desk <$send_alias>")
+        mismatch+=$(submit_from "$DESK" "$key" '' "Desk <$send_alias>")
+        mismatch+=$(submit_from "$DESK" "$key" "${DESK%@*}" "Bob <$BOB_EMAIL>")
+        if [ "$alias_from" != '250 ' ] || [ "$alias_arrived" != '1 1' ]; then
+            fail "From and MAIL FROM <$send_alias> were not taken and signed: '$alias_from', arrived and signed '$alias_arrived'"
+        elif [ "$mismatch" != '550 550 550 550 ' ]; then
+            fail "a From that differs from the checked envelope sender was not refused each time: '$mismatch'"
+        elif [ -n "$(mail_owners "$from_subject")" ]; then
+            fail "a message whose From differs from its envelope sender arrived"
+        else
+            ok "From <$send_alias> with that envelope sender goes out signed; a From that differs from it gets 550, also with <> and MAIL FROM:<${DESK%@*}>"
+        fi
+        removed=$(team_extra "$DESK_ID" remove "$send_alias")
+        if [ -z "$removed" ] || printf '%s' "$removed" | grep -qF "\"$send_alias\""; then
+            fail "removing <$send_alias> from Desk did not take: $(oneline "$removed")"
+        else
+            probe_submission "AUTH <$DESK> + MAIL FROM <$send_alias> once removed" "$DESK" "$key" "$send_alias" reject
+        fi
+    fi
+else
+    skip "probe 49 not selected"
+fi
+
+# alias_send <subject> <alias> <recipient>: Bob sends from the alias through the web app, as the composer does; prints
+# the API's answer.
+alias_send() {
+    JAR="$BOB_JAR" api POST "/mail/team_$DESK_ID/message/send" \
+        "{\"mail\":{\"subject\":\"$1\",\"text\":\"probe\",\"from\":{\"value\":[{\"address\":\"$2\",\"name\":\"\"}],\"text\":\"$2\"},\"to\":{\"value\":[{\"address\":\"$3\",\"name\":\"\"}],\"text\":\"$3\"}}}"
+}
+
+##############################################################################
+header "Probe 50 — mail from an alias leaves DKIM-signed with that From and envelope sender, from the web app and from 587"
+##############################################################################
+# The queue keeps both messages, so postcat shows the header From and the signature, and postqueue the envelope sender.
+if should_run 50; then
+    team_mailbox
+    out_alias="desk-out-$RUN@$MAIL_DOMAIN"
+    extras=$(team_extra "$DESK_ID" add "$out_alias")
+    read -r key _ <<<"$(app_password "$BOB_JAR")"
+    if [ "$MAILBOX" != ready ] || [ -z "$key" ]; then
+        no_mailbox
+    elif ! printf '%s' "$extras" | grep -qF "\"$out_alias\""; then
+        fail "Desk did not get the alias <$out_alias>: $(oneline "$extras")"
+    else
+        park_mail
+        web_subject="alias-web-probe-$RUN"
+        app_subject="alias-587-probe-$RUN"
+        web_rcpt="alias-web-$RUN@example.com"
+        app_rcpt="alias-587-$RUN@example.com"
+        answer=$(alias_send "$web_subject" "$out_alias" "$web_rcpt")
+        anvil_reserve 1
+        dialog=$(smtp587 "EHLO $HELO_NAME\nAUTH PLAIN $(auth_plain "$DESK" "$key")\nMAIL FROM:<$out_alias>\nRCPT TO:<$app_rcpt>\nDATA\nFrom: Desk <$out_alias>\nTo: $app_rcpt\nSubject: $app_subject\n\nprobe\n.\nQUIT\n") || true
+        WRONG=''
+        for pair in "$web_subject $web_rcpt" "$app_subject $app_rcpt"; do
+            read -r subject rcpt <<<"$pair"
+            queued=$(queued_within "$subject" 30)
+            envelope=$(queued_for "$rcpt" | tr -d ' ')
+            if [ -z "$queued" ]; then
+                WRONG+="$subject never reached the queue; "
+            elif ! printf '%s\n' "$queued" | grep -i '^From:' | head -n 1 | grep -qF "$out_alias"; then
+                WRONG+="$subject has another From: $(printf '%s\n' "$queued" | grep -i '^From:' | head -n 1); "
+            elif ! printf '%s\n' "$queued" | grep -q '^DKIM-Signature:' || ! printf '%s\n' "$queued" | grep -qF "d=$MAIL_DOMAIN;"; then
+                WRONG+="$subject is not signed as $MAIL_DOMAIN; "
+            elif ! printf '%s' "$envelope" | grep -qF "\"sender\":\"$out_alias\""; then
+                WRONG+="$subject has another envelope sender: $(oneline "$envelope"); "
+            fi
+        done
+        if [ -n "$WRONG" ]; then
+            fail "${WRONG%; } (web answer: $(oneline "$answer" | cut -c1-200); 587: $(oneline "$dialog" | cut -c1-300))"
+        else
+            ok "from the web app and from 587, mail from <$out_alias> is queued with that From and envelope sender, signed as $MAIL_DOMAIN"
+        fi
+    fi
+else
+    skip "probe 50 not selected"
+fi
+
+##############################################################################
+header "Probe 51 — mail from an alias reaches Alice with that From, and the team's Sent keeps it"
+##############################################################################
+if should_run 51; then
+    deliver_mail
+    team_mailbox
+    sent_alias="desk-sent-$RUN@$MAIL_DOMAIN"
+    extras=$(team_extra "$DESK_ID" add "$sent_alias")
+    if [ "$MAILBOX" != ready ]; then
+        no_mailbox
+    elif ! printf '%s' "$extras" | grep -qF "\"$sent_alias\""; then
+        fail "Desk did not get the alias <$sent_alias>: $(oneline "$extras")"
+    else
+        subject="alias-sent-probe-$RUN"
+        answer=$(alias_send "$subject" "$sent_alias" "$ALICE_EMAIL")
+        id=$(delivered_within INBOX "$subject" 30)
+        from=$(stored_headers "$id" | grep -i '^From:' | head -n 1)
+        sent_row=$(JAR="$BOB_JAR" api GET "/mail/team_$DESK_ID/mailbox/Sent" | tr '}' '\n' | grep -F "\"subject\":\"$subject\"" || true)
+        if [ -z "$id" ]; then
+            fail "the mail from <$sent_alias> never reached Alice's Inbox: $(oneline "$answer" | cut -c1-200)"
+        elif ! printf '%s' "$from" | grep -qF "$sent_alias"; then
+            fail "Alice's copy has another From: '$from'"
+        elif ! printf '%s' "$sent_row" | grep -qF "\"fromAddress\":\"$sent_alias\""; then
+            fail "the team's Sent does not keep the mail from <$sent_alias>: $(oneline "$sent_row" | cut -c1-200)"
+        else
+            ok "Alice got the mail from <$sent_alias>, and Desk's Sent keeps it from that address"
+        fi
+    fi
+else
+    skip "probe 51 not selected"
 fi
 
 ##############################################################################

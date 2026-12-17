@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2713 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2714 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1297,7 +1297,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1452)
+## Utilities & constants (1453)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2032,6 +2032,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `formatReplyQuote` | `@workspace/lib/mail` | packages/lib/src/core/mail/reply-quote.ts |
 | `handleMailSSEvent` | `@workspace/lib/mail` | packages/lib/src/core/mail/sse-handlers.ts |
 | `LINK_TAGS` | `@workspace/lib/mail` | packages/lib/src/core/mail/remote-content.ts |
+| `mailAccountAddresses` | `@workspace/lib/mail` | packages/lib/src/core/mail/mail-account.tsx |
 | `NO_SUBJECT` | `@workspace/lib/mail` | packages/lib/src/core/mail/preview-lines.ts |
 | `patchEmails` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/keys.ts |
 | `removeEmailDetails` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/keys.ts |

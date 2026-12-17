@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import type { MailAccount } from '@workspace/lib/mail';
 import type { Attachment, AttachmentMeta, DraftUpdateOptions, EmailDraft, NewDraft } from '@workspace/lib/types/mail';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -9,6 +10,7 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const { AppError, onMutationError } = await import('@workspace/lib/api-error');
 const { AuthProvider } = await import('@workspace/lib/auth');
+const { MailAccountProvider } = await import('@workspace/lib/mail');
 const { createBrowserHistory, createRootRoute, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { useDraft } = await import('../../../../components/mail/hooks/use-draft');
 
@@ -48,8 +50,13 @@ afterEach(async () => {
 });
 
 // Opens a composer's state, as the route does. `saves` lists every save the composer asks for, and each answers as a
-// draft the server now holds with the parts in `answer`, unless the options bring an onSave of their own.
-async function openDraft(options: Partial<Parameters<typeof useDraft>[0]>, answer: Attachment[] = []) {
+// draft the server now holds with the parts in `answer`, unless the options bring an onSave of their own. Without an
+// account it is the signed-in user's own.
+async function openDraft(
+    options: Partial<Parameters<typeof useDraft>[0]>,
+    answer: Attachment[] = [],
+    account?: MailAccount,
+) {
     const saves: { draft: NewDraft; options?: DraftUpdateOptions }[] = [];
     const seen: { draft?: ReturnType<typeof useDraft> } = {};
     function Probe() {
@@ -65,7 +72,12 @@ async function openDraft(options: Partial<Parameters<typeof useDraft>[0]>, answe
     }
     // Under a route, as in the app: the router's browser history is what asks before the tab unloads.
     const router = createRouter({
-        routeTree: createRootRoute({ component: () => createElement(Probe) }),
+        routeTree: createRootRoute({
+            component: () =>
+                account
+                    ? createElement(MailAccountProvider, { account, children: createElement(Probe) })
+                    : createElement(Probe),
+        }),
         history: createBrowserHistory(),
     });
     await router.load();
@@ -80,7 +92,14 @@ async function openDraft(options: Partial<Parameters<typeof useDraft>[0]>, answe
         act(async () => void (await change(composer())));
     // Sends what the composer would send now: a save when anything changed, none otherwise.
     const flush = () => act(async () => void (await composer().flushAndGetDraft()));
-    return { saves, run, flush, chips: () => composer().state.attachments, body: () => composer().state.body };
+    return {
+        saves,
+        run,
+        flush,
+        chips: () => composer().state.attachments,
+        body: () => composer().state.body,
+        from: () => composer().state.from,
+    };
 }
 
 const uploading = (filename: string, contentType = 'application/pdf'): AttachmentMeta => ({
@@ -471,5 +490,72 @@ describe('a forward carries the parts of the message it forwards', () => {
         await run((d) => d.addPrefillAttachment(part('t1', 'a.pdf')));
         await flush();
         expect(staged()).toEqual([undefined, ['t1']]);
+    });
+});
+
+describe('the address a draft in a team mailbox is written from', () => {
+    const desk: MailAccount = {
+        ownerId: 'team_desk',
+        name: 'Desk',
+        address: 'support@test.eigen.is',
+        aliases: ['press@test.eigen.is', 'privacy@test.eigen.is'],
+    };
+    const fromOf = (address: string) => ({ value: [{ name: 'Desk', address }], text: address });
+    const sentFrom = (draft: NewDraft) => draft.from?.value[0]?.address;
+
+    test('a new mail starts on the main address, and a save carries it', async () => {
+        const { saves, run, flush, from } = await openDraft({}, [], desk);
+        expect(from()).toBe('support@test.eigen.is');
+        await run((d) => d.setField('subject', 'Hello'));
+        await flush();
+        expect(saves[0].draft.from?.value).toEqual([{ name: 'Desk', address: 'support@test.eigen.is' }]);
+    });
+
+    test('a saved draft reopens on the alias it was written from, in any case', async () => {
+        const { from } = await openDraft(
+            { email: { ...savedDraft([]), from: fromOf('Press@Test.Eigen.is') } },
+            [],
+            desk,
+        );
+        expect(from()).toBe('press@test.eigen.is');
+    });
+
+    test('a saved draft whose alias was removed since reopens on it, and saves nothing', async () => {
+        const { saves, flush, from } = await openDraft(
+            { email: { ...savedDraft([]), from: fromOf('jobs@test.eigen.is') } },
+            [],
+            desk,
+        );
+        expect(from()).toBe('jobs@test.eigen.is');
+        await flush();
+        expect(saves).toEqual([]);
+    });
+
+    test('picking another address is an edit, which the next save and the send carry', async () => {
+        const { saves, run } = await openDraft({ email: savedDraft([]) }, [], desk);
+        await run((d) => d.setField('from', 'privacy@test.eigen.is'));
+        let sent: NewDraft | undefined;
+        await run(async (d) => {
+            sent = (await d.flushAndGetDraft()).draft;
+        });
+        expect(saves.map(({ draft }) => sentFrom(draft))).toEqual(['privacy@test.eigen.is']);
+        expect(sent && sentFrom(sent)).toBe('privacy@test.eigen.is');
+    });
+
+    test('a reply prefilled from an alias starts on it and saves nothing until an edit', async () => {
+        const { saves, flush, from } = await openDraft(
+            {
+                prefillDraft: {
+                    subject: 'RE: Press',
+                    to: fromOf('editor@paper.example'),
+                    from: fromOf('press@test.eigen.is'),
+                },
+            },
+            [],
+            desk,
+        );
+        expect(from()).toBe('press@test.eigen.is');
+        await flush();
+        expect(saves).toEqual([]);
     });
 });

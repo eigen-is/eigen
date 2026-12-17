@@ -1,7 +1,8 @@
-// The mail composer: recipients, subject, body and attachments of one draft, and the send. Its state and auto-save
-// live in useDraft. Files come in from the disk, from Drive or from a forwarded message, and each is staged on the
-// server before a save embeds it; Send waits for that. A send that lacks a recipient or any content says so under the
-// field. At send time it offers to share the Drive documents the mail links with recipients who cannot open them yet.
+// The mail composer: the address it writes from, recipients, subject, body and attachments of one draft, and the
+// send. Its state and auto-save live in useDraft. Files come in from the disk, from Drive or from a forwarded message,
+// and each is staged on the server before a save embeds it; Send waits for that. A send that lacks a recipient or any
+// content says so under the field. At send time it offers to share the Drive documents the mail links with recipients
+// who cannot open them yet.
 
 import { useHotkey } from '@tanstack/react-hotkeys';
 import { AppError, isStaleWrite, rethrowUntoasted } from '@workspace/lib/api-error';
@@ -11,6 +12,7 @@ import { checkPathAccess } from '@workspace/lib/drive';
 import { subjectInfo } from '@workspace/lib/file-subject';
 import {
     canonicalRecipients,
+    mailAccountAddresses,
     useAttachFromDrive,
     useAttachMailPart,
     useMailAccount,
@@ -35,7 +37,8 @@ import { FieldError } from '@workspace/ui/components/field';
 import { FileDropOverlay } from '@workspace/ui/components/file-drop-overlay';
 import { Input } from '@workspace/ui/components/input';
 import { Toolbar, TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { useDialogOpen } from '@workspace/ui/hooks/use-dialog-open';
+import { OptionSelect } from '@workspace/ui/components/option-select';
+import { useDialogOpen, useMenuOpen } from '@workspace/ui/hooks/use-dialog-open';
 import { useFileDropTarget } from '@workspace/ui/hooks/use-file-drop-target';
 import { useFilePasteTarget } from '@workspace/ui/hooks/use-file-paste-target';
 import { Paperclip, Send, Trash2 } from 'lucide-react';
@@ -137,8 +140,8 @@ export function EmailDraft({
     const [sendRefused, setSendRefused] = useState(false);
     const [attachRefusal, setAttachRefusal] = useState<string>();
     const [confirmNoSubject, setConfirmNoSubject] = useState(false);
-    // Set once the time-of-send access check finds a grantable reference, with the mail the question is about. Null closes
-    // the Share & send dialog.
+    // Set once the time-of-send access check finds a grantable reference, with the mail the question is about. Null
+    // closes the Share & send dialog.
     const [shareState, setShareState] = useState<{
         mail: DraftToSend;
         grants: ShareGrant[];
@@ -326,7 +329,8 @@ export function EmailDraft({
         disableSaves();
         await sendDraft(draft, { keepAttachments, grantAccessRefIds }).catch(async (error) => {
             enableSaves();
-            // The draft lost a file its chip still shows, say to a colleague. The sender sees what is left and sends again.
+            // The draft lost a file its chip still shows, say to a colleague.
+            // The sender sees what is left and sends again.
             if (isStaleWrite(error)) {
                 await refreshAttachments().catch(rethrowUntoasted);
                 setConfirmNoSubject(false);
@@ -454,14 +458,22 @@ export function EmailDraft({
     };
 
     // A modifier combo fires even while an input or editor is focused, and the body editor's submitOnModEnter keeps
-    // HardBreak from firing first. A dialog over the draft, such as Share & send or a form, owns its own Cmd+Enter.
+    // HardBreak from firing first. A dialog over the draft, such as Share & send or a form, owns its own Cmd+Enter. In
+    // the open From list an address is only highlighted, so the key sends nothing.
     const dialogOpen = useDialogOpen();
-    useHotkey('Mod+Enter', () => void handleSendEmail(), { enabled: !isSending && !dialogOpen });
+    const menuOpen = useMenuOpen();
+    useHotkey('Mod+Enter', () => void handleSendEmail(), { enabled: !isSending && !dialogOpen && !menuOpen });
 
     const { targetProps, isDragging } = useFileDropTarget(uploadFiles);
     const { onPaste } = useFilePasteTarget(uploadFiles);
 
-    const fromDisplay = `${account.name || account.address} <${account.address}>`;
+    // An alias removed since the draft was written stays shown, so the user sees what the send will be refused for.
+    const held = mailAccountAddresses(account);
+    const fromOptions = [...new Set([...held, state.from])].map((address) => ({
+        value: address,
+        label: `${account.name || address} <${address}>`,
+        disabled: !held.includes(address),
+    }));
 
     return (
         <div className="relative flex flex-col h-full w-full" {...targetProps} onPaste={onPaste}>
@@ -502,16 +514,27 @@ export function EmailDraft({
                             {shownMissing === field && <MissingError field={field} />}
                         </div>
                     ))}
-                    <div className="grid grid-cols-[4rem_1fr] items-center border-b">
+                    <div className="grid grid-cols-[4rem_minmax(0,1fr)] items-center border-b">
                         <label htmlFor="from" className="text-sm text-muted-foreground">
                             From:
                         </label>
-                        <Input
-                            id="from"
-                            value={fromDisplay}
-                            disabled
-                            className="bg-transparent border-none focus-visible:ring-0 py-2 px-0 h-auto"
-                        />
+                        {fromOptions.length > 1 ? (
+                            <OptionSelect
+                                id="from"
+                                value={state.from}
+                                onChange={(address) => setField('from', address)}
+                                options={fromOptions}
+                                disabled={isSending}
+                                className="w-full border-none px-0 text-base shadow-none data-[size=default]:h-auto md:text-sm"
+                            />
+                        ) : (
+                            <Input
+                                id="from"
+                                value={fromOptions[0].label}
+                                disabled
+                                className="bg-transparent border-none focus-visible:ring-0 py-2 px-0 h-auto"
+                            />
+                        )}
                     </div>
                     <div className="grid grid-cols-[4rem_1fr] items-center border-b">
                         <label htmlFor="subject" className="text-sm text-muted-foreground">

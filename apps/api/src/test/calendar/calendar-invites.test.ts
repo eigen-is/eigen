@@ -1602,6 +1602,29 @@ describe('The organizer a team event names', () => {
         });
     });
 
+    test('a team that wrote from its alias still organizes its event as its main address', async () => {
+        const address = fresh('front');
+        const alias = fresh('events');
+        const team = await teamCalendar(mailbox(address));
+        expect((await send(alice, `/team/${team.owner}/address`, { add: alias }, 'PUT')).status).toBe(200);
+        const mailer = await import('../../lib/mailer/mailer');
+        const outbound = spyOn(mailer, 'trySendMail').mockResolvedValue({ sent: true, refused: [] });
+        try {
+            const to = { value: [{ address: guest(), name: '' }], text: 'guest' };
+            const from = { value: [{ address: alias, name: '' }], text: alias };
+            const mail = { subject: 'From the alias', text: 'Hello.', to, from };
+            expect((await send(bob, `/mail/${team.owner}/message/send`, { mail })).status).toBe(200);
+            expect(outbound.mock.calls.map(([sent]) => sent.from?.address)).toEqual([alias]);
+        } finally {
+            outbound.mockRestore();
+        }
+
+        await mailing(async () => {
+            const event = await team.create('After the alias', [guest()]);
+            expect(event.data?.organizer).toMatchObject({ email: address, ref: team.owner });
+        });
+    });
+
     test("a member who lists herself on the team's event is a guest like any other", async () => {
         const team = await teamCalendar(mailbox(fresh('office')));
         const GUEST = guest();
