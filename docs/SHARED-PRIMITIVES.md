@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2723 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2722 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (345)
+## Components (344)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -250,7 +250,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `LinkAddressField` | `@workspace/ui/components/link-fields` | packages/ui/src/components/link-fields.tsx |
 | `LinkTextField` | `@workspace/ui/components/link-fields` | packages/ui/src/components/link-fields.tsx |
 | `LinkedText` | `@workspace/ui/components/linked-text` | packages/ui/src/components/linked-text.tsx |
-| `MailNotice` | `@workspace/ui/components/mail` | packages/ui/src/components/mail/mail-notice.tsx |
 | `MailOffState` | `@workspace/ui/components/mail` | packages/ui/src/components/mail/mail-off-state.tsx |
 | `MessageView` | `@workspace/ui/components/mail` | packages/ui/src/components/mail/message-view.tsx |
 | `ColorPicker` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker.tsx |

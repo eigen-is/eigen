@@ -28,10 +28,10 @@ async function line(reply: AwayReply): Promise<string | null> {
 test('says until when the reply runs, or from when', async () => {
     const now = Date.now();
     expect(await line({ on: true, end: now + 3 * DAY })).toBe(
-        `Your away reply is on until ${day(now + 2 * DAY)}. Change`,
+        `Your away reply is on until ${day(now + 2 * DAY)}.Change`,
     );
-    expect(await line({ on: true })).toBe('Your away reply is on. Change');
-    expect(await line({ on: true, start: now + DAY })).toBe(`Your away reply starts on ${day(now + DAY)}. Change`);
+    expect(await line({ on: true })).toBe('Your away reply is on.Change');
+    expect(await line({ on: true, start: now + DAY })).toBe(`Your away reply starts on ${day(now + DAY)}.Change`);
 });
 
 test('Change opens the away reply in Space', async () => {

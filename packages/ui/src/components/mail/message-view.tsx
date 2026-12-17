@@ -13,12 +13,12 @@ import { truncateText } from '@workspace/lib/validation';
 import { ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
+import { Button } from '../button';
 import { Popover, PopoverContent, PopoverTrigger } from '../popover';
 import { Separator } from '../separator';
 import { ShadowContent } from '../shadow-content';
 import { MailComposeLink } from '../user/mail-compose-link';
 import { UserAvatar } from '../user/user-avatar';
-import { MailNotice } from './mail-notice';
 
 // A browser lays out a longer text too slowly. The stored message keeps all of it.
 const SHOWN_TEXT_MAX_LENGTH = 2 * 1024 * 1024;
@@ -100,10 +100,10 @@ export function MessageView({
             {attachments}
 
             {stripped?.blocked && (
-                <MailNotice text="Remote images are hidden." action="Load images" onAction={onLoadRemoteImages} />
+                <BodyNotice text="Remote images are hidden." action="Load images" onAction={onLoadRemoteImages} />
             )}
             {htmlOmitted && (
-                <MailNotice
+                <BodyNotice
                     text="This message is shown without its formatting."
                     action="Download original"
                     onAction={onDownloadOriginal}
@@ -121,6 +121,29 @@ export function MessageView({
 
             {footer}
         </div>
+    );
+}
+
+// A muted line above the body on what it leaves out, with the way to the rest where the host has one.
+function BodyNotice({ text, action, onAction }: { text: string; action: string; onAction?: () => void }) {
+    return (
+        <p className="text-xs text-muted-foreground">
+            {text}
+            {onAction && (
+                <>
+                    {' '}
+                    <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        className="h-auto px-0 text-foreground"
+                        onClick={onAction}
+                    >
+                        {action}
+                    </Button>
+                </>
+            )}
+        </p>
     );
 }
 
