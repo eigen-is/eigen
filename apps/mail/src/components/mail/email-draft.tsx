@@ -459,7 +459,7 @@ export function EmailDraft({
 
     // A modifier combo fires even while an input or editor is focused, and the body editor's submitOnModEnter keeps
     // HardBreak from firing first. A dialog over the draft, such as Share & send or a form, owns its own Cmd+Enter. In
-    // the open From list the key picks an address, which must not go out at once.
+    // the open From list an address is only highlighted, so the key sends nothing.
     const dialogOpen = useDialogOpen();
     const menuOpen = useMenuOpen();
     useHotkey('Mod+Enter', () => void handleSendEmail(), { enabled: !isSending && !dialogOpen && !menuOpen });

@@ -197,9 +197,11 @@ function input(id: string): HTMLInputElement {
 }
 
 // Off a Mac, which happy-dom says it is not, Mod is Ctrl.
-const pressModEnter = () =>
+const pressModEnter = (target: Element = document.body) =>
     act(async () => {
-        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+        target.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }),
+        );
     });
 
 test('a send with no recipient says so under To and focuses it, with no alert', async () => {
@@ -649,12 +651,14 @@ describe('the From of a team mailbox', () => {
         expect(sentFrom(sendDraft)).toEqual(['press@test.eigen.is']);
     });
 
-    test('Cmd+Enter sends nothing while the list of addresses is open', async () => {
+    test('Cmd+Enter in the open list of addresses picks nothing and sends nothing', async () => {
         const sendDraft = await openTeamMail(desk);
         await press(fromField());
-        await pressModEnter();
+        const alias = options().find((o) => o.textContent === 'Desk <press@test.eigen.is>');
+        await pressModEnter(alias);
         expect(sendDraft).not.toHaveBeenCalled();
-        await press(options().find((o) => o.textContent === 'Desk <press@test.eigen.is>'));
+        expect(fromField()?.textContent).toBe('Desk <support@test.eigen.is>');
+        await press(alias);
         await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
         await pressModEnter();
         expect(sentFrom(sendDraft)).toEqual(['press@test.eigen.is']);
