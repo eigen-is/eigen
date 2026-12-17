@@ -2,6 +2,8 @@
 
 Eigen started as a solo project, to see how far one person could get building a self-hosted workspace from scratch. The answer: far, but not far enough. There is more to build than one person can do, and I'm looking for people who want to help. How it started: [Eigen: Building a Workspace](https://reindernijhoff.net/2025/10/eigen-building-a-workspace/).
 
+**Your first pull request doesn't have to be perfect.** Open it when it works. I review it. If it fits Eigen, I fix what is left myself and merge it with your name on it. You don't have to read all the docs first: this page and the doc of the part you change are enough.
+
 This page covers how you can help, how to run Eigen on your own computer, and where to start reading the code.
 
 ## Current state
@@ -35,8 +37,9 @@ Areas that cross apps need owners too: search, accessibility, phones and tablets
 
 The open work:
 
+- **[Good first issues](https://github.com/eigen-is/eigen/labels/good%20first%20issue)**: small bugs that suit a first pull request. Comment on one to take it.
 - **[ROADMAP.md](ROADMAP.md)**: every app and area, most important first, with **Before 1.0** at the top. What waits until after 1.0 is in [ROADMAP-POST-1.md](ROADMAP-POST-1.md).
-- **[KNOWN-ISSUES.md](KNOWN-ISSUES.md)**: bugs and technical debt by area, many of them small, a good first pull request.
+- **[KNOWN-ISSUES.md](KNOWN-ISSUES.md)**: bugs and technical debt by area, many of them small.
 - **The app backlogs**: [DOCS-TODO.md](DOCS-TODO.md), [SHEETS-TODO.md](SHEETS-TODO.md), [CHARTS-TODO.md](CHARTS-TODO.md) and [CANVAS-TODO.md](CANVAS-TODO.md) (Slides and Vector).
 - **[docs/proposals/](proposals/)**: designs for larger features not built yet, a good start if you want to own something bigger.
 
