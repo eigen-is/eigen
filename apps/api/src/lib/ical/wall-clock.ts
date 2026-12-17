@@ -1,7 +1,7 @@
-// Calendar time in a zone's wall clock: an RRULE read and expanded in local time, an occurrence's start from its
-// key, and the `YYYY-MM-DD` key an override, an exclusion or an RSVP names an occurrence by. Callers such as the
-// iCalendar parser, the builder and the calendar store share it. It sits on the format side of the one-way edge,
-// so `calendar` imports `ical`, never the reverse.
+// Calendar time in a zone's wall clock: an RRULE read and expanded in local time, which keys it yields, an
+// occurrence's start from its key, and the `YYYY-MM-DD` key an override, an exclusion or an RSVP names an occurrence
+// by. Callers such as the iCalendar parser, the builder and the calendar store share it. It sits on the format side of
+// the one-way edge, so `calendar` imports `ical`, never the reverse.
 
 // Deep import (not the @workspace/lib/calendar barrel) to keep React out of the API module graph.
 import { localToUtc, occurrenceDateToString, utcToLocal } from '@workspace/lib/calendar/calendar-utils';
@@ -9,6 +9,10 @@ import type { Options } from 'rrule';
 import { RRule } from 'rrule';
 import type { EventToBuild } from './ical-component';
 import { MAX_OCCURRENCES, MAX_RECURRENCE_START } from './recurrence-limits';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const YEAR_MS = 365.25 * DAY_MS;
+const WALK_YEARS = 100;
 
 // rrule's own tzid handling is broken, so expansion runs in this wall-clock space instead.
 export function wallClockDate(date: Date, tz: string): Date {
@@ -60,6 +64,34 @@ export function expandWallClock(
             startTime: tz ? fromWallClock(date, tz) : date,
             occurrenceDate: occurrenceDateToString(date),
         }));
+}
+
+// Whether a rule yields a key, for keys up to the last of `keys`. The walk from DTSTART stops after as many dates as an
+// expansion yields, at its last year, or a century on, since a rule that rarely fires steps by the day. A key past where
+// it stopped counts as yielded, and a rule rrule refuses yields nothing.
+export function ruleYields(
+    rrule: string | null,
+    dtstart: Date,
+    tz: string | null,
+    keys: readonly string[],
+): (key: string) => boolean {
+    if (!rrule) return () => false;
+    const start = tz ? wallClockDate(dtstart, tz) : dtstart;
+    const cap = Math.min(start.getTime() + WALK_YEARS * YEAR_MS, MAX_RECURRENCE_START);
+    const end = Math.min(Math.max(...keys.map((key) => Date.parse(key))) + DAY_MS, cap);
+    let past = occurrenceDateToString(new Date(cap));
+    const yielded = new Set<string>();
+    try {
+        new RRule({ ...wallClockRule(rrule, tz), dtstart: start }).all((date, len) => {
+            if (len >= MAX_OCCURRENCES) past = occurrenceDateToString(date);
+            if (len >= MAX_OCCURRENCES || date.getTime() > end) return false;
+            yielded.add(occurrenceDateToString(date));
+            return true;
+        });
+    } catch {
+        return () => false;
+    }
+    return (key) => yielded.has(key) || key > past;
 }
 
 // RFC 5545 makes a UTC UNTIL beside a zoned start an instant, so it moves into the wall clock the rule steps in. A

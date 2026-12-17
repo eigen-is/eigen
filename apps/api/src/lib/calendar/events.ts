@@ -14,7 +14,6 @@ import {
     buildResource,
     keepOrganizers,
     parseResource,
-    patchEvent,
     raisedSequence,
     revisionAfter,
     storedRecurrenceIds,
@@ -29,6 +28,7 @@ import type { Calendar } from './calendar';
 import * as davStore from './dav-store';
 import { eventForResource, stampPeople, validateEventInput } from './event-input';
 import { answerOrganizer, organizerOf, tellGuests } from './invite-propagation';
+import { seriesMoves } from './recurrence';
 import { prepareResource, resourceBytes } from './resource-store';
 import * as schema from './schema';
 import { dateOf, seriesOf } from './series';
@@ -363,6 +363,15 @@ async function patchStoredEvent(
     const allDayMoved = input.allDay !== undefined && input.allDay !== existing.allDay;
 
     const ctx = writeContext(!!user && organizer);
+    const to = {
+        startTime: input.startTime ?? existing.startTime,
+        allDay: input.allDay ?? existing.allDay,
+        timezone: input.timezone ?? existing.timezone,
+        rrule: input.rrule ?? existing.rrule,
+    };
+    const keys = before.dates.flatMap((date) => date.recurrenceDate ?? []);
+    const moved = startMoved || allDayMoved || to.timezone !== existing.timezone || to.rrule !== existing.rrule;
+    const moves = moved && !existing.parentEventId ? seriesMoves(existing, to, keys) : undefined;
     const patch = {
         title: input.title?.trim(),
         description: input.description,
@@ -376,7 +385,10 @@ async function patchStoredEvent(
         data: input.data ?? undefined,
     };
     await editResource(calendar, resource, (component) => {
-        const patched = patchEvent(component, existing.recurrenceDate, patch, ctx);
+        const patched = applyEdits(
+            component,
+            new Map([[existing.recurrenceDate, { kind: 'patch', patch, ctx, moves }]]),
+        );
         const organized = organizer && keepOrganizers(component, organizerOf(calendar.home, user), ctx);
         return patched || organized;
     });

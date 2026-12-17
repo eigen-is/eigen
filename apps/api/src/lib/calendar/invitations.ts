@@ -329,17 +329,26 @@ async function decideInboundRequest(
     const cut = guestCutOf(component);
     const me = calendarPersonOf(calendar.home.user);
     const seriesAnswer = answerOf(series, me);
+    const messageAnswer = master && answerOf(master, me);
+    // The message is the truth about which dates a moved series holds, so each date it names stays on its key.
+    const named = new Map<string, string>();
     const edits = new Map<string | null, VEventEdit>();
     for (const [key, parsed] of latest) {
         // A date from the guest's own cut of the series on stays cut.
         if (key && cut && key >= cut) continue;
+        if (key) named.set(key, key);
         const existing = held.get(key);
-        // A removed date holds no list, so the guest's answer for the series is no answer to it.
-        const own = existing ? answerOf(existing, me) : seriesAnswer;
-        const attendees = keepOwnAnswer(me, parsed, own, revisions.get(key) ?? revisions.get(null) ?? null, cut);
-        const edit = requestedEdit(series, existing, parsed, attendees, key, revisions, cut);
+        // A removed date holds no list, and a date the copy doesn't hold has the series' answer, unless the message
+        // gives it one of its own.
+        const apart = !!master && answerOf(parsed, me) !== messageAnswer;
+        const own = existing ? answerOf(existing, me) : apart ? undefined : seriesAnswer;
+        const stored = revisions.get(key) ?? revisions.get(null) ?? null;
+        const attendees = keepOwnAnswer(me, parsed, own, stored, cut);
+        const edit = requestedEdit(series, existing, parsed, attendees, key, stored, cut);
         if (edit) edits.set(key, edit);
     }
+    const masterEdit = edits.get(null);
+    if (masterEdit?.kind === 'patch') edits.set(null, { ...masterEdit, moves: named });
     const changed = applyEdits(component, edits);
     if (claim) {
         // A claim stands whatever the message's revision, and the occurrences just added take the link too.
@@ -354,17 +363,18 @@ async function decideInboundRequest(
 }
 
 // What one requested event does to the copy: nothing, a patch of what the copy holds for its key, or a new override or
-// exclusion. `revisions` are the copy's, read before any edit, and `cut` is the guest's own cut.
+// exclusion. `stored` is the copy's revision for the key, its series' for a key it doesn't hold, read before any edit,
+// and `cut` is the guest's own cut.
 function requestedEdit(
     series: CalendarEvent,
     existing: CalendarEvent | undefined,
     parsed: ParsedEvent,
     attendees: Attendee[] | undefined,
     key: string | null,
-    revisions: ReadonlyMap<string | null, Revision>,
+    stored: Revision | null,
     cut: string | null,
 ): VEventEdit | null {
-    if (!isNewerRevision(parsed, revisions.get(key) ?? null)) return null;
+    if (!isNewerRevision(parsed, stored)) return null;
     const cancelled = parsed.status === 'cancelled';
     const timezone = key ? (parsed.timezone ?? series.timezone) : parsed.timezone;
     // The copy's own VEVENT, a master or a single date, is cancelled by its status. Only an exception is an EXDATE.
@@ -459,7 +469,7 @@ async function fileNewInvitation(
     return { kind: 'created', calendarId };
 }
 
-function answerOf(event: CalendarEvent, who: CalendarPerson): Attendee['status'] | undefined {
+function answerOf(event: Pick<CalendarEvent, 'data'>, who: CalendarPerson): Attendee['status'] | undefined {
     return event.data?.attendees?.find((a) => isAttendee(a, who))?.status;
 }
 

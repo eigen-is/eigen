@@ -407,6 +407,33 @@ describe('shiftRRuleDays', () => {
         const rule = 'FREQ=WEEKLY;BYDAY=MO;COUNT=5';
         expect(shiftRRuleDays(rule, monday, at('2026-12-14T15:00:00Z'))).toBe(rule);
     });
+
+    // The last day an UNTIL keeps moves in the series' wall clock, so a clock change between the two keeps it whole.
+    test.each([
+        [
+            'a timed one',
+            'UNTIL=20270125T225959Z',
+            at('2027-01-04T09:00:00Z'),
+            at('2027-01-06T09:00:00Z'),
+            'UNTIL=20270127T225959Z',
+        ],
+        [
+            'one across a clock change',
+            'UNTIL=20270327T225959Z',
+            at('2027-03-01T09:00:00Z'),
+            at('2027-03-03T09:00:00Z'),
+            'UNTIL=20270329T215959Z',
+        ],
+        [
+            'an all-day one',
+            'UNTIL=20270125',
+            at('2027-01-04T00:00:00Z', null, true),
+            at('2027-01-06T00:00:00Z', null, true),
+            'UNTIL=20270127',
+        ],
+    ])('the UNTIL of %s moves with the days, so the series keeps its last date', (_, until, from, to, moved) => {
+        expect(shiftRRuleDays(`FREQ=WEEKLY;BYDAY=MO;${until}`, from, to)).toBe(`FREQ=WEEKLY;BYDAY=WE;${moved}`);
+    });
 });
 
 // Every stored timezone, every parsed TZID and every serialized VEVENT passes through here, and one

@@ -2872,7 +2872,7 @@ describe('A series-wide edit from a later occurrence', () => {
         ]);
         const override = findOrFail(after, (e) => e.occurrenceDate === '2027-03-15');
         expect(override.title).toBe('Solo Edited');
-        expect(new Date(override.startTime).toISOString()).toBe('2027-03-15T09:00:00.000Z');
+        expect(new Date(override.startTime).toISOString()).toBe('2027-03-15T11:00:00.000Z');
     });
 });
 

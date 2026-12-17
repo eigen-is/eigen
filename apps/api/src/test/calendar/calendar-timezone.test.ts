@@ -1095,7 +1095,7 @@ describe('Calendar Timezone', () => {
                     body: JSON.stringify(body),
                 });
 
-            // Moving the series to 11:00 Berlin rewrites DTSTART and DTEND; the EXDATE keeps the Windows name.
+            // Moving the series to 11:00 Berlin rewrites DTSTART and DTEND, and the EXDATE moves along with them.
             const patched = await send('PUT', `/${master.id}`, {
                 startTime: new Date('2026-03-02T10:00:00Z'),
                 endTime: new Date('2026-03-02T10:30:00Z'),
@@ -1124,7 +1124,7 @@ describe('Calendar Timezone', () => {
             expect(overridden.status).toBe(200);
 
             const stored = await (await davRequest('GET', href, { email: ctx.alice.user.email })).text();
-            expect(stored).toContain('EXDATE;TZID=W. Europe Standard Time:20260316T100000');
+            expect(stored).toContain('EXDATE;TZID=Europe/Berlin:20260316T110000');
             expect(stored).not.toContain('TZID:W. Europe Standard Time');
             const parsed = parseIcs(stored).events.map((e) => `${e.recurrenceDate ?? 'master'} ${e.status}`);
             expect(parsed.sort()).toEqual([

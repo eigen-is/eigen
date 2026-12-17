@@ -2,6 +2,7 @@
 // time in one, how an event's time and recurrence read, and invitations. It also turns an edit of one occurrence into
 // the change saved on the whole series, moves a series' rule with its start, and cuts a series at a date.
 
+import type { Options } from 'rrule';
 import { RRule, Weekday } from 'rrule';
 import { DEFAULT_CALENDAR_COLOR } from '../../constants/calendar';
 import type {
@@ -283,14 +284,14 @@ export function truncateRRule(
     const start = tz ? localToUtc(tz, day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), 0, 0, 0) : day;
     options.until = new Date(start.getTime() - 1000);
     delete options.count;
-    const text = new RRule(options).toString().replace(/^RRULE:/, '');
-    return series.allDay ? text.replace(/(UNTIL=\d{8})T\d{6}Z/, '$1') : text;
+    return ruleText(options, series.allDay);
 }
 
 type SeriesStart = { startTime: Date; allDay: boolean; timezone: string | null };
 
 // A rule names its days in the wall clock it expands in, and RRule skips a start the rule does not name. So a part
-// naming one day of the start moves with it; a set of weekdays, such as Monday to Friday, stands on its own.
+// naming one day of the start moves with it; a set of weekdays, such as Monday to Friday, stands on its own. An UNTIL
+// moves as many days in that wall clock, so the series keeps its last date.
 export function shiftRRuleDays(rrule: string, from: SeriesStart, to: SeriesStart): string {
     const fromDay = seriesDay(from);
     const toDay = seriesDay(to);
@@ -315,11 +316,27 @@ export function shiftRRuleDays(rrule: string, from: SeriesStart, to: SeriesStart
         const months = [options.bymonth ?? []].flat();
         if (months.length === 1 && months[0] === fromDay.getUTCMonth() + 1) options.bymonth = toDay.getUTCMonth() + 1;
     }
-    return new RRule(options).toString().replace(/^RRULE:/, '');
+    if (options.until) {
+        const zone = !to.allDay && to.timezone && /UNTIL=\d{8}T\d{6}Z/i.test(rrule) ? to.timezone : 'UTC';
+        options.until = laterInZone(options.until, zone, offset);
+    }
+    return ruleText(options, to.allDay);
+}
+
+// The same clock time some days on in a zone, so a clock change between the two leaves the time as it was.
+export function laterInZone(instant: Date, tz: string, days: number): Date {
+    const { year, month, day, hour, minute, second } = utcToLocal(instant, tz);
+    return localToUtc(tz, year, month, day + days, hour, minute, second);
+}
+
+// Beside an all-day DTSTART, RFC 5545 §3.3.10 makes the UNTIL a DATE, which strict clients require.
+function ruleText(options: Partial<Options>, allDay: boolean): string {
+    const text = new RRule(options).toString().replace(/^RRULE:/, '');
+    return allDay ? text.replace(/(UNTIL=\d{8})T\d{6}Z/, '$1') : text;
 }
 
 // The day the expander reads the rule in, as a UTC midnight so two of them subtract to whole days.
-function seriesDay({ startTime, allDay, timezone }: SeriesStart): Date {
+export function seriesDay({ startTime, allDay, timezone }: SeriesStart): Date {
     const { year, month, day } = utcToLocal(startTime, allDay || !timezone ? 'UTC' : timezone);
     return new Date(Date.UTC(year, month - 1, day));
 }

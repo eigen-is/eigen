@@ -1,0 +1,619 @@
+import { describe, expect, spyOn, test } from 'bun:test';
+import { shiftRRuleDays } from '@workspace/lib/calendar/calendar-utils';
+import type { CalendarEvent } from '@workspace/lib/types/calendar';
+import type { Calendar } from '../../lib/calendar/calendar';
+import type { CreateEventRequest } from '../../lib/calendar/types';
+import { getHome } from '../../lib/home';
+import { parseIcs } from '../../lib/ical';
+import { computeOccurrenceTimes } from '../../lib/ical/wall-clock';
+import * as mailer from '../../lib/mailer/mailer';
+import type { User } from '../../lib/user';
+import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
+import { testRef } from '../reference-test-helpers';
+import { eventually, findOrFail, getTestContext } from '../setup';
+
+const TZ = 'Europe/Amsterdam';
+const HOUR = 3600_000;
+const DAY = 24 * HOUR;
+
+type Organizer = { calendar: Calendar; calendarId: string; user: User };
+
+async function organizer(): Promise<Organizer> {
+    const harness = await makeCalendar();
+    return {
+        calendar: harness.instance,
+        calendarId: await defaultCalendarId(harness),
+        user: harness.instance.home.user,
+    };
+}
+
+// What a calendar shows of every series it holds in 2027: each date's start and title, in order.
+async function shown(calendar: Calendar, calendarId: string): Promise<string[]> {
+    const rows = await calendar.getEventsInRange(
+        new Date('2027-01-01T00:00:00Z'),
+        new Date('2028-01-01T00:00:00Z'),
+        calendarId,
+    );
+    return rows.map((row) => `${row.startTime.toISOString()} ${row.allDay ? 'all day ' : ''}${row.title}`).toSorted();
+}
+
+// The unfolded lines of a stored file that start with one of the names.
+async function fileLines(calendar: Calendar, calendarId: string, ...names: string[]): Promise<string[]> {
+    const [{ uri }] = storedEvents(calendar, calendarId);
+    const text = (await resourceTextOf(calendar, calendarId, uri)).replace(/\r\n[ \t]/g, '');
+    return text.split('\r\n').filter((line) => names.some((name) => line.startsWith(name)));
+}
+
+function series(o: Organizer, input: Partial<CreateEventRequest> = {}): Promise<CalendarEvent> {
+    return o.calendar.createEvent(
+        o.calendarId,
+        {
+            title: 'Weekly',
+            startTime: new Date('2027-01-04T09:00:00Z'),
+            endTime: new Date('2027-01-04T10:00:00Z'),
+            allDay: false,
+            rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=6',
+            timezone: TZ,
+            ...input,
+        },
+        o.user,
+    );
+}
+
+// One date set apart, at its own slot unless the input moves it.
+function except(o: Organizer, master: CalendarEvent, date: string, input: Partial<CreateEventRequest> = {}) {
+    return o.calendar.createEvent(
+        o.calendarId,
+        {
+            title: 'Renamed',
+            ...computeOccurrenceTimes(master, date),
+            allDay: master.allDay,
+            rrule: null,
+            timezone: master.timezone,
+            parentEventId: master.id,
+            recurrenceDate: date,
+            ...input,
+        },
+        o.user,
+    );
+}
+
+// A weekly series from Monday 4 January, 10:00 in Amsterdam, with a date moved to 15:00, a date renamed and a date
+// cancelled.
+async function editedSeries(o: Organizer): Promise<CalendarEvent> {
+    const master = await series(o);
+    await except(o, master, '2027-01-11', {
+        title: 'Moved',
+        startTime: new Date('2027-01-11T14:00:00Z'),
+        endTime: new Date('2027-01-11T15:00:00Z'),
+    });
+    await except(o, master, '2027-01-18');
+    await except(o, master, '2027-01-25', { status: 'cancelled' });
+    return findOrFail(await o.calendar.getEventsByUid(master.uid), (e) => e.id === master.id);
+}
+
+// "All events" as Edit event saves it: the new times, the zone, and the rule moved with the start.
+async function moveSeries(o: Organizer, opened: CalendarEvent, to: Partial<CalendarEvent>): Promise<CalendarEvent> {
+    const master = findOrFail(await o.calendar.getEventsByUid(opened.uid), (e) => e.id === opened.id);
+    const moved = { ...master, ...to };
+    const rrule = master.rrule && shiftRRuleDays(master.rrule, master, moved);
+    const { startTime, endTime, allDay, timezone } = moved;
+    return o.calendar.updateEvent(
+        o.calendarId,
+        master.id,
+        { startTime, endTime, allDay, timezone, rrule },
+        o.user,
+        master.etag,
+    );
+}
+
+const TWO_DAYS_LATER = [
+    '2027-01-06T09:00:00.000Z Weekly',
+    '2027-01-13T14:00:00.000Z Moved',
+    '2027-01-20T09:00:00.000Z Renamed',
+    '2027-02-03T09:00:00.000Z Weekly',
+    '2027-02-10T09:00:00.000Z Weekly',
+];
+
+const later = (master: CalendarEvent, ms: number) => ({
+    startTime: new Date(master.startTime.getTime() + ms),
+    endTime: new Date(master.endTime.getTime() + ms),
+});
+
+describe('A series that moves takes its edited and cancelled dates along', () => {
+    test.each([
+        [
+            'an hour later',
+            (m: CalendarEvent) => later(m, HOUR),
+            [
+                '2027-01-04T10:00:00.000Z Weekly',
+                '2027-01-11T14:00:00.000Z Moved',
+                '2027-01-18T10:00:00.000Z Renamed',
+                '2027-02-01T10:00:00.000Z Weekly',
+                '2027-02-08T10:00:00.000Z Weekly',
+            ],
+        ],
+        [
+            'two days later',
+            (m: CalendarEvent) => later(m, 2 * DAY),
+            [
+                '2027-01-06T09:00:00.000Z Weekly',
+                '2027-01-13T14:00:00.000Z Moved',
+                '2027-01-20T09:00:00.000Z Renamed',
+                '2027-02-03T09:00:00.000Z Weekly',
+                '2027-02-10T09:00:00.000Z Weekly',
+            ],
+        ],
+        [
+            'to 10:00 in New York',
+            () => ({
+                startTime: new Date('2027-01-04T15:00:00Z'),
+                endTime: new Date('2027-01-04T16:00:00Z'),
+                timezone: 'America/New_York',
+            }),
+            [
+                '2027-01-04T15:00:00.000Z Weekly',
+                '2027-01-11T14:00:00.000Z Moved',
+                '2027-01-18T15:00:00.000Z Renamed',
+                '2027-02-01T15:00:00.000Z Weekly',
+                '2027-02-08T15:00:00.000Z Weekly',
+            ],
+        ],
+    ])(
+        'moved %s, a date at its slot takes the new one, a moved date keeps its time, a cancelled one stays',
+        async (_, to, dates) => {
+            const o = await organizer();
+            const master = await editedSeries(o);
+            await moveSeries(o, master, to(master));
+
+            expect(await shown(o.calendar, o.calendarId)).toEqual(dates);
+            // Each date it moved is a scheduling change at the write's one number.
+            const rows = storedEvents(o.calendar, o.calendarId);
+            const moved = findOrFail(rows, (e) => !e.parentEventId);
+            for (const date of rows.filter((e) => e.parentEventId)) expect(date.sequence).toBe(moved.sequence);
+        },
+    );
+
+    test('a timed series that turns all-day and back takes its renamed date along both ways', async () => {
+        const o = await organizer();
+        const master = await series(o);
+        await except(o, master, '2027-01-18');
+        const allDay = await moveSeries(o, master, {
+            allDay: true,
+            startTime: new Date('2027-01-04T00:00:00Z'),
+            endTime: new Date('2027-01-05T00:00:00Z'),
+        });
+        expect((await shown(o.calendar, o.calendarId)).filter((d) => d.endsWith('Renamed'))).toEqual([
+            '2027-01-18T00:00:00.000Z all day Renamed',
+        ]);
+
+        await moveSeries(o, allDay, {
+            allDay: false,
+            startTime: new Date('2027-01-04T09:00:00Z'),
+            endTime: new Date('2027-01-04T10:00:00Z'),
+        });
+        expect((await shown(o.calendar, o.calendarId)).filter((d) => d.endsWith('Renamed'))).toEqual([
+            '2027-01-18T09:00:00.000Z Renamed',
+        ]);
+    });
+
+    test('a set of weekdays moved a day and an hour keeps each edited date on its own day', async () => {
+        const o = await organizer();
+        const master = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;COUNT=5' });
+        await except(o, master, '2027-01-06');
+        await moveSeries(o, master, later(master, DAY + HOUR));
+        expect(await shown(o.calendar, o.calendarId)).toEqual([
+            '2027-01-05T10:00:00.000Z Weekly',
+            '2027-01-06T10:00:00.000Z Renamed',
+            '2027-01-07T10:00:00.000Z Weekly',
+            '2027-01-08T10:00:00.000Z Weekly',
+            '2027-01-11T10:00:00.000Z Weekly',
+        ]);
+    });
+
+    test('a monthly second Monday moved to the second Wednesday takes 14 June to 9 June', async () => {
+        const o = await organizer();
+        const master = await series(o, {
+            startTime: new Date('2027-01-11T09:00:00Z'),
+            endTime: new Date('2027-01-11T10:00:00Z'),
+            rrule: 'FREQ=MONTHLY;BYDAY=+2MO;COUNT=6',
+        });
+        await except(o, master, '2027-06-14');
+        await moveSeries(o, master, later(master, 2 * DAY));
+        const dates = await shown(o.calendar, o.calendarId);
+        expect(dates).toHaveLength(6);
+        expect(dates.filter((d) => d.endsWith('Renamed'))).toEqual(['2027-06-09T08:00:00.000Z Renamed']);
+    });
+
+    test('an UNTIL moved with the days keeps the last date, and its edit', async () => {
+        const o = await organizer();
+        const master = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20270125T225959Z' });
+        await except(o, master, '2027-01-25');
+        await moveSeries(o, master, later(master, 2 * DAY));
+        expect(await shown(o.calendar, o.calendarId)).toEqual([
+            '2027-01-06T09:00:00.000Z Weekly',
+            '2027-01-13T09:00:00.000Z Weekly',
+            '2027-01-20T09:00:00.000Z Weekly',
+            '2027-01-27T09:00:00.000Z Renamed',
+        ]);
+    });
+
+    test('a rule that no longer reaches an edited or a cancelled date drops it from the file', async () => {
+        const o = await organizer();
+        const master = await editedSeries(o);
+        await o.calendar.updateEvent(
+            o.calendarId,
+            master.id,
+            { rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=2' },
+            o.user,
+            master.etag,
+        );
+        expect(await shown(o.calendar, o.calendarId)).toEqual([
+            '2027-01-04T09:00:00.000Z Weekly',
+            '2027-01-11T14:00:00.000Z Moved',
+        ]);
+        expect(await fileLines(o.calendar, o.calendarId, 'RECURRENCE-ID', 'EXDATE')).toEqual([
+            'RECURRENCE-ID;TZID=Europe/Amsterdam:20270111T100000',
+        ]);
+    });
+
+    test('two dates that land on one day keep the one that stayed', async () => {
+        const o = await organizer();
+        const master = await series(o, { rrule: 'FREQ=DAILY;COUNT=5' });
+        await except(o, master, '2027-01-04', { title: 'First' });
+        await except(o, master, '2027-01-05', { title: 'Second' });
+        await moveSeries(o, master, later(master, DAY));
+        expect(await shown(o.calendar, o.calendarId)).toEqual([
+            '2027-01-05T09:00:00.000Z Second',
+            '2027-01-06T09:00:00.000Z Weekly',
+            '2027-01-07T09:00:00.000Z Weekly',
+            '2027-01-08T09:00:00.000Z Weekly',
+            '2027-01-09T09:00:00.000Z Weekly',
+        ]);
+    });
+
+    test('a date across a clock change takes its new slot in the wall clock', async () => {
+        const o = await organizer();
+        const master = await series(o, {
+            startTime: new Date('2027-03-01T09:00:00Z'),
+            endTime: new Date('2027-03-01T10:00:00Z'),
+        });
+        await except(o, master, '2027-04-05');
+        await moveSeries(o, master, later(master, HOUR));
+        expect((await shown(o.calendar, o.calendarId)).filter((d) => d.endsWith('Renamed'))).toEqual([
+            '2027-04-05T09:00:00.000Z Renamed',
+        ]);
+        expect(await fileLines(o.calendar, o.calendarId, 'RECURRENCE-ID')).toEqual([
+            'RECURRENCE-ID;TZID=Europe/Amsterdam:20270405T110000',
+        ]);
+    });
+
+    test('an edited RDATE is no date of the rule and stays as it was', async () => {
+        const o = await organizer();
+        const body = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//x//x//EN',
+            'BEGIN:VEVENT',
+            'UID:rdate@eigen',
+            'DTSTAMP:20261201T000000Z',
+            `DTSTART;TZID=${TZ}:20270104T100000`,
+            `DTEND;TZID=${TZ}:20270104T110000`,
+            'RRULE:FREQ=WEEKLY;COUNT=3',
+            `RDATE;TZID=${TZ}:20270107T100000`,
+            'SUMMARY:Weekly',
+            'END:VEVENT',
+            'BEGIN:VEVENT',
+            'UID:rdate@eigen',
+            'DTSTAMP:20261201T000000Z',
+            `RECURRENCE-ID;TZID=${TZ}:20270107T100000`,
+            `DTSTART;TZID=${TZ}:20270107T120000`,
+            `DTEND;TZID=${TZ}:20270107T130000`,
+            'SUMMARY:Extra',
+            'END:VEVENT',
+            'BEGIN:VEVENT',
+            'UID:rdate@eigen',
+            'DTSTAMP:20261201T000000Z',
+            `RECURRENCE-ID;TZID=${TZ}:20270111T100000`,
+            `DTSTART;TZID=${TZ}:20270111T100000`,
+            `DTEND;TZID=${TZ}:20270111T110000`,
+            'SUMMARY:Renamed',
+            'END:VEVENT',
+            'END:VCALENDAR',
+            '',
+        ].join('\r\n');
+        expect((await putResource(o.calendar, o.calendarId, 'rdate.ics', body)).ok).toBe(true);
+        const master = findOrFail(await o.calendar.getEventsByUid('rdate@eigen'), (e) => !e.parentEventId);
+        await moveSeries(o, master, later(master, HOUR));
+        expect(await fileLines(o.calendar, o.calendarId, 'RECURRENCE-ID', 'DTSTART;')).toEqual([
+            `DTSTART;TZID=${TZ}:20270104T110000`,
+            `RECURRENCE-ID;TZID=${TZ}:20270107T100000`,
+            `DTSTART;TZID=${TZ}:20270107T120000`,
+            `RECURRENCE-ID;TZID=${TZ}:20270111T110000`,
+            `DTSTART;TZID=${TZ}:20270111T110000`,
+        ]);
+    });
+
+    test('a key far past what the walk reaches counts as a date of the rule', async () => {
+        const o = await organizer();
+        const body = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//x//x//EN',
+            'BEGIN:VEVENT',
+            'UID:far@eigen',
+            'DTSTAMP:20261201T000000Z',
+            'DTSTART:19000101T100000Z',
+            'DTEND:19000101T110000Z',
+            'RRULE:FREQ=WEEKLY',
+            'SUMMARY:Old',
+            'END:VEVENT',
+            'BEGIN:VEVENT',
+            'UID:far@eigen',
+            'DTSTAMP:20261201T000000Z',
+            'RECURRENCE-ID:99981231T100000Z',
+            'DTSTART:99981231T100000Z',
+            'DTEND:99981231T110000Z',
+            'SUMMARY:Far',
+            'END:VEVENT',
+            'END:VCALENDAR',
+            '',
+        ].join('\r\n');
+        expect((await putResource(o.calendar, o.calendarId, 'far.ics', body)).ok).toBe(true);
+        const master = findOrFail(await o.calendar.getEventsByUid('far@eigen'), (e) => !e.parentEventId);
+        await moveSeries(o, master, later(master, HOUR));
+        expect(await fileLines(o.calendar, o.calendarId, 'RECURRENCE-ID', 'DTSTART')).toEqual([
+            'DTSTART:19000101T110000Z',
+            'RECURRENCE-ID:99981231T110000Z',
+            'DTSTART:99981231T110000Z',
+        ]);
+    });
+
+    test('a save that moves no schedule leaves every key and its bytes alone', async () => {
+        const o = await organizer();
+        const master = await editedSeries(o);
+        const keys = await fileLines(o.calendar, o.calendarId, 'RECURRENCE-ID', 'EXDATE', 'X-EIGEN-EXDATE');
+        const same = await moveSeries(o, master, {});
+        expect(same.etag).toBe(master.etag);
+
+        await o.calendar.updateEvent(o.calendarId, master.id, { title: 'Weekly sync' }, o.user, master.etag);
+        expect(await fileLines(o.calendar, o.calendarId, 'RECURRENCE-ID', 'EXDATE', 'X-EIGEN-EXDATE')).toEqual(keys);
+    });
+});
+
+// The messages one organizer's saves mail to an outside guest, delivered to a Home that stands in for that guest.
+describe("A guest's copy of a moved series holds the organizer's dates", () => {
+    const OUTSIDE = 'outside@else.test';
+
+    async function mailedPair() {
+        const o = await organizer();
+        const guest = await organizer();
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        let read = 0;
+        // Each REQUEST mailed since the last call, as the guest's Home receives it.
+        const requests = async (count: number) => {
+            await eventually(async () => sent.mock.calls.length >= read + count || undefined, 'the mails to go out');
+            const mails = sent.mock.calls.slice(read).map(([mail]) => String(mail.icalEvent?.content ?? ''));
+            read = sent.mock.calls.length;
+            return mails.map((text) => parseIcs(text.replaceAll(OUTSIDE, guest.user.email)).events);
+        };
+        const link = {
+            organizerEmail: o.user.email,
+            organizerEventId: '',
+            organizerUserId: testRef(o.user.email),
+            createByUserId: testRef(o.user.email),
+        };
+        const deliver = async (events: Awaited<ReturnType<typeof requests>>[number]) =>
+            guest.calendar.receiveRequest(events, { ...link, organizerEventId: events[0].uid });
+        return { o, guest, sent, requests, deliver };
+    }
+
+    async function invite(o: Organizer, master: CalendarEvent): Promise<CalendarEvent> {
+        const data = { attendees: [{ email: OUTSIDE, status: 'pending' as const, role: 'required' as const }] };
+        return o.calendar.updateEvent(o.calendarId, master.id, { data }, o.user, master.etag);
+    }
+
+    test('a mailed guest who gets each update ends with the dates the organizer shows', async () => {
+        const { o, guest, sent, requests, deliver } = await mailedPair();
+        try {
+            const master = await invite(o, await editedSeries(o));
+            for (const message of await requests(1)) await deliver(message);
+            await moveSeries(o, master, later(master, 2 * DAY));
+            for (const message of await requests(1)) await deliver(message);
+            expect(await shown(o.calendar, o.calendarId)).toEqual(TWO_DAYS_LATER);
+            expect(await shown(guest.calendar, guest.calendarId)).toEqual(TWO_DAYS_LATER);
+        } finally {
+            sent.mockRestore();
+        }
+    });
+
+    test('a guest who missed an update ends with the dates the organizer shows', async () => {
+        const { o, guest, sent, requests, deliver } = await mailedPair();
+        try {
+            let master = await invite(o, await editedSeries(o));
+            for (const message of await requests(1)) await deliver(message);
+            master = await moveSeries(o, master, later(master, 2 * DAY));
+            await requests(1);
+            await moveSeries(o, master, later(master, HOUR));
+            for (const message of await requests(1)) await deliver(message);
+            const dates = [
+                '2027-01-06T10:00:00.000Z Weekly',
+                '2027-01-13T14:00:00.000Z Moved',
+                '2027-01-20T10:00:00.000Z Renamed',
+                '2027-02-03T10:00:00.000Z Weekly',
+                '2027-02-10T10:00:00.000Z Weekly',
+            ];
+            expect(await shown(o.calendar, o.calendarId)).toEqual(dates);
+            expect(await shown(guest.calendar, guest.calendarId)).toEqual(dates);
+        } finally {
+            sent.mockRestore();
+        }
+    });
+});
+
+// An outside organizer's REQUESTs, as their own calendar writes them.
+describe('A moved series from an outside organizer', () => {
+    const BOSS = 'boss@else.test';
+    const at = (name: string, date: string, hour = '10') => `${name};TZID=${TZ}:${date}T${hour}0000`;
+
+    function request(me: string, stamp: string, sequence: number, blocks: string[][]) {
+        const lines = blocks.flatMap((block) => [
+            'BEGIN:VEVENT',
+            'UID:boss@else',
+            `DTSTAMP:${stamp}`,
+            `SEQUENCE:${sequence}`,
+            `ORGANIZER:mailto:${BOSS}`,
+            `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${me}`,
+            ...block,
+            'END:VEVENT',
+        ]);
+        const text = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//x//x//EN',
+            'METHOD:REQUEST',
+            ...lines,
+            'END:VCALENDAR',
+            '',
+        ];
+        return parseIcs(text.join('\r\n')).events;
+    }
+
+    async function guestOf() {
+        const g = await organizer();
+        const link = {
+            organizerEmail: BOSS,
+            organizerEventId: 'boss@else',
+            organizerUserId: testRef(BOSS),
+            createByUserId: testRef(BOSS),
+        };
+        const send = (stamp: string, sequence: number, blocks: string[][]) =>
+            g.calendar.receiveRequest(request(g.user.email, stamp, sequence, blocks), link);
+        return { g, send };
+    }
+
+    const first = [
+        [
+            at('DTSTART', '20270104'),
+            at('DTEND', '20270104', '11'),
+            'RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=4',
+            at('EXDATE', '20270125'),
+            'SUMMARY:Weekly',
+        ],
+        [at('RECURRENCE-ID', '20270111'), at('DTSTART', '20270111'), at('DTEND', '20270111', '11'), 'SUMMARY:Other'],
+        [at('RECURRENCE-ID', '20270118'), at('DTSTART', '20270118'), at('DTEND', '20270118', '11'), 'SUMMARY:Renamed'],
+    ];
+
+    test('moved to Wednesday, the copy shows each date once', async () => {
+        const { g, send } = await guestOf();
+        await send('20261201T000000Z', 0, first);
+        await send('20261202T000000Z', 1, [
+            [
+                at('DTSTART', '20270106'),
+                at('DTEND', '20270106', '11'),
+                'RRULE:FREQ=WEEKLY;BYDAY=WE;COUNT=4',
+                at('EXDATE', '20270127'),
+                'SUMMARY:Weekly',
+            ],
+            [
+                at('RECURRENCE-ID', '20270113'),
+                at('DTSTART', '20270113'),
+                at('DTEND', '20270113', '11'),
+                'SUMMARY:Other',
+            ],
+            [
+                at('RECURRENCE-ID', '20270120'),
+                at('DTSTART', '20270120'),
+                at('DTEND', '20270120', '11'),
+                'SUMMARY:Renamed',
+            ],
+        ]);
+        const moved = [
+            '2027-01-06T09:00:00.000Z Weekly',
+            '2027-01-13T09:00:00.000Z Other',
+            '2027-01-20T09:00:00.000Z Renamed',
+        ];
+        expect(await shown(g.calendar, g.calendarId)).toEqual(moved);
+
+        // The first message again is older than the copy, and changes nothing.
+        const [{ etag }] = storedEvents(g.calendar, g.calendarId);
+        await send('20261201T000000Z', 0, first);
+        expect(await shown(g.calendar, g.calendarId)).toEqual(moved);
+        expect(storedEvents(g.calendar, g.calendarId)[0].etag).toBe(etag);
+    });
+
+    test('an hour later, a date the message no longer names goes from the copy', async () => {
+        const { g, send } = await guestOf();
+        await send('20261201T000000Z', 0, first);
+        await send('20261202T000000Z', 1, [
+            [
+                at('DTSTART', '20270104', '11'),
+                at('DTEND', '20270104', '12'),
+                'RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=4',
+                at('EXDATE', '20270125', '11'),
+                'SUMMARY:Weekly',
+            ],
+            [
+                at('RECURRENCE-ID', '20270118', '11'),
+                at('DTSTART', '20270118', '11'),
+                at('DTEND', '20270118', '12'),
+                'SUMMARY:Renamed',
+            ],
+        ]);
+        expect(await shown(g.calendar, g.calendarId)).toEqual([
+            '2027-01-04T10:00:00.000Z Weekly',
+            '2027-01-11T10:00:00.000Z Weekly',
+            '2027-01-18T10:00:00.000Z Renamed',
+        ]);
+    });
+});
+
+// Two members of this server, so every message travels over the home relay.
+describe("A relayed guest's copy of a moved series", () => {
+    async function member(id: string): Promise<Organizer> {
+        const { calendar, user } = await getHome(id);
+        const calendarId = findOrFail(await calendar.getCalendars(), (c) => c.isDefault).id;
+        return { calendar, calendarId, user };
+    }
+
+    test("holds the organizer's dates and keeps the guest's own answer for one date", async () => {
+        const ctx = await getTestContext();
+        const alice = await member(ctx.alice.user.id);
+        const bob = await member(ctx.bob.user.id);
+        const attendees = [{ email: bob.user.email, status: 'pending' as const, role: 'required' as const }];
+        const master = await editedSeries(alice);
+        await alice.calendar.updateEvent(
+            alice.calendarId,
+            master.id,
+            { title: 'Relayed', data: { attendees } },
+            alice.user,
+        );
+        const copy = await eventually(
+            async () => (await bob.calendar.getEventsByUid(master.uid)).find((e) => !e.parentEventId),
+            'the invitation to reach Bob',
+        );
+        await bob.calendar.rsvp(copy.id, bob.user, { status: 'declined' });
+        await bob.calendar.rsvp(copy.id, bob.user, { status: 'accepted', scope: 'this', recurrenceDate: '2027-01-18' });
+        const answered = (events: CalendarEvent[], date: string) =>
+            events.find((e) => e.recurrenceDate === date)?.data?.attendees?.find((a) => a.ref === bob.user.id)?.status;
+        await eventually(
+            async () =>
+                answered(await alice.calendar.getEventsByUid(master.uid), '2027-01-18') === 'accepted' || undefined,
+            "Bob's answer for one date to reach Alice",
+        );
+
+        await moveSeries(alice, master, later(master, 2 * DAY));
+        const expected = TWO_DAYS_LATER.map((date) => date.replace('Weekly', 'Relayed'));
+        expect(await shown(alice.calendar, alice.calendarId)).toEqual(expected);
+        await eventually(
+            async () =>
+                JSON.stringify(await shown(bob.calendar, bob.calendarId)) === JSON.stringify(expected) || undefined,
+            "the moved series to reach Bob's copy",
+        );
+        const held = await bob.calendar.getEventsByUid(master.uid);
+        expect(answered(held, '2027-01-20')).toBe('accepted');
+        expect(
+            findOrFail(held, (e) => !e.parentEventId).data?.attendees?.find((a) => a.ref === bob.user.id)?.status,
+        ).toBe('declined');
+    });
+});
