@@ -119,7 +119,7 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
     )
     .post(
         '/drive/:ownerId/:mountId/path/:pathId/email-collaborators',
-        async ({ params, body, user }): Promise<{ sent: number }> => {
+        async ({ params, body, user }): Promise<{ failedRecipients: string[] }> => {
             requireNonGuest(user);
             const drive = await getSharedDrive(params.ownerId, user);
             return await drive.emailCollaborators(

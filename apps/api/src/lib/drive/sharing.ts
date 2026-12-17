@@ -128,7 +128,7 @@ export async function emailCollaborators(
     message: string,
     sendCopyToSelf: boolean,
     sender: User,
-): Promise<{ sent: number }> {
+): Promise<{ failedRecipients: string[] }> {
     const path = await drive.getPath(mountId, pathId);
     if (!path) throw new ApiError(404, 'Path not found');
 
@@ -137,13 +137,16 @@ export async function emailCollaborators(
     const recipients = members.filter((m) => sendCopyToSelf || m.ref !== self);
 
     const accounts = await resolveReferences(recipients.map((m) => m.ref));
-    const addresses = recipients.map(({ ref }) => mailAddressOf(ref, accounts.get(ref) ?? []));
-    const results = await Promise.allSettled(
-        addresses.flatMap((address) =>
-            address ? [sendMail(composeCollaboratorsEmail(path, subject, message, sender, address))] : [],
-        ),
+    const addresses = recipients.flatMap(({ ref }) => mailAddressOf(ref, accounts.get(ref) ?? []) ?? []);
+    const sent = await Promise.all(
+        addresses.map((address) => sendMail(composeCollaboratorsEmail(path, subject, message, sender, address))),
     );
-    return { sent: results.filter((r) => r.status === 'fulfilled' && r.value).length };
+    const failedRecipients = addresses.filter((_, index) => !sent[index]);
+    // Nobody got it, so the form has to keep the message for another try.
+    if (addresses.length && failedRecipients.length === addresses.length) {
+        throw new ApiError(500, `Delivery to ${failedRecipients.join(', ')} failed`);
+    }
+    return { failedRecipients };
 }
 
 // A chat inside a document is shared by sharing the document, whose ACL counts. A checked target is shared as it is,

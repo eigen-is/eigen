@@ -482,7 +482,7 @@ export class SharedDrive {
         subject: string | null,
         message: string,
         sendCopyToSelf: boolean,
-    ): Promise<{ sent: number }> {
+    ): Promise<{ failedRecipients: string[] }> {
         const memberships = await getMemberships(this.user.id);
         await this.requireWriteByName(mountId, pathId, memberships, 'No permission to email collaborators');
         return this.drive.emailCollaborators(mountId, pathId, subject, message, sendCopyToSelf, this.user);

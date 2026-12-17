@@ -1052,7 +1052,7 @@ export class Drive {
         message: string,
         sendCopyToSelf: boolean,
         sender: User,
-    ): Promise<{ sent: number }> {
+    ): Promise<{ failedRecipients: string[] }> {
         return emailCollaborators(this, mountId, pathId, subject, message, sendCopyToSelf, sender);
     }
 

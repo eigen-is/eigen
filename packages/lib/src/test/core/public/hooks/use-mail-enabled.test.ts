@@ -69,6 +69,18 @@ describe('useHasMailbox', () => {
         }
     });
 
+    test('answers for the address it is given, whoever is signed in', async () => {
+        for (const [user, email, hasMailbox] of [
+            [ssoMember, member.email, true],
+            [member, ssoMember.email, false],
+        ] as const) {
+            session.user = user;
+            const { latest, unmount } = await renderHook(() => useHasMailbox(email), configured(true));
+            expect(latest).toBe(hasMailbox);
+            await unmount();
+        }
+    });
+
     test('with nobody signed in, follows the server', async () => {
         session.user = null;
         for (const mailEnabled of [true, false]) {

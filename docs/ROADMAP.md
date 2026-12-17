@@ -83,7 +83,7 @@ The mail basics people expect on day one.
 
 An admin runs an organisation without the command line, people who leave included.
 
-- **Bounce mail to a deactivated address** ([#38](https://github.com/eigen-is/eigen/issues/38)) (S): Mail to a deactivated person is still delivered, so a sender never learns they left. Postfix could refuse it, or answer with whom to write instead.
+- **Name whom to write instead of a deactivated person** ([#38](https://github.com/eigen-is/eigen/issues/38)) (S, migration): Mail to a deactivated person is refused as unknown, so the sender never learns who took over. An admin could name a colleague or a team that the refusal mentions.
 - **Add users in bulk from a CSV** (S–M, route): Name, address and teams per row, each through the same create path and welcome mail.
 - **A storage quota per user** (S–M): The same shape as the team override ([QUOTA.md](QUOTA.md)).
 - **Hand a leaver's files and mail to someone else** (L): Deleting a user deletes everything they had, and nobody can transfer ownership. Needs a proposal first: moving items to another owner with their sharing and history, and a step for people who leave.

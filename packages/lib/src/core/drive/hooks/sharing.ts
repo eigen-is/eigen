@@ -81,7 +81,10 @@ export function useEmailCollaborators(ownerId: string, mountId: string) {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onSuccess: () => toast.success('Email sent'),
+        onSuccess: ({ failedRecipients }) => {
+            if (failedRecipients.length) toast.error(`Delivery to ${failedRecipients.join(', ')} failed`);
+            else toast.success('Email sent');
+        },
         onError: onMutationError,
     });
 }

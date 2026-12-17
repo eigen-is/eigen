@@ -11,17 +11,18 @@
 # reset cuts off that person's open IMAP session and nobody else's. Then the addresses the API answers Postfix for: a
 # name nobody holds is refused at RCPT, a team's address reaches each member once, an internal-only one refuses outside
 # mail, and while the API is down new mail waits at RCPT and queued mail still moves. Then deactivating a user cuts
-# off their IMAP session and refuses their password while their mail still arrives, and reactivating lets it in again.
-# Then a folder deleted over IMAP leaves search and the storage count. Then a team mailbox: its mail lands in the team's
+# off their IMAP session and refuses their password, and reactivating lets it in again. Then a folder deleted over IMAP
+# leaves search and the storage count. Then a team mailbox: its mail lands in the team's
 # Maildir alone, a member's app password opens it and sends as the team, more clients than Dovecot's default limit stay
 # open on it, two IMAP clients and the API write it at once without losing a message, and whatever ends a member's
 # access, or the mailbox, cuts off the open clients. Then a team's aliases: mail to one goes where the team's
 # address sends it, once, an internal-only team refuses outside mail there too, none of them logs in, and one removed
 # is refused at RCPT. Then a mailbox download: the zip holds a message an IMAP client left in new/ and one delivered
 # from outside, and moves nothing. Then the From a mail app writes: its own address goes out signed, a colleague's is
-# refused, and an odd shape goes out unsigned. Last, writing from an alias: the team mailbox's login sends from it on
+# refused, and an odd shape goes out unsigned. Then writing from an alias: the team mailbox's login sends from it on
 # 465 and 587 and nobody else does, and its mail leaves DKIM-signed with that From, from the web app and a mail app, and
-# keeps it in Sent.
+# keeps it in Sent. Last, mail to a deactivated person is refused at RCPT while a team's copy still reaches them, and
+# reactivating takes it again.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -31,6 +32,7 @@
 #   PROBES=47 ...                                  # the mailbox download alone
 #   PROBES=1,38,48 ...                             # whom a mail app may send as
 #   PROBES=2,3,4,5,6,38,49,50,51 ...               # who may send from which address
+#   PROBES=34,52 ...                               # deactivating a person alone
 #   HARNESS_KEEP=1 ...                             # leave the scratch install up
 #
 # Needs:  docker, openssl, nc, curl, git, unzip. The install is fresh, so the script creates the admin
@@ -1738,7 +1740,8 @@ fi
 header "Probe 33 — while the API is down, new mail waits at RCPT and queued mail still moves"
 ##############################################################################
 # With eigen-api stopped Postfix can't ask who is behind an address, so another server's RCPT to Alice and a login's
-# RCPT to an outside address both get 451, and the sender tries again. The login signs in before the stop, since
+# RCPT to an outside address both get 451, and the sender tries again. The login's names Alice herself: who may send
+# from an address is looked up first. The login signs in before the stop, since
 # signing in asks the API too. A message queued and held before the stop, then released, is routed with no lookup:
 # it waits for its parked transport, not for the resolver. Once the API is back, Alice's mail is taken and lands.
 # held_submission <marker file>: Alice signs in on 465 and sends her envelope once the file exists.
@@ -1809,7 +1812,7 @@ if should_run 33 && [ "$HAVE_LOGIN" = 1 ]; then
         fail "the message for <$held_rcpt> was not held in the queue: $(oneline "$held")"
     elif ! printf '%s\n' "$submitted" | grep -q '^235'; then
         fail "Alice's sign-in on 465 before the stop failed: $(oneline "$submitted")"
-    elif ! printf '%s\n' "$submitted" | grep -q "^451 4\.3\.0 <$RCPT_PROBE>"; then
+    elif ! printf '%s\n' "$submitted" | grep -q "^451 4\.3\.0 <$ALICE_EMAIL>"; then
         fail "with the API down, Alice's RCPT TO:<$RCPT_PROBE> on 465 did not get 451 4.3.0: $(oneline "$submitted")"
     elif ! printf '%s\n' "$down" | grep -q "^451 4\.3\.0 <$ALICE_EMAIL>" || printf '%s\n' "$down" | grep -q '^5'; then
         fail "with the API down, another server's RCPT TO:<$ALICE_EMAIL> did not get 451 4.3.0 alone: $(oneline "$down")"
@@ -1825,16 +1828,13 @@ else
 fi
 
 ##############################################################################
-header "Probe 34 — deactivating cuts off an open IMAP client and refuses the password, mail still arrives, and reactivating lets it in"
+header "Probe 34 — deactivating cuts off an open IMAP client and refuses the password, and reactivating lets it in"
 ##############################################################################
 # Deactivate keeps the password but ends the sessions and kicks IMAP, as a reset does. Dovecot's and Postfix's logins
-# ask the API, which refuses the account on its unchanged password, while mail to the address is still taken and
-# delivered. Reactivate lets the same password log in again, and the message is in the mailbox.
+# ask the API, which refuses the account on its unchanged password. Reactivate lets the same password log in again.
 if should_run 34; then
     dee_email="dee-$RUN@$MAIL_DOMAIN"
     dee_password="probe-$RUN-dee-password"
-    dee_jar="$SCRATCH/session-dee"
-    dee_subject="deactivated-probe-$RUN"
     dee_id=$(api POST /settings/users \
         "{\"name\":\"Dee\",\"email\":\"$dee_email\",\"password\":\"$dee_password\",\"role\":\"member\"}" | first_id)
     imap_idle "$dee_email" "$dee_password" "$SCRATCH/imap-dee"
@@ -1843,7 +1843,7 @@ if should_run 34; then
     alice_writer=$IDLE_WRITER alice_client=$IDLE_CLIENT
     idling=no
     if imap_idling "$SCRATCH/imap-dee" "$SCRATCH/imap-alice-34"; then idling=yes; fi
-    deactivated='' dee_cut=no alice_on=no imap_login='' submission='' incoming='' reactivated='' relogin='' copies=0
+    deactivated='' dee_cut=no alice_on=no imap_login='' submission='' reactivated='' relogin=''
     if [ "$idling" = yes ]; then
         deactivated=$(api PUT "/settings/user/$dee_id/active" '{"active":false}')
         if imap_cut "$dee_client"; then dee_cut=yes; fi
@@ -1851,14 +1851,8 @@ if should_run 34; then
         imap_login=$(imap_session "$dee_email" "$dee_password")
         anvil_reserve 1
         submission=$(smtp465 "EHLO $HELO_NAME\nAUTH PLAIN $(auth_plain "$dee_email" "$dee_password")\nQUIT\n") || true
-        deliver_mail
-        incoming=$(outside_dialog "$dee_subject" "$dee_email")
-        left_queue "$dee_subject" || true
         reactivated=$(api PUT "/settings/user/$dee_id/active" '{"active":true}')
         relogin=$(imap_session "$dee_email" "$dee_password")
-        curl -sk -c "$dee_jar" -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
-            -d "{\"email\":\"$dee_email\",\"password\":\"$dee_password\"}" "$BASE/auth/sign-in/email" || true
-        copies=$(copies_within "$dee_jar" "$dee_id" "$dee_subject")
     fi
     imap_stop "$dee_writer" "$alice_writer" "$dee_client" "$alice_client"
     if [ -z "$dee_id" ]; then
@@ -1875,16 +1869,12 @@ if should_run 34; then
         fail "Dee's unchanged password still logs in over IMAP while deactivated: $(oneline "$imap_login")"
     elif ! printf '%s\n' "$submission" | grep -q '^535'; then
         fail "Dee's unchanged password still signs in on 465 while deactivated: $(oneline "$submission")"
-    elif ! printf '%s\n' "$incoming" | grep -q '^250 2\.1\.5'; then
-        fail "another server's mail to deactivated <$dee_email> was not taken at RCPT: $(oneline "$incoming")"
     elif ! printf '%s' "$reactivated" | grep -q '"success":true'; then
         fail "Reactivate did not answer success: $(oneline "$reactivated")"
     elif ! printf '%s\n' "$relogin" | grep -q '^a1 OK'; then
         fail "Dee's password does not log in over IMAP after Reactivate: $(oneline "$relogin")"
-    elif [ "$copies" != 1 ]; then
-        fail "the mail sent to Dee while deactivated is not in her mailbox after Reactivate ($copies copies)"
     else
-        ok "Deactivate cut off Dee's IMAP client on IDLE, Alice's stayed, her password got NO and 535, her mail was delivered, and Reactivate let the same password in"
+        ok "Deactivate cut off Dee's IMAP client on IDLE, Alice's stayed, her password got NO and 535, and Reactivate let the same password in"
     fi
 else
     skip "probe 34 not selected"
@@ -2781,6 +2771,62 @@ if should_run 51; then
     fi
 else
     skip "probe 51 not selected"
+fi
+
+##############################################################################
+header "Probe 52 — mail to a deactivated person is refused at RCPT, a team's copy still reaches them, and reactivating takes it again"
+##############################################################################
+# Postfix's mailbox map finds no deactivated person, so another server and the API's own mail get 550 5.1.1 for Fay,
+# while Leavers, a team on copies with Fay alone, is expanded to her after RCPT, so her copy lands.
+if should_run 52; then
+    deliver_mail
+    team_people
+    fay_email="fay-$RUN@$MAIL_DOMAIN"
+    fay_jar="$SCRATCH/session-fay"
+    leavers="leavers-$RUN@$MAIL_DOMAIN"
+    team_subject="deactivated-team-probe-$RUN"
+    back_subject="reactivated-probe-$RUN"
+    fay_id=$(person Fay "$fay_email" "$fay_jar")
+    leavers_id=$(addressed_team Leavers "$leavers" copy "$fay_id")
+    deactivated=$(api PUT "/settings/user/$fay_id/active" '{"active":false}')
+    outside=$(outside_dialog '' "$fay_email" "$ALICE_EMAIL")
+    from_api=$(smtp25_from_api "EHLO $HELO_NAME\nMAIL FROM:<$ALICE_EMAIL>\nRCPT TO:<$fay_email>\nQUIT\n")
+    team_sent=$(outside_dialog "$team_subject" "$leavers")
+    # Reactivate only once the team's copy has had its delivery, so a slow queue can't deliver it to a reactivated Fay.
+    team_delivered=no
+    if left_queue "$team_subject"; then team_delivered=yes; fi
+    reactivated=$(api PUT "/settings/user/$fay_id/active" '{"active":true}')
+    back=$(outside_dialog "$back_subject" "$fay_email")
+    left_queue "$back_subject" || true
+    # Deactivate ended her session, so she signs in again to read her mail.
+    ADMIN_EMAIL="$fay_email" sign_in "$ALICE_PASSWORD" "$fay_jar" >/dev/null
+    team_copies=$(copies_within "$fay_jar" "$fay_id" "$team_subject")
+    back_copies=$(copies_within "$fay_jar" "$fay_id" "$back_subject")
+    if [ -z "$fay_id" ] || [ -z "$leavers_id" ]; then
+        fail "Fay or the team Leavers with <$leavers> could not be set up (Fay '$fay_id', Leavers '$leavers_id')"
+    elif ! printf '%s' "$deactivated" | grep -q '"success":true'; then
+        fail "Deactivate did not answer success: $(oneline "$deactivated")"
+    elif ! printf '%s\n' "$outside" | grep -q "^550 5\.1\.1 <$fay_email>"; then
+        fail "another server's RCPT TO <$fay_email> while she is deactivated was not refused with 550 5.1.1: $(oneline "$outside")"
+    elif [ "$(printf '%s\n' "$outside" | grep -c '^250 2\.1\.5' || true)" != 1 ]; then
+        fail "the same session did not take <$ALICE_EMAIL>: $(oneline "$outside")"
+    elif ! printf '%s\n' "$from_api" | grep -q "^550 5\.1\.1 <$fay_email>"; then
+        fail "the API's own RCPT TO <$fay_email> while she is deactivated was not refused with 550 5.1.1: $(oneline "$from_api")"
+    elif ! printf '%s\n' "$team_sent" | grep -q '^250 2\.1\.5'; then
+        fail "another server's RCPT TO <$leavers> was not taken: $(oneline "$team_sent")"
+    elif [ "$team_delivered" != yes ]; then
+        fail "the mail to <$leavers> was still in Postfix's queue 60 s later, before Reactivate"
+    elif ! printf '%s' "$reactivated" | grep -q '"success":true'; then
+        fail "Reactivate did not answer success: $(oneline "$reactivated")"
+    elif ! printf '%s\n' "$back" | grep -q '^250 2\.1\.5'; then
+        fail "another server's RCPT TO <$fay_email> after Reactivate was not taken: $(oneline "$back")"
+    elif [ "$team_copies" != 1 ] || [ "$back_copies" != 1 ]; then
+        fail "expected one copy each in Fay's mailbox, found $team_copies of the team's mail and $back_copies of the mail after Reactivate"
+    else
+        ok "deactivated Fay gets 550 5.1.1 from another server and from the API, her copy of <$leavers> lands, and after Reactivate her address takes mail again"
+    fi
+else
+    skip "probe 52 not selected"
 fi
 
 ##############################################################################

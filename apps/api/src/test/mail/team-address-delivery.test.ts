@@ -30,6 +30,7 @@ import {
     getTestContext,
     present,
 } from '../setup';
+import { setDeactivatedAt } from '../sso-test-helpers';
 
 const fresh = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
 
@@ -364,6 +365,17 @@ describe('Delivery to an address that is no team mailbox', () => {
     test("a guest's address answers 404", async () => {
         const guest = await createTestGuest('Mail Guest');
         expect((await deliver(guest.email, makeEml('To a guest'))).status).toBe(404);
+    });
+});
+
+// Postfix refuses a deactivated person's address at RCPT, but a copy-mode team's mail is expanded to them after that.
+describe('Delivery to a deactivated member', () => {
+    test('lands mail Postfix hands over for a deactivated account in its Inbox', async () => {
+        const away = await createTestUser(fresh('away'), 'testpassword123', 'Away');
+        const subject = `Team copy ${crypto.randomUUID()}`;
+        setDeactivatedAt(away.id, new Date());
+        expect((await deliver(away.email, makeEml(subject))).status).toBe(200);
+        expect(await inboxSubjects(away)).toContain(subject);
     });
 });
 

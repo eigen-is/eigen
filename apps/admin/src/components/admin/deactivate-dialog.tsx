@@ -1,9 +1,9 @@
 // Asks before an admin deactivates someone who left, or reactivates them. A user's detail opens it from its danger
-// zone, or from its Deactivated row. Deactivate is red and names what stops, every sign-in and the connected mail apps,
-// and what stays, the person's data and the mail sent to them; for a guest, the code by email and what was shared with
-// them. Reactivate says they sign in again as before.
+// zone, or from its Deactivated row. Deactivate is red and names what stops, such as every sign-in, and what stays,
+// such as the person's files. Reactivate says they sign in again as before.
 
 import { useSetUserActive } from '@workspace/lib/admin';
+import { useHasMailbox } from '@workspace/lib/public';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 
@@ -25,7 +25,7 @@ export function DeactivateDialog({ open, onOpenChange, user, guest, active }: De
             open={open}
             onOpenChange={onOpenChange}
             title={`${verb} ${user.name}`}
-            description={<ActiveText name={user.name} guest={guest} active={active} />}
+            description={<ActiveText user={user} guest={guest} active={active} />}
             onConfirm={() => setUserActive.mutateAsync({ userId: user.id, active })}
             confirmText={verb}
             destructive={!active}
@@ -33,8 +33,9 @@ export function DeactivateDialog({ open, onOpenChange, user, guest, active }: De
     );
 }
 
-function ActiveText({ name, guest, active }: { name: string; guest?: boolean; active: boolean }) {
-    const bold = <strong>{name}</strong>;
+function ActiveText({ user, guest, active }: { user: AdminUserRow; guest?: boolean; active: boolean }) {
+    const hasMailbox = useHasMailbox(user.email);
+    const bold = <strong>{user.name}</strong>;
     if (active) {
         return guest ? <>{bold} can sign in again with a code by email.</> : <>{bold} can sign in again as before.</>;
     }
@@ -51,7 +52,9 @@ function ActiveText({ name, guest, active }: { name: string; guest?: boolean; ac
             {bold} is signed out everywhere and can't sign in again, in a browser or in a mail, calendar or file app,
             until you reactivate the account. Connected mail apps are disconnected.
             <span className="mt-2 block">
-                Their files, mail and calendars stay, and mail sent to them still arrives.
+                Their files, mail and calendars stay.
+                {hasMailbox &&
+                    ' New mail to their address is refused until you reactivate them, and the sender gets an error.'}
             </span>
         </>
     );
