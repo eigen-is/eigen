@@ -38,10 +38,9 @@ import { FileDropOverlay } from '@workspace/ui/components/file-drop-overlay';
 import { Input } from '@workspace/ui/components/input';
 import { Toolbar, TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { OptionSelect } from '@workspace/ui/components/option-select';
-import { useDialogOpen } from '@workspace/ui/hooks/use-dialog-open';
+import { useDialogOpen, useMenuOpen } from '@workspace/ui/hooks/use-dialog-open';
 import { useFileDropTarget } from '@workspace/ui/hooks/use-file-drop-target';
 import { useFilePasteTarget } from '@workspace/ui/hooks/use-file-paste-target';
-import { cn } from '@workspace/ui/lib/utils';
 import { Paperclip, Send, Trash2 } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { DraftAttachments } from './draft-attachments';
@@ -459,16 +458,18 @@ export function EmailDraft({
     };
 
     // A modifier combo fires even while an input or editor is focused, and the body editor's submitOnModEnter keeps
-    // HardBreak from firing first. A dialog over the draft, such as Share & send or a form, owns its own Cmd+Enter.
+    // HardBreak from firing first. A dialog over the draft, such as Share & send or a form, owns its own Cmd+Enter. In
+    // the open From list the key picks an address, which must not go out at once.
     const dialogOpen = useDialogOpen();
-    useHotkey('Mod+Enter', () => void handleSendEmail(), { enabled: !isSending && !dialogOpen });
+    const menuOpen = useMenuOpen();
+    useHotkey('Mod+Enter', () => void handleSendEmail(), { enabled: !isSending && !dialogOpen && !menuOpen });
 
     const { targetProps, isDragging } = useFileDropTarget(uploadFiles);
     const { onPaste } = useFilePasteTarget(uploadFiles);
 
-    // An address removed while the draft is open stays shown, so the user sees what the send will be refused for.
+    // An alias removed since the draft was written stays shown, so the user sees what the send will be refused for.
     const held = mailAccountAddresses(account);
-    const fromOptions = [...held, ...(held.includes(state.from) ? [] : [state.from])].map((address) => ({
+    const fromOptions = [...new Set([...held, state.from])].map((address) => ({
         value: address,
         label: `${account.name || address} <${address}>`,
         disabled: !held.includes(address),
@@ -513,7 +514,7 @@ export function EmailDraft({
                             {shownMissing === field && <MissingError field={field} />}
                         </div>
                     ))}
-                    <div className="grid grid-cols-[4rem_1fr] items-center border-b">
+                    <div className="grid grid-cols-[4rem_minmax(0,1fr)] items-center border-b">
                         <label htmlFor="from" className="text-sm text-muted-foreground">
                             From:
                         </label>
@@ -524,10 +525,7 @@ export function EmailDraft({
                                 onChange={(address) => setField('from', address)}
                                 options={fromOptions}
                                 disabled={isSending}
-                                className={cn(
-                                    'max-w-full border-none bg-transparent px-0 shadow-none',
-                                    'dark:bg-transparent dark:hover:bg-transparent',
-                                )}
+                                className="w-full border-none px-0 text-base shadow-none data-[size=default]:h-auto md:text-sm"
                             />
                         ) : (
                             <Input

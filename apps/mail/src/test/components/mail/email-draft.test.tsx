@@ -1,7 +1,7 @@
 // A forward's parts are fetched and attached once, while the forward has no saved draft: a composer that
 // opens on the saved draft already holds them, so it fetches none of them again. The route drops them from
 // history state only once a saved draft holds them all. A send with no recipient, or with neither a subject nor a
-// message, says so under To or Subject and focuses it. Cmd+Enter sends, except while a dialog is open over the draft, and
+// message, says so under To or Subject and focuses it. Cmd+Enter sends, except while a dialog or a list is open, and
 // a running send keeps Send's label beside a spinner. Send waits for a file still on its way to the draft. A send refused
 // because the draft lost a file leaves the composer open without that chip, and the next one goes. A linked document's
 // share question names a recipient on this server with no account, unless they can read it already. A team mailbox
@@ -646,6 +646,17 @@ describe('the From of a team mailbox', () => {
         const sendDraft = await openTeamMail(desk);
         await choose('Desk <press@test.eigen.is>');
         await send();
+        expect(sentFrom(sendDraft)).toEqual(['press@test.eigen.is']);
+    });
+
+    test('Cmd+Enter sends nothing while the list of addresses is open', async () => {
+        const sendDraft = await openTeamMail(desk);
+        await press(fromField());
+        await pressModEnter();
+        expect(sendDraft).not.toHaveBeenCalled();
+        await press(options().find((o) => o.textContent === 'Desk <press@test.eigen.is>'));
+        await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+        await pressModEnter();
         expect(sentFrom(sendDraft)).toEqual(['press@test.eigen.is']);
     });
 
