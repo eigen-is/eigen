@@ -24,10 +24,21 @@ export type EmailSignature = {
     html: string;
 };
 
+// Times are epoch ms. The browser sends the start and the end, local midnight of the first day and after the last,
+// and null clears one; only the server writes `since`, when the reply turns on.
+export type AwayReply = {
+    on?: boolean;
+    since?: number;
+    start?: number | null;
+    end?: number | null;
+    html?: string;
+};
+
 export type EmailSettings = {
     signatures?: EmailSignature[];
     keyboardShortcuts?: boolean;
     autoAdvance?: 'older' | 'newer' | 'list';
+    awayReply?: AwayReply;
 };
 
 // The themes a user picks from, in the order every picker lists them. The bare list is what the settings route

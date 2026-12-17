@@ -16,6 +16,9 @@ export const SHARE_SUBJECT_MAX_LENGTH = 200;
 // The text of that mail, and of a request for access.
 export const SHARE_MESSAGE_MAX_LENGTH = 10_000;
 
+// The away reply's message, which goes to strangers, so it can't fill their inbox.
+export const AWAY_REPLY_HTML_MAX_LENGTH = 20_000;
+
 // Length of the list preview (`EmailSummary.textShort`) as stored for drafts and as served by the list route.
 export const MAIL_PREVIEW_MAX_LENGTH = 200;
 
