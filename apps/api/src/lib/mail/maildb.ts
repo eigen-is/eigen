@@ -7,8 +7,9 @@ import * as fs from 'node:fs';
 import { MAIL_PREVIEW_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import { MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { EmailFlags, EmailSummary } from '@workspace/lib/types/mail';
+import { wireAddress } from '@workspace/lib/validation';
 import type { SQL } from 'drizzle-orm';
-import { and, count, desc, eq, getTableColumns, inArray, lt, notInArray, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, gte, inArray, lt, ne, notInArray, or, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { PATHS } from '../config/paths';
 import { sanitizeFtsQuery } from '../core';
@@ -324,5 +325,28 @@ export class MailDB {
 
         const byId = new Map(this.getSummaries(ranked.map((r) => r.id)).map((r) => [r.id, r]));
         return ranked.map((r) => byId.get(r.id)).filter((r): r is EmailSummary => r !== undefined);
+    }
+
+    // Whether mail from this sender to one of the addresses, in To or Cc, arrived since then outside Junk. The index
+    // finds the sender's words in order, which an address that only starts the same matches too, so the rows decide.
+    public hasMailFromSince(fromAddress: string, since: Date, ownAddresses: ReadonlySet<string>): boolean {
+        const words = fromAddress.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 0);
+        if (words.length === 0) throw new Error(`No word of ${fromAddress} is in the index`);
+        const rows = this.db.all<{ fromAddress: string; recipientsAll: string }>(sql`
+            SELECT emails.fromAddress AS fromAddress, emails.recipientsAll AS recipientsAll
+            FROM emails_fts
+            JOIN emails ON emails.rowid = emails_fts.rowid
+            WHERE emails_fts MATCH ${`fromAddress: "${words.join(' ')}"`}
+                AND ${and(gte(schema.emails.receivedAt, since), ne(schema.emails.mailbox, MAILBOX_JUNK))}
+        `);
+        const sender = wireAddress(fromAddress);
+        // A recipient's line is its name and then its address.
+        return rows.some(
+            (row) =>
+                wireAddress(row.fromAddress) === sender &&
+                row.recipientsAll
+                    .split('\n')
+                    .some((line) => ownAddresses.has(wireAddress(line.split(' ').at(-1) ?? ''))),
+        );
     }
 }

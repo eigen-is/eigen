@@ -210,6 +210,10 @@ export class Mail {
         return this.store.search({ ...opts, mailboxes });
     }
 
+    public hasMailFromSince(fromAddress: string, since: Date, ownAddresses: ReadonlySet<string>): boolean {
+        return this.store.hasMailFromSince(fromAddress, since, ownAddresses);
+    }
+
     // -- Mailbox operations --
 
     public async mailboxesList(): Promise<MaildirMailbox[]> {
