@@ -1740,7 +1740,8 @@ fi
 header "Probe 33 — while the API is down, new mail waits at RCPT and queued mail still moves"
 ##############################################################################
 # With eigen-api stopped Postfix can't ask who is behind an address, so another server's RCPT to Alice and a login's
-# RCPT to an outside address both get 451, and the sender tries again. The login signs in before the stop, since
+# RCPT to an outside address both get 451, and the sender tries again. The login's names Alice herself: who may send
+# from an address is looked up first. The login signs in before the stop, since
 # signing in asks the API too. A message queued and held before the stop, then released, is routed with no lookup:
 # it waits for its parked transport, not for the resolver. Once the API is back, Alice's mail is taken and lands.
 # held_submission <marker file>: Alice signs in on 465 and sends her envelope once the file exists.
@@ -1811,7 +1812,7 @@ if should_run 33 && [ "$HAVE_LOGIN" = 1 ]; then
         fail "the message for <$held_rcpt> was not held in the queue: $(oneline "$held")"
     elif ! printf '%s\n' "$submitted" | grep -q '^235'; then
         fail "Alice's sign-in on 465 before the stop failed: $(oneline "$submitted")"
-    elif ! printf '%s\n' "$submitted" | grep -q "^451 4\.3\.0 <$RCPT_PROBE>"; then
+    elif ! printf '%s\n' "$submitted" | grep -q "^451 4\.3\.0 <$ALICE_EMAIL>"; then
         fail "with the API down, Alice's RCPT TO:<$RCPT_PROBE> on 465 did not get 451 4.3.0: $(oneline "$submitted")"
     elif ! printf '%s\n' "$down" | grep -q "^451 4\.3\.0 <$ALICE_EMAIL>" || printf '%s\n' "$down" | grep -q '^5'; then
         fail "with the API down, another server's RCPT TO:<$ALICE_EMAIL> did not get 451 4.3.0 alone: $(oneline "$down")"
