@@ -1,5 +1,6 @@
 // Closing a text file returns to its folder, or to Shared with me when the file was shared on its own and
-// the viewer can't read that folder (the file then heads its own breadcrumb chain).
+// the viewer can't read that folder (the file then heads its own breadcrumb chain). A file they may not open offers
+// to ask for access.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
@@ -21,7 +22,7 @@ const file = drivePath({
     name: 'notes.md',
     mimeType: 'text/markdown',
 });
-const pathInfo = { data: file };
+const pathInfo: { data?: DrivePath; error: Error | null } = { data: file, error: null };
 const folder = drivePath({
     id: 'folder-1',
     ownerId: OWNER,
@@ -57,6 +58,7 @@ afterAll(() => {
     mock.module('../../components/editor/native-file-editor', () => realEditor);
 });
 
+const { AppError } = await import('@workspace/lib/api-error');
 const { act } = await import('react');
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { CommandPaletteProvider } = await import('@workspace/ui/components/layout/app');
@@ -73,10 +75,13 @@ const auth = {
 };
 
 let unmount = async () => {};
-afterEach(() => unmount());
+afterEach(async () => {
+    await unmount();
+    pathInfo.data = file;
+    pathInfo.error = null;
+});
 
-// Opens the file, clicks Close, and answers where the app went.
-async function closeFile(): Promise<string> {
+async function openFile() {
     const router = createRouter({
         routeTree,
         history: createMemoryHistory({ initialEntries: [`/edit/${OWNER}/mount-1/file-1`] }),
@@ -94,7 +99,13 @@ async function closeFile(): Promise<string> {
         </UploadProvider>,
     );
     unmount = rendered.unmount;
-    const close = [...rendered.container.querySelectorAll('button')].find((b) => b.textContent === 'Close');
+    return { container: rendered.container, router };
+}
+
+// Opens the file, clicks Close, and answers where the app went.
+async function closeFile(): Promise<string> {
+    const { container, router } = await openFile();
+    const close = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Close');
     if (!close) throw new Error('the edit route rendered no viewer');
     await act(async () => close.click());
     return router.state.location.pathname;
@@ -106,6 +117,19 @@ test('closing a file in a readable folder goes to that folder', async () => {
 });
 
 test('closing a file shared on its own goes to Shared with me', async () => {
+    breadcrumb.data = [file];
+    expect(await closeFile()).toBe('/shared/with-me');
+});
+
+test('a file the viewer may not open offers to ask for access', async () => {
+    pathInfo.data = undefined;
+    pathInfo.error = new AppError({ error: { status: 403, value: 'No read permission' }, status: 403 });
+    const { container } = await openFile();
+    expect(container.textContent).toContain('You need access');
+});
+
+test('a file that is open stays open when a later read is refused', async () => {
+    pathInfo.error = new AppError({ error: { status: 403, value: 'No read permission' }, status: 403 });
     breadcrumb.data = [file];
     expect(await closeFile()).toBe('/shared/with-me');
 });

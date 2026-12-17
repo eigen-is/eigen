@@ -101,6 +101,9 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Fields with a limit** — the waitlist's note, an app password's name, a new calendar's name in Import to Calendar, the message of an access request and most email fields stop at what the server takes, instead of failing after the button
 - **Email collaborators** — a very long file name is cut to fit the subject, and a long message with many paragraphs sends, where the server refused both. It names the people the mail didn't reach, where it always said "Email sent". Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Teams with a long name** — a team whose name is over 200 characters opens, where its files and settings failed to load. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Team files shared with you by name** — show in **Shared with me** with a notice, and stay there after you leave the team. One shared before this update shows once its sharing changes. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **A link to a text file you may not open** — shows **You need access** with a way to ask the owner, where the page stayed blank
+- **Text files in Drive** — an open editor keeps your unsaved text when the connection drops or your access ends, where it made way for an error
 - **Your name in Personal info** — a first name of only spaces is refused, where without a last name it left your account nameless
 - **Folders deleted in a mail app** — once you open Mail, the messages of a folder you deleted in another mail app no longer show in search, where they failed to open, or count toward your storage. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Refused recipients in Mail** — when the mail server turns down some of a message's recipients, or all of them for good, Mail names them, instead of counting the message as sent to everyone or saying only that sending failed. Thanks to [Tobias Sattler](https://github.com/seitsu)

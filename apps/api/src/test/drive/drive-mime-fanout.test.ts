@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { getServerConfig } from '../../lib/config/server-config';
+import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import type { TestContext } from '../setup';
 import {
     addMember,
@@ -122,8 +123,7 @@ describe('Aggregate mime endpoint with team fan-out', () => {
     });
 
     test('a team owner is served without teams but rejected with ?teams=1 (self-only gate)', async () => {
-        // The per-team mime view (no teams param) still serves a member cross-owner — byte-identical to
-        // today. Aggregation (?teams=1) is strictly self-only, so the same team owner id is a 403.
+        // A member reads one team's files by its owner id, but only their own id adds up all their teams.
         const served = await mimeList(ctx.bob.user.sessionToken, team1Owner, false);
         expect(served.status).toBe(200);
         const items = await assertJson<DrivePath[]>(served);
@@ -133,18 +133,20 @@ describe('Aggregate mime endpoint with team fan-out', () => {
         expect(aggregated.status).toBe(403);
     });
 
-    test('a team doc also shared with a member by name is listed once, from the team drive', async () => {
+    test('a team doc also shared with a member by name is listed once', async () => {
         const dedupeDoc = await uploadFanout(ctx.alice.user.sessionToken, team1Owner, team1MountId, 'dedupe-doc.bin');
         await drivePut(ctx.alice.user.sessionToken, team1Owner, team1MountId, `path/${dedupeDoc.id}/acl`, {
             add: [{ id: ctx.bob.user.email, read: true, write: false }],
             visibility: 'private',
         });
 
-        // A member sees the team drive itself, so the entry by name adds no Shared with me row.
+        await drainHomeDeliveries();
+
+        // With ?teams=1 Bob's own list and the team drive both hold it.
         const personal = await assertJson<DrivePath[]>(
             await mimeList(ctx.bob.user.sessionToken, ctx.bob.user.id, false),
         );
-        expect(personal.some((p) => p.id === dedupeDoc.id)).toBe(false);
+        expect(personal.some((p) => p.id === dedupeDoc.id)).toBe(true);
 
         const items = await assertJson<DrivePath[]>(await mimeList(ctx.bob.user.sessionToken, ctx.bob.user.id, true));
         const matches = items.filter((p) => p.id === dedupeDoc.id);

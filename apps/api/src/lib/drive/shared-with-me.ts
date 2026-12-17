@@ -10,7 +10,6 @@ import { getEigenDocInfoByType, isFolderType, stripEigenExtension } from '@works
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { aclGrants } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseOwnerId } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { and, asc, eq } from 'drizzle-orm';
 import type { Home } from '../home';
@@ -33,10 +32,10 @@ export async function receiveSharedPathChange(
 ): Promise<void> {
     const displayName = stripEigenExtension(path.name);
     const memberships = await getMemberships(home.user.id);
-    // An owner, and a member of the team that owns the path, see it in their own drive already.
-    const owner = parseOwnerId(path.ownerId);
-    const owns = path.ownerId === home.user.id || (owner.type === 'team' && memberships.teamIds.includes(owner.id));
-    if (owns || !aclGrants(newACL, callerOf(home.user, memberships), 'read')) {
+    // Nobody gets a notice of what they did themselves, such as leaving a share or sharing with a team they are in.
+    const didItThemselves = actor === referenceOfUser(home.user);
+    // A share with a team also reaches the path's owner, who already has it in their own drive.
+    if (path.ownerId === home.user.id || !aclGrants(newACL, callerOf(home.user, memberships), 'read')) {
         const removed = sharedDb
             .delete(sharedPaths)
             .where(
@@ -50,17 +49,14 @@ export async function receiveSharedPathChange(
             .get();
         if (!removed) return;
         home.broadcast(buildDriveEvent(SSEventType.DRIVE_ACL_UNSHARED, path));
-        // A user who left a share did it themselves, and one who now sees the path in their own drive lost nothing,
-        // so neither gets a notice.
-        if (!owns && actor !== referenceOfUser(home.user)) {
-            home.notify({
-                type: 'unshare',
-                actor,
-                title: actorName ? `${actorName} removed your access` : 'Access removed',
-                body: displayName,
-                details: { pathType: path.type },
-            });
-        }
+        if (didItThemselves) return;
+        home.notify({
+            type: 'unshare',
+            actor,
+            title: actorName ? `${actorName} removed your access` : 'Access removed',
+            body: displayName,
+            details: { pathType: path.type },
+        });
         return;
     }
     // A share the home already holds keeps its date, such as when only the permission changed.
@@ -75,6 +71,7 @@ export async function receiveSharedPathChange(
         return;
     }
     home.broadcast(buildDriveEvent(SSEventType.DRIVE_ACL_SHARED, path));
+    if (didItThemselves) return;
     const info = getEigenDocInfoByType(path.type);
     const noun = info?.noun ?? info?.label.toLowerCase() ?? (isFolderType(path.type) ? 'folder' : 'file');
     home.notify({

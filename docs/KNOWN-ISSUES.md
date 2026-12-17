@@ -42,7 +42,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Sharing, teams and accounts
 
-- **A person removed from a team loses the paths shared with them by name from Shared with me** (S): They can still open them. `reconcileShares` (`apps/api/src/lib/share/reconciliation.ts`) runs when someone joins a team; run it at a removal too.
+- **Adding someone to a file can drop another person's share** (S): When a folder above the file gives Bob the same access, the next change to the file's sharing deletes his own entry, tells him his access was removed, and leaves him with nothing once the folder is unshared. `Drive.updateACLDelta` (`apps/api/src/lib/drive/drive.ts`) runs `filterRedundantACL` over the whole merged list; filter only the entries being added.
 - **Members on an international mail domain see `xn--` in their own address** (S): On a server whose own mail domain is, say, `münchen.de`, a member's account holds the `xn--` form and the screens show it as stored ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)). Show it through `cleanAddress`, first in `shownPerson` (`packages/lib/src/core/public/hooks/use-person.ts`), then where a page prints `user.email`.
 
 ## Interface

@@ -6,7 +6,7 @@ category: Sharing
 tags: [drive, sharing, permissions, collaboration]
 related: [drive/share-a-file, drive/get-started]
 order: 90
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 Drive brings shared files together in two lists: **Shared with me** shows everything other people have given you access to, and **Shared by me** shows everything you have shared with others.
@@ -29,7 +29,7 @@ To take a file someone shared with you out of your list, right-click it and choo
 
 <div class="eigen-callout">
 
-Inside a folder someone shared with you, **Move to trash** moves the owner's file to the Trash, the same as any other file you're allowed to change.
+Inside a folder someone shared with you, **Move to trash** moves the owner's file to the Trash, the same as any other file you're allowed to change. A file from a drive of your own team also shows **Move to trash**, and goes to the Trash for the whole team.
 
 </div>
 
