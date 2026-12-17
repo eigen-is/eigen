@@ -340,6 +340,51 @@ describe('A series that moves takes its edited and cancelled dates along', () =>
         ]);
     });
 
+    test('an edited RDATE keeps its time and its day where the moved rule could take it along', async () => {
+        const o = await organizer();
+        const item = (date: string, title: string) => [
+            'BEGIN:VEVENT',
+            'UID:rdates@eigen',
+            'DTSTAMP:20261201T000000Z',
+            `RECURRENCE-ID;TZID=${TZ}:${date}T100000`,
+            `DTSTART;TZID=${TZ}:${date}T100000`,
+            `DTEND;TZID=${TZ}:${date}T110000`,
+            `SUMMARY:${title}`,
+            'END:VEVENT',
+        ];
+        const body = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//x//x//EN',
+            'BEGIN:VEVENT',
+            'UID:rdates@eigen',
+            'DTSTAMP:20261201T000000Z',
+            `DTSTART;TZID=${TZ}:20270104T100000`,
+            `DTEND;TZID=${TZ}:20270104T110000`,
+            'RRULE:FREQ=MONTHLY;BYDAY=1MO;COUNT=4',
+            `RDATE;TZID=${TZ}:20270210T100000,20270302T100000`,
+            'SUMMARY:Monthly',
+            'END:VEVENT',
+            ...item('20270210', 'Extra'),
+            ...item('20270302', 'Extra on a new day'),
+            ...item('20270301', 'Edited'),
+            'END:VCALENDAR',
+            '',
+        ].join('\r\n');
+        expect((await putResource(o.calendar, o.calendarId, 'rdates.ics', body)).ok).toBe(true);
+        const master = findOrFail(await o.calendar.getEventsByUid('rdates@eigen'), (e) => !e.parentEventId);
+        // 2 March is a date of the moved rule and of the RDATE, so the edit that stayed there keeps it.
+        await moveSeries(o, master, { ...later(master, DAY), rrule: 'FREQ=MONTHLY;BYDAY=1TU;COUNT=4' });
+        expect(await editedDates(o, master)).toEqual(['2027-02-10 Extra', '2027-03-02 Extra on a new day']);
+        expect(await fileLines(o.calendar, o.calendarId, 'RECURRENCE-ID', 'DTSTART;')).toEqual([
+            `DTSTART;TZID=${TZ}:20270105T100000`,
+            `RECURRENCE-ID;TZID=${TZ}:20270210T100000`,
+            `DTSTART;TZID=${TZ}:20270210T100000`,
+            `RECURRENCE-ID;TZID=${TZ}:20270302T100000`,
+            `DTSTART;TZID=${TZ}:20270302T100000`,
+        ]);
+    });
+
     test('a key far past what the walk reaches counts as a date of the rule', async () => {
         const o = await organizer();
         const body = [

@@ -42,7 +42,7 @@ import type { Calendar } from './calendar';
 import { eventForResource } from './event-input';
 import * as events from './events';
 import { answerOrganizer } from './invite-propagation';
-import { constrainRRule, expandRecurrence } from './recurrence';
+import { constrainRRule, expandRecurrence, seriesMoves } from './recurrence';
 import { prepareResource } from './resource-store';
 import * as schema from './schema';
 import { dateOf, exceptionOf, seriesOf } from './series';
@@ -335,13 +335,10 @@ async function decideInboundRequest(
             constrainRRule(master, cut) !== series.rrule);
     // An older message, judged by its master, brings back no date the copy doesn't hold (RFC 5546 § 2.1.5).
     const stale = !!master && !isNewerRevision(master, revisions.get(null) ?? null);
-    // The message is the truth about which dates a moved series holds, so each date it names stays on its key.
-    const named = new Map<string, string>();
     const edits = new Map<string | null, VEventEdit>();
     for (const [key, parsed] of latest) {
         // A date from the guest's own cut of the series on stays cut.
         if (key && cut && key >= cut) continue;
-        if (key) named.set(key, key);
         if (key && stale && !revisions.has(key)) continue;
         const existing = held.get(key);
         // A removed date holds no list, and a date the copy doesn't hold has the series' answer, unless a move
@@ -353,7 +350,11 @@ async function decideInboundRequest(
         if (edit) edits.set(key, edit);
     }
     const masterEdit = edits.get(null);
-    if (masterEdit?.kind === 'patch') edits.set(null, { ...masterEdit, moves: named });
+    if (moving && masterEdit?.kind === 'patch') {
+        // The message is the truth about which dates a moved series holds, so each date it names keeps its key.
+        const keys = [...held.keys()].filter((key) => key !== null);
+        edits.set(null, { ...masterEdit, moves: new Map(keys.map((key) => [key, latest.has(key) ? key : null])) });
+    }
     const changed = applyEdits(component, edits);
     if (claim) {
         // A claim stands whatever the message's revision, and the occurrences just added take the link too.
@@ -714,8 +715,10 @@ async function removeThisAndFuture(calendar: Calendar, eventId: string, recurren
         const resource = events.resourceOf(calendar, eventId);
         if (!resource) throw new ApiError(404, 'Event not found');
         const rrule = truncateRRule(event.rrule, recurrenceDate, event);
+        const { moves } = seriesMoves(seriesOf(calendar, event), { ...event, rrule });
         await events.editResource(calendar, resource, (component) => {
-            patchEvent(component, null, { rrule }, events.writeContext(false));
+            const ctx = events.writeContext(false);
+            applyEdits(component, new Map([[null, { kind: 'patch', patch: { rrule }, ctx, moves }]]));
             cutGuestCopy(component, recurrenceDate);
             return true;
         });

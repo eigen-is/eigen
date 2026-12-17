@@ -46,29 +46,32 @@ export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEn
 
 // Where the organizer's move of a series takes each edited and cancelled date, by key: its own day while the new rule
 // yields it, else as many days on as the series' first date moved, else, in a monthly or yearly rule, the yielded date
-// nearest that one, at most two weeks off. A date with none goes, and of two on one key the one that stayed, else the
-// one nearest its own target, wins. An edited date at its old slot takes the new slot and another keeps its clock time,
+// nearest that one, at most two weeks off. A date with none goes (null), and of two on one key the one that stayed, else
+// the one nearest its own target, wins. A date the old rule doesn't yield, such as an RDATE's, stays as it is, unnamed. An edited date at its old slot takes the new slot and another keeps its clock time,
 // and one as long as the series stays as long as it is.
 export function seriesMoves(
     before: Series,
     after: Pick<CalendarEvent, 'startTime' | 'endTime' | 'allDay' | 'timezone' | 'rrule'>,
-): { moves: Map<string, string>; patches: Map<string, EventPatch> } {
+): { moves: Map<string, string | null>; patches: Map<string, EventPatch> } {
     const from = before.master;
     const days = (seriesDay(after).getTime() - seriesDay(from).getTime()) / DAY_MS;
     const later = (key: string, n: number) => occurrenceDateToString(new Date(Date.parse(key) + n * DAY_MS));
     const near = /FREQ=(MONTHLY|YEARLY)/i.test(after.rrule ?? '') ? NEAREST_DAYS : 0;
     const held = before.dates.flatMap((date) => (date.recurrenceDate ? [{ date, key: date.recurrenceDate }] : []));
-    const ahead = held.flatMap(({ key }) => [key, later(key, days + near)]);
+    const keys = held.map(({ key }) => key);
+    const yielded = ruleYields(from.rrule, from.startTime, from.timezone, keys);
+    const ahead = keys.flatMap((key) => [key, later(key, days + near)]);
     const yields = ruleYields(after.rrule, after.startTime, after.timezone, ahead);
-    const dates = held.map(({ date, key }) => {
+    const moving = held.filter(({ key }) => yielded(key));
+    const dates = moving.map(({ date, key }) => {
         const aim = later(key, days);
         const nearby = Array.from({ length: near }, (_, n) => [later(aim, -n - 1), later(aim, n + 1)]).flat();
         const to = [key, aim, ...nearby].find(yields);
         const off = to === key ? -1 : Math.abs(Date.parse(to ?? aim) - Date.parse(aim));
         return { date, key, to, off };
     });
-    const moves = new Map<string, string>();
-    const taken = new Set<string>();
+    const moves = new Map<string, string | null>(moving.map(({ key }) => [key, null]));
+    const taken = new Set(keys.filter((key) => !yielded(key)));
     const patches = new Map<string, EventPatch>();
     for (const { date, key, to } of dates.toSorted((a, b) => a.off - b.off)) {
         if (!to || taken.has(to)) continue;

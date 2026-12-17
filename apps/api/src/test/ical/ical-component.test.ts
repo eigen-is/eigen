@@ -1402,7 +1402,8 @@ describe('structural edits', () => {
                     overrideOn('2026-05-20'),
                 ),
             );
-            patchEvent(resource, null, { rrule: SPLIT }, CTX);
+            const moves = new Map(['2026-05-20', '2026-05-27'].map((key) => [key, null]));
+            applyEdits(resource, new Map([[null, { kind: 'patch', patch: { rrule: SPLIT }, ctx: CTX, moves }]]));
             expect(keysOf(resource)).toEqual({ overrides: [], exdates: [] });
         });
 
