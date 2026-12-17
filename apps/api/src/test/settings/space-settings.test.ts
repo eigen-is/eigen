@@ -130,11 +130,34 @@ describe('Space settings', () => {
             expect((await awayReply())?.since).toBe(NOW + 2 * DAY);
         });
 
+        // Moving the first day earlier must not reach back before the save: a sender from before it is not answered yet.
+        test('an edit of a reply that starts later moves the time', async () => {
+            setSystemTime(NOW);
+            expect((await saveReply({ on: true, start: NOW + 2 * DAY, end: null })).status).toBe(200);
+            setSystemTime(NOW + DAY);
+            expect((await saveReply({ start: NOW })).status).toBe(200);
+            expect((await awayReply())?.since).toBe(NOW + DAY);
+        });
+
         test('a time the browser sends is not stored', async () => {
-            expect((await saveReply({ on: false })).status).toBe(200);
-            setSystemTime(NOW + 3 * DAY);
-            expect((await saveReply({ on: true, since: 5 })).status).toBe(200);
-            expect((await awayReply())?.since).toBe(NOW + 3 * DAY);
+            setSystemTime(NOW);
+            expect((await saveReply({ on: true, start: null, end: null })).status).toBe(200);
+            setSystemTime(NOW + DAY);
+            expect((await saveReply({ since: 5 })).status).toBe(200);
+            expect((await awayReply())?.since).toBe(NOW);
+        });
+
+        test('a day past the last date there is is refused', async () => {
+            expect((await saveReply({ start: 8.64e15 + 1 })).status).toBe(422);
+            expect((await saveReply({ end: 8.64e15 + 1 })).status).toBe(422);
+        });
+
+        test('turning it on without a message is refused, and off it saves without one', async () => {
+            expect((await saveReply({ on: false, html: ' <p> </p> ' })).status).toBe(200);
+            expect((await saveReply({ on: true })).status).toBe(400);
+            expect((await saveReply({ on: true, html: '<p>Back soon</p>' })).status).toBe(200);
+            expect((await saveReply({ html: '' })).status).toBe(400);
+            expect(await awayReply()).toMatchObject({ on: true, html: '<p>Back soon</p>' });
         });
 
         test('a message over the limit is refused', async () => {

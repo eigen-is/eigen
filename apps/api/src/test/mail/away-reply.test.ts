@@ -315,6 +315,17 @@ describe('an away reply on delivery', () => {
         expect(replies()[0].subject).toBe('Automated reply');
     });
 
+    // The settings route refuses such a reply, so this one is handed over directly.
+    test('sends none for a reply whose message has no words', async () => {
+        const person = await getUserById(away.id);
+        if (!person) throw new Error('test user missing');
+        const home = await getUserHome(away.id);
+        for (const html of [undefined, '', ' <p> </p> ', '<p><br></p>']) {
+            const parsed = parseMail(Buffer.from(message()));
+            expect(awayReplyFor(home.mail, { user: person, reply: { on: true, html } }, parsed, Date.now())).toBeNull();
+        }
+    });
+
     test('a person gets at most 100 replies a day', async () => {
         const capped = await awayUser({ on: true, html: HTML });
         const person = await getUserById(capped.id);

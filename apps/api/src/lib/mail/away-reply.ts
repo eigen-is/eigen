@@ -23,16 +23,26 @@ const DAILY = new WindowLimiter(DAY_MS, 100);
 // Mailing lists and programs, which read no reply (RFC 3834 § 3.2).
 const PROGRAM_SENDER = /^(mailer-daemon|listserv|majordomo|owner-.*|.*-request|no-?reply)$/i;
 
-// A reply that turns on, or an ended one saved again, starts anew: whoever wrote before gets the next reply too.
+// A save while the reply is not running starts it anew, whether it turns on, was saved before its first day or has
+// ended: whoever wrote before gets the next reply too, and it never reaches back before the save.
 export function withAwayReplySince(stored: AwayReply | undefined, change: AwayReply, now: number): AwayReply {
-    const running = stored?.on === true && (stored.end == null || stored.end > now);
+    const started = Math.max(stored?.start ?? 0, stored?.since ?? 0) <= now;
+    const running = stored?.on === true && started && (stored.end == null || stored.end > now);
     return (change.on ?? stored?.on) && !running ? { ...change, since: now } : change;
+}
+
+// The message as plain text, empty when it holds no words, such as an editor's empty paragraph.
+export function awayReplyText(html = ''): string {
+    return htmlToText(html).trim();
 }
 
 // The reply to send for this mail, or null. The daily cap is taken last, so only a reply that goes out counts.
 export function awayReplyFor(mail: Mail, away: AwayRecipient, parsed: ParsedMail, now: number): OutboundMail | null {
     const { user, reply } = away;
     if (!isSpamFilterEnabled() || user.deactivatedAt || !reply?.on) return null;
+    const { html = '' } = reply;
+    const text = awayReplyText(html);
+    if (!text) return null;
     const start = Math.max(reply.start ?? 0, reply.since ?? 0);
     if (now < start || (reply.end != null && now >= reply.end)) return null;
 
@@ -49,14 +59,13 @@ export function awayReplyFor(mail: Mail, away: AwayRecipient, parsed: ParsedMail
     if (!recipients.some((recipient) => own.has(wireAddress(recipient.address ?? '')))) return null;
     if (mail.hasMailFromSince(from, new Date(start), own) || !DAILY.take(user.id)) return null;
 
-    const html = reply.html ?? '';
     const references = [parsed.references ?? []].flat();
     return {
         from: { name: user.name, address: user.email },
         to: [{ name: '', address: returnPath }],
         subject: parsed.subject ? `Auto: ${parsed.subject}` : 'Automated reply',
         html,
-        text: htmlToText(html),
+        text,
         ...(parsed.messageId && { inReplyTo: parsed.messageId, references: [...references, parsed.messageId] }),
         autoReply: true,
     };

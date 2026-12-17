@@ -9,10 +9,14 @@ import type { UserSettings, UserSettingsView } from '@workspace/lib/types/settin
 import { DOCS_TEXT_WIDTHS, USER_THEMES } from '@workspace/lib/types/settings';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest, requireSelf } from '../lib/auth/access';
+import { ApiError } from '../lib/core';
 import { getUserHome } from '../lib/home';
-import { withAwayReplySince } from '../lib/mail/away-reply';
+import { awayReplyText, withAwayReplySince } from '../lib/mail/away-reply';
 import { betterAuth } from './auth';
 import { optionalEnum } from './shared-schemas';
+
+// The last moment a Date holds, in epoch ms; past it, new Date() is Invalid Date.
+const MAX_TIME = 8.64e15;
 
 // The settings a browser reads, named one by one: the file also holds the mounts, which no browser needs.
 function ownView({ theme, email, driveView, celebrations, docsView, calendarView }: UserSettings): UserSettingsView {
@@ -41,7 +45,11 @@ export const spaceRouter = new Elysia({ name: 'space' })
             const home = await getUserHome(user.id);
             if (body.email?.awayReply) {
                 const stored = home.settings.get().email?.awayReply;
-                body.email.awayReply = withAwayReplySince(stored, body.email.awayReply, Date.now());
+                const change = body.email.awayReply;
+                if ((change.on ?? stored?.on) && !awayReplyText(change.html ?? stored?.html)) {
+                    throw new ApiError(400, 'Write the message people get');
+                }
+                body.email.awayReply = withAwayReplySince(stored, change, Date.now());
             }
             return ownView(await home.settings.set(body));
         },
@@ -64,8 +72,8 @@ export const spaceRouter = new Elysia({ name: 'space' })
                         awayReply: t.Optional(
                             t.Object({
                                 on: t.Optional(t.Boolean()),
-                                start: t.Optional(t.Union([t.Integer({ minimum: 0 }), t.Null()])),
-                                end: t.Optional(t.Union([t.Integer({ minimum: 0 }), t.Null()])),
+                                start: t.Optional(t.Union([t.Integer({ minimum: 0, maximum: MAX_TIME }), t.Null()])),
+                                end: t.Optional(t.Union([t.Integer({ minimum: 0, maximum: MAX_TIME }), t.Null()])),
                                 html: t.Optional(t.String({ maxLength: AWAY_REPLY_HTML_MAX_LENGTH })),
                             }),
                         ),
