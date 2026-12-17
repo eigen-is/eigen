@@ -25,7 +25,7 @@ The reply starts at midnight on the first day and stops at the end of the last d
 
 ## Who gets the reply
 
-The reply answers email sent to your own address, when you're in **To** or **Cc**. Someone who writes again while you're away doesn't get it a second time. Newsletters, mailing lists, automatic messages, and mail in Spam get no reply, and neither does mail sent to a team you're in.
+The reply answers email sent to your own address, when you're in **To** or **Cc**. Someone who writes again while you're away doesn't get it a second time, unless you moved their earlier email to Spam. Newsletters, mailing lists, automatic messages, and mail in Spam get no reply, and neither does mail sent to a team you're in.
 
 <div class="eigen-callout">
 

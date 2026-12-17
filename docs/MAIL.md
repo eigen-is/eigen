@@ -218,7 +218,7 @@ Only delivered mail counts as new mail ([IMAP.md](IMAP.md#only-a-delivered-messa
 
 ## An away reply answers a sender's first mail since it started
 
-A person turns on an away reply in Space's Mail settings, with a first and an optional last day and a message in HTML, stored in their settings (`EmailSettings.awayReply`). The browser sends the days as the local midnights that start the first day and end the last, so the server needs no time zone. The settings route stamps `since` when the reply turns on, or when an ended one is saved again (`withAwayReplySince`), and the reply counts from the later of the first day and `since`, so somebody who wrote that morning still gets it. It answers only mail to the person: `mailboxDeliver` (`lib/mail/mail.ts`) hands `Mail.mailboxDeliver` the person `addressOwner` just read, since the Home's copy may miss a deactivation, and a team, a role address or a guest gets no reply.
+A person turns on an away reply in Space's Mail settings, with a first and an optional last day and a message in HTML, stored in their settings (`EmailSettings.awayReply`). The browser sends the days as the local midnights that start the first day and end the last, so the server needs no time zone. The settings route stamps `since` on any save while the reply isn't running: when it turns on, before its first day or after its end (`withAwayReplySince`). The reply counts from the later of the first day and `since`, so somebody who wrote that morning still gets it, and moving the first day earlier never reaches back before the save. The route refuses turning the reply on without a message that has words, and delivery sends none without them either. It answers only mail to the person: `mailboxDeliver` (`lib/mail/mail.ts`) hands `Mail.mailboxDeliver` the person `addressOwner` just read, since the Home's copy may miss a deactivation, and a team, a role address or a guest gets no reply.
 
 The rule needs no list of who got a reply, since the index already knows. Before the store, `awayReplyFor` (`lib/mail/away-reply.ts`) asks `hasMailFromSince` whether mail from the same From arrived since the start, outside Junk and with the person's own address in To or Cc, so a copy of a team's mail on Monday doesn't stop the reply to a direct mail on Tuesday. The lookup finds the sender as one phrase on the `fromAddress` column of `emails_fts`, which keeps a mailbox that is away for months fast, and the rows decide the exact address without case. Trash counts. It runs before the store, so it never finds the mail it answers, and the daily cap of 100 replies a person (`WindowLimiter`) is taken last, so only a reply that goes out uses it.
 
@@ -233,6 +233,12 @@ Accepted: two first mails from one sender delivered at once can both get a reply
 Accepted: an address the index holds no word of, such as one of punctuation only, makes the lookup throw, and that mail gets no reply. Reopen if a real sender meets it.
 
 Accepted: the plain part keeps a link's words and drops its address. Reopen if plain-text readers ask for it.
+
+Accepted: moving a sender's mail into or out of Junk changes whether they count as answered, since the lookup skips Junk: moved in, their next mail gets another reply; moved out, it gets none. Reopen if people find that surprising.
+
+Accepted: while rspamd is down, Postfix passes mail on unscored (`milter_default_action = accept`), so spam gets replies for that time, at most 100 a day per person. Reopen if an outage sends a burst of replies to spam.
+
+Accepted: a failed send is not retried, and since the mail is stored, that sender counts as answered and gets no reply for this absence. Reopen if replies go missing.
 
 ## Postfix asks the API who is behind an address
 
