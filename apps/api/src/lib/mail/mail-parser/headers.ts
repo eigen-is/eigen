@@ -1,5 +1,6 @@
 // Reads the headers of one MIME part into typed fields: addresses, dates, content type, the threading headers and the
-// marks of mail a program sent. The sender writes most of it, so nothing here trusts a value. The part splitter calls it for every part of a message.
+// marks of mail a program sent. The sender writes most of it, so nothing here trusts a value. The part splitter calls
+// it for every part of a message.
 
 import { extname } from 'node:path';
 import type { AddressObject, EmailAddress, ParsedMail } from '@workspace/lib/types/mail';

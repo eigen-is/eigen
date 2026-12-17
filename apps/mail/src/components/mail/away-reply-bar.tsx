@@ -1,6 +1,6 @@
 // The line above the list of the user's own mailbox while their away reply is on, so a reply without a last day is not
-// forgotten: until when it runs, or from when, and a Turn off button. Turning it off asks nothing, since Space keeps the
-// message and its days for the next time.
+// forgotten: until when it runs, or from when, and a Turn off button. Turning it off asks nothing, since Space keeps
+// the message and its days for the next time.
 
 import { addDays } from '@workspace/lib/calendar/calendar-utils';
 import { formatDayMonth } from '@workspace/lib/date';

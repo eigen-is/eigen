@@ -1,7 +1,8 @@
 // The mail app's one page: a mailbox's message list beside the open message or the composer, in a detail column.
-// It reads the mailbox and the message from the URL, whose account the root route provides, and the compose prefill from
-// history state. It hands them to the list, the reader and the composer, which share one set of mail actions and
-// shortcuts. A line above the list says when Spam deletes mail, or, in the user's own mailbox, that the away reply is on.
+// It reads the mailbox and the message from the URL, whose account the root route provides, and the compose
+// prefill from history state. It hands them to the list, the reader and the composer, which share one set of mail
+// actions and shortcuts. A line above the list says when Spam deletes mail, or, in the user's own mailbox, that
+// their away reply is on.
 
 import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router';
 import { AppError, isRefusal } from '@workspace/lib/api-error';
