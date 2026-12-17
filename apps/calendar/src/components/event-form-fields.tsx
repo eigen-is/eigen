@@ -246,13 +246,11 @@ export function EventFormFields({
                         <SelectContent>
                             {calendarOptions.map((cal) => (
                                 <SelectItem key={calendarKey(cal)} value={calendarKey(cal)}>
-                                    <div className="flex items-center gap-2">
-                                        <div
-                                            className="h-3 w-3 rounded-full shrink-0"
-                                            style={{ backgroundColor: cal.color }}
-                                        />
-                                        {cal.name}
-                                    </div>
+                                    <div
+                                        className="h-3 w-3 rounded-full shrink-0"
+                                        style={{ backgroundColor: cal.color }}
+                                    />
+                                    <span>{cal.name}</span>
                                 </SelectItem>
                             ))}
                         </SelectContent>

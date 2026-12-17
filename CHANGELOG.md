@@ -163,6 +163,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Description of a new card** — its box starts about five lines high instead of two, and still grows as you type
 - **Tall text in Sheets** — text taller than its row shows its first lines on screen, as in Google Sheets, where a short row cut off its top
 - **About page** — scrolling stops at the footer, where it went on into empty space below it
+- **Long names in a select** — a name too long for a closed select, such as a calendar's or a team drive's, ends in …, where it was cut off in the middle of a word
 
 ### Security
 
