@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { AWAY_REPLY_HTML_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import { DRIVE_SORT_KEYS } from '@workspace/lib/types/drive-view';
-import type { UserSettings } from '@workspace/lib/types/settings';
+import type { AwayReply, UserSettings } from '@workspace/lib/types/settings';
 import { THEMES } from '@workspace/lib/types/settings';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, getTestContext } from '../setup';
@@ -76,5 +77,53 @@ describe('Space settings', () => {
         for (const sortKey of DRIVE_SORT_KEYS) expect((await putSettings({ driveView: { sortKey } })).status).toBe(200);
         expect((await putSettings({ theme: 'sepia' })).status).toBe(422);
         expect((await putSettings({ driveView: { sortKey: 'color' } })).status).toBe(422);
+    });
+
+    describe('the away reply', () => {
+        const DAY = 24 * 60 * 60 * 1000;
+        const NOW = new Date('2026-12-17T10:00:00Z').getTime();
+
+        async function awayReply(): Promise<AwayReply | undefined> {
+            const settings = await assertJson<UserSettings>(
+                await authedRequest(ctx.charlie.user.sessionToken, `/space/${ctx.charlie.user.id}/settings`),
+            );
+            return settings.email?.awayReply;
+        }
+
+        const saveReply = (reply: object) => putSettings({ email: { awayReply: reply } });
+
+        test('saves, and a save of one field keeps the others', async () => {
+            const reply = { on: true, start: NOW, end: NOW + 3 * DAY, html: '<p>Away</p>' };
+            expect((await saveReply(reply)).status).toBe(200);
+            expect((await saveReply({ end: NOW + 5 * DAY })).status).toBe(200);
+            expect(await awayReply()).toEqual({ ...reply, end: NOW + 5 * DAY });
+        });
+
+        test('turning it off alone keeps the message, and a null end clears the date', async () => {
+            expect((await saveReply({ on: true, end: NOW + DAY, html: '<p>Kept</p>' })).status).toBe(200);
+            expect((await saveReply({ on: false })).status).toBe(200);
+            expect(await awayReply()).toMatchObject({ on: false, html: '<p>Kept</p>' });
+
+            expect((await saveReply({ end: null })).status).toBe(200);
+            expect((await awayReply())?.end).toBeNull();
+        });
+
+        test('a day past the last date there is is refused', async () => {
+            expect((await saveReply({ start: 8.64e15 + 1 })).status).toBe(422);
+            expect((await saveReply({ end: 8.64e15 + 1 })).status).toBe(422);
+        });
+
+        test('turning it on without a message is refused, and off it saves without one', async () => {
+            expect((await saveReply({ on: false, html: ' <p> </p> ' })).status).toBe(200);
+            expect((await saveReply({ on: true })).status).toBe(400);
+            expect((await saveReply({ on: true, html: '<p>Back soon</p>' })).status).toBe(200);
+            expect((await saveReply({ html: '' })).status).toBe(400);
+            expect(await awayReply()).toMatchObject({ on: true, html: '<p>Back soon</p>' });
+        });
+
+        test('a message over the limit is refused', async () => {
+            const html = 'a'.repeat(AWAY_REPLY_HTML_MAX_LENGTH + 1);
+            expect((await saveReply({ html })).status).toBe(422);
+        });
     });
 });

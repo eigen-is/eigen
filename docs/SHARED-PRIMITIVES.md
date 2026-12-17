@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2714 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2723 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -400,7 +400,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (360)
+## Hooks (362)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -676,6 +676,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSsoDnsStep` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-sso-providers.ts |
 | `useSsoProviders` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-sso-providers.ts |
 | `useUpdateServerSettings` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-server-settings.ts |
+| `useSaveAwayReply` | `@workspace/lib/space` | packages/lib/src/core/space/hooks/use-space-settings.ts |
 | `useSaveSignature` | `@workspace/lib/space` | packages/lib/src/core/space/hooks/use-space-settings.ts |
 | `useSettingWithCopy` | `@workspace/lib/space` | packages/lib/src/core/space/hooks/use-setting-with-copy.ts |
 | `useSpaceSettings` | `@workspace/lib/space` | packages/lib/src/core/space/hooks/use-space-settings.ts |
@@ -759,13 +760,14 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useListSelection` | `@workspace/ui/hooks/use-list-selection` | packages/ui/src/hooks/use-list-selection.ts |
 | `useListVirtualizer` | `@workspace/ui/hooks/use-list-virtualizer` | packages/ui/src/hooks/use-list-virtualizer.ts |
 | `useLongPress` | `@workspace/ui/hooks/use-long-press` | packages/ui/src/hooks/use-long-press.ts |
+| `useNow` | `@workspace/ui/hooks/use-now` | packages/ui/src/hooks/use-now.ts |
 | `usePointerDrag` | `@workspace/ui/hooks/use-pointer-drag` | packages/ui/src/hooks/use-pointer-drag.ts |
 | `useReturnedSsoError` | `@workspace/ui/hooks/use-returned-sso-error` | packages/ui/src/hooks/use-returned-sso-error.ts |
 | `useScrollToIndex` | `@workspace/ui/hooks/use-scroll-to-index` | packages/ui/src/hooks/use-scroll-to-index.ts |
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (527)
+## Types (528)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -880,6 +882,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `Attendee` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `AuthContextType` | `@workspace/lib/types` | packages/lib/src/types/auth.ts |
 | `AuthUser` | `@workspace/lib/types` | packages/lib/src/types/auth.ts |
+| `AwayReply` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `BulkResult` | `@workspace/lib/types` | packages/lib/src/types/bulk.ts |
 | `CalendarEvent` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `CalendarEventOccurrence` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
@@ -1297,7 +1300,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1453)
+## Utilities & constants (1459)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1431,6 +1434,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getSheetsAppUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getSlidesAppUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getSpaceAppUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
+| `getSpaceAwayReplyUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getSpaceLogin2faUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getSpacePasswordUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getSpaceProfileUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
@@ -1517,6 +1521,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isTransferableCalendarHome` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-transfer.ts |
 | `layoutTimedEvents` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `localToUtc` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
+| `MAX_LOCAL_DATE` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `MIN_BLOCK_MINUTES` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `monthWeekLayout` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `movedTimes` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
@@ -1661,6 +1666,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `matchesCommentFilter` | `@workspace/lib/comments` | packages/lib/src/core/comments/filter.ts |
 | `APP_PASSWORD_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/auth.ts |
 | `APP_URLS` | `@workspace/lib/constants` | packages/lib/src/constants/app-urls.ts |
+| `AWAY_REPLY_HTML_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
 | `BACKUP_KEEP_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/backup.ts |
 | `BACKUP_LEVEL_NAMES` | `@workspace/lib/constants` | packages/lib/src/constants/backup.ts |
 | `BACKUP_UPLOAD_MAX_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/backup.ts |
@@ -2023,6 +2029,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `readDominantTextAlign` | `@workspace/lib/html-dom` | packages/lib/src/core/html-dom.ts |
 | `sanitizeCommentCardHtml` | `@workspace/lib/html-dom` | packages/lib/src/core/html-dom.ts |
 | `sanitizeToLightEditorHtml` | `@workspace/lib/html-dom` | packages/lib/src/core/html-dom.ts |
+| `awayReplyLastDay` | `@workspace/lib/mail` | packages/lib/src/core/mail/away-reply.ts |
+| `awayReplySentence` | `@workspace/lib/mail` | packages/lib/src/core/mail/away-reply.ts |
 | `canonicalRecipients` | `@workspace/lib/mail` | packages/lib/src/core/mail/addresses.ts |
 | `createDraftEmail` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
 | `CSS_FETCH_FUNCTIONS` | `@workspace/lib/mail` | packages/lib/src/core/mail/remote-content.ts |
@@ -2145,6 +2153,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `remainingLine` | `@workspace/lib/transfer` | packages/lib/src/core/transfer.ts |
 | `reportImportCounts` | `@workspace/lib/transfer` | packages/lib/src/core/transfer.ts |
 | `aclGrants` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
+| `awayReplyState` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `CALENDAR_SHARE_PERMISSIONS` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `CALENDAR_VIEW_MODES` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `canHaveLink` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |

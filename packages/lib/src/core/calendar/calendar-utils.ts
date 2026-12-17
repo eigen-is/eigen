@@ -17,6 +17,9 @@ import { cleanAddress } from '../../validation';
 import { dateFormatter, formatDayMonth, formatTime } from '../date';
 import { WINDOWS_ZONES } from './windows-zones';
 
+// The `max` of every `<input type="date">`: without it the year takes six digits, which Date can't parse.
+export const MAX_LOCAL_DATE = '9999-12-31';
+
 // The local day as YYYY-MM-DD, for `<input type="date">` and a view's URL; occurrenceDateToString gives the UTC day
 // that wire values carry.
 export function toLocalDateString(date: Date): string {

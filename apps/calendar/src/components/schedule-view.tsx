@@ -8,11 +8,11 @@ import { indicatorColor } from '@workspace/lib/constants/colors';
 import { dateFormatter, formatMonth, formatTime } from '@workspace/lib/date';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { EmptyState } from '@workspace/ui/components/layout/app';
+import { useNow } from '@workspace/ui/hooks/use-now';
 import { cn } from '@workspace/ui/lib/utils';
 import { eventState, eventSurfaceClasses, occurrenceKey } from './calendar-utils';
 import type { EventSurfaceProps } from './event-chip';
 import { EventDot, openRing } from './event-chip';
-import { useNow } from './hooks/use-now';
 
 type ScheduleViewProps = {
     days: readonly Date[];

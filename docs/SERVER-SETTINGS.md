@@ -216,7 +216,7 @@ A relay that takes credentials must accept TLS and present a valid certificate (
 
 `buildMailOptions()` (`mailer.ts`) holds the sender rule for every outbound mail. A message's `from` is the person it is from. Without one, it is the system's own mail and goes out from the system sender: `mail.senderName` and `mail.senderAddress`, where empty means the org name and `noreply@` the mail domain.
 
-A person on the mail domain sends as themselves when Postfix hosts the domain, or when the owner says the relay takes any address on it (`mail.relaySendsAsUsers`). Everyone else goes out "via": the From is the system sender's address with `Ada via Acme` as its name, and Reply-To is the person. A relay refuses an address it does not allow, and receivers enforce DMARC. The envelope sender follows the resolved From.
+A person on the mail domain sends as themselves when Postfix hosts the domain, or when the owner says the relay takes any address on it (`mail.relaySendsAsUsers`). Everyone else goes out "via": the From is the system sender's address with `Ada via Acme` as its name, and Reply-To is the person. A relay refuses an address it does not allow, and receivers enforce DMARC. The envelope sender follows the resolved From, except for an away reply, which has none ([MAIL.md](MAIL.md#an-away-reply-answers-people-and-never-programs)).
 
 `storedSender()` stores a sender name or address only when it differs from the derived default, for both the setup wizard and `PUT /settings/server`. So renaming the organization renames a default sender too. `POST /settings/mail/test` sends one mail from the owner to the owner, so it exercises the same rule, and answers 502 with the transport's error when it fails.
 

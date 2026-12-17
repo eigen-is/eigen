@@ -1,18 +1,25 @@
 // The personal settings of the signed-in user, such as the theme, mail preferences and the Drive or Calendar view,
 // which the apps read and save. Only a full user reads or writes them, and only their own. A save sends just the
-// fields it changes, and they merge into the stored settings.
+// fields it changes, and they merge into the stored settings. A new switch or day of the away reply starts it over.
 
+import { AWAY_REPLY_HTML_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import { CALENDAR_VIEW_MODES } from '@workspace/lib/types/calendar';
 import { DRIVE_SORT_KEYS } from '@workspace/lib/types/drive-view';
 import type { UserSettings, UserSettingsView } from '@workspace/lib/types/settings';
 import { DOCS_TEXT_WIDTHS, USER_THEMES } from '@workspace/lib/types/settings';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest, requireSelf } from '../lib/auth/access';
+import { ApiError } from '../lib/core';
 import { getUserHome } from '../lib/home';
+import { htmlToText } from '../lib/mail/mail-parser';
 import { betterAuth } from './auth';
 import { optionalEnum } from './shared-schemas';
 
-// The settings a browser reads, named one by one: the file also holds the mounts, which no browser needs.
+// The last moment a Date holds, in epoch ms; past it, new Date() is Invalid Date.
+const MAX_TIME = 8.64e15;
+
+// The settings a browser reads, named one by one: the file also holds the mounts and who got the away reply, which no
+// browser needs.
 function ownView({ theme, email, driveView, celebrations, docsView, calendarView }: UserSettings): UserSettingsView {
     return { theme, email, driveView, celebrations, docsView, calendarView };
 }
@@ -37,7 +44,13 @@ export const spaceRouter = new Elysia({ name: 'space' })
             requireNonGuest(user);
             requireSelf(params.ownerId, user.id);
             const home = await getUserHome(user.id);
-            return ownView(await home.settings.set(body));
+            const change = body.email?.awayReply;
+            if (!change) return ownView(await home.settings.set(body));
+            const { on, html = '' } = { ...home.settings.get().email?.awayReply, ...change };
+            if (on && !htmlToText(html).trim()) throw new ApiError(400, 'Add a message');
+            // With a new switch or day everybody may hear it again; a corrected message alone goes to nobody twice.
+            const startsOver = change.on !== undefined || change.start !== undefined || change.end !== undefined;
+            return ownView(await home.settings.set(startsOver ? { ...body, awayTold: undefined } : body));
         },
         {
             body: t.Object({
@@ -55,6 +68,14 @@ export const spaceRouter = new Elysia({ name: 'space' })
                         ),
                         keyboardShortcuts: t.Optional(t.Boolean()),
                         autoAdvance: t.Optional(t.Union([t.Literal('older'), t.Literal('newer'), t.Literal('list')])),
+                        awayReply: t.Optional(
+                            t.Object({
+                                on: t.Optional(t.Boolean()),
+                                start: t.Optional(t.Nullable(t.Integer({ minimum: 0, maximum: MAX_TIME }))),
+                                end: t.Optional(t.Nullable(t.Integer({ minimum: 0, maximum: MAX_TIME }))),
+                                html: t.Optional(t.String({ maxLength: AWAY_REPLY_HTML_MAX_LENGTH })),
+                            }),
+                        ),
                     }),
                 ),
                 driveView: t.Optional(

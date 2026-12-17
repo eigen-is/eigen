@@ -1,5 +1,5 @@
-// The time now, for a view that marks today or the current time, such as the month or the hour grid, so a calendar left
-// open past midnight moves on to the new day.
+// The time now, for a view that depends on it, such as a calendar that marks today or a line that says when something
+// ends, so a page left open past midnight moves on to the new day.
 
 import { useEffect, useState } from 'react';
 

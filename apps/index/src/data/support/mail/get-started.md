@@ -7,7 +7,7 @@ tags: [mail, getting-started, email, inbox]
 related: [mail/read-and-reply, mail/compose-and-send, mail/team-mailbox, drive/get-started]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 Mail is your email in Eigen. You read, write, and organize messages without leaving the browser.
@@ -62,6 +62,8 @@ The **More actions** menu (the **⋮** button) adds **Mark as unread**, **Move t
 Click **Compose** at the top of the sidebar to start a new message. To reply to one you're reading, use **Reply** or **Reply all**. See [Compose and send an email](/support/mail/compose-and-send) for the details, and [Read and reply to email](/support/mail/read-and-reply) for working through your Inbox.
 
 You can add a signature that's included on the messages you write. See [Create an email signature](/support/mail/email-signature).
+
+While you're away, an away reply can answer the people who write to you. See [Send an away reply](/support/mail/away-reply).
 
 ## Calendar invites
 

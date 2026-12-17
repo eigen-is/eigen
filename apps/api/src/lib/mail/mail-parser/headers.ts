@@ -1,5 +1,6 @@
-// Reads the headers of one MIME part into typed fields: addresses, dates, content type and the threading headers. The
-// sender writes all of it, so nothing here trusts a value. The part splitter calls it for every part of a message.
+// Reads the headers of one MIME part into typed fields: addresses, dates, content type, the threading headers and the
+// marks of mail a program sent. The sender writes most of it, so nothing here trusts a value. The part splitter calls
+// it for every part of a message.
 
 import { extname } from 'node:path';
 import type { AddressObject, EmailAddress, ParsedMail } from '@workspace/lib/types/mail';
@@ -37,6 +38,11 @@ export type PartHeaders = Pick<
     receivedDate: Date | undefined;
     // rspamd's verdict, `X-Eigen-Spam: Yes`. Our MTA strips every copy a sender wrote before rspamd adds its own.
     spam: boolean;
+    // The envelope sender from the topmost `Return-Path`, which our MTA prepends. A bounce has none, and Postfix then
+    // writes MAILER-DAEMON.
+    returnPath: string | undefined;
+    // Sent by a program or a list rather than a person (RFC 3834), so an away reply leaves it unanswered.
+    automated: boolean;
 };
 
 type HeaderLine = { key: string; value: string };
@@ -44,6 +50,10 @@ type HeaderLine = { key: string; value: string };
 // A name of printable ASCII and only space and tab around it and its value, as Postfix reads a line, so a header Postfix
 // strips can't reach us spelled with a no-break space. The greedy `.*` keeps the match linear on a long run of spaces.
 const HEADER_LINE = /^[ \t]*([!-9;-~]+)[ \t]*:[ \t]*(.*[^ \t])?[ \t]*$/;
+
+// Precedence values that mark bulk mail, and X-Auto-Response-Suppress values that ask for no away reply.
+const BULK_PRECEDENCE = new Set(['bulk', 'list', 'junk']);
+const NO_AWAY_REPLY = new Set(['all', 'oof']);
 
 // A display name made only of B-encoded words may decode to a full "Name <addr>" that needs re-parsing.
 const ENCODED_WORDS_ONLY = /^(=\?([^?]+)\?[Bb]\?[^?]*\?=)(\s*=\?([^?]+)\?[Bb]\?[^?]*\?=)*$/;
@@ -76,21 +86,31 @@ export function parseHeaders(head: Buffer): PartHeaders {
     const authenticationResults = lines
         .filter((line) => line.key === 'authentication-results')
         .map((line) => line.value);
+    // The value's first token; a regex that strips comments runs in quadratic time on a sender's '('.
+    const token = (key: string) =>
+        first(key)
+            ?.value.match(/^[\w-]*/)?.[0]
+            .toLowerCase();
+    const autoSubmitted = token('auto-submitted');
+    const suppressed = first('x-auto-response-suppress')?.value.toLowerCase().split(',') ?? [];
 
     return {
         authenticationResults,
         contentType,
         contentDisposition,
-        // The mechanism is the value's first token; a regex that strips comments runs in quadratic time on a sender's '('.
-        transferEncoding:
-            first('content-transfer-encoding')
-                ?.value.match(/^[\w-]*/)?.[0]
-                .toLowerCase() ?? '',
+        transferEncoding: token('content-transfer-encoding') ?? '',
         contentId: last('content-id'),
         subject: subject && libmime.decodeWords(subject),
         date,
         receivedDate,
         spam: first(SPAM_HEADER.toLowerCase())?.value.toLowerCase() === 'yes',
+        // Only the outer brackets go: a quoted local part may hold a `>` of its own, before another address.
+        returnPath: first('return-path')?.value.replace(/^<(.*)>$/, '$1'),
+        automated:
+            (autoSubmitted !== undefined && autoSubmitted !== 'no') ||
+            lines.some((line) => line.key.startsWith('list-')) ||
+            BULK_PRECEDENCE.has(token('precedence') ?? '') ||
+            suppressed.some((value) => NO_AWAY_REPLY.has(value.trim())),
         from: addresses('from').at(-1),
         replyTo: addresses('reply-to').at(-1),
         to: oneOrMany(addresses('to')),

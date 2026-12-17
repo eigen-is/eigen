@@ -2,7 +2,7 @@
 // and notes. The dialogs own the state; this file moves an end along with its start date, keeps it after a new start
 // time, hands them only whole dates, and turns the fields into the start and end a save sends.
 
-import { addDays, occurrenceDateToString, toLocalDateString } from '@workspace/lib/calendar';
+import { addDays, MAX_LOCAL_DATE, occurrenceDateToString, toLocalDateString } from '@workspace/lib/calendar';
 import { NEW_EVENT_MINUTES } from '@workspace/lib/constants/calendar';
 import type { CalendarOption } from '@workspace/lib/types/calendar';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
@@ -285,8 +285,7 @@ function DateField({ label, value, min, onChange, disabled, className }: DateFie
                 type="date"
                 value={emptied ? '' : value}
                 min={min}
-                // Without it the year takes six digits, which Date can't parse.
-                max="9999-12-31"
+                max={MAX_LOCAL_DATE}
                 onChange={(e) => {
                     setEmptied(!e.target.value);
                     if (e.target.value) onChange(e.target.value);

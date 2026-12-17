@@ -4,7 +4,7 @@
 
 The checklist is the public sheet [Checklist Google Workspace-alternatieven](https://docs.google.com/spreadsheets/d/1J4jPJWUT8hyIvvoR8Qvuv2nEQOTDX1mJsSNM5ZBdw6w/edit?gid=0#gid=0), first published 14 October 2026 and updated 21 October 2026. Follow the Money wrote it from their own needs, for an organisation of about 80 people. It holds no scores and no priorities, so the score says only whether Eigen does a thing, not how much it matters. The requirements in the tables are short English renderings of the Dutch rows. The numbers count from the first requirement, so number 1 is row 7 of the sheet.
 
-Each row was checked in the code, not only in the docs, at commit `989411aa0` on branch `home-relay`; the 106 newer commits on develop change only row 93. A status means:
+Each row was checked in the code, not only in the docs, at commit `989411aa0` on branch `home-relay`; the 106 newer commits on develop change only rows 65 and 93. A status means:
 
 | Status | Meaning |
 |---|---|
@@ -23,7 +23,7 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Security | 13 | 5 | 1 | 5 | 2 |
 | Admin | 26 | 10 | 4 | 12 | 0 |
 | Supplier | 19 | 3 | 3 | 11 | 2 |
-| Webmail | 19 | 10 | 3 | 6 | 0 |
+| Webmail | 19 | 11 | 3 | 5 | 0 |
 | Calendar | 17 | 5 | 3 | 9 | 0 |
 | Contacts and tasks | 4 | 3 | 1 | 0 | 0 |
 | Documents | 22 | 14 | 6 | 2 | 0 |
@@ -36,7 +36,7 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Platforms | 15 | 4 | 5 | 6 | 0 |
 | Migration | 5 | 1 | 2 | 2 | 0 |
 | Integrations | 5 | 1 | 0 | 4 | 0 |
-| **Total** | **228** | **90** | **35** | **99** | **4** |
+| **Total** | **228** | **91** | **35** | **98** | **4** |
 
 ## Where the gaps are, and which ones have a plan
 
@@ -52,7 +52,7 @@ Most gaps have no plan. The proposals that do exist cover a handful of rows each
 | [PROPOSAL_CALENDAR_IMPORT.md](proposals/PROPOSAL_CALENDAR_IMPORT.md) | File import built, subscriptions not; ROADMAP.md row "Calendar subscriptions" | Subscribing to an outside calendar feed (row 82) | Sharing a calendar with outside people (row 81) |
 | [PROPOSAL_PORTABLE_DOCUMENTS.md](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md) | Not built; ROADMAP.md row | A document downloaded as one file and uploaded on any Eigen server (row 55, in part) | Chat rooms have no export |
 | [PROPOSAL_EXTERNAL_MAIL_PROVIDER.md](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md) | Not built, waits for SSO's Microsoft and Google sign-in; a [ROADMAP.md](ROADMAP.md#p1-high-value-per-effort-start-next) P1 row | Eigen's Mail on a mailbox at another provider, which eases a migration | A one-shot IMAP import (row 220), which it calls separate, smaller work |
-| [PROPOSAL_STALWART_MAIL.md](proposals/PROPOSAL_STALWART_MAIL.md) | Not built; [MAIL.md § What we could add next](MAIL.md#what-we-could-add-next) names it, waiting until a user asks for JMAP | Its open questions list Sieve, which would bring mail rules and an away reply (rows 63 and 65) | Sieve is deferred inside the proposal too |
+| [PROPOSAL_STALWART_MAIL.md](proposals/PROPOSAL_STALWART_MAIL.md) | Not built; [MAIL.md § What we could add next](MAIL.md#what-we-could-add-next) names it, waiting until a user asks for JMAP | Its open questions list Sieve, which would bring mail rules (row 63) | Sieve is deferred inside the proposal too |
 | [DOCS-TODO.md](DOCS-TODO.md) "Suggesting mode (track changes)" | Not built, size XL | Suggested changes in Docs (row 128), and part of who changed what (row 112) | |
 | ROADMAP.md "Search: full chat history", "Search: calendar events", "Comments: a mention sends no mail" | Not built, each small | Rows 187, 92 and 127 | |
 
@@ -61,7 +61,7 @@ On 15 November 2026 the owner turned the gaps an organisation meets first into r
 | Pack | What it brings | Checklist rows |
 |---|---|---|
 | [Security pack](ROADMAP.md#security-pack) | In build order: requiring 2FA, a log of sign-ins and admin actions, password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 29 to 37 |
-| [Mail pack](ROADMAP.md#mail-pack) | Spam filtering, aliases for a person, search by date and attachment, folders in the web app, forwarding, an away reply and rules, conversation view, Autoconfig and Autodiscover | 9, 20, 59, 62 to 65, 67, 70, 74, 75, 217, 218 |
+| [Mail pack](ROADMAP.md#mail-pack) | Spam filtering, aliases for a person, search by date and attachment, folders in the web app, forwarding and rules, conversation view, Autoconfig and Autodiscover | 9, 20, 59, 62 to 64, 67, 70, 74, 75, 217, 218 |
 | [Admin pack](ROADMAP.md#admin-pack) | Bulk import, a quota per user, handing a leaver's files to someone else | 22, 25, 39, 113, 114, 219 |
 | [Calendar pack](ROADMAP.md#calendar-pack) | Every other week, reminders, a video link to an outside meeting server, private and free events, colleagues' free time, working hours, week start, subscriptions, search | 82, 84 to 87, 89, 90, 92, 93, 174 |
 
@@ -79,7 +79,7 @@ These gaps still have no proposal and no roadmap row:
 Not every gap is worth closing. The checklist measures Google Workspace parity, and part of it is not what Eigen is for. The gaps fall in four groups.
 
 - **Small fixes every organisation expects.** Each is a small unit, and most build on what exists: search mail by date and attachment (the index stores both), folders in the web app, every other week and reminders in Calendar, forgot password by mail, CSV in Sheets, and Autoconfig on the mail domain. They are spread over the packs and P1 so each lands with its domain.
-- **What blocks an organisation of 80 people.** Spam filtering, aliases and team addresses, forwarding and an away reply, a view-and-comment role, handing over a leaver's files, and public links, which users ask for more than anything else. These are the larger rows of the packs and P1.
+- **What blocks an organisation of 80 people.** Spam filtering, aliases and team addresses, forwarding, a view-and-comment role, handing over a leaver's files, and public links, which users ask for more than anything else. These are the larger rows of the packs and P1.
 - **Connect, don't build.** Video is a link to a Jitsi or BigBlueButton server the admin names (calendar pack). AI is phase 2 of [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md): the user's own assistant works on their data over MCP, under their rights, and Eigen sends nothing to a provider it chose. Notifications on desktop and phone come from a service worker with web push, not from native apps.
 - **Say no out loud.** Native desktop and mobile apps, ISO certification, failover, end-to-end encryption, booking pages, custom emoji, live transcription and password expiry. The supplier rows are not a code question: who stands behind Eigen, a hosting partner or funding, decides them.
 
@@ -170,7 +170,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 62 | Forward mail automatically | No | Forward is a button only | [Mail pack](ROADMAP.md#mail-pack) |
 | 63 | Rules to tag or forward mail | No | No Sieve and no rules | [Mail pack](ROADMAP.md#mail-pack) |
 | 64 | Folders and/or labels | Partly | Folders show and take messages by move or drag, but a new folder can be made only in an IMAP client. No labels | [Mail pack](ROADMAP.md#mail-pack) |
-| 65 | An automatic away reply | No | | [Mail pack](ROADMAP.md#mail-pack) |
+| 65 | An automatic away reply | Yes | Set in Space under Mail, with a first and an optional last day. Each sender gets it once, while the spam filter runs | |
 | 66 | A mail signature | Yes | Set in Space under Mail | |
 | 67 | Conversation view | No | The list is flat, one row per message | [Mail pack](ROADMAP.md#mail-pack) |
 | 68 | Full-text search of the mailbox | Yes | SQLite full-text search, from the folder's search box and ⌘K | |

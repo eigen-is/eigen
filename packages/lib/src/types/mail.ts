@@ -91,6 +91,9 @@ export type ParsedMail = {
     authenticationResults?: string[] | undefined;
     // rspamd's spam verdict on the message's own headers.
     spam?: boolean | undefined;
+    // The envelope sender our MTA wrote, and whether a program or a list sent the mail.
+    returnPath?: string | undefined;
+    automated?: boolean | undefined;
 };
 
 export type EmailSummary = {
