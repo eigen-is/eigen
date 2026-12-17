@@ -6,6 +6,7 @@
 // because the draft lost a file leaves the composer open without that chip, and the next one goes. A linked document's
 // share question names a recipient on this server with no account, unless they can read it already.
 import { afterEach, describe, expect, jest, mock, test } from 'bun:test';
+import type { Editor } from '@tiptap/react';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
@@ -564,4 +565,39 @@ test("a running send keeps Send's label beside a spinner and ignores another cli
     await act(async () => sendButton?.click());
     expect(submitted).not.toHaveBeenCalled();
     form.remove();
+});
+
+test('a reply opens with the caret above the quote, and Enter in the quote makes room for an answer', async () => {
+    await renderUnderRoute(
+        createElement(EmailDraft, {
+            email: null,
+            prefillDraft: {
+                subject: 'RE: Lunch',
+                html: '<p>Bob wrote:</p><blockquote><p>Soup?<br>Bread?</p></blockquote>',
+                repliedToId: 'm1',
+            },
+            sendDraft: async () => {},
+            onAutoSave: async () => savedForward,
+            isSending: false,
+            onPreparingSendChange: () => {},
+            onAttachingChange: () => {},
+            filePickerOpen: false,
+            onFilePickerOpenChange: () => {},
+        }),
+    );
+    const body: (HTMLElement & { editor?: Editor }) | null = document.querySelector('.ProseMirror');
+    const editor = body?.editor;
+    if (!editor) throw new Error('no editor');
+    expect(document.activeElement === body).toBe(true);
+    await act(async () => void editor.commands.insertContent('Hi Bob'));
+    const question = document.querySelector('blockquote p')?.firstChild;
+    if (!question) throw new Error('no quote');
+    await act(async () => {
+        editor.commands.setTextSelection(editor.view.posAtDOM(question, 'Soup?'.length));
+        body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        editor.commands.insertContent('Yes');
+    });
+    expect(editor.getHTML()).toStartWith(
+        '<p>Hi Bob</p><p>Bob wrote:</p><blockquote><p>Soup?</p></blockquote><p>Yes</p><blockquote><p>Bread?</p></blockquote>',
+    );
 });

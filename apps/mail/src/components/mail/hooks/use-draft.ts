@@ -5,6 +5,7 @@
 
 import { useBlocker } from '@tanstack/react-router';
 import { AppError, rethrowUntoasted } from '@workspace/lib/api-error';
+import { showBlankLines } from '@workspace/lib/html';
 import type { MailAccount } from '@workspace/lib/mail';
 import { flattenAddresses, useMailAccount } from '@workspace/lib/mail';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
@@ -211,20 +212,7 @@ function stringToAddressObject(text: string): AddressObject | undefined {
     return { value, text };
 }
 
-// TipTap's own form of an empty paragraph, so its first normalization doesn't read as an edit and trip the auto-save.
-const EMPTY_PARA = '<p><br></p>';
-
-// Mirrors TipTap getText() over the blocks LightEditor exposes (p, blockquote, ul/ol/li), so the seeded bodyText stays
-// close to what the editor emits and the fingerprint holds on first interaction.
-function plainSignature(sig: string | undefined): string {
-    if (!sig) return '';
-    return sig
-        .replace(/<\/(p|li|blockquote|ul|ol)>\s*/gi, '\n\n')
-        .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<[^>]+>/g, '')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
-}
+const BLANK_LINE = '<p><br></p>';
 
 function initFields(
     email: EmailDraft | null,
@@ -255,7 +243,6 @@ function initFields(
             messageId: email.messageId,
         };
     }
-    const sigText = plainSignature(signatureHtml);
     if (prefillDraft) {
         // A reply or forward opens on an empty paragraph above its quote, where the user types.
         return {
@@ -263,8 +250,8 @@ function initFields(
             cc: addressObjectToString(prefillDraft.cc),
             bcc: addressObjectToString(prefillDraft.bcc),
             subject: prefillDraft.subject || '',
-            body: `${EMPTY_PARA}${signatureHtml ? `${signatureHtml}${EMPTY_PARA}` : ''}${prefillDraft.html || ''}`,
-            bodyText: sigText ? `${sigText}\n\n${prefillDraft.text || ''}` : prefillDraft.text || '',
+            body: `${BLANK_LINE}${signatureHtml ? `${signatureHtml}${BLANK_LINE}` : ''}${prefillDraft.html || ''}`,
+            bodyText: prefillDraft.text || '',
             attachments: [],
             driveReferences: prefillDraft.driveReferences ?? [],
             inReplyTo: prefillDraft.inReplyTo,
@@ -278,8 +265,8 @@ function initFields(
         cc: '',
         bcc: '',
         subject: '',
-        body: signatureHtml ? `${EMPTY_PARA}${signatureHtml}` : '',
-        bodyText: sigText ? `\n\n${sigText}` : '',
+        body: signatureHtml ? `${BLANK_LINE}${signatureHtml}` : '',
+        bodyText: '',
         attachments: [],
         driveReferences: [],
     };
@@ -325,7 +312,7 @@ function fieldsToDraft(f: DraftFields, account: MailAccount): NewDraft {
         bcc: stringToAddressObject(f.bcc),
         subject: f.subject,
         text: f.bodyText,
-        html: f.body,
+        html: showBlankLines(f.body),
         inReplyTo: f.inReplyTo,
         references: f.references,
         repliedToId: f.repliedToId,

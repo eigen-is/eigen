@@ -11,6 +11,11 @@ describe('renderEigenEmail', () => {
         expect(html).toContain('<p>body</p>');
     });
 
+    test('draws a blank line of the body, which a mail client gives no height without a line break', () => {
+        const html = renderEigenEmail({ title: 'T', bodyHtml: '<p>a</p><p></p><p>b</p>' });
+        expect(html).toContain('<p>a</p><p><br></p><p>b</p>');
+    });
+
     test('escapes title', () => {
         const html = renderEigenEmail({ title: '<script>x</script>', bodyHtml: '' });
         expect(html).not.toContain('<script>x</script>');

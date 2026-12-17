@@ -34,6 +34,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Large mailboxes** — marking mail read, moving, deleting and receiving it no longer hold up the server for everyone. A mail app marking 10,000 messages read is done at once, where it took about 4 seconds
 - **Links in Mail** — a link in a mail opens in a new tab, where it took the place of Mail, and a web address written as plain text in a formatted mail can be clicked too
 - **Quotes in Mail** — quoted text in a mail you read or sent has a line at its left and grey italic text, as when you write a reply, where it was only indented. A quote the sender styled keeps its own look
+- **Answering between the lines in Mail** — press Enter in the quoted text of a reply to answer right there, where it took three Enters, and more in some mails. Shift+Enter adds a line to the quote
+- **Replying in Mail** — the cursor is in your reply as it opens, so you can type at once
 - **Messages you replied to in Mail** — the reply arrow sits at the left of the message in the list, below the unread dot, where it was beside the date
 - **Plain-text mail** — it shows with the blank lines, indents and spaces its sender typed
 - **Very heavy mails** — a mail with over 2 MB of formatting, or one that takes over 5 seconds to prepare, shows as plain text, with **Download original** above it. A draft that heavy is not opened, so its formatting is never lost
@@ -102,6 +104,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Your name in Personal info** — a first name of only spaces is refused, where without a last name it left your account nameless
 - **Folders deleted in a mail app** — once you open Mail, the messages of a folder you deleted in another mail app no longer show in search, where they failed to open, or count toward your storage. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Refused recipients in Mail** — when the mail server turns down some of a message's recipients, or all of them for good, Mail names them, instead of counting the message as sent to everyone or saying only that sending failed. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Blank lines in Mail** — a blank line in a reply or its quote is one line high, where it was two, and the blank lines you type reach the people you write to
+- **Mail read as plain text** — the plain-text version of a mail you send marks quoted lines with `>` and list items with a dash or number
 - **Share & send in Mail** — the button you pressed shows a spinner while the mail goes out, where all buttons only turned grey
 - **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again
 - **Mails that don't open** — Mail says why and offers **Try again**, where it said "Email not found"
