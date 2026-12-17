@@ -61,12 +61,13 @@ export class LocalStorage implements StorageBackend {
         await fsPromises.mkdir(this.resolve(key), { recursive: true });
     }
 
+    // Durable, as the row that names newKey is, so a power loss never keeps that row without the rename.
     public async rename(oldKey: string, newKey: string): Promise<void> {
         const newPath = this.resolve(newKey);
         // The target's folder is made first, so an ENOENT can only mean the source is gone.
         await this.mountDir.mkdir(path.dirname(newPath));
         try {
-            await this.mountDir.rename(this.resolve(oldKey), newPath);
+            await this.mountDir.renameDurable(this.resolve(oldKey), newPath);
         } catch (error) {
             if (isEnoent(error)) throw new ApiError(404, 'Cannot rename: source path not found');
             throw error;
