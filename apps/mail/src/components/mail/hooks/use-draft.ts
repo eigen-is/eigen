@@ -1,13 +1,14 @@
 // The composer's state for one draft and its auto-save. A save fires a short while after the fields
 // drift from what the server has, and once more when the composer closes; a tab closed before that
 // asks first. The prefill of a reply or forward counts as saved, so a draft only reaches Drafts once
-// the user changes something.
+// the user changes something. A closed composer leaves no copy of its draft in the tab once the last save is in.
 
+import { useQueryClient } from '@tanstack/react-query';
 import { useBlocker } from '@tanstack/react-router';
 import { AppError, rethrowUntoasted } from '@workspace/lib/api-error';
 import { showBlankLines } from '@workspace/lib/html';
 import type { MailAccount } from '@workspace/lib/mail';
-import { flattenAddresses, mailAccountAddresses, useMailAccount } from '@workspace/lib/mail';
+import { flattenAddresses, mailAccountAddresses, removeEmailDetails, useMailAccount } from '@workspace/lib/mail';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type {
     AddressObject,
@@ -95,6 +96,7 @@ export function useDraft({
     onSave,
     onDraftIdAssigned,
 }: UseDraftOptions): Draft {
+    const queryClient = useQueryClient();
     const account = useMailAccount();
     const [state, dispatch] = useReducer(draftReducer, undefined, () =>
         savedState(initFields(account, email, prefillTo, prefillDraft, signatureHtml)),
@@ -137,11 +139,15 @@ export function useDraft({
         return () => clearTimeout(timer);
     }, [state]);
 
-    // Closing the composer saves what the debounce has not reached yet, and its id must not reopen the composer.
+    // Closing the composer saves what the debounce has not reached yet, and its id must not reopen the composer. The
+    // tab's copy then goes, or the draft would open on it after a colleague saved. A failed save keeps it.
     useEffect(() => {
         return () => {
             latestRef.current.onDraftIdAssigned = undefined;
-            runSave().catch(rethrowUntoasted);
+            runSave().then(() => {
+                const { id } = latestRef.current.state.fields;
+                if (id) removeEmailDetails(queryClient, account.ownerId, [id]);
+            }, rethrowUntoasted);
         };
     }, []);
 

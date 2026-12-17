@@ -112,7 +112,7 @@ An `.eml` import takes its time from the topmost `Received:` header, else `Date:
 
 A draft is an ordinary message file in Drafts, and every save, autosave included, rewrites the whole file. Nothing beside the file needs merging when it is read, and a mail client sees the draft as a normal message. The save request is the whole draft, so a field it leaves out is cleared. Attachments stay on the server, and the request names the ones to keep by file name and size, not by position, which shifts once a part is dropped.
 
-The composer saves 2.5 s after the last edit and once more when it closes. A closing tab can't send a large draft, since a `keepalive` request stops at 64 KB, so the tab asks before it closes while an edit hasn't reached the server.
+The composer saves 2.5 s after the last edit and once more when it closes. A closing tab can't send a large draft, since a `keepalive` request stops at 64 KB, so the tab asks before it closes while an edit hasn't reached the server. Once that last save is in, the tab drops its copy of the draft, so a draft opens on what the server has. A save writes the whole draft, so a composer that opened on an old copy would undo what a colleague or another tab saved since, sender and attachments included. When that save failed, the copy stays and the draft opens with the text once more, but only a new edit saves it ([ROADMAP.md](ROADMAP.md#nothing-typed-or-uploaded-gets-lost)).
 
 The file also keeps what never goes out. The Bcc stays, as in any client's Sent copy. `X-Eigen-Replied-To` names the message a reply answers, because the index has no Message-ID to find it from `In-Reply-To`. Linked Drive documents sit in the HTML between `<!--eigen-refs:…-->` markers, so the composer can turn them back into chips ([MEDIA-REFERENCES.md](MEDIA-REFERENCES.md)). A mail client can write that block too, so `cutDraftReferences` (`reference-links.ts`) reads it as untrusted input: no regex, every field checked, every id passed through `isSafePathSegment`. Anything wrong leaves the HTML as plain links.
 
@@ -120,7 +120,7 @@ A save to a message that is no longer a draft answers 409, under the same lock a
 
 When a mail client edits a draft, it saves a new message and deletes the old one. A composer that started that draft, such as a reply still open, writes the old id again on its next save, so there are two drafts and no text is lost (`mail-draft-file.test.ts`).
 
-Accepted: two tabs on one draft, or two members in one draft of a team mailbox, overwrite each other, and two sends of one draft at the same moment both mail. Reopen if people lose draft text this way.
+Accepted: two tabs with one draft open, or two members of a team mailbox, overwrite each other, and two sends of one draft at the same moment both mail. Reopen if people lose draft text this way.
 
 Accepted: a colleague who saves a draft while it is being sent keeps their newer version in Drafts, where it can be sent as a second mail, since moving it to Sent would lose what they typed. Reopen if a customer gets two answers this way.
 

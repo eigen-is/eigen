@@ -1,0 +1,333 @@
+// A draft from its list row to the server and back, over the real hooks and a server of our own that keeps drafts as
+// Eigen's does: a save writes the whole draft into Drafts, wherever it was. A draft opens on what the server has, so
+// nothing a colleague or another tab saved since is written over, whether or not this tab heard of it.
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
+import type { QueryClient } from '@tanstack/react-query';
+import { waitUntil } from '@workspace/lib/test/wait-until';
+import type { DraftUpdateOptions, EmailDraft, NewDraft } from '@workspace/lib/types/mail';
+import { SSEventType } from '@workspace/lib/types/sse';
+import { type } from '@workspace/ui/test/form-contract';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { renderInDocument } from '@workspace/ui/test/render-in-document';
+
+// A desktop window, where the list and the composer sit side by side.
+installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
+
+// happy-dom lays nothing out, and the virtualizer draws no row in a scroller 0 px tall.
+const elementPrototype = HTMLElement.prototype;
+const clientHeight = Object.getOwnPropertyDescriptor(elementPrototype, 'clientHeight');
+Object.defineProperty(elementPrototype, 'clientHeight', { configurable: true, get: () => 600 });
+
+const ME = 'a1b2'.repeat(8);
+const session = { isAuthenticated: true, user: { id: ME, email: 'jan@example.org', name: 'Jan' } };
+const realAuth = { ...(await import('@workspace/lib/auth')) };
+mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
+
+const addressed = (address: string) => ({ value: [{ name: '', address }], text: address });
+const AT = new Date('2026-01-05T14:30:00Z');
+
+function draft(id: string, subject: string, body: string, fields: Partial<EmailDraft> = {}): EmailDraft {
+    return {
+        id,
+        subject,
+        fromShort: 'Jan',
+        fromAddress: 'jan@example.org',
+        toShort: 'ada@example.com',
+        toAddress: 'ada@example.com',
+        recipientsAll: 'ada@example.com',
+        textShort: body,
+        date: AT,
+        receivedAt: AT,
+        isRead: true,
+        isFlagged: false,
+        isDraft: true,
+        isReplied: false,
+        hasAttachments: false,
+        mailbox: 'Drafts',
+        size: 1,
+        from: addressed('jan@example.org'),
+        to: addressed('ada@example.com'),
+        attachments: [],
+        html: `<p>${body}</p>`,
+        text: body,
+        ...fields,
+    };
+}
+
+// What the server holds and every request it got as `METHOD route`. A test may hold a request's answers, or have the
+// server refuse it.
+const server = {
+    mail: new Map<string, EmailDraft>(),
+    asked: [] as string[],
+    held: new Map<string, (() => void)[]>(),
+    refuses: new Set<string>(),
+};
+
+function answer(method: string, route: string, body: string): unknown {
+    if (route === 'mailboxes') {
+        return [
+            { path: 'INBOX', flags: ['\\Inbox'], total: 0, unread: 0 },
+            { path: 'Drafts', flags: ['\\Drafts'], total: 2, unread: 0 },
+        ];
+    }
+    if (route.startsWith('mailbox/')) {
+        const mailbox = route.slice('mailbox/'.length);
+        const emails = [...server.mail.values()].filter((email) => email.mailbox.toLowerCase() === mailbox);
+        return { emails, nextCursor: null };
+    }
+    if (method === 'PUT' && route === 'message/draft') {
+        const { mail, keepAttachments = [] }: { mail: NewDraft } & DraftUpdateOptions = JSON.parse(body);
+        const id = mail.id ?? 'new-1';
+        const attachments = (server.mail.get(id)?.attachments ?? []).filter((part) =>
+            keepAttachments.some((kept) => kept.filename === part.filename && kept.size === part.size),
+        );
+        const { subject = '', html = '', text = '', from, to } = mail;
+        server.mail.set(id, draft(id, subject, text, { html, from, to, attachments }));
+        return server.mail.get(id);
+    }
+    if (route.startsWith('message/')) return server.mail.get(route.slice('message/'.length));
+    return undefined;
+}
+
+const realFetch = globalThis.fetch;
+globalThis.fetch = Object.assign(
+    async (input: string | URL | Request, init?: RequestInit) => {
+        const { pathname } = new URL(input instanceof Request ? input.url : String(input));
+        if (pathname === '/p/config') return Response.json({ mailEnabled: true, mailDomain: 'example.org' });
+        if (pathname === `/home/${ME}/my-teams`) return Response.json([]);
+        const method = init?.method ?? 'GET';
+        const route = pathname.replace(`/mail/${ME}/`, '');
+        const request = `${method} ${route}`;
+        server.asked.push(request);
+        if (server.refuses.has(request)) return new Response('The server is busy', { status: 503 });
+        const held = server.held.get(request);
+        if (held) await new Promise<void>((resolve) => held.push(resolve));
+        const answered = answer(method, route, String(init?.body ?? ''));
+        return answered === undefined ? new Response('Not found', { status: 404 }) : Response.json(answered);
+    },
+    { preconnect: () => {} },
+);
+
+afterAll(() => {
+    globalThis.fetch = realFetch;
+    if (clientHeight) Object.defineProperty(elementPrototype, 'clientHeight', clientHeight);
+    mock.module('@workspace/lib/auth', () => realAuth);
+});
+
+const { act, createElement } = await import('react');
+const { useQueryClient } = await import('@tanstack/react-query');
+const { handleMailSSEvent } = await import('@workspace/lib/mail');
+const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
+const { PreviewProvider } = await import('@workspace/ui/components/preview-provider');
+const { routeTree } = await import('../../routeTree.gen');
+
+beforeEach(() => {
+    server.mail = new Map([
+        ['offer', draft('offer', 'Offer', 'What Jan wrote')],
+        ['lunch', draft('lunch', 'Lunch', 'Soup?')],
+    ]);
+    server.asked.length = 0;
+    server.held.clear();
+    server.refuses.clear();
+});
+let unmount = async () => {};
+afterEach(() => unmount());
+
+// The app's query client, which an event from the server writes to.
+let queryClient: QueryClient | undefined;
+function KeepQueryClient() {
+    queryClient = useQueryClient();
+    return null;
+}
+const tell = (hear: (queryClient: QueryClient) => unknown) =>
+    act(async () => {
+        if (!queryClient) throw new Error('no query client');
+        hear(queryClient);
+    });
+
+// A back or forward settles on the history's next tick, then the router loads the entry it lands on.
+const settle = (action: () => void) =>
+    act(async () => {
+        action();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+async function openDrafts() {
+    const auth = {
+        isAuthenticated: true,
+        isLoading: false,
+        user: { ...session.user, emailVerified: true, createdAt: AT, updatedAt: AT },
+        login: async () => ({ success: true }),
+        logout: async () => {},
+    };
+    const history = createMemoryHistory({ initialEntries: [`/${ME}/drafts`] });
+    const router = createRouter({ routeTree, history, context: { auth } });
+    await router.load();
+    ({ unmount } = await renderInDocument(
+        createElement(PreviewProvider, null, createElement(KeepQueryClient), createElement(RouterProvider, { router })),
+    ));
+    await waitUntil(() => row('Offer') !== undefined, 'the list');
+    return { forward: () => settle(() => history.forward()) };
+}
+
+const hold = (request: string) => server.held.set(request, []);
+async function release(request: string) {
+    const held = server.held.get(request) ?? [];
+    server.held.delete(request);
+    await settle(() => {
+        for (const resolve of held) resolve();
+    });
+}
+
+const click = (target: Element | null | undefined) =>
+    settle(() => {
+        if (!target) throw new Error('nothing to click');
+        target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+const row = (subject: string) =>
+    [...document.querySelectorAll('.eigen-list-item')].find((item) => item.textContent?.includes(subject));
+const button = (label: string) =>
+    [...document.querySelectorAll('button')].find(
+        (b) => b.textContent === label || b.getAttribute('aria-label') === label,
+    );
+async function menuItem(subject: string, label: string) {
+    await act(async () =>
+        row(subject)?.dispatchEvent(
+            new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+        ),
+    );
+    const item = () => [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === label);
+    await waitUntil(() => item() !== undefined, `the menu to offer ${label}`);
+    return item();
+}
+
+const shows = (text: string) => document.body.textContent?.includes(text) === true;
+function subjectField(): HTMLInputElement {
+    const element = document.getElementById('subject');
+    if (!(element instanceof HTMLInputElement)) throw new Error('no composer');
+    return element;
+}
+const composer = () => waitUntil(() => document.getElementById('subject') !== null, 'the composer');
+const written = () => document.querySelector('[contenteditable="true"]')?.textContent;
+
+describe('a draft someone saved after this tab closed it', () => {
+    // A colleague in a team mailbox, or the same person in another tab.
+    const colleagueSaves = () =>
+        server.mail.set(
+            'offer',
+            draft('offer', 'Offer', 'What Bob wrote', {
+                from: addressed('press@example.org'),
+                attachments: [
+                    {
+                        filename: 'quote.pdf',
+                        contentType: 'application/pdf',
+                        size: 3,
+                        index: 0,
+                        content: new Uint8Array(),
+                    },
+                ],
+            }),
+        );
+
+    test.each<[string, (queryClient: QueryClient) => unknown]>([
+        [
+            'heard the event',
+            (client) =>
+                handleMailSSEvent(
+                    {
+                        type: SSEventType.MAIL_DRAFT_UPDATED,
+                        ownerId: ME,
+                        email: draft('offer', 'Offer', 'What Bob wrote'),
+                    },
+                    client,
+                ),
+        ],
+        ['lost the stream and got it back', (client) => client.invalidateQueries()],
+        ['heard nothing', () => {}],
+    ])('opens as it is now, in a tab that %s', async (_what, hear) => {
+        await openDrafts();
+        await click(row('Offer'));
+        await composer();
+        await click(button('Close'));
+        colleagueSaves();
+        await tell(hear);
+
+        hold('GET message/offer');
+        await click(row('Offer'));
+        expect(document.querySelector('[aria-label="Loading"]')).not.toBeNull();
+        expect(document.getElementById('subject')).toBeNull();
+        await release('GET message/offer');
+        await composer();
+        expect(written()).toBe('What Bob wrote');
+
+        await type(subjectField(), 'Our offer');
+        await click(button('Close'));
+        expect(server.mail.get('offer')).toMatchObject({
+            subject: 'Our offer',
+            html: '<p>What Bob wrote</p>',
+            from: { value: [{ address: 'press@example.org' }] },
+            attachments: [{ filename: 'quote.pdf' }],
+        });
+    });
+
+    test("opens as it is now from the browser's Forward", async () => {
+        const page = await openDrafts();
+        await click(row('Offer'));
+        await composer();
+        await click(button('Close'));
+        colleagueSaves();
+        await page.forward();
+        await composer();
+        expect(written()).toBe('What Bob wrote');
+    });
+
+    test('opens as it is now after a forward quoted it', async () => {
+        await openDrafts();
+        await click(await menuItem('Offer', 'Forward'));
+        await composer();
+        colleagueSaves();
+        await click(row('Offer'));
+        await waitUntil(() => subjectField().value === 'Offer', 'the draft');
+        expect(written()).toBe('What Bob wrote');
+    });
+
+    test('says why it does not open, and not with the text this tab had', async () => {
+        await openDrafts();
+        await click(row('Offer'));
+        await composer();
+        await click(button('Close'));
+        server.refuses.add('GET message/offer');
+        await click(row('Offer'));
+        // The query tries once more, after a second.
+        await waitUntil(() => shows('The server is busy'), 'the reason');
+        expect(document.getElementById('subject')).toBeNull();
+    });
+});
+
+describe('a draft reopened after typing', () => {
+    async function typeAndClose() {
+        await openDrafts();
+        await click(row('Offer'));
+        await composer();
+        await type(subjectField(), 'Our offer');
+        await click(button('Close'));
+    }
+
+    test('shows what was typed while the closing save is on its way', async () => {
+        hold('PUT message/draft');
+        await typeAndClose();
+        await click(row('Offer'));
+        await composer();
+        expect(subjectField().value).toBe('Our offer');
+        await release('PUT message/draft');
+        expect(subjectField().value).toBe('Our offer');
+    });
+
+    test('shows what was typed though the closing save failed', async () => {
+        server.refuses.add('PUT message/draft');
+        await typeAndClose();
+        await click(row('Offer'));
+        await composer();
+        expect(subjectField().value).toBe('Our offer');
+    });
+});

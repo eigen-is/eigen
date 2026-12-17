@@ -93,8 +93,8 @@ export function invalidateEmailDetails(queryClient: QueryClient, ownerId: string
     queryClient.invalidateQueries(detailsOf(ownerId, ids));
 }
 
-// A deleted message's previews go with it, or an id seen again would show the parts it had. A copy on screen stays
-// until it closes: TanStack fetches a removed query on screen again, and the server answers 404.
+// For a deleted message and a closed draft. The previews go too, or an id seen again would show the parts it had. A
+// copy on screen stays until it closes: TanStack fetches a removed query on screen again, and the server answers 404.
 export function removeEmailDetails(queryClient: QueryClient, ownerId: string, ids: readonly string[]): void {
     queryClient.removeQueries({ ...detailsOf(ownerId, ids), type: 'inactive' });
 }
