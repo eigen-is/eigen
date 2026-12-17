@@ -164,7 +164,7 @@ describe.skipIf(!runSlow)('seed-demo', () => {
         const seedStart = new Date();
         try {
             // Env mirrors the real demo box: production mode, EIGEN_DEMO, and an https API_URL —
-            // which makes better-auth __Secure--prefix its cookies, pinning the seeder's handling.
+            // which gives the login cookie its __Host- name, pinning the seeder's handling.
             const env: Record<string, string | undefined> = {
                 ...process.env,
                 EIGEN_DATA_ROOT: root,

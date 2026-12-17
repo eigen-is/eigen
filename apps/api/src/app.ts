@@ -101,6 +101,14 @@ export const app = new Elysia({
     // CORS stops no form post and no WebSocket, so another site's page could use a person's login or sign them in to an
     // account of its own. DAV reads no cookie, and its clients may name an origin.
     .onRequest(({ request: { headers, method, url } }) => {
+        // To a browser a name behind odd whitespace, such as the byte A0, is no __Host- name, so a sibling subdomain can
+        // set it. A cookie that looks like ours and is not must never reach the sign-in.
+        if (/[^\S\t ][\t ]*__Host-/.test(headers.get('cookie') ?? '')) {
+            throw new ApiError(
+                400,
+                "Another site set a false login cookie. Clear this site's cookies and sign in again",
+            );
+        }
         const origin = headers.get('origin');
         if (origin === null || getTrustedOrigins().includes(origin)) return;
         if (!headers.has('upgrade') && ['GET', 'HEAD', 'OPTIONS'].includes(method)) return;
