@@ -25,7 +25,6 @@ const AUTO_SAVE_DEBOUNCE_MS = 2500;
 
 type DraftFields = {
     id?: string;
-    // One of the account's addresses, which the server checks again at the send.
     from: string;
     to: string;
     cc: string;
