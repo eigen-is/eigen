@@ -307,6 +307,8 @@ A person on an event is someone Eigen knows, a member named by their id in the l
 
 Accepted: a CalDAV client that adds a team's address is not refused, as no address a PUT adds is (`stampForAddress`), and the line gets no stamp, so on a server that hosts the team's address it reaches nobody, with a team mailbox or without: no member gets a copy and no mail goes out. Reopen if teams are invited from phones.
 
+Accepted: a deactivated member still gets the copy, and the organizer only sees that they have not answered. Updates and cancellations travel the same way, so skipping them would leave a wrong calendar after Reactivate. Reopen if organizers keep inviting people who left.
+
 ## A linked copy is an ordinary resource with the organizer's stamp
 
 An invitation to a member puts a linked copy into their default calendar ([§ An invitation reaches a member as a copy](#an-invitation-reaches-a-member-as-a-copy-and-a-mailbox-as-mail)). Out is `invite-propagation.ts`, in is `invitations.ts`, mail is `imip.ts`. The copy is a resource whose VEVENTs carry `X-EIGEN-ORGANIZER-EVENT` and `X-EIGEN-ORGANIZER-USER`, projected to the indexed `organizerEventId` and `organizerUserId` columns. `findLinkedEvents` looks a copy up by that pair among its own VEVENTs only, a master or each date of a copy of single dates, because an override inherits the link and would otherwise answer for its series.
