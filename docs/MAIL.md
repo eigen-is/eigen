@@ -216,29 +216,29 @@ Accepted: when the API dies after it stored a message but before `eigen-deliver`
 
 Only delivered mail counts as new mail ([IMAP.md](IMAP.md#only-a-delivered-message-is-new-mail)) and raises a notification, though never for a team mailbox. An imported `.eml` lands unread, raises nothing and runs no invitation, since this server never checked its signature.
 
-## An away reply answers a sender's first mail since it started
+## An away reply goes to each sender once
 
-A person turns on an away reply in Space's Mail settings, with a first and an optional last day and a message in HTML, stored in their settings (`EmailSettings.awayReply`). The browser sends the days as the local midnights that start the first day and end the last, so the server needs no time zone. The settings route stamps `since` on any save while the reply isn't running: when it turns on, before its first day or after its end (`withAwayReplySince`). The reply counts from the later of the first day and `since`, so somebody who wrote that morning still gets it, and moving the first day earlier never reaches back before the save. The route refuses turning the reply on without a message that has words, and delivery sends none without them either. It answers only mail to the person: `mailboxDeliver` (`lib/mail/mail.ts`) hands `Mail.mailboxDeliver` the person `addressOwner` just read, since the Home's copy may miss a deactivation, and a team, a role address or a guest gets no reply.
+A person turns on an away reply in Space's Mail settings, with a first and an optional last day and a message. Delivery answers: after a mail is stored in the inbox, `sendAwayReply` (`lib/mail/away-reply.ts`) decides, and nothing waits for it, because `eigen-deliver` gives up after 30 seconds and Postfix would deliver the mail again. Only a mail to the person gets an answer. A team, a role address and a guest have no reply, and a deactivated person's stops, which is why delivery hands over the person `addressOwner` just read and not the Home's older copy.
 
-The rule needs no list of who got a reply, since the index already knows. Before the store, `awayReplyFor` (`lib/mail/away-reply.ts`) asks `hasMailFromSince` whether mail from the same From arrived since the start, outside Junk and with the person's own address in To or Cc, so a copy of a team's mail on Monday doesn't stop the reply to a direct mail on Tuesday. The lookup finds the sender as one phrase on the `fromAddress` column of `emails_fts`, which keeps a mailbox that is away for months fast, and the rows decide the exact address without case. Trash counts. It runs before the store, so it never finds the mail it answers, and the daily cap of 100 replies a person (`WindowLimiter`) is taken last, so only a reply that goes out uses it.
+Who got the reply is a list of addresses in the person's own settings (`UserSettings.awayTold`), which no browser reads. The mailbox can't answer that question: a sender's list post or their own away reply is earlier mail too, and it got no answer. The settings route empties the list on a save that changes the switch or a day, so everybody may hear the new dates, while a corrected message goes to nobody twice. An address joins the list before the send, so a failure leaves somebody untold and never tells them twice. A person sends at most 100 replies a day, and a full list (`AWAY_TOLD_MAX`) sends no more, which bounds the file.
 
-Everything that isn't a person writing gets no reply (RFC 3834): mail without a From or with an empty Return-Path, as a bounce has, a From or Return-Path that is the person's own, a program's (`MAILER-DAEMON`, `listserv`, `majordomo`, `owner-*`, `*-request`, `noreply`) or the server's own sender, and mail the parser marks `automated` for `Auto-Submitted`, any `List-*` header, `Precedence: bulk`, `list` or `junk`, or `X-Auto-Response-Suppress` naming All or OOF. The parser reads the Return-Path from the topmost header, which Postfix's pipe to `eigen-deliver` prepends. Spam and a deactivated person get none either, and no reply goes out while the spam filter is off, since without its verdict the reply would answer spam and forged senders.
+The days are stored as the midnights that start the first and end the last, in the time zone of the browser that saved them, so the server needs none. Space sends only the fields that changed, or a message corrected in another time zone would move the days, and a tab that missed a Turn off in Mail would turn the reply on again.
 
-The reply goes to the Return-Path, from the person, as `Auto:` and the sender's subject, or `Automated reply` without one, in the sender's thread when the mail has a Message-ID, with a plain part from `htmlToText`. The mailer sends it with an empty envelope sender, `MAIL FROM:<>`, and `Auto-Submitted: auto-replied`, `X-Auto-Response-Suppress: All` and `Precedence: bulk`, so neither a bounce nor another away reply answers it; `docker/test-mail-hardening.sh` checks both ends (probe 53). Nothing waits for the send, because `eigen-deliver` gives up after 30 seconds and Postfix would deliver the mail again. A throw while deciding is logged, and the mail is stored. While the reply is on and before its end, Mail shows a line above the list of the person's own mailbox, with Turn off, since a reply without a last day is easy to forget.
+## An away reply answers people and never programs
 
-Accepted: the first mail counts by From, not Return-Path, because a mailing service sends each mail with a bounce address of its own. Reopen if people get the reply on every mail from one sender.
+The reply goes out only while the spam filter runs, since without its verdict it would answer spam and forged senders. A bounce, a mailing list, a program's address and mail that says a program sent it get none (RFC 3834), and neither does mail without the person's own address in To or Cc, so five absent members of a team don't all answer one mail to it. The parser reads those marks into `automated`, and the envelope sender from the topmost Return-Path, which Postfix writes. `away-reply.test.ts` and `mail-parser.test.ts` name every case.
 
-Accepted: two first mails from one sender delivered at once can both get a reply, since neither is in the index when the other looks. A first mail deleted for good brings a second reply, a first mail over the daily cap gets none and still counts, and a restart empties the cap. Reopen if senders complain.
+The reply goes to the envelope sender, in the sender's thread, with an empty envelope sender of its own and the headers that mark it automatic, so neither a bounce nor another away reply answers it. Probe 53 of `docker/test-mail-hardening.sh` checks both ends.
 
-Accepted: an address the index holds no word of, such as one of punctuation only, makes the lookup throw, and that mail gets no reply. Reopen if a real sender meets it.
+Accepted: an invitation or a share notice that Eigen sends in a colleague's name gets the reply, since it comes from that colleague's address and tells them something useful. Reopen if people find it odd.
 
-Accepted: the plain part keeps a link's words and drops its address. Reopen if plain-text readers ask for it.
+Accepted: two first mails from one sender within the same moment can both get a reply, since the list is written to disk first. Reopen if senders complain.
 
-Accepted: moving a sender's mail into or out of Junk changes whether they count as answered, since the lookup skips Junk: moved in, their next mail gets another reply; moved out, it gets none. Reopen if people find that surprising.
+Accepted: some relays refuse an empty envelope sender, Amazon SES among them, and then no reply leaves the server. Sending from the person's address would bring every bounce to their inbox. Reopen if a relay many self-hosters use refuses it.
 
-Accepted: while rspamd is down, Postfix passes mail on unscored (`milter_default_action = accept`), so spam gets replies for that time, at most 100 a day per person. Reopen if an outage sends a burst of replies to spam.
+Accepted: while rspamd is down, Postfix passes mail on unscored (`milter_default_action = accept`), so spam can get replies, within the daily limit. Reopen if an outage sends a burst of them.
 
-Accepted: a failed send is not retried, and since the mail is stored, that sender counts as answered and gets no reply for this absence. Reopen if replies go missing.
+Accepted: in a time zone further west than the one they were saved in, the days show one day early in Space and Mail, while the reply keeps its times. Reopen if travellers report it.
 
 ## Postfix asks the API who is behind an address
 
@@ -391,8 +391,7 @@ Accepted: there is no setting to turn it off. Reopen if a self-hoster must keep 
 - Make, rename and delete folders in the web app, which today only a mail client can.
 - Forwarding and filter rules, a conversation view, and aliases for a person.
 - The refusal of mail to a deactivated person naming a colleague or a team to write to instead, set by an admin, once somebody asks for it ([#38](https://github.com/eigen-is/eigen/issues/38)).
-- Separate away replies for people inside and outside the organization, and one only for the person's contacts, as Gmail, Outlook and Fastmail offer.
-- An away reply from the alias a mail was sent to, once a person has aliases.
+- Separate away replies for people inside and outside the organization.
 - rspamd rejecting the worst spam at the door, where it only goes to Junk today. The score, and whether to greylist, wait until real servers have measured theirs, because a rejected good mail is lost for good ([#18](https://github.com/eigen-is/eigen/issues/18)).
 - rspamd learning from a move into or out of Junk in a mail client, through a Dovecot hook that applies the web app's rule.
 - rspamd signing outbound DKIM and ARC in place of OpenDKIM, with automatic key rotation, for a DNS change on every server. It may add no `Authentication-Results` above the one invitations rely on ([CALENDAR.md](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)).

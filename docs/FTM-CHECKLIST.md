@@ -4,7 +4,7 @@
 
 The checklist is the public sheet [Checklist Google Workspace-alternatieven](https://docs.google.com/spreadsheets/d/1J4jPJWUT8hyIvvoR8Qvuv2nEQOTDX1mJsSNM5ZBdw6w/edit?gid=0#gid=0), first published 14 October 2026 and updated 21 October 2026. Follow the Money wrote it from their own needs, for an organisation of about 80 people. It holds no scores and no priorities, so the score says only whether Eigen does a thing, not how much it matters. The requirements in the tables are short English renderings of the Dutch rows. The numbers count from the first requirement, so number 1 is row 7 of the sheet.
 
-Each row was checked in the code, not only in the docs, at commit `989411aa0` on branch `home-relay`; the 106 newer commits on develop change only row 93. A status means:
+Each row was checked in the code, not only in the docs, at commit `989411aa0` on branch `home-relay`; the 106 newer commits on develop change only rows 65 and 93. A status means:
 
 | Status | Meaning |
 |---|---|
