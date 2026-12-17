@@ -74,8 +74,6 @@ export const DNS_RECORD_PREFIX = 'eigen';
 // provider's redirect address, so the address carries the path the proxy serves the API under, such as `/eigen`.
 export const AUTH_BASE_URL = `${getPublicApiUrl()}/auth`;
 
-const SERVED_OVER_HTTPS = AUTH_BASE_URL.startsWith('https://');
-
 // A dev checkout serves each app on its own port, from 3000 to 3014.
 const DEV_ORIGINS = [
     'http://localhost',
@@ -321,8 +319,7 @@ export const auth = betterAuth({
         // A browser takes a __Host- cookie only from this very host over https, so a page on a sibling subdomain cannot
         // plant a login of its own here. `useSecureCookies` would put better-auth's weaker __Secure- in front of it.
         useSecureCookies: false,
-        cookiePrefix: SERVED_OVER_HTTPS ? '__Host-better-auth' : 'better-auth',
-        defaultCookieAttributes: { secure: SERVED_OVER_HTTPS },
+        cookiePrefix: AUTH_BASE_URL.startsWith('https://') ? '__Host-better-auth' : 'better-auth',
     },
     rateLimit: {
         // On by hand, since better-auth keys it to NODE_ENV and Eigen sets PRODUCTION. Loose but for the credential

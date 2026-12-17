@@ -65,6 +65,16 @@ describe.skipIf(!runSlow)('the login cookie on https', () => {
         }
     });
 
+    // To Chrome, Firefox and WebKit a name behind the byte A0 is no __Host- name, so a sibling subdomain can set it.
+    test('a login whose name only looks like the __Host- one is refused', async () => {
+        const own = signedIn[0].split(';')[0];
+        for (const cookie of [`\xa0${own}`, `\xa0 ${own}`, `theme=dark; \xa0${own}; ${own}`]) {
+            const res = await fetch(`${api.base}/auth/get-session`, { headers: { cookie } });
+            expect({ cookie, status: res.status }).toEqual({ cookie, status: 400 });
+        }
+        expect(await sessionOf(`theme=dark; ${own}`)).toMatchObject({ user: { email: ADMIN_EMAIL } });
+    });
+
     test('a sign-out clears it', async () => {
         const res = await fetch(`${api.base}/auth/sign-out`, {
             method: 'POST',
