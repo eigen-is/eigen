@@ -141,7 +141,12 @@ export async function emailCollaborators(
     const sent = await Promise.all(
         addresses.map((address) => sendMail(composeCollaboratorsEmail(path, subject, message, sender, address))),
     );
-    return { failedRecipients: addresses.filter((_, index) => !sent[index]) };
+    const failedRecipients = addresses.filter((_, index) => !sent[index]);
+    // Nobody got it, so the form has to keep the message for another try.
+    if (addresses.length && failedRecipients.length === addresses.length) {
+        throw new ApiError(500, `Delivery to ${failedRecipients.join(', ')} failed`);
+    }
+    return { failedRecipients };
 }
 
 // A chat inside a document is shared by sharing the document, whose ACL counts. A checked target is shared as it is,

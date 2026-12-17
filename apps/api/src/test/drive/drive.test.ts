@@ -3437,6 +3437,30 @@ describe('Drive', () => {
             spy.mockRestore();
         });
 
+        test('fails when the mail reached nobody, so the form keeps the message', async () => {
+            const mailer = await import('../../lib/mailer/mailer');
+            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(false);
+            const doc = await drivePost(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                `folder/${runFolderId}/create/doc`,
+                { fileName: 'refused-mail-test' },
+            );
+            const res = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/email-collaborators`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: 'hello', sendCopyToSelf: true }),
+                },
+            );
+            expect(res.status).toBe(500);
+            expect(await res.text()).toContain(`Delivery to ${ctx.alice.user.email} failed`);
+            spy.mockRestore();
+        });
+
         // A guest may not mail people through the server, as a guest may not share.
         test('refuses a guest editor', async () => {
             const mailer = await import('../../lib/mailer/mailer');
