@@ -31,6 +31,10 @@ const DEACTIVATED_AT = new Date('2026-11-20T10:00:00Z');
 // data of their own, so they render as their names. Copies, because mock.module rewrites a loaded module's exports
 // in place, and afterAll puts the originals back.
 let me = { id: 'admin-1' };
+// The server hosts mail on the test's domain unless a test says otherwise.
+let config = { mailEnabled: true, mailDomain: 'test.eigen.is' };
+const realPublic = { ...(await import('@workspace/lib/public')) };
+mock.module('@workspace/lib/public', () => ({ ...realPublic, usePublicConfig: () => ({ data: config }) }));
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: me }) }));
 const navigate = mock(async (_options: NavigateOptions) => {});
@@ -62,6 +66,7 @@ for (const [path, name] of Object.entries(sections)) {
     mock.module(path, () => ({ [name]: () => name }));
 }
 afterAll(() => {
+    mock.module('@workspace/lib/public', () => realPublic);
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@tanstack/react-router', () => realRouter);
     mock.module('@workspace/lib/admin', () => realAdmin);
@@ -801,12 +806,32 @@ test('Deactivate asks first in red, naming what stops and what stays', async () 
         "Ada is signed out everywhere and can't sign in again, in a browser or in a mail, calendar or file app, until you reactivate the account. Connected mail apps are disconnected.",
     );
     expect(paragraphsOf(prompt())).toContain(
-        'Their files, mail and calendars stay, and mail sent to them still arrives.',
+        'Their files, mail and calendars stay. Mail sent to them is refused, so its sender learns they left.',
     );
     expect(promptButton('Deactivate')?.getAttribute('data-variant')).toBe('destructive');
     await act(async () => promptButton('Deactivate')?.click());
     expect(setUserActive.mock.calls).toEqual([[{ userId: USER, active: false }]]);
     expect(prompt()).toBeNull();
+});
+
+test('Deactivate says nothing of mail refused where this server keeps no mailbox for the person', async () => {
+    me = { id: 'admin-1' };
+    const hosted = config;
+    try {
+        for (const elsewhere of [
+            { mailEnabled: true, mailDomain: 'mail.eigen.is' },
+            { mailEnabled: false, mailDomain: 'test.eigen.is' },
+        ]) {
+            config = elsewhere;
+            const detail = await renderDetail(account(USER, 'member'));
+            await act(async () => deactivateButton(detail)?.click());
+            expect(paragraphsOf(prompt())).toContain('Their files, mail and calendars stay.');
+            expect(prompt()?.textContent).not.toContain('refused');
+            await unmount();
+        }
+    } finally {
+        config = hosted;
+    }
 });
 
 test("a guest's Deactivate says the code stops and what was shared stays", async () => {
