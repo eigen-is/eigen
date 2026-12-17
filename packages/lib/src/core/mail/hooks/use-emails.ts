@@ -107,7 +107,7 @@ export function useMoveEmails() {
                 if (response.error) throw new AppError(response);
                 return response.data;
             }),
-        onMutate: ({ ids }) => cancelListsAndPatch(queryClient, ownerId, ids, 'remove'),
+        onMutate: ({ ids, mailbox }) => cancelListsAndPatch(queryClient, ownerId, ids, { moveTo: mailbox }),
         onSuccess: reportFailed(MESSAGES, 'moved'),
         onSettled: (result, _error, { ids }) => {
             invalidateEmailDetails(queryClient, ownerId, ids);

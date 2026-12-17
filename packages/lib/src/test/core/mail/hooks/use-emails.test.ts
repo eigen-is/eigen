@@ -7,7 +7,8 @@
 // still pages on from the server's cursor, so a select-all shows the rows after it. A read sets the search
 // hit and the open message, and never asks for the open message. A move of more messages than a request takes goes in
 // turns. A refused move puts the rows back with one error, as does the part of one the server could not move. A move
-// into Spam shows there when Spam, loaded before the move, opens again. A delete for good of the open message never
+// into Spam shows there when Spam, loaded before the move, opens again, and takes no row away that was there already.
+// A delete for good of the open message never
 // asks for it again. A load-more while the list refetches joins that refetch, a cancelled refetch asks for no further
 // page, and a search answer on its way when a move patches the results doesn't bring the moved row back.
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
@@ -148,8 +149,10 @@ function installServer(): void {
                 if (server.refuseMoves) return Response.json({ message: 'refused' }, { status: 500 });
                 const { ids }: { ids: string[] } = JSON.parse(String(init?.body));
                 server.moveSizes.push(ids.length);
-                for (const id of ids) if (!server.stuck.has(id)) server.inJunk.add(id);
-                for (const e of server.inbox.filter((e) => ids.includes(e.id) && !server.stuck.has(e.id))) {
+                // A message already there is neither moved nor failed, and sends no event.
+                const moving = ids.filter((id) => !server.stuck.has(id) && !server.inJunk.has(id));
+                for (const id of moving) server.inJunk.add(id);
+                for (const e of server.inbox.filter((e) => moving.includes(e.id))) {
                     tell(SSEventType.MAIL_MOVED, { ...e, mailbox: 'Junk', isRead: server.read.get(e.id) ?? false });
                 }
                 const failed = ids.filter((id) => server.stuck.has(id)).map((id) => ({ id, message: 'stuck' }));
@@ -814,6 +817,25 @@ describe('a move of one row', () => {
         expect(queryClient.getQueryState(moved)?.isInvalidated).toBe(true);
         expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
         expect(queryClient.getQueryState(preview)?.isInvalidated).toBe(false);
+        await unmount();
+    });
+});
+
+describe('a move of messages of which some are in the target already', () => {
+    test('takes only the others out of their list and the search', async () => {
+        const { queryClient, move, unmount } = await openInbox();
+        const inSpam = { ...SECOND, mailbox: 'Junk' };
+        server.inJunk.add(SECOND.id);
+        await answerLists();
+        queryClient.setQueryData(JUNK, { pages: [{ emails: [inSpam], nextCursor: null }], pageParams: [undefined] });
+        const search = searchKeys.query({ ownerId: OWNER, q: 'hello' });
+        queryClient.setQueryData<SearchResponse>(search, { mail: [FIRST, inSpam], file: [] });
+
+        await move([FIRST.id, SECOND.id], 'Junk');
+
+        expect(cachedIds(queryClient, INBOX)).toEqual([]);
+        expect(cachedIds(queryClient, JUNK)).toEqual([FIRST.id, SECOND.id]);
+        expect(queryClient.getQueryData<SearchResponse>(search)?.mail.map((e) => e.id)).toEqual([SECOND.id]);
         await unmount();
     });
 });
