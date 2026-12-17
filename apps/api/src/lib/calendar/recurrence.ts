@@ -4,14 +4,22 @@
 // iCalendar layer.
 
 // Deep import (not the @workspace/lib/calendar barrel) to keep React out of the API module graph.
-import { occurrenceDateToString, seriesDay, truncateRRule } from '@workspace/lib/calendar/calendar-utils';
+import { laterInZone, occurrenceDateToString, seriesDay, truncateRRule } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, CalendarEventOccurrence } from '@workspace/lib/types/calendar';
+import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent } from '../ical/ical-parse';
-import { expandWallClock, ruleYields, wallClockDate, wallClockRule } from '../ical/wall-clock';
+import {
+    computeOccurrenceTimes,
+    DAY_MS,
+    expandWallClock,
+    ruleYields,
+    wallClockDate,
+    wallClockRule,
+} from '../ical/wall-clock';
+import type { Series } from './types';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-type SeriesStart = Pick<CalendarEvent, 'startTime' | 'allDay' | 'timezone' | 'rrule'>;
+// How far a monthly or yearly rule may take an edited date from the day its series moved it to.
+const NEAREST_DAYS = 14;
 
 export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEnd: Date): CalendarEventOccurrence[] {
     if (!event.rrule) return [];
@@ -36,26 +44,49 @@ export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEn
     return results;
 }
 
-// Where the organizer's move of a series takes each of its edited and cancelled dates, by key: the same day while the new
-// rule yields it, else as many days on as the series' first date moved, else, in a monthly rule, the date it yields in
-// that month. A key with none is left out, and its date goes.
-export function seriesMoves(from: SeriesStart, to: SeriesStart, keys: readonly string[]): Map<string, string> {
-    const days = (seriesDay(to).getTime() - seriesDay(from).getTime()) / DAY_MS;
+// Where the organizer's move of a series takes each edited and cancelled date, by key: its own day while the new rule
+// yields it, else as many days on as the series' first date moved, else, in a monthly or yearly rule, the yielded date
+// nearest that one, at most two weeks off. A date with none goes, and of two on one key the one that stayed, else the
+// one nearest its own target, wins. An edited date at its old slot takes the new slot and another keeps its clock time,
+// and one as long as the series stays as long as it is.
+export function seriesMoves(
+    before: Series,
+    after: Pick<CalendarEvent, 'startTime' | 'endTime' | 'allDay' | 'timezone' | 'rrule'>,
+): { moves: Map<string, string>; patches: Map<string, EventPatch> } {
+    const from = before.master;
+    const days = (seriesDay(after).getTime() - seriesDay(from).getTime()) / DAY_MS;
     const later = (key: string, n: number) => occurrenceDateToString(new Date(Date.parse(key) + n * DAY_MS));
-    const month = (key: string) => Array.from({ length: 31 }, (_, i) => later(`${key.slice(0, 8)}01`, i));
-    const ahead = keys.flatMap((key) => [key, later(key, days + 31)]);
-    const yields = ruleYields(to.rrule, to.startTime, to.allDay ? null : to.timezone, ahead);
-    const monthly = /FREQ=MONTHLY/i.test(to.rrule ?? '');
+    const near = /FREQ=(MONTHLY|YEARLY)/i.test(after.rrule ?? '') ? NEAREST_DAYS : 0;
+    const held = before.dates.flatMap((date) => (date.recurrenceDate ? [{ date, key: date.recurrenceDate }] : []));
+    const ahead = held.flatMap(({ key }) => [key, later(key, days + near)]);
+    const yields = ruleYields(after.rrule, after.startTime, after.timezone, ahead);
+    const dates = held.map(({ date, key }) => {
+        const aim = later(key, days);
+        const nearby = Array.from({ length: near }, (_, n) => [later(aim, -n - 1), later(aim, n + 1)]).flat();
+        const to = [key, aim, ...nearby].find(yields);
+        const off = to === key ? -1 : Math.abs(Date.parse(to ?? aim) - Date.parse(aim));
+        return { date, key, to, off };
+    });
     const moves = new Map<string, string>();
-    for (const key of keys) {
-        const moved = later(key, days);
-        const inMonth = monthly
-            ? month(moved).find((day) => day.startsWith(moved.slice(0, 7)) && yields(day))
-            : undefined;
-        const target = [key, moved].find(yields) ?? inMonth;
-        if (target) moves.set(key, target);
+    const taken = new Set<string>();
+    const patches = new Map<string, EventPatch>();
+    for (const { date, key, to } of dates.toSorted((a, b) => a.off - b.off)) {
+        if (!to || taken.has(to)) continue;
+        moves.set(key, to);
+        taken.add(to);
+        if (date.status === 'cancelled') continue;
+        const atSlot = date.startTime.getTime() === computeOccurrenceTimes(from, key).startTime.getTime();
+        const startTime = atSlot
+            ? computeOccurrenceTimes(after, to).startTime
+            : laterInZone(date.startTime, date.timezone ?? 'UTC', (Date.parse(to) - Date.parse(key)) / DAY_MS);
+        const length = date.endTime.getTime() - date.startTime.getTime();
+        const same = length === from.endTime.getTime() - from.startTime.getTime();
+        const endTime = new Date(
+            startTime.getTime() + (same ? after.endTime.getTime() - after.startTime.getTime() : length),
+        );
+        patches.set(key, { startTime, endTime, ...(atSlot && { allDay: after.allDay, timezone: after.timezone }) });
     }
-    return moves;
+    return { moves, patches };
 }
 
 // `cut` is the first date the guest's own "delete this and following" removed. An organizer's UNTIL before it stands,

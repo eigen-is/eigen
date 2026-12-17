@@ -8,9 +8,9 @@ import { localToUtc, occurrenceDateToString, utcToLocal } from '@workspace/lib/c
 import type { Options } from 'rrule';
 import { RRule } from 'rrule';
 import type { EventToBuild } from './ical-component';
-import { MAX_OCCURRENCES, MAX_RECURRENCE_START } from './recurrence-limits';
+import { isExpandableRrule, MAX_OCCURRENCES, MAX_RECURRENCE_START } from './recurrence-limits';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
 const YEAR_MS = 365.25 * DAY_MS;
 const WALK_YEARS = 100;
 
@@ -68,29 +68,25 @@ export function expandWallClock(
 
 // Whether a rule yields a key, for keys up to the last of `keys`. The walk from DTSTART stops after as many dates as an
 // expansion yields, at its last year, or a century on, since a rule that rarely fires steps by the day. A key past where
-// it stopped counts as yielded, and a rule rrule refuses yields nothing.
+// it stopped counts as yielded, and a rule the expansion refuses, such as one with no dates, yields nothing unwalked.
 export function ruleYields(
     rrule: string | null,
     dtstart: Date,
     tz: string | null,
     keys: readonly string[],
 ): (key: string) => boolean {
-    if (!rrule) return () => false;
     const start = tz ? wallClockDate(dtstart, tz) : dtstart;
+    if (!rrule || !isExpandableRrule(rrule, start)) return () => false;
     const cap = Math.min(start.getTime() + WALK_YEARS * YEAR_MS, MAX_RECURRENCE_START);
     const end = Math.min(Math.max(...keys.map((key) => Date.parse(key))) + DAY_MS, cap);
     let past = occurrenceDateToString(new Date(cap));
     const yielded = new Set<string>();
-    try {
-        new RRule({ ...wallClockRule(rrule, tz), dtstart: start }).all((date, len) => {
-            if (len >= MAX_OCCURRENCES) past = occurrenceDateToString(date);
-            if (len >= MAX_OCCURRENCES || date.getTime() > end) return false;
-            yielded.add(occurrenceDateToString(date));
-            return true;
-        });
-    } catch {
-        return () => false;
-    }
+    new RRule({ ...wallClockRule(rrule, tz), dtstart: start }).all((date, len) => {
+        if (len >= MAX_OCCURRENCES) past = occurrenceDateToString(date);
+        if (len >= MAX_OCCURRENCES || date.getTime() > end) return false;
+        yielded.add(occurrenceDateToString(date));
+        return true;
+    });
     return (key) => yielded.has(key) || key > past;
 }
 
@@ -103,7 +99,7 @@ export function wallClockRule(rrule: string, tz: string | null): Partial<Options
 }
 
 export function computeOccurrenceTimes(
-    parent: EventToBuild,
+    parent: Pick<EventToBuild, 'startTime' | 'endTime' | 'timezone' | 'rrule'>,
     recurrenceDate: string,
 ): { startTime: Date; endTime: Date } {
     const durationMs = parent.endTime.getTime() - parent.startTime.getTime();

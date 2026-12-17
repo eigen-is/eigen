@@ -363,15 +363,17 @@ async function patchStoredEvent(
     const allDayMoved = input.allDay !== undefined && input.allDay !== existing.allDay;
 
     const ctx = writeContext(!!user && organizer);
+    const allDay = input.allDay ?? existing.allDay;
     const to = {
         startTime: input.startTime ?? existing.startTime,
-        allDay: input.allDay ?? existing.allDay,
-        timezone: input.timezone ?? existing.timezone,
-        rrule: input.rrule ?? existing.rrule,
+        endTime: input.endTime ?? existing.endTime,
+        allDay,
+        timezone: allDay ? null : (input.timezone ?? existing.timezone),
+        // An empty rule changes nothing, as the patch reads it.
+        rrule: input.rrule || existing.rrule,
     };
-    const keys = before.dates.flatMap((date) => date.recurrenceDate ?? []);
     const moved = startMoved || allDayMoved || to.timezone !== existing.timezone || to.rrule !== existing.rrule;
-    const moves = moved && !existing.parentEventId ? seriesMoves(existing, to, keys) : undefined;
+    const { moves, patches } = moved && !existing.parentEventId ? seriesMoves(before, to) : {};
     const patch = {
         title: input.title?.trim(),
         description: input.description,
@@ -385,10 +387,11 @@ async function patchStoredEvent(
         data: input.data ?? undefined,
     };
     await editResource(calendar, resource, (component) => {
-        const patched = applyEdits(
-            component,
-            new Map([[existing.recurrenceDate, { kind: 'patch', patch, ctx, moves }]]),
-        );
+        const edits = new Map<string | null, VEventEdit>([
+            [existing.recurrenceDate, { kind: 'patch', patch, ctx, moves }],
+        ]);
+        for (const [key, moved] of patches ?? []) edits.set(key, { kind: 'patch', patch: moved, ctx });
+        const patched = applyEdits(component, edits);
         const organized = organizer && keepOrganizers(component, organizerOf(calendar.home, user), ctx);
         return patched || organized;
     });

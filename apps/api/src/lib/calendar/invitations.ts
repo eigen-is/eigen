@@ -34,7 +34,7 @@ import {
 } from '../ical';
 import type { EventPatch, EventToBuild, Revision, VEventEdit } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
-import { computeOccurrenceTimes, parseRecurrenceKey, recurrenceKeyIn } from '../ical/wall-clock';
+import { computeOccurrenceTimes, DAY_MS, parseRecurrenceKey, recurrenceKeyIn } from '../ical/wall-clock';
 import type { User } from '../user';
 import { actorDisplayName } from '../user';
 import { calendarPersonOf } from '../user/references';
@@ -48,8 +48,6 @@ import * as schema from './schema';
 import { dateOf, exceptionOf, seriesOf } from './series';
 import { buildCalendarEvent } from './sse-events';
 import type { InvitationLink, OccurrenceRef } from './types';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 // What the decision on an inbound REQUEST did. The announcement and the notice run after the write lock is released.
 type InboundRequestOutcome = { kind: 'dropped'; reason: string } | { kind: 'created' | 'updated'; calendarId: string };
@@ -329,7 +327,14 @@ async function decideInboundRequest(
     const cut = guestCutOf(component);
     const me = calendarPersonOf(calendar.home.user);
     const seriesAnswer = answerOf(series, me);
-    const messageAnswer = master && answerOf(master, me);
+    const moving =
+        !!master &&
+        (master.startTime.getTime() !== series.startTime.getTime() ||
+            master.allDay !== series.allDay ||
+            master.timezone !== series.timezone ||
+            constrainRRule(master, cut) !== series.rrule);
+    // An older message, judged by its master, brings back no date the copy doesn't hold (RFC 5546 § 2.1.5).
+    const stale = !!master && !isNewerRevision(master, revisions.get(null) ?? null);
     // The message is the truth about which dates a moved series holds, so each date it names stays on its key.
     const named = new Map<string, string>();
     const edits = new Map<string | null, VEventEdit>();
@@ -337,14 +342,14 @@ async function decideInboundRequest(
         // A date from the guest's own cut of the series on stays cut.
         if (key && cut && key >= cut) continue;
         if (key) named.set(key, key);
+        if (key && stale && !revisions.has(key)) continue;
         const existing = held.get(key);
-        // A removed date holds no list, and a date the copy doesn't hold has the series' answer, unless the message
-        // gives it one of its own.
-        const apart = !!master && answerOf(parsed, me) !== messageAnswer;
+        // A removed date holds no list, and a date the copy doesn't hold has the series' answer, unless a move
+        // reschedules it and the message gives it one of its own.
+        const apart = moving && answerOf(parsed, me) !== answerOf(master, me);
         const own = existing ? answerOf(existing, me) : apart ? undefined : seriesAnswer;
-        const stored = revisions.get(key) ?? revisions.get(null) ?? null;
-        const attendees = keepOwnAnswer(me, parsed, own, stored, cut);
-        const edit = requestedEdit(series, existing, parsed, attendees, key, stored, cut);
+        const attendees = keepOwnAnswer(me, parsed, own, revisions.get(key) ?? revisions.get(null) ?? null, cut);
+        const edit = requestedEdit(series, existing, parsed, attendees, key, revisions, cut);
         if (edit) edits.set(key, edit);
     }
     const masterEdit = edits.get(null);
@@ -363,18 +368,17 @@ async function decideInboundRequest(
 }
 
 // What one requested event does to the copy: nothing, a patch of what the copy holds for its key, or a new override or
-// exclusion. `stored` is the copy's revision for the key, its series' for a key it doesn't hold, read before any edit,
-// and `cut` is the guest's own cut.
+// exclusion. `revisions` are the copy's, read before any edit, and `cut` is the guest's own cut.
 function requestedEdit(
     series: CalendarEvent,
     existing: CalendarEvent | undefined,
     parsed: ParsedEvent,
     attendees: Attendee[] | undefined,
     key: string | null,
-    stored: Revision | null,
+    revisions: ReadonlyMap<string | null, Revision>,
     cut: string | null,
 ): VEventEdit | null {
-    if (!isNewerRevision(parsed, stored)) return null;
+    if (!isNewerRevision(parsed, revisions.get(key) ?? null)) return null;
     const cancelled = parsed.status === 'cancelled';
     const timezone = key ? (parsed.timezone ?? series.timezone) : parsed.timezone;
     // The copy's own VEVENT, a master or a single date, is cancelled by its status. Only an exception is an EXDATE.
