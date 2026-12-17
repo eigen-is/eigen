@@ -2,22 +2,13 @@
 // the mount root, and on `local` its bytes move into data/.trash/. Mount calls these for Drive, such as
 // a trash, a restore, a permanent delete and the purge of expired trash at mount open.
 
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { desc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { Tx } from '../core';
 import { ApiError } from '../core';
 import { folderIn, withFreeName } from '../drive/naming';
-import {
-    claimDiskKey,
-    descendantIds,
-    moveAside,
-    nameTakenError,
-    renameTarget,
-    renameThenWriteRow,
-    rethrowPathWriteError,
-} from './helpers';
+import { moveItem } from './disk-moves';
+import { descendantIds, rethrowPathWriteError } from './helpers';
 import type { Mount, RemovedFile } from './mount';
 import { trashStorageKey } from './names';
 import type * as schema from './schema';
@@ -36,8 +27,8 @@ export async function trashPath(mount: Mount, pathId: string): Promise<DrivePath
             // Not updatePath(), which checks the name against live siblings and renames storage. A trash wants
             // neither. Off `local` a move takes no lock, so trashedFrom takes the parentId the row has at this write.
             const now = new Date();
-            const writeRow = async (file?: string): Promise<void> => {
-                mount.db.transaction((tx) =>
+            const writeRow = (file?: string): void => {
+                mount.db.transaction((tx) => {
                     shiftSizesAround(tx, pathId, () =>
                         tx
                             .update(paths)
@@ -50,30 +41,18 @@ export async function trashPath(mount: Mount, pathId: string): Promise<DrivePath
                             })
                             .where(eq(paths.id, pathId))
                             .run(),
-                    ),
-                );
+                    );
+                });
             };
 
-            if (mount.isPathBased && mount.storage.rename) {
-                const rename = mount.storage.rename.bind(mount.storage);
+            if (mount.isPathBased) {
                 const trashKey = trashStorageKey(pathId, item.name);
-                const oldKey = await mount.getStorageKey(pathId);
-                // Bytes at the trash key alone are this item's, left by a crash or a failed move-back, so this finishes
-                // that trash.
-                const atTrashKey = onDisk(mount, trashKey);
-                if (atTrashKey && !onDisk(mount, oldKey)) {
-                    await writeRow(trashKey);
-                } else {
-                    if (atTrashKey) await moveAside(rename, trashKey, trashKey);
-                    await renameThenWriteRow(rename, oldKey, trashKey, () => writeRow(trashKey));
-                }
+                await moveItem(mount, pathId, root.id, trashKey, () => writeRow(trashKey));
             } else {
-                await writeRow();
+                writeRow();
             }
 
-            if (item.type !== 'file') {
-                trashDescendants(mount, pathId, now);
-            }
+            if (item.type !== 'file') trashDescendants(mount.db, pathId, now);
 
             // getPath, not getActivePath: the row this returns is the trashed one.
             const updated = await mount.getPath(pathId);
@@ -125,7 +104,7 @@ export async function restorePath(mount: Mount, pathId: string): Promise<DrivePa
             await withFreeName(folderIn(mount, targetParentId), row.name, async (restoreName) => {
                 // Off `local` no lock keeps a trash of the target folder out, so the check shares the
                 // transaction of the row write.
-                const writeRow = async (): Promise<void> => {
+                const writeRow = (): void => {
                     try {
                         mount.db.transaction((tx) => {
                             const error = mount.targetFolderErrorInTx(tx, pathId, targetParentId);
@@ -150,29 +129,15 @@ export async function restorePath(mount: Mount, pathId: string): Promise<DrivePa
                     }
                 };
 
-                if (mount.isPathBased && mount.storage.rename) {
-                    const rename = mount.storage.rename.bind(mount.storage);
+                if (mount.isPathBased) {
                     const targetKey = await mount.resolveWriteKey(targetParentId, restoreName);
-                    const currentKey = await mount.getStorageKey(pathId);
-                    // The mirror of trash: bytes at the target alone are this item's, left by a restore whose row write
-                    // was lost.
-                    if (!onDisk(mount, currentKey) && onDisk(mount, targetKey)) {
-                        if ((await renameTarget(mount, targetParentId, targetKey)) === 'live') {
-                            throw nameTakenError(restoreName);
-                        }
-                        await writeRow();
-                    } else {
-                        await claimDiskKey(mount, rename, pathId, targetParentId, targetKey, currentKey);
-                        await renameThenWriteRow(rename, currentKey, targetKey, writeRow);
-                    }
+                    await moveItem(mount, pathId, targetParentId, targetKey, writeRow);
                 } else {
-                    await writeRow();
+                    writeRow();
                 }
             });
 
-            if (row.type !== 'file') {
-                restoreDescendants(mount, pathId, now);
-            }
+            if (row.type !== 'file') restoreDescendants(mount.db, pathId, now);
 
             // The reindex skips trashed rows, so rows that went to trash with contentDirty set wait for this kick.
             mount.reindexQueue?.kick();
@@ -182,16 +147,11 @@ export async function restorePath(mount: Mount, pathId: string): Promise<DrivePa
     );
 }
 
-// On `local` a key is a path under data/. A folder's key is a directory, which storage.exists() misses.
-function onDisk(mount: Mount, key: string): boolean {
-    return fs.existsSync(path.join(mount.dataDir, key));
-}
-
 // sql.raw writes a bare column name. An interpolated ${paths.trashedAt} comes out table-qualified, which a SET
 // clause refuses.
-function trashDescendants(mount: Mount, parentId: string, now: Date): void {
+function trashDescendants(tx: Pick<Tx<typeof schema>, 'run'>, parentId: string, now: Date): void {
     const epoch = Math.floor(now.getTime() / 1000);
-    mount.db.run(sql`
+    tx.run(sql`
         UPDATE ${paths}
         SET ${sql.raw('trashedAt')} = ${epoch}, ${sql.raw('updatedAt')} = ${epoch}
         WHERE id IN (${descendantIds(parentId)}) AND ${paths.trashedAt} IS NULL
@@ -199,9 +159,9 @@ function trashDescendants(mount: Mount, parentId: string, now: Date): void {
 }
 
 // A descendant the user trashed on its own has its own trashedFrom, and stays in trash.
-function restoreDescendants(mount: Mount, parentId: string, now: Date): void {
+function restoreDescendants(tx: Pick<Tx<typeof schema>, 'run'>, parentId: string, now: Date): void {
     const epoch = Math.floor(now.getTime() / 1000);
-    mount.db.run(sql`
+    tx.run(sql`
         UPDATE ${paths}
         SET ${sql.raw('trashedAt')} = NULL, ${sql.raw('updatedAt')} = ${epoch}
         WHERE id IN (${descendantIds(parentId)})

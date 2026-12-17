@@ -39,7 +39,7 @@ import { replaceContainerDataDb, snapshotContainerDataDb } from '../../lib/versi
 import { SNAPSHOT_NAME_FORMAT } from '../../lib/versioning/timestamp';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { createGetLocalDatabase, FaultStorage, openMountMetadata, waitFor } from '../fault-storage-helpers';
-import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
+import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR, withFailingWrite } from '../mount-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { present } from '../setup';
@@ -619,18 +619,11 @@ describe('Mount (local path-based storage)', () => {
         const toId = await mount.createFolder(rootId, 'ShiftFailTo');
         const fileId = await seedFile(mount, fromId, 'shifted.txt', 'text/plain', 5, Buffer.from('shift'));
 
-        mount.db.run(
-            sql.raw(
-                `CREATE TRIGGER fail_shift BEFORE UPDATE OF size ON paths BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`,
-            ),
-        );
-        try {
+        await withFailingWrite(mount, 'UPDATE OF size ON paths', async () => {
             expect(await rejectionOf(mount.updatePath(fileId, { parentId: toId }))).toMatchObject({
                 cause: { message: 'disk I/O error' },
             });
-        } finally {
-            mount.db.run(sql.raw('DROP TRIGGER fail_shift'));
-        }
+        });
 
         expect((await mount.getPath(fileId))?.parentId).toBe(fromId);
         expect(existsSync(join(mount.dataDir, 'ShiftFailTo', 'shifted.txt'))).toBe(false);
@@ -646,20 +639,13 @@ describe('Mount (local path-based storage)', () => {
             if (op === 'restore') await mount.trashPath(fileId);
             const key = await mount.getStorageKey(fileId);
 
-            mount.db.run(
-                sql.raw(
-                    `CREATE TRIGGER fail_shift BEFORE UPDATE OF size ON paths BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`,
-                ),
-            );
-            try {
+            await withFailingWrite(mount, 'UPDATE OF size ON paths', async () => {
                 expect(
                     await rejectionOf(op === 'trash' ? mount.trashPath(fileId) : mount.restorePath(fileId)),
                 ).toMatchObject({
                     cause: { message: 'disk I/O error' },
                 });
-            } finally {
-                mount.db.run(sql.raw('DROP TRIGGER fail_shift'));
-            }
+            });
 
             const row = await mount.getPath(fileId);
             expect(row?.parentId).toBe(op === 'trash' ? fromId : rootId);
@@ -1382,7 +1368,7 @@ describe('trashPath (local path-based storage)', () => {
         const data = Buffer.from('stays-live');
         const fileId = await seedFile(mount, rootId, 'row-fails.txt', 'text/plain', data.length, data);
 
-        await withFailingTrashedAtWrite(mount, async () => {
+        await withFailingWrite(mount, 'UPDATE OF trashedAt ON paths', async () => {
             expect((await rejectionOf(mount.trashPath(fileId))).message).toContain('disk I/O error');
         });
 
@@ -1435,8 +1421,8 @@ describe('trashPath (local path-based storage)', () => {
         expect(await (await mount.readFile(fileId))?.text()).toBe('twice');
     });
 
-    // A crash between the rename and the row write: the only copy is at the trash key, under a live row.
-    test('a trash after a crash between its rename and its row write finishes that trash', async () => {
+    // Such as after a metadata.db put back from before the trash.
+    test('a trash whose bytes already sit at the trash key writes the row', async () => {
         const fileId = await seedFile(mount, rootId, 'crashed.txt', 'text/plain', 7, Buffer.from('crashed'));
         const trashKey = buildStorageKey(fileId, 'crashed.txt');
         renameSync(join(mount.dataDir, 'crashed.txt'), join(mount.dataDir, '.trash', trashKey));
@@ -1459,7 +1445,7 @@ describe('trashPath (local path-based storage)', () => {
             await rename(from, to);
         });
         try {
-            await withFailingTrashedAtWrite(mount, async () => {
+            await withFailingWrite(mount, 'UPDATE OF trashedAt ON paths', async () => {
                 expect((await rejectionOf(mount.trashPath(fileId))).message).toContain('disk I/O error');
             });
         } finally {
@@ -1518,20 +1504,6 @@ describe('trashPath (local path-based storage)', () => {
         expect(await (await mount.readFile(fileId))?.text()).toBe('first');
     });
 });
-
-// A trigger stands in for a metadata.db that fails mid-write (corruption, a full disk): any write to trashedAt aborts.
-async function withFailingTrashedAtWrite(mount: Mount, fn: () => Promise<void>): Promise<void> {
-    mount.db.run(
-        sql.raw(
-            `CREATE TRIGGER fail_trashed_at BEFORE UPDATE OF trashedAt ON paths BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`,
-        ),
-    );
-    try {
-        await fn();
-    } finally {
-        mount.db.run(sql.raw('DROP TRIGGER fail_trashed_at'));
-    }
-}
 
 describe('restorePath (local-key storage)', () => {
     let mount: Mount;
@@ -1800,7 +1772,7 @@ describe('restorePath (local path-based storage)', () => {
         const fileId = await seedFile(mount, folderId, 'back.txt', 'text/plain', 4, Buffer.from('back'));
         await mount.trashPath(fileId);
 
-        await withFailingTrashedAtWrite(mount, async () => {
+        await withFailingWrite(mount, 'UPDATE OF trashedAt ON paths', async () => {
             expect((await rejectionOf(mount.restorePath(fileId))).message).toContain('disk I/O error');
         });
 
@@ -1832,7 +1804,6 @@ describe('restorePath (local path-based storage)', () => {
         expect(readFileSync(join(mount.dataDir, '.trash', aside[0], 'inside.txt'), 'utf8')).toBe('leftover');
     });
 
-    // A restore's rename landed and its row write did not, or a failed trash could not move the bytes back.
     test('a restore whose bytes already sit at the target writes the row', async () => {
         const parentId = await mount.createFolder(rootId, 'AlreadyBack');
         const fileId = await seedFile(mount, parentId, 'back.txt', 'text/plain', 7, Buffer.from('already'));

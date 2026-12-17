@@ -104,6 +104,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Teams with a long name** — a team whose name is over 200 characters opens, where its files and settings failed to load. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Team files shared with you by name** — show in **Shared with me** with a notice, and stay there after you leave the team. One shared before this update shows once its sharing changes. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **A link to a text file you may not open** — shows **You need access** with a way to ask the owner, where the page stayed blank
+- **A crash while items move in Drive** — when the server crashes as you rename, move, trash or restore a file or folder, it is where it was after the restart, where a file on the server's own disk could be listed but not open
 - **Text files in Drive** — an open editor keeps your unsaved text when the connection drops or your access ends, where it made way for an error
 - **Your name in Personal info** — a first name of only spaces is refused, where without a last name it left your account nameless
 - **Folders deleted in a mail app** — once you open Mail, the messages of a folder you deleted in another mail app no longer show in search, where they failed to open, or count toward your storage. Thanks to [Tobias Sattler](https://github.com/seitsu)

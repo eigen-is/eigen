@@ -48,6 +48,15 @@ export const pendingUploads = sqliteTable('pending_uploads', {
     isDatabase: integer('isDatabase', { mode: 'boolean' }).notNull().default(true),
 });
 
+// The key an item's bytes are moving to on a `local` mount. The row write deletes it, so one that a mount finds when
+// it opens was cut short by a crash.
+export const pendingMoves = sqliteTable('pending_moves', {
+    pathId: text('pathId')
+        .primaryKey()
+        .references(() => paths.id, { onDelete: 'cascade' }),
+    toKey: text('toKey').notNull(),
+});
+
 export const fileEvents = sqliteTable(
     'file_events',
     {
