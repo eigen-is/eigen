@@ -316,6 +316,10 @@ export const auth = betterAuth({
         // The same order as clientIpKey, X-Real-IP first. better-auth reads the headers itself, so the order is
         // declared here. Caddy overwrites both on proxied routes, so a client cannot fake them.
         ipAddress: { ipAddressHeaders: ['x-real-ip', 'x-forwarded-for'] },
+        // A browser takes a __Host- cookie only from this very host over https, so a page on a sibling subdomain cannot
+        // plant a login of its own here. `useSecureCookies` would put better-auth's weaker __Secure- in front of it.
+        useSecureCookies: false,
+        cookiePrefix: AUTH_BASE_URL.startsWith('https://') ? '__Host-better-auth' : 'better-auth',
     },
     rateLimit: {
         // On by hand, since better-auth keys it to NODE_ENV and Eigen sets PRODUCTION. Loose but for the credential
