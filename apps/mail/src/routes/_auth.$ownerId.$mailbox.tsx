@@ -1,10 +1,11 @@
 // The mail app's one page: a mailbox's message list beside the open message or the composer, in a detail column.
 // It reads the mailbox and the message from the URL, whose account the root route provides, and the compose prefill from
 // history state. It hands them to the list, the reader and the composer, which share one set of mail actions and
-// shortcuts.
+// shortcuts. A line above the list says when Spam deletes mail, or, in the user's own mailbox, that the away reply is on.
 
 import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router';
 import { AppError, isRefusal } from '@workspace/lib/api-error';
+import { useAuth } from '@workspace/lib/auth';
 import { JUNK_MAX_AGE_DAYS } from '@workspace/lib/constants/mail';
 import { canonicalMailbox, MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import { usePathInfos } from '@workspace/lib/drive';
@@ -20,6 +21,7 @@ import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { EmptyState, ErrorState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AwayReplyBar } from '../components/mail/away-reply-bar';
 import { EmailDetail, EmailDetailToolbar } from '../components/mail/email-detail';
 import { EmailDraft, EmailDraftToolbar } from '../components/mail/email-draft';
 import { EmailList, EmailListToolbar } from '../components/mail/email-list';
@@ -54,6 +56,7 @@ export const Route = createFileRoute('/_auth/$ownerId/$mailbox')({
 function MailRoute() {
     const { mailbox } = Route.useParams();
     const { ownerId } = useMailAccount();
+    const { user } = useAuth();
     const { mailId, mode, to, attach, q } = Route.useSearch();
     const navigate = useNavigate();
     // Reply, Forward and Compose hand the composer its prefill through history state. A new composeSessionKey
@@ -108,6 +111,9 @@ function MailRoute() {
     const { data: mailboxes = [] } = useMailboxes();
     const { data: spaceSettings } = useSpaceSettings();
     const signatureHtml = spaceSettings?.email?.signatures?.[0]?.html;
+    // Only the user's own mailbox, as a team's mailbox has no away reply, and only until its last day has passed.
+    const ownReply = ownerId === user?.id ? spaceSettings?.email?.awayReply : undefined;
+    const awayReply = ownReply?.on && (ownReply.end == null || Date.now() < ownReply.end) ? ownReply : undefined;
 
     // Search asks the server's index for this mailbox, capped at the search route's 50 hits, and its results
     // replace the paged list while it runs.
@@ -371,7 +377,7 @@ function MailRoute() {
                         notice={
                             canonicalMailbox(mailbox) === MAILBOX_JUNK && !isSearching
                                 ? `Messages that have been in Spam for more than ${JUNK_MAX_AGE_DAYS} days are deleted.`
-                                : undefined
+                                : awayReply && <AwayReplyBar reply={awayReply} />
                         }
                     />
                 </ListDetailLayout>
