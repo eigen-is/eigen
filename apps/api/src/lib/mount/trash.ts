@@ -42,6 +42,7 @@ export async function trashPath(mount: Mount, pathId: string): Promise<DrivePath
                             .where(eq(paths.id, pathId))
                             .run(),
                     );
+                    if (item.type !== 'file') trashDescendants(tx, pathId, now);
                 });
             };
 
@@ -51,8 +52,6 @@ export async function trashPath(mount: Mount, pathId: string): Promise<DrivePath
             } else {
                 writeRow();
             }
-
-            if (item.type !== 'file') trashDescendants(mount.db, pathId, now);
 
             // getPath, not getActivePath: the row this returns is the trashed one.
             const updated = await mount.getPath(pathId);
@@ -123,6 +122,7 @@ export async function restorePath(mount: Mount, pathId: string): Promise<DrivePa
                                     .where(eq(paths.id, pathId))
                                     .run(),
                             );
+                            if (row.type !== 'file') restoreDescendants(tx, pathId, now);
                         });
                     } catch (e) {
                         rethrowPathWriteError(e, restoreName);
@@ -137,8 +137,6 @@ export async function restorePath(mount: Mount, pathId: string): Promise<DrivePa
                 }
             });
 
-            if (row.type !== 'file') restoreDescendants(mount.db, pathId, now);
-
             // The reindex skips trashed rows, so rows that went to trash with contentDirty set wait for this kick.
             mount.reindexQueue?.kick();
 
@@ -149,7 +147,7 @@ export async function restorePath(mount: Mount, pathId: string): Promise<DrivePa
 
 // sql.raw writes a bare column name. An interpolated ${paths.trashedAt} comes out table-qualified, which a SET
 // clause refuses.
-function trashDescendants(tx: Pick<Tx<typeof schema>, 'run'>, parentId: string, now: Date): void {
+function trashDescendants(tx: Tx<typeof schema>, parentId: string, now: Date): void {
     const epoch = Math.floor(now.getTime() / 1000);
     tx.run(sql`
         UPDATE ${paths}
@@ -159,7 +157,7 @@ function trashDescendants(tx: Pick<Tx<typeof schema>, 'run'>, parentId: string, 
 }
 
 // A descendant the user trashed on its own has its own trashedFrom, and stays in trash.
-function restoreDescendants(tx: Pick<Tx<typeof schema>, 'run'>, parentId: string, now: Date): void {
+function restoreDescendants(tx: Tx<typeof schema>, parentId: string, now: Date): void {
     const epoch = Math.floor(now.getTime() / 1000);
     tx.run(sql`
         UPDATE ${paths}

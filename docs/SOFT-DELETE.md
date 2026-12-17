@@ -8,7 +8,7 @@ The one idea is that trash is a state of the row, not a copy. A trashed row stay
 
 ## Two columns mark trash, and the item moves to the root
 
-`trashedAt` is the time an item went to trash, `NULL` while it is live. `trashedFrom` holds its original parent, so restore knows where to put it back. `trashedFrom` also marks the trash root: set means the user trashed this item directly, and it is what the trash view lists. The descendants of a trashed folder get `trashedAt` but keep `trashedFrom` empty, since they are trashed through their parent. `DrivePath` carries `trashedAt`. `trashedFrom` stays on the server.
+`trashedAt` is the time an item went to trash, `NULL` while it is live. `trashedFrom` holds its original parent, so restore knows where to put it back. `trashedFrom` also marks the trash root: set means the user trashed this item directly, and it is what the trash view lists. The descendants of a trashed folder get `trashedAt` but keep `trashedFrom` empty, since they are trashed through their parent. One transaction writes the folder's row and theirs, on a trash and on a restore, so a crash never leaves files that count as trashed inside a live folder. `DrivePath` carries `trashedAt`. `trashedFrom` stays on the server.
 
 The item is re-parented to the mount root, so its row no longer names the folder it left. That is why `DRIVE_PATH_TRASHED` carries `oldParentId`: the client needs it to drop the right folder from its cache.
 

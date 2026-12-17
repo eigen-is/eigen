@@ -1377,6 +1377,26 @@ describe('trashPath (local path-based storage)', () => {
         expect(existsSync(join(mount.dataDir, '.trash', buildStorageKey(fileId, 'row-fails.txt')))).toBe(false);
     });
 
+    // A folder's row and the rows inside it change together, or a kill between them would leave a folder back in Drive
+    // whose files still count as trashed.
+    test.each(['trash', 'restore'] as const)(
+        'a %s that fails on a row inside the folder changes nothing',
+        async (kind) => {
+            const folderId = await mount.createFolder(rootId, `InsideFails-${kind}`);
+            const fileId = await seedFile(mount, folderId, 'inside.txt', 'text/plain', 6, Buffer.from('inside'));
+            if (kind === 'restore') await mount.trashPath(folderId);
+            const before = [await mount.getPath(folderId), await mount.getPath(fileId)];
+
+            await withFailingWrite(mount, `UPDATE OF trashedAt ON paths WHEN old.id = '${fileId}'`, async () => {
+                const act = kind === 'trash' ? mount.trashPath(folderId) : mount.restorePath(folderId);
+                expect(await rejectionOf(act)).toMatchObject({ cause: { message: 'disk I/O error' } });
+            });
+
+            expect([await mount.getPath(folderId), await mount.getPath(fileId)]).toEqual(before);
+            expect(await (await mount.readFile(fileId))?.text()).toBe('inside');
+        },
+    );
+
     test('a trash over a stale folder at its trash key succeeds and keeps that folder aside', async () => {
         const folderId = await mount.createFolder(rootId, 'Stale.eigensheets');
         await seedFile(mount, folderId, 'data.db', 'application/octet-stream', 5, Buffer.from('newer'));
