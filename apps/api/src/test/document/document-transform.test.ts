@@ -226,7 +226,8 @@ describe('document transform (eigensheets preview)', () => {
         await home.drive.touchUpdatedAt(mountId, pathId, new Date(before + 1000));
     }
 
-    // A transform spawns a child, so its background job gets a longer budget than eventually's default.
+    // A background job reads the document's source off the response path, so it gets a longer budget than eventually's
+    // default. No wait here covers a transform's child, which takes as long as the machine is busy.
     const TRANSFORM_SETTLE_MS = 4_000;
 
     function backgroundPreviewRun(runSpy: ReturnType<typeof spyOn<typeof documentTransformRunner, 'run'>>) {
@@ -349,9 +350,12 @@ describe('document transform (eigensheets preview)', () => {
         // The regeneration is held until all three have answered, so none can find it already landed.
         const real = documentTransformRunner.run.bind(documentTransformRunner);
         const regeneration = Promise.withResolvers<void>();
-        const runSpy = spyOn(documentTransformRunner, 'run').mockImplementation(async (request, opts) => {
-            if (request.kind === 'preview') await regeneration.promise;
-            return real(request, opts);
+        const jobs: Promise<DocumentTransformResponse>[] = [];
+        const runSpy = spyOn(documentTransformRunner, 'run').mockImplementation((request, opts) => {
+            if (request.kind !== 'preview') return real(request, opts);
+            const job = regeneration.promise.then(() => real(request, opts));
+            jobs.push(job);
+            return job;
         });
         try {
             // Three tiles of one stale document arrive together: all served stale, and the
@@ -371,6 +375,9 @@ describe('document transform (eigensheets preview)', () => {
             const [, opts] = await backgroundPreviewRun(runSpy);
             expect(opts.priority).toBe('background');
             regeneration.resolve();
+            // The child takes as long as the machine is busy, so wait for the job itself, not for a deadline.
+            const rendered = await Promise.all(jobs);
+            expect(rendered.map((response) => response.ok)).toEqual([true]);
 
             // It converges: a later request serves the fresh current version.
             const fresh = await eventually(
