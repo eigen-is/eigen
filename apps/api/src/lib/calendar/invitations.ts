@@ -32,7 +32,7 @@ import {
     storedRecurrenceIds,
     storedRevisions,
 } from '../ical';
-import type { EventPatch, Revision, VEventEdit } from '../ical/ical-component';
+import type { EventPatch, EventToBuild, Revision, VEventEdit } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
 import { computeOccurrenceTimes, parseRecurrenceKey, recurrenceKeyIn } from '../ical/wall-clock';
 import type { User } from '../user';
@@ -45,6 +45,7 @@ import { answerOrganizer } from './invite-propagation';
 import { constrainRRule, expandRecurrence } from './recurrence';
 import { prepareResource } from './resource-store';
 import * as schema from './schema';
+import { dateOf, exceptionOf, exceptionsOf, seriesOf } from './series';
 import { buildCalendarEvent } from './sse-events';
 import type { InvitationLink, OccurrenceRef } from './types';
 
@@ -197,18 +198,20 @@ export async function rsvp(
 
     // A copy without a rule has one occurrence, so an answer for this one is an answer for all of it.
     const scope = input.scope === 'this' && !event.rrule ? 'all' : (input.scope ?? 'all');
-    // Only the stored file names the occurrence as the organizer did: a copy of one date has no series to ask.
-    const tell = (status: Attendee['status'], recurrenceDate?: string) => {
-        const key = recurrenceDate ?? event.recurrenceDate;
+    // An answer names its date as the guest saw it and as the stored file names it, so both are read before a removal
+    // erases them. A copy of one date has no series to ask.
+    const answered = (date: CalendarEvent): EventToBuild => {
         const resource = events.resourceOf(calendar, eventId);
+        const key = date.recurrenceDate;
         const stored =
             key && resource ? storedRecurrenceIds(events.storedComponent(calendar, resource)).get(key) : null;
-        answerOrganizer({ ...event, recurrenceId: stored }, user, status, recurrenceDate);
+        return { ...date, recurrenceId: stored };
     };
 
     if (scope === 'this' && input.recurrenceDate) {
         const recurrenceDate = parseRecurrenceKey(input.recurrenceDate);
         if (!recurrenceDate) throw new ApiError(400, 'Invalid recurrenceDate');
+        const date = answered(dateOf(seriesOf(calendar, event), recurrenceDate));
         if (input.remove) {
             await calendar.writeLock.run(() => removeOccurrence(calendar, eventId, recurrenceDate));
             calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, event.calendarId);
@@ -216,17 +219,18 @@ export async function rsvp(
             const occurrence = { recurrenceDate, recurrenceId: null };
             await rsvpForOccurrence(calendar, eventId, who, input.status, occurrence, true);
         }
-        tell(input.remove ? 'declined' : input.status, recurrenceDate);
+        answerOrganizer(date, user, input.remove ? 'declined' : input.status, recurrenceDate);
     } else if (scope === 'this-and-following' && input.remove && input.recurrenceDate) {
         const recurrenceDate = parseRecurrenceKey(input.recurrenceDate);
         if (!recurrenceDate) throw new ApiError(400, 'Invalid recurrenceDate');
+        const series = answered(event);
         await removeThisAndFuture(calendar, eventId, recurrenceDate);
-        tell('declined');
+        answerOrganizer(series, user, 'declined');
     } else if (input.remove) {
         await events.deleteEvent(calendar, event.calendarId, eventId, user);
     } else {
         await updateAttendeeStatus(calendar, eventId, who, input.status);
-        tell(input.status);
+        answerOrganizer(answered(event), user, input.status);
     }
 }
 
@@ -596,7 +600,7 @@ async function updateAttendeeStatus(
         const resource = events.resourceOf(calendar, eventId);
         if (!resource) return null;
 
-        const dates = event.recurrenceDate ? [] : events.exceptionsOf(calendar, eventId);
+        const dates = event.recurrenceDate ? [] : exceptionsOf(calendar, eventId);
         const edits = new Map<string | null, VEventEdit>();
         for (const held of [event, ...dates]) {
             if (!held.data?.attendees?.length) continue;
@@ -633,7 +637,7 @@ async function rsvpForOccurrence(
         if (!parent) return null;
 
         const key = occurrenceKey(occurrence, parent);
-        const existing = events.exceptionOf(calendar, eventId, key);
+        const existing = exceptionOf(calendar, eventId, key);
         // A deleted occurrence is an EXDATE, which carries no attendee list to record a PARTSTAT in, so a date the guest
         // restores starts from the series.
         if (existing?.status === 'cancelled' && !restoreCancelled) return null;

@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import {
     formatEventWhen,
     getInviteStatus,
+    guestKey,
+    isAttendee,
     isSeriesOccurrence,
     normalizeTimezone,
     occurrenceDateToString,
@@ -51,6 +53,40 @@ describe('occurrenceScopes', () => {
 
     test('an event on its own offers no choice', () => {
         expect(occurrenceScopes(row(null, null))).toEqual([]);
+    });
+});
+
+describe('guestKey', () => {
+    const ZOE = ref('zoe'.padEnd(32, '0'));
+    const line = (email: string, ref?: Reference): Attendee => ({ email, status: 'pending', role: 'required', ref });
+
+    test.each([
+        ['a stamped line is its stamp, whatever address it holds', line('zoe@old.org', ZOE), ZOE],
+        ['a line with no stamp is its mailbox', line(' Zoe@Example.ORG '), 'zoe@example.org'],
+        ['an ASCII domain is the mailbox its letters spell', line('Zoe@xn--mnchen-3ya.de'), 'zoe@münchen.de'],
+    ])('%s', (_name, attendee, key) => {
+        expect(guestKey(attendee)).toBe(key);
+    });
+
+    test('two lines of one mailbox are one guest, and grouping keeps both lines', () => {
+        const lines = [line('zoe@münchen.de'), line('Zoe@xn--mnchen-3ya.de'), line('zoe@münchen.de', ZOE)];
+        const groups = Map.groupBy(lines, guestKey);
+        expect([...groups.keys()]).toEqual(['zoe@münchen.de', ZOE]);
+        expect(groups.get('zoe@münchen.de')).toEqual([lines[0], lines[1]]);
+    });
+
+    test.each([
+        ['a stamped line is the person its stamp names', line('zoe@old.org', ZOE), { ref: ZOE }, true],
+        ['a stamped line is not whoever brings its address', line('zoe@old.org', ZOE), { email: 'zoe@old.org' }, false],
+        [
+            'a line with no stamp is whoever brings its mailbox',
+            line('Zoe@xn--mnchen-3ya.de'),
+            { email: 'zoe@münchen.de' },
+            true,
+        ],
+        ['a line with no stamp is no one by stamp alone', line('zoe@old.org'), { ref: ZOE }, false],
+    ])('isAttendee: %s', (_name, attendee, who, expected) => {
+        expect(isAttendee(attendee, who)).toBe(expected);
     });
 });
 

@@ -24,7 +24,7 @@ import {
     userStampsOf,
 } from '../ical';
 import type { EventPatch, EventToBuild, Revision, VEventEdit, WriteContext } from '../ical/ical-component';
-import { computeOccurrenceTimes, parseRecurrenceKey } from '../ical/wall-clock';
+import { parseRecurrenceKey } from '../ical/wall-clock';
 import type { User } from '../user';
 import { calendarPersonOf } from '../user/references';
 import type { Calendar } from './calendar';
@@ -33,6 +33,7 @@ import { eventForResource, stampPeople, validateEventInput } from './event-input
 import { answerOrganizer, organizerOf, propagateCancellation, propagateInvitation } from './invite-propagation';
 import { prepareResource, resourceBytes } from './resource-store';
 import * as schema from './schema';
+import { dateOf, exceptionOf, exceptionsOf, seriesOf } from './series';
 import type { CreateEventArgs, CreateEventRequest, EventPatchRequest } from './types';
 
 // Where an edit writes and what it credits against the quota; the bytes are the one column no caller needs by default.
@@ -299,28 +300,6 @@ export function writeContext(actorIsOrganizer: boolean, revision?: Revision): Wr
     return { now: new Date(), actorIsOrganizer, sequence: revision?.sequence, dtstamp: revision?.dtstamp };
 }
 
-export function exceptionOf(
-    calendar: Calendar,
-    parentEventId: string,
-    recurrenceDate: string | null,
-): CalendarEvent | null {
-    if (!recurrenceDate) return null;
-    const row = calendar
-        .joinedEvents()
-        .where(and(eq(schema.events.parentEventId, parentEventId), eq(schema.events.recurrenceDate, recurrenceDate)))
-        .get();
-    return row ? calendar.toEvent(row) : null;
-}
-
-// Every exception a master holds, overrides and cancellations alike, in the order the file lists them.
-export function exceptionsOf(calendar: Calendar, parentEventId: string): CalendarEvent[] {
-    return calendar
-        .joinedEvents()
-        .where(eq(schema.events.parentEventId, parentEventId))
-        .all()
-        .map((row) => calendar.toEvent(row));
-}
-
 // An override is one occurrence of its series, so every message about it names the series' id.
 async function propagateWrite(
     calendar: Calendar,
@@ -460,13 +439,7 @@ async function writeOverride(
     const key = input.recurrenceDate;
     if (!key) throw new ApiError(400, 'Invalid occurrence date');
 
-    // What the date held before this write takes it away: its own row, else the occurrence the series yields there.
-    const replaced = exceptionOf(calendar, parent.id, key) ?? {
-        ...parent,
-        ...computeOccurrenceTimes(parent, key),
-        rrule: null,
-        recurrenceDate: key,
-    };
+    const replaced = dateOf(seriesOf(calendar, parent), key);
     const organizer = !parent.invitation;
     const own = organizer ? input : { ...replaced, data: guestData(replaced.data, input.data) };
     const ctx = writeContext(organizer);

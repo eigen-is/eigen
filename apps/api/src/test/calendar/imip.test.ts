@@ -9,6 +9,7 @@ import {
     composeRsvpReply,
     processInboundImip,
 } from '../../lib/calendar/imip';
+import { dateOf } from '../../lib/calendar/series';
 import { getMailDomain } from '../../lib/config/server-config';
 import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home/get-home';
@@ -324,7 +325,12 @@ describe('iMIP Outbound Email Composition', () => {
     };
 
     test('composeRsvpReply scopes a scope:this reply to the original occurrence via RECURRENCE-ID', () => {
-        const mail = composeRsvpReply(RECURRING_EVENT, 'bob@external.com', 'Bob', 'declined', '2026-04-08');
+        const mail = composeRsvpReply(
+            dateOf({ master: RECURRING_EVENT, dates: [] }, '2026-04-08'),
+            'bob@external.com',
+            'Bob',
+            'declined',
+        );
         const ics = mail.icalEvent!.content.replace(/\r\n[ \t]/g, '');
         // Apr 8 2026 10:00 America/New_York (EDT) is the original occurrence instant.
         expect(ics).toContain('RECURRENCE-ID;TZID=America/New_York:20260408T100000');
@@ -335,7 +341,12 @@ describe('iMIP Outbound Email Composition', () => {
     });
 
     test("a one-date reply's mail names that date and no repeat rule", () => {
-        const mail = composeRsvpReply(RECURRING_EVENT, 'bob@external.com', 'Bob', 'declined', '2026-04-08');
+        const mail = composeRsvpReply(
+            dateOf({ master: RECURRING_EVENT, dates: [] }, '2026-04-08'),
+            'bob@external.com',
+            'Bob',
+            'declined',
+        );
         expect(mail.html).toContain('8 Apr 2026');
         expect(mail.html).not.toContain('1 Apr 2026');
         expect(mail.html).not.toContain('Repeats');

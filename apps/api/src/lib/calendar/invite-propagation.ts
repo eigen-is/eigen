@@ -4,7 +4,7 @@
 // reaches nobody. A message about a repeating event carries its moved and removed occurrences. The event writes call
 // this once they commit, and a guest's answer goes back to the organizer as their copy's link says.
 
-import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
+import { guestKey, isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, referenceKind } from '@workspace/lib/types/owner';
@@ -35,8 +35,8 @@ export async function propagateInvitation(
     series?: CalendarEvent,
     exceptions: readonly CalendarEvent[] = [],
 ): Promise<void> {
-    const held = new Map(oldAttendees.map((a) => [cleanAddress(a.email), a]));
-    const listed = new Set(newAttendees.map((a) => cleanAddress(a.email)));
+    const held = Map.groupBy(oldAttendees, guestKey);
+    const listed = new Set(newAttendees.map(guestKey));
     // On a team's calendar the member who saves is a guest like any other, unless they organize the event.
     const onTeam = referenceKind(organizer.userId) === 'team';
     const selves = onTeam ? [organizer] : [user, organizerHome.user].map(calendarPersonOf);
@@ -46,15 +46,14 @@ export async function propagateInvitation(
     const named = withTodaysAddress(organizerHome, organizer, accounts);
     const guestLists = exceptions.map((e) => ({
         exception: e,
-        guests: new Set(e.data?.attendees?.map((a) => cleanAddress(a.email))),
+        guests: new Set(e.data?.attendees?.map(guestKey)),
     }));
     let request: OutboundICalEvent | undefined;
 
     for (const attendee of invited) {
         // A line whose stamp changed reaches someone new, who gets the event as a new invitation.
-        const address = cleanAddress(attendee.email);
-        const before = held.get(address);
-        const updated = !!before && before.ref === attendee.ref;
+        const key = guestKey(attendee);
+        const updated = held.has(key);
         try {
             const reach = reachOf(attendee, accounts);
             if (reach?.by === 'mail') {
@@ -70,7 +69,7 @@ export async function propagateInvitation(
                 const stored = named.email ? named : organizer;
                 await pushToHomes([reach.member.id], {
                     type: 'calendar:request',
-                    ...invitationRequest(stored, referenceOfUser(user), address, event, series, guestLists),
+                    ...invitationRequest(stored, referenceOfUser(user), key, event, series, guestLists),
                 });
                 if (
                     !updated &&
@@ -87,7 +86,7 @@ export async function propagateInvitation(
         }
     }
 
-    const removed = [...held].flatMap(([address, a]) => (listed.has(address) || !notSelf(a) ? [] : [a]));
+    const removed = [...held].flatMap(([key, [a]]) => (listed.has(key) || !notSelf(a) ? [] : [a]));
     await propagateCancellation(organizerHome, organizer, event, removed, series);
 }
 
@@ -140,7 +139,7 @@ export function answerOrganizer(
     const organizerEventId = event.data?.organizerEventId;
     if (!link || !organizerEventId) return;
     if (link.kind === 'email') {
-        const mail = composeRsvpReply(event, user.email, user.name, status, recurrenceDate);
+        const mail = composeRsvpReply(event, user.email, user.name, status);
         sendMail(mail).catch((err) => console.error('Failed to send iMIP reply:', err));
         return;
     }
@@ -200,7 +199,7 @@ function reachOf(
 function invitationRequest(
     organizer: HomeOrganizer,
     createByUserId: Reference,
-    address: string,
+    key: string,
     event: CalendarEvent,
     series: CalendarEvent | undefined,
     guestLists: readonly { exception: CalendarEvent; guests: ReadonlySet<string> }[],
@@ -222,7 +221,7 @@ function invitationRequest(
     }
     const requested = guestLists.map(({ exception, guests }) =>
         requestedEvent(
-            guests.has(address) ? exception : { ...exception, status: 'cancelled' },
+            guests.has(key) ? exception : { ...exception, status: 'cancelled' },
             exception.recurrenceDate,
             organizer,
         ),

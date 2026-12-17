@@ -184,10 +184,15 @@ export function writableShares(sharedCalendars: readonly SharedCalendar[]): Shar
     return sharedCalendars.filter((sc) => sc.permission === 'write');
 }
 
-// A stamped line is its stamp's person alone, never whoever holds its address now. A line with no stamp is a mailbox.
+// Who a guest line is: a stamped line its stamp's person alone, never whoever holds its address now, and a line with
+// no stamp its mailbox. A file may list one mailbox twice, so one key can name two lines.
+export function guestKey(attendee: Attendee): string {
+    return attendee.ref ?? cleanAddress(attendee.email);
+}
+
 export function isAttendee(attendee: Attendee, who: CalendarPerson): boolean {
-    if (attendee.ref) return attendee.ref === who.ref;
-    return !!who.email && cleanAddress(attendee.email) === cleanAddress(who.email);
+    const key = guestKey(attendee);
+    return key === who.ref || (!!who.email && key === cleanAddress(who.email));
 }
 
 export function getInviteStatus(event: CalendarEventOccurrence, me: CalendarPerson): 'pending' | 'declined' | null {
