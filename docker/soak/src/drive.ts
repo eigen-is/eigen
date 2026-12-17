@@ -20,6 +20,7 @@ import {
     certainLive,
     copiesIn,
     mayMove,
+    mayRestore,
     membersProblem,
     move,
     moveOut,
@@ -116,8 +117,8 @@ export function makeDrive(run: Run): Domain {
         unsureOf = (unsureIds: readonly string[]) => unsure(area, unsureIds),
     ) => settleBulk(run, user, op, answer, ids, unsureOf, (f) => f.message === BULK_CHANGE_FAILED);
 
-    // Reads where each item an unclear move left between two folders sits, which nothing but this user's loop can
-    // have changed since; one that stayed in a share goes back to it. False when a read got no clear answer.
+    // Reads where each item an unclear move or restore left between two folders sits, which nothing but this user's
+    // loop can have changed since; one that stayed in a share goes back to it. False when a read got no clear answer.
     async function settleMoves(user: User, area: Area, report: (detail: string, status: number) => void) {
         const pending = Object.values(area.items).filter((item) => item.orUnder !== undefined);
         const answered = await Promise.all(
@@ -136,7 +137,7 @@ export function makeDrive(run: Run): Domain {
         return answered.every(Boolean);
     }
 
-    // Before an op in an area; an op whose area holds a move no read settled waits for the next turn.
+    // Before an op in an area; an op whose area holds an item no read settled waits for the next turn.
     const settledBefore = (user: User, area: Area) =>
         settleMoves(user, area, (detail, status) =>
             record(run, user, spec(area, 'settle move'), { status, cls: 'FAIL_OUTCOME', detail }),
@@ -313,7 +314,8 @@ export function makeDrive(run: Run): Domain {
         if (roots.length === 0) return trashSome(user, area);
         const ids = restorable(area, user.tools.sample(roots, user.tools.subsetSize(roots.length)));
         const op = spec(area, 'restore', ids.length);
-        const failed = await settle(area, op, user, await tree(area).trash.restore.post({ ids }), ids);
+        const answer = await tree(area).trash.restore.post({ ids });
+        const failed = await settle(area, op, user, answer, ids, (unclear) => mayRestore(area, unclear));
         if (!failed) return;
         restore(area, ids, failed);
         // The mount may give a restored item a free name, such as `x (2).md`, so each is read back.

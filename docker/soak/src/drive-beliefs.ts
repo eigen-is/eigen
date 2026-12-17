@@ -23,7 +23,7 @@ type Item = {
     uncertain?: boolean;
     // That op was a delete for good, so the item may be gone too.
     mayBeGone?: boolean;
-    // That op was a move, so the item sits under its parent or this folder until a read of it settles which.
+    // That op was a move or a restore, so the item sits under its parent or this folder until a read settles which.
     orUnder?: string;
 };
 
@@ -114,12 +114,17 @@ export function restore(area: Area, ids: readonly string[], failed: readonly str
         const from = item.trashedFrom;
         const folder = from === area.root || from === area.mountRoot ? undefined : area.items[from];
         const parent = folder === undefined || folder.state === 'live' ? from : area.mountRoot;
-        Object.assign(item, { state: 'live', parent, trashedFrom: undefined });
+        item.parent = parent;
+        comeBack(area, id);
         if (folder?.uncertain) mayMove(area, [id], parent === from ? area.mountRoot : from);
-        for (const under of below(area, id).slice(1)) {
-            const child = area.items[under];
-            if (child.state === 'trashed' && child.trashedFrom === undefined) child.state = 'live';
-        }
+    }
+}
+
+function comeBack(area: Area, id: string): void {
+    Object.assign(area.items[id], { state: 'live', trashedFrom: undefined });
+    for (const under of below(area, id).slice(1)) {
+        const child = area.items[under];
+        if (child.state === 'trashed' && child.trashedFrom === undefined) child.state = 'live';
     }
 }
 
@@ -147,8 +152,14 @@ export function mayMove(area: Area, ids: readonly string[], orUnder: string): vo
     for (const id of ids) Object.assign(area.items[id], { uncertain: true, orUnder });
 }
 
-// Settles where an item sits by a read of it, undefined when the item is missing, taking the name read too, as a restore may give a
-// free one. Answers what was wrong, or null: the read must find it under its parent or `orUnder`.
+// A restore without a clear answer leaves each trash root in the trash, under the mount root, or brought it back there
+// or into the folder it left.
+export function mayRestore(area: Area, ids: readonly string[]): void {
+    for (const id of ids) mayMove(area, [id], area.items[id].trashedFrom ?? area.mountRoot);
+}
+
+// Settles where an item sits by a read of it, undefined when the item is missing. It takes the name read too, as a
+// restore may give a free one. Answers what was wrong, or null: the read must find it under its parent or `orUnder`.
 export function settleMove(area: Area, id: string, path: DrivePath | undefined): string | null {
     const item = area.items[id];
     const { parent, orUnder } = item;
@@ -159,6 +170,7 @@ export function settleMove(area: Area, id: string, path: DrivePath | undefined):
         return `${item.type} ${id} ${item.name} believed under ${believed} is missing`;
     }
     Object.assign(item, { parent: path.parentId ?? parent, name: path.name });
+    if (item.state === 'trashed' && path.trashedAt === null) comeBack(area, id);
     if (path.parentId === parent || path.parentId === orUnder) return null;
     return `${item.type} ${id} ${item.name} sits under ${path.parentId}, believed under ${believed}`;
 }
