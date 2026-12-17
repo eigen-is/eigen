@@ -39,12 +39,13 @@ async function status(stored: AwayReply | undefined): Promise<string | null | un
 
 test('says how the reply stands', async () => {
     const now = Date.now();
-    expect(await status(undefined)).toBe('Off');
-    expect(await status({ on: false, end: now + DAY })).toBe('Off');
-    expect(await status({ on: true })).toBe('On');
-    expect(await status({ on: true, end: now + 3 * DAY })).toBe(`On until ${day(now + 2 * DAY)}`);
-    expect(await status({ on: true, start: now + DAY })).toBe(`Starts on ${day(now + DAY)}`);
-    expect(await status({ on: true, end: now - DAY })).toBe(`Ended on ${day(now - 2 * DAY)}`);
+    const off = "Off. Turn it on to tell people who write to you that you're away.";
+    expect(await status(undefined)).toBe(off);
+    expect(await status({ on: false, end: now + DAY })).toBe(off);
+    expect(await status({ on: true })).toBe('Your away reply is on.');
+    expect(await status({ on: true, end: now + 3 * DAY })).toBe(`Your away reply is on until ${day(now + 2 * DAY)}.`);
+    expect(await status({ on: true, start: now + DAY })).toBe(`Your away reply starts on ${day(now + DAY)}.`);
+    expect(await status({ on: true, end: now - DAY })).toBe(`Your away reply ended on ${day(now - 2 * DAY)}.`);
 });
 
 test('Edit opens the dialog on the stored reply', async () => {

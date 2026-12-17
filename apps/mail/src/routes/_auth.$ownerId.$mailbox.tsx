@@ -16,13 +16,14 @@ import { useSpaceSettings } from '@workspace/lib/space';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import { isEmailDraft } from '@workspace/lib/types/mail';
+import { awayReplyState } from '@workspace/lib/types/settings';
 import { cleanAddress } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { EmptyState, ErrorState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AwayReplyBar } from '../components/mail/away-reply-bar';
+import { AwayReplyNotice } from '../components/mail/away-reply-notice';
 import { EmailDetail, EmailDetailToolbar } from '../components/mail/email-detail';
 import { EmailDraft, EmailDraftToolbar } from '../components/mail/email-draft';
 import { EmailList, EmailListToolbar } from '../components/mail/email-list';
@@ -114,7 +115,8 @@ function MailRoute() {
     const signatureHtml = spaceSettings?.email?.signatures?.[0]?.html;
     // Only the user's own mailbox, as a team's mailbox has no away reply, and only until its last day has passed.
     const ownReply = ownerId === user?.id ? spaceSettings?.email?.awayReply : undefined;
-    const awayReply = ownReply?.on && (ownReply.end == null || Date.now() < ownReply.end) ? ownReply : undefined;
+    const replyState = awayReplyState(ownReply, Date.now());
+    const awayReply = replyState === 'scheduled' || replyState === 'running' ? ownReply : undefined;
 
     // Search asks the server's index for this mailbox, capped at the search route's 50 hits, and its results
     // replace the paged list while it runs.
@@ -378,7 +380,7 @@ function MailRoute() {
                         notice={
                             canonicalMailbox(mailbox) === MAILBOX_JUNK && !isSearching
                                 ? `Messages that have been in Spam for more than ${JUNK_MAX_AGE_DAYS} days are deleted.`
-                                : awayReply && <AwayReplyBar reply={awayReply} />
+                                : awayReply && <AwayReplyNotice reply={awayReply} />
                         }
                     />
                 </ListDetailLayout>

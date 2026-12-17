@@ -1,6 +1,7 @@
 // The away reply dialog keeps the dialog contract. It opens on the stored reply, a new one on today with no last day,
-// and saves the days as the local midnights that start the first and end the last. A last day before the first, an
-// empty message while the reply is on and a message over the limit are refused under their fields.
+// and saves the days as the local midnights that start the first and end the last, and only the fields that changed. A
+// last day before the first or in the past, an empty message while the reply is on and a message over the limit are
+// refused under their fields.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { toLocalDateString } from '@workspace/lib/calendar/calendar-utils';
 import { AWAY_REPLY_HTML_MAX_LENGTH } from '@workspace/lib/constants/mail';
@@ -35,11 +36,11 @@ afterEach(() => unmount());
 beforeEach(() => save.mockClear());
 
 const midnight = (day: string) => new Date(`${day}T00:00`).getTime();
+// Far enough away that the last day stays to come.
 const STORED: AwayReply = {
     on: true,
-    since: 1,
-    start: midnight('2027-01-04'),
-    end: midnight('2027-01-09'),
+    start: midnight('2098-01-04'),
+    end: midnight('2098-01-09'),
     html: '<p>Back on Monday.</p>',
 };
 
@@ -76,15 +77,15 @@ test('the away reply keeps the dialog contract', async () => {
         firstField: 'Message',
         onSubmit: save,
         makeChanged: () => typeMessage(' See you.'),
-        makeInvalid: () => type('Last day (optional)', '2027-01-01'),
+        makeInvalid: () => type('Last day (optional)', '2098-01-01'),
         invalidField: 'Last day (optional)',
     });
 });
 
 test('opens on the stored days, the last one the day before the end', async () => {
     await render(STORED);
-    expect(field('First day')).toHaveProperty('value', '2027-01-04');
-    expect(field('Last day (optional)')).toHaveProperty('value', '2027-01-08');
+    expect(field('First day')).toHaveProperty('value', '2098-01-04');
+    expect(field('Last day (optional)')).toHaveProperty('value', '2098-01-08');
     expect(field('Send an away reply').getAttribute('aria-checked')).toBe('true');
 });
 
@@ -103,16 +104,36 @@ test('a new reply starts today, and Save sends it on from local midnight', async
     ]);
 });
 
-test('a cleared last day saves no end', async () => {
+test('a cleared last day saves no end, and leaves the rest alone', async () => {
     await render(STORED);
     await type('Last day (optional)', '');
     await clickSave();
-    expect(saved()).toEqual([{ on: true, start: STORED.start, end: null, html: STORED.html }]);
+    expect(saved()).toEqual([{ end: null }]);
+});
+
+// A day read in another time zone would move, and a tab that missed a Turn off in Mail would turn the reply on again.
+test('a corrected message saves the message alone', async () => {
+    await render(STORED);
+    await typeMessage(' See you.');
+    await clickSave();
+    expect(saved()).toEqual([{ html: '<p>Back on Monday. See you.</p>' }]);
+});
+
+test("turning the reply on with last year's days is refused under the last day", async () => {
+    await render({ ...STORED, on: false, start: midnight('2020-01-04'), end: midnight('2020-01-09') });
+    await act(async () => field('Send an away reply').click());
+    await clickSave();
+    expect(fieldErrors()).toEqual(['The last day has passed']);
+    expect(save).not.toHaveBeenCalled();
+
+    await type('Last day (optional)', '2099-01-09');
+    await clickSave();
+    expect(saved()).toEqual([{ on: true, end: midnight('2099-01-10') }]);
 });
 
 test('a last day before the first is refused under it', async () => {
     await render(STORED);
-    await type('Last day (optional)', '2027-01-03');
+    await type('Last day (optional)', '2098-01-03');
     await clickSave();
     expect(fieldErrors()).toEqual(['The last day is before the first']);
     expect(save).not.toHaveBeenCalled();
@@ -122,7 +143,7 @@ test('turning it on with no message is refused, and off it saves without one', a
     await render();
     await act(async () => field('Send an away reply').click());
     await clickSave();
-    expect(fieldErrors()).toEqual(['Write the message people get']);
+    expect(fieldErrors()).toEqual(['Add a message']);
     expect(save).not.toHaveBeenCalled();
 
     await act(async () => field('Send an away reply').click());
