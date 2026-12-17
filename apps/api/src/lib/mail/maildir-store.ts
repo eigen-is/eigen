@@ -265,6 +265,10 @@ export class MaildirStore {
         return this.db.searchMail(opts);
     }
 
+    public hasMailFromSince(fromAddress: string, since: Date, ownAddresses: ReadonlySet<string>): boolean {
+        return this.db.hasMailFromSince(fromAddress, since, ownAddresses);
+    }
+
     // -- Mailbox operations --
 
     public async mailboxesList(): Promise<MaildirMailbox[]> {

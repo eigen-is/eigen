@@ -2,19 +2,21 @@
 // and X or Esc closes it: back on the entry the row pushed, by replace on one a link opened, so back after a close
 // never reopens the message. Closing keeps the search's ?q=. A message opened from the composer leaves the compose
 // session's history state behind. Compose follows the same rule: from the list it pushes, over a message it replaces,
-// and an archive or a delete of the open message closes it the same way. Archiving another row from the list leaves
-// the open message open. Report spam moves the message to Spam from the toolbar, its menu and the list's menu, and in
-// Spam, Not spam takes its place and moves it to the inbox, and a line says when Spam deletes a message. A search row in
-// Spam offers Not spam too, and a search keeps its rows while it refetches. Sent and Drafts offer neither. With the
-// keyboard shortcuts on, `!` in Spam, Sent and Drafts and `e` in Archive move nothing, so the open message stays open
-// and the cursor stays put. Mod+Z undoes the last move from the list, and not from the search field. Until the config
-// says the user has a mailbox here, the app asks for no mailbox, list or message. The open message's row shows what the
-// list holds, so one marked unread shows unread and Shift+I marks it read. A message that doesn't open says why.
+// and an archive or a delete of the open message closes it the same way. Archiving another row from the list leaves the
+// open message open. Report spam moves the message to Spam from the toolbar, its menu and the list's menu, and in Spam,
+// Not spam takes its place and moves it to the inbox, and a line says when Spam deletes a message. A search row in Spam
+// offers Not spam too, and a search keeps its rows while it refetches. Sent and Drafts offer neither. With the keyboard
+// shortcuts on, `!` in Spam, Sent and Drafts and `e` in Archive move nothing, so the open message stays open and the
+// cursor stays put. Mod+Z undoes the last move from the list, and not from the search field. A line says while the away
+// reply is on, in the user's own mailbox only. Until the config says the user has a mailbox here, the app asks for no
+// mailbox, list or message. The open message's row shows what the list holds, so one marked unread shows unread and
+// Shift+I marks it read. A message that doesn't open says why.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
 import type { PublicConfig } from '@workspace/lib/types/public';
+import type { EmailSettings } from '@workspace/lib/types/settings';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -162,11 +164,12 @@ const myTeams: { answer: { data?: object[]; isLoading: boolean; error: Error | n
     answer: NO_TEAMS,
 };
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => myTeams.answer }));
-// The keyboard shortcuts are off, as by default, unless a test turns them on.
-const settings = { keyboardShortcuts: false };
+// The keyboard shortcuts are off, as by default, unless a test turns them on, and so is the away reply.
+const settings: EmailSettings = { keyboardShortcuts: false };
 mock.module('@workspace/lib/space', () => ({
     ...realSpace,
     useSpaceSettings: () => ({ data: { email: settings } }),
+    useUpdateSpaceSettings: () => mutation,
 }));
 // Any search finds the message in Spam, and a test can have it refetch.
 const searchState = { isFetching: false };
@@ -205,6 +208,7 @@ const auth = {
 let unmount = async () => {};
 afterEach(async () => {
     settings.keyboardShortcuts = false;
+    settings.awayReply = undefined;
     publicConfig.data = CONFIG;
     myTeams.answer = NO_TEAMS;
     searchState.isFetching = false;
@@ -479,6 +483,28 @@ test('Spam says how long it keeps a message, and the inbox does not', async () =
     expect(notice()).toBe(true);
     await settle(() => page.router.navigate({ to: '/$ownerId/$mailbox', params: { ownerId: ME, mailbox: 'inbox' } }));
     expect(notice()).toBe(false);
+});
+
+test("the own mailbox says while the away reply is on, an ended one says nothing, and a team's mailbox neither", async () => {
+    const away = () => document.body.textContent?.includes('Your away reply is on');
+    settings.awayReply = { on: true, html: '<p>Away</p>' };
+    await open(`/${ME}/inbox`);
+    expect(away()).toBe(true);
+    await unmount();
+
+    const team = `team_${'7e4a'.repeat(8)}`;
+    myTeams.answer = {
+        ...NO_TEAMS,
+        data: [{ id: '7e4a'.repeat(8), name: 'Support', mailAddress: 'support@test.eigen.is', mailAliases: [] }],
+    };
+    await open(`/${team}/inbox`);
+    expect(document.body.textContent).toContain('Plans');
+    expect(away()).toBe(false);
+    await unmount();
+
+    settings.awayReply = { on: true, end: Date.now() - 1000, html: '<p>Away</p>' };
+    await open(`/${ME}/inbox`);
+    expect(away()).toBe(false);
 });
 
 test('the folder picker moves to Spam', async () => {

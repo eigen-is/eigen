@@ -21,8 +21,9 @@
 # from outside, and moves nothing. Then the From a mail app writes: its own address goes out signed, a colleague's is
 # refused, and an odd shape goes out unsigned. Then writing from an alias: the team mailbox's login sends from it on
 # 465 and 587 and nobody else does, and its mail leaves DKIM-signed with that From, from the web app and a mail app, and
-# keeps it in Sent. Last, mail to a deactivated person is refused at RCPT while a team's copy still reaches them, and
-# reactivating takes it again.
+# keeps it in Sent. Then mail to a deactivated person is refused at RCPT while a team's copy still reaches them,
+# and reactivating takes it again. Last, an away reply: it answers a sender's first mail once, from an empty
+# envelope sender, and leaves bulk mail and other automatic replies alone.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -33,6 +34,7 @@
 #   PROBES=1,38,48 ...                             # whom a mail app may send as
 #   PROBES=2,3,4,5,6,38,49,50,51 ...               # who may send from which address
 #   PROBES=34,52 ...                               # deactivating a person alone
+#   PROBES=53 ...                                  # the away reply alone
 #   HARNESS_KEEP=1 ...                             # leave the scratch install up
 #
 # Needs:  docker, openssl, nc, curl, git, unzip. The install is fresh, so the script creates the admin
@@ -2827,6 +2829,74 @@ if should_run 52; then
     fi
 else
     skip "probe 52 not selected"
+fi
+
+##############################################################################
+header "Probe 53 — an away reply answers a sender's first mail once, with an empty envelope sender, and no automatic mail"
+##############################################################################
+# Alice turns her away reply on. An outside sender writes to her twice; only the first mail gets a reply, which waits in
+# the queue for postcat with its RFC 3834 headers, its thread and OpenDKIM's signature, and goes out with MAIL FROM:<>.
+# Bulk mail, and an automatic reply with an empty envelope sender, as another away reply sends, get none, so two away
+# replies never answer each other. Outbound mail is parked while mail for Alice still arrives.
+# away_mail <envelope sender> <From> <subject> [header line]: an outside message to Alice on port 25 with its own
+# Message-ID.
+away_mail() {
+    smtp25 "EHLO $HELO_NAME\nMAIL FROM:<$1>\nRCPT TO:<$ALICE_EMAIL>\nDATA\n${4:+$4\n}From: $2\nTo: $ALICE_EMAIL\nSubject: $3\nMessage-ID: <$3@pobox.com>\n\nprobe\n.\nQUIT\n" 30 || true
+}
+
+# away_reply <on>: Alice's away reply on or off, as Space's dialog saves it.
+away_reply() {
+    api PUT "/space/$ADMIN_ID/settings" "{\"email\":{\"awayReply\":{\"on\":$1,\"start\":null,\"end\":null,\"html\":\"<p>Away until Monday.</p>\"}}}"
+}
+
+if should_run 53; then
+    deliver_mail
+    dc exec -T postfix sh -c 'postconf -e defer_transports=smtp && postfix reload' >/dev/null 2>&1
+    turned_on=$(away_reply true)
+    sender="away-$RUN@pobox.com"
+    subject="away-probe-$RUN"
+    first=$(away_mail "$sender" "Anne <$sender>" "$subject")
+    first_mail=$(delivered_within INBOX "$subject" 30)
+    again=$(away_mail "$sender" "Anne <$sender>" "$subject-again")
+    again_id=$(delivered_within INBOX "$subject-again" 30)
+    bulk_subject="away-bulk-probe-$RUN"
+    away_mail "bulk-$RUN@pobox.com" "News <bulk-$RUN@pobox.com>" "$bulk_subject" 'Precedence: bulk' >/dev/null
+    bulk_id=$(delivered_within INBOX "$bulk_subject" 30)
+    loop_subject="away-loop-probe-$RUN"
+    away_mail '' "Bob <loop-$RUN@pobox.com>" "$loop_subject" 'Auto-Submitted: auto-replied' >/dev/null
+    loop_id=$(delivered_within INBOX "$loop_subject" 30)
+    reply=$(queued_within "Auto: $subject" 30)
+    envelope=$(queued_for "$sender" | tr -d ' ')
+    # postqueue names an empty sender MAILER-DAEMON, as mailq does, so the queue file's own envelope record decides.
+    reply_id=$(printf '%s' "$envelope" | sed -n 's/.*"queue_id":"\([0-9A-F]*\)".*/\1/p' | head -1)
+    envelope_sender=$(dc exec -T postfix sh -c "postcat -e -q '$reply_id'" 2>/dev/null | grep '^sender:')
+    # The replies the others would get had time to queue while the first one was awaited.
+    stray="$(queued_headers "Auto: $subject-again")$(queued_headers "Auto: $bulk_subject")$(queued_headers "Auto: $loop_subject")"
+    turned_off=$(away_reply false)
+    deliver_mail
+    if ! printf '%s' "$turned_on" | grep -qF '"awayReply":{"on":true' || ! printf '%s' "$turned_off" | grep -qF '"on":false'; then
+        fail "Alice's away reply did not turn on and off: $(oneline "$turned_on" | cut -c1-200) / $(oneline "$turned_off" | cut -c1-200)"
+    elif [ -z "$first_mail" ] || [ -z "$again_id" ] || [ -z "$bulk_id" ] || [ -z "$loop_id" ]; then
+        fail "not every message reached Alice's Inbox (first '$first_mail', again '$again_id', bulk '$bulk_id', loop '$loop_id'): $(oneline "$first" | cut -c1-300)"
+    elif [ -z "$reply" ]; then
+        fail "no away reply to <$sender> reached the queue"
+    elif ! printf '%s\n' "$reply" | grep -qx 'Auto-Submitted: auto-replied' ||
+        ! printf '%s\n' "$reply" | grep -qx 'X-Auto-Response-Suppress: All' ||
+        ! printf '%s\n' "$reply" | grep -qx 'Precedence: bulk'; then
+        fail "the away reply lacks its RFC 3834 headers: $(oneline "$reply" | cut -c1-400)"
+    elif ! printf '%s\n' "$reply" | grep -qF "In-Reply-To: <$subject@pobox.com>"; then
+        fail "the away reply is not in the sender's thread: $(oneline "$reply" | cut -c1-400)"
+    elif ! printf '%s\n' "$reply" | grep -q '^DKIM-Signature:' || ! printf '%s\n' "$reply" | grep -qF "d=$MAIL_DOMAIN;"; then
+        fail "the away reply is not signed as $MAIL_DOMAIN: $(oneline "$reply" | cut -c1-400)"
+    elif ! printf '%s' "$envelope_sender" | grep -qx 'sender: *'; then
+        fail "the away reply has an envelope sender: '$envelope_sender' $(oneline "$envelope")"
+    elif [ -n "$stray" ]; then
+        fail "a second mail, bulk mail or an automatic reply got an away reply: $(oneline "$stray" | cut -c1-400)"
+    else
+        ok "Alice's away reply answered <$sender>'s first mail once, signed, threaded and from <>, and no second, bulk or automatic mail"
+    fi
+else
+    skip "probe 53 not selected"
 fi
 
 ##############################################################################

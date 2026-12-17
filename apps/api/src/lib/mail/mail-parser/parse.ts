@@ -170,5 +170,7 @@ function parseBytes(bytes: Buffer): ParsedMail {
         references: headers.references,
         authenticationResults: headers.authenticationResults,
         spam: headers.spam,
+        returnPath: headers.returnPath,
+        automated: headers.automated,
     };
 }

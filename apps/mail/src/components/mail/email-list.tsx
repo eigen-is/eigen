@@ -20,7 +20,7 @@ import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { useSelectableContextMenu } from '@workspace/ui/hooks/use-selectable-context-menu';
 import { cn } from '@workspace/ui/lib/utils';
 import { Keyboard, Paperclip, Reply, Star } from 'lucide-react';
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { useEffect, useRef } from 'react';
 import { EmailContextMenu } from './email-context-menu';
 
@@ -89,8 +89,8 @@ type EmailListProps = {
     onDelete?: (emailIds: string[]) => void;
     onMoveToFolder?: (emailIds: string[], folderId: string) => void;
     mailboxes?: MaildirMailbox[];
-    // A line above the rows about the open mailbox, such as Spam's expiry.
-    notice?: string;
+    // A line above the rows about the open mailbox, such as Spam's expiry or the away reply.
+    notice?: ReactNode;
 };
 
 export function EmailList({
@@ -194,7 +194,9 @@ export function EmailList({
 
     return (
         <div className="w-full h-full flex flex-col overflow-hidden bg-background">
-            {notice && <p className="shrink-0 border-b app-gutter-x py-2 text-xs text-muted-foreground">{notice}</p>}
+            {notice && (
+                <div className="shrink-0 border-b app-gutter-x py-2 text-xs text-muted-foreground">{notice}</div>
+            )}
             <div
                 data-scroll-restoration-id={LIST_SCROLL_ID}
                 className="flex-1 overflow-y-auto outline-none"
