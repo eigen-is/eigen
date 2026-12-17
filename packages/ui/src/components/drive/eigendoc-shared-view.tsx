@@ -27,8 +27,8 @@ export function EigenDocSharedView({ config, route }: EigenDocSharedViewProps) {
     const navigate = route.useNavigate();
     const { rootPath } = useContext(EigenDocDriveContext);
     const { data: selectedPath = null } = usePathInfo(uid || '', mid || DEFAULT_MOUNT_ID, pid);
-    // As in Drive's shared view, a row shared with the viewer belongs to someone else, and this listing
-    // doesn't say what access the viewer has. So only the by-me side offers rows that write.
+    // As in Drive's shared view, the with-me listing doesn't say what access the viewer has, so only the by-me
+    // side offers rows that write.
     const byMe = to === 'by-me';
     const capabilities = {
         ...DRIVE_CAPABILITIES.listing,

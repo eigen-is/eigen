@@ -181,7 +181,7 @@ A test reads a closing dialog with `holdClosingDialogs` (`packages/ui/src/test/c
 - An open document's File menu gates its Drive rows the same way with the editor's `canWrite`: the document stands where the browser's folder stands.
 - Duplicate follows `canWrite`, not `canMove`, because the copy lands beside its source. A root item and an item shared with the viewer are never duplicated, since the server refuses a copy into the owner's folder. Compress follows the same rule, as its zip lands there too, and needs its items in one folder and at least one that can go in a zip.
 - Flat views (mime filters, per-app lists, shared by and with me) spread `.listing`, which has no move, because a flat view has no folder context.
-- Shared with me turns `canWrite` and `canRename` off, because its feed carries no per-row permission. Delete stays on and leaves a share that names the viewer, while a team's file goes to the team's trash for its members, as it does from the team drive.
+- Shared with me turns `canWrite` and `canRename` off, because its feed carries no per-row permission. Delete stays on: it leaves a share that names the viewer, and moves anything else to its owner's trash, such as a file of the viewer's own team.
 
 `canWrite` also rides into every file subject the view builds, because a convert writes beside its source and a read-only view has nowhere to write ([PREVIEWS.md](PREVIEWS.md#a-file-subject-stores-identity-everything-else-is-derived)).
 

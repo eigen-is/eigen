@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type { Notification } from '@workspace/lib/types/notification';
+import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -63,9 +65,11 @@ describe('Delete of a direct share leaves it', () => {
         expect<string[] | undefined>(folder.acl?.map((entry) => entry.id)).toEqual([ctx.bob.user.id]);
     });
 
-    test('a read-only recipient deleting a direct share leaves it, even when sharing is restricted', async () => {
+    test('a read-only recipient deleting a direct share leaves it without a notice, even when sharing is restricted', async () => {
         const folderId = await sharedFolder();
+        await drainHomeDeliveries();
         await assertJson(await del(ctx.bob.user.sessionToken, folderId));
+        await drainHomeDeliveries();
 
         const res = await authedRequest(
             ctx.bob.user.sessionToken,
@@ -77,6 +81,13 @@ describe('Delete of a direct share leaves it', () => {
             await authedRequest(ctx.bob.user.sessionToken, `/drive/${ctx.bob.user.id}/shared/with-me`),
         );
         expect(shared.some((item) => item.id === folderId)).toBe(false);
+
+        const { name } = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, `path/${folderId}`);
+        const bell = await assertJson<Notification[]>(
+            await authedRequest(ctx.bob.user.sessionToken, `/notifications/${ctx.bob.user.id}?limit=100`),
+        );
+        const titles = bell.filter((notification) => notification.body === name).map((n) => n.title);
+        expect(titles).toEqual([`${ctx.alice.user.name} shared a folder`]);
     });
 
     test("the owner's copy stays in place with an empty ACL", async () => {

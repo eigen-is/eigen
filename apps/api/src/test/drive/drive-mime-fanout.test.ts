@@ -123,8 +123,7 @@ describe('Aggregate mime endpoint with team fan-out', () => {
     });
 
     test('a team owner is served without teams but rejected with ?teams=1 (self-only gate)', async () => {
-        // The per-team mime view (no teams param) still serves a member cross-owner — byte-identical to
-        // today. Aggregation (?teams=1) is strictly self-only, so the same team owner id is a 403.
+        // A member reads one team's files by its owner id, but only their own id adds up all their teams.
         const served = await mimeList(ctx.bob.user.sessionToken, team1Owner, false);
         expect(served.status).toBe(200);
         const items = await assertJson<DrivePath[]>(served);
@@ -143,7 +142,7 @@ describe('Aggregate mime endpoint with team fan-out', () => {
 
         await drainHomeDeliveries();
 
-        // The share lists it without the teams too, so with them both the share and the team drive answer it.
+        // With ?teams=1 Bob's own list and the team drive both hold it.
         const personal = await assertJson<DrivePath[]>(
             await mimeList(ctx.bob.user.sessionToken, ctx.bob.user.id, false),
         );

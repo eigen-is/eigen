@@ -1,6 +1,6 @@
 // Drive's Shared by me and Shared with me pages: one flat listing of the items the viewer shares or is
-// shared, laid out by DriveLayout. Items shared with the viewer belong to other people, so the page
-// offers nothing that writes there, and a delete leaves the share. A plain file's public link lands on
+// shared, laid out by DriveLayout. The list of items shared with the viewer doesn't say what they may do with
+// each, so the page offers nothing that writes there but a delete. A plain file's public link lands on
 // Shared with me without a login, where the listing is that one file, read-only.
 
 import { createFileRoute } from '@tanstack/react-router';

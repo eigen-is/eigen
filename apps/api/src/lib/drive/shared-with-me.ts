@@ -32,7 +32,9 @@ export async function receiveSharedPathChange(
 ): Promise<void> {
     const displayName = stripEigenExtension(path.name);
     const memberships = await getMemberships(home.user.id);
-    // A share with a team reaches all its members, the path's owner included, who has it in their own drive already.
+    // Nobody gets a notice of what they did themselves, such as leaving a share or sharing with a team they are in.
+    const didItThemselves = actor === referenceOfUser(home.user);
+    // A share with a team also reaches the path's owner, who already has it in their own drive.
     if (path.ownerId === home.user.id || !aclGrants(newACL, callerOf(home.user, memberships), 'read')) {
         const removed = sharedDb
             .delete(sharedPaths)
@@ -47,16 +49,14 @@ export async function receiveSharedPathChange(
             .get();
         if (!removed) return;
         home.broadcast(buildDriveEvent(SSEventType.DRIVE_ACL_UNSHARED, path));
-        // A user who left a share did it themselves.
-        if (actor !== referenceOfUser(home.user)) {
-            home.notify({
-                type: 'unshare',
-                actor,
-                title: actorName ? `${actorName} removed your access` : 'Access removed',
-                body: displayName,
-                details: { pathType: path.type },
-            });
-        }
+        if (didItThemselves) return;
+        home.notify({
+            type: 'unshare',
+            actor,
+            title: actorName ? `${actorName} removed your access` : 'Access removed',
+            body: displayName,
+            details: { pathType: path.type },
+        });
         return;
     }
     // A share the home already holds keeps its date, such as when only the permission changed.
@@ -71,6 +71,7 @@ export async function receiveSharedPathChange(
         return;
     }
     home.broadcast(buildDriveEvent(SSEventType.DRIVE_ACL_SHARED, path));
+    if (didItThemselves) return;
     const info = getEigenDocInfoByType(path.type);
     const noun = info?.noun ?? info?.label.toLowerCase() ?? (isFolderType(path.type) ? 'folder' : 'file');
     home.notify({
