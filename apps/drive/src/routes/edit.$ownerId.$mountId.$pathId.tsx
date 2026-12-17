@@ -1,10 +1,13 @@
 // Drive's inline view and editor of a text file. Closing it returns to the file's folder, or to Shared
 // with me when the file was shared on its own and the viewer can't read that folder. A visitor without a
-// login has no editor, so their public link lands on the file's Shared with me page, which guards it.
+// login has no editor, so their public link lands on the file's Shared with me page, which guards it. Someone
+// who may not open the file can ask its owner for access.
 
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
+import { AppError } from '@workspace/lib/api-error';
 import { useBreadcrumb, usePathInfo } from '@workspace/lib/drive';
 import { DRIVE_ROOT_ALIAS, sharedChainHead } from '@workspace/lib/types/drive';
+import { RequestAccessView } from '@workspace/ui/components/layout/app';
 import { NativeFileEditor } from '../components/editor/native-file-editor';
 
 export const Route = createFileRoute('/edit/$ownerId/$mountId/$pathId')({
@@ -22,10 +25,13 @@ export const Route = createFileRoute('/edit/$ownerId/$mountId/$pathId')({
 function EditRoute() {
     const { ownerId, mountId, pathId } = Route.useParams();
     const navigate = useNavigate();
-    const { data: path } = usePathInfo(ownerId, mountId, pathId);
+    const { data: path, error } = usePathInfo(ownerId, mountId, pathId);
     // The file heads its own chain when the viewer can't read its folder, as the crumb above it shows.
     const { data: crumbs = [] } = useBreadcrumb(ownerId, mountId, pathId);
 
+    if (error instanceof AppError && error.status === 403) {
+        return <RequestAccessView ownerId={ownerId} mountId={mountId} pathId={pathId} />;
+    }
     if (!path) return null;
 
     const handleClose = () => {
