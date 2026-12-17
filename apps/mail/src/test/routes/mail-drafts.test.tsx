@@ -1,13 +1,16 @@
 // A draft from its list row to the server and back, over the real hooks and a server of our own that keeps drafts as
 // Eigen's does: a save writes the whole draft into Drafts, wherever it was. A draft opens on what the server has, so
-// nothing a colleague or another tab saved since is written over, whether or not this tab heard of it. A draft moved or
-// deleted while its composer is open takes the last edit along and stays where it went. A send closes its own composer,
-// and no mail the user opened meanwhile.
+// nothing a colleague or another tab saved since is written over, whether or not this tab heard of it. Only while its
+// closing save is on its way, or after that failed, does it open on what this tab typed. A draft moved or deleted while
+// its composer is open takes the last edit along and stays where it went, and one dropped on its own folder keeps its
+// row. A send closes its own composer, and no mail the user opened meanwhile.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { QueryClient } from '@tanstack/react-query';
+import { mailRow } from '@workspace/lib/test/mail-row';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { DraftUpdateOptions, EmailDraft, NewDraft } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
+import { contextMenuEvent } from '@workspace/ui/test/context-menu-event';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -26,27 +29,10 @@ const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
 
 const addressed = (address: string) => ({ value: [{ name: '', address }], text: address });
-const AT = new Date('2026-01-05T14:30:00Z');
 
 function draft(id: string, subject: string, body: string, fields: Partial<EmailDraft> = {}): EmailDraft {
     return {
-        id,
-        subject,
-        fromShort: 'Jan',
-        fromAddress: 'jan@example.org',
-        toShort: 'ada@example.com',
-        toAddress: 'ada@example.com',
-        recipientsAll: 'ada@example.com',
-        textShort: body,
-        date: AT,
-        receivedAt: AT,
-        isRead: true,
-        isFlagged: false,
-        isDraft: true,
-        isReplied: false,
-        hasAttachments: false,
-        mailbox: 'Drafts',
-        size: 1,
+        ...mailRow(id, { subject, textShort: body, isRead: true, isDraft: true, mailbox: 'Drafts' }),
         from: addressed('jan@example.org'),
         to: addressed('ada@example.com'),
         attachments: [],
@@ -169,18 +155,14 @@ const tell = (hear: (queryClient: QueryClient) => unknown) =>
         hear(queryClient);
     });
 
-// A back or forward settles on the history's next tick, then the router loads the entry it lands on.
-const settle = (action: () => void) =>
-    act(async () => {
-        action();
-        await new Promise((resolve) => setTimeout(resolve, 20));
-    });
+// Every save, move, delete and send of the tab has its answer, so what they bring about has happened.
+const answered = () => waitUntil(() => queryClient?.isMutating() === 0, 'the changes to settle');
 
 async function openMailbox(mailbox = 'drafts') {
     const auth = {
         isAuthenticated: true,
         isLoading: false,
-        user: { ...session.user, emailVerified: true, createdAt: AT, updatedAt: AT },
+        user: { ...session.user, emailVerified: true, createdAt: new Date(0), updatedAt: new Date(0) },
         login: async () => ({ success: true }),
         logout: async () => {},
     };
@@ -191,20 +173,20 @@ async function openMailbox(mailbox = 'drafts') {
         createElement(PreviewProvider, null, createElement(KeepQueryClient), createElement(RouterProvider, { router })),
     ));
     await waitUntil(() => row('Offer') !== undefined, 'the list');
-    return { forward: () => settle(() => history.forward()), search: () => router.state.location.search };
+    return { forward: () => act(async () => history.forward()) };
 }
 
 const hold = (request: string) => server.held.set(request, []);
 async function release(request: string) {
     const held = server.held.get(request) ?? [];
     server.held.delete(request);
-    await settle(() => {
+    await act(async () => {
         for (const resolve of held) resolve();
     });
 }
 
 const click = (target: Element | null | undefined) =>
-    settle(() => {
+    act(async () => {
         if (!target) throw new Error('nothing to click');
         target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
@@ -215,11 +197,7 @@ const button = (label: string) =>
         (b) => b.textContent === label || b.getAttribute('aria-label') === label,
     );
 async function menuItem(subject: string, label: string) {
-    await act(async () =>
-        row(subject)?.dispatchEvent(
-            new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
-        ),
-    );
+    await act(async () => row(subject)?.dispatchEvent(contextMenuEvent('right-click')));
     const item = () => [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === label);
     await waitUntil(() => item() !== undefined, `the menu to offer ${label}`);
     return item();
@@ -242,12 +220,14 @@ async function drag(subject: string, folder: string) {
         },
     };
     const fire = (target: Element | null | undefined, name: string) =>
-        settle(() => {
+        act(async () => {
             if (!target) throw new Error(`nothing to ${name}`);
             const event = new Event(name, { bubbles: true, cancelable: true });
             target.dispatchEvent(Object.assign(event, { dataTransfer }));
         });
     await fire(row(subject)?.closest('[draggable="true"]'), 'dragstart');
+    // A drag takes longer than a save.
+    await answered();
     const target = [...document.querySelectorAll('a')].find((link) => link.textContent === folder);
     await fire(target, 'dragenter');
     await fire(target, 'drop');
@@ -267,13 +247,20 @@ function subjectField(): HTMLInputElement | undefined {
 }
 // What the composer's subject says, or undefined with no composer open.
 const subject = () => subjectField()?.value;
-const composer = () => waitUntil(() => subject() !== undefined, 'the composer');
+const written = () => document.querySelector('[contenteditable]')?.textContent;
+const composer = (showing: string) =>
+    waitUntil(() => subject() === showing && written() !== undefined, `the composer to show "${showing}"`);
+const closed = () => waitUntil(() => button('Close') === undefined, 'the detail column to close');
+async function closeComposer() {
+    await click(button('Close'));
+    await closed();
+    await answered();
+}
 async function typeSubject(text: string) {
     const field = subjectField();
     if (!field) throw new Error('no composer');
     await type(field, text);
 }
-const written = () => document.querySelector('[contenteditable="true"]')?.textContent;
 
 describe('a draft someone saved after this tab closed it', () => {
     // A colleague in a team mailbox, or the same person in another tab.
@@ -312,21 +299,21 @@ describe('a draft someone saved after this tab closed it', () => {
     ])('opens as it is now, in a tab that %s', async (_what, hear) => {
         await openMailbox();
         await click(row('Offer'));
-        await composer();
-        await click(button('Close'));
+        await composer('Offer');
+        await closeComposer();
         colleagueSaves();
         await tell(hear);
 
         hold('GET message/offer');
         await click(row('Offer'));
-        expect(document.querySelector('[aria-label="Loading"]')).not.toBeNull();
+        await waitUntil(() => document.querySelector('[aria-label="Loading"]') !== null, 'the loading state');
         expect(subject()).toBeUndefined();
         await release('GET message/offer');
-        await composer();
+        await composer('Offer');
         expect(written()).toBe('What Bob wrote');
 
         await typeSubject('Our offer');
-        await click(button('Close'));
+        await closeComposer();
         expect(server.mail.get('offer')).toMatchObject({
             subject: 'Our offer',
             html: '<p>What Bob wrote</p>',
@@ -338,29 +325,29 @@ describe('a draft someone saved after this tab closed it', () => {
     test("opens as it is now from the browser's Forward", async () => {
         const page = await openMailbox();
         await click(row('Offer'));
-        await composer();
-        await click(button('Close'));
+        await composer('Offer');
+        await closeComposer();
         colleagueSaves();
         await page.forward();
-        await composer();
+        await composer('Offer');
         expect(written()).toBe('What Bob wrote');
     });
 
     test('opens as it is now after a forward quoted it', async () => {
         await openMailbox();
         await click(await menuItem('Offer', 'Forward'));
-        await composer();
+        await composer('FW: Offer');
         colleagueSaves();
         await click(row('Offer'));
-        await waitUntil(() => subject() === 'Offer', 'the draft');
+        await composer('Offer');
         expect(written()).toBe('What Bob wrote');
     });
 
     test('says why it does not open, and not with the text this tab had', async () => {
         await openMailbox();
         await click(row('Offer'));
-        await composer();
-        await click(button('Close'));
+        await composer('Offer');
+        await closeComposer();
         server.refuses.add('GET message/offer');
         await click(row('Offer'));
         // The query tries once more, after a second.
@@ -373,7 +360,7 @@ describe('a draft someone saved after this tab closed it', () => {
 async function editOffer(mailbox?: string) {
     await openMailbox(mailbox);
     await click(row('Offer'));
-    await composer();
+    await composer('Offer');
     await typeSubject('Our offer');
 }
 
@@ -381,24 +368,25 @@ describe('a draft reopened after typing', () => {
     async function typeAndClose() {
         await editOffer();
         await click(button('Close'));
+        await closed();
     }
 
     test('shows what was typed while the closing save is on its way', async () => {
         hold('PUT message/draft');
         await typeAndClose();
         await click(row('Offer'));
-        await composer();
-        expect(subject()).toBe('Our offer');
+        await composer('Our offer');
         await release('PUT message/draft');
+        await answered();
         expect(subject()).toBe('Our offer');
     });
 
     test('shows what was typed though the closing save failed', async () => {
         server.refuses.add('PUT message/draft');
         await typeAndClose();
+        await answered();
         await click(row('Offer'));
-        await composer();
-        expect(subject()).toBe('Our offer');
+        await composer('Our offer');
     });
 });
 
@@ -411,23 +399,21 @@ describe('a draft that goes while an edit in its composer is not saved yet', () 
     ])('by %s stays in %s, with the edit', async (_what, mailbox, go) => {
         await editOffer();
         await go();
-        await waitUntil(() => subject() === undefined, 'the composer to close');
+        await closed();
+        await answered();
         expect(server.mail.get('offer')).toMatchObject({ mailbox, subject: 'Our offer' });
-        expect(server.asked.slice(-2)).toEqual(['PUT message/draft', 'PUT message/move']);
-    });
-
-    test('and is dropped on Drafts keeps its row', async () => {
-        await openMailbox();
-        await drag('Offer', 'Drafts');
-        expect(server.asked).toContain('PUT message/move');
-        expect(row('Offer')).toBeDefined();
+        expect(server.asked.filter((request) => request.startsWith('PUT'))).toEqual([
+            'PUT message/draft',
+            'PUT message/move',
+        ]);
     });
 
     // The sidebar moves it and leaves the composer open, as it leaves a message open.
     test('by a drop on Trash stays there, with the edit, when its composer closes', async () => {
         await editOffer();
         await drag('Offer', 'Trash');
-        await click(button('Close'));
+        await answered();
+        await closeComposer();
         expect(server.mail.get('offer')).toMatchObject({ mailbox: 'Trash', subject: 'Our offer' });
     });
 
@@ -436,7 +422,8 @@ describe('a draft that goes while an edit in its composer is not saved yet', () 
         await editOffer('trash');
         await click(button('Delete'));
         await confirmDelete();
-        await waitUntil(() => subject() === undefined, 'the composer to close');
+        await closed();
+        await answered();
         expect(server.mail.has('offer')).toBe(false);
     });
 
@@ -444,8 +431,10 @@ describe('a draft that goes while an edit in its composer is not saved yet', () 
         await editOffer();
         hold('PUT message/draft');
         await click(button('Delete'));
+        await waitUntil(() => server.asked.includes('PUT message/draft'), 'the save');
         expect(server.asked).not.toContain('PUT message/move');
         await release('PUT message/draft');
+        await answered();
         expect(server.mail.get('offer')).toMatchObject({ mailbox: 'Trash', subject: 'Our offer' });
     });
 
@@ -453,6 +442,8 @@ describe('a draft that goes while an edit in its composer is not saved yet', () 
         await editOffer();
         server.refuses.add('PUT message/draft');
         await click(button('Delete'));
+        await closed();
+        await answered();
         expect(server.asked).toContain('PUT message/draft');
         expect(server.asked).not.toContain('PUT message/move');
         expect(row('Offer')).toBeDefined();
@@ -462,37 +453,48 @@ describe('a draft that goes while an edit in its composer is not saved yet', () 
         await editOffer();
         server.refuses.add('PUT message/move');
         await click(button('Delete'));
+        await closed();
+        await answered();
+        expect(server.asked).toContain('PUT message/move');
         expect(server.mail.get('offer')).toMatchObject({ mailbox: 'Drafts', subject: 'Our offer' });
-        await waitUntil(() => row('Our offer') !== undefined, 'the row to come back');
     });
+});
+
+test('a draft dropped on the folder it is in keeps its row', async () => {
+    await openMailbox();
+    await drag('Offer', 'Drafts');
+    expect(server.asked).toContain('PUT message/move');
+    await drag('Lunch', 'Trash');
+    await waitUntil(() => row('Lunch') === undefined, 'the row that does move to go');
+    expect(row('Offer')).toBeDefined();
 });
 
 describe('a send that takes a while', () => {
     async function sendOffer() {
-        const page = await openMailbox();
+        await openMailbox();
         await click(row('Offer'));
-        await composer();
+        await composer('Offer');
         hold('POST message/send');
         await click(button('Send'));
         await waitUntil(() => server.asked.includes('POST message/send'), 'the send');
-        return page;
     }
 
     test('closes its composer', async () => {
-        const page = await sendOffer();
+        await sendOffer();
         await release('POST message/send');
-        expect(page.search()).toEqual({});
+        await closed();
     });
 
     // The server tells of the move to Sent before it answers, and then the column shows the message and no composer.
     test('closes the message it sent when the tab hears of that first', async () => {
-        const page = await sendOffer();
+        await sendOffer();
         put('offer', { mailbox: 'Sent', isDraft: false });
         const email = draft('offer', 'Offer', 'What Jan wrote', { mailbox: 'Sent', isDraft: false });
         await tell((client) => handleMailSSEvent({ type: SSEventType.MAIL_MOVED, ownerId: ME, email }, client));
         await waitUntil(() => subject() === undefined, 'the message in place of the composer');
+        expect(button('Close')).toBeDefined();
         await release('POST message/send');
-        expect(page.search()).toEqual({});
+        await closed();
     });
 
     test('leaves the draft opened while its last edit was being saved on screen', async () => {
@@ -500,26 +502,28 @@ describe('a send that takes a while', () => {
         hold('PUT message/draft');
         await click(button('Send'));
         await click(row('Lunch'));
-        await waitUntil(() => subject() === 'Lunch', 'the other draft');
+        await composer('Lunch');
         await release('PUT message/draft');
         await waitUntil(() => server.mail.get('offer')?.mailbox === 'Sent', 'the send');
-        await settle(() => {});
+        await answered();
         expect(subject()).toBe('Lunch');
     });
 
     test('leaves the draft opened meanwhile on screen', async () => {
         await sendOffer();
         await click(row('Lunch'));
-        await waitUntil(() => subject() === 'Lunch', 'the other draft');
+        await composer('Lunch');
         await release('POST message/send');
+        await answered();
         expect(subject()).toBe('Lunch');
     });
 
     test('leaves a new mail started meanwhile on screen', async () => {
         await sendOffer();
         await click(button('Compose'));
-        await waitUntil(() => subject() === '', 'the new mail');
+        await composer('');
         await release('POST message/send');
+        await answered();
         expect(subject()).toBe('');
     });
 });

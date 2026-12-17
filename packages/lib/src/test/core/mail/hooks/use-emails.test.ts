@@ -8,9 +8,9 @@
 // hit and the open message, and never asks for the open message. A move of more messages than a request takes goes in
 // turns. A refused move puts the rows back with one error, as does the part of one the server could not move. A move
 // into Spam shows there when Spam, loaded before the move, opens again, and takes no row away that was there already.
-// A delete for good of the open message never
-// asks for it again. A load-more while the list refetches joins that refetch, a cancelled refetch asks for no further
-// page, and a search answer on its way when a move patches the results doesn't bring the moved row back.
+// A delete for good of the open message never asks for it again. A load-more while the list refetches joins that
+// refetch, a cancelled refetch asks for no further page, and a search answer on its way when a move patches the results
+// doesn't bring the moved row back.
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
