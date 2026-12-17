@@ -1,7 +1,7 @@
-// The composer's state for one draft and its auto-save. A save fires a short while after the fields
-// drift from what the server has, and once more when the composer closes; a tab closed before that
-// asks first. The prefill of a reply or forward counts as saved, so a draft only reaches Drafts once
-// the user changes something. A closed composer leaves no copy of its draft in the tab once the last save is in.
+// The composer's state for one draft and its auto-save. A save fires a short while after the fields drift from what the
+// server has, and once more when the composer closes; a tab closed before that asks first. The prefill of a reply or
+// forward counts as saved, so a draft only reaches Drafts once the user changes something. A closed composer leaves no
+// copy of its draft in the tab once the last save is in.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useBlocker } from '@tanstack/react-router';
@@ -114,17 +114,20 @@ export function useDraft({
         // One save at a time, because each needs the answer before it: the draft's id and the uploads it embedded.
         while (inFlightRef.current) await inFlightRef.current.catch(() => {});
         if (disabledRef.current) return;
-        const { state: s, onSave: cb } = latestRef.current;
-        if (!force && !hasUnsavedEdit(s)) return;
-        const promise = cb(fieldsToDraft(s.fields, account), buildSaveOptions(s.fields));
+        const sending = latestRef.current.state;
+        if (!force && !hasUnsavedEdit(sending)) return;
+        const promise = latestRef.current.onSave(
+            fieldsToDraft(sending.fields, account),
+            buildSaveOptions(sending.fields),
+        );
         inFlightRef.current = promise;
         try {
             const saved = await promise;
-            const completed: Action = { type: 'save-completed', sentFields: s.fields, saved };
+            const completed: Action = { type: 'save-completed', sentFields: sending.fields, saved };
             // A closed composer's dispatch does nothing, and its closing save still reads this answer.
             latestRef.current.state = draftReducer(latestRef.current.state, completed);
             dispatch(completed);
-            if (!s.fields.id) latestRef.current.onDraftIdAssigned?.(saved.id);
+            if (!sending.fields.id) latestRef.current.onDraftIdAssigned?.(saved.id);
         } catch (error) {
             // The message left Drafts, say through a send in another tab: every later save gets the same answer.
             if (error instanceof AppError && error.status === 409) disabledRef.current = true;
@@ -310,39 +313,39 @@ function isDirty(state: DraftState): boolean {
     return fingerprintFields(state.fields) !== state.lastSavedFingerprint;
 }
 
-function fingerprintFields(f: DraftFields): string {
-    const attachments = f.attachments.map((a) => `${a.key}:${a.tempId ?? ''}`).join('|');
-    const refs = f.driveReferences.map((r) => r.id).join(',');
+function fingerprintFields(fields: DraftFields): string {
+    const attachments = fields.attachments.map((a) => `${a.key}:${a.tempId ?? ''}`).join('|');
+    const refs = fields.driveReferences.map((r) => r.id).join(',');
     return JSON.stringify({
-        from: f.from,
-        to: f.to,
-        cc: f.cc,
-        bcc: f.bcc,
-        subject: f.subject,
-        body: f.body,
-        bodyText: f.bodyText,
+        from: fields.from,
+        to: fields.to,
+        cc: fields.cc,
+        bcc: fields.bcc,
+        subject: fields.subject,
+        body: fields.body,
+        bodyText: fields.bodyText,
         attachments: `${attachments}#${refs}`,
     });
 }
 
-function fieldsToDraft(f: DraftFields, account: MailAccount): NewDraft {
+function fieldsToDraft(fields: DraftFields, account: MailAccount): NewDraft {
     return {
-        id: f.id,
+        id: fields.id,
         from: {
-            value: [{ name: account.name, address: f.from }],
+            value: [{ name: account.name, address: fields.from }],
             text: '',
         },
-        to: stringToAddressObject(f.to),
-        cc: stringToAddressObject(f.cc),
-        bcc: stringToAddressObject(f.bcc),
-        subject: f.subject,
-        text: f.bodyText,
-        html: showBlankLines(f.body),
-        inReplyTo: f.inReplyTo,
-        references: f.references,
-        repliedToId: f.repliedToId,
-        messageId: f.messageId,
-        driveReferences: f.driveReferences,
+        to: stringToAddressObject(fields.to),
+        cc: stringToAddressObject(fields.cc),
+        bcc: stringToAddressObject(fields.bcc),
+        subject: fields.subject,
+        text: fields.bodyText,
+        html: showBlankLines(fields.body),
+        inReplyTo: fields.inReplyTo,
+        references: fields.references,
+        repliedToId: fields.repliedToId,
+        messageId: fields.messageId,
+        driveReferences: fields.driveReferences,
     };
 }
 
@@ -451,6 +454,12 @@ function draftReducer(state: DraftState, action: Action): DraftState {
     }
 }
 
-function isSaveable(f: DraftFields): boolean {
-    return !!(f.to.trim() || f.subject.trim() || f.cc.trim() || f.bcc.trim() || f.bodyText.trim());
+function isSaveable(fields: DraftFields): boolean {
+    return !!(
+        fields.to.trim() ||
+        fields.subject.trim() ||
+        fields.cc.trim() ||
+        fields.bcc.trim() ||
+        fields.bodyText.trim()
+    );
 }

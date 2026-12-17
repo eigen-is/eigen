@@ -1,7 +1,7 @@
 // The actions the mail route offers on messages: open and close through useMailDetail, move, delete, flag and read,
 // each one request for the whole selection, with a one-step undo, plus reply, reply all and forward, which open the
-// composer prefilled through history state. The route and its keyboard shortcuts both call them, so a button and a key
-// do the same thing.
+// composer prefilled through history state. An open draft saves its last edit before it goes, and a finished send closes
+// only its own mail. The route and its keyboard shortcuts both call them, so a button and a key do the same thing.
 
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { rethrowUntoasted } from '@workspace/lib/api-error';
@@ -218,8 +218,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     const detail = useMailDetail();
     // What the detail column shows: a message by its id, or one compose session, also once auto-save gave it an id.
     const detailKey = mode === 'compose' ? `compose-${composeSessionKey ?? 'fresh'}` : mailId;
-    const shownRef = useRef(detailKey);
-    shownRef.current = detailKey;
+    const detailKeyRef = useRef(detailKey);
+    detailKeyRef.current = detailKey;
     // A batch closes the open message at once when it is among the emails that go. A single message's key moves on to
     // the next message itself.
     const closeIfAmong = (ids: readonly string[]) => {
@@ -229,7 +229,7 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     const handleSendEmail = async (mail: NewDraft, options: SendDraftOptions) => {
         await sendDraftMutation.mutateAsync({ draft: mail, ...options });
         // The user may have opened another mail while this one went out.
-        if (shownRef.current === detailKey) detail.close();
+        if (detailKeyRef.current === detailKey) detail.close();
     };
 
     // Adds ?mailId=... so a reload lands on the same draft. Mode and history state stay, or the EmailDraft remount key

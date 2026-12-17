@@ -90,8 +90,7 @@ export type EmailDraftHandle = { save: () => Promise<void> };
 type EmailDraftProps = {
     ref?: Ref<EmailDraftHandle>;
     email: EmailDraftType | null;
-    // Quoted body / subject / recipients for reply/forward. useDraft reads it once on mount
-    // and seeds its fingerprint from it, so no save fires until the user actually edits.
+    // A reply's or forward's quoted body, subject and recipients.
     prefillDraft?: NewDraft;
     // The parts of the message a forward carries. Each is fetched and uploaded once, unless the saved draft
     // holds it, and its chip is part of the prefill, so they alone save no draft.
