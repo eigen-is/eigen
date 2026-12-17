@@ -380,6 +380,13 @@ describe('the member routes', () => {
             expect((await send(token, 'POST', '/auth/organization/set-active', { organizationId: orgId })).status).toBe(
                 200,
             );
+            for (const path of [
+                `/auth/organization/list-members?organizationId=${orgId}`,
+                `/auth/organization/get-active-member-role?organizationId=${orgId}`,
+                `/auth/organization/list-teams?organizationId=${orgId}`,
+            ]) {
+                expect({ path, status: (await send(token, 'GET', path)).status }).toEqual({ path, status: 200 });
+            }
             const team = await assertJson<{ id: string }>(
                 await send(token, 'POST', '/auth/organization/create-team', {
                     name: 'Open team',
@@ -399,77 +406,19 @@ describe('the member routes', () => {
         });
     });
 
-    describe('the roster is for admins', () => {
-        const role = (query: string) => `/auth/organization/get-active-member-role?${query}`;
-
-        // Every read of a team's name or another member's role, also with the organization taken from the session.
-        function rosterReads(orgId: string): string[] {
-            return [
-                `/auth/organization/list-teams?organizationId=${orgId}`,
-                '/auth/organization/list-teams',
-                `/auth/organization/list-members?organizationId=${orgId}`,
-                '/auth/organization/list-members',
-                role(`organizationId=${orgId}&userId=${ctx.alice.user.id}`),
-                role(`userId=${ctx.alice.user.id}`),
-            ];
+    test("a guest reads no team, no member and nobody's role", async () => {
+        const orgId = getServerConfig()?.orgId ?? '';
+        const guest = await createTestGuest('Roster Guest');
+        for (const path of [
+            `/auth/organization/list-teams?organizationId=${orgId}`,
+            `/auth/organization/list-members?organizationId=${orgId}`,
+            `/auth/organization/get-active-member-role?organizationId=${orgId}&userId=${ctx.alice.user.id}`,
+        ]) {
+            expect({ path, status: (await send(guest.sessionToken, 'GET', path)).status }).toEqual({
+                path,
+                status: 403,
+            });
         }
-
-        test("a member and a guest are refused every team's name and everyone else's role", async () => {
-            const orgId = getServerConfig()?.orgId ?? '';
-            const xia = await createTestUser(address('xia'), PASSWORD, 'Xia');
-            await assertJson(
-                await send(xia.sessionToken, 'POST', '/auth/organization/set-active', { organizationId: orgId }),
-            );
-            const guest = await createTestGuest('Roster Guest');
-            for (const person of [xia, guest]) {
-                for (const path of rosterReads(orgId)) {
-                    const { message } = await assertJson<{ message: string }>(
-                        await send(person.sessionToken, 'GET', path),
-                        403,
-                    );
-                    expect({ path, message }).toEqual({ path, message: 'Admin or owner role required' });
-                }
-            }
-        });
-
-        test('a member still reads their own role', async () => {
-            const orgId = getServerConfig()?.orgId ?? '';
-            const yara = await createTestUser(address('yara'), PASSWORD, 'Yara');
-            const res = await send(yara.sessionToken, 'GET', role(`organizationId=${orgId}`));
-            expect(await assertJson<{ role: string }>(res)).toEqual({ role: 'member' });
-        });
-
-        test('an admin and the owner read it all', async () => {
-            const orgId = getServerConfig()?.orgId ?? '';
-            for (const { sessionToken } of [admin, ctx.alice.user]) {
-                await assertJson(
-                    await send(sessionToken, 'POST', '/auth/organization/set-active', { organizationId: orgId }),
-                );
-                for (const path of rosterReads(orgId)) {
-                    expect({ path, status: (await send(sessionToken, 'GET', path)).status }).toEqual({
-                        path,
-                        status: 200,
-                    });
-                }
-            }
-        });
-
-        test('signed out, each answers 401', async () => {
-            for (const path of rosterReads(getServerConfig()?.orgId ?? '')) {
-                const res = await app.handle(new Request(`http://localhost${path}`));
-                expect({ path, status: res.status }).toEqual({ path, status: 401 });
-            }
-        });
-
-        // The route stays open to a member, so its answer must not carry the roster.
-        test("a member's set-active names no team and no other member", async () => {
-            const orgId = getServerConfig()?.orgId ?? '';
-            const { sessionToken } = await createTestUser(address('zev'), PASSWORD, 'Zev');
-            const active = await assertJson<object>(
-                await send(sessionToken, 'POST', '/auth/organization/set-active', { organizationId: orgId }),
-            );
-            expect(Object.keys(active).sort()).toEqual(['createdAt', 'id', 'logo', 'metadata', 'name', 'slug']);
-        });
     });
 
     test('a row says whether making the person an admin needs a password', async () => {

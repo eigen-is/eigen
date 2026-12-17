@@ -14,7 +14,6 @@ import {
     CREDENTIAL_PROVIDER_ID,
     MEMBER_NAME_MAX_LENGTH,
 } from '@workspace/lib/constants/auth';
-import { isAdminRole } from '@workspace/lib/types/admin';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
 import {
@@ -81,9 +80,6 @@ const DEV_ORIGINS = [
     'https://localhost',
     ...Array.from({ length: 15 }, (_, index) => `http://localhost:${3000 + index}`),
 ];
-
-// The plugin answers these to any member, but who is an admin and which teams exist are for admins.
-const ROSTER_PATHS = ['/organization/list-teams', '/organization/list-members', '/organization/get-active-member-role'];
 
 // Where an SSO sign-in may send the person back: a page on this server's own origins. The sign-in's state stores it as
 // JSON, so it is bounded and canonical, with no backslash, the one character JSON escapes that canonical form keeps.
@@ -277,13 +273,6 @@ export const auth = betterAuth({
         before: createAuthMiddleware(async (ctx) => {
             if (ctx.path === '/sign-in/sso' && !ssoStartBody.safeParse(ctx.body).success) {
                 throw new APIError('BAD_REQUEST', { message: 'Sign-in must return to a page of this server' });
-            }
-            // Every app reads the caller's own role, and names no user for it.
-            const ownRole = ctx.path === '/organization/get-active-member-role' && ctx.query?.['userId'] === undefined;
-            if (ROSTER_PATHS.includes(ctx.path) && !ownRole) {
-                const signedIn = await getSessionFromCtx(ctx);
-                if (!signedIn || isAdminRole(await getOrgRole(signedIn.user.id))) return;
-                throw new APIError('FORBIDDEN', { message: 'Admin or owner role required' });
             }
             if (ctx.path !== '/api-key/create') return;
             const signedIn = await getSessionFromCtx(ctx);

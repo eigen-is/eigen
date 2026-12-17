@@ -167,7 +167,6 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Signed-in browsers** — a website on a sibling subdomain of your server, such as a login system's, can no longer act as the person signed in, such as to add an admin, empty a trash or edit an open document
 - **Removed editors** — an editor you keep from sharing a document can no longer open up one of its inner files and go on reading it after you remove them
 - **Guest names** — a guest can no longer give themselves another name, such as a colleague's
-- **Teams and admins** — only admins can list every team and see who is an admin
 - **Saved chat versions** — someone who can read a chat or a document's comments only because it is open to everyone, and can't write in it, can no longer download a saved version, which holds whispers and deleted messages
 - **Files in a chat** — deleting a message no longer deletes a file that another message still shows, so nobody can remove your file by naming it in a message of their own
 - **Rate limit** — a client can no longer raise its own limit by sending requests that the server refuses
