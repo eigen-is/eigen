@@ -127,3 +127,9 @@ test('a file the viewer may not open offers to ask for access', async () => {
     const { container } = await openFile();
     expect(container.textContent).toContain('You need access');
 });
+
+test('a file that is open stays open when a later read is refused', async () => {
+    pathInfo.error = new AppError({ error: { status: 403, value: 'No read permission' }, status: 403 });
+    breadcrumb.data = [file];
+    expect(await closeFile()).toBe('/shared/with-me');
+});

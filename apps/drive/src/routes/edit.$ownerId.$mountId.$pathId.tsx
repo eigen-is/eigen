@@ -29,10 +29,11 @@ function EditRoute() {
     // The file heads its own chain when the viewer can't read its folder, as the crumb above it shows.
     const { data: crumbs = [] } = useBreadcrumb(ownerId, mountId, pathId);
 
-    if (error instanceof AppError && error.status === 403) {
-        return <RequestAccessView ownerId={ownerId} mountId={mountId} pathId={pathId} />;
+    // A file already open stays, as its editor may hold unsaved text.
+    if (!path) {
+        const isForbidden = error instanceof AppError && error.status === 403;
+        return isForbidden ? <RequestAccessView ownerId={ownerId} mountId={mountId} pathId={pathId} /> : null;
     }
-    if (!path) return null;
 
     const handleClose = () => {
         if (sharedChainHead(crumbs)?.id === path.id) {
