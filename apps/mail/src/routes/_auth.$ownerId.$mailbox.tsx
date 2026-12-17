@@ -61,9 +61,8 @@ function MailRoute() {
     const { user } = useAuth();
     const { mailId, mode, to, attach, q } = Route.useSearch();
     const navigate = useNavigate();
-    // Reply, Forward and Compose hand the composer its prefill through history state. A new composeSessionKey
-    // starts a new compose session, which remounts the composer.
-    const { prefillDraft, forwardedParts, composeSessionKey } = useLocation().state;
+    // Reply, Forward and Compose hand the composer its prefill through history state.
+    const { prefillDraft, forwardedParts } = useLocation().state;
 
     const {
         data: selectedEmail = null,
@@ -276,9 +275,9 @@ function MailRoute() {
         )
     ) : isComposing ? (
         <EmailDraft
-            // A compose session stays mounted across auto-save's URL update. An open
-            // draft keys on its id, because the editor reads its content on mount only.
-            key={mode === 'compose' ? `compose-${composeSessionKey ?? 'fresh'}` : (selectedEmail?.id ?? 'empty')}
+            // A compose session stays mounted across auto-save's URL update. Another draft mounts anew, because the
+            // editor reads its content on mount only.
+            key={actions.detailKey}
             ref={actions.composerRef}
             email={isEmailDraft(selectedEmail) ? selectedEmail : null}
             prefillDraft={prefillDraft}

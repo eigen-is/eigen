@@ -3,7 +3,7 @@
 // composer prefilled through history state. The route and its keyboard shortcuts both call them, so a button and a key
 // do the same thing.
 
-import { useNavigate } from '@tanstack/react-router';
+import { useLocation, useNavigate } from '@tanstack/react-router';
 import { rethrowUntoasted } from '@workspace/lib/api-error';
 import {
     canReportSpam,
@@ -67,6 +67,7 @@ export function canMoveOneClick(mailbox: string, move: OneClickMove): boolean {
 export type DeleteResult = { needsConfirmation: true; emails: EmailSummary[] } | { needsConfirmation: false };
 
 type MailActions = {
+    detailKey: string | undefined;
     composerRef: RefObject<EmailDraftHandle | null>;
     saveComposer: () => void;
     closeDetail: () => void;
@@ -101,7 +102,8 @@ type MailActions = {
 // and asks the server for no message first.
 export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     const { mailbox } = Route.useParams();
-    const { mailId } = Route.useSearch();
+    const { mailId, mode } = Route.useSearch();
+    const { composeSessionKey } = useLocation().state;
     const navigate = useNavigate();
     const account = useMailAccount();
     const { ownerId } = account;
@@ -214,6 +216,10 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     };
 
     const detail = useMailDetail();
+    // What the detail column shows: a message by its id, or one compose session, also once auto-save gave it an id.
+    const detailKey = mode === 'compose' ? `compose-${composeSessionKey ?? 'fresh'}` : mailId;
+    const shownRef = useRef(detailKey);
+    shownRef.current = detailKey;
     // A batch closes the open message at once when it is among the emails that go. A single message's key moves on to
     // the next message itself.
     const closeIfAmong = (ids: readonly string[]) => {
@@ -222,7 +228,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
 
     const handleSendEmail = async (mail: NewDraft, options: SendDraftOptions) => {
         await sendDraftMutation.mutateAsync({ draft: mail, ...options });
-        detail.close();
+        // The user may have opened another mail while this one went out.
+        if (shownRef.current === detailKey) detail.close();
     };
 
     // Adds ?mailId=... so a reload lands on the same draft. Mode and history state stay, or the EmailDraft remount key
@@ -328,6 +335,7 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     };
 
     return {
+        detailKey,
         composerRef,
         saveComposer: () => void composerRef.current?.save().catch(rethrowUntoasted),
         closeDetail: detail.close,
