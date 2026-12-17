@@ -234,7 +234,7 @@ Accepted: an invitation or a share notice that Eigen sends in a colleague's name
 
 Accepted: two first mails from one sender within the same moment can both get a reply, since the list is written to disk first. Reopen if senders complain.
 
-Accepted: some relays refuse an empty envelope sender, Amazon SES among them, and then no reply leaves the server. Sending from the person's address would bring every bounce to their inbox. Reopen if a relay many self-hosters use refuses it.
+Accepted: some relays refuse an empty envelope sender, reportedly Amazon SES among them, and then no reply leaves the server. Sending from the person's address would bring every bounce to their inbox. Reopen if a relay many self-hosters use refuses it.
 
 Accepted: while rspamd is down, Postfix passes mail on unscored (`milter_default_action = accept`), so spam can get replies, within the daily limit. Reopen if an outage sends a burst of them.
 
