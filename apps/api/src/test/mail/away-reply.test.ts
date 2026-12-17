@@ -82,6 +82,13 @@ describe('the earlier mail an away reply looks for', () => {
         expect(await hasMail('carl@example.com.au')).toBe(true);
     });
 
+    // The index reads a combining accent as part of its word, so the lookup must not split the word there.
+    test('is found for an address with a combining accent', async () => {
+        const decomposed = 'rene\u0301e@example.com';
+        await deliver(decomposed, new Date(SINCE.getTime() + 10_000));
+        expect(await hasMail(decomposed)).toBe(true);
+    });
+
     test('is not mail in Junk, but is mail in Trash', async () => {
         const home = await getHome(user.id);
         const junk = await deliver('junk@example.com', new Date(SINCE.getTime() + 10_000));
@@ -192,6 +199,13 @@ describe('an away reply on delivery', () => {
             autoReply: true,
         });
         expect(reply.text).toContain('I am away until Monday.');
+    });
+
+    test('answers a sender whose address has a combining accent once', async () => {
+        const from = `rene\u0301e-${crypto.randomUUID()}@external.com`;
+        expect((await deliver(message({ from }))).status).toBe(200);
+        expect((await deliver(message({ from }))).status).toBe(200);
+        expect(replies()).toHaveLength(1);
     });
 
     test.each<[string, () => Message]>([

@@ -330,7 +330,7 @@ export class MailDB {
     // Whether mail from this sender to one of the addresses, in To or Cc, arrived since then outside Junk. The index
     // finds the sender's words in order, which an address that only starts the same matches too, so the rows decide.
     public hasMailFromSince(fromAddress: string, since: Date, ownAddresses: ReadonlySet<string>): boolean {
-        const words = fromAddress.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 0);
+        const words = fromAddress.split(/[^\p{L}\p{M}\p{N}]+/u).filter((word) => word.length > 0);
         if (words.length === 0) throw new Error(`No word of ${fromAddress} is in the index`);
         const rows = this.db.all<{ fromAddress: string; recipientsAll: string }>(sql`
             SELECT emails.fromAddress AS fromAddress, emails.recipientsAll AS recipientsAll
