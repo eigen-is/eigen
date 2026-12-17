@@ -2867,6 +2867,9 @@ if should_run 53; then
     loop_id=$(delivered_within INBOX "$loop_subject" 30)
     reply=$(queued_within "Auto: $subject" 30)
     envelope=$(queued_for "$sender" | tr -d ' ')
+    # postqueue names an empty sender MAILER-DAEMON, as mailq does, so the queue file's own envelope record decides.
+    reply_id=$(printf '%s' "$envelope" | sed -n 's/.*"queue_id":"\([0-9A-F]*\)".*/\1/p' | head -1)
+    envelope_sender=$(dc exec -T postfix sh -c "postcat -e -q '$reply_id'" 2>/dev/null | grep '^sender:')
     # The replies the others would get had time to queue while the first one was awaited.
     stray="$(queued_headers "Auto: $subject-again")$(queued_headers "Auto: $bulk_subject")$(queued_headers "Auto: $loop_subject")"
     turned_off=$(away_reply false)
@@ -2885,8 +2888,8 @@ if should_run 53; then
         fail "the away reply is not in the sender's thread: $(oneline "$reply" | cut -c1-400)"
     elif ! printf '%s\n' "$reply" | grep -q '^DKIM-Signature:' || ! printf '%s\n' "$reply" | grep -qF "d=$MAIL_DOMAIN;"; then
         fail "the away reply is not signed as $MAIL_DOMAIN: $(oneline "$reply" | cut -c1-400)"
-    elif ! printf '%s' "$envelope" | grep -qF '"sender":""'; then
-        fail "the away reply has an envelope sender: $(oneline "$envelope")"
+    elif ! printf '%s' "$envelope_sender" | grep -qx 'sender: *'; then
+        fail "the away reply has an envelope sender: '$envelope_sender' $(oneline "$envelope")"
     elif [ -n "$stray" ]; then
         fail "a second mail, bulk mail or an automatic reply got an away reply: $(oneline "$stray" | cut -c1-400)"
     else
