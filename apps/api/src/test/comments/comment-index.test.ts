@@ -503,8 +503,8 @@ describe('Comment Index', () => {
                 { fileName: 'whisper-chat' },
             );
 
-            // Share with Bob so whisper target exists
-            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${chat.id}/acl`, {
+            // Share the document with Bob, so the whisper's target exists
+            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${doc3Id}/acl`, {
                 add: [{ id: BOB_EMAIL, read: true, write: true }],
             });
 

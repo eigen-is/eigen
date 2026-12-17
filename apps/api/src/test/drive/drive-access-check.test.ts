@@ -17,9 +17,11 @@ import {
     createTeam,
     createTestUser,
     driveGet,
+    driveGetList,
     drivePost,
     drivePut,
     driveTrash,
+    findOrFail,
     getTestContext,
 } from '../setup';
 
@@ -115,6 +117,25 @@ describe('Drive access check', () => {
                 );
                 expect(members.map((m) => m.ref)).toEqual([testRef(ctx.alice.user.id)]);
             }
+        });
+    });
+
+    describe('a part of a document', () => {
+        test('may not be shared, not even by the owner, while its document may', async () => {
+            const token = ctx.alice.user.sessionToken;
+            const doc = await drivePost(token, ctx.alice.user.id, MOUNT, `folder/${aliceRootId}/create/doc`, {
+                fileName: `ac-part-${crypto.randomUUID()}`,
+            });
+            const parts = await driveGetList(token, ctx.alice.user.id, MOUNT, `folder/${doc.id}`);
+            const dataDb = findOrFail(parts, (part) => part.name === 'data.db');
+            const canShare = async (pathId: string) =>
+                (
+                    await assertJson<DriveAccessCheckResult>(
+                        await accessCheck(token, ctx.alice.user.id, pathId, [ctx.bob.user.email]),
+                    )
+                ).canShare;
+            expect(await canShare(doc.id)).toBe(true);
+            expect(await canShare(dataDb.id)).toBe(false);
         });
     });
 

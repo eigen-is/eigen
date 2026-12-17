@@ -745,7 +745,6 @@ describe('the security log of admin actions', () => {
             '/revoke-session': 'own session sign-outs: a later candidate',
             '/revoke-sessions': 'own session sign-outs: a later candidate',
             '/revoke-other-sessions': 'own session sign-outs: a later candidate',
-            '/update-user': 'a name or a photo, not in the rulings',
             '/verify-password': 'a check that changes nothing',
             '/change-email': 'refused: an address cannot change',
             '/delete-user': 'not configured, so refused',

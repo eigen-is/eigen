@@ -21,9 +21,11 @@ import {
     authedRequest,
     createTeam,
     driveGet,
+    driveGetList,
     drivePost,
     drivePut,
     driveTrash,
+    findOrFail,
     firstMountId,
     getTestContext,
     present,
@@ -351,6 +353,24 @@ describe('Mail — grant access to references at send', () => {
         expect(sent.length).toBe(0);
         expect(await getAcl(docA)).toEqual(beforeA);
         expect((await getAcl(docA))?.some((a) => a.id === email) ?? false).toBe(false);
+    });
+
+    test('a part of a document as the second ref aborts with no grant on the first', async () => {
+        startCapture();
+        const docA = await createDoc(`grant-part-a-${crypto.randomUUID()}`);
+        const docB = await createDoc(`grant-part-b-${crypto.randomUUID()}`);
+        const { id: aliceId, sessionToken } = ctx.alice.user;
+        const parts = await driveGetList(sessionToken, aliceId, aliceMountId, `folder/${docB}`);
+        const dataDb = findOrFail(parts, (part) => part.name === 'data.db');
+
+        const { res } = await sendWithGrant({
+            to: `grant-part-ext-${crypto.randomUUID()}@external.example`,
+            refs: [ref(docA), ref(dataDb.id, { name: 'data.db', driveType: 'file' })],
+            grant: [docA, dataDb.id],
+        });
+        expect([res.status, await res.text()]).toEqual([403, 'You can no longer share "data.db"']);
+        expect(sent.length).toBe(0);
+        expect(await getAcl(docA)).toBeNull();
     });
 
     // 7b. A mid-loop runtime failure never rolls back grants that already persisted.

@@ -1,6 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
-import { APP_PASSWORD_LENGTH } from '../../lib/auth/auth';
+import { eq } from 'drizzle-orm';
+import { apikey } from '../../../auth-schema';
+import { APP_PASSWORD_LENGTH, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { updateServerConfig } from '../../lib/config/server-config';
 import { basicAuth } from '../dav-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
@@ -8,6 +10,8 @@ import { securityLogLines, securityLogLinesSince, securityLogText } from '../sec
 import type { TestContext, TestUser } from '../setup';
 import {
     app,
+    assertJson,
+    authedRequest,
     createTestGuest,
     createTestUser,
     extractSessionToken,
@@ -52,9 +56,7 @@ describe('Protocol Auth', () => {
 
     describe('the account password', () => {
         async function sessionCount(userId: string): Promise<number> {
-            const { getAuthDrizzleDb } = await import('../../lib/auth/auth');
             const { session } = await import('../../../auth-schema');
-            const { eq } = await import('drizzle-orm');
             return getAuthDrizzleDb().select().from(session).where(eq(session.userId, userId)).all().length;
         }
 
@@ -67,9 +69,7 @@ describe('Protocol Auth', () => {
         });
 
         test('leaves the last sign-in alone', async () => {
-            const { getAuthDrizzleDb } = await import('../../lib/auth/auth');
             const { user } = await import('../../../auth-schema');
-            const { eq } = await import('drizzle-orm');
             const aliceRow = eq(user.id, ctx.alice.user.id);
             const lastSignIn = new Date('2026-01-05T09:00:00Z');
             getAuthDrizzleDb().update(user).set({ lastLoginAt: lastSignIn }).where(aliceRow).run();
@@ -101,9 +101,7 @@ describe('Protocol Auth', () => {
     describe('every refusal looks the same', () => {
         async function twoFactorMember(): Promise<string> {
             const member = await freshMember();
-            const { getAuthDrizzleDb } = await import('../../lib/auth/auth');
             const { user } = await import('../../../auth-schema');
-            const { eq } = await import('drizzle-orm');
             getAuthDrizzleDb().update(user).set({ twoFactorEnabled: true }).where(eq(user.id, member.id)).run();
             return member.email;
         }
@@ -181,17 +179,36 @@ describe('Protocol Auth', () => {
             });
         }
 
-        test("a guest's own app password is refused as well", async () => {
+        test('an app password of a guest is refused as well', async () => {
             const guest = await createTestGuest('Protocol Guest');
             const created = await auth.api.createApiKey({
-                body: { name: 'guest-app-password' },
-                headers: { cookie: `better-auth.session_token=${guest.sessionToken}` },
+                body: { name: 'guest-app-password', userId: guest.id },
             });
             expect(created.key).toHaveLength(APP_PASSWORD_LENGTH);
             expect((await rejectionOf(verifyProtocolAuth(guest.email, created.key, 'mail'))).message).toContain(
                 'Unauthorized',
             );
         });
+    });
+
+    test('a member makes an app password over HTTP, and a guest is refused and stores none', async () => {
+        const create = (sessionToken: string) =>
+            authedRequest(sessionToken, '/auth/api-key/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: 'phone' }),
+            });
+        const keysOf = (userId: string) =>
+            getAuthDrizzleDb().select().from(apikey).where(eq(apikey.referenceId, userId)).all();
+
+        const guest = await createTestGuest('App Password Guest');
+        const refused = await create(guest.sessionToken);
+        expect((await assertJson<{ message: string }>(refused, 403)).message).toBe('Guests cannot make app passwords');
+        expect(keysOf(guest.id)).toEqual([]);
+
+        const member = await freshMember();
+        expect((await create(member.sessionToken)).status).toBe(200);
+        expect(keysOf(member.id)).toHaveLength(1);
     });
 
     // Better Auth logs every missed key lookup at ERROR, so an account password must never reach it.
@@ -415,10 +432,8 @@ describe('Protocol Auth', () => {
 
         beforeAll(async () => {
             // Dedicated user so we never leak 2FA state into ctx.alice/ctx.bob.
-            const { getAuthDrizzleDb } = await import('../../lib/auth/auth');
             const { getUserByEmail } = await import('../../lib/user');
             const { user } = await import('../../../auth-schema');
-            const { eq } = await import('drizzle-orm');
 
             await auth.api.signUpEmail({ body: { email, password: primaryPassword, name: 'TwoFA User' } });
 
@@ -673,9 +688,7 @@ describe('Protocol Auth', () => {
 
         test('the account password of a 2FA account reads app-password-needed', async () => {
             const member = await freshMember();
-            const { getAuthDrizzleDb } = await import('../../lib/auth/auth');
             const { user } = await import('../../../auth-schema');
-            const { eq } = await import('drizzle-orm');
             getAuthDrizzleDb().update(user).set({ twoFactorEnabled: true }).where(eq(user.id, member.id)).run();
             const before = securityLogLines().length;
             expect((await mailLogin(member.email, 'testpassword123')).status).toBe(401);

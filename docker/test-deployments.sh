@@ -2,7 +2,8 @@
 # Installs each deployment shape (Caddy or eigen-static, with mail or without, mail without the spam filter, a custom
 # subnet) by rerunning ./eigen setup on one install, from a docker:cli container that has no Bun. Per shape: the landing
 # page and each app's own bundle, /eigen/health, the WebSocket upgrade and the mail ports; without mail, a share
-# notification through a Mailpit relay and a document that syncs over its collab WebSocket through the web server.
+# notification through a Mailpit relay, a document that syncs over its collab WebSocket through the web server, the
+# internal API routes it refuses and the files it lets a cache keep.
 #
 # Usage:  ./docker/test-deployments.sh
 # Needs:  docker, curl, nc, openssl, git.
@@ -109,6 +110,33 @@ probe_collab() {
     fi
 }
 
+# The web server itself refuses the routes only the mail containers call, with an empty 404. The API's own refusals have
+# a body.
+probe_internal_routes() {
+    local path code
+    for path in /internal/auth/verify /mail/deliver/x; do
+        code=$(call POST "$path")
+        if [ "$code" = 404 ] && [ ! -s "$SCRATCH/body" ]; then
+            ok "POST /eigen$path → an empty 404 from the web server"
+        else
+            fail "POST /eigen$path → $code '$(head -c 200 "$SCRATCH/body")', expected an empty 404"
+        fi
+    done
+}
+
+# probe_cache <origin>: a shared cache may keep an app's own file, and no answer of the API, whatever its path ends in.
+probe_cache() {
+    local file api
+    file=$(curl -sk -o /dev/null -D - "$1/favicon.svg" || true)
+    api=$(curl -sk -o /dev/null -D - "$1/eigen/webdav/x/y/z.png" || true)
+    if printf '%s' "$file" | grep -qi '^cache-control: public' && printf '%s' "$api" | grep -q '^HTTP/[0-9.]* 401' &&
+        ! printf '%s' "$api" | grep -qi '^cache-control:.*public'; then
+        ok "/favicon.svg is public to a cache, a .png of the API is not"
+    else
+        fail "cache headers of /favicon.svg and a .png of the API: $(printf '%s\n' "$file" "$api" | grep -iE '^(HTTP|cache-control)' | tr -d '\r' | tr '\n' '|')"
+    fi
+}
+
 scratch_init deploy
 new_install "eigentestdeploy$$"
 write_override --mailpit
@@ -156,6 +184,8 @@ probe_relay
 admin "$BASE_HTTPS"
 probe_share_mail
 probe_collab caddy wss://localhost
+probe_internal_routes
+probe_cache "$BASE_HTTPS"
 tear_down
 # D creates its admin through a fresh setup link too, which only a server that is not set up prints.
 docker run --rm -v "$INSTALL/data:/data" "$CLI_IMAGE" find /data -mindepth 1 -delete
@@ -169,6 +199,8 @@ probe_relay
 admin "http://localhost:$PORT_STATIC"
 probe_share_mail
 probe_collab eigen-static ws://localhost:8080
+probe_internal_routes
+probe_cache "$BASE_HTTP"
 tear_down
 
 ##############################################################################

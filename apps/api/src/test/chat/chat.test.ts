@@ -454,6 +454,40 @@ describe('Chat', () => {
             expect(trash.map((item) => item.id)).not.toContain(uploaded.id);
         });
 
+        test('deleting a message keeps a file that a message of someone else names', async () => {
+            const chatId = await newChat([canWrite(ctx.bob.user)]);
+            const mediaFolderId = await mediaFolderOf(chatId);
+            const names = async () =>
+                (
+                    await driveGet<DrivePath[]>(
+                        alice().sessionToken,
+                        alice().id,
+                        aliceMountId,
+                        `folder/${mediaFolderId}`,
+                    )
+                ).map((item) => item.name);
+            const remove = async (user: TestUser, messageId: string) => {
+                const res = await call(user, 'DELETE', messageUrl(chatId, messageId));
+                expect(await assertJson<{ success: boolean }>(res)).toEqual({ success: true });
+            };
+            await uploadTo(mediaFolderId, 'contract.txt', 'contract');
+            await uploadTo(mediaFolderId, 'own.txt', 'own');
+            const original = await postOk(alice(), chatId, { content: 'mine', attachments: ['contract.txt', ref()] });
+
+            // A lookup by name ignores case, so another spelling finds the same file.
+            for (const name of ['contract.txt', 'CONTRACT.TXT']) {
+                const borrowed = await postOk(ctx.bob.user, chatId, { content: 'x', attachments: [name, ref()] });
+                await remove(ctx.bob.user, borrowed.id);
+                expect((await names()).sort()).toEqual(['contract.txt', 'own.txt']);
+            }
+
+            const last = await postOk(ctx.bob.user, chatId, { content: 'y', attachments: ['contract.txt', 'own.txt'] });
+            await remove(alice(), original.id);
+            expect((await names()).sort()).toEqual(['contract.txt', 'own.txt']);
+            await remove(ctx.bob.user, last.id);
+            expect(await names()).toEqual([]);
+        });
+
         test('post message with reference attachment', async () => {
             const chatId = await newChat();
             const msg = await postOk(alice(), chatId, { content: 'Message with reference', attachments: [ref()] });

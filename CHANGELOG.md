@@ -164,7 +164,13 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Team mounts** — team members can no longer read a team mount's S3 secret in the team's settings, which the fix in 0.3.3 missed. Only the owner backs up or downloads a team, whose backup holds that secret
 - **S3 secrets** — a saved S3 secret is never shown again, in **Settings** or in a team's **Edit mount**. Leave the field empty to keep it while the bucket and prefix stay the same. A new team mount asks for its secret
 - **Crafted mails** — a mail written to overload the server can no longer hold it up for everyone, when it arrives or when someone opens it
-- **Open documents** — a website on a sibling subdomain of your server, such as a login system's, can no longer open a document in Docs, Sheets, Slides, Stickies or Vector as the person signed in
+- **Signed-in browsers** — a website on a sibling subdomain of your server, such as a login system's, can no longer act as the person signed in, such as to add an admin, empty a trash or edit an open document
+- **Removed editors** — an editor you keep from sharing a document can no longer open up one of its inner files and go on reading it after you remove them
+- **Guest names** — a guest can no longer give themselves another name, such as a colleague's
+- **Saved chat versions** — someone who can read a chat or a document's comments only because it is open to everyone, and can't write in it, can no longer download a saved version, which holds whispers and deleted messages
+- **Files in a chat** — deleting a message no longer deletes a file that another message still shows, so nobody can remove your file by naming it in a message of their own
+- **Rate limit** — a client can no longer raise its own limit by sending requests that the server refuses
+- **Images over WebDAV** — a cache in front of your server, such as a CDN, is no longer told to keep private images opened over WebDAV for a year. If you run one, empty it once after updating
 
 ## [0.5.1] - 2026-12-09
 
