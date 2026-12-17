@@ -52,6 +52,8 @@ export type OutboundMail = {
     references?: string | string[];
     // Recipients of this copy alone; the envelope sender follows the resolved From.
     envelope?: { to: string[] };
+    // An away reply: an empty envelope sender and the RFC 3834 headers, so no bounce or other program answers it.
+    autoReply?: true;
 };
 
 // Whether the server took the message for anyone, and the recipients it refused; unsent, only those refused for good.
@@ -149,6 +151,10 @@ export function buildMailOptions(message: OutboundMail): Mail.Options {
     if (message.references) options.references = message.references;
     // nodemailer replaces the envelope rather than merging it: without `from` the reverse path is empty.
     if (message.envelope) options.envelope = { from: from.address, to: message.envelope.to };
+    if (message.autoReply) {
+        options.envelope = { to: message.to.map((recipient) => recipient.address) };
+        options.headers = { 'Auto-Submitted': 'auto-replied', 'X-Auto-Response-Suppress': 'All', Precedence: 'bulk' };
+    }
     if (message.attachments?.length) options.attachments = message.attachments;
     if (message.icalEvent) {
         // Apple Mail shows each calendar part as an invitation, so the event goes once, as the body (RFC 6047).
