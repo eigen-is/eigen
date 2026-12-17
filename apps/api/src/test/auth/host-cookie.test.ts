@@ -1,21 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import type { ApiProcess } from '../api-process-helpers';
-import {
-    ADMIN_EMAIL,
-    completeSetup,
-    killSpawnedApis,
-    PASSWORD,
-    PROCESS_TEST_TIMEOUT_MS,
-    startApi,
-} from '../api-process-helpers';
+import { ADMIN_EMAIL, completeSetup, killSpawnedApis, PASSWORD, startApi } from '../api-process-helpers';
 import { TEST_DATA_DIR } from '../setup';
 import { runSlow } from '../test-env';
 
 // The API reads its address as it starts, and the tests' own runs on http, so this one is spawned with an https one.
 const RUN_DIR = join(TEST_DATA_DIR, 'host-cookie');
 
-// Spawning and setting up an API process takes longer than 5 s.
+// Spawning and setting up an API process can take longer than 5 s.
 describe.skipIf(!runSlow)('the login cookie on https', () => {
     let api: ApiProcess;
     let signedIn: string[];
@@ -31,7 +24,7 @@ describe.skipIf(!runSlow)('the login cookie on https', () => {
             body: JSON.stringify({ email: ADMIN_EMAIL, password: PASSWORD }),
         });
         signedIn = res.headers.getSetCookie();
-    }, PROCESS_TEST_TIMEOUT_MS + 5_000);
+    });
 
     afterAll(killSpawnedApis);
 
