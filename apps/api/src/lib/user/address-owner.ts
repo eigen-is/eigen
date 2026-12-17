@@ -47,8 +47,8 @@ export async function addressOwner(address: string): Promise<AddressOwner> {
 }
 
 // The mailbox this owner's mail lands in: the login that opens it and the Home that keeps it. Only a Home says whose it
-// is, since an account beside a team's main address has the same login. A deactivated person keeps the address but takes
-// no mail at it, so a sender hears they left.
+// is, since an account beside a team's main address has the same login. A deactivated person keeps the address but
+// takes no mail at it, so a sender hears they left.
 export function mailboxOf(owner: AddressOwner): { login: string; ownerId: string } | null {
     if (owner.kind === 'user' && !isGuest(owner.user) && !owner.user.deactivatedAt) {
         return { login: owner.user.email, ownerId: owner.user.id };
