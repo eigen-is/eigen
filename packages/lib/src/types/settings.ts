@@ -24,11 +24,10 @@ export type EmailSignature = {
     html: string;
 };
 
-// Times are epoch ms. The browser sends the start and the end, local midnight of the first day and after the last,
-// and null clears one; only the server writes `since`, when the reply turns on.
+// Times are epoch ms: the midnight that starts the first day and the one that ends the last, in the time zone of the
+// browser that saved them. Null clears a day.
 export type AwayReply = {
     on?: boolean;
-    since?: number;
     start?: number | null;
     end?: number | null;
     html?: string;
@@ -40,6 +39,13 @@ export type EmailSettings = {
     autoAdvance?: 'older' | 'newer' | 'list';
     awayReply?: AwayReply;
 };
+
+// How a reply stands at a moment. Only a running one answers mail.
+export function awayReplyState(reply: AwayReply | undefined, now: number): 'off' | 'scheduled' | 'running' | 'ended' {
+    if (!reply?.on) return 'off';
+    if (reply.end != null && reply.end <= now) return 'ended';
+    return reply.start != null && reply.start > now ? 'scheduled' : 'running';
+}
 
 // The themes a user picks from, in the order every picker lists them. The bare list is what the settings route
 // validates against.
@@ -57,6 +63,8 @@ export type UserSettings = {
     theme?: UserTheme;
     mounts?: Record<string, MountSettings>;
     email?: EmailSettings;
+    // Who got the away reply since it last started over, by their address. Only the server reads it.
+    awayTold?: Record<string, true>;
     driveView?: Partial<DriveViewPreferences>;
     // A finished checklist now and then gets a small burst of confetti. Read it through celebrationsOn.
     celebrations?: boolean;
@@ -64,8 +72,9 @@ export type UserSettings = {
     calendarView?: Partial<Record<CalendarViewLayout, CalendarViewMode>>;
 };
 
-// What a user reads of their own settings: the mounts stay on the server, since they may hold a storage secret.
-export type UserSettingsView = Omit<UserSettings, 'mounts'>;
+// What a user reads of their own settings: the mounts stay on the server, since they may hold a storage secret, and so
+// does the list of who got the away reply.
+export type UserSettingsView = Omit<UserSettings, 'mounts' | 'awayTold'>;
 
 // A phone and a computer each keep their own Calendar view.
 export type CalendarViewLayout = 'desktop' | 'phone';

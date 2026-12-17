@@ -29,8 +29,7 @@ export async function mailboxDeliver(to: string, file: ArrayBuffer): Promise<str
         // The user from the lookup, not the Home's copy, which is as old as the Home and may miss a deactivation. A
         // guest's Home has no settings of a person, and its mailbox refuses the mail.
         const home = await getHome(owner.user.id);
-        const away =
-            home instanceof UserHome ? { user: owner.user, reply: home.settings.get().email?.awayReply } : undefined;
+        const away = home instanceof UserHome ? { user: owner.user, settings: home.settings } : undefined;
         return home.mail.mailboxDeliver(buffer, undefined, away);
     }
     // Role addresses (postmaster, abuse, noreply) have no mailbox of their own; every admin with a mailbox here gets

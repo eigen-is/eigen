@@ -1,22 +1,17 @@
-// The away reply answers a sender's first mail since it started. The index lookup finds that earlier mail: by the
-// sender's address without case, from the start on, outside Junk, and only mail with the person's own address in To or
-// Cc. The delivery tests then drive the whole reply through Postfix's route.
+// The away reply goes to each sender once, from the person who is away, and to no list, program, bounce or spam. Every
+// test delivers mail through Postfix's route. The reply goes out after the route answered, so a test that expects none
+// delivers a mail that does get one behind it, and waits for that.
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { AwayReply, TeamAddress } from '@workspace/lib/types/settings';
-import { wireAddress } from '@workspace/lib/validation';
 import { getMailDomain, getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
-import { getHome, getUserHome } from '../../lib/home';
-import { awayReplyFor } from '../../lib/mail/away-reply';
-import { Mail } from '../../lib/mail/mail-domain';
-import { parseMail } from '../../lib/mail/mail-parser';
+import { getUserHome } from '../../lib/home';
+import { AWAY_TOLD_MAX } from '../../lib/mail/away-reply';
 import * as mailer from '../../lib/mailer/mailer';
-import { getUserById } from '../../lib/user';
 import { restoreEnvAfterEach } from '../env-test-helpers';
-import { makeEml } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -31,77 +26,10 @@ import {
 } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
 
-let user: TestUser;
-
 restoreEnvAfterEach(['COMPOSE_PROFILES']);
 
 beforeAll(async () => {
     await ensureServer();
-    user = await freshUser('Away Lookup');
-});
-
-describe('the earlier mail an away reply looks for', () => {
-    // On a whole second, so the index's seconds and the lookup's milliseconds agree.
-    const SINCE = new Date('2026-12-01T09:00:00Z');
-    const own = () => new Set([wireAddress(user.email)]);
-
-    async function deliver(from: string, receivedAt: Date, to = user.email): Promise<string> {
-        const home = await getHome(user.id);
-        return home.mail.mailboxDeliver(Buffer.from(makeEml(`From ${from}`, { from, to })), receivedAt);
-    }
-
-    async function hasMail(from: string, since = SINCE): Promise<boolean> {
-        return (await getHome(user.id)).mail.hasMailFromSince(from, since, own());
-    }
-
-    test('is found whatever the capitals of either address', async () => {
-        await deliver('Anna@Example.com', new Date(SINCE.getTime() + 10_000), user.email.toUpperCase());
-        expect(await hasMail('anna@example.COM')).toBe(true);
-    });
-
-    test('is not mail from before the start', async () => {
-        await deliver('older@example.com', new Date(SINCE.getTime() - 10_000));
-        expect(await hasMail('older@example.com')).toBe(false);
-    });
-
-    // The index keeps whole seconds, so a mail from earlier in the start's own second counts as mail since then.
-    test('is mail from a second before the start only from that same second on', async () => {
-        await deliver('edge@example.com', new Date(SINCE.getTime() - 1000));
-        expect(await hasMail('edge@example.com')).toBe(false);
-        expect(await hasMail('edge@example.com', new Date(SINCE.getTime() - 500))).toBe(true);
-    });
-
-    test('is not mail to another address, such as a team copy', async () => {
-        await deliver('team@example.com', new Date(SINCE.getTime() + 10_000), 'all@test.eigen.is');
-        expect(await hasMail('team@example.com')).toBe(false);
-    });
-
-    test('is not mail from an address that only starts the same', async () => {
-        await deliver('carl@example.com.au', new Date(SINCE.getTime() + 10_000));
-        expect(await hasMail('carl@example.com')).toBe(false);
-        expect(await hasMail('carl@example.com.au')).toBe(true);
-    });
-
-    // The index reads a combining accent as part of its word, so the lookup must not split the word there.
-    test('is found for an address with a combining accent', async () => {
-        const decomposed = 'rene\u0301e@example.com';
-        await deliver(decomposed, new Date(SINCE.getTime() + 10_000));
-        expect(await hasMail(decomposed)).toBe(true);
-    });
-
-    test('is not mail in Junk, but is mail in Trash', async () => {
-        const home = await getHome(user.id);
-        const junk = await deliver('junk@example.com', new Date(SINCE.getTime() + 10_000));
-        const trash = await deliver('trash@example.com', new Date(SINCE.getTime() + 10_000));
-        await home.mail.messagesMove([junk], MAILBOX_JUNK);
-        await home.mail.messagesMove([trash], MAILBOX_TRASH);
-        expect(await hasMail('junk@example.com')).toBe(false);
-        expect(await hasMail('trash@example.com')).toBe(true);
-    });
-
-    test('throws for an address the index holds no word of', async () => {
-        await expect(hasMail('@.')).rejects.toThrow();
-    });
 });
 
 describe('an away reply on delivery', () => {
@@ -179,16 +107,26 @@ describe('an away reply on delivery', () => {
 
     const replies = () => sent.mock.calls.map(([mail]) => mail);
 
+    // The replies sent so far, once the one to a new sender's mail has gone out behind them.
+    async function repliesBefore(person = away): Promise<ReturnType<typeof replies>> {
+        const subject = `Fence ${crypto.randomUUID()}`;
+        expect((await deliver(message({ to: person.email, subject }), person.email)).status).toBe(200);
+        await waitUntil(() => replies().some((mail) => mail.subject === `Auto: ${subject}`), 'the reply to the fence');
+        return replies().filter((mail) => !mail.subject.startsWith('Auto: Fence '));
+    }
+
     test("answers a sender's first mail once, to its return path, in its thread", async () => {
         const from = `first-${crypto.randomUUID()}@external.com`;
         const returnPath = `bounces-${crypto.randomUUID()}@lists.external.com`;
         const messageId = `<${crypto.randomUUID()}@external.com>`;
         const first = message({ from, returnPath, messageId, headers: ['References: <earlier@external.com>'] });
         expect((await deliver(first)).status).toBe(200);
+        expect(await repliesBefore()).toHaveLength(1);
         expect((await deliver(message({ from, returnPath }))).status).toBe(200);
 
-        expect(replies()).toHaveLength(1);
-        const [reply] = replies();
+        const answers = await repliesBefore();
+        expect(answers).toHaveLength(1);
+        const [reply] = answers;
         expect(reply).toMatchObject({
             from: { name: away.name, address: away.email },
             to: [{ name: '', address: returnPath }],
@@ -201,11 +139,40 @@ describe('an away reply on delivery', () => {
         expect(reply.text).toContain('I am away until Monday.');
     });
 
-    test('answers a sender whose address has a combining accent once', async () => {
-        const from = `rene\u0301e-${crypto.randomUUID()}@external.com`;
+    test('answers a sender once, whatever the capitals of their address', async () => {
+        const from = `anna-${crypto.randomUUID()}@external.com`;
         expect((await deliver(message({ from }))).status).toBe(200);
-        expect((await deliver(message({ from }))).status).toBe(200);
-        expect(replies()).toHaveLength(1);
+        expect(await repliesBefore()).toHaveLength(1);
+        expect((await deliver(message({ from: from.toUpperCase() }))).status).toBe(200);
+        expect(await repliesBefore()).toHaveLength(1);
+    });
+
+    // Anna's own away reply, or her post to a list, is not a mail she got an answer to.
+    test.each([
+        ['an automatic mail', 'Auto-Submitted: auto-replied'],
+        ['a list post', 'List-Id: <news.external.com>'],
+    ])('still answers a sender whose earlier mail was %s', async (_case, header) => {
+        const from = `later-${crypto.randomUUID()}@external.com`;
+        expect((await deliver(message({ from, headers: [header] }))).status).toBe(200);
+        expect((await deliver(message({ from, subject: 'By hand' }))).status).toBe(200);
+        expect((await repliesBefore()).map((reply) => reply.subject)).toEqual(['Auto: By hand']);
+    });
+
+    test('a new day or switch tells everybody again, and a corrected message nobody', async () => {
+        const person = await awayUser({ on: true, html: HTML });
+        const from = `again-${crypto.randomUUID()}@external.com`;
+        const write = async () => {
+            expect((await deliver(message({ from, to: person.email }), person.email)).status).toBe(200);
+            return (await repliesBefore(person)).length;
+        };
+        expect(await write()).toBe(1);
+        await saveReply(person, { html: '<p>Away, sorry.</p>' });
+        expect(await write()).toBe(1);
+        await saveReply(person, { end: Date.now() + 24 * 60 * 60 * 1000 });
+        expect(await write()).toBe(2);
+        await saveReply(person, { on: false });
+        await saveReply(person, { on: true });
+        expect(await write()).toBe(3);
     });
 
     test.each<[string, () => Message]>([
@@ -219,6 +186,8 @@ describe('an away reply on delivery', () => {
         ['a list request address', () => ({ from: 'news-request@external.com' })],
         ['a noreply return path', () => ({ returnPath: 'NoReply@external.com' })],
         ['a no-reply sender', () => ({ from: 'no-reply@external.com' })],
+        ['a return path that hides another address', () => ({ returnPath: '"victim@external.com>"@attacker.com' })],
+        ['a sender address no mail server takes', () => ({ from: `${'a.'.repeat(200)}a@external.com` })],
         ['a list server', () => ({ from: 'listserv@external.com' })],
         ['majordomo', () => ({ from: 'Majordomo@external.com' })],
         ['bulk mail', () => ({ headers: ['Precedence: bulk'] })],
@@ -226,7 +195,7 @@ describe('an away reply on delivery', () => {
         ['spam', () => ({ headers: ['X-Eigen-Spam: Yes'] })],
     ])('sends none for %s, and the mail arrives', async (_case, opts) => {
         expect((await deliver(message(opts()))).status).toBe(200);
-        expect(replies()).toEqual([]);
+        expect(await repliesBefore()).toEqual([]);
     });
 
     // The default sender, noreply@, is a program by its name already; an admin may name any other.
@@ -238,13 +207,14 @@ describe('an away reply on delivery', () => {
         } finally {
             await updateServerSettings({ mail: { senderAddress: '' } });
         }
-        expect(replies()).toEqual([]);
+        expect(await repliesBefore()).toEqual([]);
     });
 
     test('sends none while the spam filter is off', async () => {
         process.env['COMPOSE_PROFILES'] = 'edge,mail';
         expect((await deliver(message())).status).toBe(200);
-        expect(replies()).toEqual([]);
+        process.env['COMPOSE_PROFILES'] = 'edge,mail,spam';
+        expect(await repliesBefore()).toEqual([]);
     });
 
     test('sends none for a deactivated person', async () => {
@@ -254,7 +224,7 @@ describe('an away reply on delivery', () => {
         } finally {
             setDeactivatedAt(away.id, null);
         }
-        expect(replies()).toEqual([]);
+        expect(await repliesBefore()).toEqual([]);
     });
 
     test('sends none before the first day, after the last, or once turned off', async () => {
@@ -264,19 +234,21 @@ describe('an away reply on delivery', () => {
         const off = await awayUser({ on: false, html: HTML });
         for (const person of [later, ended, off]) {
             expect((await deliver(message({ to: person.email }), person.email)).status).toBe(200);
+            await saveReply(person, { on: true, start: null, end: null });
+            expect(await repliesBefore(person)).toEqual([]);
+            sent.mockClear();
         }
-        expect(replies()).toEqual([]);
     });
 
     test('sends none for mail to a role address, though the admin who gets it is away', async () => {
         await saveReply(ctx.alice.user, { on: true, html: HTML });
         try {
             const to = `postmaster@${getMailDomain()}`;
-            expect((await deliver(message({ to }), to)).status).toBe(200);
+            expect((await deliver(message({ to: `${to}, ${ctx.alice.user.email}` }), to)).status).toBe(200);
+            expect(await repliesBefore(ctx.alice.user)).toEqual([]);
         } finally {
             await saveReply(ctx.alice.user, { on: false });
         }
-        expect(replies()).toEqual([]);
     });
 
     test("sends none for mail to a team's mailbox, though a member is away", async () => {
@@ -288,8 +260,8 @@ describe('an away reply on delivery', () => {
         const body: TeamAddress = { address, mailbox: true, internalOnly: false };
         expect((await call(ctx.alice.user, 'PUT', `/team/${teamOwnerId(teamId)}/address`, body)).status).toBe(200);
 
-        expect((await deliver(message({ to: address }), address)).status).toBe(200);
-        expect(replies()).toEqual([]);
+        expect((await deliver(message({ to: `${address}, ${away.email}` }), address)).status).toBe(200);
+        expect(await repliesBefore()).toEqual([]);
     });
 
     test("a guest's mail is still refused as before", async () => {
@@ -297,16 +269,18 @@ describe('an away reply on delivery', () => {
         expect((await deliver(message({ to: guest.email }), guest.email)).status).toBe(404);
     });
 
-    test('a failed lookup sends none and still stores the mail', async () => {
-        const lookup = spyOn(Mail.prototype, 'hasMailFromSince').mockImplementation(() => {
-            throw new Error('the index is gone');
-        });
+    test('a failure before the send is logged, and the mail is stored', async () => {
+        const home = await getUserHome(away.id);
+        const keep = spyOn(home.settings, 'set').mockRejectedValue(new Error('the disk is full'));
+        const logged = spyOn(console, 'error').mockImplementation(() => {});
         try {
             const res = await deliver(message({ subject: 'Kept' }));
             expect(res.status).toBe(200);
-            expect((await getHome(away.id)).mail.messageGetSummary(await res.text())?.subject).toBe('Kept');
+            expect(home.mail.messageGetSummary(await res.text())?.subject).toBe('Kept');
+            await waitUntil(() => logged.mock.calls.some(([text]) => text === 'mail: an away reply failed'), 'the log');
         } finally {
-            lookup.mockRestore();
+            keep.mockRestore();
+            logged.mockRestore();
         }
         expect(replies()).toEqual([]);
     });
@@ -314,47 +288,44 @@ describe('an away reply on delivery', () => {
     test('a send that never ends does not hold the delivery', async () => {
         sent.mockImplementation(() => new Promise<boolean>(() => {}));
         expect((await deliver(message())).status).toBe(200);
-        expect(replies()).toHaveLength(1);
+        await waitUntil(() => replies().length === 1, 'the reply');
     });
 
     test('a mail without a Message-ID gets a reply outside any thread', async () => {
         expect((await deliver(message({ messageId: null }))).status).toBe(200);
-        expect(replies()).toHaveLength(1);
-        expect(replies()[0].inReplyTo).toBeUndefined();
-        expect(replies()[0].references).toBeUndefined();
+        const [reply] = await repliesBefore();
+        expect(reply.inReplyTo).toBeUndefined();
+        expect(reply.references).toBeUndefined();
     });
 
     test('a mail without a subject gets a reply named Automated reply', async () => {
         expect((await deliver(message({ subject: '' }))).status).toBe(200);
-        expect(replies()[0].subject).toBe('Automated reply');
+        expect((await repliesBefore()).map((reply) => reply.subject)).toEqual(['Automated reply']);
     });
 
-    // The settings route refuses such a reply, so this one is handed over directly.
-    test('sends none for a reply whose message has no words', async () => {
-        const person = await getUserById(away.id);
-        if (!person) throw new Error('test user missing');
-        const home = await getUserHome(away.id);
-        for (const html of [undefined, '', ' <p> </p> ', '<p><br></p>']) {
-            const parsed = parseMail(Buffer.from(message()));
-            expect(awayReplyFor(home.mail, { user: person, reply: { on: true, html } }, parsed, Date.now())).toBeNull();
-        }
-    });
-
+    // A sender who wrote before takes none of the day's 100.
     test('a person gets at most 100 replies a day', async () => {
         const capped = await awayUser({ on: true, html: HTML });
-        const person = await getUserById(capped.id);
-        if (!person) throw new Error('test user missing');
-        const home = await getUserHome(capped.id);
-        const reply = home.settings.get().email?.awayReply;
-        const answers = Array.from({ length: 101 }, () =>
-            awayReplyFor(
-                home.mail,
-                { user: person, reply },
-                parseMail(Buffer.from(message({ to: capped.email }))),
-                Date.now(),
-            ),
-        );
-        expect(answers.filter(Boolean)).toHaveLength(100);
-        expect(answers.at(-1)).toBeNull();
+        const from = `often-${crypto.randomUUID()}@external.com`;
+        const write = async (opts: Message = {}) =>
+            expect((await deliver(message({ ...opts, to: capped.email }), capped.email)).status).toBe(200);
+        await write({ from });
+        await waitUntil(() => replies().length === 1, 'the first reply');
+        for (let i = 0; i < 5; i++) await write({ from });
+        for (let i = 0; i < 99; i++) await write();
+        await waitUntil(() => replies().length === 100, '100 replies');
+        await write();
+        expect(await repliesBefore()).toHaveLength(100);
+    });
+
+    test('a full list of who got the reply sends no more, and none of it reaches the browser', async () => {
+        const person = await awayUser({ on: true, html: HTML });
+        const told = Array.from({ length: AWAY_TOLD_MAX }, (_, i) => [`told-${i}@external.com`, true as const]);
+        await (await getUserHome(person.id)).settings.set({ awayTold: Object.fromEntries(told) });
+        expect((await deliver(message({ to: person.email }), person.email)).status).toBe(200);
+        expect(await repliesBefore()).toEqual([]);
+
+        const view = await authedRequest(person.sessionToken, `/space/${person.id}/settings`);
+        expect(await view.text()).not.toContain('told-');
     });
 });

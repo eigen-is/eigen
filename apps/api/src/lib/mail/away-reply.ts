@@ -1,72 +1,63 @@
-// A person's away reply: the automatic answer delivery sends to a sender's first mail while the person is away. The
-// settings route stamps when the reply turned on, and delivery asks awayReplyFor, before it stores the mail, whether
-// this mail gets the reply. Only a person, never a team or a role address, has one, and only while the spam filter
-// runs, since without its verdict the reply would answer spam and forged senders.
+// A person's away reply: the automatic answer to mail that arrives while they are away, which each sender gets once.
+// Delivery calls sendAwayReply after it stored a mail in the inbox, and nothing waits for it. Who got the reply is kept
+// in the person's settings, and the settings route starts over when the switch or a day changes. Only a person, never a
+// team or a role address, has a reply, and only while the spam filter runs, since without its verdict the reply would
+// answer spam and forged senders.
 
 import type { ParsedMail } from '@workspace/lib/types/mail';
-import type { AwayReply } from '@workspace/lib/types/settings';
-import { addressLocalPart, wireAddress } from '@workspace/lib/validation';
+import type { UserSettings } from '@workspace/lib/types/settings';
+import { awayReplyState } from '@workspace/lib/types/settings';
+import { addressLocalPart, validateEmailAddress, wireAddress } from '@workspace/lib/validation';
 import { isSpamFilterEnabled } from '../config/env';
+import type { JsonStore } from '../core/json-store';
 import { WindowLimiter } from '../core/window-limiter';
-import type { OutboundMail } from '../mailer/mailer';
-import { systemSender } from '../mailer/mailer';
+import { sendMail, systemSender } from '../mailer/mailer';
 import type { User } from '../user';
-import type { Mail } from './mail-domain';
 import { htmlToText } from './mail-parser';
 
-// The person the mail is for, read fresh for this delivery, and their stored reply.
-export type AwayRecipient = { user: User; reply: AwayReply | undefined };
+// The person the mail is for, read fresh for this delivery, and their settings.
+export type AwayPerson = { user: User; settings: JsonStore<UserSettings> };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAILY = new WindowLimiter(DAY_MS, 100);
 
+// Past it no reply goes out, so the settings file stays under a megabyte however long someone is away.
+export const AWAY_TOLD_MAX = 10_000;
+
 // Mailing lists and programs, which read no reply (RFC 3834 § 3.2).
 const PROGRAM_SENDER = /^(mailer-daemon|listserv|majordomo|owner-.*|.*-request|no-?reply)$/i;
 
-// A save while the reply is not running starts it anew, whether it turns on, was saved before its first day or has
-// ended: whoever wrote before gets the next reply too, and it never reaches back before the save.
-export function withAwayReplySince(stored: AwayReply | undefined, change: AwayReply, now: number): AwayReply {
-    const started = Math.max(stored?.start ?? 0, stored?.since ?? 0) <= now;
-    const running = stored?.on === true && started && (stored.end == null || stored.end > now);
-    return (change.on ?? stored?.on) && !running ? { ...change, since: now } : change;
-}
+export async function sendAwayReply({ user, settings }: AwayPerson, mail: ParsedMail): Promise<void> {
+    const { email, awayTold = {} } = settings.get();
+    const reply = email?.awayReply;
+    if (!isSpamFilterEnabled() || user.deactivatedAt || awayReplyState(reply, Date.now()) !== 'running') return;
 
-// The message as plain text, empty when it holds no words, such as an editor's empty paragraph.
-export function awayReplyText(html = ''): string {
-    return htmlToText(html).trim();
-}
+    const from = mail.from?.value[0]?.address ?? '';
+    const returnPath = mail.returnPath ?? '';
+    const own = wireAddress(user.email);
+    const unanswerable = (address: string) =>
+        !validateEmailAddress(address) ||
+        wireAddress(address) === own ||
+        PROGRAM_SENDER.test(addressLocalPart(address));
+    if (mail.automated || unanswerable(from) || unanswerable(returnPath)) return;
+    if (wireAddress(returnPath) === wireAddress(systemSender().address)) return;
+    const recipients = [mail.to, mail.cc].flat().flatMap((list) => list?.value ?? []);
+    if (!recipients.some(({ address }) => wireAddress(address ?? '') === own)) return;
 
-// The reply to send for this mail, or null. The daily cap is taken last, so only a reply that goes out counts.
-export function awayReplyFor(mail: Mail, away: AwayRecipient, parsed: ParsedMail, now: number): OutboundMail | null {
-    const { user, reply } = away;
-    if (!isSpamFilterEnabled() || user.deactivatedAt || !reply?.on) return null;
-    const { html = '' } = reply;
-    const text = awayReplyText(html);
-    if (!text) return null;
-    const start = Math.max(reply.start ?? 0, reply.since ?? 0);
-    if (now < start || (reply.end != null && now >= reply.end)) return null;
+    const sender = wireAddress(from);
+    if (awayTold[sender] || Object.keys(awayTold).length >= AWAY_TOLD_MAX || !DAILY.take(user.id)) return;
+    // Kept before the send, so a failure can leave somebody untold but never tells them twice.
+    await settings.set({ awayTold: { [sender]: true } });
 
-    const from = parsed.from?.value[0]?.address;
-    const returnPath = parsed.returnPath;
-    if (!from || !returnPath || parsed.automated) return null;
-    const own = new Set([wireAddress(user.email)]);
-    const senders = [from, returnPath];
-    if (senders.some((address) => own.has(wireAddress(address)) || PROGRAM_SENDER.test(addressLocalPart(address)))) {
-        return null;
-    }
-    if (wireAddress(returnPath) === wireAddress(systemSender().address)) return null;
-    const recipients = [parsed.to, parsed.cc].flat().flatMap((list) => list?.value ?? []);
-    if (!recipients.some((recipient) => own.has(wireAddress(recipient.address ?? '')))) return null;
-    if (mail.hasMailFromSince(from, new Date(start), own) || !DAILY.take(user.id)) return null;
-
-    const references = [parsed.references ?? []].flat();
-    return {
+    const html = reply?.html ?? '';
+    const references = [mail.references ?? []].flat();
+    await sendMail({
         from: { name: user.name, address: user.email },
         to: [{ name: '', address: returnPath }],
-        subject: parsed.subject ? `Auto: ${parsed.subject}` : 'Automated reply',
+        subject: mail.subject ? `Auto: ${mail.subject}` : 'Automated reply',
         html,
-        text,
-        ...(parsed.messageId && { inReplyTo: parsed.messageId, references: [...references, parsed.messageId] }),
+        text: htmlToText(html),
+        ...(mail.messageId && { inReplyTo: mail.messageId, references: [...references, mail.messageId] }),
         autoReply: true,
-    };
+    });
 }
