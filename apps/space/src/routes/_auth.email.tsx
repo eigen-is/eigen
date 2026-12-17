@@ -31,9 +31,7 @@ function RouteComponent() {
             <div className="space-y-10">
                 <MailPrefsSection />
                 <MailExportSection />
-                <div id="away-reply">
-                    <AwayReplySection />
-                </div>
+                <AwayReplySection />
                 <SignatureSection />
             </div>
         </SettingsPage>

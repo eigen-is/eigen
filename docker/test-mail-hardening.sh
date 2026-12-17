@@ -2844,7 +2844,7 @@ away_mail() {
     smtp25 "EHLO $HELO_NAME\nMAIL FROM:<$1>\nRCPT TO:<$ALICE_EMAIL>\nDATA\n${4:+$4\n}From: $2\nTo: $ALICE_EMAIL\nSubject: $3\nMessage-ID: <$3@pobox.com>\n\nprobe\n.\nQUIT\n" 30 || true
 }
 
-# away_reply <on>: Alice's away reply on or off, as Space's dialog saves it.
+# away_reply <on>: Alice's away reply on or off, through Space's settings route.
 away_reply() {
     api PUT "/space/$ADMIN_ID/settings" "{\"email\":{\"awayReply\":{\"on\":$1,\"start\":null,\"end\":null,\"html\":\"<p>Away until Monday.</p>\"}}}"
 }

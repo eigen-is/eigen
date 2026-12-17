@@ -3,7 +3,7 @@
 // reply needs a message; turning it off leaves no Save to wait for, so it works at once. The days are local dates,
 // saved as the local midnight that starts the first day and the one that ends the last, so the server needs no time zone.
 
-import { addDays, toLocalDateString } from '@workspace/lib/calendar';
+import { addDays, MAX_LOCAL_DATE, toLocalDateString } from '@workspace/lib/calendar';
 import { AWAY_REPLY_HTML_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import { awayReplyLastDay, awayReplySentence } from '@workspace/lib/mail';
 import { useSaveAwayReply, useSpaceSettings, useUpdateSpaceSettings } from '@workspace/lib/space';
@@ -22,10 +22,7 @@ import {
 } from '@workspace/ui/components/layout/app';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useNow } from '@workspace/ui/hooks/use-now';
-import { useId, useState } from 'react';
-
-// Without it the year takes six digits, which Date can't parse.
-const MAX_DAY = '9999-12-31';
+import { useEffect, useId, useRef, useState } from 'react';
 
 type Fields = { firstDay: string; lastDay: string; html: string };
 
@@ -49,8 +46,8 @@ function AwayReplySettings({ reply }: { reply: AwayReply | undefined }) {
     const fields = { ...stored, ...typed };
     const edit = (change: Partial<Fields>) => setTyped((current) => ({ ...current, ...change }));
 
-    // Once a save arrives the fields follow what is stored, or a tab that missed a turn off in another would turn it
-    // on again with its next Save. What was typed while the save ran stays.
+    // Once a save arrives the switch and the days follow what is stored, or a tab that missed a turn off in another
+    // would turn the reply on again with its next Save. What was typed while the save ran stays.
     const [seen, setSeen] = useState(reply);
     if (reply !== seen) {
         setSeen(reply);
@@ -62,7 +59,8 @@ function AwayReplySettings({ reply }: { reply: AwayReply | undefined }) {
     const { firstDay, lastDay, html } = fields;
     const lastDayProblem =
         (firstDay && lastDay && lastDay < firstDay && 'The last day is before the first') ||
-        (lastDay && lastDay < today && 'The last day has passed');
+        // A stored one can read as yesterday in a time zone further west, where the reply still runs.
+        (lastDay && lastDay < today && (!running || lastDay !== stored.lastDay) && 'The last day has passed');
     const messageProblem =
         html.length > AWAY_REPLY_HTML_MAX_LENGTH
             ? `Shorten the message to ${AWAY_REPLY_HTML_MAX_LENGTH.toLocaleString()} characters, formatting included`
@@ -71,7 +69,8 @@ function AwayReplySettings({ reply }: { reply: AwayReply | undefined }) {
     const toggle = (on: boolean) => {
         setStarting(on);
         if (!on) {
-            if (running) turnOff.mutate({ email: { awayReply: { on } } });
+            // Also when nothing is stored yet, since the Save that turned it on may still run.
+            turnOff.mutate({ email: { awayReply: { on } } });
             return;
         }
         // The days of the last time are still there.
@@ -82,47 +81,55 @@ function AwayReplySettings({ reply }: { reply: AwayReply | undefined }) {
     const change: AwayReply = { ...(!running && { on: true }), ...toReply(changedFields(stored, fields)) };
     const changed = Object.keys(change).length > 0;
 
+    // The line in Mail links here. The router scrolls to a hash before the settings have loaded, which is too early.
+    const sectionRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (window.location.hash === '#away-reply') sectionRef.current?.scrollIntoView();
+    }, []);
+
     return (
-        <SettingsSection title="Away reply" description={awayReplySentence(reply, now.getTime())}>
-            <SettingsRows>
-                <SwitchRow
-                    label="Send an away reply"
-                    description="Each person who writes to you gets it once. Only sent while the spam filter is on."
-                    checked={running || starting}
-                    onChange={toggle}
-                />
-            </SettingsRows>
-            {(running || starting) && (
-                <PageForm
-                    changed={changed}
-                    submitLabel="Save"
-                    autoFocus={false}
-                    onSubmit={async () => {
-                        if (lastDayProblem || messageProblem) return false;
-                        if (changed) await save.mutateAsync(change);
-                    }}
-                >
-                    <SettingsRows>
-                        <TextField
-                            label="First day"
-                            type="date"
-                            max={MAX_DAY}
-                            value={firstDay}
-                            onChange={(firstDay) => edit({ firstDay })}
-                        />
-                        <TextField
-                            label="Last day (optional)"
-                            type="date"
-                            max={MAX_DAY}
-                            value={lastDay}
-                            onChange={(lastDay) => edit({ lastDay })}
-                            problem={lastDayProblem}
-                        />
-                    </SettingsRows>
-                    <MessageField html={html} onChange={(html) => edit({ html })} problem={messageProblem} />
-                </PageForm>
-            )}
-        </SettingsSection>
+        <div ref={sectionRef}>
+            <SettingsSection title="Away reply" description={awayReplySentence(reply, now.getTime())}>
+                <SettingsRows>
+                    <SwitchRow
+                        label="Send an away reply"
+                        description="Each person who writes to you gets it once. Only sent while the spam filter is on."
+                        checked={running || starting}
+                        onChange={toggle}
+                    />
+                </SettingsRows>
+                {(running || starting) && (
+                    <PageForm
+                        changed={changed}
+                        submitLabel="Save"
+                        autoFocus={false}
+                        onSubmit={async () => {
+                            if (lastDayProblem || messageProblem) return false;
+                            if (changed) await save.mutateAsync(change);
+                        }}
+                    >
+                        <SettingsRows>
+                            <TextField
+                                label="First day"
+                                type="date"
+                                max={MAX_LOCAL_DATE}
+                                value={firstDay}
+                                onChange={(firstDay) => edit({ firstDay })}
+                            />
+                            <TextField
+                                label="Last day (optional)"
+                                type="date"
+                                max={MAX_LOCAL_DATE}
+                                value={lastDay}
+                                onChange={(lastDay) => edit({ lastDay })}
+                                problem={lastDayProblem}
+                            />
+                        </SettingsRows>
+                        <MessageField html={html} onChange={(html) => edit({ html })} problem={messageProblem} />
+                    </PageForm>
+                )}
+            </SettingsSection>
+        </div>
     );
 }
 

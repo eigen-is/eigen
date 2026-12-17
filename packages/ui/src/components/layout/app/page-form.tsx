@@ -17,7 +17,7 @@ type PageFormProps = {
     // Returns or resolves false when its check refused, such as a field marked invalid, which then gets the focus.
     onSubmit: DialogAction;
     changed: boolean;
-    // False for a form that ends a page of other settings, where a focus would scroll past them.
+    // False for a form below a page's other settings, where a focus would scroll past them.
     autoFocus?: boolean;
     children: ReactNode;
 } & (

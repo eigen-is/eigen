@@ -2,7 +2,8 @@
 // Turning it on starts today and waits for Save; turning it off works at once. The form keeps the page contract, saves
 // the days as the local midnights that start the first and end the last, and only the fields that changed. A last day
 // before the first or in the past, an empty message and one over the limit are refused under their fields.
-import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { getSpaceAwayReplyUrl } from '@workspace/lib/api';
 import { toLocalDateString } from '@workspace/lib/calendar/calendar-utils';
 import { AWAY_REPLY_HTML_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import { formatDayMonth } from '@workspace/lib/date';
@@ -139,6 +140,7 @@ test('opens on the stored days, the last one the day before the end', async () =
     expect(field('First day')).toHaveProperty('value', '2098-01-04');
     expect(field('Last day (optional)')).toHaveProperty('value', '2098-01-08');
     expect(editor().getHTML()).toBe('<p>Back on Monday.</p>');
+    expect(document.activeElement).toBe(document.body);
 });
 
 test('turning it on starts today and waits for Save', async () => {
@@ -178,7 +180,7 @@ test('turning on one with days to come keeps them', async () => {
     expect(saved()).toEqual([{ on: true }]);
 });
 
-test('turning it off works at once, and before a Save it sends nothing', async () => {
+test('turning it off works at once, also before a Save has arrived', async () => {
     await render(STORED);
     await toggle();
     expect(update.mock.calls).toEqual([[{ email: { awayReply: { on: false } } }]]);
@@ -186,10 +188,25 @@ test('turning it off works at once, and before a Save it sends nothing', async (
     expect(saveButton()).toBeUndefined();
 
     await toggle();
+    await clickSave();
     await toggle();
     expect(saveButton()).toBeUndefined();
-    expect(update).toHaveBeenCalledTimes(1);
-    expect(save).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledTimes(2);
+});
+
+test("the link in Mail's line scrolls here once the settings have loaded, and no other visit does", async () => {
+    const scroll = spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+    try {
+        await render(STORED);
+        expect(scroll).not.toHaveBeenCalled();
+        await unmount();
+        window.location.hash = new URL(getSpaceAwayReplyUrl(), 'http://localhost').hash;
+        await render(STORED);
+        expect(scroll.mock.contexts).toEqual([document.querySelector('section')?.parentElement]);
+    } finally {
+        window.location.hash = '';
+        scroll.mockRestore();
+    }
 });
 
 test.each([
@@ -209,6 +226,24 @@ test('a corrected message saves the message alone, and a clean Save sends nothin
     expect(save).not.toHaveBeenCalled();
     await typeMessage(' See you.');
     await clickSave();
+    expect(saved()).toEqual([{ html: '<p>Back on Monday. See you.</p>' }]);
+});
+
+test('a day saved here follows one saved later in another tab', async () => {
+    await render(STORED);
+    await type('Last day (optional)', '2098-02-01');
+    await clickSave();
+    await arrives({ ...STORED, end: midnight('2098-02-02') });
+    await arrives({ ...STORED, end: midnight('2098-03-02') });
+    expect(field('Last day (optional)')).toHaveProperty('value', '2098-03-01');
+});
+
+// The end, a midnight further east, is a minute away, so its last day reads as yesterday here.
+test('on the last day a message corrected further west still saves', async () => {
+    await render({ ...STORED, start: null, end: Date.now() + 60_000 });
+    await typeMessage(' See you.');
+    await clickSave();
+    expect(fieldErrors()).toEqual([]);
     expect(saved()).toEqual([{ html: '<p>Back on Monday. See you.</p>' }]);
 });
 

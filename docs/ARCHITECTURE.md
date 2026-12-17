@@ -86,7 +86,7 @@ Paths are under `apps/api/src/` unless they say otherwise.
 | **File history** | `lib/drive/history.ts` | Typed file events and watcher notifications ([FILE-HISTORY.md](FILE-HISTORY.md)) |
 | **Trash** | `lib/mount/trash.ts`, `lib/drive/trash.ts` | A delete moves to trash, out of the reach of the people it is shared with ([SOFT-DELETE.md](SOFT-DELETE.md)) |
 | **Comments** | `lib/chat/`, `lib/drive/chats.ts` | A card in the Y.Doc and a chat thread in its container ([COMMENTS.md](COMMENTS.md)) |
-| **Mail store** | `lib/mail/` | A Maildir++ per person and per team with a mailbox, which Dovecot serves too; the files are the truth. `resolveMail()` opens it for its owner or a member of the team ([MAIL.md](MAIL.md), [IMAP.md](IMAP.md)) |
+| **Mail store** | `lib/mail/` | A Maildir++ per person and per team with a mailbox, which Dovecot serves too; the files are the truth. `resolveMail()` opens it for its owner or a member of the team. Delivery also sends a person's away reply, once to each sender ([MAIL.md](MAIL.md), [IMAP.md](IMAP.md)) |
 | **Export and import** | `lib/export/`, `lib/import/` | One HTML document per format (PDF via WeasyPrint), except xlsx, docx and pptx, which have their own readers and writers ([EXPORT.md](EXPORT.md)) |
 
 ### Drive Architecture
