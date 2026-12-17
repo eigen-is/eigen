@@ -1,7 +1,8 @@
-// The mail composer: recipients, subject, body and attachments of one draft, and the send. Its state and auto-save
-// live in useDraft. Files come in from the disk, from Drive or from a forwarded message, and each is staged on the
-// server before a save embeds it; Send waits for that. A send that lacks a recipient or any content says so under the
-// field. At send time it offers to share the Drive documents the mail links with recipients who cannot open them yet.
+// The mail composer: the address it writes from, recipients, subject, body and attachments of one draft, and the
+// send. Its state and auto-save live in useDraft. Files come in from the disk, from Drive or from a forwarded message,
+// and each is staged on the server before a save embeds it; Send waits for that. A send that lacks a recipient or any
+// content says so under the field. At send time it offers to share the Drive documents the mail links with recipients
+// who cannot open them yet.
 
 import { useHotkey } from '@tanstack/react-hotkeys';
 import { AppError, isStaleWrite, rethrowUntoasted } from '@workspace/lib/api-error';
@@ -11,6 +12,7 @@ import { checkPathAccess } from '@workspace/lib/drive';
 import { subjectInfo } from '@workspace/lib/file-subject';
 import {
     canonicalRecipients,
+    mailAccountAddresses,
     useAttachFromDrive,
     useAttachMailPart,
     useMailAccount,
@@ -35,9 +37,11 @@ import { FieldError } from '@workspace/ui/components/field';
 import { FileDropOverlay } from '@workspace/ui/components/file-drop-overlay';
 import { Input } from '@workspace/ui/components/input';
 import { Toolbar, TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { useDialogOpen } from '@workspace/ui/hooks/use-dialog-open';
 import { useFileDropTarget } from '@workspace/ui/hooks/use-file-drop-target';
 import { useFilePasteTarget } from '@workspace/ui/hooks/use-file-paste-target';
+import { cn } from '@workspace/ui/lib/utils';
 import { Paperclip, Send, Trash2 } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { DraftAttachments } from './draft-attachments';
@@ -137,8 +141,8 @@ export function EmailDraft({
     const [sendRefused, setSendRefused] = useState(false);
     const [attachRefusal, setAttachRefusal] = useState<string>();
     const [confirmNoSubject, setConfirmNoSubject] = useState(false);
-    // Set once the time-of-send access check finds a grantable reference, with the mail the question is about. Null closes
-    // the Share & send dialog.
+    // Set once the time-of-send access check finds a grantable reference, with the mail the question is about. Null
+    // closes the Share & send dialog.
     const [shareState, setShareState] = useState<{
         mail: DraftToSend;
         grants: ShareGrant[];
@@ -326,7 +330,8 @@ export function EmailDraft({
         disableSaves();
         await sendDraft(draft, { keepAttachments, grantAccessRefIds }).catch(async (error) => {
             enableSaves();
-            // The draft lost a file its chip still shows, say to a colleague. The sender sees what is left and sends again.
+            // The draft lost a file its chip still shows, say to a colleague.
+            // The sender sees what is left and sends again.
             if (isStaleWrite(error)) {
                 await refreshAttachments().catch(rethrowUntoasted);
                 setConfirmNoSubject(false);
@@ -461,7 +466,13 @@ export function EmailDraft({
     const { targetProps, isDragging } = useFileDropTarget(uploadFiles);
     const { onPaste } = useFilePasteTarget(uploadFiles);
 
-    const fromDisplay = `${account.name || account.address} <${account.address}>`;
+    // An address removed while the draft is open stays shown, so the user sees what the send will be refused for.
+    const held = mailAccountAddresses(account);
+    const fromOptions = [...held, ...(held.includes(state.from) ? [] : [state.from])].map((address) => ({
+        value: address,
+        label: `${account.name || address} <${address}>`,
+        disabled: !held.includes(address),
+    }));
 
     return (
         <div className="relative flex flex-col h-full w-full" {...targetProps} onPaste={onPaste}>
@@ -506,12 +517,26 @@ export function EmailDraft({
                         <label htmlFor="from" className="text-sm text-muted-foreground">
                             From:
                         </label>
-                        <Input
-                            id="from"
-                            value={fromDisplay}
-                            disabled
-                            className="bg-transparent border-none focus-visible:ring-0 py-2 px-0 h-auto"
-                        />
+                        {fromOptions.length > 1 ? (
+                            <OptionSelect
+                                id="from"
+                                value={state.from}
+                                onChange={(address) => setField('from', address)}
+                                options={fromOptions}
+                                disabled={isSending}
+                                className={cn(
+                                    'max-w-full border-none bg-transparent px-0 shadow-none',
+                                    'dark:bg-transparent dark:hover:bg-transparent',
+                                )}
+                            />
+                        ) : (
+                            <Input
+                                id="from"
+                                value={fromOptions[0].label}
+                                disabled
+                                className="bg-transparent border-none focus-visible:ring-0 py-2 px-0 h-auto"
+                            />
+                        )}
                     </div>
                     <div className="grid grid-cols-[4rem_1fr] items-center border-b">
                         <label htmlFor="subject" className="text-sm text-muted-foreground">

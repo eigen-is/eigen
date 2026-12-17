@@ -85,18 +85,18 @@ describe('the mail lookup socket', () => {
 
     test('answers one request with one netstring', async () => {
         const { replies } = await exchange([netstring(`mailbox ${ctx.bob.user.email}`)], 1);
-        expect(replies).toEqual(['OK yes']);
+        expect(replies).toEqual([`OK ${ctx.bob.user.email}`]);
     });
 
     test('answers two requests in one write in their order', async () => {
         const both = netstring(`mailbox ${ctx.bob.user.email}`) + netstring('mailbox nobody@other.org');
-        expect((await exchange([both], 2)).replies).toEqual(['OK yes', 'NOTFOUND ']);
+        expect((await exchange([both], 2)).replies).toEqual([`OK ${ctx.bob.user.email}`, 'NOTFOUND ']);
     });
 
     test('answers a request split over three writes once', async () => {
         const request = netstring(`mailbox ${ctx.bob.user.email}`);
         const { replies } = await exchange([request.slice(0, 2), request.slice(2, 9), request.slice(9)], 1);
-        expect(replies).toEqual(['OK yes']);
+        expect(replies).toEqual([`OK ${ctx.bob.user.email}`]);
     });
 
     test("answers an alias of a team mailbox with the team's main address", async () => {

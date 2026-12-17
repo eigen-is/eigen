@@ -60,9 +60,11 @@ nested_header_checks =
 # Logging to stdout (Docker)
 maillog_file = /dev/stdout
 
-# Which SASL login may use which envelope sender. Enforced only on the submission services
-# (master.cf), so inbound port 25 is untouched.
-smtpd_sender_login_maps = regexp:/etc/postfix/sender_login.regexp
+# Which SASL login may use which envelope sender: the mailbox map answers an address with the login of the mailbox its
+# mail lands in, so a login sends from its own address and a team mailbox's login from the team's aliases too. A team on
+# copies is not found, so nobody sends as it. Enforced only on the submission services (master.cf), so inbound port 25
+# is untouched.
+smtpd_sender_login_maps = $virtual_mailbox_maps
 
 # Anti-spam
 smtpd_helo_required = yes

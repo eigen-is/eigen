@@ -16,7 +16,6 @@ RUN groupadd --gid 1000 eigen
 
 COPY main.cf.template /etc/postfix/main.cf.template
 COPY master.cf.template /etc/postfix/master.cf.template
-COPY sender_login.regexp /etc/postfix/sender_login.regexp
 COPY null_sender.regexp /etc/postfix/null_sender.regexp
 COPY header_checks /etc/postfix/header_checks
 COPY submission_from.lua /etc/opendkim/submission_from.lua

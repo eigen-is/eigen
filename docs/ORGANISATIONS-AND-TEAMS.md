@@ -104,7 +104,7 @@ A renamed address stays with the team as an alias, so mail that still goes to it
 
 Accepted: an org that runs `sales@` as a shared account can't turn it into a team address, since an account's address can't change and deleting the account deletes its mailbox. The admin moves the mail out over IMAP first and then deletes the account. Reopen if an admin asks for it.
 
-Accepted: an account that does end up beside a team's main address, while the team's mail goes out as copies, can still send as that address, because Postfix lets a login send as itself. It takes a race or a restore. Reopen if one turns up.
+Accepted: an account that does end up beside a team's main address, which takes a race or a restore, loses that address's mail to the team. The web app still sends from it, and a mail app signed in as the account does only while the team has a mailbox, whose login is the same string, since Postfix asks the `mailbox` map who may send from an address ([MAIL.md](MAIL.md#submission-is-held-to-the-logins-own-address)). Reopen if one turns up.
 
 Accepted: while hosted mail is off, Admin hides a team's addresses, so addresses saved before can be cleared only through `PUT /team/:ownerId/address`: all of them with `address: null`, one alias with `remove`. Turning hosted mail off on a running server is rare. Reopen if an admin gets stuck on it.
 
@@ -118,7 +118,7 @@ A team can have up to 30 aliases (`TEAM_ALIASES_MAX`), such as `contact@` and `p
 
 Naming one of the team's aliases as the main one swaps the two. An address in use is refused with a 409, which the form shows under the field. An alias takes any local part an SSO account may have, underscores included, up to 64 characters and minus the names reserved for everyone (`validateAliasLocalPart` in `username.ts`), so a leaver's address can pass to a team once the leaver's account is deleted; a deactivated account still holds it.
 
-A removed alias is free at once, and mail to it is refused. Deleting the team removes its rows, aliases included. The account hook and a per-home restore refuse a team's alias as they refuse its main one.
+A team mailbox writes from its aliases too, in the web app and from a mail app signed in as the team; a team on copies writes from none of its addresses ([MAIL.md](MAIL.md#a-team-mailbox-is-one-mailbox-its-members-share)). A removed alias is free at once, mail to it is refused, and nobody writes from it any more. Deleting the team removes its rows, aliases included. The account hook and a per-home restore refuse a team's alias as they refuse its main one.
 
 ## A notification to a team goes to its members
 
@@ -186,7 +186,6 @@ A team's teardown reaches into no other home either, so recipients' **Shared wit
 
 ## What we could add next
 
-- A team mailbox could write from an alias, so `press@` answers as `press@`.
 - An admin could turn a shared account such as `sales@` into a team's address in one step.
 
 The detail, sizes and decisions are in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack).

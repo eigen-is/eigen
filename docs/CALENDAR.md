@@ -351,6 +351,8 @@ An answer that arrives while the team's calendar is off stays a mail in the mail
 
 Accepted: after the team's address changes, a guest's calendar app may show the next update as a new event, since it comes from an organizer it doesn't know. An answer to the old address still arrives, because that address stays with the team as an alias until an admin removes it. Reopen if teams change addresses often.
 
+A team organizes as its main address only, though a member may write mail from one of its aliases ([MAIL.md](MAIL.md#a-team-mailbox-is-one-mailbox-its-members-share)): the composer has no calendar part, so its From never reaches an invitation. Accepted: an invitation a mail app sends itself from an alias is plain mail to Eigen, so a guest's answer to that alias lands in the team mailbox and updates nothing, as for any event Eigen did not send. Reopen if teams invite from mail apps.
+
 ## An occurrence message names the series
 
 A guest holds one linked series, and an override on it inherits the series' link. So every message about one occurrence names the series' event id plus the occurrence key, never the override's own row id. The receiver attaches it as an exception of the guest's series, as it does an iMIP REQUEST with a `RECURRENCE-ID`. The `RECURRENCE-ID` names the original instant, which only the series knows once the override has moved.

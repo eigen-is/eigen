@@ -33,7 +33,7 @@ import { isCalendarPart, isEmailDraft, mailAttachmentName } from '@workspace/lib
 import { parseReference } from '@workspace/lib/types/owner';
 import type { SSEventMail } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { addressDomain, truncateText } from '@workspace/lib/validation';
+import { addressDomain, truncateText, wireAddress } from '@workspace/lib/validation';
 import { processInboundImip, summarizeCalendarInvite } from '../calendar/imip';
 import { enforceHomeDataQuota } from '../config/enforcement';
 import { isDemo, isSpamFilterEnabled } from '../config/env';
@@ -49,6 +49,7 @@ import { MaxFileSizeExceededError, parseMultipartRequest } from '../multipart';
 import type { StorageFile } from '../storage';
 import { streamStorageFile } from '../storage';
 import type { User } from '../user';
+import { mailboxOf } from '../user/address-owner';
 import { calendarPersonOf } from '../user/references';
 import { grantAccessForReferences } from './access-grants';
 import { verifyImipSender } from './imip-auth';
@@ -426,7 +427,7 @@ export class Mail {
     // The request is the whole draft: a field it leaves out is cleared. Only the attachments live on the server alone,
     // so it names the parts to keep. A save skips one that is gone, and its answer tells the composer. A send can't.
     private async writeDraft(email: NewDraft, options: DraftUpdateOptions, sending = false): Promise<SavedDraft> {
-        const address = this.home.mailAddress;
+        const address = await this.draftFrom(email, sending);
         // A blank id counts as none, or the file would carry a `Message-ID: <@domain>`. Folded to NFC, so one spelling
         // reaches the filesystem.
         const existingId = email.id?.trim().normalize('NFC') || undefined;
@@ -449,10 +450,8 @@ export class Mail {
         }
         if (sending && keep?.length) {
             const names = keep.map((k) => k.filename).join(', ');
-            throw new ApiError(
-                412,
-                `Nothing was sent: this draft no longer has ${names}. Attach what is missing, or press Send to go without.`,
-            );
+            const advice = 'Attach what is missing, or press Send to go without.';
+            throw new ApiError(412, `Nothing was sent: this draft no longer has ${names}. ${advice}`);
         }
         for (const tempId of options.tempAttachmentIds ?? []) {
             const temp = await this.store.readDraftTempFile(tempId);
@@ -499,6 +498,17 @@ export class Mail {
         draft.text = email.text ?? '';
         draft.driveReferences = driveReferences;
         return { draft, filename, bytes };
+    }
+
+    // The mailbox writes from any address whose mail lands in it, the rule Postfix holds a mail app to. A save falls
+    // back to the main address, so typing is never lost; a send refuses, or it would go out from an address not asked.
+    private async draftFrom(email: NewDraft, sending: boolean): Promise<string> {
+        const address = this.home.mailAddress;
+        const wanted = email.from?.value[0]?.address;
+        if (!wanted || wireAddress(wanted) === address) return address;
+        if ((await mailboxOf(wanted))?.ownerId === this.home.user.id) return wireAddress(wanted);
+        if (!sending) return address;
+        throw new ApiError(403, `You can't write from ${wanted}. Pick another address in From.`);
     }
 
     public async uploadDraftAttachment(request: Request, maxSize: number): Promise<DraftAttachmentUpload> {
@@ -552,13 +562,13 @@ export class Mail {
         );
     }
 
-    // The user is who shares the linked files. The mail itself goes out from the account.
+    // The user is who shares the linked files. The mail itself goes out from the mailbox.
     public async messageSend(
         mailToSend: NewDraft,
         user: User,
         options: SendDraftOptions = {},
     ): Promise<SentMailResult> {
-        // The save hands back the parts' bytes for SMTP, and From pinned to the account.
+        // The save hands back the parts' bytes for SMTP, and a From the mailbox holds.
         const saved = await this.writeDraft(mailToSend, { keepAttachments: options.keepAttachments }, true);
         const mail = saved.draft;
         const message = draftToOutboundMail(mail, this.home.mailAddress);

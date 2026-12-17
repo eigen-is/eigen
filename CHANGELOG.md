@@ -10,7 +10,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Team mail addresses** — under **Team mail** in a team's settings, an admin picks **Copy to every member**, for a copy in each member's own inbox, or **Team mailbox**. **Internal only** keeps mail from other servers out of the copies. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Team mailboxes in Mail** — members read a team's mail in one shared mailbox and answer from the team's address. Switch between your own mail and your teams' at the top of the sidebar
 - **Team mailboxes in mail apps** — add one to Thunderbird, Apple Mail or a phone with the team's address and an app password of your own. A member who leaves the team is signed out of it
-- **Email aliases for a team** — under **Email aliases** on a team's page in Admin, give a team up to 30 more addresses, such as `contact@` or `press@`. Mail to them arrives like the team's other mail, and a renamed team address stays as an alias. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Email aliases for a team** — in Admin, give a team up to 30 more addresses under **Email aliases**. Their mail arrives like the team's other mail, a team mailbox writes from them under **From**, and a renamed address stays an alias. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Download a whole mailbox** — in Space's **Mail** settings, download your own mailbox or a team's as a zip of `.eml` files, one folder per mail folder. Read and starred marks are not kept. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Mark as unread in Mail** — right-click a message or a selection, or open a message's **⋮** menu, for **Mark as unread** or **Mark as read**
 - **Links in events, invitations and contacts** — a web address in an event's description or location, an invitation's location or a contact's notes opens with a click. In an event or invitation a long one is cut to one line, and copying it gives the whole address
@@ -28,6 +28,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Changed
 
 - **Signing in again** — everyone signs in once more after this update, and enters their 2FA code again in a browser they trusted. Mail, calendar and file apps stay connected
+- **Updating the images by hand** — update the `postfix` and `api` images together, as `./eigen update` does, or mail apps can no longer send
 - **Admin's sidebar** — pages are grouped under People, Security and Server, and **Backups** and **Landing page** have pages of their own under Server instead of sections in **Settings**. A new page opens at its top
 - **A user's and a team's page in Admin** — a user's details read as plain text, and **Edit** changes the role, removes 2FA, allows SSO or reactivates. **Reset password** and **Sign out everywhere** are buttons under Sign-in, and **Deactivate**, **Delete user** and **Delete team** sit in a Danger zone at the bottom, where the toolbar had small icons. The groups look like those in **Settings**
 - **Backups in Admin** — the backups of the server, a user and a team look and work the same: make one at the top, with every backup below it. **Restore** is a button on each, where you had to hover for a small icon, and for the server it shows the commands with that backup's name in them
