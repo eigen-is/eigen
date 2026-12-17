@@ -38,7 +38,8 @@ export type PartHeaders = Pick<
     receivedDate: Date | undefined;
     // rspamd's verdict, `X-Eigen-Spam: Yes`. Our MTA strips every copy a sender wrote before rspamd adds its own.
     spam: boolean;
-    // The envelope sender from the topmost `Return-Path`, which our MTA prepends; `''` for a bounce's `<>`.
+    // The envelope sender from the topmost `Return-Path`, which our MTA prepends. A bounce has none, and Postfix then
+    // writes MAILER-DAEMON.
     returnPath: string | undefined;
     // Sent by a program or a list rather than a person (RFC 3834), so an away reply leaves it unanswered.
     automated: boolean;
@@ -85,37 +86,31 @@ export function parseHeaders(head: Buffer): PartHeaders {
     const authenticationResults = lines
         .filter((line) => line.key === 'authentication-results')
         .map((line) => line.value);
-    const returnPath = first('return-path')?.value;
+    // The value's first token; a regex that strips comments runs in quadratic time on a sender's '('.
     const token = (key: string) =>
         first(key)
             ?.value.match(/^[\w-]*/)?.[0]
             .toLowerCase();
     const autoSubmitted = token('auto-submitted');
-    const suppressed =
-        first('x-auto-response-suppress')
-            ?.value.toLowerCase()
-            .split(/\s*,\s*/) ?? [];
+    const suppressed = first('x-auto-response-suppress')?.value.toLowerCase().split(',') ?? [];
 
     return {
         authenticationResults,
         contentType,
         contentDisposition,
-        // The mechanism is the value's first token; a regex that strips comments runs in quadratic time on a sender's '('.
-        transferEncoding:
-            first('content-transfer-encoding')
-                ?.value.match(/^[\w-]*/)?.[0]
-                .toLowerCase() ?? '',
+        transferEncoding: token('content-transfer-encoding') ?? '',
         contentId: last('content-id'),
         subject: subject && libmime.decodeWords(subject),
         date,
         receivedDate,
         spam: first(SPAM_HEADER.toLowerCase())?.value.toLowerCase() === 'yes',
-        returnPath: returnPath === undefined ? undefined : (/<([^>]*)>/.exec(returnPath)?.[1] ?? returnPath).trim(),
+        // Only the outer brackets go: a quoted local part may hold a `>` of its own, before another address.
+        returnPath: first('return-path')?.value.replace(/^<(.*)>$/, '$1'),
         automated:
             (autoSubmitted !== undefined && autoSubmitted !== 'no') ||
             lines.some((line) => line.key.startsWith('list-')) ||
             BULK_PRECEDENCE.has(token('precedence') ?? '') ||
-            suppressed.some((value) => NO_AWAY_REPLY.has(value)),
+            suppressed.some((value) => NO_AWAY_REPLY.has(value.trim())),
         from: addresses('from').at(-1),
         replyTo: addresses('reply-to').at(-1),
         to: oneOrMany(addresses('to')),

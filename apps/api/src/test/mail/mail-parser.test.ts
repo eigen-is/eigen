@@ -282,6 +282,8 @@ describe('A header any sender writes parses in linear time', () => {
         ['Subject', ' ', 1000],
         ['Subject', '\r', 100],
         ['Content-Transfer-Encoding', '(', 1000],
+        ['X-Auto-Response-Suppress', ' ', 1000],
+        ['Return-Path', '<', 1000],
     ])('a %s with a long run of %j', async (header, run, rounds) => {
         const ratio = await costRatio(parseCost(header, run, 80_000, rounds), parseCost(header, run, 20_000, rounds));
         expect(ratio).toBeLessThan(8);
@@ -533,6 +535,12 @@ describe('The headers an away reply reads', () => {
         expect(withHeaders('Return-Path: <bounce@example.com>').returnPath).toBe('bounce@example.com');
         expect(withHeaders('Return-Path: <>').returnPath).toBe('');
         expect(withHeaders().returnPath).toBeUndefined();
+    });
+
+    test('a return path keeps a bracket its quoted local part holds', () => {
+        expect(withHeaders('Return-Path: <"victim@example.com>"@evil.com>').returnPath).toBe(
+            '"victim@example.com>"@evil.com',
+        );
     });
 
     test('a Return-Path the sender wrote below ours is ignored', () => {
