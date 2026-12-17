@@ -18,10 +18,10 @@
 # access, or the mailbox, cuts off the open clients. Then a team's aliases: mail to one goes where the team's
 # address sends it, once, an internal-only team refuses outside mail there too, none of them logs in, and one removed
 # is refused at RCPT. Then a mailbox download: the zip holds a message an IMAP client left in new/ and one delivered
-# from outside, and moves nothing. Last, the From a mail app writes: its own address goes out signed, a colleague's is
-# refused, and an odd shape goes out unsigned. Last, writing from an alias: the team
-# mailbox's login sends from it on 465 and 587 and nobody else does, and its mail leaves DKIM-signed with that From,
-# from the web app and a mail app, and keeps it in Sent.
+# from outside, and moves nothing. Then the From a mail app writes: its own address goes out signed, a colleague's is
+# refused, and an odd shape goes out unsigned. Last, writing from an alias: the team mailbox's login sends from it on
+# 465 and 587 and nobody else does, and its mail leaves DKIM-signed with that From, from the web app and a mail app, and
+# keeps it in Sent.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh

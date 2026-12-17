@@ -19,7 +19,7 @@ local envelope = odkim.get_mtasymbol(ctx, "{mail_addr}")
 if type(envelope) == "string" and envelope ~= "" then sender = envelope:lower() end
 
 -- The one address in From, when no reader can see another: only a quoted name before it may hold a second "@", or the
--- login's own address, which old tools write there bare. An escaped quote ends no name, so it becomes a lone backslash.
+-- sender's own address, which old tools write there bare. An escaped quote ends no name, so it becomes a lone backslash.
 local own = sender:gsub("%p", "%%%0")
 local from = odkim.get_header(ctx, "From", 0):lower():gsub("[\r\n]*[ \t]+", " "):gsub('\\["\\]', "\\")
 from = from:gsub('%([^%c\\()"@]*%)', " "):gsub("^( *'?)" .. own .. "(.*<)", "%1%2")

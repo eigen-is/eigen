@@ -58,7 +58,7 @@ This is what #35 asks for.
 
 In a team mailbox the composer gets a From choice. An answer starts with the alias when only that one is on the To or Cc line, else with the main one. A team on copies writes nothing as the team, so it gets no choice.
 
-- **The API checks the address.** A draft keeps a From only when `mailboxOf` says its mail lands in this mailbox, and the send checks again. Reading the table alone would let a team send as a colleague whose account has the same address.
+- **The API checks the address.** A draft keeps the From it is given, and a send refuses one unless `mailboxOf` says its mail lands in this mailbox. Reading the table alone would let a team send as a colleague whose account has the same address.
 - **A mail app needs no new map.** On submission a regexp let a login send only as itself. The `mailbox` map now answers with the login of the mailbox an address lands in, for an alias the team's main address, and Postfix asks it as `smtpd_sender_login_maps` too, so a login sends from any address whose mail lands in its mailbox.
 
 ## Step 3: people
