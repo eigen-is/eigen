@@ -69,7 +69,6 @@ These gaps still have no proposal and no roadmap row:
 
 - **Security and admin:** an Advanced Protection mode, encryption at rest (an operator can encrypt the disk or bucket), end-to-end encryption, more than one mail domain, and an org-wide mail log.
 - **Calendar and contacts:** sharing a calendar with outside people, rooms, booking pages, a contact card in Mail, and tasks with due dates.
-- **Documents:** OpenDocument files (.odt, .ods, .odp): every Office round trip uses only Microsoft's formats.
 - **Sheets and slides:** pivot tables, protected ranges, slide layouts, speaker notes, a presenter view, tables on slides.
 - **Video meetings:** video in Eigen itself. The calendar pack links events to an outside server instead.
 - **Chat:** threads (the `replyTo` column exists, with no interface), pinning, a list of a chat's files, mute, presence, formatting, code blocks, reactions, calls, custom emoji and retention.
@@ -248,7 +247,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | # | Requirement | Eigen | What is there, what is missing | Plan |
 |---|---|---|---|---|
 | 121 | Create and edit text documents | Yes | The Docs app ([DOCS.md](DOCS.md)) | |
-| 122 | Import, edit and export .odt | No | Only docx, PDF and HTML | None |
+| 122 | Import, edit and export .odt | No | Only docx, PDF and HTML | [ROADMAP.md P2](ROADMAP.md#documents-and-drive) "OpenDocument import and export" |
 | 123 | Import, edit and export .docx | Yes | Comments are not carried either way | [DOCS-TODO.md](DOCS-TODO.md) "Docx: comments in export and import" |
 | 124 | Export to PDF | Yes | Through WeasyPrint, from the same HTML as the editor ([EXPORT.md](EXPORT.md)) | |
 | 125 | Font, size, colour, alignment, lists, headings, tables | Yes | Four fonts to choose from | |
@@ -264,7 +263,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 |---|---|---|---|---|
 | 131 | Create and edit spreadsheets | Yes | [SHEETS.md](SHEETS.md) | |
 | 132 | Import, edit and export .xlsx | Yes | | |
-| 133 | Import, edit and export .ods | No | | None |
+| 133 | Import, edit and export .ods | No | | [ROADMAP.md P2](ROADMAP.md#documents-and-drive) "OpenDocument import and export" |
 | 134 | Import, edit and export .csv | No | A .csv previews as text only. Copy and paste carry cells as tab-separated text | [ROADMAP.md P1](ROADMAP.md#p1-high-value-per-effort-start-next) "CSV import and export in Sheets" |
 | 135 | Export to PDF | Yes | | |
 | 136 | Font, colour, borders, alignment, number formats | Yes | | |
@@ -285,7 +284,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 |---|---|---|---|---|
 | 147 | Create and edit presentations | Yes | [SLIDES.md](SLIDES.md) | |
 | 148 | Import, edit and export .pptx | Yes | A pptx table comes in as a placeholder box, and speaker notes are dropped | |
-| 149 | Import, edit and export .odp | No | | None |
+| 149 | Import, edit and export .odp | No | | [ROADMAP.md P2](ROADMAP.md#documents-and-drive) "OpenDocument import and export" |
 | 150 | Export to PDF | Yes | | |
 | 151 | Text, images, shapes, tables and charts on slides | Partly | All but tables: slides have no table element | None |
 | 152 | Slide layouts | No | A new slide is blank; a pptx import flattens its layouts onto each slide | None |
