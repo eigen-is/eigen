@@ -385,6 +385,19 @@ describe('links', () => {
 });
 
 describe('text', () => {
+    test('text moved with tracked changes reads once, at its new place', async () => {
+        const json = await imported(
+            paragraph(`${run('Old ')}<w:moveFrom w:id="1" w:author="A">${run('moved')}</w:moveFrom>`) +
+                paragraph(`${run('New ')}<w:moveTo w:id="2" w:author="A">${run('moved')}</w:moveTo>`),
+        );
+        const lines = nodesOfType(json, 'paragraph').map((node) =>
+            nodesOfType(node, 'text')
+                .map((text) => text.text)
+                .join(''),
+        );
+        expect(lines).toEqual(['Old ', 'New moved']);
+    });
+
     // Pandoc ends a w:t with a line feed and no xml:space; Word shows question2, not question 2.
     test("a w:t's surrounding whitespace is dropped unless xml:space preserves it", async () => {
         const json = await imported(

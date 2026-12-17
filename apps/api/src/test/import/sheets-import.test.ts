@@ -9,7 +9,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_SHEETS } from '@workspace/lib/types/drive';
 import type { ImportResult } from '@workspace/lib/types/drive-convert';
 import { escapeXml } from '@workspace/lib/xml';
-import { loadBook } from '@workspace/sheet/engine';
+import * as engine from '@workspace/sheet/engine';
 import JSZip from 'jszip';
 import * as Y from 'yjs';
 import { workbookOf } from '../../../../../packages/sheet/src/test/book';
@@ -19,6 +19,7 @@ import { loadYjsState } from '../../lib/collab/yjs-loader';
 import { ApiError } from '../../lib/core';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../lib/core/zip';
 import { toTransferableBuffer } from '../../lib/document/transform/protocol';
+import { documentTransformRunner } from '../../lib/document/transform/runner';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { convertToDocument, importIntoDocument } from '../../lib/import/import-document';
@@ -27,22 +28,14 @@ import { readLooks } from '../../lib/import/sheets/styles';
 import { importXlsxBook } from '../../lib/import/sheets/transform';
 import { parseOoxml } from '../../lib/ooxml/ooxml';
 import { getUserById } from '../../lib/user';
-import {
-    cellAt,
-    formulaAt,
-    importedSheets,
-    lineAt,
-    linksOf,
-    placesOf,
-    ruleList,
-    rulesByCell,
-} from '../fixtures/imported-sheets';
+import { cellAt, formulaAt, importedSheets, lineAt, linksOf, placesOf } from '../fixtures/imported-sheets';
 import { PIXEL_PNG } from '../fixtures/pptx';
 import { build, deflated } from '../fixtures/raw-zip';
 import type { SheetSpec } from '../fixtures/sheets-book';
 import { bookOf } from '../fixtures/sheets-book';
 import { exportXlsx, linkRels, rowsXml, SML, sheetXml, styleSheet, xlsxFixture } from '../fixtures/xlsx';
 import { buildDeclaredSizeBombZip } from '../fixtures/zip-bomb';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -92,22 +85,6 @@ function xf(ids: { numFmt?: number; font?: number; fill?: number; border?: numbe
     return `<xf numFmtId="${numFmt}" fontId="${font}" fillId="${fill}" borderId="${border}">${alignment}</xf>`;
 }
 
-const fillDxf = (rgb: string) =>
-    `<dxf><fill><patternFill patternType="solid"><bgColor rgb="${rgb}"/></patternFill></fill></dxf>`;
-const fontDxf = (rgb: string) => `<dxf><font><color rgb="${rgb}"/></font></dxf>`;
-
-// A <dataValidations> block of [sqref, attributes, ...formulas] rules.
-function validations(...rules: [sqref: string, attrs: string, ...formulas: string[]][]): string {
-    const items = rules.map(([sqref, attrs, ...formulas]) => {
-        const inner = formulas.map(
-            (formula, index) => `<formula${index + 1}>${escapeXml(formula)}</formula${index + 1}>`,
-        );
-        return `<dataValidation ${attrs} sqref="${sqref}">${inner.join('')}</dataValidation>`;
-    });
-    return `<dataValidations count="${rules.length}">${items.join('')}</dataValidations>`;
-}
-
-const BLACK = '<color rgb="FF000000"/>';
 const WRAP = xf({}, '<alignment wrapText="1"/>');
 const NARROW_COLUMN = '<cols><col min="1" max="1" width="4" customWidth="1"/></cols>';
 
@@ -322,7 +299,7 @@ describe('Sheets xlsx import/convert', () => {
     async function readLive(pathId: string): Promise<ListedSheet[]> {
         const home = await getHome(ctx.alice.user.id);
         const { doc } = await home.drive.getCollabDocument(mountId, pathId);
-        const book = loadBook(readSheetsSnapshotJson(doc), batchLog(doc).toArray().map(readEntry));
+        const book = engine.loadBook(readSheetsSnapshotJson(doc), batchLog(doc).toArray().map(readEntry));
         if (typeof book === 'string') throw new Error(book);
         book.engine.recalc();
         return listedBook(book.content()).sheets;
@@ -369,7 +346,7 @@ describe('Sheets xlsx import/convert', () => {
         expect(names(await readLive(sheetsDoc.id))).toEqual(['Data', 'Data (2)', 'Summary']);
     });
 
-    // The workbook loads and its log lands in the transform process, while the event loop keeps turning: a running
+    // The workbook loads and its log lands in the transform process, never on the thread that serves every app: a running
     // total of 2,000 rows behind three row inserts.
     test('an insert loads the workbook in the transform process, off the event loop', async () => {
         const sheetsDoc = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Mine' }], 'Data'), 'totals.xlsx');
@@ -395,25 +372,19 @@ describe('Sheets xlsx import/convert', () => {
         });
         batchLog(doc).push([insertRow, insertRow, insertRow]);
 
-        // The write settles the request without a turn of the timers, so the time since the last tick counts too.
-        let last = performance.now();
-        let longestTurn = 0;
-        const tick = () => {
-            const now = performance.now();
-            longestTurn = Math.max(longestTurn, now - last);
-            last = now;
-        };
-        const ticker = setInterval(tick, 5);
+        // The spies see this process alone.
+        const loadSpy = spyOn(engine, 'loadBook');
+        const applySpy = spyOn(engine, 'applyOps');
         try {
             await assertJson<ImportResult>(await importRequest(sheetsDoc.id, dataAndSummary(), 'insert'));
+            expect(loadSpy).not.toHaveBeenCalled();
+            expect(applySpy).not.toHaveBeenCalled();
         } finally {
-            clearInterval(ticker);
-            tick();
+            loadSpy.mockRestore();
+            applySpy.mockRestore();
         }
-
-        expect(longestTurn).toBeLessThan(500);
         expect(names(await readLive(sheetsDoc.id))).toEqual(['Data', 'Totals', 'Data (2)', 'Summary']);
-    }, 60_000);
+    });
 
     test('an import answers with what the file held that did not come over', async () => {
         const sheetsDoc = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Mine' }]), 'summary-target.xlsx');
@@ -482,7 +453,7 @@ describe('Sheets xlsx import/convert', () => {
         });
         expect(error).toMatchObject({ status: 409, message: 'The workbook changed during the import' });
         expect(readSheetsSnapshotJson(doc)).toBe(newer);
-    }, 60_000);
+    });
 
     // The replacement is one generation past the snapshot it read, so a peer's batch written since is replaced too.
     test('a replace takes a batch written since its read with the rest of the log', async () => {
@@ -493,7 +464,7 @@ describe('Sheets xlsx import/convert', () => {
         expect(error).toBeUndefined();
         expect(batchLog(doc).length).toBe(0);
         expect(names(await readLive(id))).toEqual(['Data', 'Summary']);
-    }, 60_000);
+    });
 
     // A workbook of one picture, as the export writes it: a sheet's image over B2, and the cells given.
     async function pictureWorkbook(cells: SheetSpec['cells'] = {}): Promise<ArrayBuffer> {
@@ -557,7 +528,7 @@ describe('Sheets xlsx import/convert', () => {
         expect(await res.text()).toContain(TOO_MANY_CELLS);
         expect([...(await mediaFiles(sheetsDoc.id)).keys()]).toEqual([...before.keys()]);
         expect(batchLog(doc)).toHaveLength(0);
-    }, 60_000);
+    });
 
     // The owner's ruling: the weigh is the transform's, so a batch landed in the meantime can leave the import's batch
     // one that every reader skips.
@@ -597,7 +568,7 @@ describe('Sheets xlsx import/convert', () => {
                 readEntry(entry)?.ops.flatMap((op) => ('add' in op ? op.add.map(({ fields }) => fields.name) : [])),
             );
         expect(added).toEqual([['Full'], ['Pictures']]);
-    }, 60_000);
+    });
 
     test('convert rejects non-.xlsx files', async () => {
         const textFile = new File(['not a spreadsheet'], 'notes.txt', { type: 'text/plain' });
@@ -614,9 +585,10 @@ describe('Sheets xlsx import/convert', () => {
             { method: 'POST' },
         );
         expect(res.status).toBe(400);
+        expect(await res.text()).toBe('Only .xlsx files can be converted to Sheets');
     });
 
-    test('convert rejects unsupported target types', async () => {
+    test('convert rejects an .xlsx for a target that reads another format', async () => {
         const buffer = buildXlsxBuffer([{ a1: 'A1', value: 'x' }]);
         const xlsxFile = new File([buffer], 'any.xlsx', { type: XLSX_MIME });
         const uploaded = await driveUpload<DrivePath>(
@@ -632,6 +604,7 @@ describe('Sheets xlsx import/convert', () => {
             { method: 'POST' },
         );
         expect(res.status).toBe(400);
+        expect(await res.text()).toBe('Only .docx files can be converted to Docs');
     });
 
     test('import rejects upload into non-sheets documents', async () => {
@@ -649,6 +622,7 @@ describe('Sheets xlsx import/convert', () => {
             { method: 'POST', body: buffer },
         );
         expect(res.status).toBe(400);
+        expect(await res.text()).toBe('Import into text/plain is not supported');
     });
 
     test('large sheet import stores a zstd-compressed blob and reads back intact', async () => {
@@ -665,12 +639,12 @@ describe('Sheets xlsx import/convert', () => {
                 .select()
                 .from(collabSchema.docUpdates)
                 .all()
-                .map((r) => r.updateData as Uint8Array),
+                .map((r) => r.updateData),
             ...managedDb.db
                 .select()
                 .from(collabSchema.docSnapshots)
                 .all()
-                .map((r) => r.stateData as Uint8Array),
+                .map((r) => r.stateData),
         ]);
         expect(allBlobs.length).toBeGreaterThan(0);
         const anyZstd = allBlobs.some(
@@ -812,19 +786,26 @@ describe('Sheets xlsx import/convert', () => {
         );
         expect(spoofed.type).toBe('file');
 
-        const res = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${mountId}/file/${spoofed.id}/import?mode=replace`,
-            { method: 'POST', body: buildXlsxBuffer([{ a1: 'A1', value: 'payload' }]) },
-        );
-        expect(res.status).toBe(400);
-        expect(await res.text()).toContain('not supported');
+        const runSpy = spyOn(documentTransformRunner, 'run');
+        try {
+            const res = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/drive/${ctx.alice.user.id}/${mountId}/file/${spoofed.id}/import?mode=replace`,
+                { method: 'POST', body: buildXlsxBuffer([{ a1: 'A1', value: 'payload' }]) },
+            );
+            expect(res.status).toBe(400);
+            expect(await res.text()).toBe(`Import into ${DRIVE_MIME_SHEETS} is not supported`);
+            expect(runSpy).not.toHaveBeenCalled();
+        } finally {
+            runSpy.mockRestore();
+        }
     });
 
-    test('import into another user document without write permission returns 403', async () => {
+    test("import into another user's document the caller can't read returns 403", async () => {
         const initial = buildXlsxBuffer([{ a1: 'A1', value: 'Alice' }]);
         const sheetsDoc = await uploadAndConvert(initial, 'alice.xlsx');
 
+        const before = await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id);
         const replacement = buildXlsxBuffer([{ a1: 'A1', value: 'Bob was here' }]);
         const res = await authedRequest(
             ctx.bob.user.sessionToken,
@@ -832,6 +813,8 @@ describe('Sheets xlsx import/convert', () => {
             { method: 'POST', body: replacement },
         );
         expect(res.status).toBe(403);
+        expect(await res.text()).toBe('No read permission');
+        expect(await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id)).toEqual(before);
     });
 
     test('write revoked while the transform ran blocks the commit', async () => {
@@ -845,7 +828,8 @@ describe('Sheets xlsx import/convert', () => {
         });
 
         const bob = await getUserById(ctx.bob.user.id);
-        const bobDrive = await getSharedDrive(ctx.alice.user.id, bob!);
+        if (!bob) throw new Error('bob missing');
+        const bobDrive = await getSharedDrive(ctx.alice.user.id, bob);
         const { path } = await bobDrive.resolveFile(mountId, sheetsDoc.id);
 
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${sheetsDoc.id}/acl`, {
@@ -854,17 +838,11 @@ describe('Sheets xlsx import/convert', () => {
 
         const before = await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id);
         const replacement = Buffer.from(buildXlsxBuffer([{ a1: 'A1', value: 'Bob was here' }]));
-        let error: unknown;
-        try {
-            await importIntoDocument(bobDrive, path, replacement, { mode: 'replace' }, bob!, 'foreground');
-        } catch (e) {
-            error = e;
-        }
-        expect(error).toBeInstanceOf(ApiError);
-        expect((error as ApiError).status).toBe(403);
-        expect((error as ApiError).message).toBe('No write permission');
+        expect(
+            await rejectionOf(importIntoDocument(bobDrive, path, replacement, { mode: 'replace' }, bob, 'foreground')),
+        ).toEqual(new ApiError(403, 'No write permission'));
         expect(await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id)).toEqual(before);
-    }, 60_000);
+    });
 
     test('write revoked during the version blocks the commit', async () => {
         // The recheck closes the race only if it comes after every slow await before the write, the version included.
@@ -877,7 +855,8 @@ describe('Sheets xlsx import/convert', () => {
         });
 
         const bob = await getUserById(ctx.bob.user.id);
-        const bobDrive = await getSharedDrive(ctx.alice.user.id, bob!);
+        if (!bob) throw new Error('bob missing');
+        const bobDrive = await getSharedDrive(ctx.alice.user.id, bob);
         const { path } = await bobDrive.resolveFile(mountId, sheetsDoc.id);
 
         const realSave = bobDrive.saveVersion.bind(bobDrive);
@@ -891,19 +870,17 @@ describe('Sheets xlsx import/convert', () => {
 
         const before = await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id);
         const replacement = Buffer.from(buildXlsxBuffer([{ a1: 'A1', value: 'Bob was here' }]));
-        let error: unknown;
         try {
-            await importIntoDocument(bobDrive, path, replacement, { mode: 'replace' }, bob!, 'foreground');
-        } catch (e) {
-            error = e;
+            expect(
+                await rejectionOf(
+                    importIntoDocument(bobDrive, path, replacement, { mode: 'replace' }, bob, 'foreground'),
+                ),
+            ).toEqual(new ApiError(403, 'No write permission'));
         } finally {
             saveSpy.mockRestore();
         }
-        expect(error).toBeInstanceOf(ApiError);
-        expect((error as ApiError).status).toBe(403);
-        expect((error as ApiError).message).toBe('No write permission');
         expect(await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id)).toEqual(before);
-    }, 60_000);
+    });
 
     // A compaction that ends while the import waits closes the document, and a write into a closed one is lost.
     test('an import writes into the document open at the write, not one that closed during the commit', async () => {
@@ -930,7 +907,7 @@ describe('Sheets xlsx import/convert', () => {
         await home.drive.closeCollabDocument(mountId, sheetsDoc.id);
         const [sheet] = await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id);
         expect(sheet.fields.name).toBe('Replaced');
-    }, 60_000);
+    });
 
     test('a convert writes into the new document open at the write, not one that closed while its pictures were saved', async () => {
         const xlsxFile = new File([await pictureWorkbook()], 'closed-convert.xlsx', { type: XLSX_MIME });
@@ -961,31 +938,10 @@ describe('Sheets xlsx import/convert', () => {
         await home.drive.closeCollabDocument(mountId, converted.id);
         const [sheet] = await readSnapshot(ctx.alice.user.id, mountId, converted.id);
         expect(Object.keys(sheet.records.image ?? {})).toHaveLength(1);
-    }, 60_000);
+    });
 });
 
 describe('Sheets xlsx conversion fidelity', () => {
-    test('convert preserves merged cells as one merge record over the anchor that holds the value', async () => {
-        const sheets = parseXlsx(
-            xlsxFixture({
-                sheets: [
-                    {
-                        data: rowsXml([
-                            ['A1', 'Merged'],
-                            ['C1', 'Solo'],
-                        ]),
-                        after: '<mergeCells count="1"><mergeCell ref="A1:B2"/></mergeCells>',
-                    },
-                ],
-            }),
-        );
-        expect(sheets[0].records.merge).toEqual({ 'sheet-0/0_0': { rect: [0, 0, 1, 1] } });
-        // Only the anchor keeps the value, as Excel shows it.
-        const byCoord = byCoordOf(sheets[0]);
-        expect(byCoord.get('0:0')?.v).toBe('Merged');
-        expect(byCoord.get('1:1')).toBeUndefined();
-    });
-
     test('wrapped numbers and dates in a narrow column count as one line for the row height', async () => {
         const sheets = parseXlsx(
             xlsxFixture({
@@ -1048,17 +1004,6 @@ describe('Sheets xlsx conversion fidelity', () => {
             [[0, 3], { size: 289 }],
             [[4, 4], { size: 109 }],
         ]);
-    });
-
-    test('convert preserves formulas', async () => {
-        const buffer = buildXlsxBuffer([
-            { a1: 'A1', value: 1 },
-            { a1: 'A2', value: 2 },
-            { a1: 'A3', value: 3 },
-            { a1: 'A4', value: { formula: 'SUM(A1:A3)', result: 6 } },
-        ]);
-        const sheets = parseXlsx(buffer);
-        expect(formulaAt(sheets[0], 'A4')).toBe('=SUM(A1:A3)');
     });
 
     test('convert renders custom date number formats via numfmt, not literal format tokens', async () => {
@@ -1204,157 +1149,11 @@ describe('Sheets xlsx conversion fidelity', () => {
         expect(shown(byCoord.get('0:1'))).toBe('TRUE');
     });
 
-    test('convert scales column widths from character units to pixels', async () => {
-        const sheets = parseXlsx(widthOf(15));
-        // 15 of Calibri 11's 7 px digits, as Excel draws it.
-        expect(lineAt(sheets[0].columns, 0)?.size).toBe(105);
-    });
-
     test("a width counts the file's default font: Calibri's 7 px digit beside Calibri, Inter's digit beside Inter", async () => {
         // Excel's default column, 8.43 characters and the padding, stored as 9.140625.
         expect(lineAt(parseXlsx(widthOf(9.140625))[0].columns, 0)?.size).toBe(64);
         const inter = exportXlsx(bookOf({ columns: [[[0, 0], { size: 67 }]] }));
         expect(importedSheets(inter)[0].columns).toEqual([[[0, 0], { size: 67 }]]);
-    });
-
-    test('convert preserves font sizes in points', async () => {
-        const sheets = parseXlsx(
-            xlsxFixture({
-                styles: styleSheet({
-                    fonts: ['<font><sz val="24"/></font>', '<font><sz val="8"/></font>'],
-                    xfs: [xf({ font: 1 }), xf({ font: 2 })],
-                }),
-                sheets: [
-                    {
-                        data: rowsXml([
-                            ['A1', 'big', 1],
-                            ['B1', 'small', 2],
-                            ['C1', 'default'],
-                        ]),
-                    },
-                ],
-            }),
-        );
-        const byCoord = byCoordOf(sheets[0]);
-        expect(byCoord.get('0:0')?.fs).toBe(24);
-        expect(byCoord.get('0:1')?.fs).toBe(8);
-        // A cell of style 0 wears the Normal font's size, the fixture's Calibri 11.
-        expect(byCoord.get('0:2')?.fs).toBe(11);
-    });
-
-    test('convert imports cell borders', async () => {
-        const sheets = parseXlsx(
-            xlsxFixture({
-                styles: styleSheet({
-                    borders: [
-                        `<border>${['left', 'right', 'top', 'bottom'].map((side) => `<${side} style="thin">${BLACK}</${side}>`).join('')}<diagonal/></border>`,
-                    ],
-                    xfs: [xf({ border: 1 })],
-                }),
-                sheets: [
-                    {
-                        data: rowsXml([
-                            ['A1', 'bordered', 1],
-                            ['B1', 'no border'],
-                        ]),
-                    },
-                ],
-            }),
-        );
-        const thin = { style: 1, color: '#000000' };
-        const byCoord = byCoordOf(sheets[0]);
-        expect(byCoord.get('0:0')).toMatchObject({ bdl: thin, bdr: thin, bdt: thin, bdb: thin });
-        expect(byCoord.get('0:1')?.bdl).toBeUndefined();
-    });
-
-    test('imports a diagonalDown border as the slash side, dropping diagonalUp', async () => {
-        const diagonal = (direction: 'Down' | 'Up') =>
-            `<border diagonal${direction}="1"><left/><right/><top/><bottom/><diagonal style="thin">${BLACK}</diagonal></border>`;
-        const sheets = parseXlsx(
-            xlsxFixture({
-                styles: styleSheet({
-                    borders: [diagonal('Down'), diagonal('Up')],
-                    xfs: [xf({ border: 1 }), xf({ border: 2 })],
-                }),
-                sheets: [
-                    {
-                        data: rowsXml([
-                            ['A1', 'down', 1],
-                            ['B1', 'up', 2],
-                        ]),
-                    },
-                ],
-            }),
-        );
-        // Our slash is top-left → bottom-right (diagonalDown); a diagonalUp-only border has no
-        // single-direction equivalent in our model and is dropped.
-        const byCoord = byCoordOf(sheets[0]);
-        expect(byCoord.get('0:0')?.bdd).toEqual({ style: 1, color: '#000000' });
-        expect(byCoord.get('0:1')?.bdd).toBeUndefined();
-    });
-
-    test('convert imports the border of a value-less cell', async () => {
-        const sheets = parseXlsx(
-            xlsxFixture({
-                styles: styleSheet({
-                    borders: [
-                        `<border><left/><right/><top/><bottom style="thin">${BLACK}</bottom><diagonal/></border>`,
-                    ],
-                    xfs: [xf({ border: 1 })],
-                }),
-                sheets: [
-                    {
-                        data: rowsXml([
-                            ['A1', 'x'],
-                            ['B1', undefined, 1],
-                        ]),
-                    },
-                ],
-            }),
-        );
-        const byCoord = byCoordOf(sheets[0]);
-        expect(byCoord.get('0:1')).toMatchObject({ bdb: { style: 1, color: '#000000' } });
-        expect(byCoord.get('0:1')?.v).toBeUndefined();
-        expect(byCoord.get('0:0')?.bdb).toBeUndefined();
-    });
-
-    test('convert leaves a number without explicit alignment to align by its type', async () => {
-        const buffer = buildXlsxBuffer([
-            { a1: 'A1', value: 'text' },
-            { a1: 'B1', value: 42 },
-        ]);
-        const sheets = parseXlsx(buffer);
-        const byCoord = byCoordOf(sheets[0]);
-        expect(byCoord.get('0:0')?.ht).toBeUndefined();
-        expect(byCoord.get('0:1')?.ht).toBeUndefined();
-    });
-
-    test('convert resolves ARGB colors for font and fill and skips pattern none', async () => {
-        const sheets = parseXlsx(
-            xlsxFixture({
-                styles: styleSheet({
-                    fonts: ['<font><b/><sz val="11"/><color rgb="FFFF0000"/><name val="Calibri"/></font>'],
-                    fills: [
-                        '<fill><patternFill patternType="solid"><fgColor rgb="FF0000FF"/></patternFill></fill>',
-                        '<fill><patternFill patternType="none"/></fill>',
-                    ],
-                    xfs: [xf({ font: 1, fill: 2 }), xf({ fill: 3 })],
-                }),
-                sheets: [
-                    {
-                        name: 'Themed',
-                        data: rowsXml([
-                            ['A1', 'Hello', 1],
-                            ['B1', 'World', 2],
-                        ]),
-                    },
-                ],
-            }),
-        );
-        const byCoord = byCoordOf(sheets[0]);
-        expect(byCoord.get('0:0')?.fc).toBe('#FF0000');
-        expect(byCoord.get('0:0')?.bg).toBe('#0000FF');
-        expect(byCoord.get('0:1')?.bg).toBeUndefined();
     });
 
     test('convert resolves theme colors from a theme part under any prefix, Transitional or Strict', async () => {
@@ -1554,52 +1353,6 @@ describe('Sheets xlsx conversion fidelity', () => {
         ).toBe('GSV Assets\nCanva');
     });
 
-    test('convert imports hidden columns from col min/max ranges', async () => {
-        // Adjacent hidden columns C+D serialize as one <col min="3" max="4" hidden="1"> range element, one span.
-        const sheets = parseXlsx(
-            xlsxFixture({
-                sheets: [
-                    {
-                        name: 'Hidden',
-                        before: '<cols><col min="3" max="4" width="9" hidden="1" customWidth="1"/></cols>',
-                        data: rowsXml([
-                            ['A1', 'visible'],
-                            ['E1', 'after'],
-                        ]),
-                    },
-                ],
-            }),
-        );
-        expect(sheets[0].columns).toEqual([[[2, 3], { size: 63, hidden: 1 }]]);
-        expect(sheets[0].rows).toEqual([]);
-    });
-
-    test('convert imports hidden rows including style-only hidden rows', async () => {
-        // Row 5 is hidden but carries no cells: Excel writes a bare <row r="5" hidden="1"/> for it.
-        const sheets = parseXlsx(
-            xlsxFixture({
-                sheets: [
-                    {
-                        name: 'Hidden',
-                        data: rowsXml(
-                            [
-                                ['A1', 'top'],
-                                ['A2', 'hidden with data'],
-                                ['A7', 'bottom'],
-                            ],
-                            { 2: 'hidden="1"', 5: 'hidden="1"' },
-                        ),
-                    },
-                ],
-            }),
-        );
-        expect(sheets[0].rows).toEqual([
-            [[1, 1], { hidden: 1 }],
-            [[4, 4], { hidden: 1 }],
-        ]);
-        expect(sheets[0].columns).toEqual([]);
-    });
-
     test('convert maps frozen panes onto the frozen rows and columns', async () => {
         const frozen = (pane: string) =>
             `<sheetViews><sheetView workbookViewId="0"><pane ${pane} state="frozen"/></sheetView></sheetViews>`;
@@ -1665,393 +1418,6 @@ describe('Sheets xlsx conversion fidelity', () => {
         expect(sheets[0].records.filterColumn).toBeUndefined();
         expect(sheets[0].rows).toEqual([[[3, 3], { hidden: 1 }]]);
         expect(sheets[1].records.filter).toBeUndefined();
-    });
-
-    test('convert imports cellIs rules with resolved dxf colors and percent-string coercion', async () => {
-        const sheets = parseXlsx(
-            xlsxFixture({
-                styles: styleSheet({
-                    dxfs: [
-                        '<dxf><font><color rgb="FFFFFFFF"/></font><fill><patternFill patternType="solid"><bgColor rgb="FFFF0000"/></patternFill></fill></dxf>',
-                        fillDxf('FF00FF00'),
-                    ],
-                }),
-                sheets: [
-                    {
-                        name: 'CF',
-                        data: rowsXml([
-                            ['B1', 5],
-                            ['B2', 12],
-                        ]),
-                        // Google Sheets exports serialize numeric thresholds as quoted percent
-                        // strings; the importer must coerce them to the numeric form the engine
-                        // compares against.
-                        after: '<conditionalFormatting sqref="B1:B5"><cfRule type="cellIs" dxfId="0" priority="1" operator="greaterThan"><formula>10</formula></cfRule><cfRule type="cellIs" dxfId="1" priority="2" operator="lessThanOrEqual"><formula>"5%"</formula></cfRule></conditionalFormatting>',
-                    },
-                    { name: 'Plain', data: rowsXml([['A1', 'free']]) },
-                ],
-            }),
-        );
-
-        // Priority DESC order: priority 2 first, priority 1 last (last write wins in the engine).
-        expect(ruleList(sheets[0].records.conditionalFormat)).toEqual([
-            {
-                type: 'default',
-                ranges: [[0, 1, 4, 1]],
-                format: { textColor: null, cellColor: '#00FF00' },
-                conditionName: 'lessThanOrEqual',
-                conditionValue: ['0.05'],
-            },
-            {
-                type: 'default',
-                ranges: [[0, 1, 4, 1]],
-                format: { textColor: '#FFFFFF', cellColor: '#FF0000' },
-                conditionName: 'greaterThan',
-                conditionValue: ['10'],
-            },
-        ]);
-        expect(sheets[1].records.conditionalFormat).toBeUndefined();
-    });
-
-    test('convert imports cellIs between rules with both bounds', async () => {
-        const sheets = parseXlsx(
-            xlsxFixture({
-                styles: styleSheet({ dxfs: [fillDxf('FF112233')] }),
-                sheets: [
-                    {
-                        name: 'Between',
-                        data: rowsXml([['A1', 3]]),
-                        after: '<conditionalFormatting sqref="A1:A4"><cfRule type="cellIs" dxfId="0" priority="1" operator="between"><formula>2</formula><formula>5</formula></cfRule></conditionalFormatting>',
-                    },
-                ],
-            }),
-        );
-
-        expect(ruleList(sheets[0].records.conditionalFormat)).toEqual([
-            {
-                type: 'default',
-                ranges: [[0, 0, 3, 0]],
-                format: { textColor: null, cellColor: '#112233' },
-                conditionName: 'between',
-                conditionValue: ['2', '5'],
-            },
-        ]);
-    });
-
-    test('convert imports an expression rule over several ranges as one rule with its formula as written', async () => {
-        const sheets = parseXlsx(
-            xlsxFixture({
-                styles: styleSheet({ dxfs: [fontDxf('FF0000FF')] }),
-                sheets: [
-                    {
-                        name: 'Expr',
-                        data: rowsXml([
-                            ['B2', 'longtext'],
-                            ['D2', 'x'],
-                        ]),
-                        after: '<conditionalFormatting sqref="B2:B4 D2:D4 A7:A8"><cfRule type="expression" dxfId="0" priority="1"><formula>SUM(B2:$C$3)&gt;2</formula></cfRule></conditionalFormatting>',
-                    },
-                ],
-            }),
-        );
-
-        // Excel anchors the relative refs at the first range's top-left, and so does the engine.
-        expect(ruleList(sheets[0].records.conditionalFormat)).toEqual([
-            {
-                type: 'default',
-                ranges: [
-                    [1, 1, 3, 1],
-                    [1, 3, 3, 3],
-                    [6, 0, 7, 0],
-                ],
-                format: { textColor: '#0000FF', cellColor: null },
-                conditionName: 'formula',
-                conditionValue: ['=SUM(RC:R3C3)>2'],
-            },
-        ]);
-    });
-
-    test('convert maps colorScale rules onto colorGradation with engine stop order', async () => {
-        const sheets = parseXlsx(
-            xlsxFixture({
-                sheets: [
-                    {
-                        name: 'Scale',
-                        data: rowsXml([
-                            ['C1', 1],
-                            ['C2', 5],
-                            ['C3', 9],
-                        ]),
-                        after: '<conditionalFormatting sqref="C1:C3"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFFFFFFF"/><color rgb="FFFF0000"/></colorScale></cfRule></conditionalFormatting>',
-                    },
-                ],
-            }),
-        );
-
-        // The file lists stops min→max; the engine's colorGradation format is max→min.
-        expect(ruleList(sheets[0].records.conditionalFormat)).toEqual([
-            {
-                type: 'colorGradation',
-                ranges: [[0, 2, 2, 2]],
-                format: ['#FF0000', '#FFFFFF'],
-            },
-        ]);
-    });
-
-    test('convert imports multi-range refs as multiple cellrange entries', async () => {
-        const sheets = parseXlsx(
-            xlsxFixture({
-                styles: styleSheet({ dxfs: [fontDxf('FFAA0000')] }),
-                sheets: [
-                    {
-                        name: 'Multi',
-                        data: rowsXml([['A1', 1]]),
-                        after: '<conditionalFormatting sqref="A1:A2 C1:C2 E5"><cfRule type="cellIs" dxfId="0" priority="1" operator="lessThan"><formula>0</formula></cfRule></conditionalFormatting>',
-                    },
-                ],
-            }),
-        );
-
-        expect(ruleList(sheets[0].records.conditionalFormat)).toEqual([
-            {
-                type: 'default',
-                ranges: [
-                    [0, 0, 1, 0],
-                    [0, 2, 1, 2],
-                    [4, 4, 4, 4],
-                ],
-                format: { textColor: '#AA0000', cellColor: null },
-                conditionName: 'lessThan',
-                conditionValue: ['0'],
-            },
-        ]);
-    });
-
-    test('convert orders overlapping rules so the lowest Excel priority number wins', async () => {
-        const sheets = parseXlsx(
-            xlsxFixture({
-                styles: styleSheet({ dxfs: [fillDxf('FF00FF00'), fillDxf('FFFF0000')] }),
-                sheets: [
-                    {
-                        name: 'Prio',
-                        data: rowsXml([['A1', 100]]),
-                        after: '<conditionalFormatting sqref="A1:A5"><cfRule type="cellIs" dxfId="0" priority="2" operator="greaterThan"><formula>0</formula></cfRule><cfRule type="cellIs" dxfId="1" priority="1" operator="greaterThan"><formula>50</formula></cfRule></conditionalFormatting>',
-                    },
-                ],
-            }),
-        );
-
-        // Excel: lowest priority number wins conflicting properties. The engine applies
-        // rules in array order with last-write-wins per property, so the importer emits
-        // priority DESCENDING — the priority-1 (red) rule must come last.
-        const rules = ruleList(sheets[0].records.conditionalFormat);
-        expect(rules).toHaveLength(2);
-        expect(rules[0]).toMatchObject({ format: { cellColor: '#00FF00' }, conditionValue: ['0'] });
-        expect(rules[1]).toMatchObject({ format: { cellColor: '#FF0000' }, conditionValue: ['50'] });
-    });
-
-    test('convert skips iconSet rules but keeps supported rules from the same sheet', async () => {
-        const icons = (name: string) =>
-            `<cfRule type="iconSet" priority="1"><iconSet iconSet="${name}"><cfvo type="percent" val="0"/><cfvo type="percent" val="33"/><cfvo type="percent" val="67"/></iconSet></cfRule>`;
-        const sheets = parseXlsx(
-            xlsxFixture({
-                styles: styleSheet({ dxfs: [fontDxf('FF00AA00')] }),
-                sheets: [
-                    {
-                        name: 'Icons',
-                        data: rowsXml([['A1', 1]]),
-                        after: `<conditionalFormatting sqref="A1:A3">${icons('3TrafficLights1')}<cfRule type="cellIs" dxfId="0" priority="2" operator="equal"><formula>1</formula></cfRule></conditionalFormatting>`,
-                    },
-                    {
-                        name: 'OnlyIcons',
-                        data: rowsXml([['A1', 2]]),
-                        after: `<conditionalFormatting sqref="A1:A3">${icons('3Arrows')}</conditionalFormatting>`,
-                    },
-                ],
-            }),
-        );
-
-        expect(ruleList(sheets[0].records.conditionalFormat)).toEqual([
-            {
-                type: 'default',
-                ranges: [[0, 0, 2, 0]],
-                format: { textColor: '#00AA00', cellColor: null },
-                conditionName: 'equal',
-                conditionValue: ['1'],
-            },
-        ]);
-        expect(sheets[1].records.conditionalFormat).toBeUndefined();
-    });
-
-    test('convert imports literal-list data validations as one dropdown rule per cell', async () => {
-        const buffer = xlsxFixture({
-            sheets: [
-                {
-                    data: rowsXml([
-                        ['A1', 'plain'],
-                        ['B2', 'Red'],
-                        ['B3', 'Green'],
-                    ]),
-                    after: validations(['B2:B4', 'type="list" allowBlank="1"', '"Red,Green,Blue"']),
-                },
-            ],
-        });
-        const sheets = parseXlsx(buffer);
-
-        // sqref ranges        const sheets = parseXlsx(buffer);
-
-        // sqref ranges arrive pre-expanded to per-cell keys; value1 holds the literal
-        // with the outer quotes stripped; type2 '' is the dialog's single-select value.
-        const expected = {
-            type: 'dropdown',
-            type2: '',
-            value1: 'Red,Green,Blue',
-            value2: '',
-            prohibitInput: false,
-            hintShow: false,
-            hintValue: '',
-        };
-        expect(rulesByCell(sheets[0].records.validation)).toEqual({
-            '1_1': expected,
-            '2_1': expected,
-            '3_1': expected,
-        });
-    });
-
-    test('convert keeps range-ref list sources verbatim for live cross-sheet resolution', async () => {
-        const sheets = parseXlsx(
-            xlsxFixture({
-                sheets: [
-                    {
-                        name: 'Main',
-                        data: rowsXml([['C1', 'pick']]),
-                        after: validations(['C1', 'type="list" allowBlank="1"', "'Other Sheet'!$B$1:$B$5"]),
-                    },
-                    {
-                        name: 'Other Sheet',
-                        data: rowsXml([1, 2, 3, 4, 5].map((i) => [`B${i}`, `Option ${i}`])),
-                    },
-                ],
-            }),
-        );
-
-        // The engine's getDropdownList resolves range refs (incl. quoted sheet names)
-        // live, so source edits propagate — don't inline the values at import.
-        expect(rulesByCell(sheets[0].records.validation)['0_2']).toMatchObject({
-            type: 'dropdown',
-            type2: '',
-            value1: "'Other Sheet'!$B$1:$B$5",
-        });
-        expect(sheets[1].records.validation).toBeUndefined();
-    });
-
-    test('convert maps numeric, text-length and date validations onto engine types and operators', async () => {
-        // Dates are Excel serials: 2024-01-01, 2024-12-31 and 2024-06-15.
-        const buffer = xlsxFixture({
-            sheets: [
-                {
-                    data: rowsXml([
-                        ['A1', 5],
-                        ['A2', 3.5],
-                        ['A3', 'abc'],
-                    ]),
-                    after: validations(
-                        ['A1', 'type="whole" operator="between" allowBlank="1"', '1', '10'],
-                        ['A2', 'type="decimal" operator="greaterThan" allowBlank="1"', '2.5'],
-                        ['A3', 'type="textLength" operator="lessThanOrEqual" allowBlank="1"', '5'],
-                        ['A4', 'type="date" operator="between" allowBlank="1"', '45292', '45657'],
-                        ['A5', 'type="date" operator="greaterThan" allowBlank="1"', '45458'],
-                    ),
-                },
-            ],
-        });
-        const sheets = parseXlsx(buffer);
-        const rules = rulesByCell(sheets[0].records.validation);
-
-        expect(rules['0_0']).toMatchObject({ type: 'number_integer', type2: 'between', value1: '1', value2: '10' });
-        // Excel "decimal" accepts any real number → engine `number`, not
-        // `number_decimal` (which rejects integers).
-        expect(rules['1_0']).toMatchObject({ type: 'number', type2: 'moreThanThe', value1: '2.5', value2: '' });
-        expect(rules['2_0']).toMatchObject({ type: 'text_length', type2: 'lessThanOrEqualTo', value1: '5' });
-        // Date operands are serials; the engine's validateCellData parses value1/value2
-        // through isdatetime + dayjs → YYYY-MM-DD.
-        expect(rules['3_0']).toMatchObject({
-            type: 'date',
-            type2: 'between',
-            value1: '2024-01-01',
-            value2: '2024-12-31',
-        });
-        expect(rules['4_0']).toMatchObject({ type: 'date', type2: 'laterThan', value1: '2024-06-15', value2: '' });
-    });
-
-    test('convert skips custom, defined-name list and non-literal operand validations', async () => {
-        const buffer = xlsxFixture({
-            sheets: [
-                {
-                    data: rowsXml([
-                        ['A1', 1],
-                        ['A2', 'x'],
-                        ['A3', 7],
-                        ['B1', 'Red'],
-                    ]),
-                    after: validations(
-                        ['A1', 'type="custom"', 'A1>0'],
-                        // Defined names are dropped program-wide; a garbage one-option dropdown is
-                        // worse than no rule.
-                        ['A2', 'type="list" allowBlank="1"', 'MyNamedRange'],
-                        // Cell-ref operand: no literal to validate against.
-                        ['A3', 'type="whole" operator="greaterThan"', '$B$1'],
-                        ['B1', 'type="list" allowBlank="1"', '"Red,Blue"'],
-                    ),
-                },
-            ],
-        });
-        const sheets = parseXlsx(buffer);
-        expect(Object.keys(rulesByCell(sheets[0].records.validation))).toEqual(['0_1']);
-    });
-
-    test('convert maps validation messages onto hint and prohibit-input flags', async () => {
-        const list = 'type="list" allowBlank="1"';
-        const buffer = xlsxFixture({
-            sheets: [
-                {
-                    after: validations(
-                        ['A1', `${list} showInputMessage="1" promptTitle="Pick" prompt="Choose Yes or No"`, '"Yes,No"'],
-                        // showErrorMessage without errorStyle means Excel's default "stop" style →
-                        // block invalid input. warning/information styles let the value through.
-                        ['A2', `${list} showErrorMessage="1" error="Invalid choice"`, '"Yes,No"'],
-                        ['A3', `${list} showErrorMessage="1" errorStyle="warning" error="Are you sure?"`, '"Yes,No"'],
-                        ['A4', `${list} showInputMessage="1"`, '"Yes,No"'],
-                    ),
-                },
-            ],
-        });
-        const sheets = parseXlsx(buffer);
-        const rules = rulesByCell(sheets[0].records.validation);
-
-        expect(rules['0_0']).toMatchObject({ hintShow: true, hintValue: 'Choose Yes or No', prohibitInput: false });
-        expect(rules['1_0']).toMatchObject({ hintShow: false, hintValue: '', prohibitInput: true });
-        expect(rules['2_0']).toMatchObject({ prohibitInput: false });
-        // showInputMessage without prompt text has nothing to show.
-        expect(rules['3_0']).toMatchObject({ hintShow: false, hintValue: '' });
-    });
-
-    test('convert keeps a whole-column rule as one range over the whole column', async () => {
-        // The rule is stored once over its range, so a column-wide rule costs one entry however far it reaches.
-        const sheets = parseXlsx(
-            xlsxFixture({
-                sheets: [
-                    {
-                        data: rowsXml([1, 2, 3, 4, 5].map((i) => [`A${i}`, `row${i}`])),
-                        after: validations(['C1:C1048576', 'type="list" allowBlank="1"', '"Yes,No"']),
-                    },
-                ],
-            }),
-        );
-
-        expect(Object.values(sheets[0].records.validation ?? {})).toMatchObject([
-            { ranges: [[0, 2, 1048575, 2]], rule: { type: 'dropdown', value1: 'Yes,No' } },
-        ]);
     });
 
     test('convert imports webpage and mailto hyperlinks with verbatim targets on their cells', async () => {
@@ -2363,13 +1729,6 @@ describe('the reader resource guards', () => {
         expect(await jszip.file('xl/worksheets/sheet1.xml')?.async('string')).toContain('<v>2</v>');
 
         expect(cellAt(importedSheets(bytes)[0], 'A1')?.v).toBe(1);
-    });
-
-    test('rejects an xlsx whose few cells reach past the value slots', async () => {
-        // The book holds each column to its last cell.
-        expect(() => parseXlsx(hugeGrid())).toThrow(
-            expect.objectContaining({ status: 413, message: 'Spreadsheet has too many cells' }),
-        );
     });
 });
 

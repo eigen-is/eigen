@@ -9,6 +9,7 @@ import type { SheetsImportJob } from '../../../lib/document/transform/protocol';
 import { toTransferableBuffer } from '../../../lib/document/transform/protocol';
 import { importXlsxBook, insertXlsxBatch } from '../../../lib/import/sheets/transform';
 import { styleSheet, xlsxFixture } from '../../fixtures/xlsx';
+import { runSlow } from '../../test-env';
 
 // The peer law over xlsx bytes: a file of what an xlsx may write, odd or forged, is refused with an import's 4xx or
 // becomes a book every reader loads, as a replace and as an insert. Each seed is a file of a few sheets drawn from the
@@ -22,7 +23,10 @@ const JOB: SheetsImportJob = {
     maxMediaBytes: 1024 * 1024,
     current: undefined,
 };
-const SEEDS = 400;
+// All 400 seeds take about 8 s, so they run in blocks of 100: a run by hand takes the first block, CI and
+// EIGEN_SLOW_TESTS every block.
+const SEEDS = 100;
+const SEED_BLOCKS = [0, 1, 2, 3].map((block): [number, number] => [block * SEEDS + 1, (block + 1) * SEEDS]);
 
 type Random = { int(below: number): number; pick<T>(list: readonly T[]): T };
 
@@ -149,32 +153,35 @@ function settled<T>(run: () => T): T | ApiError {
 }
 
 describe('the import of forged xlsx bytes', () => {
-    test(`${SEEDS} seeds: a refusal or a book every reader loads, as a replace and as an insert`, () => {
-        const workbook = {
-            snapshot: encodeBook({ ...workbookOf({ id: 's1', name: 'Data' }).content(), g: 2 }),
-            entries: [],
-        };
-        let loaded = 0;
-        let refused = 0;
-        for (let seed = 1; seed <= SEEDS; seed += 1) {
-            const bytes = toTransferableBuffer(file(random(seed)));
-            const replaced = settled(() => importXlsxBook(bytes, JOB, Date.now() + 60_000));
-            if (replaced instanceof ApiError) refused += 1;
-            else {
-                const text = new TextDecoder().decode(replaced.snapshotJson);
-                expect(decodeBook(text)).not.toBeNull();
-                expect(typeof loadBook(text, [])).not.toBe('string');
-                loaded += 1;
+    test.each(runSlow ? SEED_BLOCKS : SEED_BLOCKS.slice(0, 1))(
+        'seeds %i to %i: a refusal or a book every reader loads, as a replace and as an insert',
+        (first, last) => {
+            const workbook = {
+                snapshot: encodeBook({ ...workbookOf({ id: 's1', name: 'Data' }).content(), g: 2 }),
+                entries: [],
+            };
+            let loaded = 0;
+            let refused = 0;
+            for (let seed = first; seed <= last; seed += 1) {
+                const bytes = toTransferableBuffer(file(random(seed)));
+                const replaced = settled(() => importXlsxBook(bytes, JOB, Date.now() + 60_000));
+                if (replaced instanceof ApiError) refused += 1;
+                else {
+                    const text = new TextDecoder().decode(replaced.snapshotJson);
+                    expect(decodeBook(text)).not.toBeNull();
+                    expect(typeof loadBook(text, [])).not.toBe('string');
+                    loaded += 1;
+                }
+                const inserted = settled(() => insertXlsxBatch(bytes, { ...JOB, workbook }));
+                if (inserted instanceof ApiError) continue;
+                const batch = readBatch(new TextDecoder().decode(inserted.batch));
+                expect(batch).not.toBeNull();
+                const book = loadBook(workbook.snapshot, [batch]);
+                expect(typeof book !== 'string' && book.sheets.size).toBeGreaterThan(1);
             }
-            const inserted = settled(() => insertXlsxBatch(bytes, { ...JOB, workbook }));
-            if (inserted instanceof ApiError) continue;
-            const batch = readBatch(new TextDecoder().decode(inserted.batch));
-            expect(batch).not.toBeNull();
-            const book = loadBook(workbook.snapshot, [batch]);
-            expect(typeof book !== 'string' && book.sheets.size).toBeGreaterThan(1);
-        }
-        // The draw makes both outcomes, so the law reads each.
-        expect(loaded).toBeGreaterThan(SEEDS / 10);
-        expect(refused).toBeGreaterThan(0);
-    }, 600_000);
+            // The draw makes both outcomes, so the law reads each.
+            expect(loaded).toBeGreaterThan(SEEDS / 10);
+            expect(refused).toBeGreaterThan(0);
+        },
+    );
 });

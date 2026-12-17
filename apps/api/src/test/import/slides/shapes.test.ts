@@ -134,6 +134,12 @@ describe('geometry', () => {
         expect(found?.angle).toBeCloseTo(90, 6);
     });
 
+    test("a group's children count from its chOff, not from the slide's corner", () => {
+        const child = sp({ xfrm: box(310, 220, 50, 50), spPr: FILLED });
+        const moved = groupXfrm([100 * PX, 100 * PX, 200 * PX, 200 * PX], [300 * PX, 200 * PX, 100 * PX, 100 * PX]);
+        expectBox(element(grp(moved, child)), 120, 140, 100, 100);
+    });
+
     test('a flipped group mirrors its children about its center and negates their angles', () => {
         const child = sp({ xfrm: box(0, 0, 100, 50, ' rot="1800000"'), spPr: FILLED });
         const flipped = groupXfrm([0, 0, 400 * PX, 200 * PX], [0, 0, 400 * PX, 200 * PX], ' flipH="1"');
