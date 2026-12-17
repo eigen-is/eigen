@@ -353,7 +353,7 @@ Eigen has no video meetings and no code toward them: no WebRTC, no screen sharin
 
 | # | Requirement | Eigen | What is there, what is missing | Plan |
 |---|---|---|---|---|
-| 200 | A built-in AI assistant | No | No AI code | None: the user brings their own assistant, over MCP ([PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) phase 2) |
+| 200 | A built-in AI assistant | No | No AI code | The user brings their own assistant, over MCP ([PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) phase 2). A chat sidebar with a model the admin or the user connects is an idea for after that |
 | 201 | AI to write, rewrite, summarise and analyse | No | | [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) phase 2, for an assistant the user brings |
 | 202 | Ask AI about your own files and data | No | | [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) phase 2 lets an outside assistant read a user's data over MCP, with that user's rights |
 | 203 | Admins turn AI on and off centrally | No | | [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md)'s admin switch covers MCP |
