@@ -119,6 +119,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Email addresses in plain-text mail** — an address such as `sean.o'brien@example.com` links whole, where a click wrote to `brien@example.com`, and a name such as `@John` is no longer a dead link
 - **Sending while a file uploads** — **Send** in Mail waits until every attachment is in, where a quick send went out without the file
 - **Reloading while you write an email** — Mail opens the saved draft with its text and attachments, where it opened an empty email and typing on made a second draft
+- **Drafts someone else changed** — a draft opens with what a colleague or your other tab saved last, where it could open on an older copy and your next edit wrote that over theirs
+- **Deleting a draft you just typed in** — it stays in Trash, with your last edit, where it came back in Drafts
+- **Opening another email while one is being sent** — it stays open, where it closed as soon as the send was done
+- **Dropping an email on the folder it is in** — it stays in the list, where it was gone until the list loaded again
 - **Your own copy of a team's event** — when you change a team's event you are a guest of, the event in your own calendar changes too
 - **Invitations in Mail** — an invitation that doesn't list you, such as a forwarded one, stays an email and no longer lands on your calendar. A cancellation that names only other guests leaves your event in place.
 - **Invitations from a sender Eigen can't verify** — Mail says that the event is not in your calendar, where **View in Calendar** opened on nothing
