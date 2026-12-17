@@ -90,15 +90,22 @@ describe('a new user joins the default team', () => {
                 body: JSON.stringify({ folderName: `everyone-${crypto.randomUUID()}` }),
             }),
         );
-        const setAcl = (body: object) =>
-            authedRequest(ctx.alice.user.sessionToken, `/drive/${ctx.alice.user.id}/default/path/${folder.id}/acl`, {
+        // A share reaches every member by opening their Home, so the default team here is a new one nobody is in yet.
+        const team = await auth.api.createTeam({
+            body: { name: `Empty ${crypto.randomUUID()}`, organizationId: orgId },
+        });
+        const shared = await authedRequest(
+            ctx.alice.user.sessionToken,
+            `/drive/${ctx.alice.user.id}/default/path/${folder.id}/acl`,
+            {
                 method: 'PUT',
                 headers: JSON_HEADERS,
-                body: JSON.stringify(body),
-            });
-        const shared = await setAcl({ add: [{ id: teamOwnerId(setupTeamId), read: true, write: false }] });
+                body: JSON.stringify({ add: [{ id: teamOwnerId(team.id), read: true, write: false }] }),
+            },
+        );
         expect(shared.status).toBe(200);
         try {
+            await updateServerConfig({ defaultTeamId: team.id });
             const user = await adminCreatesUser('late-joiner');
             const signIn = await auth.api.signInEmail({
                 returnHeaders: true,
@@ -113,8 +120,7 @@ describe('a new user joins the default team', () => {
                 return paths.find((p) => p.id === folder.id);
             }, 'the team share in the new user’s Shared with me');
         } finally {
-            // A share left to the default team boots a Home for every user a later file creates.
-            expect((await setAcl({ remove: [teamOwnerId(setupTeamId)] })).status).toBe(200);
+            await updateServerConfig({ defaultTeamId: setupTeamId });
         }
     });
 
