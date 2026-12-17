@@ -525,3 +525,39 @@ describe('An inline forwarded message', () => {
         expect(mail.html).not.toContain('Date:');
     });
 });
+
+describe('The headers an away reply reads', () => {
+    const withHeaders = (...lines: string[]) => parseMail(Buffer.from([...lines, PLAIN_EMAIL].join('\r\n')));
+
+    test('the return path is the address in the topmost Return-Path, which our MTA writes', () => {
+        expect(withHeaders('Return-Path: <bounce@example.com>').returnPath).toBe('bounce@example.com');
+        expect(withHeaders('Return-Path: <>').returnPath).toBe('');
+        expect(withHeaders().returnPath).toBeUndefined();
+    });
+
+    test('a Return-Path the sender wrote below ours is ignored', () => {
+        const mail = withHeaders('Return-Path: <>', 'Return-Path: <forged@example.com>');
+        expect(mail.returnPath).toBe('');
+    });
+
+    test.each([
+        ['Auto-Submitted: auto-replied', true],
+        ['Auto-Submitted: auto-generated', true],
+        ['Auto-Submitted: No', false],
+        ['List-Id: <news.example.com>', true],
+        ['List-Unsubscribe: <mailto:leave@example.com>', true],
+        ['Precedence: bulk', true],
+        ['Precedence: List', true],
+        ['Precedence: junk', true],
+        ['Precedence: first-class', false],
+        ['X-Auto-Response-Suppress: All', true],
+        ['X-Auto-Response-Suppress: DR, OOF', true],
+        ['X-Auto-Response-Suppress: DR, RN', false],
+    ])('%s makes the mail automated: %p', (line, automated) => {
+        expect(withHeaders(line).automated).toBe(automated);
+    });
+
+    test('a person writing by hand is not automated', () => {
+        expect(withHeaders().automated).toBe(false);
+    });
+});
