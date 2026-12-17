@@ -1428,10 +1428,12 @@ describe('Sheets xlsx export — the stored workbook', () => {
     });
 
     test('a doc with log batches exports the batches edits', async () => {
+        const link = { type: 'webpage' as const, address: 'https://example.com' };
         const doc = sheetsDocOf([{ cells: { A1: 'was', B1: 2 } }], {
             batches: [
                 [{ kind: 'input', sheet: 's1', cells: [[0, 0, { v: 'edited' }]] }],
                 [{ kind: 'input', sheet: 's1', cells: [[1, 0, { v: 'added' }]] }],
+                [{ kind: 'format', sheet: 's1', ranges: [[0, 1, 0, 1]], set: { link } }],
             ],
         });
         const { data, warnings } = await exported(doc);
@@ -1440,6 +1442,7 @@ describe('Sheets xlsx export — the stored workbook', () => {
         expect(cellAt(sheet, 'A1')?.v).toBe('edited');
         expect(cellAt(sheet, 'B1')?.v).toBe(2);
         expect(cellAt(sheet, 'A2')?.v).toBe('added');
+        expect(linksOf(sheet)).toEqual({ '0_1': link });
     });
 
     test('an uncomputed workbook exports computed values', async () => {
