@@ -374,11 +374,7 @@ describe('Delivery to a deactivated member', () => {
         const away = await createTestUser(fresh('away'), 'testpassword123', 'Away');
         const subject = `Team copy ${crypto.randomUUID()}`;
         setDeactivatedAt(away.id, new Date());
-        try {
-            expect((await deliver(away.email, makeEml(subject))).status).toBe(200);
-        } finally {
-            setDeactivatedAt(away.id, null);
-        }
+        expect((await deliver(away.email, makeEml(subject))).status).toBe(200);
         expect(await inboxSubjects(away)).toContain(subject);
     });
 });

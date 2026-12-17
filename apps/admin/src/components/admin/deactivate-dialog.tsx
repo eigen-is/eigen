@@ -1,10 +1,9 @@
 // Asks before an admin deactivates someone who left, or reactivates them. A user's detail opens it from its danger
-// zone, or from its Deactivated row. Deactivate is red and names what stops, every sign-in, the connected mail apps and,
-// when this server keeps their mailbox, the mail to their address, and what stays, the person's data; for a guest, the
-// code by email and what was shared with them. Reactivate says they sign in again as before.
+// zone, or from its Deactivated row. Deactivate is red and names what stops, such as every sign-in, and what stays,
+// such as the person's files. Reactivate says they sign in again as before.
 
 import { useSetUserActive } from '@workspace/lib/admin';
-import { hasMailboxHere, usePublicConfig } from '@workspace/lib/public';
+import { useHasMailbox } from '@workspace/lib/public';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 
@@ -26,7 +25,7 @@ export function DeactivateDialog({ open, onOpenChange, user, guest, active }: De
             open={open}
             onOpenChange={onOpenChange}
             title={`${verb} ${user.name}`}
-            description={<ActiveText name={user.name} email={user.email} guest={guest} active={active} />}
+            description={<ActiveText user={user} guest={guest} active={active} />}
             onConfirm={() => setUserActive.mutateAsync({ userId: user.id, active })}
             confirmText={verb}
             destructive={!active}
@@ -34,13 +33,9 @@ export function DeactivateDialog({ open, onOpenChange, user, guest, active }: De
     );
 }
 
-type ActiveTextProps = { name: string; email: string; guest?: boolean; active: boolean };
-
-function ActiveText({ name, email, guest, active }: ActiveTextProps) {
-    const { data: config } = usePublicConfig();
-    // Postfix refuses mail only for a mailbox it keeps, not for an address on a sign-in provider's domain.
-    const hostedMailbox = !!config && hasMailboxHere(config, email);
-    const bold = <strong>{name}</strong>;
+function ActiveText({ user, guest, active }: { user: AdminUserRow; guest?: boolean; active: boolean }) {
+    const hasMailbox = useHasMailbox(user.email);
+    const bold = <strong>{user.name}</strong>;
     if (active) {
         return guest ? <>{bold} can sign in again with a code by email.</> : <>{bold} can sign in again as before.</>;
     }
@@ -58,7 +53,8 @@ function ActiveText({ name, email, guest, active }: ActiveTextProps) {
             until you reactivate the account. Connected mail apps are disconnected.
             <span className="mt-2 block">
                 Their files, mail and calendars stay.
-                {hostedMailbox && ' Mail sent to them is refused, so its sender learns they left.'}
+                {hasMailbox &&
+                    ' New mail to their address is refused until you reactivate them, and the sender gets an error.'}
             </span>
         </>
     );

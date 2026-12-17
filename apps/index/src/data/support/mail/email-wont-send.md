@@ -21,7 +21,7 @@ When a message doesn't go, Mail tells you why, under a field or in a short messa
 
 ## The message could not be sent
 
-**The server turned the message down.** If it refused every recipient, the message at the bottom names them, such as **Delivery to alice@example.com failed**. An address on your own domain that doesn't exist, often a typo, is refused the moment you send. Check the addresses and send again from **Drafts**.
+**The server turned the message down.** If it refused every recipient, the message at the bottom names them, such as **Delivery to alice@example.com failed**. An address on your own domain is refused the moment you send when it doesn't exist, often a typo, or when that person's account is deactivated. Check the addresses and send again from **Drafts**.
 
 If you see **Failed to send email**, the server couldn't take the message at all. If that keeps happening for everyone you write to, contact whoever runs your Eigen server.
 
@@ -35,7 +35,7 @@ If you see **Failed to send email**, the server couldn't take the message at all
 
 ## It reached some people but not others
 
-**The message went out, and some addresses were refused.** It counts as sent, so it moves to **Sent**, and the message at the bottom names the refused addresses. Check them for typos, then open the email in **Sent** and forward it to the people who missed it.
+**The message went out, and some addresses were refused.** It counts as sent, so it moves to **Sent**, and the message at the bottom names the refused addresses. Check them for typos and for colleagues who have left, then open the email in **Sent** and forward it to the people who missed it.
 
 ## An attachment is too large
 

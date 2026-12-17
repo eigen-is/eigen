@@ -11,8 +11,8 @@
 # reset cuts off that person's open IMAP session and nobody else's. Then the addresses the API answers Postfix for: a
 # name nobody holds is refused at RCPT, a team's address reaches each member once, an internal-only one refuses outside
 # mail, and while the API is down new mail waits at RCPT and queued mail still moves. Then deactivating a user cuts
-# off their IMAP session and refuses their password, and reactivating lets it in again.
-# Then a folder deleted over IMAP leaves search and the storage count. Then a team mailbox: its mail lands in the team's
+# off their IMAP session and refuses their password, and reactivating lets it in again. Then a folder deleted over IMAP
+# leaves search and the storage count. Then a team mailbox: its mail lands in the team's
 # Maildir alone, a member's app password opens it and sends as the team, more clients than Dovecot's default limit stay
 # open on it, two IMAP clients and the API write it at once without losing a message, and whatever ends a member's
 # access, or the mailbox, cuts off the open clients. Then a team's aliases: mail to one goes where the team's
@@ -1831,7 +1831,6 @@ header "Probe 34 — deactivating cuts off an open IMAP client and refuses the p
 ##############################################################################
 # Deactivate keeps the password but ends the sessions and kicks IMAP, as a reset does. Dovecot's and Postfix's logins
 # ask the API, which refuses the account on its unchanged password. Reactivate lets the same password log in again.
-# Probe 52 covers the mail sent to the address meanwhile.
 if should_run 34; then
     dee_email="dee-$RUN@$MAIL_DOMAIN"
     dee_password="probe-$RUN-dee-password"
@@ -2777,8 +2776,7 @@ fi
 header "Probe 52 — mail to a deactivated person is refused at RCPT, a team's copy still reaches them, and reactivating takes it again"
 ##############################################################################
 # Postfix's mailbox map finds no deactivated person, so another server and the API's own mail get 550 5.1.1 for Fay,
-# while Leavers, a team on copies with Fay alone, is expanded to her after RCPT and her copy lands. Reactivate stores
-# nothing: the next message to her address is taken.
+# while Leavers, a team on copies with Fay alone, is expanded to her after RCPT, so her copy lands.
 if should_run 52; then
     deliver_mail
     team_people
@@ -2800,8 +2798,7 @@ if should_run 52; then
     back=$(outside_dialog "$back_subject" "$fay_email")
     left_queue "$back_subject" || true
     # Deactivate ended her session, so she signs in again to read her mail.
-    curl -sk -c "$fay_jar" -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
-        -d "{\"email\":\"$fay_email\",\"password\":\"$ALICE_PASSWORD\"}" "$BASE/auth/sign-in/email" || true
+    ADMIN_EMAIL="$fay_email" sign_in "$ALICE_PASSWORD" "$fay_jar" >/dev/null
     team_copies=$(copies_within "$fay_jar" "$fay_id" "$team_subject")
     back_copies=$(copies_within "$fay_jar" "$fay_id" "$back_subject")
     if [ -z "$fay_id" ] || [ -z "$leavers_id" ]; then

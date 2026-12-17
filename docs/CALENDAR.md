@@ -337,6 +337,8 @@ Accepted: two messages to one guest can land out of order. Each write fans out o
 
 A guest the web form adds is named by a name typed as `Name <address>`, else by the user's contact for that address. An address nobody knows is stored with no name and so no `CN`, and every reader shows the address: its local part is no name the person chose. The guest list counts the organizer as a guest, in the total and in the tally of replies alike, as Google Calendar does, so the parts add up to the whole. The organizer's reply is their own when the attendees list them, and accepted when they are listed only as organizer, since organizing an event is accepting it (`AttendeeList`, `attendee-list.tsx`).
 
+Accepted: an outside guest's answer to an event a deactivated person organizes is refused like any other mail to them ([MAIL.md](MAIL.md#an-address-nobody-holds-is-refused-at-rcpt)), so the event keeps showing that guest as not answered. Reopen if meetings of people who left go on often.
+
 ## A team with a mailbox organizes its events
 
 When a team has a mailbox, an event on its calendar names the team as organizer once it gets guests: the address of the mailbox, the team's name and `team_<id>` as the stamp. Whoever saves it, an outside guest is invited by the team, and their answer comes back to the team mailbox and updates the event. `Home.mailAddress` gives `organizerOf` that address, the same one the mailbox's From line uses, so a team never organizes from an address that keeps no mail.

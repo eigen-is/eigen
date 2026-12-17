@@ -24,25 +24,22 @@ export function usePublicConfig() {
     });
 }
 
-// The one read of the hosted-mail flag, for what the whole server offers; useHasMailbox answers for one user.
+// Whether the server hosts mail, for what it offers everyone; useHasMailbox answers for one address.
 // On until the config lands, so the common deployment never flashes a missing Mail app.
 export function useMailEnabled(): boolean {
     const { data } = usePublicConfig();
     return data?.mailEnabled !== false;
 }
 
-// Whether the signed-in user has a mailbox here: hosted mail, and an address on its mail domain, which a member on a
-// sign-in provider's domain lacks. Yes until the config lands, as above; with nobody signed in it answers for the server.
-export function useHasMailbox(): boolean {
+// Whether an address, the signed-in user's unless one is given, has a mailbox here: hosted mail, and the mail domain,
+// which a member on a sign-in provider's domain lacks. Yes until the config lands, as above; with nobody signed in it
+// answers for the server.
+export function useHasMailbox(email?: string): boolean {
     const { data: config } = usePublicConfig();
     const { user } = useAuth();
     if (!config) return true;
-    return user ? hasMailboxHere(config, user.email) : config.mailEnabled;
-}
-
-// Whether this server keeps the mailbox of an address: hosted mail, and the address on its mail domain.
-export function hasMailboxHere(config: { mailEnabled: boolean; mailDomain: string }, email: string): boolean {
-    return config.mailEnabled && addressDomain(email) === config.mailDomain;
+    const address = email ?? user?.email;
+    return config.mailEnabled && (!address || addressDomain(address) === config.mailDomain);
 }
 
 // Whether the Mail app has anything for the signed-in user: their own mailbox, or one of a team they are in. Only
