@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { getServerConfig } from '../../lib/config/server-config';
+import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import type { TestContext } from '../setup';
 import {
     addMember,
@@ -133,18 +134,20 @@ describe('Aggregate mime endpoint with team fan-out', () => {
         expect(aggregated.status).toBe(403);
     });
 
-    test('a team doc also shared with a member by name is listed once, from the team drive', async () => {
+    test('a team doc also shared with a member by name is listed once', async () => {
         const dedupeDoc = await uploadFanout(ctx.alice.user.sessionToken, team1Owner, team1MountId, 'dedupe-doc.bin');
         await drivePut(ctx.alice.user.sessionToken, team1Owner, team1MountId, `path/${dedupeDoc.id}/acl`, {
             add: [{ id: ctx.bob.user.email, read: true, write: false }],
             visibility: 'private',
         });
 
-        // A member sees the team drive itself, so the entry by name adds no Shared with me row.
+        await drainHomeDeliveries();
+
+        // The share lists it without the teams too, so with them both the share and the team drive answer it.
         const personal = await assertJson<DrivePath[]>(
             await mimeList(ctx.bob.user.sessionToken, ctx.bob.user.id, false),
         );
-        expect(personal.some((p) => p.id === dedupeDoc.id)).toBe(false);
+        expect(personal.some((p) => p.id === dedupeDoc.id)).toBe(true);
 
         const items = await assertJson<DrivePath[]>(await mimeList(ctx.bob.user.sessionToken, ctx.bob.user.id, true));
         const matches = items.filter((p) => p.id === dedupeDoc.id);

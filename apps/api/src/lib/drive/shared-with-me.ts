@@ -10,7 +10,6 @@ import { getEigenDocInfoByType, isFolderType, stripEigenExtension } from '@works
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { aclGrants } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { and, asc, eq } from 'drizzle-orm';
 import type { Home } from '../home';
@@ -33,10 +32,8 @@ export async function receiveSharedPathChange(
 ): Promise<void> {
     const displayName = stripEigenExtension(path.name);
     const memberships = await getMemberships(home.user.id);
-    // An owner, and a member of the team that owns the path, see it in their own drive already.
-    const owner = parseOwnerId(path.ownerId);
-    const owns = path.ownerId === home.user.id || (owner.type === 'team' && memberships.teamIds.includes(owner.id));
-    if (owns || !aclGrants(newACL, callerOf(home.user, memberships), 'read')) {
+    // A share with a team reaches all its members, the path's owner included, who has it in their own drive already.
+    if (path.ownerId === home.user.id || !aclGrants(newACL, callerOf(home.user, memberships), 'read')) {
         const removed = sharedDb
             .delete(sharedPaths)
             .where(
@@ -50,9 +47,8 @@ export async function receiveSharedPathChange(
             .get();
         if (!removed) return;
         home.broadcast(buildDriveEvent(SSEventType.DRIVE_ACL_UNSHARED, path));
-        // A user who left a share did it themselves, and one who now sees the path in their own drive lost nothing,
-        // so neither gets a notice.
-        if (!owns && actor !== referenceOfUser(home.user)) {
+        // A user who left a share did it themselves.
+        if (actor !== referenceOfUser(home.user)) {
             home.notify({
                 type: 'unshare',
                 actor,
@@ -87,15 +83,11 @@ export async function receiveSharedPathChange(
     });
 }
 
-// A row from before the user joined the team that owns the path stays, so the user's teams are left out here: their
-// paths show in the team drive.
 export async function listSharedWithMe(sharedDb: SharedDb, user: User, mimeTypePrefix = ''): Promise<DrivePath[]> {
     const rows = sharedDb.select().from(sharedPaths).orderBy(asc(sharedPaths.sharedAt)).all();
     if (rows.length === 0) return [];
     const memberships = await getMemberships(user.id);
-    const teams = new Set<string>(memberships.teamIds.map(teamOwnerId));
-    const others = rows.filter((row) => !teams.has(row.ownerId));
-    return (await readVisiblePaths(user, memberships, others, mimeTypePrefix)).map(({ path }) => path);
+    return (await readVisiblePaths(user, memberships, rows, mimeTypePrefix)).map(({ path }) => path);
 }
 
 // Asks each owner once for all of its rows, and keeps the rows' order, each visible path beside its row.
