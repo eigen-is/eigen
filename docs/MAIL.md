@@ -118,6 +118,10 @@ The file also keeps what never goes out. The Bcc stays, as in any client's Sent 
 
 A save to a message that is no longer a draft answers 409, under the same lock as the write. So a stale tab can't pull a sent message back into Drafts, and a send replayed after it finished can't mail twice, unless a colleague saved the draft while it went out. The client picks the draft's id, which names a file, so an id `isSafePathSegment` refuses is a 400. It is never mapped to a safe name, since two mapped ids could land on one file.
 
+A save always lands in Drafts, wherever the draft was: when a colleague moves a draft to Trash while you type in it, your text must not go with it. So before the app moves or deletes the draft that is open, its composer saves the last edit, and the move waits for that answer. The other way round, the closing save would bring a deleted draft back. When that save fails, the draft stays where it is and the toast says why. A drop on a folder in the sidebar leaves the composer open, so the composer saves as the drag starts, and typing on after the drop brings the draft back to Drafts.
+
+Accepted: the sidebar's move doesn't wait for that save, so when a drag is quicker than the save, the draft is back in Drafts, with its edit. Reopen if people see it happen.
+
 When a mail client edits a draft, it saves a new message and deletes the old one. A composer that started that draft, such as a reply still open, writes the old id again on its next save, so there are two drafts and no text is lost (`mail-draft-file.test.ts`).
 
 Accepted: two tabs with one draft open, or two members of a team mailbox, overwrite each other, and two sends of one draft at the same moment both mail. Reopen if people lose draft text this way.

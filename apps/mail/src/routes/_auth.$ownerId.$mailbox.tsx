@@ -244,9 +244,7 @@ function MailRoute() {
 
     const detailToolbar = isMissing ? null : isComposing ? (
         <EmailDraftToolbar
-            onDelete={() =>
-                isEmailDraft(selectedEmail) && actions.handleDeleteEmail(selectedEmail).then(confirmIfNeeded)
-            }
+            onDelete={() => selectedEmail && confirmIfNeeded(actions.handleDeleteEmailsByIds([selectedEmail.id]))}
             onAttach={() => setFilePickerOpen(true)}
             isSending={isSending}
             isAttaching={isAttaching}
@@ -281,6 +279,7 @@ function MailRoute() {
             // A compose session stays mounted across auto-save's URL update. An open
             // draft keys on its id, because the editor reads its content on mount only.
             key={mode === 'compose' ? `compose-${composeSessionKey ?? 'fresh'}` : (selectedEmail?.id ?? 'empty')}
+            ref={actions.composerRef}
             email={isEmailDraft(selectedEmail) ? selectedEmail : null}
             prefillDraft={prefillDraft}
             forwardedParts={forwardedParts}
@@ -339,8 +338,9 @@ function MailRoute() {
                     destructive
                 />
             )}
-            {/* display:contents, so the ref hangs on a real node without changing the layout. */}
-            <div ref={mailSurfaceRef} className="contents">
+            {/* display:contents, so the ref hangs on a real node without changing the layout. The sidebar moves a message
+                dropped on a folder and knows no composer, so a drag saves the open draft as it starts. */}
+            <div ref={mailSurfaceRef} className="contents" onDragStart={actions.saveComposer}>
                 <ListDetailLayout
                     listToolbar={listToolbar}
                     detail={detail}

@@ -42,7 +42,8 @@ import { useDialogOpen, useMenuOpen } from '@workspace/ui/hooks/use-dialog-open'
 import { useFileDropTarget } from '@workspace/ui/hooks/use-file-drop-target';
 import { useFilePasteTarget } from '@workspace/ui/hooks/use-file-paste-target';
 import { Paperclip, Send, Trash2 } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import type { Ref } from 'react';
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from 'react';
 import { DraftAttachments } from './draft-attachments';
 import type { DraftToSend } from './hooks/use-draft';
 import { useDraft } from './hooks/use-draft';
@@ -84,7 +85,10 @@ const RECIPIENT_FIELDS = [
 
 const MISSING = { to: 'Add at least one recipient', subject: 'Add a subject or a message' } as const;
 
+export type EmailDraftHandle = { save: () => Promise<void> };
+
 type EmailDraftProps = {
+    ref?: Ref<EmailDraftHandle>;
     email: EmailDraftType | null;
     // Quoted body / subject / recipients for reply/forward. useDraft reads it once on mount
     // and seeds its fingerprint from it, so no save fires until the user actually edits.
@@ -118,6 +122,7 @@ type EmailDraftProps = {
 };
 
 export function EmailDraft({
+    ref,
     email,
     prefillDraft,
     forwardedParts,
@@ -162,6 +167,7 @@ export function EmailDraft({
         removeAttachment,
         removeDriveReference,
         isSendable,
+        save,
         flushAndGetDraft,
         refreshAttachments,
         disableSaves,
@@ -175,6 +181,7 @@ export function EmailDraft({
         onSave: onAutoSave,
         onDraftIdAssigned,
     });
+    useImperativeHandle(ref, () => ({ save }));
 
     // How many attaches are on their way. Their chips show only once they end, so Send waits for them.
     const [transfers, setTransfers] = useState(0);

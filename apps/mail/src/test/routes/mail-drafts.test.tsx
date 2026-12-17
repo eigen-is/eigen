@@ -1,6 +1,7 @@
 // A draft from its list row to the server and back, over the real hooks and a server of our own that keeps drafts as
 // Eigen's does: a save writes the whole draft into Drafts, wherever it was. A draft opens on what the server has, so
-// nothing a colleague or another tab saved since is written over, whether or not this tab heard of it.
+// nothing a colleague or another tab saved since is written over, whether or not this tab heard of it. A draft moved or
+// deleted while its composer is open takes the last edit along and stays where it went.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { QueryClient } from '@tanstack/react-query';
 import { waitUntil } from '@workspace/lib/test/wait-until';
@@ -63,11 +64,18 @@ const server = {
     refuses: new Set<string>(),
 };
 
+function put(id: string, change: Partial<EmailDraft>) {
+    const email = server.mail.get(id);
+    if (email) server.mail.set(id, { ...email, ...change });
+}
+
 function answer(method: string, route: string, body: string): unknown {
     if (route === 'mailboxes') {
         return [
             { path: 'INBOX', flags: ['\\Inbox'], total: 0, unread: 0 },
             { path: 'Drafts', flags: ['\\Drafts'], total: 2, unread: 0 },
+            { path: 'Trash', flags: ['\\Trash'], total: 0, unread: 0 },
+            { path: 'Projects', flags: [], total: 0, unread: 0 },
         ];
     }
     if (route.startsWith('mailbox/')) {
@@ -84,6 +92,16 @@ function answer(method: string, route: string, body: string): unknown {
         const { subject = '', html = '', text = '', from, to } = mail;
         server.mail.set(id, draft(id, subject, text, { html, from, to, attachments }));
         return server.mail.get(id);
+    }
+    if (route === 'message/move') {
+        const { ids, mailbox }: { ids: string[]; mailbox: string } = JSON.parse(body);
+        for (const id of ids) put(id, { mailbox });
+        return { failed: [] };
+    }
+    if (route === 'message/delete') {
+        const { ids }: { ids: string[] } = JSON.parse(body);
+        for (const id of ids) server.mail.delete(id);
+        return { failed: [] };
     }
     if (route.startsWith('message/')) return server.mail.get(route.slice('message/'.length));
     return undefined;
@@ -152,7 +170,7 @@ const settle = (action: () => void) =>
         await new Promise((resolve) => setTimeout(resolve, 20));
     });
 
-async function openDrafts() {
+async function openMailbox(mailbox = 'drafts') {
     const auth = {
         isAuthenticated: true,
         isLoading: false,
@@ -160,7 +178,7 @@ async function openDrafts() {
         login: async () => ({ success: true }),
         logout: async () => {},
     };
-    const history = createMemoryHistory({ initialEntries: [`/${ME}/drafts`] });
+    const history = createMemoryHistory({ initialEntries: [`/${ME}/${mailbox}`] });
     const router = createRouter({ routeTree, history, context: { auth } });
     await router.load();
     ({ unmount } = await renderInDocument(
@@ -201,13 +219,54 @@ async function menuItem(subject: string, label: string) {
     return item();
 }
 
-const shows = (text: string) => document.body.textContent?.includes(text) === true;
-function subjectField(): HTMLInputElement {
-    const element = document.getElementById('subject');
-    if (!(element instanceof HTMLInputElement)) throw new Error('no composer');
-    return element;
+async function moveToFolder(subject: string, folder: string) {
+    const menu = await menuItem(subject, 'Move to folder');
+    await act(async () => menu?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
+    const item = () => [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === folder);
+    await waitUntil(() => item() !== undefined, `the folder ${folder}`);
+    await click(item());
 }
-const composer = () => waitUntil(() => document.getElementById('subject') !== null, 'the composer');
+async function drag(subject: string, folder: string) {
+    const carried = new Map<string, string>();
+    const dataTransfer = {
+        setData: (type: string, data: string) => carried.set(type, data),
+        getData: (type: string) => carried.get(type) ?? '',
+        get types() {
+            return [...carried.keys()];
+        },
+    };
+    const fire = (target: Element | null | undefined, name: string) =>
+        settle(() => {
+            if (!target) throw new Error(`nothing to ${name}`);
+            const event = new Event(name, { bubbles: true, cancelable: true });
+            target.dispatchEvent(Object.assign(event, { dataTransfer }));
+        });
+    await fire(row(subject)?.closest('[draggable="true"]'), 'dragstart');
+    const target = [...document.querySelectorAll('a')].find((link) => link.textContent === folder);
+    await fire(target, 'dragenter');
+    await fire(target, 'drop');
+}
+// The confirm's button, and not the toolbar's of the same name.
+async function confirmDelete() {
+    const confirm = () =>
+        [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === 'Delete');
+    await waitUntil(() => confirm() !== undefined, 'the question');
+    await click(confirm());
+}
+
+const shows = (text: string) => document.body.textContent?.includes(text) === true;
+function subjectField(): HTMLInputElement | undefined {
+    const element = document.getElementById('subject');
+    return element instanceof HTMLInputElement ? element : undefined;
+}
+// What the composer's subject says, or undefined with no composer open.
+const subject = () => subjectField()?.value;
+const composer = () => waitUntil(() => subject() !== undefined, 'the composer');
+async function typeSubject(text: string) {
+    const field = subjectField();
+    if (!field) throw new Error('no composer');
+    await type(field, text);
+}
 const written = () => document.querySelector('[contenteditable="true"]')?.textContent;
 
 describe('a draft someone saved after this tab closed it', () => {
@@ -245,7 +304,7 @@ describe('a draft someone saved after this tab closed it', () => {
         ['lost the stream and got it back', (client) => client.invalidateQueries()],
         ['heard nothing', () => {}],
     ])('opens as it is now, in a tab that %s', async (_what, hear) => {
-        await openDrafts();
+        await openMailbox();
         await click(row('Offer'));
         await composer();
         await click(button('Close'));
@@ -255,12 +314,12 @@ describe('a draft someone saved after this tab closed it', () => {
         hold('GET message/offer');
         await click(row('Offer'));
         expect(document.querySelector('[aria-label="Loading"]')).not.toBeNull();
-        expect(document.getElementById('subject')).toBeNull();
+        expect(subject()).toBeUndefined();
         await release('GET message/offer');
         await composer();
         expect(written()).toBe('What Bob wrote');
 
-        await type(subjectField(), 'Our offer');
+        await typeSubject('Our offer');
         await click(button('Close'));
         expect(server.mail.get('offer')).toMatchObject({
             subject: 'Our offer',
@@ -271,7 +330,7 @@ describe('a draft someone saved after this tab closed it', () => {
     });
 
     test("opens as it is now from the browser's Forward", async () => {
-        const page = await openDrafts();
+        const page = await openMailbox();
         await click(row('Offer'));
         await composer();
         await click(button('Close'));
@@ -282,17 +341,17 @@ describe('a draft someone saved after this tab closed it', () => {
     });
 
     test('opens as it is now after a forward quoted it', async () => {
-        await openDrafts();
+        await openMailbox();
         await click(await menuItem('Offer', 'Forward'));
         await composer();
         colleagueSaves();
         await click(row('Offer'));
-        await waitUntil(() => subjectField().value === 'Offer', 'the draft');
+        await waitUntil(() => subject() === 'Offer', 'the draft');
         expect(written()).toBe('What Bob wrote');
     });
 
     test('says why it does not open, and not with the text this tab had', async () => {
-        await openDrafts();
+        await openMailbox();
         await click(row('Offer'));
         await composer();
         await click(button('Close'));
@@ -300,16 +359,21 @@ describe('a draft someone saved after this tab closed it', () => {
         await click(row('Offer'));
         // The query tries once more, after a second.
         await waitUntil(() => shows('The server is busy'), 'the reason');
-        expect(document.getElementById('subject')).toBeNull();
+        expect(subject()).toBeUndefined();
     });
 });
 
+// Opens the draft and leaves an edit in it that no save has sent yet.
+async function editOffer(mailbox?: string) {
+    await openMailbox(mailbox);
+    await click(row('Offer'));
+    await composer();
+    await typeSubject('Our offer');
+}
+
 describe('a draft reopened after typing', () => {
     async function typeAndClose() {
-        await openDrafts();
-        await click(row('Offer'));
-        await composer();
-        await type(subjectField(), 'Our offer');
+        await editOffer();
         await click(button('Close'));
     }
 
@@ -318,9 +382,9 @@ describe('a draft reopened after typing', () => {
         await typeAndClose();
         await click(row('Offer'));
         await composer();
-        expect(subjectField().value).toBe('Our offer');
+        expect(subject()).toBe('Our offer');
         await release('PUT message/draft');
-        expect(subjectField().value).toBe('Our offer');
+        expect(subject()).toBe('Our offer');
     });
 
     test('shows what was typed though the closing save failed', async () => {
@@ -328,6 +392,71 @@ describe('a draft reopened after typing', () => {
         await typeAndClose();
         await click(row('Offer'));
         await composer();
-        expect(subjectField().value).toBe('Our offer');
+        expect(subject()).toBe('Our offer');
+    });
+});
+
+describe('a draft that goes while an edit in its composer is not saved yet', () => {
+    test.each<[string, string, () => Promise<unknown>]>([
+        ["the composer's Delete", 'Trash', () => click(button('Delete'))],
+        ["the list's Delete", 'Trash', async () => click(await menuItem('Offer', 'Delete'))],
+        ["the list's Archive", 'Archive', async () => click(await menuItem('Offer', 'Archive'))],
+        ["the list's Move to folder", 'Projects', () => moveToFolder('Offer', 'Projects')],
+    ])('by %s stays in %s, with the edit', async (_what, mailbox, go) => {
+        await editOffer();
+        await go();
+        await waitUntil(() => subject() === undefined, 'the composer to close');
+        expect(server.mail.get('offer')).toMatchObject({ mailbox, subject: 'Our offer' });
+        expect(server.asked.slice(-2)).toEqual(['PUT message/draft', 'PUT message/move']);
+    });
+
+    test('and is dropped on Drafts keeps its row', async () => {
+        await openMailbox();
+        await drag('Offer', 'Drafts');
+        expect(server.asked).toContain('PUT message/move');
+        expect(row('Offer')).toBeDefined();
+    });
+
+    // The sidebar moves it and leaves the composer open, as it leaves a message open.
+    test('by a drop on Trash stays there, with the edit, when its composer closes', async () => {
+        await editOffer();
+        await drag('Offer', 'Trash');
+        await click(button('Close'));
+        expect(server.mail.get('offer')).toMatchObject({ mailbox: 'Trash', subject: 'Our offer' });
+    });
+
+    test('for good, from Trash, does not come back', async () => {
+        put('offer', { mailbox: 'Trash' });
+        await editOffer('trash');
+        await click(button('Delete'));
+        await confirmDelete();
+        await waitUntil(() => subject() === undefined, 'the composer to close');
+        expect(server.mail.has('offer')).toBe(false);
+    });
+
+    test('waits for a save on its way', async () => {
+        await editOffer();
+        hold('PUT message/draft');
+        await click(button('Delete'));
+        expect(server.asked).not.toContain('PUT message/move');
+        await release('PUT message/draft');
+        expect(server.mail.get('offer')).toMatchObject({ mailbox: 'Trash', subject: 'Our offer' });
+    });
+
+    test('stays in Drafts when the edit cannot be saved', async () => {
+        await editOffer();
+        server.refuses.add('PUT message/draft');
+        await click(button('Delete'));
+        expect(server.asked).toContain('PUT message/draft');
+        expect(server.asked).not.toContain('PUT message/move');
+        expect(row('Offer')).toBeDefined();
+    });
+
+    test('stays in Drafts with the edit when the move fails', async () => {
+        await editOffer();
+        server.refuses.add('PUT message/move');
+        await click(button('Delete'));
+        expect(server.mail.get('offer')).toMatchObject({ mailbox: 'Drafts', subject: 'Our offer' });
+        await waitUntil(() => row('Our offer') !== undefined, 'the row to come back');
     });
 });

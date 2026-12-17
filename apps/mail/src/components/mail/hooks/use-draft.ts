@@ -84,6 +84,7 @@ type Draft = {
     isSendable: boolean;
     disableSaves: () => void;
     enableSaves: () => void;
+    save: () => Promise<void>;
     flushAndGetDraft: () => Promise<DraftToSend>;
     refreshAttachments: () => Promise<void>;
 };
@@ -184,6 +185,9 @@ export function useDraft({
         enableSaves: () => {
             disabledRef.current = false;
         },
+
+        // Sends an edit the server hasn't got yet, and fails when the server refuses it.
+        save: () => runSave(),
 
         // Saves stay enabled: the caller disables them only once it commits to sending.
         flushAndGetDraft: async (): Promise<DraftToSend> => {
