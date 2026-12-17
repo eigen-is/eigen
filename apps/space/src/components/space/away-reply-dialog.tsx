@@ -61,7 +61,7 @@ function AwayReplyForm({ reply }: { reply: AwayReply | undefined }) {
         >
             <SwitchRow
                 label="Send an away reply"
-                description="Each sender's first mail to you gets it once. Replies go out only while the spam filter is on."
+                description="Each sender's first mail gets it once. Only sent while the spam filter is on."
                 checked={fields.on}
                 onChange={(on) => edit({ on })}
             />
