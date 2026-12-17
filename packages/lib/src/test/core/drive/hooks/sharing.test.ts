@@ -149,9 +149,9 @@ describe('the sharing reads', () => {
 
 // Postfix refuses a deactivated colleague's address, so a mail to the collaborators can reach only some of them.
 describe('useEmailCollaborators', () => {
-    test.each([
-        { failedRecipients: [], success: [['Email sent']], error: [] },
-        { failedRecipients: ['ada@example.com'], success: [], error: [['Delivery to ada@example.com failed']] },
+    test.each<{ failedRecipients: string[]; success: string[]; error: string[] }>([
+        { failedRecipients: [], success: ['Email sent'], error: [] },
+        { failedRecipients: ['ada@example.com'], success: [], error: ['Delivery to ada@example.com failed'] },
     ])('tells who the mail did not reach: $failedRecipients', async ({ failedRecipients, success, error }) => {
         g.fetch = async () => Response.json({ failedRecipients });
         const succeeded = spyOn(toast, 'success').mockReturnValue('');
@@ -166,8 +166,8 @@ describe('useEmailCollaborators', () => {
             await latest.mutateAsync({ pathId: 'doc', subject: '', message: 'Hi', sendCopyToSelf: false });
         });
         await unmount();
-        expect(succeeded.mock.calls).toEqual(success);
-        expect(failed.mock.calls).toEqual(error);
+        expect(succeeded.mock.calls.map(([message]) => String(message))).toEqual(success);
+        expect(failed.mock.calls.map(([message]) => String(message))).toEqual(error);
         succeeded.mockRestore();
         failed.mockRestore();
     });
