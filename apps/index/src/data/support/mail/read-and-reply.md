@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, email, reply, forward]
 related: [mail/compose-and-send, mail/get-started]
 order: 20
-updated: 2026-12-15
+updated: 2026-12-17
 ---
 
 Read a message, then write back to the sender, to everyone on it, or pass it on to someone new. Each of these opens a draft for you to finish: nothing goes out until you click **Send**.
@@ -28,6 +28,8 @@ To close the message, click **Close** (the **X**) at the right of the toolbar, o
 1. Click **Reply** in the toolbar above the message.
 2. Type your reply above the quoted message. The sender is already in **To**.
 3. Click **Send**.
+
+To answer between the lines, click at the end of a line in the quoted message and press Enter. Your answer goes on a line of its own, and the quote continues below it.
 
 ## Reply to everyone
 

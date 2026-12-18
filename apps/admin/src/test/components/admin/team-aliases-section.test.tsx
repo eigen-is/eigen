@@ -61,13 +61,13 @@ test('counts and lists the addresses, and says where their mail goes', async () 
     const section = await render();
     expect(section.textContent).toContain('Email aliases (2)');
     expect(section.textContent).toContain('Mail sent to an alias arrives just like mail sent to sales@test.eigen.is.');
-    expect(section.textContent).not.toContain('Replies');
+    expect(section.textContent).not.toContain('write from');
     for (const alias of COPIES.aliases) expect(section.textContent).toContain(alias);
 });
 
-test('of a team mailbox says that replies come from the main address', async () => {
+test('of a team mailbox says that members can write from an alias', async () => {
     settings = { ...COPIES, mailbox: true };
-    expect((await render()).textContent).toContain('Replies still come from that address.');
+    expect((await render()).textContent).toContain('Members can also write from an alias.');
 });
 
 test('with none says so, and Add opens the dialog', async () => {

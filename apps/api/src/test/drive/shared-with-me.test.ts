@@ -231,7 +231,7 @@ describe('Shared with me reads each row from its owner', () => {
     });
 });
 
-describe('Shared with me never lists what the user owns', () => {
+describe('Shared with me and the drives a user is in', () => {
     let ctx: TestContext;
     let teamId: string;
 
@@ -277,69 +277,49 @@ describe('Shared with me never lists what the user owns', () => {
         expect((await listedAndBell(ctx.bob.user.sessionToken, ctx.bob.user.id, name))[0]).toBe(true);
     });
 
-    test('a team file shared with a member by address stays in the team drive only', async () => {
-        const owner = teamOwnerId(teamId);
-        const team = await getHome(owner);
+    async function teamFileSharedWith(id: string): Promise<DrivePath> {
+        const team = await getHome(teamOwnerId(teamId));
         const { user: alice } = await getHome(ctx.alice.user.id);
-        const mountId = await firstMountId(ctx.alice.user.sessionToken, owner);
-        const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, owner, mountId, 'root');
+        const mountId = await firstMountId(ctx.alice.user.sessionToken, team.user.id);
+        const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, team.user.id, mountId, 'root');
         const name = `${crypto.randomUUID()}.txt`;
         const file = await team.drive.createFileFromData(mountId, root.id, name, 'text/plain', Buffer.from('x'), alice);
-        const add = [{ id: ctx.bob.user.email, read: true, write: false }];
+        const add = [{ id, read: true, write: false }];
         await team.drive.updateACLDelta(mountId, file.id, { add }, undefined, undefined, alice);
         await drainHomeDeliveries();
+        return file;
+    }
 
-        expect(await listedAndBell(ctx.bob.user.sessionToken, ctx.bob.user.id, name)).toEqual([false, []]);
+    test('a team file shared with a member by name lists for them, also after they leave the team', async () => {
+        const member = await freshUser('Leaver');
+        await addMember(ctx, teamId, member.id);
+        const file = await teamFileSharedWith(member.id);
+        const shared = [`${ctx.alice.user.name} shared a file`];
+        expect(await listedAndBell(member.sessionToken, member.id, file.name)).toEqual([true, shared]);
+
+        const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ teamId, userId: member.id, organizationId: getServerConfig()?.orgId }),
+        });
+        await assertJson(removed);
+        await drainHomeDeliveries();
+
+        expect(await listedAndBell(member.sessionToken, member.id, file.name)).toEqual([true, shared]);
     });
 
-    test('a share from before joining the team leaves without a notice, and a real unshare still tells', async () => {
-        const owner = teamOwnerId(teamId);
-        const team = await getHome(owner);
-        const alice = await getHome(ctx.alice.user.id);
-        const charlie = await getHome(ctx.charlie.user.id);
-        const mountId = await firstMountId(ctx.alice.user.sessionToken, owner);
-        const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, owner, mountId, 'root');
-        const name = `${crypto.randomUUID()}.txt`;
-        const file = await team.drive.createFileFromData(
-            mountId,
-            root.id,
-            name,
-            'text/plain',
-            Buffer.from('x'),
-            alice.user,
-        );
-        const add = [{ id: ctx.charlie.user.email, read: true, write: false }];
-        await team.drive.updateACLDelta(mountId, file.id, { add }, undefined, undefined, alice.user);
-        await drainHomeDeliveries();
-        const sharedDb = await getSharedDatabase(charlie);
-        const row = () => sharedDb.select().from(sharedPaths).where(eq(sharedPaths.pathId, file.id)).get();
-        expect(row()?.ownerId).toBe(owner);
-        await addMember(ctx, teamId, ctx.charlie.user.id);
-        await drainHomeDeliveries();
+    test('someone who shares a team file with another of their teams gets no notice, and that team does', async () => {
+        const orgId = getServerConfig()?.orgId;
+        if (!orgId) throw new Error('the test server has no org');
+        const otherTeam = await createTeam(ctx, orgId, `Other ${crypto.randomUUID()}`);
+        const colleague = await freshUser('Colleague');
+        for (const id of [ctx.alice.user.id, colleague.id]) await addMember(ctx, otherTeam, id);
+        const { name } = await teamFileSharedWith(teamOwnerId(otherTeam));
 
-        const write = [{ id: ctx.charlie.user.id, read: true, write: true }];
-        await team.drive.updateACLDelta(mountId, file.id, { add: write }, undefined, undefined, alice.user);
-        await drainHomeDeliveries();
-        expect(row()).toBeUndefined();
-        const [, titles] = await listedAndBell(ctx.charlie.user.sessionToken, ctx.charlie.user.id, name);
-        expect(titles.filter((title) => title.endsWith('removed your access'))).toEqual([]);
-
-        const rootId = (await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, 'root')).id;
-        const other = `${crypto.randomUUID()}.txt`;
-        const own = await alice.drive.createFileFromData(
-            MOUNT,
-            rootId,
-            other,
-            'text/plain',
-            Buffer.from('x'),
-            alice.user,
-        );
-        await alice.drive.updateACLDelta(MOUNT, own.id, { add }, undefined, undefined, alice.user);
-        await drainHomeDeliveries();
-        const remove = [ctx.charlie.user.id];
-        await alice.drive.updateACLDelta(MOUNT, own.id, { remove }, undefined, undefined, alice.user);
-        await drainHomeDeliveries();
-        const [, otherTitles] = await listedAndBell(ctx.charlie.user.sessionToken, ctx.charlie.user.id, other);
-        expect(otherTitles.filter((title) => title.endsWith('removed your access'))).toHaveLength(1);
+        expect(await listedAndBell(ctx.alice.user.sessionToken, ctx.alice.user.id, name)).toEqual([true, []]);
+        expect(await listedAndBell(colleague.sessionToken, colleague.id, name)).toEqual([
+            true,
+            [`${ctx.alice.user.name} shared a file`],
+        ]);
     });
 });

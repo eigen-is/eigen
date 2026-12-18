@@ -1,8 +1,11 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { EXPORT_SUMMARY_HEADER } from '@workspace/lib/types/drive-convert';
-import { authedRequest, driveGet, driveUpload, getTestContext } from './setup';
+import { app } from '../app';
+import { getUserByEmail } from '../lib/user';
+import { davRequest } from './dav-test-helpers';
+import { authedRequest, call, driveGet, driveUpload, getTestContext, listenOnPort, stopListening } from './setup';
 
 describe('CORS', () => {
     test('a cross-origin download exposes its Content-Disposition and an export summary, so the dev client reads both', async () => {
@@ -28,6 +31,121 @@ describe('CORS', () => {
     });
 });
 
+const FOREIGN_ORIGIN = 'https://evil.test.eigen.is';
+const REFUSAL = 'Only a page of this server may do this';
+
+// A browser sends the session cookie from a page on a sibling subdomain, such as a login system's, and a form there can
+// post to every route without asking CORS first.
+describe('A request with the session cookie', () => {
+    const refused = [
+        { from: 'a page of another site', origin: FOREIGN_ORIGIN },
+        { from: 'a sandboxed page', origin: 'null' },
+    ];
+    const accepted = [
+        { from: "an app's own page", headers: { Origin: 'https://test.eigen.is' } },
+        { from: 'a client that is no browser', headers: undefined },
+    ];
+
+    async function postAdminForm(headers?: Record<string, string>) {
+        const { user } = (await getTestContext()).alice;
+        const email = `form-${crypto.randomUUID()}@test.eigen.is`;
+        const res = await authedRequest(user.sessionToken, '/settings/users', {
+            method: 'POST',
+            headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ name: 'Form Admin', email, password: 'testpassword123', role: 'admin' }),
+        });
+        return { res, email };
+    }
+
+    test.each(refused)('from $from makes no admin', async ({ origin }) => {
+        const admin = await postAdminForm({ Origin: origin });
+        expect(admin.res.status).toBe(403);
+        expect(await admin.res.text()).toBe(REFUSAL);
+        expect(await getUserByEmail(admin.email)).toBeNull();
+    });
+
+    test.each(accepted)('from $from makes the admin', async ({ headers }) => {
+        const admin = await postAdminForm(headers);
+        expect(admin.res.status).toBe(200);
+        expect(await getUserByEmail(admin.email)).not.toBeNull();
+    });
+
+    test('from a page of another site still reads, but CORS keeps the answer from the page', async () => {
+        const { user } = (await getTestContext()).alice;
+        const res = await authedRequest(user.sessionToken, `/drive/${user.id}/default/root`, {
+            headers: { Origin: FOREIGN_ORIGIN },
+        });
+        expect(res.status).toBe(200);
+        expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    });
+});
+
+// The page's maker asked for the code, so the visitor would work in an account its maker can open too.
+test('a page of another site cannot sign a visitor in as its own guest', async () => {
+    const email = `visitor-${crypto.randomUUID()}@example.com`;
+    for (const [path, fields] of [
+        ['/guest-auth/request-otp', { email }],
+        ['/guest-auth/verify-otp', { email, otp: '000000' }],
+    ] as const) {
+        const res = await app.handle(
+            new Request(`http://localhost${path}`, {
+                method: 'POST',
+                headers: { Origin: FOREIGN_ORIGIN, 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: new URLSearchParams(fields),
+            }),
+        );
+        expect({ path, status: res.status }).toEqual({ path, status: 403 });
+        expect(await res.text()).toBe(REFUSAL);
+    }
+});
+
+test('a WebDAV client that names an origin of its own writes with its password', async () => {
+    const { user } = (await getTestContext()).alice;
+    const href = `/webdav/${user.id}/default/origin-${crypto.randomUUID()}.txt`;
+    const put = await davRequest('PUT', href, {
+        email: user.email,
+        headers: { Origin: FOREIGN_ORIGIN },
+        body: 'written',
+    });
+    expect(put.status).toBe(201);
+    expect(await (await davRequest('GET', href, { email: user.email })).text()).toBe('written');
+});
+
+// Needs a real listening server, since only that upgrades a request.
+describe('A WebSocket', () => {
+    let port: number | undefined;
+
+    beforeAll(() => {
+        port = listenOnPort();
+    });
+
+    afterAll(async () => {
+        await stopListening();
+    });
+
+    test.each([
+        { from: "an app's own page", origin: 'http://localhost:3001', opens: true },
+        { from: 'a client that is no browser', origin: undefined, opens: true },
+        { from: 'a page of another site', origin: FOREIGN_ORIGIN, opens: false },
+        { from: 'a sandboxed page', origin: 'null', opens: false },
+    ])('from $from: opens is $opens', async ({ origin, opens }) => {
+        const { user } = (await getTestContext()).alice;
+        const cookie = `better-auth.session_token=${user.sessionToken}`;
+        // Bun's WebSocket takes headers, which the DOM type the compiler sees does not know. The document need not
+        // exist: its check comes after the upgrade.
+        const ws: WebSocket = Reflect.construct(WebSocket, [
+            `ws://localhost:${port}/ws/collab/${user.id}/default/${crypto.randomUUID()}`,
+            { headers: origin === undefined ? { cookie } : { cookie, origin } },
+        ]);
+        const opened = await new Promise<boolean>((resolve) => {
+            ws.onopen = () => resolve(true);
+            ws.onclose = () => resolve(false);
+        });
+        ws.close();
+        expect(opened).toBe(opens);
+    });
+});
+
 // A 429 on the session check reads as signed out in the app, so a burst of other requests must never lock it out.
 describe('The rate limit', () => {
     test('counts an ordinary request but leaves the session check to better-auth', async () => {
@@ -39,6 +157,50 @@ describe('The rate limit', () => {
         const session = await authedRequest(user.sessionToken, '/auth/get-session');
         expect(session.status).toBe(200);
         expect(session.headers.get('RateLimit-Limit')).toBeNull();
+    });
+
+    test('leaves out the event stream, but no other path that ends in /events', async () => {
+        const { user } = (await getTestContext()).alice;
+        const stream = await authedRequest(user.sessionToken, `/sse/${user.id}/events`);
+        await stream.body?.cancel();
+        expect(stream.status).toBe(200);
+        expect(stream.headers.get('RateLimit-Limit')).toBeNull();
+
+        const root = await driveGet(user.sessionToken, user.id, 'default', 'root');
+        const file = new File(['hello'], `${crypto.randomUUID()}.txt`, { type: 'text/plain' });
+        const { id } = await driveUpload(user.sessionToken, user.id, 'default', root.id, file);
+        const embed = await authedRequest(user.sessionToken, `/drive/${user.id}/default/file/${id}/embed/events`);
+        expect(embed.status).toBe(200);
+        expect(embed.headers.get('RateLimit-Limit')).toBe(String(RATE_LIMIT_PER_MINUTE));
+
+        // The limit counts a request before its body is checked, so an empty one will do.
+        const calendar = await call(user, 'POST', `/calendar/${user.id}/calendars/any/events`, {});
+        expect(calendar.status).toBe(422);
+        expect(calendar.headers.get('RateLimit-Limit')).toBe(String(RATE_LIMIT_PER_MINUTE));
+    });
+
+    test('a refused request earns no extra ones', async () => {
+        const { user } = (await getTestContext()).alice;
+        const address = { 'X-Real-IP': `2001:db8:${crypto.randomUUID().slice(0, 4)}::1` };
+        const remaining = async () => {
+            const res = await authedRequest(user.sessionToken, `/mail/${user.id}/mailboxes`, { headers: address });
+            return Number(res.headers.get('RateLimit-Remaining'));
+        };
+        const before = await remaining();
+        for (let sent = 0; sent < 3; sent++) {
+            const foreign = await app.handle(
+                new Request('http://localhost/guest-auth/request-otp', {
+                    method: 'POST',
+                    headers: { ...address, Origin: FOREIGN_ORIGIN },
+                }),
+            );
+            expect(foreign.status).toBe(403);
+            const signedOut = await app.handle(
+                new Request(`http://localhost/sse/${user.id}/events`, { headers: address }),
+            );
+            expect(signedOut.status).toBe(401);
+        }
+        expect(await remaining()).toBe(before - 1);
     });
 
     test('keys on the client address, so one client at the limit leaves another one through', async () => {

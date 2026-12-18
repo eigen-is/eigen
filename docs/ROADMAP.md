@@ -16,9 +16,13 @@ The first readers of the public repository are self-hosters trying an install. N
 
 - **The zombie media sweep can remove a peer's upload** (S–M): A tab removes every `pending:` placeholder still there after 60 s (`useZombieMediaSweep`), so a peer's slow upload disappears for everyone. The fix (owner): Docs, Slides and Vector store the final file name at once, as Sheets does, and the sweep goes.
 - **The version saved before a replacing import can be gone the same day** (S, maybe a stored mark): `selectSnapshotsToPrune` (`apps/api/src/lib/versioning/retention.ts`) keeps one version per hour, so the way back from an import, a restore or a save by hand can be deleted by the next automatic version. Needs the owner's choice: keep such a version for a set time, or keep every version of the last day.
-- **A reloaded compose window shows an empty body** (S): After a reload, a window on a saved draft opens empty though the server has the text, so a save from it may lose what was typed. Likely cause, not run yet: `EmailDraft` mounts with `email={null}` while `useEmail` still loads, and `useDraft` reads the mail only once, at its mount. Reproduce it in a browser first.
+- **A draft reopened before its last save is in can lose part of it** (S): The composer opens on the tab's own copy and takes it for what the server has (`useUpdateDraft` in `packages/lib/src/core/mail/hooks/use-draft.ts`). While the closing save still runs, a file attached just before is missing from that copy and the next save drops it; after a closing save that failed, the typed text shows, but closing again saves nothing. Let the copy carry its attachments and count as unsaved.
 - **E2E multi-user collab test suite** ([proposal](proposals/PROPOSAL_E2E_COLLAB_TESTING.md)) (M): Playwright with several clients at once, in CI. Phase 1 is four Docs tests.
 - **Edits of a reader who gets write stay unsaved** (S): Someone edits offline, loses write, reconnects as a reader and gets write back on that socket: the server dropped the offline edits, so Yjs holds back all they type until a reconnect, with no warning. `useCollabDoc` could reconnect when the info's `canWrite` turns true, and the handshake sends everything again.
+
+### The server stays up
+
+- **One large request can block the server** (S): An ordinary route takes a JSON body of up to 1 GiB (`MAX_REQUEST_BODY_BYTES`) and reads it whole before it checks the login; in a small copy of our setup, 200 MB blocked everything for 1.25 s and took 1.5 GB of memory. Refuse a JSON body above a cap, such as 32 MiB, before it is parsed, while uploads, imports and DAV keep their own limits. Open: a chunked body, which names no length, and a run against a real server first.
 
 ### Polish for the first visitors
 
@@ -36,7 +40,6 @@ The help-center row goes last, so its articles cover what the rows before it bui
 Includes the bugs that lose data, leak access or can take the server down.
 
 - **Mail that lives at an existing provider** ([proposal](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md), [#32](https://github.com/eigen-is/eigen/issues/32)) (L): Eigen's Mail reads a mailbox at another provider over IMAP and sends through it, so trying Eigen doesn't mean moving your MX. The owner wants it before 1.0, and Microsoft and Google sign-in ([SSO.md](SSO.md#what-we-could-add-next)) comes first. Open: providers that only take a password.
-- **One large request can block the server** (S): An ordinary route takes a JSON body of up to 1 GiB (`MAX_REQUEST_BODY_BYTES`) and reads it whole before it checks the login; in a small copy of our setup, 200 MB blocked everything for 1.25 s and took 1.5 GB of memory. Refuse a JSON body above a cap, such as 32 MiB, before it is parsed, while uploads, imports and DAV keep their own limits. Open: a chunked body, which names no length, and a run against a real server first.
 - **A view-and-comment role** (M, stored sharing format): Commenting needs write access, so nobody can comment without being able to edit. A Commenter level between Viewer and Editor, as Google has, after a short design of what a folder passes down.
 - **CSV import and export in Sheets** (S–M): A `.csv` only previews as text. Import into a new sheet or the current tab, and export the current tab.
 - **File-descriptor budget** ([proposal](proposals/PROPOSAL_FD_BUDGET.md)) (S): With too few file handles the server crashes, or a mailbox silently stops following IMAP changes (`watchMailbox` in `apps/api/src/lib/mail/maildir-store.ts` hides the error). Phase 1 logs that failure, documents the limit and warns at startup.
@@ -71,16 +74,15 @@ The mail basics people expect on day one.
 - **Search mail by date and attachment** (S): `after:`, `before:` and `has:attachment`, as `from:` and `to:` work today. The index already holds both.
 - **Answer an invitation and save a sender from the mail** (S): An invitation in Mail only links to Calendar. Add its answer buttons, and Add to contacts on a sender.
 - **Make, rename and delete mail folders in the web app** (S–M, route): Today only an IMAP client can.
-- **Forwarding, an away reply and filter rules** (M–L, package): Space writes one Sieve script per user from three simple forms. Forwarding outside the server also needs SRS, or the receiver refuses it.
+- **Forwarding and filter rules** (M): Checks in the API's delivery, as the away reply runs, with no Sieve. What is still open is in the issues, [#76](https://github.com/eigen-is/eigen/issues/76) for forwarding and [#77](https://github.com/eigen-is/eigen/issues/77) for filters.
 - **Conversation view** (M, migration): Group the list by thread and read the whole thread in the reader.
-- **Writing from an alias, and aliases for a person** ([proposal](proposals/PROPOSAL_MAIL_ALIASES.md), [#35](https://github.com/eigen-is/eigen/issues/35)) (M, route): A team's aliases are built. Next a team mailbox writes from one of them, so `press@` answers as `press@`, and then an admin gives a person aliases too.
+- **Aliases for a person** ([proposal](proposals/PROPOSAL_MAIL_ALIASES.md), [#35](https://github.com/eigen-is/eigen/issues/35)) (M, route): A team's aliases are built, and a team mailbox writes from them. Next an admin gives a person aliases too, which needs a route and an invitation to an alias reaching that person's calendar.
 - **Autoconfig on the mail domain, and Autodiscover for Outlook** (S–M): The `autoconfig.` record that setup suggests reaches no site when mail has a domain of its own, and Outlook finds nothing. Serve both, or drop the record from setup and its article.
 
 ### Admin pack
 
 An admin runs an organisation without the command line, people who leave included.
 
-- **Bounce mail to a deactivated address** ([#38](https://github.com/eigen-is/eigen/issues/38)) (S): Mail to a deactivated person is still delivered, so a sender never learns they left. Postfix could refuse it, or answer with whom to write instead.
 - **Add users in bulk from a CSV** (S–M, route): Name, address and teams per row, each through the same create path and welcome mail.
 - **A storage quota per user** (S–M): The same shape as the team override ([QUOTA.md](QUOTA.md)).
 - **Hand a leaver's files and mail to someone else** (L): Deleting a user deletes everything they had, and nobody can transfer ownership. Needs a proposal first: moving items to another owner with their sharing and history, and a step for people who leave.
@@ -110,6 +112,7 @@ Calendar does what people do in Google Calendar every day.
 
 - **A chart in Docs, Slides and Vector keeps its numbers in a sheet of its own** ([proposal](proposals/PROPOSAL_CHART_SHEETS.md)) (L, stored version format): Formulas, undo and the full grid for a chart's numbers. A version of the document then holds that sheet too.
 - **A block of cells keeps its formulas when pasted in another tab** ([proposal](proposals/PROPOSAL_COPY_PASTE.md#1-a-block-of-cells-travels-on-the-clipboard-before-10)) (L): Today only values and some styling arrive. Planned in [SHEETS-TODO.md](SHEETS-TODO.md#clipboard-put-sheets-on-the-shared-system), waiting for the owner's answers there.
+- **OpenDocument import and export: .ods, .odt and .odp** ([#74](https://github.com/eigen-is/eigen/issues/74)) (XL): Eigen opens and saves only Microsoft's formats, while Germany wants OpenDocument as the standard for exchanging government documents by 2027. We write every reader and writer ourselves, with no package (owner). Research comes first: what all the importers and exporters can share, the docx, xlsx and pptx ones included, without over-engineering it.
 - **Copy a chart or a drawing as a picture** ([CLIPBOARD.md](CLIPBOARD.md)) (S–M): A copied chart pastes nothing into Mail, Slack or another office suite. A Copy as image row beside Download image writes a PNG.
 - **Print in Sheets, Slides, Vector and Stickies** (M): Only Docs prints its own layout; the others print the whole page, toolbar included.
 - **A Help menu with keyboard shortcuts in every editor** (M): One shared menu, last on every bar, whose ⌘/ dialog lists the shortcuts each app really uses.

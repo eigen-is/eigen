@@ -1,7 +1,8 @@
 // Mail is the mail part of a Home, a user's or a team's: the inbox, folders, drafts and sending, as the mail routes
 // and the mail app use them. It keeps the messages in a mail store and turns the changes the store
 // discovers, such as new mail arriving, into live updates and, for a user, notifications. Arriving mail
-// lands in the inbox, or in Junk when the spam filter marked it, and a move can teach that filter.
+// lands in the inbox, or in Junk when the spam filter marked it, and may get the person's away reply. A move can teach
+// that filter.
 
 import { MAIL_PAGE_SIZE } from '@workspace/lib/constants/mail';
 import {
@@ -33,7 +34,7 @@ import { isCalendarPart, isEmailDraft, mailAttachmentName } from '@workspace/lib
 import { parseReference } from '@workspace/lib/types/owner';
 import type { SSEventMail } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { addressDomain, truncateText } from '@workspace/lib/validation';
+import { addressDomain, truncateText, wireAddress } from '@workspace/lib/validation';
 import { processInboundImip, summarizeCalendarInvite } from '../calendar/imip';
 import { enforceHomeDataQuota } from '../config/enforcement';
 import { isDemo, isSpamFilterEnabled } from '../config/env';
@@ -49,8 +50,11 @@ import { MaxFileSizeExceededError, parseMultipartRequest } from '../multipart';
 import type { StorageFile } from '../storage';
 import { streamStorageFile } from '../storage';
 import type { User } from '../user';
+import { addressOwner, mailboxOf } from '../user/address-owner';
 import { calendarPersonOf } from '../user/references';
 import { grantAccessForReferences } from './access-grants';
+import type { AwayPerson } from './away-reply';
+import { sendAwayReply } from './away-reply';
 import { verifyImipSender } from './imip-auth';
 import type { PartHeaders } from './mail-parser';
 import { parseMail, splitMime } from './mail-parser';
@@ -204,7 +208,7 @@ export class Mail {
 
     public search(opts: MailSearchOptions): EmailSummary[] {
         if (!this.hasMailbox) return [];
-        // The FTS mailbox filter matches the stored value exactly, so any caller casing is canonicalised first.
+        // The FTS mailbox filter matches the stored value exactly, so any caller casing is canonicalized first.
         const mailboxes = opts.mailboxes?.map(canonicalMailbox);
         return this.store.search({ ...opts, mailboxes });
     }
@@ -217,7 +221,7 @@ export class Mail {
 
     // Without a mailbox here the address is unknown to delivery, and a 404 makes Postfix bounce rather than retry. One
     // the store has not opened yet answers 503, which makes Postfix try again.
-    public async mailboxDeliver(message: Buffer, receivedAt?: Date): Promise<string> {
+    public async mailboxDeliver(message: Buffer, receivedAt?: Date, away?: AwayPerson): Promise<string> {
         if (!isHostedAddress(this.home.mailAddress)) throw new ApiError(404, 'This account has no mailbox here');
         let parsed: ParsedMail | undefined;
         try {
@@ -233,6 +237,10 @@ export class Mail {
         // An invitation held in Junk waits for a rescue. Awaited, so the event exists before the app asks for it.
         if (parsed && !spam) {
             await this.actOnInvitation(parsed).catch((error) => console.error('iMIP processing failed:', error));
+        }
+        // Not awaited: Postfix gives up on a delivery after 30 seconds and delivers it again.
+        if (away && parsed && !spam) {
+            void sendAwayReply(away, parsed).catch((error) => console.error('mail: an away reply failed', error));
         }
         return uniqueId;
     }
@@ -426,7 +434,7 @@ export class Mail {
     // The request is the whole draft: a field it leaves out is cleared. Only the attachments live on the server alone,
     // so it names the parts to keep. A save skips one that is gone, and its answer tells the composer. A send can't.
     private async writeDraft(email: NewDraft, options: DraftUpdateOptions, sending = false): Promise<SavedDraft> {
-        const address = this.home.mailAddress;
+        const address = await this.draftFrom(email, sending);
         // A blank id counts as none, or the file would carry a `Message-ID: <@domain>`. Folded to NFC, so one spelling
         // reaches the filesystem.
         const existingId = email.id?.trim().normalize('NFC') || undefined;
@@ -501,6 +509,17 @@ export class Mail {
         return { draft, filename, bytes };
     }
 
+    // The mailbox sends from any address whose mail lands in it, the rule Postfix holds a mail app to. A save keeps any
+    // other address too, so a draft whose alias was removed still shows who it was to come from.
+    private async draftFrom(email: NewDraft, sending: boolean): Promise<string> {
+        const wanted = email.from?.value[0]?.address;
+        if (!wanted) return this.home.mailAddress;
+        const from = wireAddress(wanted);
+        if (!sending || from === this.home.mailAddress) return from;
+        if (mailboxOf(await addressOwner(from))?.ownerId === this.home.user.id) return from;
+        throw new ApiError(403, `You can't write from ${wanted}. Pick another address in From.`);
+    }
+
     public async uploadDraftAttachment(request: Request, maxSize: number): Promise<DraftAttachmentUpload> {
         try {
             const events = parseMultipartRequest(request, { maxFileSize: maxSize });
@@ -552,19 +571,19 @@ export class Mail {
         );
     }
 
-    // The user is who shares the linked files. The mail itself goes out from the account.
+    // The user is who shares the linked files. The mail itself goes out from the mailbox.
     public async messageSend(
         mailToSend: NewDraft,
         user: User,
         options: SendDraftOptions = {},
     ): Promise<SentMailResult> {
-        // The save hands back the parts' bytes for SMTP, and From pinned to the account.
+        // The save hands back the parts' bytes for SMTP, and a From this mailbox may send from.
         const saved = await this.writeDraft(mailToSend, { keepAttachments: options.keepAttachments }, true);
         const mail = saved.draft;
         const message = draftToOutboundMail(mail, this.home.mailAddress);
         const allRecipients = [...message.to, ...(message.cc ?? []), ...(message.bcc ?? [])];
 
-        // Pre-bake bodies: a guest's copy personalises its links off this base, the members' copy bakes bare ones.
+        // Pre-bake bodies: a guest's copy personalizes its links off this base, the members' copy bakes bare ones.
         const refs = mail.driveReferences ?? [];
         const baseHtml = message.html || '';
         const baseText = message.text;
@@ -598,7 +617,7 @@ export class Mail {
         const guests = allRecipients.filter((r) => !isMemberDomainAddress(r.address));
         const failedRecipients: string[] = [];
 
-        // Personalising re-sends every attachment per guest, so an unbounded fan-out stalls the MTA and the browser.
+        // Personalizing re-sends every attachment per guest, so an unbounded fan-out stalls the MTA and the browser.
         const fanOutBytes =
             guests.length * (message.attachments ?? []).reduce((sum, a) => sum + Buffer.byteLength(a.content), 0);
 

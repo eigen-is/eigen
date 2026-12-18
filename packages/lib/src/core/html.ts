@@ -21,6 +21,11 @@ export function textToParagraphHtml(text: string): string {
         .join('');
 }
 
+// A light editor writes a blank line as an empty paragraph, which a mail client draws with no height at all.
+export function showBlankLines(html: string): string {
+    return html.replaceAll('<p></p>', '<p><br></p>');
+}
+
 // Browser code uses `htmlToPlainText` from ./html-dom; this regex variant is for Node and Bun, where there is no
 // `document`.
 export function stripTagsServer(html: string): string {

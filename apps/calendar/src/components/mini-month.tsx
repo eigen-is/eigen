@@ -8,7 +8,7 @@ import { toLocalDateString, viewDays } from '@workspace/lib/calendar';
 import type { CalendarViewMode } from '@workspace/lib/types/calendar';
 import { DateCalendar } from '@workspace/ui/components/date-calendar';
 import { useLayout } from '@workspace/ui/components/layout/app';
-import { useNow } from './hooks/use-now';
+import { useNow } from '@workspace/ui/hooks/use-now';
 import { useShowView } from './hooks/use-show-view';
 
 export function MiniMonth({ mode, focus }: { mode?: CalendarViewMode; focus: Date }) {

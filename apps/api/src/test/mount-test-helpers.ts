@@ -1,5 +1,6 @@
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { MountConfig } from '@workspace/lib/types/mount';
+import { sql } from 'drizzle-orm';
 import { getS3Config } from '../lib/config/server-settings';
 import type { Drive } from '../lib/drive';
 import type { Mount } from '../lib/mount';
@@ -45,6 +46,18 @@ export async function overwriteFile(mount: Mount, pathId: string, data: Buffer, 
         return await mount.writeFileFromTemp(pathId, tempId, size, hash, ifMatch);
     } finally {
         await mount.cleanupTemp(tempId);
+    }
+}
+
+// Runs `fn` while every write `event` names fails, such as `UPDATE OF size ON paths`, as a full or failing disk does.
+export async function withFailingWrite(mount: Mount, event: string, fn: () => Promise<void>): Promise<void> {
+    mount.db.run(
+        sql.raw(`CREATE TRIGGER failing_write BEFORE ${event} BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`),
+    );
+    try {
+        await fn();
+    } finally {
+        mount.db.run(sql.raw('DROP TRIGGER failing_write'));
     }
 }
 

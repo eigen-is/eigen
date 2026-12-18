@@ -11,15 +11,19 @@
 # reset cuts off that person's open IMAP session and nobody else's. Then the addresses the API answers Postfix for: a
 # name nobody holds is refused at RCPT, a team's address reaches each member once, an internal-only one refuses outside
 # mail, and while the API is down new mail waits at RCPT and queued mail still moves. Then deactivating a user cuts
-# off their IMAP session and refuses their password while their mail still arrives, and reactivating lets it in again.
-# Then a folder deleted over IMAP leaves search and the storage count. Then a team mailbox: its mail lands in the team's
+# off their IMAP session and refuses their password, and reactivating lets it in again. Then a folder deleted over IMAP
+# leaves search and the storage count. Then a team mailbox: its mail lands in the team's
 # Maildir alone, a member's app password opens it and sends as the team, more clients than Dovecot's default limit stay
 # open on it, two IMAP clients and the API write it at once without losing a message, and whatever ends a member's
 # access, or the mailbox, cuts off the open clients. Then a team's aliases: mail to one goes where the team's
 # address sends it, once, an internal-only team refuses outside mail there too, none of them logs in, and one removed
 # is refused at RCPT. Then a mailbox download: the zip holds a message an IMAP client left in new/ and one delivered
-# from outside, and moves nothing. Last, the From a mail app writes: its own address goes out signed, a colleague's is
-# refused, and an odd shape goes out unsigned.
+# from outside, and moves nothing. Then the From a mail app writes: its own address goes out signed, a colleague's is
+# refused, and an odd shape goes out unsigned. Then writing from an alias: the team mailbox's login sends from it on
+# 465 and 587 and nobody else does, and its mail leaves DKIM-signed with that From, from the web app and a mail app, and
+# keeps it in Sent. Then mail to a deactivated person is refused at RCPT while a team's copy still reaches them,
+# and reactivating takes it again. Last, an away reply: it answers a sender's first mail once, from an empty
+# envelope sender, and leaves bulk mail and other automatic replies alone.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -28,6 +32,9 @@
 #   PROBES=42,43,44,45,46 ...                      # a team's aliases alone
 #   PROBES=47 ...                                  # the mailbox download alone
 #   PROBES=1,38,48 ...                             # whom a mail app may send as
+#   PROBES=2,3,4,5,6,38,49,50,51 ...               # who may send from which address
+#   PROBES=34,52 ...                               # deactivating a person alone
+#   PROBES=53 ...                                  # the away reply alone
 #   HARNESS_KEEP=1 ...                             # leave the scratch install up
 #
 # Needs:  docker, openssl, nc, curl, git, unzip. The install is fresh, so the script creates the admin
@@ -316,7 +323,7 @@ fi
 header "Probe 5 — an authenticated null sender is still accepted"
 ##############################################################################
 # Delivery notifications and vacation replies must carry an empty envelope sender (RFC 3834), and
-# the identity sender/login map gives <> no owner — so without the null_sender.regexp exemption the
+# the sender/login map (the API's mailbox map) gives <> no owner — so without the null_sender.regexp exemption the
 # mismatch check 553s exactly the mail a client is required to send that way.
 if should_run 5 && [ "$HAVE_LOGIN" = 1 ]; then
     probe_submission "AUTH $ALICE_EMAIL + MAIL FROM <>" \
@@ -330,8 +337,8 @@ header "Probe 6 — a capitalised login and sender still own the lowercase addre
 ##############################################################################
 # Postfix's SASL login is the stored address Dovecot names the session by, whatever case the
 # client typed, so the case that varies is the sender's. The login/sender comparison must be
-# case-insensitive, or every client that stores the address capitalised breaks. If this one
-# fails, the fix is a /i pattern in sender_login.regexp.
+# case-insensitive, or every client that stores the address capitalised breaks. The mailbox map
+# answers the stored address for a key in any case, and Postfix compares it with the login without case.
 if should_run 6 && [ "$HAVE_LOGIN" = 1 ]; then
     MIXED_LOGIN=$(printf '%s' "$ALICE_EMAIL" | tr '[:lower:]' '[:upper:]')
     probe_submission "AUTH $MIXED_LOGIN + MAIL FROM <$MIXED_LOGIN>" \
@@ -1735,7 +1742,8 @@ fi
 header "Probe 33 — while the API is down, new mail waits at RCPT and queued mail still moves"
 ##############################################################################
 # With eigen-api stopped Postfix can't ask who is behind an address, so another server's RCPT to Alice and a login's
-# RCPT to an outside address both get 451, and the sender tries again. The login signs in before the stop, since
+# RCPT to an outside address both get 451, and the sender tries again. The login's names Alice herself: who may send
+# from an address is looked up first. The login signs in before the stop, since
 # signing in asks the API too. A message queued and held before the stop, then released, is routed with no lookup:
 # it waits for its parked transport, not for the resolver. Once the API is back, Alice's mail is taken and lands.
 # held_submission <marker file>: Alice signs in on 465 and sends her envelope once the file exists.
@@ -1806,7 +1814,7 @@ if should_run 33 && [ "$HAVE_LOGIN" = 1 ]; then
         fail "the message for <$held_rcpt> was not held in the queue: $(oneline "$held")"
     elif ! printf '%s\n' "$submitted" | grep -q '^235'; then
         fail "Alice's sign-in on 465 before the stop failed: $(oneline "$submitted")"
-    elif ! printf '%s\n' "$submitted" | grep -q "^451 4\.3\.0 <$RCPT_PROBE>"; then
+    elif ! printf '%s\n' "$submitted" | grep -q "^451 4\.3\.0 <$ALICE_EMAIL>"; then
         fail "with the API down, Alice's RCPT TO:<$RCPT_PROBE> on 465 did not get 451 4.3.0: $(oneline "$submitted")"
     elif ! printf '%s\n' "$down" | grep -q "^451 4\.3\.0 <$ALICE_EMAIL>" || printf '%s\n' "$down" | grep -q '^5'; then
         fail "with the API down, another server's RCPT TO:<$ALICE_EMAIL> did not get 451 4.3.0 alone: $(oneline "$down")"
@@ -1822,16 +1830,13 @@ else
 fi
 
 ##############################################################################
-header "Probe 34 — deactivating cuts off an open IMAP client and refuses the password, mail still arrives, and reactivating lets it in"
+header "Probe 34 — deactivating cuts off an open IMAP client and refuses the password, and reactivating lets it in"
 ##############################################################################
 # Deactivate keeps the password but ends the sessions and kicks IMAP, as a reset does. Dovecot's and Postfix's logins
-# ask the API, which refuses the account on its unchanged password, while mail to the address is still taken and
-# delivered. Reactivate lets the same password log in again, and the message is in the mailbox.
+# ask the API, which refuses the account on its unchanged password. Reactivate lets the same password log in again.
 if should_run 34; then
     dee_email="dee-$RUN@$MAIL_DOMAIN"
     dee_password="probe-$RUN-dee-password"
-    dee_jar="$SCRATCH/session-dee"
-    dee_subject="deactivated-probe-$RUN"
     dee_id=$(api POST /settings/users \
         "{\"name\":\"Dee\",\"email\":\"$dee_email\",\"password\":\"$dee_password\",\"role\":\"member\"}" | first_id)
     imap_idle "$dee_email" "$dee_password" "$SCRATCH/imap-dee"
@@ -1840,7 +1845,7 @@ if should_run 34; then
     alice_writer=$IDLE_WRITER alice_client=$IDLE_CLIENT
     idling=no
     if imap_idling "$SCRATCH/imap-dee" "$SCRATCH/imap-alice-34"; then idling=yes; fi
-    deactivated='' dee_cut=no alice_on=no imap_login='' submission='' incoming='' reactivated='' relogin='' copies=0
+    deactivated='' dee_cut=no alice_on=no imap_login='' submission='' reactivated='' relogin=''
     if [ "$idling" = yes ]; then
         deactivated=$(api PUT "/settings/user/$dee_id/active" '{"active":false}')
         if imap_cut "$dee_client"; then dee_cut=yes; fi
@@ -1848,14 +1853,8 @@ if should_run 34; then
         imap_login=$(imap_session "$dee_email" "$dee_password")
         anvil_reserve 1
         submission=$(smtp465 "EHLO $HELO_NAME\nAUTH PLAIN $(auth_plain "$dee_email" "$dee_password")\nQUIT\n") || true
-        deliver_mail
-        incoming=$(outside_dialog "$dee_subject" "$dee_email")
-        left_queue "$dee_subject" || true
         reactivated=$(api PUT "/settings/user/$dee_id/active" '{"active":true}')
         relogin=$(imap_session "$dee_email" "$dee_password")
-        curl -sk -c "$dee_jar" -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
-            -d "{\"email\":\"$dee_email\",\"password\":\"$dee_password\"}" "$BASE/auth/sign-in/email" || true
-        copies=$(copies_within "$dee_jar" "$dee_id" "$dee_subject")
     fi
     imap_stop "$dee_writer" "$alice_writer" "$dee_client" "$alice_client"
     if [ -z "$dee_id" ]; then
@@ -1872,16 +1871,12 @@ if should_run 34; then
         fail "Dee's unchanged password still logs in over IMAP while deactivated: $(oneline "$imap_login")"
     elif ! printf '%s\n' "$submission" | grep -q '^535'; then
         fail "Dee's unchanged password still signs in on 465 while deactivated: $(oneline "$submission")"
-    elif ! printf '%s\n' "$incoming" | grep -q '^250 2\.1\.5'; then
-        fail "another server's mail to deactivated <$dee_email> was not taken at RCPT: $(oneline "$incoming")"
     elif ! printf '%s' "$reactivated" | grep -q '"success":true'; then
         fail "Reactivate did not answer success: $(oneline "$reactivated")"
     elif ! printf '%s\n' "$relogin" | grep -q '^a1 OK'; then
         fail "Dee's password does not log in over IMAP after Reactivate: $(oneline "$relogin")"
-    elif [ "$copies" != 1 ]; then
-        fail "the mail sent to Dee while deactivated is not in her mailbox after Reactivate ($copies copies)"
     else
-        ok "Deactivate cut off Dee's IMAP client on IDLE, Alice's stayed, her password got NO and 535, her mail was delivered, and Reactivate let the same password in"
+        ok "Deactivate cut off Dee's IMAP client on IDLE, Alice's stayed, her password got NO and 535, and Reactivate let the same password in"
     fi
 else
     skip "probe 34 not selected"
@@ -2626,6 +2621,282 @@ if should_run 48; then
     fi
 else
     skip "probe 48 not selected"
+fi
+
+##############################################################################
+header "Probe 49 — a team mailbox's login sends from its alias on 465 and 587, and nobody else does"
+##############################################################################
+# Postfix asks the API's mailbox map who signs in to the mailbox a sender's mail lands in: for Desk's alias that is
+# <$DESK>, so only the team's login may use it, in any case; Bob signed in as himself may not, nor Alice, who is not in
+# Desk. A copy team's address and alias land in no mailbox, so nobody sends from them. Once removed, the alias is
+# nobody's. A new app password of Bob's, since probe 41 deletes the one team_mailbox made.
+if should_run 49; then
+    team_mailbox
+    team_people
+    send_alias="desk-press-$RUN@$MAIL_DOMAIN"
+    copy_alias="sales-press-$RUN@$MAIL_DOMAIN"
+    extras=$(team_extra "$DESK_ID" add "$send_alias")
+    copy_extras=$(team_extra "$SALES_ID" add "$copy_alias")
+    read -r key _ <<<"$(app_password "$BOB_JAR")"
+    if [ "$MAILBOX" != ready ] || [ -z "$key" ]; then
+        no_mailbox
+    elif ! printf '%s' "$extras" | grep -qF "\"$send_alias\"" || ! printf '%s' "$copy_extras" | grep -qF "\"$copy_alias\""; then
+        fail "Desk and Sales did not get their aliases: $(oneline "$extras $copy_extras")"
+    else
+        mixed_alias=$(printf '%s' "$send_alias" | tr '[:lower:]' '[:upper:]')
+        anvil_reserve 8
+        probe_submission "AUTH <$DESK> with Bob's app password + MAIL FROM <$send_alias>" "$DESK" "$key" "$send_alias" accept
+        probe_submission "AUTH <$DESK> with Bob's app password + MAIL FROM <$mixed_alias>" "$DESK" "$key" "$mixed_alias" accept
+        probe_submission "AUTH <$BOB_EMAIL>, a member, + MAIL FROM <$send_alias>" "$BOB_EMAIL" "$key" "$send_alias" reject
+        probe_submission "AUTH <$ALICE_EMAIL>, not a member, + MAIL FROM <$send_alias>" "$ALICE_EMAIL" "$ALICE_KEY" "$send_alias" reject
+        probe_submission "AUTH <$DESK> + MAIL FROM <$copy_alias>, a copy team's alias" "$DESK" "$key" "$copy_alias" reject
+        probe_submission "AUTH <$BOB_EMAIL> + MAIL FROM <$SALES>, a copy team Bob is in" "$BOB_EMAIL" "$key" "$SALES" reject
+        on587=$(smtp587 "EHLO $HELO_NAME\nAUTH PLAIN $(auth_plain "$DESK" "$key")\nMAIL FROM:<$send_alias>\nRCPT TO:<$RCPT_PROBE>\nQUIT\n") || true
+        if printf '%s\n' "$on587" | grep -q '^235' && printf '%s\n' "$on587" | grep -q '^250 2\.1\.5'; then
+            ok "AUTH <$DESK> on 587 + MAIL FROM <$send_alias> → accepted"
+        else
+            fail "AUTH <$DESK> on 587 + MAIL FROM <$send_alias> was not accepted at RCPT: $(oneline "$on587")"
+        fi
+        # OpenDKIM's script holds From to the envelope sender Postfix checked: the alias in both goes out signed, and
+        # From and MAIL FROM that differ are refused, also with <> and with a bare local part Postfix completes.
+        deliver_mail
+        anvil_reserve 5
+        from_subject="from-alias-probe-$RUN"
+        alias_from=$(submit_from "$DESK" "$key" "$send_alias" "Desk <$send_alias>")
+        alias_arrived=$(from_arrivals "$from_subject" 1)
+        from_subject="from-alias-mismatch-probe-$RUN"
+        mismatch=$(submit_from "$DESK" "$key" "$send_alias" "Desk <$DESK>")
+        mismatch+=$(submit_from "$DESK" "$key" "$DESK" "Desk <$send_alias>")
+        mismatch+=$(submit_from "$DESK" "$key" '' "Desk <$send_alias>")
+        mismatch+=$(submit_from "$DESK" "$key" "${DESK%@*}" "Bob <$BOB_EMAIL>")
+        if [ "$alias_from" != '250 ' ] || [ "$alias_arrived" != '1 1' ]; then
+            fail "From and MAIL FROM <$send_alias> were not taken and signed: '$alias_from', arrived and signed '$alias_arrived'"
+        elif [ "$mismatch" != '550 550 550 550 ' ]; then
+            fail "a From that differs from the checked envelope sender was not refused each time: '$mismatch'"
+        elif [ -n "$(mail_owners "$from_subject")" ]; then
+            fail "a message whose From differs from its envelope sender arrived"
+        else
+            ok "From <$send_alias> with that envelope sender goes out signed; a From that differs from it gets 550, also with <> and MAIL FROM:<${DESK%@*}>"
+        fi
+        removed=$(team_extra "$DESK_ID" remove "$send_alias")
+        if [ -z "$removed" ] || printf '%s' "$removed" | grep -qF "\"$send_alias\""; then
+            fail "removing <$send_alias> from Desk did not take: $(oneline "$removed")"
+        else
+            probe_submission "AUTH <$DESK> + MAIL FROM <$send_alias> once removed" "$DESK" "$key" "$send_alias" reject
+        fi
+    fi
+else
+    skip "probe 49 not selected"
+fi
+
+# alias_send <subject> <alias> <recipient>: Bob sends from the alias through the web app, as the composer does; prints
+# the API's answer.
+alias_send() {
+    JAR="$BOB_JAR" api POST "/mail/team_$DESK_ID/message/send" \
+        "{\"mail\":{\"subject\":\"$1\",\"text\":\"probe\",\"from\":{\"value\":[{\"address\":\"$2\",\"name\":\"\"}],\"text\":\"$2\"},\"to\":{\"value\":[{\"address\":\"$3\",\"name\":\"\"}],\"text\":\"$3\"}}}"
+}
+
+##############################################################################
+header "Probe 50 — mail from an alias leaves DKIM-signed with that From and envelope sender, from the web app and from 587"
+##############################################################################
+# The queue keeps both messages, so postcat shows the header From and the signature, and postqueue the envelope sender.
+if should_run 50; then
+    team_mailbox
+    out_alias="desk-out-$RUN@$MAIL_DOMAIN"
+    extras=$(team_extra "$DESK_ID" add "$out_alias")
+    read -r key _ <<<"$(app_password "$BOB_JAR")"
+    if [ "$MAILBOX" != ready ] || [ -z "$key" ]; then
+        no_mailbox
+    elif ! printf '%s' "$extras" | grep -qF "\"$out_alias\""; then
+        fail "Desk did not get the alias <$out_alias>: $(oneline "$extras")"
+    else
+        park_mail
+        web_subject="alias-web-probe-$RUN"
+        app_subject="alias-587-probe-$RUN"
+        web_rcpt="alias-web-$RUN@example.com"
+        app_rcpt="alias-587-$RUN@example.com"
+        answer=$(alias_send "$web_subject" "$out_alias" "$web_rcpt")
+        anvil_reserve 1
+        dialog=$(smtp587 "EHLO $HELO_NAME\nAUTH PLAIN $(auth_plain "$DESK" "$key")\nMAIL FROM:<$out_alias>\nRCPT TO:<$app_rcpt>\nDATA\nFrom: Desk <$out_alias>\nTo: $app_rcpt\nSubject: $app_subject\n\nprobe\n.\nQUIT\n") || true
+        WRONG=''
+        for pair in "$web_subject $web_rcpt" "$app_subject $app_rcpt"; do
+            read -r subject rcpt <<<"$pair"
+            queued=$(queued_within "$subject" 30)
+            envelope=$(queued_for "$rcpt" | tr -d ' ')
+            if [ -z "$queued" ]; then
+                WRONG+="$subject never reached the queue; "
+            elif ! printf '%s\n' "$queued" | grep -i '^From:' | head -n 1 | grep -qF "$out_alias"; then
+                WRONG+="$subject has another From: $(printf '%s\n' "$queued" | grep -i '^From:' | head -n 1); "
+            elif ! printf '%s\n' "$queued" | grep -q '^DKIM-Signature:' || ! printf '%s\n' "$queued" | grep -qF "d=$MAIL_DOMAIN;"; then
+                WRONG+="$subject is not signed as $MAIL_DOMAIN; "
+            elif ! printf '%s' "$envelope" | grep -qF "\"sender\":\"$out_alias\""; then
+                WRONG+="$subject has another envelope sender: $(oneline "$envelope"); "
+            fi
+        done
+        if [ -n "$WRONG" ]; then
+            fail "${WRONG%; } (web answer: $(oneline "$answer" | cut -c1-200); 587: $(oneline "$dialog" | cut -c1-300))"
+        else
+            ok "from the web app and from 587, mail from <$out_alias> is queued with that From and envelope sender, signed as $MAIL_DOMAIN"
+        fi
+    fi
+else
+    skip "probe 50 not selected"
+fi
+
+##############################################################################
+header "Probe 51 — mail from an alias reaches Alice with that From, and the team's Sent keeps it"
+##############################################################################
+if should_run 51; then
+    deliver_mail
+    team_mailbox
+    sent_alias="desk-sent-$RUN@$MAIL_DOMAIN"
+    extras=$(team_extra "$DESK_ID" add "$sent_alias")
+    if [ "$MAILBOX" != ready ]; then
+        no_mailbox
+    elif ! printf '%s' "$extras" | grep -qF "\"$sent_alias\""; then
+        fail "Desk did not get the alias <$sent_alias>: $(oneline "$extras")"
+    else
+        subject="alias-sent-probe-$RUN"
+        answer=$(alias_send "$subject" "$sent_alias" "$ALICE_EMAIL")
+        id=$(delivered_within INBOX "$subject" 30)
+        from=$(stored_headers "$id" | grep -i '^From:' | head -n 1)
+        sent_row=$(JAR="$BOB_JAR" api GET "/mail/team_$DESK_ID/mailbox/Sent" | tr '}' '\n' | grep -F "\"subject\":\"$subject\"" || true)
+        if [ -z "$id" ]; then
+            fail "the mail from <$sent_alias> never reached Alice's Inbox: $(oneline "$answer" | cut -c1-200)"
+        elif ! printf '%s' "$from" | grep -qF "$sent_alias"; then
+            fail "Alice's copy has another From: '$from'"
+        elif ! printf '%s' "$sent_row" | grep -qF "\"fromAddress\":\"$sent_alias\""; then
+            fail "the team's Sent does not keep the mail from <$sent_alias>: $(oneline "$sent_row" | cut -c1-200)"
+        else
+            ok "Alice got the mail from <$sent_alias>, and Desk's Sent keeps it from that address"
+        fi
+    fi
+else
+    skip "probe 51 not selected"
+fi
+
+##############################################################################
+header "Probe 52 — mail to a deactivated person is refused at RCPT, a team's copy still reaches them, and reactivating takes it again"
+##############################################################################
+# Postfix's mailbox map finds no deactivated person, so another server and the API's own mail get 550 5.1.1 for Fay,
+# while Leavers, a team on copies with Fay alone, is expanded to her after RCPT, so her copy lands.
+if should_run 52; then
+    deliver_mail
+    team_people
+    fay_email="fay-$RUN@$MAIL_DOMAIN"
+    fay_jar="$SCRATCH/session-fay"
+    leavers="leavers-$RUN@$MAIL_DOMAIN"
+    team_subject="deactivated-team-probe-$RUN"
+    back_subject="reactivated-probe-$RUN"
+    fay_id=$(person Fay "$fay_email" "$fay_jar")
+    leavers_id=$(addressed_team Leavers "$leavers" copy "$fay_id")
+    deactivated=$(api PUT "/settings/user/$fay_id/active" '{"active":false}')
+    outside=$(outside_dialog '' "$fay_email" "$ALICE_EMAIL")
+    from_api=$(smtp25_from_api "EHLO $HELO_NAME\nMAIL FROM:<$ALICE_EMAIL>\nRCPT TO:<$fay_email>\nQUIT\n")
+    team_sent=$(outside_dialog "$team_subject" "$leavers")
+    # Reactivate only once the team's copy has had its delivery, so a slow queue can't deliver it to a reactivated Fay.
+    team_delivered=no
+    if left_queue "$team_subject"; then team_delivered=yes; fi
+    reactivated=$(api PUT "/settings/user/$fay_id/active" '{"active":true}')
+    back=$(outside_dialog "$back_subject" "$fay_email")
+    left_queue "$back_subject" || true
+    # Deactivate ended her session, so she signs in again to read her mail.
+    ADMIN_EMAIL="$fay_email" sign_in "$ALICE_PASSWORD" "$fay_jar" >/dev/null
+    team_copies=$(copies_within "$fay_jar" "$fay_id" "$team_subject")
+    back_copies=$(copies_within "$fay_jar" "$fay_id" "$back_subject")
+    if [ -z "$fay_id" ] || [ -z "$leavers_id" ]; then
+        fail "Fay or the team Leavers with <$leavers> could not be set up (Fay '$fay_id', Leavers '$leavers_id')"
+    elif ! printf '%s' "$deactivated" | grep -q '"success":true'; then
+        fail "Deactivate did not answer success: $(oneline "$deactivated")"
+    elif ! printf '%s\n' "$outside" | grep -q "^550 5\.1\.1 <$fay_email>"; then
+        fail "another server's RCPT TO <$fay_email> while she is deactivated was not refused with 550 5.1.1: $(oneline "$outside")"
+    elif [ "$(printf '%s\n' "$outside" | grep -c '^250 2\.1\.5' || true)" != 1 ]; then
+        fail "the same session did not take <$ALICE_EMAIL>: $(oneline "$outside")"
+    elif ! printf '%s\n' "$from_api" | grep -q "^550 5\.1\.1 <$fay_email>"; then
+        fail "the API's own RCPT TO <$fay_email> while she is deactivated was not refused with 550 5.1.1: $(oneline "$from_api")"
+    elif ! printf '%s\n' "$team_sent" | grep -q '^250 2\.1\.5'; then
+        fail "another server's RCPT TO <$leavers> was not taken: $(oneline "$team_sent")"
+    elif [ "$team_delivered" != yes ]; then
+        fail "the mail to <$leavers> was still in Postfix's queue 60 s later, before Reactivate"
+    elif ! printf '%s' "$reactivated" | grep -q '"success":true'; then
+        fail "Reactivate did not answer success: $(oneline "$reactivated")"
+    elif ! printf '%s\n' "$back" | grep -q '^250 2\.1\.5'; then
+        fail "another server's RCPT TO <$fay_email> after Reactivate was not taken: $(oneline "$back")"
+    elif [ "$team_copies" != 1 ] || [ "$back_copies" != 1 ]; then
+        fail "expected one copy each in Fay's mailbox, found $team_copies of the team's mail and $back_copies of the mail after Reactivate"
+    else
+        ok "deactivated Fay gets 550 5.1.1 from another server and from the API, her copy of <$leavers> lands, and after Reactivate her address takes mail again"
+    fi
+else
+    skip "probe 52 not selected"
+fi
+
+##############################################################################
+header "Probe 53 — an away reply answers a sender's first mail once, with an empty envelope sender, and no automatic mail"
+##############################################################################
+# Alice turns her away reply on. An outside sender writes to her twice; only the first mail gets a reply, which waits in
+# the queue for postcat with its RFC 3834 headers, its thread and OpenDKIM's signature, and goes out with MAIL FROM:<>.
+# Bulk mail, and an automatic reply with an empty envelope sender, as another away reply sends, get none, so two away
+# replies never answer each other. Outbound mail is parked while mail for Alice still arrives.
+# away_mail <envelope sender> <From> <subject> [header line]: an outside message to Alice on port 25 with its own
+# Message-ID.
+away_mail() {
+    smtp25 "EHLO $HELO_NAME\nMAIL FROM:<$1>\nRCPT TO:<$ALICE_EMAIL>\nDATA\n${4:+$4\n}From: $2\nTo: $ALICE_EMAIL\nSubject: $3\nMessage-ID: <$3@pobox.com>\n\nprobe\n.\nQUIT\n" 30 || true
+}
+
+# away_reply <on>: Alice's away reply on or off, through Space's settings route.
+away_reply() {
+    api PUT "/space/$ADMIN_ID/settings" "{\"email\":{\"awayReply\":{\"on\":$1,\"start\":null,\"end\":null,\"html\":\"<p>Away until Monday.</p>\"}}}"
+}
+
+if should_run 53; then
+    deliver_mail
+    dc exec -T postfix sh -c 'postconf -e defer_transports=smtp && postfix reload' >/dev/null 2>&1
+    turned_on=$(away_reply true)
+    sender="away-$RUN@pobox.com"
+    subject="away-probe-$RUN"
+    first=$(away_mail "$sender" "Anne <$sender>" "$subject")
+    first_mail=$(delivered_within INBOX "$subject" 30)
+    again=$(away_mail "$sender" "Anne <$sender>" "$subject-again")
+    again_id=$(delivered_within INBOX "$subject-again" 30)
+    bulk_subject="away-bulk-probe-$RUN"
+    away_mail "bulk-$RUN@pobox.com" "News <bulk-$RUN@pobox.com>" "$bulk_subject" 'Precedence: bulk' >/dev/null
+    bulk_id=$(delivered_within INBOX "$bulk_subject" 30)
+    loop_subject="away-loop-probe-$RUN"
+    away_mail '' "Bob <loop-$RUN@pobox.com>" "$loop_subject" 'Auto-Submitted: auto-replied' >/dev/null
+    loop_id=$(delivered_within INBOX "$loop_subject" 30)
+    reply=$(queued_within "Auto: $subject" 30)
+    envelope=$(queued_for "$sender" | tr -d ' ')
+    # postqueue names an empty sender MAILER-DAEMON, as mailq does, so the queue file's own envelope record decides.
+    reply_id=$(printf '%s' "$envelope" | sed -n 's/.*"queue_id":"\([0-9A-F]*\)".*/\1/p' | head -1)
+    envelope_sender=$(dc exec -T postfix sh -c "postcat -e -q '$reply_id'" 2>/dev/null | grep '^sender:')
+    # The replies the others would get had time to queue while the first one was awaited.
+    stray="$(queued_headers "Auto: $subject-again")$(queued_headers "Auto: $bulk_subject")$(queued_headers "Auto: $loop_subject")"
+    turned_off=$(away_reply false)
+    deliver_mail
+    if ! printf '%s' "$turned_on" | grep -qF '"awayReply":{"on":true' || ! printf '%s' "$turned_off" | grep -qF '"on":false'; then
+        fail "Alice's away reply did not turn on and off: $(oneline "$turned_on" | cut -c1-200) / $(oneline "$turned_off" | cut -c1-200)"
+    elif [ -z "$first_mail" ] || [ -z "$again_id" ] || [ -z "$bulk_id" ] || [ -z "$loop_id" ]; then
+        fail "not every message reached Alice's Inbox (first '$first_mail', again '$again_id', bulk '$bulk_id', loop '$loop_id'): $(oneline "$first" | cut -c1-300)"
+    elif [ -z "$reply" ]; then
+        fail "no away reply to <$sender> reached the queue"
+    elif ! printf '%s\n' "$reply" | grep -qx 'Auto-Submitted: auto-replied' ||
+        ! printf '%s\n' "$reply" | grep -qx 'X-Auto-Response-Suppress: All' ||
+        ! printf '%s\n' "$reply" | grep -qx 'Precedence: bulk'; then
+        fail "the away reply lacks its RFC 3834 headers: $(oneline "$reply" | cut -c1-400)"
+    elif ! printf '%s\n' "$reply" | grep -qF "In-Reply-To: <$subject@pobox.com>"; then
+        fail "the away reply is not in the sender's thread: $(oneline "$reply" | cut -c1-400)"
+    elif ! printf '%s\n' "$reply" | grep -q '^DKIM-Signature:' || ! printf '%s\n' "$reply" | grep -qF "d=$MAIL_DOMAIN;"; then
+        fail "the away reply is not signed as $MAIL_DOMAIN: $(oneline "$reply" | cut -c1-400)"
+    elif ! printf '%s' "$envelope_sender" | grep -qx 'sender: *'; then
+        fail "the away reply has an envelope sender: '$envelope_sender' $(oneline "$envelope")"
+    elif [ -n "$stray" ]; then
+        fail "a second mail, bulk mail or an automatic reply got an away reply: $(oneline "$stray" | cut -c1-400)"
+    else
+        ok "Alice's away reply answered <$sender>'s first mail once, signed, threaded and from <>, and no second, bulk or automatic mail"
+    fi
+else
+    skip "probe 53 not selected"
 fi
 
 ##############################################################################

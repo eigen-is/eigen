@@ -410,7 +410,7 @@ describe('Email collaborators', () => {
                 body: JSON.stringify({ message: 'have a look', sendCopyToSelf: false }),
             },
         );
-        expect(await assertJson<{ sent: number }>(res)).toEqual({ sent: 2 });
+        expect(await assertJson(res)).toEqual({ failedRecipients: [] });
         expect(mail.to().sort()).toEqual([ctx.bob.user.email, 'jan@other.example']);
     });
 });

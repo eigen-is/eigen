@@ -157,6 +157,7 @@ export function openMailComposeWith(ownerId: string, opts: { to?: string; attach
 }
 
 export const getSpaceProfileUrl = () => getSpaceAppUrl('user');
+export const getSpaceAwayReplyUrl = () => getSpaceAppUrl('email#away-reply');
 export const getSpacePasswordUrl = () => getSpaceAppUrl('security/password');
 export const getSupportUrl = () => getIndexAppUrl('support');
 export const getLicensesUrl = () => getIndexAppUrl('licenses');

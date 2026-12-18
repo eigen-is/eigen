@@ -346,10 +346,10 @@ async function main(): Promise<void> {
         returnHeaders: true,
         body: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
     });
-    // With an https API_URL or in production, better-auth gives its cookie names a __Secure- prefix. So the
-    // whole name=value pair is kept, and the session lookup finds it.
+    // With an https API_URL the cookie's name has a __Host- prefix (`advanced` in auth.ts). So the whole name=value
+    // pair is kept, and the session lookup finds it.
     const setCookie = signIn.headers.get('set-cookie') ?? '';
-    const cookieMatch = setCookie.match(/(?:__Secure-|__Host-)?better-auth\.session_token=[^;,]+/);
+    const cookieMatch = setCookie.match(/(?:__Host-)?better-auth\.session_token=[^;,]+/);
     if (!cookieMatch) throw new Error('Could not obtain an admin session token');
     const adminHeaders = new Headers({ cookie: cookieMatch[0] });
 

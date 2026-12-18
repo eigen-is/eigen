@@ -142,7 +142,7 @@ function MessageField({
     return (
         <Field>
             <FieldLabel id={labelId}>Message</FieldLabel>
-            <div className="max-h-[40vh] overflow-y-auto rounded-md border">
+            <div className="max-h-[40vh] overflow-y-auto rounded-md border has-[[aria-invalid=true]]:border-destructive">
                 <LightEditor
                     content={content}
                     onChange={onChange}

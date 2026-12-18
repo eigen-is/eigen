@@ -1,5 +1,5 @@
 // Edit on a text file swaps in its editor with the focus in the text, so typing goes there at once: the code editor
-// for a .txt or source file, the rich editor for a .md.
+// for a .txt or source file, the rich editor for a .md. A later read that fails leaves the open file where it is.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -10,7 +10,7 @@ installHappyDom();
 type Content = { content: string; etag: string; editMode: 'markdown' | 'code'; frontmatter?: string };
 let content: Content = { content: 'first draft', etag: '"opened"', editMode: 'code' };
 // One object per hook, as a mocked hook returns, so nothing that depends on it runs again on every render.
-const fileContent = {
+const fileContent: { readonly data: Content; isLoading: boolean; error: Error | null } = {
     get data() {
         return content;
     },
@@ -53,7 +53,10 @@ const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = a
 const { NativeFileEditor } = await import('../../../components/editor/native-file-editor');
 
 let unmount = async () => {};
-afterEach(() => unmount());
+afterEach(async () => {
+    await unmount();
+    fileContent.error = null;
+});
 
 async function editFile(name: string) {
     const path = drivePath({ name, mimeType: 'text/plain' });
@@ -90,4 +93,11 @@ test('Edit on a Markdown file puts the focus in the rich editor', async () => {
     const text = document.querySelector('.ProseMirror');
     expect(text).not.toBeNull();
     expect(document.activeElement === text).toBe(true);
+});
+
+test('a file that is open keeps its editor when a later read fails', async () => {
+    content = { content: 'first draft', etag: '"opened"', editMode: 'code' };
+    fileContent.error = new Error('offline');
+    await editFile('notes.txt');
+    expect(document.querySelector('.cm-content')?.textContent).toContain('first draft');
 });

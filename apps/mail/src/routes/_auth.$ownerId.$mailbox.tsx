@@ -1,10 +1,12 @@
 // The mail app's one page: a mailbox's message list beside the open message or the composer, in a detail column.
-// It reads the mailbox and the message from the URL, whose account the root route provides, and the compose prefill from
-// history state. It hands them to the list, the reader and the composer, which share one set of mail actions and
-// shortcuts.
+// It reads the mailbox and the message from the URL, whose account the root route provides, and the compose
+// prefill from history state. It hands them to the list, the reader and the composer, which share one set of mail
+// actions and shortcuts. A line above the list says when Spam deletes mail, or, in the user's own mailbox, that
+// their away reply is on.
 
 import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router';
 import { AppError, isRefusal } from '@workspace/lib/api-error';
+import { useAuth } from '@workspace/lib/auth';
 import { JUNK_MAX_AGE_DAYS } from '@workspace/lib/constants/mail';
 import { canonicalMailbox, MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import { usePathInfos } from '@workspace/lib/drive';
@@ -14,12 +16,14 @@ import { useSpaceSettings } from '@workspace/lib/space';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import { isEmailDraft } from '@workspace/lib/types/mail';
+import { awayReplyState } from '@workspace/lib/types/settings';
 import { cleanAddress } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { EmptyState, ErrorState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AwayReplyNotice } from '../components/mail/away-reply-notice';
 import { EmailDetail, EmailDetailToolbar } from '../components/mail/email-detail';
 import { EmailDraft, EmailDraftToolbar } from '../components/mail/email-draft';
 import { EmailList, EmailListToolbar } from '../components/mail/email-list';
@@ -54,11 +58,11 @@ export const Route = createFileRoute('/_auth/$ownerId/$mailbox')({
 function MailRoute() {
     const { mailbox } = Route.useParams();
     const { ownerId } = useMailAccount();
+    const { user } = useAuth();
     const { mailId, mode, to, attach, q } = Route.useSearch();
     const navigate = useNavigate();
-    // Reply, Forward and Compose hand the composer its prefill through history state. A new composeSessionKey
-    // starts a new compose session, which remounts the composer.
-    const { prefillDraft, forwardedParts, composeSessionKey } = useLocation().state;
+    // Reply, Forward and Compose hand the composer its prefill through history state.
+    const { prefillDraft, forwardedParts } = useLocation().state;
 
     const {
         data: selectedEmail = null,
@@ -108,6 +112,10 @@ function MailRoute() {
     const { data: mailboxes = [] } = useMailboxes();
     const { data: spaceSettings } = useSpaceSettings();
     const signatureHtml = spaceSettings?.email?.signatures?.[0]?.html;
+    // Only the user's own mailbox, as a team's mailbox has no away reply, and only until its last day has passed.
+    const ownReply = ownerId === user?.id ? spaceSettings?.email?.awayReply : undefined;
+    const replyState = awayReplyState(ownReply, Date.now());
+    const awayReply = replyState === 'scheduled' || replyState === 'running' ? ownReply : undefined;
 
     // Search asks the server's index for this mailbox, capped at the search route's 50 hits, and its results
     // replace the paged list while it runs.
@@ -235,9 +243,7 @@ function MailRoute() {
 
     const detailToolbar = isMissing ? null : isComposing ? (
         <EmailDraftToolbar
-            onDelete={() =>
-                isEmailDraft(selectedEmail) && actions.handleDeleteEmail(selectedEmail).then(confirmIfNeeded)
-            }
+            onDelete={() => selectedEmail && confirmIfNeeded(actions.handleDeleteEmailsByIds([selectedEmail.id]))}
             onAttach={() => setFilePickerOpen(true)}
             isSending={isSending}
             isAttaching={isAttaching}
@@ -269,9 +275,10 @@ function MailRoute() {
         )
     ) : isComposing ? (
         <EmailDraft
-            // A compose session stays mounted across auto-save's URL update. An open
-            // draft keys on its id, because the editor reads its content on mount only.
-            key={mode === 'compose' ? `compose-${composeSessionKey ?? 'fresh'}` : (selectedEmail?.id ?? 'empty')}
+            // A compose session stays mounted across auto-save's URL update. Another draft mounts anew, because the
+            // editor reads its content on mount only.
+            key={actions.detailKey}
+            ref={actions.composerRef}
             email={isEmailDraft(selectedEmail) ? selectedEmail : null}
             prefillDraft={prefillDraft}
             forwardedParts={forwardedParts}
@@ -330,8 +337,9 @@ function MailRoute() {
                     destructive
                 />
             )}
-            {/* display:contents, so the ref hangs on a real node without changing the layout. */}
-            <div ref={mailSurfaceRef} className="contents">
+            {/* display:contents, so the ref hangs on a real node without changing the layout. The sidebar moves a message
+                dropped on a folder and knows no composer, so a drag saves the open draft as it starts. */}
+            <div ref={mailSurfaceRef} className="contents" onDragStart={actions.saveComposer}>
                 <ListDetailLayout
                     listToolbar={listToolbar}
                     detail={detail}
@@ -371,7 +379,7 @@ function MailRoute() {
                         notice={
                             canonicalMailbox(mailbox) === MAILBOX_JUNK && !isSearching
                                 ? `Messages that have been in Spam for more than ${JUNK_MAX_AGE_DAYS} days are deleted.`
-                                : undefined
+                                : awayReply && <AwayReplyNotice reply={awayReply} />
                         }
                     />
                 </ListDetailLayout>

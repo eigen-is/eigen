@@ -8,7 +8,8 @@ import type { OutboundMail } from '../mailer/mailer';
 import { buildMessageId } from './mailutils';
 import { canonicalizeRecipients } from './recipients';
 
-// `from` is the draft's From, which every draft save pins to the account, else the account's; the mailer decides whether it goes out as that address.
+// `from` is the draft's From, which a send holds to an address of the mailbox, else the account's; the mailer
+// decides whether it goes out as that address.
 export function draftToOutboundMail(draft: EmailDraft, fallbackEmail: string): OutboundMail {
     const fromValue = draft.from?.value[0];
 
@@ -41,7 +42,7 @@ export function draftToOutboundMail(draft: EmailDraft, fallbackEmail: string): O
     if (draft.html) message.html = draft.html;
 
     if (draft.attachments.length) {
-        // Spelled out because MailComposer marks a message/* part inline, and a recipient's client would draw it in the body.
+        // Spelled out because MailComposer marks a message/* part inline, which a recipient's client draws in the body.
         message.attachments = draft.attachments.map((a) => ({
             filename: mailAttachmentName(a, a.index),
             content: Buffer.from(a.content),

@@ -48,7 +48,8 @@ export function NativeFileEditor({ path, onClose }: NativeFileEditorProps) {
         return <LoadingState />;
     }
 
-    if (error || (!data && !preview)) {
+    // A later read that fails keeps the open file, as its editor may hold unsaved text.
+    if (!data && (error || !preview)) {
         return <ErrorState detail={error?.message || 'Failed to load file'} />;
     }
 

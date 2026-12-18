@@ -24,6 +24,7 @@ import { DEFAULT_CALENDAR_COLOR, NEW_EVENT_MINUTES } from '@workspace/lib/consta
 import { formatTime } from '@workspace/lib/date';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { useNow } from '@workspace/ui/hooks/use-now';
 import { cn } from '@workspace/ui/lib/utils';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -34,7 +35,6 @@ import { EventBar, LaneGhost, MORE_BUTTON } from './event-chip';
 import { EventDropHost } from './event-drop-host';
 import type { EventSave } from './hooks/use-event-detail-state';
 import { useEventDrop } from './hooks/use-event-drop';
-import { useNow } from './hooks/use-now';
 import { useViewDrag } from './hooks/use-view-drag';
 import { atMinutes, DraftBlock, HOUR_HEIGHT, minutesToPx, TimedEventBlock } from './time-grid-block';
 

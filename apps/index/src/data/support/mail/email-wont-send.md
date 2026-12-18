@@ -6,7 +6,7 @@ category: Troubleshooting
 tags: [mail, sending, attachments, errors, troubleshooting]
 related: [mail/compose-and-send, mail/attach-files]
 order: 200
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 When a message doesn't go, Mail tells you why, under a field or in a short message at the bottom of the window. A message that fails to send stays in your **Drafts** folder, so you can fix the problem and try again.
@@ -21,7 +21,7 @@ When a message doesn't go, Mail tells you why, under a field or in a short messa
 
 ## The message could not be sent
 
-**The server turned the message down.** If it refused every recipient, the message at the bottom names them, such as **Delivery to alice@example.com failed**. An address on your own domain that doesn't exist, often a typo, is refused the moment you send. Check the addresses and send again from **Drafts**.
+**The server turned the message down.** If it refused every recipient, the message at the bottom names them, such as **Delivery to alice@example.com failed**. An address on your own domain is refused the moment you send when it doesn't exist, often a typo, or when that person's account is deactivated. Check the addresses and send again from **Drafts**.
 
 If you see **Failed to send email**, the server couldn't take the message at all. If that keeps happening for everyone you write to, contact whoever runs your Eigen server.
 
@@ -29,9 +29,13 @@ If you see **Failed to send email**, the server couldn't take the message at all
 
 **A file was removed from the draft while you had it open**, for example by a colleague in a [team mailbox](/support/mail/team-mailbox), or in another tab or mail app. Nothing was sent. Attach the file again, or click **Send** again to send the email without it.
 
+## "You can't write from…"
+
+**The address in From is one you can't send from**, often an alias of a [team mailbox](/support/mail/team-mailbox) that an admin removed after you started the draft. Nothing was sent. Pick another address in **From** and click **Send** again.
+
 ## It reached some people but not others
 
-**The message went out, and some addresses were refused.** It counts as sent, so it moves to **Sent**, and the message at the bottom names the refused addresses. Check them for typos, then open the email in **Sent** and forward it to the people who missed it.
+**The message went out, and some addresses were refused.** It counts as sent, so it moves to **Sent**, and the message at the bottom names the refused addresses. Check them for typos and for colleagues who have left, then open the email in **Sent** and forward it to the people who missed it.
 
 ## An attachment is too large
 

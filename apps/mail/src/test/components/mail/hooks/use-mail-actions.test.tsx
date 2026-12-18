@@ -35,6 +35,7 @@ mock.module('@tanstack/react-router', () => ({
     ...realRouter,
     useNavigate: () => navigate,
     useRouter: () => router,
+    useLocation: () => ({ state: {} }),
     useMatch: () => ({ params, search: {} }),
 }));
 mock.module('../../../../routes/_auth.$ownerId.$mailbox', () => ({
@@ -93,7 +94,25 @@ const DESK = {
     ownerId: `team_${'de5c'.repeat(8)}`,
     name: 'Desk',
     address: 'desk@test.eigen.is',
-    aliases: ['press@test.eigen.is'],
+    aliases: ['press@test.eigen.is', 'privacy@test.eigen.is'],
+};
+// A letter to one alias alone, and one to two of them.
+const TO_PRESS_ALONE = {
+    ...TO_PRESS,
+    id: 'press2',
+    cc: { value: [{ name: 'Bob', address: 'bob@test.eigen.is' }], text: '' },
+};
+const TO_TWO_ALIASES = {
+    ...TO_PRESS,
+    id: 'press3',
+    cc: { value: [{ name: '', address: 'privacy@test.eigen.is' }], text: '' },
+};
+
+const TO_PRESS_IN_MUNICH = {
+    ...TO_PRESS,
+    id: 'press4',
+    to: { value: [{ name: '', address: 'press@münchen.de' }], text: '' },
+    cc: undefined,
 };
 
 // The server records each change's body. It fails a whole request that names broken1, answers stuck1 and m2 as
@@ -106,6 +125,9 @@ globalThis.fetch = Object.assign(
         const url = String(input);
         if (url.endsWith('/message/letter1')) return Response.json(LETTER);
         if (url.endsWith('/message/press1')) return Response.json(TO_PRESS);
+        if (url.endsWith('/message/press2')) return Response.json(TO_PRESS_ALONE);
+        if (url.endsWith('/message/press3')) return Response.json(TO_TWO_ALIASES);
+        if (url.endsWith('/message/press4')) return Response.json(TO_PRESS_IN_MUNICH);
         const route = ['/message/move', '/message/delete', '/message/flags'].find((r) => url.endsWith(r));
         if (!route || init?.method === 'GET') throw new TypeError('A hook test has no network');
         const body: { ids: string[]; mailbox?: string } = JSON.parse(String(init?.body));
@@ -216,6 +238,41 @@ test('Reply in a team mailbox answers the sender alone', async () => {
     const { state } = navigations[0] ?? {};
     if (typeof state !== 'function') throw new Error('the reply opened no composer');
     expect(state({ __TSR_index: 0 }).prefillDraft?.to?.value).toEqual([{ name: 'Carl', address: 'carl@example.org' }]);
+});
+
+// The address the composer an action opened starts from.
+function openedFrom(): string | undefined {
+    const { state } = navigations[0] ?? {};
+    if (typeof state !== 'function') throw new Error('the action opened no composer');
+    return state({ __TSR_index: 0 }).prefillDraft?.from?.value[0]?.address;
+}
+
+test('Reply in a team mailbox starts from the alias the mail was sent to, in its stored spelling', async () => {
+    const actions = await renderActions(DESK);
+    await act(() => actions.handleReplyEmail('press2'));
+    expect(openedFrom()).toBe('press@test.eigen.is');
+});
+
+// The alias is stored in its `xn--` form, and a message's addresses arrive in the letters people read.
+test('Reply starts from an alias on a mail domain with letters beyond ASCII', async () => {
+    const actions = await renderActions({ ...DESK, aliases: ['press@xn--mnchen-3ya.de'] });
+    await act(() => actions.handleReplyEmail('press4'));
+    expect(openedFrom()).toBe('press@xn--mnchen-3ya.de');
+});
+
+test.each([
+    ['it', 'press1'],
+    ['two aliases', 'press3'],
+])('Reply all starts from the main address when the mail was also sent to %s', async (_also, id) => {
+    const actions = await renderActions(DESK);
+    await act(() => actions.handleReplyAllEmail(id));
+    expect(openedFrom()).toBe('desk@test.eigen.is');
+});
+
+test('Forward names no From, so the composer starts on the main address, though the mail was sent to an alias', async () => {
+    const actions = await renderActions(DESK);
+    await act(() => actions.handleForwardEmail('press2'));
+    expect(openedFrom()).toBeUndefined();
 });
 
 function message(id: string, mailbox: string): EmailSummary {

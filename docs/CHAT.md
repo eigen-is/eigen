@@ -106,7 +106,9 @@ Accepted: once appends grow a room's only page past 50 messages, the list takes 
 
 ## A deleted message keeps its row and loses its content
 
-Delete sets `deletedAt`, empties the content and deletes the message's attachments for good from the room's `media/` folder, through the mount, like the message itself. The list hides a deleted row entirely, with no tombstone. An edit or a second delete of a deleted message answers 404, as for a missing one, so a second delete never lowers a comment's reply count again. The edit's write skips a deleted row too: a delete can land between the edit's read and its write, which would put text back on a row every member still receives.
+Delete sets `deletedAt`, empties the content and deletes the message's files for good from the room's `media/` folder, through the mount, like the message itself. A file that another live message names stays, and goes with the last message that names it: a post may name any file in the folder, and nothing stored says who uploaded one, so without this anyone who may post could delete another person's file. So deleting your own message keeps its file while someone else's message still shows it. The list hides a deleted row entirely, with no tombstone. An edit or a second delete of a deleted message answers 404, as for a missing one, so a second delete never lowers a comment's reply count again. The edit's write skips a deleted row too: a delete can land between the edit's read and its write, which would put text back on a row every member still receives.
+
+Accepted: a file uploaded for a message that isn't posted yet is named by no message, so someone who names it and deletes that message in between deletes it. The sender still has the original, on their device or in Drive, and can attach it again. Reopen if a stored file ever names its uploader.
 
 ## What waits to be sent belongs to one room
 
@@ -155,7 +157,7 @@ The panel suggests; it never guards. Two point-in-time misses are accepted:
 
 `POST /chat/:ownerId/:mountId/rooms {parentId?, fileName, members?, dedupeName?}` creates the chat and shares it with `{read, write}` per member in one request, then returns the `DrivePath`. A member is a person's reference or a typed address (`acceptReference` with `CHAT_MEMBER_KINDS`), and both wizard routes and the invite check it first. A team is refused, since a team chat lives in the team's drive. An outside address, with or without an account, is allowed, because it becomes an ACL entry exactly like a share; an own-domain address no member holds is refused. A personal chat without members is a 422, before anything is created.
 
-A wizard chat is born shared. If the ACL step fails, the route trashes and purges the fresh container and rethrows, because a created-but-unshared chat is worse than a clean error. The wizard cuts a generated name to what a file name takes (`fitName`). `dedupeName` is set for such a name and suffixes a collision (`Name (2)`). A name the user typed omits it, and a duplicate is a 409 shown inline.
+A wizard chat is born shared. If the ACL step fails, the route trashes and purges the fresh container and rethrows, because a created-but-unshared chat is worse than a clean error. Accepted: in a folder inside a document, which no screen offers, the share and the clean-up are both refused, so the owner's own call leaves a thread there, shared with nobody new. The wizard cuts a generated name to what a file name takes (`fitName`). `dedupeName` is set for such a name and suffixes a collision (`Name (2)`). A name the user typed omits it, and a duplicate is a 409 shown inline.
 
 ### Wizard chats land in a `chats` folder resolved by name
 

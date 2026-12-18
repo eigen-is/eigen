@@ -1,23 +1,18 @@
 // Small pieces that Mount and the code around it share, such as the SQL that finds a path's ancestors,
-// the errors of a paths write, the claim of a `local` disk key, and how a mount's settings, config and
-// storage backend are built. Some of them work on a mount that no Home has open, such as for a backup or for
-// sizing a home from its files.
+// the errors of a paths write, and how a mount's settings, config and storage backend are built. Some of them
+// work on a mount that no Home has open, such as for a backup or for sizing a home from its files.
 
 import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
-import * as path from 'node:path';
 import type { MountConfig, MountSettings } from '@workspace/lib/types';
 import { mapStorageType } from '@workspace/lib/types/settings';
 import type { SQL } from 'drizzle-orm';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { PATHS } from '../config/paths';
 import { getS3Config, getServerSettings } from '../config/server-settings';
 import { ApiError } from '../core';
 import type { StorageBackend } from '../storage';
 import { LocalStorage, S3Storage } from '../storage';
-import type { Mount } from './mount';
-import { trashStorageKey } from './names';
-import { paths } from './schema';
 
 // Each of `pathIds` and every folder above it, up to the mount root. A query adds it as `id IN (…)`, so
 // one query reads whole chains, such as for a breadcrumb.
@@ -63,75 +58,6 @@ export function rethrowPathWriteError(e: unknown, name: string): never {
         throw new ApiError(404, 'Folder not found');
     }
     throw e;
-}
-
-// What a `local` disk rename onto targetKey would replace. `live` is a sibling's bytes that the disk folds onto the
-// target though no name in the table matches: both names lead to one inode.
-export async function renameTarget(
-    mount: Mount,
-    parentId: string,
-    targetKey: string,
-    sourceKey?: string,
-): Promise<'free' | 'source' | 'live' | 'leftover'> {
-    const stat = (key: string) => fs.statSync(path.join(mount.dataDir, key), { throwIfNoEntry: false });
-    const target = stat(targetKey);
-    if (!target) return 'free';
-    const sameInode = (other: fs.Stats | undefined) => other?.ino === target.ino && other.dev === target.dev;
-    if (sourceKey !== undefined && sameInode(stat(sourceKey))) return 'source';
-    const parentKey = path.posix.dirname(targetKey);
-    const siblings = await mount.db
-        .select({ file: paths.file })
-        .from(paths)
-        .where(and(eq(paths.parentId, parentId), isNull(paths.trashedAt)))
-        .all();
-    return siblings.some((s) => sameInode(stat(path.posix.join(parentKey, s.file)))) ? 'live' : 'leftover';
-}
-
-// Moves aside bytes that no row owns. They stay in .trash/ for the operator instead of being deleted,
-// because they may hold versions or media that the item lacks.
-export async function moveAside(
-    rename: (oldKey: string, newKey: string) => Promise<void>,
-    key: string,
-    asideBase: string,
-): Promise<void> {
-    const aside = `${asideBase}.stale-${Date.now()}`;
-    console.warn(`[Mount] ${key} belongs to no row; moved aside to ${aside}`);
-    await rename(key, aside);
-}
-
-// The disk may fold a name the table check missed, such as ſ onto s, so a live sibling's bytes at key are a 409, and
-// bytes a crash left there go aside first, or the write would replace them and a mkdir adopt them.
-export async function claimDiskKey(
-    mount: Mount,
-    rename: (oldKey: string, newKey: string) => Promise<void>,
-    id: string,
-    parentId: string,
-    key: string,
-    sourceKey?: string,
-): Promise<void> {
-    const occupant = await renameTarget(mount, parentId, key, sourceKey);
-    const name = path.posix.basename(key);
-    if (occupant === 'live') throw nameTakenError(name);
-    if (occupant === 'leftover') await moveAside(rename, key, trashStorageKey(id, name));
-}
-
-// A disk rename and a row write share no transaction, so a row write that throws moves the bytes back. A crash still
-// leaves them apart, and the next trash or restore goes by what is on disk.
-export async function renameThenWriteRow(
-    rename: (oldKey: string, newKey: string) => Promise<void>,
-    fromKey: string,
-    toKey: string,
-    writeRow: () => Promise<void>,
-): Promise<void> {
-    await rename(fromKey, toKey);
-    try {
-        await writeRow();
-    } catch (e) {
-        await rename(toKey, fromKey).catch((undo: unknown) => {
-            console.error(`[Mount] Could not move ${toKey} back to ${fromKey} after a failed row write:`, undo);
-        });
-        throw e;
-    }
 }
 
 // The 16-byte header is the cheapest proof that a working copy is a database, which an empty or partial download

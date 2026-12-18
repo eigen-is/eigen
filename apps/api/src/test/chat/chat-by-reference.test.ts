@@ -219,7 +219,7 @@ describe('New Anna gets nothing of old Anna in a chat', () => {
             message: 'about the old chat',
             sendCopyToSelf: false,
         });
-        expect(await assertJson<{ sent: number }>(res)).toEqual({ sent: 1 });
+        expect(await assertJson(res)).toEqual({ failedRecipients: [] });
         const to = mailSpy.mock.calls.flatMap((call) => call[0].to.map((t) => t.address));
         expect(to).toEqual([bob.email]);
         expect(to).not.toContain(anna.email);

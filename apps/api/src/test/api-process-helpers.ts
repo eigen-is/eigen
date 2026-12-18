@@ -7,7 +7,7 @@ import { reviveTimestamp } from '@workspace/lib/revive-timestamp';
 
 const API_DIR = join(import.meta.dir, '../..');
 export const ADMIN_EMAIL = 'alice@test.eigen.is';
-const PASSWORD = 'testpassword123';
+export const PASSWORD = 'testpassword123';
 // A test's budget for each start it waits on. The helpers' own deadlines sit well under it, so a stuck child fails
 // with the helper's message and its log rather than with the test's timeout.
 export const PROCESS_TEST_TIMEOUT_MS = 60_000;

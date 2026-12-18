@@ -42,7 +42,7 @@ export function OptionSelect<T extends string | number>({
                 {options.map(({ value: option, label, icon: Icon, disabled: unavailable }) => (
                     <SelectItem key={option} value={String(option)} disabled={unavailable}>
                         {Icon && <Icon />}
-                        {label}
+                        <span>{label}</span>
                     </SelectItem>
                 ))}
             </SelectContent>

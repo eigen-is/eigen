@@ -91,6 +91,9 @@ export type ParsedMail = {
     authenticationResults?: string[] | undefined;
     // rspamd's spam verdict on the message's own headers.
     spam?: boolean | undefined;
+    // The envelope sender our MTA wrote, and whether a program or a list sent the mail.
+    returnPath?: string | undefined;
+    automated?: boolean | undefined;
 };
 
 export type EmailSummary = {
@@ -178,7 +181,10 @@ export type NewDraft = {
     repliedToId?: string;
 };
 
-export type DraftInput = Pick<NewDraft, 'to' | 'cc' | 'bcc' | 'subject' | 'text' | 'html' | 'inReplyTo' | 'references'>;
+export type DraftInput = Pick<
+    NewDraft,
+    'from' | 'to' | 'cc' | 'bcc' | 'subject' | 'text' | 'html' | 'inReplyTo' | 'references'
+>;
 
 // Sent with a draft save: staged uploads to embed and parsed attachments to keep.
 export type DraftUpdateOptions = {

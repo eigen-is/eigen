@@ -1,7 +1,8 @@
 // The sharing hooks against a recorded fetch. useUpdateACL writes to the owner and mount the path names, not
 // the view's, and its refresh joins the drive burst its echo joins too. The permission and member
 // reads ask nothing while there is no path, and cache under the keys the invalidators clear.
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { toast } from 'sonner';
 import { driveKeys } from '../../../../core/drive/hooks/keys';
 import type { DrivePath } from '../../../../types/drive';
 import { PERSON_REFUSALS } from '../../../../validation';
@@ -143,5 +144,31 @@ describe('the sharing reads', () => {
             canWrite: false,
         });
         expect(queryClient.getQueryData(driveKeys.effectiveMembers(TEAM, 'm2', 'doc'))).toEqual([]);
+    });
+});
+
+// Postfix refuses a deactivated colleague's address, so a mail to the collaborators can reach only some of them.
+describe('useEmailCollaborators', () => {
+    test.each<{ failedRecipients: string[]; success: string[]; error: string[] }>([
+        { failedRecipients: [], success: ['Email sent'], error: [] },
+        { failedRecipients: ['ada@example.com'], success: [], error: ['Delivery to ada@example.com failed'] },
+    ])('tells who the mail did not reach: $failedRecipients', async ({ failedRecipients, success, error }) => {
+        g.fetch = async () => Response.json({ failedRecipients });
+        const succeeded = spyOn(toast, 'success').mockReturnValue('');
+        const failed = spyOn(toast, 'error').mockReturnValue('');
+        const { act } = await import('react');
+        const { useEmailCollaborators } = await import('../../../../core/drive/hooks/sharing');
+        const { latest, unmount } = await renderHook(
+            () => useEmailCollaborators(TEAM, 'm2'),
+            trackingClient().queryClient,
+        );
+        await act(async () => {
+            await latest.mutateAsync({ pathId: 'doc', subject: '', message: 'Hi', sendCopyToSelf: false });
+        });
+        await unmount();
+        expect(succeeded.mock.calls.map(([message]) => String(message))).toEqual(success);
+        expect(failed.mock.calls.map(([message]) => String(message))).toEqual(error);
+        succeeded.mockRestore();
+        failed.mockRestore();
     });
 });

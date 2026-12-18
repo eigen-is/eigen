@@ -6,7 +6,7 @@ category: Mail
 tags: [self-hosting, mail, relay, smtp]
 related: [self-hosting/keep-your-mail, self-hosting/host-your-mail]
 order: 60
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 A relay is a mail server that takes your mail after a sign-in and delivers it for you. This page tells you whether you need one, and what to check when you pick one.
@@ -42,6 +42,7 @@ Check which sender addresses the relay lets you use.
 
 - **If your mail stays with your current provider**, Eigen sends from one address, the sender address in Admin **Settings**, unless you turn on **Relay sends as users**. One mailbox is enough, a Gmail account included, as long as it may send from that address. See [Keep your existing mail](/support/self-hosting/keep-your-mail).
 - **If Eigen hosts your mail**, every user's mail goes out through the relay from their own address. The relay must accept every address on your mail domain. A mail service does, once you have verified the domain. A personal Gmail account does not: Gmail rewrites the sender to the account itself, so mail from Jane would arrive as sent by you. Google Workspace has an SMTP relay service that sends for a whole domain.
+- **[Away replies](/support/mail/away-reply)** go out without a sender address, so that nobody's mail server answers them. Some relays refuse such mail, reportedly Amazon SES. Send yourself a test from another address to check.
 
 ## Use the mail server on this machine
 

@@ -10,7 +10,7 @@ import { NO_ACCOUNTS } from '../user/update-accounts';
 import * as schema from './schema';
 
 // The schema every mount's metadata.db is migrated to.
-const CURRENT_VERSION = 14;
+const CURRENT_VERSION = 15;
 
 export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof schema> {
     return {
@@ -436,6 +436,18 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                     UPDATE paths SET inDocument = 1 WHERE id IN (SELECT id FROM parts);
                     -- The lists of one type compare bytes.
                     UPDATE paths SET mimeType = lower(mimeType) WHERE mimeType != lower(mimeType);
+                `),
+            },
+            {
+                // A kill between a disk rename and its row write left a row whose bytes were elsewhere. Each move on a
+                // `local` mount is listed here until its row write, so the next open can undo it.
+                version: 15,
+                up: (db) =>
+                    db.exec(`
+                    CREATE TABLE pending_moves (
+                        pathId TEXT PRIMARY KEY REFERENCES paths(id) ON DELETE CASCADE,
+                        toKey TEXT NOT NULL
+                    );
                 `),
             },
         ],

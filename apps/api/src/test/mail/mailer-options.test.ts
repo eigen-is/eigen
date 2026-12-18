@@ -36,6 +36,26 @@ describe('buildMailOptions', () => {
     });
 });
 
+describe('An automatic reply', () => {
+    const reply = (): OutboundMail => ({
+        ...base,
+        from: { name: 'Ada', address: `ada@${getMailDomain()}` },
+        autoReply: true,
+    });
+
+    // RFC 3834: an empty envelope sender, so a bounce or another away reply never answers it.
+    test('goes out with an empty envelope sender to its one recipient', () => {
+        expect(buildMailOptions(reply()).envelope).toEqual({ to: ['a@x.com'] });
+    });
+
+    test('carries the headers that keep other programs from answering it', async () => {
+        const raw = (await composeRfc822(reply())).toString();
+        expect(raw).toContain('Auto-Submitted: auto-replied');
+        expect(raw).toContain('X-Auto-Response-Suppress: All');
+        expect(raw).toContain('Precedence: bulk');
+    });
+});
+
 describe('composeRfc822 with pinned Message-ID', () => {
     test('raw MIME carries the pinned Message-ID and no Bcc header', async () => {
         const raw = (

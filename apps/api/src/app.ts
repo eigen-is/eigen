@@ -13,7 +13,7 @@ import { getTrustedOrigins } from './lib/auth/auth';
 import { caldavRouter } from './lib/caldav/caldav-router';
 import { carddavRouter } from './lib/carddav/carddav-router';
 import { isProduction } from './lib/config/env';
-import { handleApiError } from './lib/core/errors';
+import { ApiError, handleApiError } from './lib/core/errors';
 import { webdavRouter } from './lib/webdav/webdav-router';
 import { betterAuth } from './routes/auth';
 import { backupRouter } from './routes/backup';
@@ -98,10 +98,30 @@ export const app = new Elysia({
             exposeHeaders: ['Content-Disposition', EXPORT_SUMMARY_HEADER, 'ETag'],
         }),
     )
+    // CORS stops no form post and no WebSocket, so another site's page could use a person's login or sign them in to an
+    // account of its own. DAV reads no cookie, and its clients may name an origin.
+    .onRequest(({ request: { headers, method, url } }) => {
+        // To a browser a name behind odd whitespace, such as the byte A0, is no __Host- name, so a sibling subdomain can
+        // set it. A cookie that looks like ours and is not must never reach the sign-in.
+        if (/[^\S\t ][\t ]*__Host-/.test(headers.get('cookie') ?? '')) {
+            throw new ApiError(
+                400,
+                "Another site set a false login cookie. Clear this site's cookies and sign in again",
+            );
+        }
+        const origin = headers.get('origin');
+        if (origin === null || getTrustedOrigins().includes(origin)) return;
+        if (!headers.has('upgrade') && ['GET', 'HEAD', 'OPTIONS'].includes(method)) return;
+        const { pathname } = new URL(url);
+        if (pathname.startsWith('/webdav') || pathname.startsWith('/dav')) return;
+        throw new ApiError(403, 'Only a page of this server may do this');
+    })
     .use(
         rateLimit({
             duration: 60_000,
             max: RATE_LIMIT_PER_MINUTE,
+            // Else the plugin gives a request back for every one refused, counted or not, and so lifts the limit.
+            countFailedRequest: true,
             generator: (request, server) => clientIpKey(request, server),
             skip: (request) => {
                 const path = new URL(request.url).pathname;
@@ -110,7 +130,7 @@ export const app = new Elysia({
                 return (
                     path === '/health' ||
                     path === '/auth/get-session' ||
-                    path.endsWith('/events') ||
+                    path.startsWith('/sse/') ||
                     path.startsWith('/p/avatar/')
                 );
             },

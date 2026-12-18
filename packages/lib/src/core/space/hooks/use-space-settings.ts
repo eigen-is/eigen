@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { spaceApi } from '@workspace/lib/api';
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
-import type { EmailSignature, UserSettingsView } from '@workspace/lib/types/settings';
+import type { AwayReply, EmailSignature, UserSettingsView } from '@workspace/lib/types/settings';
 import { toast } from 'sonner';
 import { AppError, onMutationError } from '../../api-error';
 import { invalidateSpaceSettings, spaceKeys } from './keys';
@@ -29,36 +29,36 @@ export function useSpaceSettings() {
 }
 
 export function useUpdateSpaceSettings() {
-    const queryClient = useQueryClient();
-    const { user } = useAuth();
-    const ownerId = user?.id ?? '';
-
-    return useMutation({
-        mutationFn: async (body: UserSettingsView) => {
-            const res = await spaceApi({ ownerId }).settings.put(body);
-            if (res.error) throw new AppError(res);
-            return res.data;
-        },
-        onSuccess: () => invalidateSpaceSettings(queryClient, ownerId),
-        onError: onMutationError,
-    });
+    return useSettingsMutation((settings: UserSettingsView) => settings);
 }
 
-// The signature has a Save of its own, and the editor looks the same after it as before, so the save says it landed.
+// The signature and the away reply have a Save of their own, and their editor looks the same after it as before, so the
+// save says it landed.
 export function useSaveSignature() {
+    return useSettingsMutation(
+        (signature: EmailSignature) => ({ email: { signatures: [signature] } }),
+        'Signature saved',
+    );
+}
+
+export function useSaveAwayReply() {
+    return useSettingsMutation((awayReply: AwayReply) => ({ email: { awayReply } }), 'Away reply saved');
+}
+
+function useSettingsMutation<Input>(toSettings: (input: Input) => UserSettingsView, savedMessage?: string) {
     const queryClient = useQueryClient();
     const { user } = useAuth();
     const ownerId = user?.id ?? '';
 
     return useMutation({
-        mutationFn: async (signature: EmailSignature) => {
-            const res = await spaceApi({ ownerId }).settings.put({ email: { signatures: [signature] } });
+        mutationFn: async (input: Input) => {
+            const res = await spaceApi({ ownerId }).settings.put(toSettings(input));
             if (res.error) throw new AppError(res);
             return res.data;
         },
         onSuccess: () => {
             invalidateSpaceSettings(queryClient, ownerId);
-            toast.success('Signature saved');
+            if (savedMessage) toast.success(savedMessage);
         },
         onError: onMutationError,
     });

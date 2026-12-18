@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, members, users, roles, password, two-factor, sessions, deactivate]
 related: [admin/teams, admin/guests]
 order: 20
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 Members are the people with full accounts on your Eigen server. You manage them from the [**Users**](/admin/users) page in Admin, as an admin or the owner. Most of what you do starts in a member's detail panel: click their name to open it.
@@ -75,7 +75,7 @@ When someone leaves, or has to stay out for a while, lock them out and keep thei
 1. In the member's detail panel, scroll to **Danger zone** and click **Deactivate**.
 2. Click **Deactivate** to confirm.
 
-The person is signed out everywhere and locked out of every way to sign in, app passwords included. Their files, mail, and calendars stay, and mail sent to them still arrives. The list shows their name struck through.
+The person is signed out everywhere and locked out of every way to sign in, app passwords included. Their files, mail, and calendars stay. When your server hosts their mail, new mail to their address is refused until you reactivate them, and the sender gets an error. Refused mail doesn't arrive later. Their copy of a [team's mail](/support/admin/teams#give-a-team-a-mail-address) still arrives, so when someone has left for good, also [remove them from their teams](/support/admin/teams#remove-a-member-from-a-team). The list shows their name struck through.
 
 To let them back in, click **Edit** in their detail panel, then **Reactivate** beside the **Deactivated** date, and confirm.
 

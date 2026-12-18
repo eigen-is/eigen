@@ -1,11 +1,11 @@
-name: Feature request
-description: An idea for Eigen.
+name: Feature request, or something you want to work on
+description: An idea for Eigen, or a part you would like to build or adopt.
 labels: [enhancement]
 body:
   - type: textarea
     id: idea
     attributes:
       label: What would you like?
-      description: What are you trying to do, and what gets in the way today? Rough ideas are welcome.
+      description: What are you trying to do, and what gets in the way today? Rough ideas are welcome. Want to build it yourself, or adopt an app? Say so here.
     validations:
       required: true

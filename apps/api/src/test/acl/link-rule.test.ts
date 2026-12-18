@@ -10,11 +10,9 @@ import {
     assertJson,
     authedRequest,
     driveGet,
-    driveGetList,
     driveGetPermission,
     drivePost,
     driveUpload,
-    findOrFail,
     firstMountId,
     getTestContext,
 } from '../setup';
@@ -177,7 +175,6 @@ describe("visibility 'link'", () => {
     let file: DrivePath;
     let doc: DrivePath;
     let chat: DrivePath;
-    let docChatFolder: DrivePath;
 
     function putACL(token: string, pathId: string, body: object): Promise<Response> {
         return authedRequest(token, `/drive/${ctx.alice.user.id}/${mountId}/path/${pathId}/acl`, {
@@ -227,8 +224,6 @@ describe("visibility 'link'", () => {
         file = await newFile();
         doc = await drivePost(token, aliceId, mountId, `folder/${rootId}/create/doc`, { fileName: 'Link Doc' });
         chat = await drivePost(token, aliceId, mountId, `folder/${rootId}/create/chat`, { fileName: 'link-room' });
-        const docContents = await driveGetList(token, aliceId, mountId, `folder/${doc.id}`);
-        docChatFolder = findOrFail(docContents, (p) => p.name === 'chat');
         for (const path of [file, folder, doc]) expect((await alicePuts(path.id, 'link')).status).toBe(200);
     });
 
@@ -259,17 +254,8 @@ describe("visibility 'link'", () => {
 
     describe('with public links on', () => {
         test('a chat answers 400', async () => {
-            expect((await alicePuts(chat.id, 'link')).status).toBe(400);
-        });
-
-        test('a path inside a document answers 400', async () => {
-            expect((await alicePuts(docChatFolder.id, 'link')).status).toBe(400);
-        });
-
-        test('a 400 says the item cannot have a public link', async () => {
-            for (const path of [chat, docChatFolder]) {
-                expect(await (await alicePuts(path.id, 'link')).text()).toBe('This item cannot have a public link');
-            }
+            const res = await alicePuts(chat.id, 'link');
+            expect([res.status, await res.text()]).toEqual([400, 'This item cannot have a public link']);
         });
 
         test('a file, a folder and a collab document save it', async () => {

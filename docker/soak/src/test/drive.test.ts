@@ -15,6 +15,7 @@ import {
     certainLive,
     copiesIn,
     mayMove,
+    mayRestore,
     membersProblem,
     move,
     moveOut,
@@ -371,6 +372,33 @@ test('a restore whose folder is uncertain may land in it or at the mount root, u
     expect(a.items.f1.orUnder).toBe('M');
     expect(settleMove(a, 'f1', pathIn('M', 'f1.bin'))).toBeNull();
     expect(state(a, 'f1')).toBe('live M');
+});
+
+test('an unclear restore is read before the next op, so a delete of its folder takes what came back', () => {
+    const a = area();
+    trash(a, ['f1', 'f2'], []);
+    mayRestore(a, ['f1', 'f2']);
+    expect([a.items.f1.orUnder, a.items.f2.orUnder]).toEqual(['A', 'R']);
+    expect(settleMove(a, 'f1', pathIn('A', 'f1.bin'))).toBeNull();
+    expect(settleMove(a, 'f2', { ...pathIn('M', 'f2.bin'), trashedAt: new Date(0) })).toBeNull();
+    expect([state(a, 'f1'), state(a, 'f2')]).toEqual(['live A', 'trashed M from R']);
+    trash(a, ['A'], []);
+    purge(a, ['A'], []);
+    expect(state(a, 'f1')).toBe('gone A');
+});
+
+test('a folder an unclear restore brought back has its subtree live again, what left it on its own still trashed', () => {
+    const a = area();
+    trash(a, ['f3'], []);
+    trash(a, ['A'], []);
+    mayRestore(a, ['A']);
+    expect(settleMove(a, 'A', pathIn('R', 'A'))).toBeNull();
+    expect(['A', 'f1', 'B', 'f3'].map((id) => state(a, id))).toEqual([
+        'live R',
+        'live A',
+        'live A',
+        'trashed M from B',
+    ]);
 });
 
 test('restorable drops a root whose folder lies in another chosen root', () => {

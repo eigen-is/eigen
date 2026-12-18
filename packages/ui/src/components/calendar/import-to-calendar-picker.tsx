@@ -199,9 +199,7 @@ const targetValue = (option: CalendarOption) => `${option.ownerId}/${option.id}`
 
 const renderTarget = (option: CalendarOption) => (
     <SelectItem key={targetValue(option)} value={targetValue(option)}>
-        <div className="flex items-center gap-2">
-            <div className="h-3 w-3 rounded-full shrink-0" style={{ backgroundColor: option.color }} />
-            {option.name}
-        </div>
+        <div className="h-3 w-3 rounded-full shrink-0" style={{ backgroundColor: option.color }} />
+        <span>{option.name}</span>
     </SelectItem>
 );

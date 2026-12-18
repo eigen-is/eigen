@@ -2,7 +2,9 @@
 // italic, lists, quotes and links, with no headings or code. Its toolbar floats over a selection, sits above the text,
 // or is left out. It hands its content on as html and as plain text, without empty paragraphs at either end.
 
+import { createDocument } from '@tiptap/core';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
+import { Fragment, Slice } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
@@ -11,6 +13,8 @@ import { mathAsText } from '@workspace/lib/docs/eigendoc';
 import { useEffect, useRef } from 'react';
 import { isFilesOnlyClipboard } from '../../hooks/use-file-paste-target';
 import { cn } from '../../lib/utils';
+import { LeaveQuoteOnEnter } from './leave-quote-on-enter';
+import { lightEditorText } from './light-editor-text';
 import { LIGHT_EDITOR_BUBBLE_MENU, LightEditorToolbar } from './light-editor-toolbar';
 
 type LightEditorProps = {
@@ -35,6 +39,8 @@ type LightEditorProps = {
     // Inside a form, Mod+Enter adds no line break, so the form's submit shortcut gets the key. Read once, when the editor
     // mounts.
     submitOnModEnter?: boolean;
+    // Enter in a quote goes on below it on a normal line, as a mail reply wants. Read once, when the editor mounts.
+    leaveQuoteOnEnter?: boolean;
 };
 
 export function LightEditor({
@@ -52,6 +58,7 @@ export function LightEditor({
     containerClassName = 'relative flex flex-col h-full',
     taskList = false,
     submitOnModEnter = false,
+    leaveQuoteOnEnter = false,
 }: LightEditorProps) {
     const editor = useEditor({
         extensions: [
@@ -67,8 +74,13 @@ export function LightEditor({
                 },
             }),
             ...(taskList ? [TaskList, TaskItem.configure({ nested: true })] : []),
+            ...(leaveQuoteOnEnter ? [LeaveQuoteOnEnter] : []),
         ],
         content,
+        onBeforeCreate: ({ editor: e }) => {
+            const doc = createDocument(content, e.schema);
+            e.options.content = { type: 'doc', content: withoutEndBreaks(doc.content).toJSON() };
+        },
         editable,
         editorProps: {
             attributes: {
@@ -78,6 +90,8 @@ export function LightEditor({
             },
             // No equation node either: a pasted equation reads as its linear text.
             transformPastedHTML: mathAsText,
+            transformPasted: ({ content: pasted, openStart, openEnd }) =>
+                new Slice(withoutEndBreaks(pasted), openStart, openEnd),
             // No file node in the schema: decline files-only pastes so the event bubbles to the host's attach flow.
             handlePaste: (_view, event) => event.clipboardData != null && isFilesOnlyClipboard(event.clipboardData),
             // This runs before the line-break shortcut, so taking Mod+Enter here keeps the line break out.
@@ -86,7 +100,7 @@ export function LightEditor({
         },
         onUpdate: ({ editor: e }) => {
             onChange?.(trimEmptyEdges(e.getHTML()));
-            onChangeText?.(e.getText().trim());
+            onChangeText?.(lightEditorText(e.state.doc));
         },
     });
 
@@ -107,7 +121,7 @@ export function LightEditor({
     useEffect(() => {
         if (!editor || readyFiredRef.current) return;
         readyFiredRef.current = true;
-        onReady?.({ editor, html: trimEmptyEdges(editor.getHTML()), text: editor.getText().trim() });
+        onReady?.({ editor, html: trimEmptyEdges(editor.getHTML()), text: lightEditorText(editor.state.doc) });
     }, [editor, onReady]);
 
     if (!editor) return null;
@@ -126,6 +140,19 @@ export function LightEditor({
             )}
             <EditorContent editor={editor} className="flex-1 flex flex-col [&>.tiptap]:flex-1" />
         </div>
+    );
+}
+
+// A line break at the end of a paragraph shows nothing in HTML, but the editor draws a line for it: the `<p><br></p>`
+// a mail writes for a blank line would be two lines high.
+function withoutEndBreaks(blocks: Fragment): Fragment {
+    const { content } = blocks;
+    return Fragment.from(
+        content.map((node) => {
+            if (node.isInline) return node;
+            if (!node.isTextblock) return node.copy(withoutEndBreaks(node.content));
+            return node.lastChild?.type.name === 'hardBreak' ? node.cut(0, node.content.size - 1) : node;
+        }),
     );
 }
 

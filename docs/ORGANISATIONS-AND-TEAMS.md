@@ -30,7 +30,7 @@ The public config carries `defaultTeamId` next to `orgId`, since the client has 
 
 The org role, `member.role` on the person's row in the default org, is the one admin role. One route writes it, `PUT /settings/user/:userId/role` (`setMemberRole` in `apps/api/src/lib/user/member.ts`): it stores a single `admin` or `member`, never a list and never `owner`. Eigen has exactly one owner, the setup admin, and the route refuses the owner's row with 403, the owner's own call included. Every reader compares the stored value exactly: `isAdminRole` in `packages/lib/src/types/admin.ts` is the one rule that `admin` and `owner` make an admin, for the API's guards and the browser alike, and `requireOwner` and `getOrgOwner` look for the one row whose role is exactly `owner`. A guest has no member row, so the route answers 400 for one, and nothing turns a guest into a user ([GUEST-ACCESS.md](GUEST-ACCESS.md)).
 
-`user.role` only marks a guest. It is a better-auth additional field with `input: false`, so a request that sets it answers 400, and it grants nothing: an old `'admin'` in it makes nobody an admin.
+`user.role` only marks a guest. It is a better-auth additional field with `input: false`, so no request can set it, and it grants nothing: an old `'admin'` in it makes nobody an admin.
 
 Accepted: an owner row that holds a role list such as `owner,admin` gives the server no owner by `getOrgOwner`'s reading, and a role save on that row overwrites it with a single value. No screen ever wrote such a list. Reopen if a server turns up with one.
 
@@ -42,7 +42,9 @@ Eigen runs no better-auth admin plugin, so nothing mounts `/auth/admin/*`. An ad
 
 `createMember` (`apps/api/src/lib/user/member.ts`) makes every member account: setup's first admin, a waitlist registration, the demo seed and a person added in Admin. better-auth runs `validateUserInfo` and its user hooks only inside one of its own endpoints, and the create hook is what joins the org, so `createMember` calls a server-only endpoint of the `eigenMembers` plugin (`apps/api/src/lib/auth/auth.ts`), which has no HTTP route. A taken address answers 409. A waitlist registration claims its invitation before it calls `createMember`, so of two registrations racing one link only one makes an account, and a refusal such as a taken username gives the invitation back.
 
-The organization plugin stays for the members, teams and roles, and `disabledPaths` closes every route of it Eigen does not call, such as `update-member-role`, `remove-member`, the invitations and `update`, which would let an admin rename the org past the owner's rename route. Open over HTTP are `set-active`, `list-members`, `get-active-member-role` and the team routes the Admin app uses: `create-team`, `update-team`, `remove-team`, `add-team-member`, `remove-team-member` and `list-teams`. The plugin checks those team routes itself, on the same `member.role`, so Eigen's role route is the one writer of a role but not its one reader. Both agree on every value the route can store.
+The organization plugin stays for the members, teams and roles, and `disabledPaths` closes every route of it Eigen does not call, such as `update-member-role`, `remove-member`, the invitations and `update`, which would let an admin rename the org past the owner's rename route. Open over HTTP are `set-active`, `list-members`, `get-active-member-role` and the team routes the Admin app uses: `create-team`, `update-team`, `remove-team`, `add-team-member`, `remove-team-member` and `list-teams`. The plugin checks the five that change a team itself, on the same `member.role`, so Eigen's role route is the one writer of a role but not its one reader. Both agree on every value the route can store.
+
+Accepted: a member can read every team's name, every other member's name and address, and who is an admin. The plugin answers `list-teams`, `list-members` and `get-active-member-role` to any member of the organization, and `GET /team/:ownerId/members` answers anyone in the team, such as the default team every new user joins. Only Admin shows the first three on a screen. People in one organization may know who else is in it and who runs it, so hiding it is not worth a rule of our own. A guest is no member, so the plugin refuses them. Reopen if one server ever holds groups that must not see each other.
 
 Accepted: a comma list in `member.role`, such as `admin,member`, which only a hand call to a better-auth route could store, makes no admin in Eigen and allows no SSO sign-in, but the plugin splits it, so its holder still creates and edits teams through the team routes. No open route stores a list, and a role save in Admin writes a single value. Find any in `data/server/users3.db` with `SELECT user_id, role FROM member WHERE role NOT IN ('owner','admin','member');`, and reopen if one turns up.
 
@@ -58,7 +60,7 @@ The owner and admins never sign in through a sign-in provider ([SSO.md](SSO.md#t
 
 Making someone an admin is the role route, and it keeps that rule. A promotion sets a password first when the account has no password or has any SSO login (`promotionNeedsPassword` in `apps/api/src/lib/user/member.ts`), because an account SSO created has no other way in, and only a password reset ends an SSO login's sign-ins. Each row of `GET /settings/users` carries that answer, so Save in Admin opens **Make admin** for such a person, and the route refuses the promotion without a password. With one, the route resets the password (`resetUserPassword`), which ends their sessions, app passwords and SSO logins and clears the mark, then clears the mark on every promotion and writes the role. A member with a password and no SSO login keeps everything. A sign-in in flight during a promotion is in [SSO.md § A password reset or a promotion ends SSO](SSO.md#a-password-reset-or-a-promotion-ends-sso). All checks come before the first write, and a failure past the password leaves it set, so the dialog stays open and a retry with the same password finishes.
 
-The organization's invitation routes are in `disabledPaths`, since an invitation could give an org role past the route, and so is `/unlink-account`, since an unlinked login would let its sessions outlive a promotion that needs no password.
+The organization's invitation routes are in `disabledPaths`, since an invitation could give an org role past the route, and so is `/unlink-account`, since an unlinked login would let its sessions outlive a promotion that needs no password. `/update-user` is there too, since it takes a name of any length or none, for a guest as well, and the name is copied into other people's notifications. A member's name changes through their own contact card (`updateUser` in `apps/api/src/lib/user/user.ts`), which cuts it to `MEMBER_NAME_MAX_LENGTH`.
 
 ## Teams are flat groups with no roles
 
@@ -102,7 +104,7 @@ A renamed address stays with the team as an alias, so mail that still goes to it
 
 Accepted: an org that runs `sales@` as a shared account can't turn it into a team address, since an account's address can't change and deleting the account deletes its mailbox. The admin moves the mail out over IMAP first and then deletes the account. Reopen if an admin asks for it.
 
-Accepted: an account that does end up beside a team's main address, while the team's mail goes out as copies, can still send as that address, because Postfix lets a login send as itself. It takes a race or a restore. Reopen if one turns up.
+Accepted: an account that does end up beside a team's main address, which takes a race or a restore, loses that address's mail to the team. The web app still sends from it. A mail app doesn't: while the team has a mailbox the login is the team's, and with copies the `mailbox` map finds nobody who may send from the address ([MAIL.md](MAIL.md#submission-is-held-to-the-logins-own-address)). Reopen if one turns up.
 
 Accepted: while hosted mail is off, Admin hides a team's addresses, so addresses saved before can be cleared only through `PUT /team/:ownerId/address`: all of them with `address: null`, one alias with `remove`. Turning hosted mail off on a running server is rare. Reopen if an admin gets stuck on it.
 
@@ -116,7 +118,7 @@ A team can have up to 30 aliases (`TEAM_ALIASES_MAX`), such as `contact@` and `p
 
 Naming one of the team's aliases as the main one swaps the two. An address in use is refused with a 409, which the form shows under the field. An alias takes any local part an SSO account may have, underscores included, up to 64 characters and minus the names reserved for everyone (`validateAliasLocalPart` in `username.ts`), so a leaver's address can pass to a team once the leaver's account is deleted; a deactivated account still holds it.
 
-A removed alias is free at once, and mail to it is refused. Deleting the team removes its rows, aliases included. The account hook and a per-home restore refuse a team's alias as they refuse its main one.
+A team mailbox writes from its aliases too, in the web app and from a mail app signed in as the team; a team on copies writes from none of its addresses ([MAIL.md](MAIL.md#a-team-mailbox-is-one-mailbox-its-members-share)). A removed alias is free at once, mail to it is refused, and nobody writes from it any more. Deleting the team removes its rows, aliases included. The account hook and a per-home restore refuse a team's alias as they refuse its main one.
 
 ## A notification to a team goes to its members
 
@@ -184,7 +186,6 @@ A team's teardown reaches into no other home either, so recipients' **Shared wit
 
 ## What we could add next
 
-- A team mailbox could write from an alias, so `press@` answers as `press@`.
 - An admin could turn a shared account such as `sales@` into a team's address in one step.
 
 The detail, sizes and decisions are in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack).

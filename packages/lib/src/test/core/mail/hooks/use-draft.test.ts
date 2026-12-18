@@ -161,6 +161,25 @@ describe('useUpdateDraft', () => {
         expect(hasKey(invalidated, emailKeys.lists(OWNER))).toBe(false);
     });
 
+    test('a draft reopened while its save runs shows the From and the subject just picked', async () => {
+        const { act } = await import('react');
+        const { useUpdateDraft } = await import('../../../../core/mail/hooks/use-draft');
+        const { queryClient } = trackingClient();
+        const detail = emailKeys.detail(OWNER, 'm1');
+        const fromOf = (address: string) => ({ value: [{ name: 'Desk', address }], text: address });
+        queryClient.setQueryData(detail, { id: 'm1', subject: 'Old', from: fromOf('support@test.eigen.is') });
+        const { latest, unmount } = await renderHook(() => useUpdateDraft(), queryClient);
+
+        // The refused save leaves what it wrote before its answer, as a reopened composer reads it.
+        const from = fromOf('press@test.eigen.is');
+        await act(async () => {
+            await latest.mutateAsync({ draft: { id: 'm1', subject: 'New', from } }).catch(() => null);
+        });
+        await unmount();
+
+        expect(queryClient.getQueryData<object>(detail)).toMatchObject({ subject: 'New', from });
+    });
+
     test('a save the server refuses leaves the detail cache to refetch, so no unsaved text stays in it', async () => {
         toasts.length = 0;
         const { act } = await import('react');

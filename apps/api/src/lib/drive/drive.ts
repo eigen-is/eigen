@@ -969,12 +969,17 @@ export class Drive {
                 throw new ApiError(403, 'Cannot update ACL for root folder');
             }
             const ancestors = await mount.getBreadcrumb(pathId);
-            // The share dialog sends the visibility on every Save, so a link saved while the switch was on still saves.
+            // Only the whole document is shared. A grant already stored on a part can still be taken away.
+            const grants = !!delta.add?.length || (visibility !== undefined && visibility !== 'private');
+            if (grants && isInsideDocument(ancestors)) {
+                throw new ApiError(400, 'Share the document itself, not a part of it');
+            }
+            // A path that has the link already keeps it, so sending it again while links are off changes nothing.
             if (visibility === 'link' && item.visibility !== 'link') {
                 if (!this.publicLinks) {
                     throw new ApiError(403, 'Public links are turned off on this server');
                 }
-                if (!canHaveLink(item.type) || isInsideDocument(ancestors)) {
+                if (!canHaveLink(item.type)) {
                     throw new ApiError(400, 'This item cannot have a public link');
                 }
             }
@@ -1047,7 +1052,7 @@ export class Drive {
         message: string,
         sendCopyToSelf: boolean,
         sender: User,
-    ): Promise<{ sent: number }> {
+    ): Promise<{ failedRecipients: string[] }> {
         return emailCollaborators(this, mountId, pathId, subject, message, sendCopyToSelf, sender);
     }
 

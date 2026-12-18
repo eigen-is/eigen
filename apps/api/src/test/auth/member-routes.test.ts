@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
+import { CREDENTIAL_PROVIDER_ID, MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { and, eq } from 'drizzle-orm';
@@ -118,7 +118,10 @@ describe('the member routes', () => {
         test.each([
             ['role owner', { name: 'Made Owner', password: PASSWORD, role: 'owner' }],
             ['an omitted role', { name: 'No Role', password: PASSWORD }],
-            ['a name over 100 characters', { name: 'x'.repeat(101), password: PASSWORD, role: 'member' }],
+            [
+                'a name over 100 characters',
+                { name: 'x'.repeat(MEMBER_NAME_MAX_LENGTH + 1), password: PASSWORD, role: 'member' },
+            ],
         ])('%s is 422 and makes nothing', async (_, body) => {
             const email = address('refused');
             const res = await create(admin.sessionToken, { ...body, email });
@@ -304,20 +307,6 @@ describe('the member routes', () => {
             expect((await send(vera.sessionToken, 'GET', '/settings/users')).status).toBe(403);
             expect((await setRole(vera.sessionToken, ctx.bob.user.id, { role: 'admin' })).status).toBe(403);
         });
-
-        test("nobody sets their own user.role through better-auth's update-user", async () => {
-            const wim = await createTestUser(address('wim'), PASSWORD, 'Wim');
-            const guest = await createTestGuest('Role Setter');
-            for (const person of [wim, guest]) {
-                const before = (await getUserById(person.id))?.role;
-                const res = await send(person.sessionToken, 'POST', '/auth/update-user', {
-                    name: 'Role Setter',
-                    role: 'admin',
-                });
-                expect((await assertJson<{ message: string }>(res, 400)).message).toBe('role is not allowed to be set');
-                expect((await getUserById(person.id))?.role).toBe(before);
-            }
-        });
     });
 
     describe('the closed routes', () => {
@@ -333,6 +322,19 @@ describe('the member routes', () => {
             ]) {
                 const res = await send(ctx.alice.user.sessionToken, method, path, method === 'POST' ? {} : undefined);
                 expect({ path, status: res.status }).toEqual({ path, status: 404 });
+            }
+        });
+
+        test("better-auth's update-user is 404 for a member and a guest, and their row stays as it was", async () => {
+            const wim = await createTestUser(address('wim'), PASSWORD, 'Wim');
+            const guest = await createTestGuest('Renaming Guest');
+            for (const person of [wim, guest]) {
+                const before = await getUserById(person.id);
+                const res = await send(person.sessionToken, 'POST', '/auth/update-user', {
+                    name: 'x'.repeat(MEMBER_NAME_MAX_LENGTH + 1),
+                });
+                expect(res.status).toBe(404);
+                expect(await getUserById(person.id)).toEqual(before);
             }
         });
 
@@ -402,6 +404,21 @@ describe('the member routes', () => {
                 expect({ path, status: (await send(token, 'POST', path, body)).status }).toEqual({ path, status: 200 });
             }
         });
+    });
+
+    test("a guest reads no team, no member and nobody's role", async () => {
+        const orgId = getServerConfig()?.orgId ?? '';
+        const guest = await createTestGuest('Roster Guest');
+        for (const path of [
+            `/auth/organization/list-teams?organizationId=${orgId}`,
+            `/auth/organization/list-members?organizationId=${orgId}`,
+            `/auth/organization/get-active-member-role?organizationId=${orgId}&userId=${ctx.alice.user.id}`,
+        ]) {
+            expect({ path, status: (await send(guest.sessionToken, 'GET', path)).status }).toEqual({
+                path,
+                status: 403,
+            });
+        }
     });
 
     test('a row says whether making the person an admin needs a password', async () => {

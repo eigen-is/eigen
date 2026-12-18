@@ -1,12 +1,14 @@
-// The composer's state for one draft and its auto-save. A save fires a short while after the fields
-// drift from what the server has, and once more when the composer closes; a tab closed before that
-// asks first. The prefill of a reply or forward counts as saved, so a draft only reaches Drafts once
-// the user changes something.
+// The composer's state for one draft and its auto-save. A save fires a short while after the fields drift from what the
+// server has, and once more when the composer closes; a tab closed before that asks first. The prefill of a reply or
+// forward counts as saved, so a draft only reaches Drafts once the user changes something. A closed composer leaves no
+// copy of its draft in the tab once the last save is in.
 
+import { useQueryClient } from '@tanstack/react-query';
 import { useBlocker } from '@tanstack/react-router';
 import { AppError, rethrowUntoasted } from '@workspace/lib/api-error';
+import { showBlankLines } from '@workspace/lib/html';
 import type { MailAccount } from '@workspace/lib/mail';
-import { flattenAddresses, useMailAccount } from '@workspace/lib/mail';
+import { flattenAddresses, mailAccountAddresses, removeEmailDetails, useMailAccount } from '@workspace/lib/mail';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type {
     AddressObject,
@@ -17,12 +19,14 @@ import type {
     NewDraft,
 } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
+import { cleanAddress } from '@workspace/lib/validation';
 import { useEffect, useReducer, useRef } from 'react';
 
 const AUTO_SAVE_DEBOUNCE_MS = 2500;
 
 type DraftFields = {
     id?: string;
+    from: string;
     to: string;
     cc: string;
     bcc: string;
@@ -37,7 +41,7 @@ type DraftFields = {
     messageId?: string;
 };
 
-type DraftEditableField = 'to' | 'cc' | 'bcc' | 'subject' | 'body' | 'bodyText';
+type DraftEditableField = 'from' | 'to' | 'cc' | 'bcc' | 'subject' | 'body' | 'bodyText';
 
 type DraftState = {
     fields: DraftFields;
@@ -80,6 +84,7 @@ type Draft = {
     isSendable: boolean;
     disableSaves: () => void;
     enableSaves: () => void;
+    save: () => Promise<void>;
     flushAndGetDraft: () => Promise<DraftToSend>;
     refreshAttachments: () => Promise<void>;
 };
@@ -92,15 +97,16 @@ export function useDraft({
     onSave,
     onDraftIdAssigned,
 }: UseDraftOptions): Draft {
+    const queryClient = useQueryClient();
     const account = useMailAccount();
     const [state, dispatch] = useReducer(draftReducer, undefined, () =>
-        savedState(initFields(email, prefillTo, prefillDraft, signatureHtml)),
+        savedState(initFields(account, email, prefillTo, prefillDraft, signatureHtml)),
     );
 
     const inFlightRef = useRef<Promise<EmailDraft> | null>(null);
     const disabledRef = useRef(false);
 
-    // For code that runs after an `await`, such as the timer or the send flush, where the captured closure may be stale.
+    // For code after an `await`, such as the timer or the send flush, where the captured closure may be stale.
     const latestRef = useRef({ state, onSave, onDraftIdAssigned });
     latestRef.current = { state, onSave, onDraftIdAssigned };
 
@@ -108,17 +114,20 @@ export function useDraft({
         // One save at a time, because each needs the answer before it: the draft's id and the uploads it embedded.
         while (inFlightRef.current) await inFlightRef.current.catch(() => {});
         if (disabledRef.current) return;
-        const { state: s, onSave: cb } = latestRef.current;
-        if (!force && !hasUnsavedEdit(s)) return;
-        const promise = cb(fieldsToDraft(s.fields, account), buildSaveOptions(s.fields));
+        const sending = latestRef.current.state;
+        if (!force && !hasUnsavedEdit(sending)) return;
+        const promise = latestRef.current.onSave(
+            fieldsToDraft(sending.fields, account),
+            buildSaveOptions(sending.fields),
+        );
         inFlightRef.current = promise;
         try {
             const saved = await promise;
-            const completed: Action = { type: 'save-completed', sentFields: s.fields, saved };
+            const completed: Action = { type: 'save-completed', sentFields: sending.fields, saved };
             // A closed composer's dispatch does nothing, and its closing save still reads this answer.
             latestRef.current.state = draftReducer(latestRef.current.state, completed);
             dispatch(completed);
-            if (!s.fields.id) latestRef.current.onDraftIdAssigned?.(saved.id);
+            if (!sending.fields.id) latestRef.current.onDraftIdAssigned?.(saved.id);
         } catch (error) {
             // The message left Drafts, say through a send in another tab: every later save gets the same answer.
             if (error instanceof AppError && error.status === 409) disabledRef.current = true;
@@ -134,11 +143,15 @@ export function useDraft({
         return () => clearTimeout(timer);
     }, [state]);
 
-    // Closing the composer saves what the debounce has not reached yet, and its id must not reopen the composer.
+    // Closing the composer saves what the debounce has not reached yet, and its id must not reopen the composer. The
+    // tab's copy then goes, or the draft would open on it after a colleague saved. A failed save keeps it.
     useEffect(() => {
         return () => {
             latestRef.current.onDraftIdAssigned = undefined;
-            runSave().catch(rethrowUntoasted);
+            runSave().then(() => {
+                const { id } = latestRef.current.state.fields;
+                if (id) removeEmailDetails(queryClient, account.ownerId, [id]);
+            }, rethrowUntoasted);
         };
     }, []);
 
@@ -146,7 +159,7 @@ export function useDraft({
     // navigation goes at once, since unmounting runs the closing save.
     useBlocker({ shouldBlockFn: () => false, enableBeforeUnload: () => hasUnsavedEdit(latestRef.current.state) });
 
-    // The editor's first output is its own normalization of the seeded body, not an edit, so it becomes the saved state.
+    // The editor's first output normalizes the seeded body and is no edit, so it becomes the saved state.
     const editorReadyRef = useRef(false);
     const markEditorReady = (html: string, text: string) => {
         if (editorReadyRef.current) return;
@@ -176,6 +189,9 @@ export function useDraft({
             disabledRef.current = false;
         },
 
+        // Sends an edit the server hasn't got yet, and fails when the server refuses it.
+        save: () => runSave(),
+
         // Saves stay enabled: the caller disables them only once it commits to sending.
         flushAndGetDraft: async (): Promise<DraftToSend> => {
             // Read before the save, whose answer drops the chip of a part that is gone: the send must still name that
@@ -194,7 +210,7 @@ export function useDraft({
 function addressObjectToString(addr?: AddressObject): string {
     if (!addr) return '';
     if (addr.text) return addr.text;
-    // Reply-all builds AddressObjects with only `value` set. Flattened so an RFC 2822 group can never render as `Team <>`.
+    // Reply-all builds AddressObjects with only `value` set, flattened so an RFC 2822 group never shows as `Team <>`.
     return flattenAddresses(addr.value)
         .map(({ name, address }) => (name ? `${name} <${address}>` : address))
         .join(', ');
@@ -211,22 +227,18 @@ function stringToAddressObject(text: string): AddressObject | undefined {
     return { value, text };
 }
 
-// TipTap's own form of an empty paragraph, so its first normalization doesn't read as an edit and trip the auto-save.
-const EMPTY_PARA = '<p><br></p>';
+const BLANK_LINE = '<p><br></p>';
 
-// Mirrors TipTap getText() over the blocks LightEditor exposes (p, blockquote, ul/ol/li), so the seeded bodyText stays
-// close to what the editor emits and the fingerprint holds on first interaction.
-function plainSignature(sig: string | undefined): string {
-    if (!sig) return '';
-    return sig
-        .replace(/<\/(p|li|blockquote|ul|ol)>\s*/gi, '\n\n')
-        .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<[^>]+>/g, '')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
+// In the account's own spelling, which the From list compares. An alias removed since stays, so nothing goes out from an
+// address the user didn't pick.
+function writtenFrom(account: MailAccount, from: AddressObject | undefined): string {
+    const address = from?.value[0]?.address;
+    if (!address) return account.address;
+    return mailAccountAddresses(account).find((a) => cleanAddress(a) === cleanAddress(address)) ?? address;
 }
 
 function initFields(
+    account: MailAccount,
     email: EmailDraft | null,
     prefillTo?: string,
     prefillDraft?: NewDraft,
@@ -236,6 +248,7 @@ function initFields(
         // The saved body already holds the signature and quote, so neither is added again.
         return {
             id: email.id,
+            from: writtenFrom(account, email.from),
             to: addressObjectToString(email.to),
             cc: addressObjectToString(email.cc),
             bcc: addressObjectToString(email.bcc),
@@ -255,16 +268,16 @@ function initFields(
             messageId: email.messageId,
         };
     }
-    const sigText = plainSignature(signatureHtml);
     if (prefillDraft) {
         // A reply or forward opens on an empty paragraph above its quote, where the user types.
         return {
+            from: writtenFrom(account, prefillDraft.from),
             to: addressObjectToString(prefillDraft.to),
             cc: addressObjectToString(prefillDraft.cc),
             bcc: addressObjectToString(prefillDraft.bcc),
             subject: prefillDraft.subject || '',
-            body: `${EMPTY_PARA}${signatureHtml ? `${signatureHtml}${EMPTY_PARA}` : ''}${prefillDraft.html || ''}`,
-            bodyText: sigText ? `${sigText}\n\n${prefillDraft.text || ''}` : prefillDraft.text || '',
+            body: `${BLANK_LINE}${signatureHtml ? `${signatureHtml}${BLANK_LINE}` : ''}${prefillDraft.html || ''}`,
+            bodyText: prefillDraft.text || '',
             attachments: [],
             driveReferences: prefillDraft.driveReferences ?? [],
             inReplyTo: prefillDraft.inReplyTo,
@@ -274,12 +287,13 @@ function initFields(
         };
     }
     return {
+        from: account.address,
         to: prefillTo || '',
         cc: '',
         bcc: '',
         subject: '',
-        body: signatureHtml ? `${EMPTY_PARA}${signatureHtml}` : '',
-        bodyText: sigText ? `\n\n${sigText}` : '',
+        body: signatureHtml ? `${BLANK_LINE}${signatureHtml}` : '',
+        bodyText: '',
         attachments: [],
         driveReferences: [],
     };
@@ -299,38 +313,39 @@ function isDirty(state: DraftState): boolean {
     return fingerprintFields(state.fields) !== state.lastSavedFingerprint;
 }
 
-function fingerprintFields(f: DraftFields): string {
-    const attachments = f.attachments.map((a) => `${a.key}:${a.tempId ?? ''}`).join('|');
-    const refs = f.driveReferences.map((r) => r.id).join(',');
+function fingerprintFields(fields: DraftFields): string {
+    const attachments = fields.attachments.map((a) => `${a.key}:${a.tempId ?? ''}`).join('|');
+    const refs = fields.driveReferences.map((r) => r.id).join(',');
     return JSON.stringify({
-        to: f.to,
-        cc: f.cc,
-        bcc: f.bcc,
-        subject: f.subject,
-        body: f.body,
-        bodyText: f.bodyText,
+        from: fields.from,
+        to: fields.to,
+        cc: fields.cc,
+        bcc: fields.bcc,
+        subject: fields.subject,
+        body: fields.body,
+        bodyText: fields.bodyText,
         attachments: `${attachments}#${refs}`,
     });
 }
 
-function fieldsToDraft(f: DraftFields, account: MailAccount): NewDraft {
+function fieldsToDraft(fields: DraftFields, account: MailAccount): NewDraft {
     return {
-        id: f.id,
+        id: fields.id,
         from: {
-            value: [{ name: account.name, address: account.address }],
+            value: [{ name: account.name, address: fields.from }],
             text: '',
         },
-        to: stringToAddressObject(f.to),
-        cc: stringToAddressObject(f.cc),
-        bcc: stringToAddressObject(f.bcc),
-        subject: f.subject,
-        text: f.bodyText,
-        html: f.body,
-        inReplyTo: f.inReplyTo,
-        references: f.references,
-        repliedToId: f.repliedToId,
-        messageId: f.messageId,
-        driveReferences: f.driveReferences,
+        to: stringToAddressObject(fields.to),
+        cc: stringToAddressObject(fields.cc),
+        bcc: stringToAddressObject(fields.bcc),
+        subject: fields.subject,
+        text: fields.bodyText,
+        html: showBlankLines(fields.body),
+        inReplyTo: fields.inReplyTo,
+        references: fields.references,
+        repliedToId: fields.repliedToId,
+        messageId: fields.messageId,
+        driveReferences: fields.driveReferences,
     };
 }
 
@@ -344,8 +359,8 @@ function buildSaveOptions(fields: DraftFields): DraftUpdateOptions {
     };
 }
 
-// Edits made while the save was in flight: `serverActual` is what the server has now, with local keys kept so chips don't
-// remount, and `localNext` is the user's intent. Drift between the two re-triggers the auto-save.
+// Edits made while the save was in flight: `serverActual` is what the server has now, with local keys kept so chips
+// don't remount, and `localNext` is the user's intent. Drift between the two re-triggers the auto-save.
 function mergeServerAttachments(
     local: readonly AttachmentMeta[],
     sent: readonly AttachmentMeta[],
@@ -417,8 +432,8 @@ function draftReducer(state: DraftState, action: Action): DraftState {
                 },
             };
         case 'sync-editor': {
-            // TipTap's normalization of the seeded body would otherwise drift from the seed on first interaction and fire the
-            // auto-save without any user edit.
+            // TipTap's normalization of the seeded body would otherwise drift from the seed on first interaction and
+            // fire the auto-save without any user edit.
             return savedState({ ...state.fields, body: action.html, bodyText: action.text });
         }
         case 'save-completed': {
@@ -427,8 +442,8 @@ function draftReducer(state: DraftState, action: Action): DraftState {
                 action.sentFields.attachments,
                 action.saved.attachments,
             );
-            // What the server has: the fields we sent and its post-parse attachment list. An edit made during the save diffs against
-            // this and saves again.
+            // What the server has: the fields we sent and its post-parse attachment list. An edit made during the save
+            // diffs against this and saves again.
             const serverHas = { ...action.sentFields, attachments: serverActual };
             return {
                 ...state,
@@ -439,6 +454,12 @@ function draftReducer(state: DraftState, action: Action): DraftState {
     }
 }
 
-function isSaveable(f: DraftFields): boolean {
-    return !!(f.to.trim() || f.subject.trim() || f.cc.trim() || f.bcc.trim() || f.bodyText.trim());
+function isSaveable(fields: DraftFields): boolean {
+    return !!(
+        fields.to.trim() ||
+        fields.subject.trim() ||
+        fields.cc.trim() ||
+        fields.bcc.trim() ||
+        fields.bodyText.trim()
+    );
 }

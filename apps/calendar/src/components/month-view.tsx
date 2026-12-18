@@ -17,6 +17,7 @@ import {
 } from '@workspace/lib/calendar';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { useElementSize } from '@workspace/ui/hooks/use-element-size';
+import { useNow } from '@workspace/ui/hooks/use-now';
 import { cn } from '@workspace/ui/lib/utils';
 import { useMemo, useRef, useState } from 'react';
 import { cellAt, isDragPointer } from './calendar-utils';
@@ -25,7 +26,6 @@ import { EventBar, LaneGhost } from './event-chip';
 import { EventDropHost } from './event-drop-host';
 import type { EventSave } from './hooks/use-event-detail-state';
 import { useEventDrop } from './hooks/use-event-drop';
-import { useNow } from './hooks/use-now';
 import { useViewDrag } from './hooks/use-view-drag';
 import { MonthDayPopover } from './month-day-popover';
 

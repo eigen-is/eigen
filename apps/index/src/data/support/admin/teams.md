@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, teams, members, mail]
 related: [admin/manage-members, admin/team-membership, mail/team-mailbox]
 order: 30
-updated: 2026-12-15
+updated: 2026-12-17
 ---
 
 A team groups members, so people can share files, folders, and calendars with all of them at once. You manage teams on the [**Teams**](/admin/teams) page in Admin. What members get from a team is in [How team membership and shared content work](/support/admin/team-membership).
@@ -78,9 +78,11 @@ The **Email aliases** section shows once the team has a saved address. If it has
 2. In the **Email aliases** section, click **Add**.
 3. Type the part before the @ and click **Add**. A team can have up to 30.
 
-To take one away, click the **×** button to the right of it, then click **Remove**. Mail to it is refused from then on, and someone else can get the address.
+To take one away, click the **×** button to the right of it, then click **Remove**. Mail to it is refused from then on, nobody can write from it any more, and someone else can get the address.
 
-An address that a person or another team already uses can't be added, and neither can names reserved for the server, such as `admin` or `postmaster`. Answers from a team mailbox go out from the team's main address, and a mail app signs in with that address too.
+An address that a person or another team already uses can't be added, and neither can names reserved for the server, such as `admin` or `postmaster`.
+
+Members of a team mailbox can also [write from an alias](/support/mail/team-mailbox#answer-as-the-team), and a reply starts from the alias the message was sent to, unless it also went to the main address or a second alias. A mail app always signs in with the team's main address.
 
 ### Change it later
 

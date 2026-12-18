@@ -98,7 +98,9 @@ export function DriveMountSelect({ activeMountId, activeOwnerId, onMountSelect, 
     return (
         <Select value={mountKey(activeOwnerId, activeMountId)} onValueChange={pick}>
             <SelectTrigger aria-label="Drive" className="w-full data-[size=default]:h-11">
-                <SelectValue>{labelOf(entries, activeOwnerId, activeMountId)}</SelectValue>
+                <SelectValue>
+                    <span>{labelOf(entries, activeOwnerId, activeMountId)}</span>
+                </SelectValue>
             </SelectTrigger>
             <SelectContent>
                 <SelectGroup>

@@ -3388,9 +3388,12 @@ describe('Drive', () => {
     });
 
     describe('emailCollaborators', () => {
-        test('sends HTML mail with body and link', async () => {
+        test('sends HTML mail with body and link, and names who it did not reach', async () => {
             const mailer = await import('../../lib/mailer/mailer');
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+            // The mail server takes the mail to Bob and refuses the copy to Alice herself.
+            const spy = spyOn(mailer, 'sendMail').mockImplementation(async ({ to }) =>
+                to.every(({ address }) => address !== ctx.alice.user.email),
+            );
             spy.mockClear(); // spyOn returns a shared mock; reset call history per test
 
             const doc = await drivePost(
@@ -3416,11 +3419,11 @@ describe('Drive', () => {
                         subject: 'Custom subject',
                         // As long as the form lets a message be, in paragraphs of ten characters.
                         message: `<p>Take a look</p>${'<p>0123456789</p>'.repeat(SHARE_MESSAGE_MAX_LENGTH / 10 - 2)}`,
-                        sendCopyToSelf: false,
+                        sendCopyToSelf: true,
                     }),
                 },
             );
-            expect(await assertJson(res)).toEqual({ sent: 1 });
+            expect(await assertJson(res)).toEqual({ failedRecipients: [ctx.alice.user.email] });
 
             const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === ctx.bob.user.email));
             expect(calls.length).toBe(1);
@@ -3431,6 +3434,30 @@ describe('Drive', () => {
             expect(mail.text).toContain('Take a look');
             // Plain-text fallback carries the path-derived URL.
             expect(mail.text).toMatch(/\/doc\//);
+            spy.mockRestore();
+        });
+
+        test('fails when the mail reached nobody, so the form keeps the message', async () => {
+            const mailer = await import('../../lib/mailer/mailer');
+            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(false);
+            const doc = await drivePost(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                `folder/${runFolderId}/create/doc`,
+                { fileName: 'refused-mail-test' },
+            );
+            const res = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/email-collaborators`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: 'hello', sendCopyToSelf: true }),
+                },
+            );
+            expect(res.status).toBe(500);
+            expect(await res.text()).toContain(`Delivery to ${ctx.alice.user.email} failed`);
             spy.mockRestore();
         });
 

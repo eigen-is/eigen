@@ -76,7 +76,7 @@ Accepted: a column inserted before C makes a script that says `A2:C` read the wr
 
 **A mistake is an error that helps.** "No sheet 'Hours'. This workbook has: Uren, Totals." An unknown option and a property that doesn't exist fail the same way, where plain JavaScript would stay silent. A model corrects itself from such a message, and so does a person.
 
-**The script gets what it was started on.** Started from a document, the function receives `doc`, `book` or `deck`, and `input` with what the person filled in. There is no `eigen.docs.current()`, because it would mean nothing to an agent or on a schedule. Models do guess it, so calling it answers with an error that names the parameter.
+**The script gets what it was started on.** Started from a document, the function receives `doc`, `book` or `deck`, and `input` with what the person filled in. A script [kept inside a document](PROPOSAL_SCRIPTING_PLATFORM.md#a-document-can-hold-scripts-of-its-own) always gets that document, so its header names no `in` and no `permissions`, and it has no `eigen` to reach anything else. There is no `eigen.docs.current()`, because it would mean nothing to an agent or on a schedule. Models do guess it, so calling it answers with an error that names the parameter.
 
 ## What others taught us
 
@@ -92,7 +92,7 @@ On 13 December two Claude models, Sonnet and Haiku, each wrote eight scripts aga
 
 It is a tiny test, with two models of one family, and the prompt named the apps. It suggests where the work is: the calls on items can follow what models expect, and Docs and Sheets need the design time and the documentation.
 
-**The test that settles the names.** Write the API as one type file. Give it to models of more than one maker with about 20 tasks that real people have, run the scripts against a fake, and change each name they get wrong. The type file is also what `describe` answers an agent and what the editor completes from, so it is work we need anyway.
+**The test that settles the names.** Write the API as one type file. Give it to models of more than one maker, a small one that people host themselves included, with about 20 tasks that real people have, run the scripts against a fake, and change each name they get wrong. The type file is also what `describe` answers an agent and what the editor completes from, so it is work we need anyway.
 
 ## What is still open
 
@@ -102,7 +102,7 @@ It is a tiny test, with two models of one family, and the prompt named the apps.
 4. **A mail goes out and then the save fails.** Documents save at the end and a mail leaves at once, so a script can report a change that the server then refuses. Saving before every call that leaves the server would fix it, but hides a save.
 5. **How much may `find` return?** It needs a maximum, and a list that was cut has to say so.
 6. **What Markdown can't say**, such as a text box, a chart or a merged table cell. Each needs a call of its own, or stays out of reach.
-7. **What the selection is** when a person starts a script on one: a range in a sheet, a piece of a doc, some shapes on a slide.
+7. **What the selection is** when a person starts a script on one: a range in a sheet, a piece of a doc, some shapes on a slide. The [chat sidebar](PROPOSAL_SCRIPTING_PLATFORM.md#later-a-chat-sidebar) needs the same answer.
 8. **A refused save at the end fails the run**, also when the script would have been fine on the new rows. Running it again by itself is safe only when it did nothing outside its document.
 9. **A name is forever once people have scripts.** Does the header name an API version, or do we only ever add?
 

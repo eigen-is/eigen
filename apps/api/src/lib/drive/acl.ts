@@ -50,12 +50,12 @@ export function isInsideDocument(chain: readonly DrivePath[]): boolean {
     return chain.slice(0, -1).some((crumb) => isDocumentType(crumb.type));
 }
 
-// Whether the path is a raw database: a container's own, such as a document's data.db or a thread's, or a document's
-// saved version. Each keeps what the merged state leaves out, such as deleted text. The chain ends with the path itself.
+// Whether the path is a raw database: a container's own, such as a document's data.db or a thread's, or a saved version
+// of one. Each keeps what a reader is not shown, such as deleted text. The chain ends with the path itself.
 export function isRawDatabase(chain: readonly DrivePath[]): boolean {
     const [document, folder, path] = [chain.at(-3), chain.at(-2), chain.at(-1)];
     if (folder === undefined || path?.type !== DRIVE_TYPE_FILE) return false;
-    const isVersion = document !== undefined && isCollabType(document.type) && isVersionsFolder(folder);
+    const isVersion = document !== undefined && isDocumentType(document.type) && isVersionsFolder(folder);
     return isVersion || isContainerDatabase(path.name, folder.type);
 }
 

@@ -307,6 +307,8 @@ A person on an event is someone Eigen knows, a member named by their id in the l
 
 Accepted: a CalDAV client that adds a team's address is not refused, as no address a PUT adds is (`stampForAddress`), and the line gets no stamp, so on a server that hosts the team's address it reaches nobody, with a team mailbox or without: no member gets a copy and no mail goes out. Reopen if teams are invited from phones.
 
+Accepted: a deactivated member still gets the copy, and the organizer only sees that they have not answered. Updates and cancellations travel the same way, so skipping them would leave a wrong calendar after Reactivate. Reopen if organizers keep inviting people who left.
+
 ## A linked copy is an ordinary resource with the organizer's stamp
 
 An invitation to a member puts a linked copy into their default calendar ([§ An invitation reaches a member as a copy](#an-invitation-reaches-a-member-as-a-copy-and-a-mailbox-as-mail)). Out is `invite-propagation.ts`, in is `invitations.ts`, mail is `imip.ts`. The copy is a resource whose VEVENTs carry `X-EIGEN-ORGANIZER-EVENT` and `X-EIGEN-ORGANIZER-USER`, projected to the indexed `organizerEventId` and `organizerUserId` columns. `findLinkedEvents` looks a copy up by that pair among its own VEVENTs only, a master or each date of a copy of single dates, because an override inherits the link and would otherwise answer for its series.
@@ -337,6 +339,8 @@ Accepted: two messages to one guest can land out of order. Each write fans out o
 
 A guest the web form adds is named by a name typed as `Name <address>`, else by the user's contact for that address. An address nobody knows is stored with no name and so no `CN`, and every reader shows the address: its local part is no name the person chose. The guest list counts the organizer as a guest, in the total and in the tally of replies alike, as Google Calendar does, so the parts add up to the whole. The organizer's reply is their own when the attendees list them, and accepted when they are listed only as organizer, since organizing an event is accepting it (`AttendeeList`, `attendee-list.tsx`).
 
+Accepted: an outside guest's answer to an event a deactivated person organizes is refused like any other mail to them ([MAIL.md](MAIL.md#an-address-nobody-holds-is-refused-at-rcpt)), so the event keeps showing that guest as not answered. Reopen if meetings of people who left go on often.
+
 ## A team with a mailbox organizes its events
 
 When a team has a mailbox, an event on its calendar names the team as organizer once it gets guests: the address of the mailbox, the team's name and `team_<id>` as the stamp. Whoever saves it, an outside guest is invited by the team, and their answer comes back to the team mailbox and updates the event. `Home.mailAddress` gives `organizerOf` that address, the same one the mailbox's From line uses, so a team never organizes from an address that keeps no mail.
@@ -350,6 +354,8 @@ A message names the address the mailbox has now, while the file keeps the addres
 An answer that arrives while the team's calendar is off stays a mail in the mailbox and is not applied later. One the spam filter held applies when a member moves it out of Junk ([MAIL.md § Not spam lets through the invitation delivery held back](MAIL.md#not-spam-lets-through-the-invitation-delivery-held-back)).
 
 Accepted: after the team's address changes, a guest's calendar app may show the next update as a new event, since it comes from an organizer it doesn't know. An answer to the old address still arrives, because that address stays with the team as an alias until an admin removes it. Reopen if teams change addresses often.
+
+A team organizes as its main address only, though a member may write mail from one of its aliases ([MAIL.md](MAIL.md#a-team-mailbox-is-one-mailbox-its-members-share)): the composer has no calendar part, so its From never reaches an invitation. Accepted: an invitation a mail app sends itself from an alias is plain mail to Eigen, so a guest's answer to that alias lands in the team mailbox and updates nothing, as for any event Eigen did not send. Reopen if teams invite from mail apps.
 
 ## An occurrence message names the series
 

@@ -1,6 +1,6 @@
 // What the mail routes do around a mailbox, such as handing a message that arrived from Postfix to whoever owns its
-// address, a member or a team, and moving an attachment between Drive and a draft or a message. Drive is reached as
-// the signed-in user, also when the mailbox is a team's. The work inside one mailbox stays in Mail.
+// address, a member with their away reply or a team, and moving an attachment between Drive and a draft or a message.
+// Drive is reached as the signed-in user, also when the mailbox is a team's. The work inside one mailbox stays in Mail.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DraftAttachmentUpload, Email } from '@workspace/lib/types/mail';
@@ -11,7 +11,7 @@ import { isHostedAddress } from '../config/server-config';
 import { ApiError, payloadTooLarge } from '../core/errors';
 import { getSharedDrive } from '../drive';
 import { downloadName } from '../drive/serve-file';
-import { getHome } from '../home';
+import { getHome, UserHome } from '../home';
 import type { User } from '../user';
 import { getOrgAdmins, getUserByEmail, isGuest } from '../user';
 import { addressOwner } from '../user/address-owner';
@@ -25,15 +25,21 @@ export async function mailboxDeliver(to: string, file: ArrayBuffer): Promise<str
     if (owner.kind === 'team') {
         return (await getHome(teamOwnerId(owner.teamId))).mail.mailboxDeliver(buffer);
     }
+    if (owner.kind === 'user') {
+        // The user from the lookup, not the Home's copy, which is as old as the Home and may miss a deactivation. A
+        // guest's Home has no settings of a person, and its mailbox refuses the mail.
+        const home = await getHome(owner.user.id);
+        const away = home instanceof UserHome ? { user: owner.user, settings: home.settings } : undefined;
+        return home.mail.mailboxDeliver(buffer, undefined, away);
+    }
     // Role addresses (postmaster, abuse, noreply) have no mailbox of their own; every admin with a mailbox here gets
     // the bytes, and the owner, made on the mail domain, always has one.
     const admins = owner.kind === 'role' ? (await getOrgAdmins()).filter((admin) => isHostedAddress(admin.email)) : [];
-    const recipients = owner.kind === 'user' ? [owner.user] : admins;
-    if (recipients.length === 0) throw new ApiError(404, `Recipient '${to}' not found`);
+    if (admins.length === 0) throw new ApiError(404, `Recipient '${to}' not found`);
     // A throw partway through makes Postfix redeliver, duplicating for earlier admins, fine at this scale.
     let uniqueId = '';
-    for (const recipient of recipients) {
-        uniqueId = await (await getHome(recipient.id)).mail.mailboxDeliver(buffer);
+    for (const admin of admins) {
+        uniqueId = await (await getHome(admin.id)).mail.mailboxDeliver(buffer);
     }
     return uniqueId;
 }

@@ -2,9 +2,9 @@
 
 This proposal lets a program work in Eigen on a person's behalf: first scripts they write themselves, and then an AI agent they already use, such as Claude, which writes and runs scripts for them.
 
-**Status:** not started. [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) has its row. Rewritten on 2026-12-12 after a study of QuickJS, a check of the collab code and a cold review, and it replaces the Deno design. On that day the owner chose MCP and scripting, dropped the proposal for AI features inside Eigen, and agreed to QuickJS. The owner also ruled that a script acts as another user, that an agent is nothing special but an author of scripts, that the server refuses an edit when rows moved since the script read them, and that an agent works only through scripts, even though it then waits for the sandbox. On 2026-12-13 the owner ruled that every script runs on the server, also one a person starts from inside a document, and that several may run at once, with a number the admin sets. What a script looks like is in a supplement, [PROPOSAL_SCRIPTING_API.md](PROPOSAL_SCRIPTING_API.md). The rest is a recommendation, and [§ Choices for the owner](#choices-for-the-owner) lists what needs a yes. What it says about the code was true on 2026-12-12: verify it before building on it.
+**Status:** not started. [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) has its row. Rewritten on 2026-12-12 after a study of QuickJS, a check of the collab code and a cold review, and it replaces the Deno design. On that day the owner chose MCP and scripting, dropped the proposal for AI features inside Eigen, and agreed to QuickJS. The owner also ruled that a script acts as another user, that an agent is nothing special but an author of scripts, that the server refuses an edit when rows moved since the script read them, and that an agent works only through scripts, even though it then waits for the sandbox. On 2026-12-13 the owner ruled that every script runs on the server, also one a person starts from inside a document, and that several may run at once, with a number the admin sets. On 2026-12-17 the owner agreed to [scripts kept inside a document](#a-document-can-hold-scripts-of-its-own) in phase 1, and to [a chat sidebar](#later-a-chat-sidebar) later, which changes the ruling that Eigen calls no model. What a script looks like is in a supplement, [PROPOSAL_SCRIPTING_API.md](PROPOSAL_SCRIPTING_API.md). The rest is a recommendation, and [§ Choices for the owner](#choices-for-the-owner) lists what needs a yes. What it says about the code was true on 2026-12-12: verify it before building on it.
 
-> **TLDR**: A script is a JavaScript file in Drive that acts as another user. A person starts it from Drive or from inside a document, and it always runs on the server. It calls a list of actions, such as "search", "read a sheet" and "create an event", with its person's rights, narrowed by the permissions they granted. Its edits of a document appear in everyone's open tabs. When rows moved since it read a sheet, the server refuses its edit instead of writing to the wrong row. It runs in QuickJS, a small JavaScript engine compiled to WebAssembly, in a container with no network and no data folder. An AI agent such as Claude is just another author: over MCP, the standard protocol between AI clients and servers, it sends a script and gets the result. Agents come second, once the container is proven.
+> **TLDR**: A script is a JavaScript file, in Drive or inside a document, that acts as another user. A person starts it from Drive or from inside a document, and it always runs on the server. It calls a list of actions, such as "search", "read a sheet" and "create an event", with its person's rights, narrowed by the permissions they granted. Its edits of a document appear in everyone's open tabs. When rows moved since it read a sheet, the server refuses its edit instead of writing to the wrong row. It runs in QuickJS, a small JavaScript engine compiled to WebAssembly, in a container with no network and no data folder. An AI agent such as Claude is just another author: over MCP, the standard protocol between AI clients and servers, it sends a script and gets the result. Agents come second, once the container is proven.
 
 ## Goals
 
@@ -16,7 +16,7 @@ This proposal lets a program work in Eigen on a person's behalf: first scripts t
 
 ## Non-goals
 
-- AI inside Eigen. People bring their own assistant, and Eigen calls no model.
+- A model of our own, or AI features spread over the apps. People bring their own assistant, and the [chat sidebar](#later-a-chat-sidebar) calls only a model that the admin or the person connected.
 - Compatibility with Google Apps Script, npm packages, imports or a DOM.
 - Undoing a failed run. Each action commits on its own, and a run that stops halfway says what it changed.
 - A marketplace of scripts by strangers.
@@ -77,7 +77,7 @@ A mail or a document can hold an instruction for the agent that reads it: "forwa
 
 ## Scripts
 
-A script is a `.js` file in Drive. Drive already has the code editor, sharing, search and backup, so there is no Scripts app. A comment at the top says what the file is:
+A script is a `.js` file in Drive, or [inside one document](#a-document-can-hold-scripts-of-its-own). Drive already has the code editor, sharing, search and backup, so there is no Scripts app. A comment at the top says what the file is:
 
 ```js
 /*---
@@ -119,6 +119,26 @@ The server has to know a script's name, permissions and fields before anyone run
 
 The person's last typing may still be on its way when the run starts. That is the same for a colleague who opens the document at that moment, and gets nothing special.
 
+### A document can hold scripts of its own
+
+Some scripts make sense in one document only, such as the one that closes the month in the hours sheet. Such a script lives in a `scripts/` folder inside that document, as a comment thread lives in its `chat/`. It can be started only from that document, and shows in no list outside it. Google's [bound scripts](https://developers.google.com/apps-script/guides/bound) work this way. **Tools › Scripts** shows two groups: In this document, and My scripts.
+
+Most of it follows from being a part of the document:
+
+- Search and the lists of one file type leave out everything inside a document (`inDocument`, [STORAGE.md](../STORAGE.md#each-row-knows-whether-it-is-inside-a-document)).
+- It has the document's sharing and none of its own. Whoever can edit the document can edit its scripts, and a visitor without a login can't read them, because a public link opens only a document's `media/` ([ACL.md](../ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)).
+- It goes along with a copy, a backup and a delete of the document. So a template brings its scripts, and people you share a document with find them without a search.
+
+**It may touch its own document and nothing else.** A document with a script in it that arrives from someone else is how Office macro viruses spread. So no script runs because a document opens, its code needs [approval](#you-approve-the-code-not-the-file) like any other, and a header that asks for permissions is refused with a message that says so. A `file` field doesn't work in it either, since that takes `drive:read`. The price is that a script that makes calendar events from a sheet has to live in Drive. Reopen when people ask for such a script inside a document.
+
+Three things to build:
+
+- **An exception to the rule on a document's parts.** A person only adds files inside a document today and never changes one (`refuseDocumentWrite`, [STORAGE.md](../STORAGE.md#a-person-only-adds-new-files-and-threads-inside-a-document)), because old versions name the files in `media/`. No version names a script, so in `scripts/` an editor may also save over, rename and delete a file.
+- **The folder comes with the first script**, as `versions/` comes with the first version, so existing documents need no migration.
+- **Moving a script in or out is a copy**: Add to this document, and Copy to Drive.
+
+Accepted: a saved version holds the document's content and not its scripts, so restoring one leaves the scripts as they are now. A run keeps its own copy of the source. Reopen with versions of text files ([§ Open questions](#open-questions)).
+
 ### The list comes from the file's details
 
 Whenever the bytes of a `.js` file are written, by a save, an upload or a copy, and when a file is renamed to `.js`, the server reads the header and puts its name and apps in the `details` of the file's row, where an image keeps its width. The column exists and holds JSON, so this needs no migration. Drive's list of all files of one type already returns `details` for a person's own drive and their teams' drives, so an app keeps the rows that name it.
@@ -130,6 +150,8 @@ Left to solve: that list matches one MIME type exactly, and a `.js` file can arr
 ### You approve the code, not the file
 
 A shared script can be changed by a colleague, and it would then run with your rights. So an approval names the exact source, by its hash, and the permissions you saw. Running the file again needs no question while both are the same. Code that changed asks again and shows what changed, and so does a new permission. Saving in the editor approves the new code only when the version you opened was one you had approved. Otherwise fixing a typo would approve a line a colleague added before you.
+
+An approval belongs to the code and not to a file, so a copied document whose script is unchanged asks nothing new.
 
 A run gets the approved permissions, never what the file claims at that moment. It always runs as the person who started it, on their own approval, also for a script in a team's drive.
 
@@ -267,6 +289,8 @@ Two things differ from a script in Drive, both because nobody reads the code fir
 
 A script that worked can be saved to Drive as a file, and the person then approves it like any other.
 
+**The two tools are ordinary functions of the API, and the MCP endpoint is a thin layer over them.** They take the person and the permissions, never a token, so the [chat sidebar](#later-a-chat-sidebar) can call the same two. It costs nothing extra now.
+
 An agent gets no single actions beside these two tools. [§ To review before building](#to-review-before-building-claude-with-single-actions-first) keeps that idea.
 
 ### What the protocol asks
@@ -324,7 +348,7 @@ Starting values, to change with evidence. The program in the container enforces 
 
 | | Phase | Delivers | Size |
 |---|---|---|---|
-| **1** | The actions, the runner, the sandbox and its container, approvals and runs, Sheets, the admin switch | Scripts you run by hand from Drive or from inside a sheet, over files, mail, calendar, contacts and sheets | L |
+| **1** | The actions, the runner, the sandbox and its container, approvals and runs, Sheets, the admin switch | Scripts you run by hand from Drive or from inside a sheet, over files, mail, calendar, contacts and sheets, and scripts kept inside a sheet | L |
 | **2** | Agent tokens, `/mcp/:ownerId`, `run_script` | Claude Code, and Claude on a personal plan, write and run scripts in Eigen | M, once the wall is proven |
 | **3** | OAuth | Every member connects Claude with their own rights | M |
 | **4** | Docs, Slides and Vector edits | Full document editing for scripts, whoever writes them, and Tools › Scripts in those apps | M |
@@ -334,11 +358,46 @@ Each phase is useful when the next one never comes, and phase 4 can come before 
 ## Later
 
 - **Schedules and events**, such as "every Monday", "when this mail arrives" or "when this cell changes". A run already records its person and approval, so the runner stays the same. One that reacts to a document follows it live ([§ Live changes](#live-changes-come-with-scripts-that-react)). A sheet that a script edits every few minutes would save a version and fold its log each time, so versions need a rule for that too.
+- **A chat sidebar**, which is [a project of its own](#later-a-chat-sidebar).
 - **A Scripts panel** beside the document, once people have so many that a menu is in the way, and a run on the selection alone.
 - **Web requests from a script**, to addresses the person approved and never to a private network.
 - **A script among the faces** of who has a document open, under its own name.
 - **Custom functions in Sheets.**
 - **Chat** in the list of actions.
+
+## Later: a chat sidebar
+
+A chat beside the open document, mail or calendar: "make these totals bold", "plan a meeting with the people in this mail". The model behind it is one that the admin or the person connected. It comes after phase 2, because its model writes scripts that nobody read first. In Docs, Slides and Vector it also needs phase 4. Nothing of it is designed in detail.
+
+**The hands exist by then, and the conversation is new.** The actions, permissions, sandbox, safe edits and run history are those of any script. New are:
+
+- the panel, in the right slot where comments open, and a place for its history;
+- the loop that sends the conversation to a model, runs the script it answers with and sends back the result;
+- the connection to a model, with its key;
+- what the person has open and selected, which the tab sends along. The selection is an open question for [scripts too](PROPOSAL_SCRIPTING_API.md#what-is-still-open).
+
+### Which model
+
+| Connection | Possible |
+|---|---|
+| The person's Claude app, with Eigen over MCP | Yes, that is phase 2. The chat is in Claude and not in Eigen |
+| Claude in the sidebar, on the person's Claude subscription | No. [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance), read on 2026-12-17, don't let another product offer Claude login or send requests on a subscription for its users |
+| Claude in the sidebar, with an API key | Yes, paid per use |
+| A self-hosted model | Yes. [Ollama](https://docs.ollama.com/api/anthropic-compatibility), [llama.cpp](https://huggingface.co/blog/ggml-org/anthropic-messages-api-in-llamacpp) and vLLM accept requests in the form of Claude's API, tools included, though each supports only a part of it. So one connection can probably serve them and Claude |
+
+A self-hosted model fits Eigen best: what it reads stays on the owner's own machines.
+
+The loop runs on the API, so a key never reaches a browser. Only an admin sets the address of a model, because the API sends requests to it and a member could otherwise point the server at its own private network. A person connects by adding their own key for an address the admin allowed.
+
+### What is different from an agent over MCP
+
+- **A person is watching.** The sidebar can show what it is about to do and ask before it sends, shares, invites or deletes. The open document needs no permission, as for [a script started from it](#a-person-starts-it-from-inside-a-document).
+- **The open mail or document is the risk.** It can hold an instruction for the model ([§ A steered agent is the main threat](#a-steered-agent-is-the-main-threat)). Asking first limits what that can do, and a self-hosted model without web access can't leak through its own tools.
+- **A conversation is many runs.** A version before each one would fill the history, so a conversation saves one per document.
+
+**Small models may need single actions.** We expect a small self-hosted model to pick "create this event" from a list more reliably than it writes a script against an API it has never seen. That is untested, and it is a reason to look again at [single actions](#to-review-before-building-claude-with-single-actions-first). The test of the API's names has to include such a model.
+
+Each new part, such as the routes, the stored keys and the stored chats, needs its own yes when this is planned.
 
 ## Choices for the owner
 
@@ -347,7 +406,7 @@ Each is asked again, on its own, right before it is built.
 | Phase | Needs a yes | Why nothing existing serves | Simpler alternative |
 |---|---|---|---|
 | 1 | `quickjs-wasi` 3.7.1 (1.55 MB, MIT, no dependencies) | Bun has no sandbox | None that contains a script |
-| 1 | `scripts.db` per Home, and the routes to approve, run, stop and list | Approvals and runs are stored nowhere | Keep no history |
+| 1 | `scripts.db` per Home, and the routes to approve, run, stop and list, and to add a script to a document | Approvals and runs are stored nowhere | Keep no history |
 | 1 | A `scripts` container in Compose | A child of the API can read all data | No wall, so no agents |
 | 2 | Route `/mcp/:ownerId` | An MCP client speaks only MCP | None |
 | 2 | A route that makes a token with permissions | The key plugin refuses permissions from a browser | Tokens that can do everything |
@@ -364,7 +423,7 @@ Each is asked again, on its own, right before it is built.
 4. Who follows the engine's security fixes? `quickjs-wasi` dates from March 2026 and is mostly one person's work, and quickjs-ng publishes no CVEs.
 5. Does Claude's client show a person the script before it runs? If it does, a sent mail is easier to allow.
 6. Does Docs come before Sheets? Sheets needs the least work, but the first real scripts people ask for decide it ([five real scripts](PROPOSAL_SCRIPTING_API.md#first-five-real-scripts)). Docs first means proving that an edit keeps comments, formatting and cursors.
-7. Should Drive keep versions of text files? A script would gain them, and so would every Markdown file. A run keeps its own copy of the source either way.
+7. Should Drive keep versions of text files? A script would gain them, also one inside a document, and so would every Markdown file. A run keeps its own copy of the source either way.
 
 ## Testing
 
@@ -374,6 +433,7 @@ Each is asked again, on its own, right before it is built.
 - **An agent's script:** it gets the token's permissions and no more, and the endpoint is off without the container.
 - **Approval:** a colleague's change, also under a save of your own, and a new permission both ask again. So does a script after its owner's Home was restored.
 - **Started from a document:** a reader's run changes nothing, a script without permissions reaches no other file, and one with `mail:read` on a document a public link can read asks for `drive:share`.
+- **A script inside a document:** it shows in no search and no list outside the document, a visitor on a public link can't read it, and its edits reach that document and nothing else. One that asks for a permission runs nothing. An editor can save over it, a reader can't, and the rule still refuses a change to `media/`, `chat/` and `versions/`. A copy of the document has the script and asks for no new approval.
 - **The header:** one that is too large, doesn't parse or names an unknown permission runs nothing and says why. A copied and an uploaded script show up in the app they name, and `details` changed by hand gives no permission.
 - **Runs at once:** two people's scripts run side by side, and a person's second one waits. A run that uses up its memory or time ends alone. A lower number lets the running ones finish.
 - **Sandbox:** an endless loop, a memory bomb, deep recursion, a slow regex and a call that ignores the engine's limit all end, and no process is left. A script sees none of our globals, paths or stack traces.
@@ -395,4 +455,4 @@ Most of it is built for the plan anyway: the actions, the permissions, the token
 | Large data | Filtered inside Eigen | Pulled through the model page by page |
 | Ways for an agent to work | One | Two, unless the single actions go again later |
 
-Choose it if the container can't be proven on Linux, if Claude is wanted sooner, or if people want to approve each change in plain words.
+Choose it if the container can't be proven on Linux, if Claude is wanted sooner, if people want to approve each change in plain words, or if the small self-hosted models people would connect to the [chat sidebar](#later-a-chat-sidebar) can't write scripts.
