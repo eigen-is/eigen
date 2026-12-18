@@ -262,15 +262,8 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
             return where((v) => typeof v === 'number' && (v >= low && v <= high) === inside);
         }
         case 'occurrenceDate': {
-            // A rule that takes no value stores an empty list.
-            const dates = String(first);
-            const [from, to] = dates.includes('-') ? dates.split('-').map((part) => part.trim()) : [dates, dates];
-            const earliest = Number(parseCellInput(from)[2]);
-            const latest = Number(parseCellInput(to)[2]);
-            return where((_v, read, r, c) => {
-                const date = read.date(r, c);
-                return date !== null && date >= earliest && date <= latest;
-            });
+            const day = Number(parseCellInput(String(first))[2]);
+            return where((_v, read, r, c) => read.date(r, c) === day);
         }
         case 'duplicateValue': {
             // Excel never highlights blanks, and these rules usually span a mostly empty column.

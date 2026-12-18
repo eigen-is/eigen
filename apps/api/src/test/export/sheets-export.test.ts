@@ -788,7 +788,7 @@ describe('Sheets xlsx export — conditional formatting', () => {
                 format: { textColor: null, cellColor: '#CCCCCC' },
                 conditionName: 'occurrenceDate',
                 conditionRange: [],
-                conditionValue: ['2024-01-01', '2024-12-31'],
+                conditionValue: ['2024-01-01'],
             },
             {
                 type: 'default',

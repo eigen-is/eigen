@@ -41,7 +41,7 @@ const CONDITIONS: Record<ConditionalFormatConditionName, DefaultRuleRecord['cond
     textContains: ['late'],
     between: ['1', '9'],
     notBetween: [1, 9],
-    occurrenceDate: ['2026/11/02'],
+    occurrenceDate: ['2026-11-02'],
     duplicateValue: ['1'],
     top10: ['5000'],
     top10_percent: ['10'],

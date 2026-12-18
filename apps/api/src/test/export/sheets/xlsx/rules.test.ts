@@ -229,7 +229,7 @@ describe('a conditional format', () => {
         const { xml, lost, formats } = await roundTrip({
             conditionalFormats: formatsOf([
                 condition('greaterThan', ['1']),
-                condition('occurrenceDate', ['2026/01/01 - 2026/01/31']),
+                condition('occurrenceDate', ['2026-01-31']),
                 condition('lessThan', ['0']),
                 condition('duplicateValue', ['2']),
                 { type: 'colorGradation', ranges: RANGE, format: ['#FFFFFF', 'hsl(0, 50%, 50%)'] },

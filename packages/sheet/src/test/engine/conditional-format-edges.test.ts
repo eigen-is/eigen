@@ -86,29 +86,17 @@ describe('engine/conditional-format edges — remaining comparison ops', () => {
 });
 
 describe('engine/conditional-format edges — occurrenceDate', () => {
-    // parseCellInput('2024/1/15')[2] is the serial 45306; the slash form has no '-', so it is one date, and 'a - b' is
-    // a range.
-    test('single date matches only date-formatted cells with that serial', () => {
+    // 2024-01-15 is serial 45306. The date field writes it with dashes.
+    test.each(['2024-01-15', '2024/1/15'])('%s matches the cells that hold that date and no time', (date) => {
         const styles = evaluateConditionalFormat(
             sheetOf(
-                [[45306, 45307, 45306]],
-                [when('occurrenceDate', ['2024/1/15'], [[0, 0, 0, 2]])],
-                [['A1:B1', DATE]],
+                [[45306, 45307, 45305, 45306.5, 45306]],
+                [when('occurrenceDate', [date], [[0, 0, 0, 4]])],
+                [['A1:D1', DATE]],
             ),
         );
-        // The same serial without a date format is a number, not a date.
+        // The same serial without a date format, in E1, is a number, not a date.
         expect(styles).toEqual({ '0_0': RED });
-    });
-
-    test('date range matches serials inside [start, end] inclusive', () => {
-        const styles = evaluateConditionalFormat(
-            sheetOf(
-                [[45301, 45306, 45311, 45312, 45300]],
-                [when('occurrenceDate', ['2024/1/10 - 2024/1/20'], [[0, 0, 0, 4]])],
-                [['A1:E1', DATE]],
-            ),
-        );
-        expect(styles).toEqual({ '0_0': RED, '0_1': RED, '0_2': RED });
     });
 });
 
