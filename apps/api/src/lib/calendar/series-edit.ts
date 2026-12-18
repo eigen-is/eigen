@@ -24,7 +24,7 @@ type SeriesEdit = {
     scope: RecurrenceScope;
     key: string;
     edits: Edits | null;
-    split: { file: ICAL.Component; edits: Edits } | null;
+    split?: { file: ICAL.Component; edits: Edits };
 };
 
 // `key` null names the series itself, and `patch` null deletes. A copy of single dates is only ever one date.
@@ -43,23 +43,18 @@ export function editSeries(
     // One walk answers whether the rule yields the date, how many dates come before it, and which edited dates it held.
     const walked = ruleYields(master.rrule, master.startTime, master.timezone, [at, ...keys]);
     if (at !== first && !keys.includes(at) && !walked.yields(at)) throw new ApiError(404, 'Event not found');
-    const took = (taken: RecurrenceScope, edits: Edits | null, split: SeriesEdit['split'] = null): SeriesEdit => ({
-        scope: taken,
-        key: at,
-        edits,
-        split,
-    });
 
     if (master.recurrenceDate || (scope === 'this' && master.rrule)) {
-        return took('this', dateEdits(series, at, patch, ctx));
+        return { scope: 'this', key: at, edits: dateEdits(series, at, patch, ctx) };
     }
     if (!master.rrule || scope === 'all' || at === first) {
-        return took('all', patch && seriesEdits(master, series, walked, key, patch, ctx, new Map()));
+        const edits = patch && seriesEdits(master, series, walked, key, patch, ctx, new Map());
+        return { scope: 'all', key: at, edits };
     }
     const later = new Map(keys.filter((date) => date >= at).map((date) => [date, null]));
     const rrule = truncateRRule(master.rrule, at, master);
     const cut: Edits = new Map([[null, { kind: 'patch', patch: { rrule }, ctx, moves: later }]]);
-    if (!patch) return took('this-and-following', cut);
+    if (!patch) return { scope: 'this-and-following', key: at, edits: cut };
     // The later half starts at the date's own slot, and a COUNT keeps what the earlier half didn't spend.
     const left = master.rrule.replace(/COUNT=(\d+)/i, (_, count) => `COUNT=${Number(count) - walked.before(at)}`);
     // "Does not repeat" makes the later half one date, which keeps none of the series' edited or cancelled dates.
@@ -72,7 +67,7 @@ export function editSeries(
     // An RDATE's date stays with the earlier half alone, or a client would show it twice.
     const copy = copyResource(file, crypto.randomUUID(), once ? ['rdate', 'rrule'] : ['rdate']);
     const edits = seriesEdits(master, rest, walked, at, patch, ctx, gone);
-    return took('this-and-following', cut, { file: copy, edits });
+    return { scope: 'this-and-following', key: at, edits: cut, split: { file: copy, edits } };
 }
 
 // A new date of a series is one VEVENT inside its master's file, and a cancelled one rides as an EXDATE.

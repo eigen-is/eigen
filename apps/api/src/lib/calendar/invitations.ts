@@ -217,7 +217,7 @@ export async function rsvp(
         if (!recurrenceDate) throw new ApiError(400, 'Invalid recurrenceDate');
         const date = answered(dateOf(seriesOf(calendar, event), recurrenceDate));
         await rsvpForOccurrence(calendar, eventId, who, input.status, { recurrenceDate, recurrenceId: null }, true);
-        answerOrganizer(date, user, input.status, recurrenceDate);
+        answerOrganizer(date, user, input.status);
     } else {
         await updateAttendeeStatus(calendar, eventId, who, input.status);
         answerOrganizer(answered(event), user, input.status);

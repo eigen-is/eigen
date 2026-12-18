@@ -96,7 +96,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         selectedCalKey !== currentCalKey ||
         guestInput.hasText;
 
-    // The event as the save leaves it, and what of it the user changed, which is all an update sends. A guest the Save
+    // Where the save puts the event, and what of it the user changed, which is all an update sends. A guest the Save
     // just added is in `typedGuests` before a render puts them in `typed`.
     const saving = (typedGuests: readonly Attendee[] | undefined) => {
         const { start, end } = buildEventTimes(times);
@@ -120,8 +120,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
             ...(timesDiffer(times, fieldTimes(event)) && when),
             ...(guests && { data: { attendees: guests } }),
         };
-        const edited = { ...fields, ...when, data: { ...event.data, attendees: guests ?? serverAttendees } };
-        return { edited, changes };
+        return { startTime: start, changes };
     };
 
     // A move takes the whole series, and to another owner it is a new event there, so the user hears first what that
@@ -140,11 +139,10 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     ];
 
     const submit = async (typedGuests: readonly Attendee[] | undefined): Promise<false | undefined> => {
-        const { edited, changes } = saving(typedGuests);
-        const saved =
-            calendarChanged && selectedCal ? await saveSteps.move(changes, selectedCal) : await saveSteps.save(changes);
+        const { startTime, changes } = saving(typedGuests);
+        const saved = await saveSteps.save(changes, calendarChanged ? selectedCal : undefined);
         if (saved === false) return false;
-        onSaved({ occurrence: event, saved, startTime: edited.startTime });
+        onSaved({ occurrence: event, saved, startTime });
     };
 
     return (

@@ -25,16 +25,10 @@ type RecurringActionDialogProps = {
     options?: readonly RecurrenceScope[];
 };
 
-export function RecurringActionDialog({
-    open,
-    onOpenChange,
-    title,
-    onConfirm,
-    options = RECURRENCE_SCOPES,
-}: RecurringActionDialogProps) {
+export function RecurringActionDialog({ open, onOpenChange, ...form }: RecurringActionDialogProps) {
     return (
-        <FormDialog open={open} onOpenChange={onOpenChange} title={title} size="sm">
-            <RecurringActionForm title={title} onConfirm={onConfirm} options={options} />
+        <FormDialog open={open} onOpenChange={onOpenChange} title={form.title} size="sm">
+            <RecurringActionForm {...form} />
         </FormDialog>
     );
 }
@@ -42,8 +36,8 @@ export function RecurringActionDialog({
 function RecurringActionForm({
     title,
     onConfirm,
-    options,
-}: Pick<RecurringActionDialogProps, 'title' | 'onConfirm'> & { options: readonly RecurrenceScope[] }) {
+    options = RECURRENCE_SCOPES,
+}: Pick<RecurringActionDialogProps, 'title' | 'onConfirm' | 'options'>) {
     const [selected, setSelected] = useState(options[0]);
 
     return (

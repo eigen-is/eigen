@@ -35,10 +35,9 @@ type Question = {
 };
 
 type EventSaveSteps = {
-    // Resolves once written, with the stored event, or false when the user cancelled a question.
-    save: (changes: EventChanges) => Promise<CalendarEvent | false>;
-    // The same for a move to another calendar. Another owner's has asked its host's own question already.
-    move: (changes: EventChanges, target: CalendarOption) => Promise<CalendarEvent | false>;
+    // Resolves once written, with the stored event, or false when the user cancelled a question. With a `target` it
+    // moves the event there; another owner's has asked its host's own question already.
+    save: (changes: EventChanges, target?: CalendarOption) => Promise<CalendarEvent | false>;
     asking: boolean;
     cancel: () => void;
     // The caller mounts them, beside its own form or view.
@@ -94,13 +93,11 @@ export function useEventSaveSteps(event: CalendarEventOccurrence, ownerId: strin
     };
 
     return {
-        save: (changes) => {
-            if (!repeats && !mailsGuests(changes, null)) return write({ changes, scope: null });
-            return new Promise((answer) => openDialog({ changes, scope: null, answer }));
-        },
-        move: (changes, target) => {
-            const scope = repeats ? 'all' : null;
-            const asks = target.ownerId === ownerId && Object.keys(changes).length > 0 && mailsGuests(changes, scope);
+        save: (changes, target) => {
+            const scope = target && repeats ? 'all' : null;
+            const asks = target
+                ? target.ownerId === ownerId && Object.keys(changes).length > 0 && mailsGuests(changes, scope)
+                : repeats || mailsGuests(changes, null);
             if (!asks) return write({ changes, scope, target });
             return new Promise((answer) => openDialog({ changes, scope, target, answer }));
         },

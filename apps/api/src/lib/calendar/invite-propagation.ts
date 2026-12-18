@@ -95,13 +95,8 @@ export async function tellGuests(organizerHome: Home, user: User, before: Series
 }
 
 // The copy's link decides who hears the answer: a sender by mail by mail, a Home on this server through it, and nobody
-// for a copy with none, such as a phone's. A copy of one date answers for that date, an exception through its master.
-export function answerOrganizer(
-    event: EventToBuild,
-    user: User,
-    status: Attendee['status'],
-    recurrenceDate?: string,
-): void {
+// for a copy with none, such as a phone's. `event` is the series, or the one date the answer is for.
+export function answerOrganizer(event: EventToBuild, user: User, status: Attendee['status']): void {
     const link = parseReference(event.data?.organizer?.userId ?? '');
     const organizerEventId = event.data?.organizerEventId;
     if (!link || !organizerEventId) return;
@@ -115,7 +110,7 @@ export function answerOrganizer(
         eventId: organizerEventId,
         attendee: referenceOfUser(user),
         status,
-        recurrenceDate: recurrenceDate ?? (event.parentEventId ? undefined : (event.recurrenceDate ?? undefined)),
+        recurrenceDate: event.recurrenceDate ?? undefined,
     });
 }
 
