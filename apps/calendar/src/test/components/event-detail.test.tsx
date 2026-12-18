@@ -1,10 +1,10 @@
 // The event's detail column has its actions in its bar, each named so a screen reader finds them, and another owner's
-// read-only event has none. An event the server calls an invitation offers its replies and locks its details. Edit and
-// Delete open their dialogs, and a save or a reply keeps the column open while a delete closes it. A delete of a series
-// offers every scope on every date and is one delete of the series that names the date, an invitation's too. A delete
-// says who hears of it: the event's guests, or an invitation's organizer. Its body is the event's title and time with
-// no block, the calendar under them, then the event's sections. A shared calendar's event names its creator, with their
-// address only in the creator's card.
+// read-only event has none. An event the server calls an invitation offers its replies, a changed date's on its series,
+// and locks its details. Edit and Delete open their dialogs, and a save or a reply keeps the column open while a delete
+// closes it. A delete of a series offers every scope on every date and is one delete of the series that names the date,
+// an invitation's too. A delete says who hears of it: the event's guests, or an invitation's organizer. Its body is the
+// event's title and time with no block, the calendar under them, then the event's sections. A shared calendar's event
+// names its creator, with their address only in the creator's card.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -295,6 +295,21 @@ for (const [whose, invitation] of [
         ]);
     });
 }
+
+// The server refuses a reply that names the changed date's own id.
+test.each([
+    ['Accept', 'accepted'],
+    ['Maybe', 'tentative'],
+    ['Decline', 'declined'],
+])('%s on a changed date of an invitation answers its series for that date', async (label, status) => {
+    const me = { email: session.user.email, status: 'pending' as const, role: 'required' as const };
+    await open({ ...changedDate, invitation: true, data: { attendees: [me] } });
+    await click(label);
+    await click('OK');
+    expect(rsvp.mutateAsync.mock.calls.map(([input]) => input)).toEqual([
+        { calendarId: 'work', eventId: 'e1', status, scope: 'this', recurrenceDate: '2026-10-09' },
+    ]);
+});
 
 test("the event has no block, in its calendar's color or not, and the calendar is in the line under it", async () => {
     await open({ ...dentist, location: 'Grote Markt' });

@@ -189,6 +189,19 @@ describe('PUT and DELETE of an event take a scope and a date', () => {
         ]);
     });
 
+    // The edit dialog sends a description the user cleared as null.
+    test.each([null, ''])(
+        'a description cleared from one date as %p leaves the whole series without one',
+        async (description) => {
+            const user = await freshUser('Scoped cleared description');
+            const url = `/calendar/${user.id}/calendars/${await defaultCalendarOf(user)}/events`;
+            const series = await weekly(user, url, { description: 'Agenda' });
+            const body = { scope: 'all', occurrence: '2027-01-11', description, etag: series.etag };
+            await assertJson<CalendarEvent>(await call(user, 'PUT', `${url}/${series.id}`, body));
+            expect((await dates(user, url)).map((row) => row.description)).toEqual([null, null, null, null]);
+        },
+    );
+
     test('a calendar shared to read refuses a scoped write, and one shared to write takes it', async () => {
         const owner = await freshUser('Scoped sharer');
         const calendarId = await defaultCalendarOf(owner);

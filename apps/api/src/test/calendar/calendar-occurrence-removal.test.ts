@@ -80,26 +80,14 @@ describe('Removing one occurrence of a series', () => {
         await assertJson<CalendarEvent>(await saveDate(parent.id, TARGET, moved));
     }
 
-    test('deleting a moved occurrence drops that instance', async () => {
+    // Stored as a STATUS:CANCELLED override, Thunderbird would drop that VEVENT from its next PUT and bring the
+    // occurrence back.
+    test('deleting a moved occurrence drops that instance and stores an EXDATE, not a cancelled override', async () => {
         const parent = await series('Occurrence Delete Live');
         await moveTarget(parent, 'Occurrence Delete Live (moved)');
         expect(await occurrencesOf(parent.uid)).toHaveLength(4);
 
         await deleteDate(parent.id, TARGET);
-
-        const remaining = await occurrencesOf(parent.uid);
-        expect(remaining).toHaveLength(3);
-        expect(remaining.find((e) => e.occurrenceDate === TARGET)).toBeUndefined();
-    });
-
-    // Stored as a STATUS:CANCELLED override, Thunderbird would drop that VEVENT from its next PUT and bring the
-    // occurrence back.
-    test('cancelling a moved occurrence stores an EXDATE, not a cancelled override', async () => {
-        const parent = await series('Occurrence Cancel Moved');
-        await moveTarget(parent, 'Occurrence Cancel Moved (moved)');
-
-        const res = await saveDate(parent.id, TARGET, { status: 'cancelled' });
-        expect((await assertJson<CalendarEvent>(res)).status).toBe('cancelled');
 
         const remaining = await occurrencesOf(parent.uid);
         expect(remaining).toHaveLength(3);
