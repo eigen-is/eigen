@@ -1,11 +1,12 @@
 // Helpers over a collaborative app's Y.Doc. A version restore rebuilds the live doc's roots from a snapshot in one
 // transaction, so connected peers converge through the normal update stream. Typed reads cover the item maps and id
-// arrays that apps such as Slides and Stickies keep, and the cards a Stickies board shows; writeCardToDoc writes one
-// comment card. Callers include, for example, the server's collab document, which restores through it, the
-// comment-card hooks and the Stickies board.
+// arrays that apps such as Slides and Stickies keep, and a Stickies board's columns with the cards it shows;
+// writeCardToDoc writes one comment card. Callers include, for example, the server's collab document, which restores
+// through it, the comment-card hooks and the Stickies board.
 
 import type { CommentCard, CommentMapName } from '@workspace/lib/types/comments';
 import type { YjsRootKind } from '@workspace/lib/types/drive';
+import type { BoardData, ColumnItem } from '@workspace/lib/types/stickies';
 import * as Y from 'yjs';
 
 // A Y item belongs to the doc it was made in, so each value is rebuilt on the live doc rather than moved. Both docs'
@@ -184,4 +185,27 @@ export function boardCardIds(doc: Y.Doc): Set<string> {
         }
     }
     return ids;
+}
+
+// Lists only the columns it could read and the card ids that name a map, as the server's in-use rule does. The board
+// joins those ids with the cards it reads, so a card that read skips drops out there.
+export function readBoard(doc: Y.Doc): BoardData {
+    const tasksMap = getItemMapRoot(doc, 'tasks');
+    const columns: Record<string, ColumnItem> = {};
+    for (const [id, columnMap] of getItemMapRoot(doc, 'columns')) {
+        if (!(columnMap instanceof Y.Map)) continue;
+        // A peer's non-string title would crash the column's render and the board's search.
+        const title = columnMap.get('title');
+        columns[id] = {
+            id,
+            title: typeof title === 'string' ? title : '',
+            taskIds: (getIdArray(columnMap, 'taskIds')?.toArray() ?? []).filter(
+                (taskId) => tasksMap.get(taskId) instanceof Y.Map,
+            ),
+        };
+    }
+    const columnOrder = getIdArrayRoot(doc, 'columnOrder')
+        .toArray()
+        .filter((id) => Object.hasOwn(columns, id));
+    return { columns, columnOrder };
 }

@@ -331,6 +331,19 @@ export function indicatorColor(color: string): string {
     return family?.[EIGEN_PALE_COLOR_ROW] === color ? family[EIGEN_INDICATOR_COLOR_ROW] : color;
 }
 
+// A calendar event, small and read by its color, is a tile and takes a stronger tint than a panel, such as a card, which
+// has text to read.
+export type ColorSurfaceTone = 'tile' | 'panel';
+
+// How far toward white the light-mode fill moves from the pale tone, from 0 (the tone itself) to 1 (white).
+const TONE_TINT: Record<ColorSurfaceTone, number> = { tile: 0.25, panel: 0.5 };
+
+// A colored surface's light-mode fill, the text color that reads on it and the color of its stripe.
+export function surfaceColors(color: string, tone: ColorSurfaceTone): { fill: string; text: string; stripe: string } {
+    const fill = lightenColor(paleTone(color), TONE_TINT[tone]);
+    return { fill, text: readableTextColor(fill), stripe: indicatorColor(color) };
+}
+
 // Whether black text reads better than white on a #rrggbb color. Anything else counts as dark.
 export function isLightColor(hex: string): boolean {
     const channels = hexChannels(hex, [6, 8]);
