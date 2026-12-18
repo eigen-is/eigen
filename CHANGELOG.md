@@ -4,6 +4,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ## [Unreleased]
 
+### Added
+
+- **Quick preview of a board** — select a Stickies board in Drive and press Space to see its columns and cards. Drive's details show them too
+
 ### Fixed
 
 - **Typing after a link** — in Docs, Mail, Stickies, Slides, Vector and Drive's Markdown editor, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
