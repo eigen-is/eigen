@@ -467,7 +467,7 @@ function categoryAxisXml(
     const id = categoryAxisOf(spec, crossed);
     const shown = id === CATEGORY_AXIS;
     return [
-        `<c:catAx><c:axId val="${id}"/>${scalingXml(runsMaxMin(spec) ? 'maxMin' : 'minMax')}${deletedXml(shown && visible)}`,
+        `<c:catAx><c:axId val="${id}"/>${scalingXml(runsMaxMin(spec) ? 'maxMin' : 'minMax')}<c:delete val="${shown && visible ? 0 : 1}"/>`,
         `<c:axPos val="${sideways ? 'l' : 'b'}"/>${shown ? axisTitleXml(title.text, sideways, size) : ''}`,
         `<c:numFmt formatCode="General" sourceLinked="1"/>${NO_TICKS}<c:tickLblPos val="low"/>`,
         `<c:spPr>${lineXml(width, look.axisColor)}</c:spPr><c:crossAx val="${VALUE_AXIS[crossed]}"/><c:crosses val="autoZero"/>`,
@@ -489,12 +489,13 @@ function valueAxisXml(spec: ChartSpec, id: ChartValueAxisId, look: ChartLook, wi
     // stays on the side Eigen draws it.
     const atEnd = (id === 'y2') !== runsMaxMin(spec);
     return [
-        `<c:valAx><c:axId val="${VALUE_AXIS[id]}"/>${scalingXml('minMax', bounds)}${deletedXml(visible)}`,
+        `<c:valAx><c:axId val="${VALUE_AXIS[id]}"/>${scalingXml('minMax', bounds)}<c:delete val="0"/>`,
         `<c:axPos val="${sideways ? 'b' : id === 'y2' ? 'r' : 'l'}"/>`,
         chartGridlines(spec, id) ? `<c:majorGridlines><c:spPr>${gridline}</c:spPr></c:majorGridlines>` : '',
         axisTitleXml(title.text, !sideways, size),
         `<c:numFmt formatCode="${escapeXml(format)}" sourceLinked="${linked ? 1 : 0}"/>${NO_TICKS}`,
-        `<c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr><c:crossAx val="${categoryAxisOf(spec, id)}"/>`,
+        // Excel draws a deleted second axis' series on the first one's scale, so a hidden axis only loses its labels.
+        `<c:tickLblPos val="${visible ? 'nextTo' : 'none'}"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr><c:crossAx val="${categoryAxisOf(spec, id)}"/>`,
         `<c:crosses val="${atEnd ? 'max' : 'autoZero'}"/>`,
         `<c:crossBetween val="${CROSS_BETWEEN_BY_PLACEMENT.get(chartPlacement(spec))}"/></c:valAx>`,
     ].join('');
@@ -509,10 +510,6 @@ const NO_TICKS = '<c:majorTickMark val="none"/><c:minorTickMark val="none"/>';
 
 function scalingXml(orientation: 'minMax' | 'maxMin', bounds = ''): string {
     return `<c:scaling><c:orientation val="${orientation}"/>${bounds}</c:scaling>`;
-}
-
-function deletedXml(visible: boolean): string {
-    return `<c:delete val="${visible ? 0 : 1}"/>`;
 }
 
 // Office draws a line of width 0 as a hairline where Eigen draws none, so such a line is unfilled. It keeps its width,

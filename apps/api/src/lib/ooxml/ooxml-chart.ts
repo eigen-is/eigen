@@ -308,8 +308,8 @@ type PlotAxes = {
     otherValues: XmlElement[];
 };
 
-// The axes by the side Eigen draws them on. An only value axis is y, wherever it stands. Of two, y2 is the one at the
-// far end, and the second listed when both stand at the same one.
+// The axes by the side Eigen draws them on: of two value axes y2 is the one at the far end, else the second listed.
+// Excel draws a deleted y2's series on y, so that axis is left out.
 function plotAxes(plotArea: XmlElement | undefined): PlotAxes {
     const categories = [...children(plotArea, 'catAx'), ...children(plotArea, 'dateAx')];
     const [first, second, ...otherValues] = children(plotArea, 'valAx');
@@ -322,7 +322,8 @@ function plotAxes(plotArea: XmlElement | undefined): PlotAxes {
     const [y, y2] = second && far(first) && !far(second) ? [second, first] : [first, second];
     // The categories show on the one axis the file shows, which of two hidden ones is y's.
     const x = categories.find((axis) => !isDeleted(axis)) ?? (y2 && crossed(y)) ?? categories[0];
-    return { x, y, y2, otherCategories: categories.filter((axis) => axis !== x), otherValues };
+    const otherCategories = categories.filter((axis) => axis !== x);
+    return { x, y, y2: isDeleted(y2) ? undefined : y2, otherCategories, otherValues };
 }
 
 function runsMaxMin(axis: XmlElement | undefined): boolean {

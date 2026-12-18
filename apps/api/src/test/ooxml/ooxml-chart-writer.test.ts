@@ -803,6 +803,17 @@ describe('a combo', () => {
         });
     });
 
+    test('a hidden value axis is written without labels, not deleted, so Excel keeps its series on its own scale', () => {
+        const hidden = { visible: false };
+        const chart = part(
+            combo([{}, { ...LINE, ...RIGHT }], { axes: { y: { ...y, ...hidden }, y2: { ...y2, ...hidden } } }),
+        );
+        expect(find(chart, 'valAx').map((axis) => [val(axis, 'delete'), val(axis, 'tickLblPos')])).toEqual([
+            ['0', 'none'],
+            ['0', 'none'],
+        ]);
+    });
+
     test("a bar group's gap counts its own columns", () => {
         const gaps = find(part(combo([{}, {}, RIGHT, LINE])), 'gapWidth').map((gap) => xmlAttr(gap, '', 'val'));
         expect(gaps).toEqual(['124', '62']);
