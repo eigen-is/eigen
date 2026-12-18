@@ -7,7 +7,6 @@ import type { Rect } from '@workspace/lib/sheets/ops';
 import { meets } from '@workspace/lib/sheets/rect';
 import { Button } from '@workspace/ui/components/button';
 import { EmptyState } from '@workspace/ui/components/layout/app';
-import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { cn, HOVER_REVEAL_CLASS } from '@workspace/ui/lib/utils';
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -20,6 +19,7 @@ import { centerCellInView, rangesText, selectedRanges, selectionText } from '../
 import type { Recipe } from '../../state/session';
 import { reachView } from '../../state/view';
 import { deleteRules, moveRule } from '../../state/writers/rules';
+import { RowButton } from './row-button';
 import { describeRule, describeValidation, RuleSwatch, ValidationSwatch } from './rule-summary';
 
 type ListedRule = { id: string; ranges: readonly Rect[]; summary: string; swatch: ReactNode };
@@ -56,6 +56,13 @@ export function RuleList({ kind, focusId, onOpen, onAdd }: RuleListProps) {
         setContext(recipe);
         // A refused write changes no rule, so it moves no focus later.
         if (getContext().book !== before) focusAt.current = at;
+    };
+    const open = ({ id, ranges: [[row, column]] }: ListedRule) => {
+        setContext((ctx) => {
+            reachView(ctx, row, column);
+            centerCellInView(ctx, row, column);
+        });
+        onOpen(id);
     };
     const remove = (at: number, ids: string[]) =>
         write(at, (ctx, apply) => deleteRules(ctx, apply, sheetId, kind, ids));
@@ -99,40 +106,19 @@ export function RuleList({ kind, focusId, onOpen, onAdd }: RuleListProps) {
     }
     return (
         <div className="flex h-full flex-col">
-            <ul ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
+            <ul ref={listRef} className="min-h-0 flex-1 overflow-y-auto pt-(--app-gutter-y)">
                 {rules.map((rule, at) => (
                     <RuleRow
                         key={rule.id}
                         rule={rule}
                         sheetId={sheetId}
                         marked={marked[at]}
-                        onOpen={() => {
-                            const [[row, column]] = rule.ranges;
-                            setContext((ctx) => {
-                                reachView(ctx, row, column);
-                                centerCellInView(ctx, row, column);
-                            });
-                            onOpen(rule.id);
-                        }}
-                    >
-                        {kind === 'conditionalFormat' && (
-                            <>
-                                <RowButton
-                                    icon={ArrowUp}
-                                    tooltipText="Move up"
-                                    disabled={at === 0}
-                                    onClick={() => move(at, at - 1)}
-                                />
-                                <RowButton
-                                    icon={ArrowDown}
-                                    tooltipText="Move down"
-                                    disabled={at === rules.length - 1}
-                                    onClick={() => move(at, at + 1)}
-                                />
-                            </>
-                        )}
-                        <RowButton icon={Trash2} tooltipText="Delete rule" onClick={() => remove(at, [rule.id])} />
-                    </RuleRow>
+                        at={at}
+                        last={rules.length - 1}
+                        onOpen={open}
+                        onMove={kind === 'conditionalFormat' ? move : undefined}
+                        onRemove={remove}
+                    />
                 ))}
             </ul>
             <div className="flex shrink-0 items-center justify-between gap-2 border-t app-gutter-x py-2">
@@ -141,7 +127,7 @@ export function RuleList({ kind, focusId, onOpen, onAdd }: RuleListProps) {
                     Marked rules are on the selected cells.
                 </p>
                 <Button
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                     onClick={() =>
                         remove(
@@ -161,41 +147,68 @@ type RuleRowProps = {
     rule: ListedRule;
     sheetId: string;
     marked: boolean;
-    onOpen: () => void;
-    children: ReactNode;
+    at: number;
+    last: number;
+    onOpen: (rule: ListedRule) => void;
+    // None for a kind whose order says nothing.
+    onMove?: (from: number, to: number) => void;
+    onRemove: (at: number, ids: string[]) => void;
 };
 
-function RuleRow({ rule: { ranges, summary, swatch }, sheetId, marked, onOpen, children }: RuleRowProps) {
+// Draws its own buttons: handed in as children they would be new, and drawn again, on each step of the selection.
+function RuleRow({ rule, sheetId, marked, at, last, onOpen, onMove, onRemove }: RuleRowProps) {
+    const { id, ranges, summary, swatch } = rule;
     const [pointed, setPointed] = useState(false);
+    const covers = rangesText(ranges);
 
-    useRuleOutline(sheetId, pointed ? rangesText(ranges) : undefined);
+    useRuleOutline(sheetId, pointed ? covers : undefined);
 
     return (
         <li
             className={cn('group eigen-list-item flex items-center app-gutter-x', marked && 'eigen-list-item-active')}
-            aria-current={marked || undefined}
             onMouseEnter={() => setPointed(true)}
             onMouseLeave={() => setPointed(false)}
             onFocus={() => setPointed(true)}
             onBlur={() => setPointed(false)}
         >
-            <button type="button" className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left" onClick={onOpen}>
+            <button
+                type="button"
+                className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left"
+                aria-current={marked || undefined}
+                onClick={() => onOpen(rule)}
+            >
                 {swatch}
                 <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm">{summary}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{rangesText(ranges)}</span>
+                    <span className="block truncate text-sm" title={summary}>
+                        {summary}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground" title={covers}>
+                        {covers}
+                    </span>
                 </span>
             </button>
             {/* Around the buttons, as a disabled one sets an opacity of its own. */}
-            <div className={cn('flex shrink-0', HOVER_REVEAL_CLASS)}>{children}</div>
+            <div className={cn('flex shrink-0', HOVER_REVEAL_CLASS)}>
+                {onMove && (
+                    <>
+                        <RowButton
+                            icon={ArrowUp}
+                            tooltipText="Move up"
+                            disabled={at === 0}
+                            onClick={() => onMove(at, at - 1)}
+                        />
+                        <RowButton
+                            icon={ArrowDown}
+                            tooltipText="Move down"
+                            disabled={at === last}
+                            onClick={() => onMove(at, at + 1)}
+                        />
+                    </>
+                )}
+                <RowButton icon={Trash2} tooltipText="Delete rule" onClick={() => onRemove(at, [id])} />
+            </div>
         </li>
     );
-}
-
-function RowButton(
-    props: Pick<React.ComponentProps<typeof TooltipButton>, 'icon' | 'tooltipText' | 'disabled' | 'onClick'>,
-) {
-    return <TooltipButton {...props} className="h-7 w-7" />;
 }
 
 // Stored with the winner last.

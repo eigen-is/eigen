@@ -110,6 +110,11 @@ test('the rule that wins is first, with what it says and its ranges', async () =
         ['Greater than 2', 'B1:B4, B7'],
         ['Greater than 1', 'A1:A4'],
     ]);
+    // A cut-off line is read whole from its title.
+    expect([...panel.rows()[1].querySelectorAll('[title]')].map((line) => line.getAttribute('title'))).toEqual([
+        'Greater than 2',
+        'B1:B4, B7',
+    ]);
     expect(panel.find('p').textContent).toBe('The top rule wins. Marked rules are on the selected cells.');
 });
 
@@ -143,7 +148,7 @@ test('a validation rule says its type and its condition, and has no order to cha
 
 test('only the rows on the selection are marked, and a new selection scrolls the first into view', async () => {
     const panel = await mount([FORMATS], 'conditionalFormat');
-    const marked = () => panel.rows().map((row) => row.getAttribute('aria-current'));
+    const marked = () => panel.rows().map((row) => row.querySelector('button')?.getAttribute('aria-current'));
     await panel.pressCell(1, 1);
     expect(marked()).toEqual([null, 'true', null]);
     expect(scrolled.at(-1)).toContain('Greater than 2');
