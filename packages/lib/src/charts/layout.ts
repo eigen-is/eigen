@@ -15,7 +15,6 @@ import type {
 } from '../types/chart';
 import { isBordered, isUnpainted } from '../vector/fill';
 import { getLineHeightPx } from '../vector/font-metrics';
-import type { PaintedSeries } from './cartesian';
 import { layoutCartesian } from './cartesian';
 import type { Context, Frame } from './context';
 import { CHART_TITLE_SCALE, chartContext } from './context';
@@ -24,6 +23,7 @@ import { fit, label } from './labels';
 import type { LegendItem } from './legend';
 import { placeLegend } from './legend';
 import { inlineRowCount } from './limits';
+import type { PaintedSeries } from './marks';
 import { layoutPie, sliceColor } from './pie';
 import { rectangle } from './shapes';
 
