@@ -15,6 +15,7 @@ import { Input } from '@workspace/ui/components/input';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { RadioGroup, RadioGroupItem } from '@workspace/ui/components/radio-group';
 import { NO_AUTOFILL, TextField } from '@workspace/ui/components/text-field';
+import { cn } from '@workspace/ui/lib/utils';
 import { isEqual, upperFirst } from 'es-toolkit';
 import { useContext, useDeferredValue, useId, useMemo, useState } from 'react';
 import { WorkbookContext } from '../../context';
@@ -272,7 +273,15 @@ function ValuesField({ draft, onChange, problem }: ValuesFieldProps) {
                         }
                         options={comparison.conditions}
                     />
-                    <div className="flex gap-2">
+                    <div
+                        className={cn(
+                            'gap-2',
+                            // Room for an empty date, such as "dd/mm/yyyy", and its calendar icon.
+                            comparison.input === 'date'
+                                ? 'grid grid-cols-[repeat(auto-fit,minmax(8.25rem,1fr))]'
+                                : 'flex',
+                        )}
+                    >
                         <Input type={comparison.input} aria-label={several ? first : one} {...box('value1')} />
                         {several && <Input type={comparison.input} aria-label={second} {...box('value2')} />}
                     </div>

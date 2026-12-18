@@ -179,7 +179,10 @@ function RuleRow({ rule, sheetId, marked, at, last, onOpen, onMove, onRemove }: 
             >
                 {swatch}
                 <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm" title={summary}>
+                    <span
+                        className="block truncate text-sm pointer-coarse:line-clamp-2 pointer-coarse:whitespace-normal pointer-coarse:wrap-anywhere"
+                        title={summary}
+                    >
                         {summary}
                     </span>
                     <span className="block truncate text-xs text-muted-foreground" title={covers}>
