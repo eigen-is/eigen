@@ -132,8 +132,13 @@ export function withKind(draft: ConditionDraft, kind: ConditionKind): ConditionD
     return { ...draft, kind, ...KIND_DEFAULTS[kind] };
 }
 
-export function conditionDraft(ctx: Context, rule: Readonly<ConditionalFormatRecord>): ConditionDraft {
-    const draft = newConditionDraft(rangesText(rule.ranges));
+// The draft of a stored rule, laid over `ranges`: a formula keeps its key, and reads as at their first cell.
+export function conditionDraft(
+    ctx: Context,
+    rule: Readonly<ConditionalFormatRecord>,
+    ranges = rule.ranges,
+): ConditionDraft {
+    const draft = newConditionDraft(rangesText(ranges));
     if (rule.type !== 'default') {
         return { ...withKind(draft, rule.type === 'dataBar' ? 'bar' : 'scale'), colors: rule.format };
     }
@@ -143,7 +148,7 @@ export function conditionDraft(ctx: Context, rule: Readonly<ConditionalFormatRec
         ...draft,
         kind: kindOf(conditionName),
         condition: conditionName,
-        value1: conditionName === 'formula' ? ruleFormula(ctx, rule) : String(first),
+        value1: conditionName === 'formula' ? ruleFormula(ctx, { ...rule, ranges }) : String(first),
         value2: String(second),
         textColor: format.textColor ?? null,
         cellColor: format.cellColor ?? null,
@@ -175,8 +180,7 @@ export function conditionRule(
     if (kind === 'bar') return { type: 'dataBar', ranges, order, format: [...colors] };
 
     const before = held?.type === 'default' ? held : undefined;
-    // A formula reads from the rule's first cell, so the held one is compared as it reads over the draft's ranges.
-    const shown = before && conditionDraft(ctx, { ...before, ranges });
+    const shown = before && conditionDraft(ctx, before, ranges);
     const sameCondition =
         shown?.condition === draft.condition && shown.value1 === draft.value1 && shown.value2 === draft.value2;
     const sameColors = shown?.textColor === textColor && shown.cellColor === cellColor;

@@ -120,15 +120,18 @@ describe('an edit of a held rule', () => {
         expect(edited(held, { value1: '6' })).toEqual({ ...held, conditionValue: ['6'] });
     });
 
-    test('of the ranges alone keeps a value, and a formula reads from the new first cell', () => {
+    test('of the ranges alone keeps a value, and a formula its key, which reads as at the new first cell', () => {
         const top = stored('top10', ['5000']);
         expect(edited(top, { ranges: 'C3' })).toEqual({ ...top, ranges: [[2, 2, 2, 2]] });
         const formula = stored('formula', ['=RC>5']);
-        expect(edited(formula, { ranges: 'B3:B6' })).toEqual({
-            ...formula,
-            ranges: [[2, 1, 5, 1]],
-            conditionValue: ['=R[-1]C>5'],
-        });
+        const draft = conditionDraft(context(), formula, [[2, 1, 5, 1]]);
+        expect(draft).toMatchObject({ ranges: 'B3:B6', value1: '=B3>5' });
+        expect(conditionRule(context(), draft, formula.order, formula)).toEqual({ ...formula, ranges: [[2, 1, 5, 1]] });
+    });
+
+    test('of the ranges and the formula reads what was typed at the new first cell', () => {
+        const formula = stored('formula', ['=RC>5']);
+        expect(edited(formula, { ranges: 'B3:B6', value1: '=B2>5' })).toMatchObject({ conditionValue: ['=R[-1]C>5'] });
     });
 
     test('of the condition checks the value again', () => {

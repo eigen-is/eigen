@@ -288,6 +288,55 @@ test('a row a peer inserts above while only the color is typed moves the range D
     expect(panel.rule('old')).toMatchObject({ ranges: [[2, 1, 6, 1]], conditionValue: [5] });
 });
 
+// Over B2:B6, each cell against 5.
+const FORMULA: ConditionalFormatRecord = { ...IMPORTED, conditionName: 'formula', conditionValue: ['=RC>5'] };
+
+test('a new range on a formula nobody typed keeps what each cell compares, and shows it at the new first cell', async () => {
+    const panel = await mount({ old: FORMULA, scale: SCALE });
+    await panel.open('Formula');
+    expect(panel.value('Format cells if')).toBe('=B2>5');
+    await type('Apply to range', 'B3:B6');
+    expect(panel.value('Format cells if')).toBe('=B3>5');
+    await panel.click('Done');
+    expect(panel.rule('old')).toEqual({ ...FORMULA, ranges: [[2, 1, 5, 1]] });
+});
+
+test('a formula typed after a new range is read at that range, also one that reads as the old one did', async () => {
+    const panel = await mount({ old: FORMULA, scale: SCALE });
+    await panel.open('Formula');
+    await type('Apply to range', 'B3:B6');
+    await type('Format cells if', '=B2>5');
+    expect(panel.value('Format cells if')).toBe('=B2>5');
+    await panel.click('Done');
+    expect(panel.rule('old')).toMatchObject({ ranges: [[2, 1, 5, 1]], conditionValue: ['=R[-1]C>5'] });
+});
+
+test.each<[string, ConditionalFormatRecord, string, string, string, (string | number)[]]>([
+    ['a typed formula', FORMULA, 'Format cells if', '=B2>$D$1', 'B2:B6', ['=RC>R1C4']],
+    ['a typed value that names a cell', IMPORTED, 'Value', '=D2', 'B2:B6', ['=RC>=RC[2]']],
+    ['any other typed value', IMPORTED, 'Value', '8', 'B3:B7', ['8']],
+])('with %s, a row a peer inserts above leaves the range where it belongs', async (...row) => {
+    const [, rule, label, typed, ranges, conditionValue] = row;
+    const panel = await mount({ old: rule, scale: SCALE });
+    await panel.open(rule === FORMULA ? 'Formula' : 'equal to 5');
+    await type(label, typed);
+    await panel.peer(ROW_ABOVE);
+    expect(panel.value('Apply to range')).toBe(ranges);
+    await panel.click('Done');
+    expect(panel.rule('old')).toMatchObject({ conditionValue });
+});
+
+test('a formula typed back to the stored one lets the range follow again', async () => {
+    const panel = await mount({ old: FORMULA, scale: SCALE });
+    await panel.open('Formula');
+    await type('Format cells if', '=B2>6');
+    await panel.peer(ROW_ABOVE);
+    await type('Format cells if', '=B2>5');
+    expect([panel.value('Apply to range'), panel.value('Format cells if')]).toEqual(['B3:B7', '=B3>5']);
+    await panel.click('Done');
+    expect(panel.batches).toEqual([]);
+});
+
 test.each<[string, Op]>([
     ['rule', { kind: 'record', sheet: 's1', type: 'conditionalFormat', id: 'old', whole: undefined }],
     ['sheet', { kind: 'sheet', delete: ['s1'] }],
