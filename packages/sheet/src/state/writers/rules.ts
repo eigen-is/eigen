@@ -109,7 +109,7 @@ export function deleteRules(ctx: Context, apply: Apply, sheetId: string, type: R
 
 // The ops that take `rects` out of every validation rule but `saved`, a rule left with no cell going whole. A cut that
 // would split a rule past the ranges a rule may hold is refused with a notice, and none come.
-function ruleCut(ctx: Context, sheet: Sheet, rects: readonly Rect[], saved?: string): Op[] | undefined {
+function ruleCut(ctx: Context, sheet: Sheet, rects: readonly Rect[], saved: string): Op[] | undefined {
     const ops: Op[] = [];
     for (const [id, { ranges }] of sheet.records('validation')) {
         if (id === saved || apart(ranges, rects)) continue;

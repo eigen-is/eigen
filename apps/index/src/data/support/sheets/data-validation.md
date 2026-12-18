@@ -1,6 +1,6 @@
 ---
 title: "Set up data validation"
-description: "Restrict what can be entered in a cell by adding a dropdown list or a rule that checks the value before it is accepted."
+description: "Restrict what can be entered in a cell by adding a drop-down list or a rule that checks the value before it is accepted."
 type: how-to
 tags: [sheets, data-validation, dropdown, rules]
 related: [sheets/enter-and-edit-data, sheets/conditional-formatting]
@@ -8,11 +8,11 @@ order: 50
 updated: 2026-12-18
 ---
 
-Data validation controls what goes into a cell. Add a dropdown so people pick from a fixed set of options, or a rule that checks a number, a date, or a piece of text.
+Data validation controls what goes into a cell. Add a drop-down so people pick from a fixed set of options, or a rule that checks a number, a date, or a piece of text.
 
 You make and change rules in a panel beside the grid.
 
-## Add a dropdown list
+## Add a drop-down list
 
 1. Select the cells.
 2. Open **Data → Data validation**. If the cells already have a rule, the panel shows the list of rules: click **Add rule** (the plus) at the top.

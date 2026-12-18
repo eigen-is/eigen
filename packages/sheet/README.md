@@ -41,7 +41,7 @@ was removed and the code became internal. The package is now treated as
 | `src/engine/book/`  | The headless workbook: the formula engine plus everything else a sheet holds. Applies ops, loads and writes snapshots, and runs the tab's log and undo in the worker. |
 | `src/engine/`       | With `book/`, the half the API imports as `@workspace/sheet/engine`: A1 notation, formats, conditional formats and charts. No DOM, **no imports from `state/`**.      |
 | `src/state/`        | The tab's `Session` and Context, the writers that turn a gesture into one batch (`state/writers/`), events, and the canvas render (`state/render/`).                  |
-| `src/components/`   | React UI: `Workbook`, `Sheet`, `MenuBar`, `SheetOverlay`, `FxEditor`, `SheetTab`, `ContextMenu`, `DataValidation`, `RulesPanel`, `FloatingObjects` and dialogs.       |
+| `src/components/`   | React UI: `Workbook`, `Sheet`, `MenuBar`, `SheetOverlay`, `FxEditor`, `SheetTab`, `ContextMenu`, `DataValidation` (a cell's drop-down list and hint card), `RulesPanel`, `FloatingObjects` and dialogs. |
 | `src/hooks/`        | Shared React hooks (`useFormulaAutocomplete`, …).                                                                                                                   |
 | `src/index.ts`      | Package entry: re-exports `Workbook` and the public surface.                                                                                                        |
 

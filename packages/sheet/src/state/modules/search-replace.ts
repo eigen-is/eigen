@@ -8,6 +8,7 @@ import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
 import type { SearchHighlight, SearchResult } from '../types';
+import { byRow } from '../utils';
 import { changeSheet } from '../view';
 import { scalarText } from './cell';
 import { normalizeSelection } from './selection';
@@ -38,7 +39,7 @@ export function collectMatches(ctx: Context, query: string, opts: DocSearchOptio
             });
         }
         // A spread would pass every match as an argument, which overflows the stack on a sheet of many matches.
-        for (const match of found.sort((a, b) => a.r - b.r || a.c - b.c)) out.push(match);
+        for (const match of found.sort(byRow)) out.push(match);
     }
     return out;
 }

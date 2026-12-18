@@ -81,7 +81,7 @@ describe('a list rule that allows several values', () => {
         expect(passes(ctx, rule, 'Purple,Red')).toBe(false);
     });
 
-    // Unticking "Allow multiple selection" in the dialog stored the text 'false'.
+    // Workbooks hold it from a time when unticking "Allow multiple selections" stored the text 'false'.
     test("stored as 'false' takes one value", () => {
         const ctx = contextFactory() as SheetsContext;
         const rule: DataValidationRule = { ...listRule('a,b'), type2: 'false' };
@@ -241,17 +241,17 @@ describe('getValidationHint', () => {
             [
                 { type: 'text_content', type2: 'include', value1: 'ACME', value2: '' },
                 { v: 'Globex', m: 'Globex' },
-                'Text must include ACME.',
+                'Text must contain ACME.',
             ],
             [
                 { type: 'text_content', type2: 'exclude', value1: 'ACME', value2: '' },
                 { v: 'ACME Corp', m: 'ACME Corp' },
-                'Text must not include ACME.',
+                'Text must not contain ACME.',
             ],
             [
                 { type: 'text_content', type2: 'equal', value1: 'ACME', value2: '' },
                 { v: 'Globex', m: 'Globex' },
-                'Text must be ACME.',
+                'Text must be exactly ACME.',
             ],
             [
                 { type: 'text_length', type2: 'lessThan', value1: '3', value2: '' },
@@ -261,7 +261,7 @@ describe('getValidationHint', () => {
             [
                 { type: 'date', type2: 'between', value1: '2024-01-01', value2: '2024-12-31' },
                 { v: '2025-06-15', m: '2025-06-15' },
-                'Date must be between 2024-01-01 and 2024-12-31.',
+                'Date must be between 1 Jan 2024 and 31 Dec 2024.',
             ],
             [
                 { type: 'number_integer', type2: 'moreThanThe', value1: '5', value2: '' },
@@ -281,7 +281,7 @@ describe('getValidationHint', () => {
         expect(getValidationHint(hintContext(rule, shown('15 Jun 2024', 45458)), 1, 1)).toBeUndefined();
         expect(getValidationHint(hintContext(rule, shown('2024-06-15', 45458)), 1, 1)).toBeUndefined();
         expect(getValidationHint(hintContext(rule, shown('15 Jun 2025', 45823)), 1, 1)?.text).toBe(
-            'Date must be between 2024-01-01 and 2024-12-31.',
+            'Date must be between 1 Jan 2024 and 31 Dec 2024.',
         );
     });
 

@@ -1,6 +1,6 @@
 // A rule in one line and one small picture, as a list of rules shows it: "Greater than 15" beside its colors, or
-// "Drop-down: Open, Done" beside an icon of its type. It also names every condition a conditional format can hold, so
-// the list and whatever picks a condition show the same words.
+// "Drop-down: Open, Done" beside an icon of its type. It also names every type of validation and every
+// condition a conditional format can hold, so the list and whatever picks one show the same words.
 
 import type { ConditionalFormatConditionName, DataValidationRule } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';
@@ -36,7 +36,7 @@ export const CONDITION_LABELS: Readonly<Record<ConditionalFormatConditionName, s
 export const UNIQUE_VALUE_LABEL = 'Unique value';
 
 // Keyed loosely, as a stored rule's type is a plain string another program can have written.
-const VALIDATION_TYPES: Readonly<Record<string, { label: string; icon: LucideIcon } | undefined>> = {
+export const VALIDATION_TYPES: Readonly<Record<string, { label: string; icon: LucideIcon }>> = {
     dropdown: { label: 'Drop-down', icon: SquareChevronDown },
     checkbox: { label: 'Tick box', icon: SquareCheck },
     number: { label: 'Number', icon: Hash },
@@ -82,14 +82,12 @@ function describeDefaultRule(rule: Readonly<DefaultRuleRecord>, ctx: Pick<Contex
 }
 
 export function describeValidation(rule: Readonly<DataValidationRule>): string {
-    const { type, type2, value1 } = rule;
+    const { type, value1 } = rule;
     const label = VALIDATION_TYPES[type]?.label ?? type;
     if (type === 'checkbox') return label;
     if (type === 'dropdown') {
         return iscelldata(value1) ? `${label} from ${value1}` : `${label}: ${value1.split(',').join(', ')}`;
     }
-    if (type2 === 'include') return `${label} includes ${value1}`;
-    if (type2 === 'exclude') return `${label} does not include ${value1}`;
     return `${label} ${conditionPhrase(rule)}`.trimEnd();
 }
 

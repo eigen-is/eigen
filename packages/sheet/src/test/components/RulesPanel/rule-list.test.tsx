@@ -126,6 +126,8 @@ test('a validation rule says its type and its condition, and has no order to cha
         v4: validation('number', 'between', '1', '10'),
         v5: validation('text_content', 'exclude', 'spam'),
         v6: validation('from_another_program', '', ''),
+        // Every object has a field of this name.
+        v7: validation('constructor', '', ''),
     };
     const records = Object.fromEntries(
         Object.entries(rules).map(([id, rule], at) => [
@@ -135,8 +137,9 @@ test('a validation rule says its type and its condition, and has no order to cha
     );
     const panel = await mount([{ id: 's1', name: 'One', records: { validation: records } }], 'validation');
     expect(panel.texts().map(([summary]) => summary)).toEqual([
+        'constructor',
         'from_another_program',
-        'Text does not include spam',
+        'Text does not contain spam',
         'Number between 1 and 10',
         'Tick box',
         'Drop-down from Data!A1:A9',
