@@ -87,6 +87,26 @@ test('Enter in the link field sets the link and does not submit the form around 
     expect(onSubmit).not.toHaveBeenCalled();
 });
 
+test.each([
+    ['a mail address with its scheme', 'mailto:hi@eigen.is', 'href="mailto:hi@eigen.is"'],
+    ['an address with no scheme', 'eigen.is/docs', 'href="https://eigen.is/docs"'],
+])('%s in the link field makes a working link', async (_case, address, href) => {
+    await open();
+    await openLinkField();
+    await type('Link URL', address);
+    await pressKey('Enter');
+    expect(editor().getHTML()).toContain(href);
+});
+
+test('an address a browser cannot open stays in the link field and sets no link', async () => {
+    await open();
+    await openLinkField();
+    await type('Link URL', 'javascript:alert(1)');
+    await pressKey('Enter');
+    expect(linkField()?.value).toBe('javascript:alert(1)');
+    expect(editor().getHTML()).not.toContain('href');
+});
+
 test('Escape closes the link field, sets no link, and gives the focus back to the editor', async () => {
     await open();
     await openLinkField();

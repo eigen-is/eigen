@@ -97,9 +97,9 @@ import type { SelectionPanel } from './hooks/use-selection-panel';
 import { useSelectionPanel } from './hooks/use-selection-panel';
 import { cellBackground, selectCellCommands } from './hooks/use-toolbar-state';
 import { useYMapRead } from './hooks/use-y-map-read';
+import type { DocLink } from './link-at';
 import type { LinkDialogTarget } from './link-dialog';
 import { LinkDialog, linkDialogTarget } from './link-dialog';
-import type { LinkAtPointer } from './link-menu-sections';
 import { linkAtPointer, linkMenuSections } from './link-menu-sections';
 import { updateNormalStyle } from './normal-style';
 import { OutlineColumn } from './outline-sidebar';
@@ -521,7 +521,7 @@ const TiptapEditor = ({
     cardsRef.current = cards;
 
     const commentContextMenu = useContextMenu<CommentContextMenuItem>();
-    const selectionContextMenu = useContextMenu<{ link: LinkAtPointer | null; comment: boolean }>();
+    const selectionContextMenu = useContextMenu<{ link: DocLink | null; comment: boolean }>();
     // A writer's right-click on a link, or on text a comment can anchor to; anywhere else the browser's own menu shows.
     selectionContextMenuRef.current = (event) => {
         const link = canWrite ? linkAtPointer(editor, event) : null;

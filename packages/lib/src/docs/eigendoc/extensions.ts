@@ -50,13 +50,7 @@ export function getDocExtensions(options?: {
             orderedList: false,
             link: false,
         }),
-        EigenLink.configure({
-            ...(options?.remote && { remote: options.remote }),
-            HTMLAttributes: {
-                target: '_blank',
-                rel: 'noopener noreferrer',
-            },
-        }),
+        EigenLink.configure(options?.remote && { remote: options.remote }),
         EigenOrderedList,
         Subscript,
         Superscript,

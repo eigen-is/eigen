@@ -69,7 +69,7 @@ export function LightEditor({
                 horizontalRule: false,
                 link: false,
             }),
-            EigenLink.configure({ HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' } }),
+            EigenLink,
             ...(taskList ? [TaskList, TaskItem.configure({ nested: true })] : []),
             ...(leaveQuoteOnEnter ? [LeaveQuoteOnEnter] : []),
         ],
@@ -103,8 +103,7 @@ export function LightEditor({
 
     // The attributes above are read once, so a message that comes and goes marks the editable element itself.
     useEffect(() => {
-        const dom = editor?.view.dom;
-        if (!dom) return;
+        const { dom } = editor.view;
         if (errorId) {
             dom.setAttribute('aria-invalid', 'true');
             dom.setAttribute('aria-describedby', errorId);
@@ -116,12 +115,10 @@ export function LightEditor({
 
     const readyFiredRef = useRef(false);
     useEffect(() => {
-        if (!editor || readyFiredRef.current) return;
+        if (readyFiredRef.current) return;
         readyFiredRef.current = true;
         onReady?.({ editor, html: trimEmptyEdges(editor.getHTML()), text: lightEditorText(editor.state.doc) });
     }, [editor, onReady]);
-
-    if (!editor) return null;
 
     return (
         <div className={containerClassName}>
@@ -153,9 +150,7 @@ function withoutEndBreaks(blocks: Fragment): Fragment {
     );
 }
 
-// TipTap leaves an empty paragraph at the end after Enter, and sometimes at the start. The html handed on drops them, so
-// a mail body or a saved text has no blank lines at its edges. An empty paragraph in the middle is spacing the user
-// added, and stays.
+// An empty paragraph in the middle is spacing the user added.
 const EMPTY_PARA_LEADING = /^\s*(?:<p>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>\s*)+/i;
 const EMPTY_PARA_TRAILING = /(?:\s*<p>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>)+\s*$/i;
 

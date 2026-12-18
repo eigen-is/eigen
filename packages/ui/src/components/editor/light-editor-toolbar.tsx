@@ -3,8 +3,9 @@
 // what was typed without closing a dialog around it; both give the focus back to the editor.
 
 import type { Editor } from '@tiptap/react';
+import { webLinkHref } from '@workspace/lib/validation';
 import { Bold, Italic, Link, List, ListChecks, ListOrdered, Quote } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from '../../lib/utils';
 
 // The key of the bubble menu a floating toolbar sits in, so the toolbar can ask the menu to place itself again.
@@ -23,21 +24,17 @@ export function LightEditorToolbar({ editor }: { editor: Editor }) {
         editor.view.dispatch(editor.state.tr.setMeta(LIGHT_EDITOR_BUBBLE_MENU, 'updatePosition'));
     }, [editor, showLinkInput]);
 
-    // Enter sets the typed link, Escape drops it; either way the field closes empty and the editor has the focus.
-    const closeLinkField = useCallback(
-        (set: boolean) => {
-            const chain = editor.chain().focus();
-            if (set && linkUrl.trim()) {
-                const url =
-                    linkUrl.startsWith('http://') || linkUrl.startsWith('https://') ? linkUrl : `https://${linkUrl}`;
-                chain.setLink({ href: url });
-            }
-            chain.run();
-            setShowLinkInput(false);
-            setLinkUrl('');
-        },
-        [editor, linkUrl],
-    );
+    // Enter sets the typed link, Escape drops it; either way the field closes empty and the editor has the focus. An
+    // address no browser opens stays in the field.
+    const closeLinkField = (set: boolean) => {
+        const href = set ? webLinkHref(linkUrl) : null;
+        if (set && linkUrl.trim() && !href) return;
+        const chain = editor.chain().focus();
+        if (href) chain.setLink({ href });
+        chain.run();
+        setShowLinkInput(false);
+        setLinkUrl('');
+    };
 
     return (
         <div className="flex items-center gap-0.5 p-1 rounded-md border bg-popover text-popover-foreground shadow-md">

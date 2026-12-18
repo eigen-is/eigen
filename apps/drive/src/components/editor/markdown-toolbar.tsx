@@ -37,7 +37,7 @@ import {
 } from 'lucide-react';
 
 type MarkdownToolbarButtonsProps = {
-    editor: Editor | null;
+    editor: Editor;
     sourceMode: boolean;
     onToggleSource: () => void;
 };
@@ -48,7 +48,6 @@ export function MarkdownToolbarButtons({ editor, sourceMode, onToggleSource }: M
     return (
         <>
             {!sourceMode &&
-                editor &&
                 (isCompact ? (
                     <Menubar>
                         <AppBarMenu label="Format">
@@ -138,12 +137,7 @@ export function MarkdownToolbarButtons({ editor, sourceMode, onToggleSource }: M
                         </AppBarMenu>
 
                         <AppBarMenu label="Insert">
-                            <DropdownMenuItem
-                                onClick={() => {
-                                    const url = window.prompt('URL');
-                                    if (url) editor.chain().focus().setLink({ href: url }).run();
-                                }}
-                            >
+                            <DropdownMenuItem onClick={() => promptForLink(editor)}>
                                 <Link className="h-4 w-4" /> Link
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => editor.chain().focus().setHorizontalRule().run()}>
@@ -268,10 +262,7 @@ export function MarkdownToolbarButtons({ editor, sourceMode, onToggleSource }: M
                         <TooltipButton
                             icon={Link}
                             tooltipText="Link"
-                            onClick={() => {
-                                const url = window.prompt('URL');
-                                if (url) editor.chain().focus().setLink({ href: url }).run();
-                            }}
+                            onClick={() => promptForLink(editor)}
                             preventFocusLoss
                             active={editor.isActive('link')}
                         />
@@ -298,4 +289,15 @@ export function MarkdownToolbarButtons({ editor, sourceMode, onToggleSource }: M
             )}
         </>
     );
+}
+
+// With the caret inside a link, the whole link gets the new address, and the caret stays, as the next key would replace
+// a link left selected.
+function promptForLink(editor: Editor) {
+    const url = window.prompt('URL');
+    if (!url) return;
+    const { to } = editor.state.selection;
+    const chain = editor.chain().focus();
+    if (editor.isActive('link')) chain.extendMarkRange('link').setLink({ href: url }).setTextSelection(to).run();
+    else chain.setLink({ href: url }).run();
 }
