@@ -3,7 +3,7 @@ import type { CalendarEvent, RecurrenceScope } from '@workspace/lib/types/calend
 import type { Calendar } from '../../lib/calendar/calendar';
 import type { CreateEventRequest, EventPatchRequest } from '../../lib/calendar/types';
 import type { User } from '../../lib/user';
-import { defaultCalendarId, makeCalendar, resourceTextOf, storedEvents } from '../calendar-test-helpers';
+import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
 import { findOrFail } from '../setup';
 
@@ -42,6 +42,28 @@ async function files(o: Organizer, ...names: string[]): Promise<string[][]> {
                 .filter((line) => names.some((name) => line.startsWith(name))),
         )
         .toSorted((a, b) => a.join().localeCompare(b.join()));
+}
+
+// Each distinct weekday and clock time the dates of 2027 start at, in Amsterdam, or as a day in UTC.
+async function clocks(o: Organizer): Promise<string[]> {
+    const rows = await o.calendar.getEventsInRange(
+        new Date('2027-01-01T00:00:00Z'),
+        new Date('2027-12-31T00:00:00Z'),
+        o.calendarId,
+    );
+    const clock = (row: CalendarEvent) =>
+        row.allDay
+            ? `${row.startTime.toUTCString().slice(0, 3)} all day`
+            : new Intl.DateTimeFormat('en', {
+                  timeZone: TZ,
+                  weekday: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hourCycle: 'h23',
+              })
+                  .format(row.startTime)
+                  .replace(',', '');
+    return [...new Set(rows.map(clock))].toSorted();
 }
 
 const master = async (o: Organizer, uid?: string): Promise<CalendarEvent> =>
@@ -194,6 +216,94 @@ describe('Editing a whole series from one of its dates', () => {
             '02-24T09:00 Weekly',
         ]);
     });
+
+    test('with no date named, the series takes the edit and its moved first date keeps its own', async () => {
+        const o = await organizer();
+        const { id } = await series(o);
+        await update(o, id, {
+            scope: 'this',
+            occurrence: '2027-01-04',
+            title: 'FirstMoved',
+            startTime: new Date('2027-01-04T14:00:00Z'),
+            endTime: new Date('2027-01-04T15:00:00Z'),
+        });
+        await update(o, id, {
+            scope: 'all',
+            title: 'Changed',
+            startTime: new Date('2027-01-04T09:00:00Z'),
+            endTime: new Date('2027-01-04T10:00:00Z'),
+        });
+        expect(await shown(o)).toEqual([
+            '01-04T14:00 FirstMoved',
+            '01-11T09:00 Changed',
+            '01-18T09:00 Changed',
+            '01-25T09:00 Changed',
+            '02-01T09:00 Changed',
+            '02-08T09:00 Changed',
+            '02-15T09:00 Changed',
+            '02-22T09:00 Changed',
+        ]);
+    });
+
+    // The series moves by the wall-clock time the user moved the opened date, so a clock change between them moves
+    // nothing.
+    test.each([
+        [
+            'a Saturday moved into summer time lands on Mondays at 10:00 all year',
+            {
+                startTime: new Date('2027-01-02T09:00:00Z'),
+                endTime: new Date('2027-01-02T10:00:00Z'),
+                rrule: 'FREQ=WEEKLY;BYDAY=SA;COUNT=30',
+            },
+            '2027-03-27',
+            { startTime: new Date('2027-03-29T08:00:00Z'), endTime: new Date('2027-03-29T09:00:00Z') },
+            ['Mon 10:00'],
+        ],
+        [
+            'an all-day series set to 10:00 on a June date is at 10:00 all year',
+            {
+                startTime: new Date('2027-01-04T00:00:00Z'),
+                endTime: new Date('2027-01-05T00:00:00Z'),
+                allDay: true,
+                timezone: null,
+                rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=30',
+            },
+            '2027-06-07',
+            {
+                startTime: new Date('2027-06-07T08:00:00Z'),
+                endTime: new Date('2027-06-07T09:00:00Z'),
+                allDay: false,
+                timezone: TZ,
+            },
+            ['Mon 10:00'],
+        ],
+        [
+            'a timed series made all-day on a June date is all-day on every date',
+            { rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=30' },
+            '2027-06-07',
+            { startTime: new Date('2027-06-07T00:00:00Z'), endTime: new Date('2027-06-08T00:00:00Z'), allDay: true },
+            ['Mon all day'],
+        ],
+    ] as const)('%s', async (_, created, occurrence, typed, expected) => {
+        const o = await organizer();
+        const { id } = await series(o, created);
+        await update(o, id, { scope: 'all', occurrence, ...typed });
+        expect(await clocks(o)).toEqual([...expected]);
+    });
+
+    test('a date at its own time moved an hour moves the series an hour', async () => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await update(o, id, {
+            scope: 'all',
+            occurrence: '2027-02-01',
+            startTime: new Date('2027-02-01T15:00:00Z'),
+            endTime: new Date('2027-02-01T16:00:00Z'),
+        });
+        expect(await shown(o)).toEqual(
+            EDITED.map((line) => line.replace('T09:00', 'T10:00').replace('T14:00', 'T15:00')),
+        );
+    });
 });
 
 describe('Deleting dates of a series', () => {
@@ -301,6 +411,30 @@ describe('Splitting a series at a date', () => {
         ]);
     });
 
+    test('an RDATE stays in the old file alone', async () => {
+        const o = await organizer();
+        const body = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//x//x//EN',
+            'BEGIN:VEVENT',
+            'UID:rdate@eigen',
+            'DTSTAMP:20261201T000000Z',
+            `DTSTART;TZID=${TZ}:20270104T100000`,
+            `DTEND;TZID=${TZ}:20270104T110000`,
+            'RRULE:FREQ=WEEKLY;COUNT=8',
+            `RDATE;TZID=${TZ}:20270107T100000`,
+            'SUMMARY:Weekly',
+            'END:VEVENT',
+            'END:VCALENDAR',
+            '',
+        ].join('\r\n');
+        expect((await putResource(o.calendar, o.calendarId, 'rdate.ics', body)).ok).toBe(true);
+        const { id } = await master(o);
+        await update(o, id, { scope: 'this-and-following', occurrence: '2027-01-18', title: 'Later' });
+        expect(await files(o, 'RDATE')).toEqual([[], [`RDATE;TZID=${TZ}:20270107T100000`]]);
+    });
+
     test('an endless series goes on in the new one', async () => {
         const o = await organizer();
         const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO' });
@@ -382,6 +516,14 @@ describe('What a scoped write refuses', () => {
             expect(await shown(o)).toEqual(EDITED);
         },
     );
+
+    test('a date far past the end of a COUNT series is a 404 and writes nothing', async () => {
+        const o = await organizer();
+        const opened = await series(o);
+        expect(await statusOf(update(o, opened.id, { scope: 'this', occurrence: '9998-01-04', title: 'X' }))).toBe(404);
+        expect(await statusOf(remove(o, opened.id, 'this', '9998-01-04'))).toBe(404);
+        expect((await master(o)).etag).toBe(opened.etag);
+    });
 
     test.each(['this', 'this-and-following', 'all'] as const)(
         '%s: a stale etag is a 412 and writes nothing',

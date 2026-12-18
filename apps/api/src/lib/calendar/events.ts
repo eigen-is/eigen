@@ -300,7 +300,10 @@ export async function writeSeries(
     const component = storedComponent(calendar, resource);
     const ctx = writeContext(organizer);
     const { reminders, color } = patch?.data ?? {};
-    const own = organizer || !patch ? patch : { data: { ...(reminders && { reminders }), ...(color && { color }) } };
+    const own =
+        organizer || !patch
+            ? patch
+            : { data: { ...(reminders && { reminders }), ...(color !== undefined && { color }) } };
     const edit = editSeries(component, before, target.parentEventId ? 'this' : (at.scope ?? 'all'), key, own, ctx);
     if (!organizer && edit.split) throw new ApiError(400, 'Only the organizer splits a series');
     const recurrenceId = storedRecurrenceIds(component).get(edit.key) ?? null;

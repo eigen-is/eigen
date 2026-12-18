@@ -16,7 +16,7 @@ import { ApiError } from '../core';
 import { copyResource } from '../ical';
 import type { EventPatch, VEventEdit, WriteContext } from '../ical/ical-component';
 import type { RuleWalk } from '../ical/wall-clock';
-import { computeOccurrenceTimes, ruleYields } from '../ical/wall-clock';
+import { computeOccurrenceTimes, fromWallClock, ruleYields, wallClockDate } from '../ical/wall-clock';
 import { eventForResource, validateEventInput } from './event-input';
 import { seriesMoves } from './recurrence';
 import { dateOf } from './series';
@@ -33,7 +33,7 @@ export type SeriesEdit = {
     split: { file: ICAL.Component; edits: Edits } | null;
 };
 
-// `key` null names the series' first date, and `patch` null deletes. A copy of single dates is only ever one date.
+// `key` null names the series itself, and `patch` null deletes. A copy of single dates is only ever one date.
 export function editSeries(
     file: ICAL.Component,
     series: Series,
@@ -60,7 +60,7 @@ export function editSeries(
         return took('this', dateEdits(series, at, patch, ctx));
     }
     if (!master.rrule || scope === 'all' || at === first) {
-        return took('all', patch && seriesEdits(master, series, walked, at, patch, ctx, new Map()));
+        return took('all', patch && seriesEdits(master, series, walked, key, patch, ctx, new Map()));
     }
     const later = new Map(keys.filter((date) => date >= at).map((date) => [date, null]));
     const rrule = truncateRRule(master.rrule, at, master);
@@ -109,30 +109,35 @@ function dateEdits(series: Series, key: string, patch: EventPatch | null, ctx: W
     return new Map([[key, exceptionEdit(series.master, own, ctx)]]);
 }
 
-// The whole series from the date the user opened: its times move by what the user moved that date, a kept rule moves
-// with them, and its guests change by whom the user added to that date or dropped from it. The opened date takes what
-// was typed too, or its own title and time would win. `stored` is the master as the file holds it, and `dropped` the
-// dates a split's later half leaves out.
+// The whole series from the date the user opened, or from the series itself when `key` is null: its times move by the
+// wall-clock time the user moved that date, a kept rule moves with them, and its guests change by whom the user added to
+// that date or dropped from it. The opened date takes what was typed too, or its own title and time would win. `stored`
+// is the master as the file holds it, and `dropped` the dates a split's later half leaves out.
 function seriesEdits(
     stored: CalendarEvent,
     series: Series,
     walked: RuleWalk,
-    key: string,
+    key: string | null,
     typed: EventPatch,
     ctx: WriteContext,
     dropped: ReadonlyMap<string, null>,
 ): Edits {
     const { master } = series;
-    const date = dateOf(series, key);
-    const by = (to: Date | undefined, from: Date, base: Date) =>
-        new Date(base.getTime() + (to ? to.getTime() - from.getTime() : 0));
+    const date = key ? dateOf(series, key) : master;
     const allDay = typed.allDay ?? master.allDay;
     const timezone = allDay ? null : (typed.timezone ?? master.timezone);
+    const to = { startTime: typed.startTime ?? date.startTime, allDay, timezone };
+    // Measured in wall-clock time, so a clock change between the opened date and the series' first moves no clock. A
+    // bound the save doesn't state keeps its instant, as a new zone alone is the same time spelled another way.
+    const zone = (at: Pick<CalendarEvent, 'allDay' | 'timezone'>) => (at.allDay || !at.timezone ? 'UTC' : at.timezone);
+    const wall = (instant: Date, at: Pick<CalendarEvent, 'allDay' | 'timezone'>) =>
+        wallClockDate(instant, zone(at)).getTime();
+    const by = (typedAt: Date | undefined, from: Date, base: Date) =>
+        typedAt ? fromWallClock(new Date(wall(base, master) + wall(typedAt, to) - wall(from, date)), zone(to)) : base;
     const startTime = by(typed.startTime, date.startTime, master.startTime);
     const endTime = by(typed.endTime, date.endTime, master.endTime);
     // A rule the user picked names its days already, and the one they kept moves with the start.
     const kept = !typed.rrule || typed.rrule === stored.rrule;
-    const to = { startTime: typed.startTime ?? date.startTime, allDay, timezone };
     const rrule = kept && master.rrule ? shiftRRuleDays(master.rrule, date, to) : typed.rrule || master.rrule;
     validateEventInput({ startTime, endTime, rrule });
 
@@ -153,7 +158,7 @@ function seriesEdits(
     };
     const edits: Edits = new Map([[null, { kind: 'patch', patch, ctx, moves: new Map([...dropped, ...moves]) }]]);
     for (const [at, shifted] of patches) edits.set(at, { kind: 'patch', patch: shifted, ctx });
-    if (date.parentEventId && date.status !== 'cancelled') {
+    if (key && date.parentEventId && date.status !== 'cancelled') {
         const shifted = patches.get(key);
         const own = moved(typed, date);
         const times = {
@@ -178,8 +183,14 @@ function moved(patch: EventPatch, row: CalendarEvent): EventPatch {
     };
 }
 
-// The series' guests, less those the opened date had and the save left out, plus every guest the save lists.
+// The series' guests, less those the opened date had and the save left out, plus every guest the save lists. A guest
+// the series lists keeps the answer it holds, since the opened date's answer may be theirs for that date alone.
 function seriesGuests(master: CalendarEvent, date: CalendarEvent, typed: readonly Attendee[]): Attendee[] {
+    const held = new Map((master.data?.attendees ?? []).map((guest) => [guestKey(guest), guest]));
     const away = new Set([...(date.data?.attendees ?? []), ...typed].map(guestKey));
-    return [...(master.data?.attendees ?? []).filter((guest) => !away.has(guestKey(guest))), ...typed];
+    const kept = [...held.values()].filter((guest) => !away.has(guestKey(guest)));
+    return [
+        ...kept,
+        ...typed.map((guest) => ({ ...guest, status: held.get(guestKey(guest))?.status ?? guest.status })),
+    ];
 }

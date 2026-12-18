@@ -146,6 +146,43 @@ describe('Who hears a scoped write of a series', () => {
         );
     });
 
+    test('all: a guest of the series keeps the answer the series holds, not the one of the opened date', async () => {
+        const harness = await makeCalendar();
+        const o: Home = {
+            calendar: harness.instance,
+            calendarId: await defaultCalendarId(harness),
+            user: harness.instance.home.user,
+        };
+        const accepted = { ...guest(SERIES_GUEST), status: 'accepted' as const };
+        const declined = { ...accepted, status: 'declined' as const };
+        const old = await o.calendar.createEvent(
+            o.calendarId,
+            {
+                title: 'Weekly',
+                startTime: new Date('2027-01-04T09:00:00Z'),
+                endTime: new Date('2027-01-04T10:00:00Z'),
+                allDay: false,
+                rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=8',
+                timezone: TZ,
+                data: { attendees: [accepted] },
+            },
+            o.user,
+        );
+        const update = (input: EventPatchRequest) => o.calendar.updateEvent(o.calendarId, old.id, input, o.user);
+        await update({ scope: 'this', occurrence: '2027-01-18', data: { attendees: [declined] } });
+        await heard(old);
+        await update({ scope: 'all', occurrence: '2027-01-18', title: 'Changed', data: { attendees: [declined] } });
+        const answers = storedEvents(o.calendar, o.calendarId).map((row) => [
+            row.recurrenceDate,
+            row.data?.attendees?.map((a) => a.status),
+        ]);
+        expect(answers.toSorted()).toEqual([
+            [null, ['accepted']],
+            ['2027-01-18', ['declined']],
+        ]);
+        expect(await heard(old)).toEqual([`${SERIES_GUEST} REQUEST series old`]);
+    });
+
     test('this and following: the old series shrinks, the new one invites, and the guest of one date moves once', async () => {
         const { old, update } = await invited();
         await update({ scope: 'this-and-following', occurrence: '2027-01-25', title: 'Later' });
@@ -304,5 +341,15 @@ describe("A guest's scoped write of an invitation", () => {
             [null, copy.title, [10]],
             ['2027-01-11', copy.title, [5]],
         ]);
+    });
+
+    test('a guest clears the color of their copy with an empty one', async () => {
+        const { bob, copy } = await invitation();
+        const paint = async (color: string) => {
+            await bob.calendar.updateEvent(copy.calendarId, copy.id, { scope: 'all', data: { color } }, bob.user);
+            return findOrFail(await bob.calendar.getEventsByUid(copy.uid), (row) => !row.parentEventId).data?.color;
+        };
+        expect(await paint('#ff0000')).toBe('#ff0000');
+        expect(await paint('')).toBeUndefined();
     });
 });

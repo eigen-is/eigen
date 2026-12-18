@@ -277,7 +277,8 @@ export function cutGuestCopy(resource: ICAL.Component, fromKey: string): void {
 }
 
 // The series of a file under a fresh UID, each of its rows and cancelled dates with an id of its own, so a split's later
-// half is a series of its own from the lines the earlier half held.
+// half is a series of its own from the lines the earlier half held. An RDATE's date stays in the earlier half alone, or a
+// client would show it twice.
 export function copyResource(resource: ICAL.Component): ICAL.Component {
     const copy = new ICAL.Component(structuredClone(resource.toJSON()));
     const uid = crypto.randomUUID();
@@ -286,6 +287,7 @@ export function copyResource(resource: ICAL.Component): ICAL.Component {
         setProperty(vevent, rawProperty(EIGEN.eventId, crypto.randomUUID()));
         for (const stamp of vevent.getAllProperties(EIGEN.exdate))
             stamp.setParameter(EIGEN.eventId, crypto.randomUUID());
+        vevent.removeAllProperties('rdate');
     }
     return copy;
 }
