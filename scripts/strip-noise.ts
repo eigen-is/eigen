@@ -1,10 +1,10 @@
 // Blanks out comments, literal contents and JSX text of a TypeScript source, so the standards checks read only code. Shared
 // by `check-standards.ts` and `sentence-case.ts`; every blanked range keeps its length and newlines, so offsets line up.
 
-import { LanguageVariant, SyntaxKind } from 'typescript/unstable/ast';
-import { createScanner } from 'typescript/unstable/ast/scanner';
+import { LanguageVariant, SyntaxKind } from 'typescript/ast';
+import { createScanner } from 'typescript/ast/scanner';
 
-// The scanner is TypeScript's own (`typescript/unstable/ast`, the one parser-grade surface the 7.x
+// The scanner is TypeScript's own (`typescript/ast`, the one parser-grade surface the 7.x
 // package exposes to JS), so escapes, template nesting and comment forms are tokenised, not guessed.
 // Two decisions the grammar makes and a lexer cannot: whether a `/` opens a regular expression and
 // whether a `<` opens a JSX element. Both hang on the same question — may an expression start here? —
