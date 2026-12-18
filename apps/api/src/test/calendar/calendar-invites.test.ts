@@ -1041,7 +1041,7 @@ describe('The organizer a team event names', () => {
         const mailer = await import('../../lib/mailer/mailer');
         const outbound = spyOn(mailer, 'trySendMail').mockResolvedValue({ sent: true, refused: [] });
         try {
-            const to = { value: [{ address: guest(), name: '' }], text: 'guest' };
+            const to = { value: [{ address: outsider(), name: '' }], text: 'guest' };
             const from = { value: [{ address: alias, name: '' }], text: alias };
             const mail = { subject: 'From the alias', text: 'Hello.', to, from };
             expect((await send(bob, `/mail/${team.owner}/message/send`, { mail })).status).toBe(200);
@@ -1051,7 +1051,7 @@ describe('The organizer a team event names', () => {
         }
 
         await mailing(async () => {
-            const event = await team.create('After the alias', [guest()]);
+            const event = await team.create('After the alias', [outsider()]);
             expect(event.data?.organizer).toMatchObject({ email: address, ref: team.owner });
         });
     });
