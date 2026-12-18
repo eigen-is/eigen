@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
     chartPointIndex,
     chartSearchText,
+    chartSeriesType,
     chartSpecWrites,
     DEFAULT_CHART_SERIES_STYLE,
     defaultChartSpec,
@@ -15,7 +16,6 @@ import {
     readChartSpec,
     sampleChartSpec,
 } from '../../charts';
-import { chartFamily } from '../../charts/defaults';
 import { EIGEN_FONT_NAMES } from '../../constants/fonts';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '../../sheets';
 import type { InlineChartData, StoredChartSpec } from '../../types/chart';
@@ -149,21 +149,16 @@ describe('parseChartSpec', () => {
     });
 
     test("only types of one family share a chart: a series of another family draws in the chart's type", () => {
-        const type = (chartType: string, seriesType: string) =>
-            parseChartSpec(stored({ chart: { type: chartType }, series: { 's-1': { type: seriesType } } }))?.series[
-                's-1'
-            ].type;
-        expect(type('column', 'line')).toBe('line');
-        expect(type('area', 'column')).toBe('column');
-        expect(type('column', 'pie')).toBeNull();
-        expect(type('pie', 'line')).toBeNull();
-        expect(type('pie', 'pie')).toBe('pie');
-        expect([chartFamily('column'), chartFamily('line'), chartFamily('area'), chartFamily('pie')]).toEqual([
-            'cartesian',
-            'cartesian',
-            'cartesian',
-            'pie',
-        ]);
+        const types = (chartType: string, seriesType: string) => {
+            const spec = parseChartSpec(
+                stored({ chart: { type: chartType }, series: { 's-1': { type: seriesType } } }),
+            );
+            return spec && [spec.series['s-1'].type, chartSeriesType(spec, 's-1')];
+        };
+        expect(types('column', 'line')).toEqual(['line', 'line']);
+        expect(types('area', 'column')).toEqual(['column', 'column']);
+        expect(types('column', 'pie')).toEqual(['pie', 'column']);
+        expect(types('pie', 'line')).toEqual(['line', 'pie']);
     });
 
     test("a chart stored as a bar chart, a type this build doesn't know, draws the placeholder", () => {

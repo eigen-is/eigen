@@ -215,6 +215,5 @@ export type ChartShape =
     | VectorEllipseElement
     | VectorPieElement;
 
-// shapes are in paint order: background, gridlines, bars, slices or area fills, lines, markers, baseline, legend
-// swatches.
+// shapes are in paint order: background, gridlines, areas, bars or slices, lines, every marker, baseline, legend swatches.
 export type ChartLayout = { shapes: ChartShape[]; labels: ChartLabel[] };

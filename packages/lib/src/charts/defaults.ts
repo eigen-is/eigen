@@ -86,7 +86,7 @@ export function chartColor(index: number): string {
 // draws in the chart's type.
 const CARTESIAN_CHART_TYPES: ReadonlySet<ChartType> = new Set(['column', 'line', 'area']);
 
-export function chartFamily(type: ChartType): 'cartesian' | ChartType {
+function chartFamily(type: ChartType): 'cartesian' | ChartType {
     return CARTESIAN_CHART_TYPES.has(type) ? 'cartesian' : type;
 }
 
@@ -105,7 +105,8 @@ export function drawnChartSeries(spec: ChartSpec): (InlineChartSeries | RangeCha
 }
 
 export function chartSeriesType(spec: ChartSpec, id: string): ChartType {
-    return chartSeriesStyle(spec, id).type ?? spec.chart.type;
+    const { type } = chartSeriesStyle(spec, id);
+    return type && chartFamily(type) === chartFamily(spec.chart.type) ? type : spec.chart.type;
 }
 
 // A bar chart has one value axis, so a series keeps its y2 there without drawing on it.

@@ -97,16 +97,14 @@ export function layoutCartesian(
             if (at !== baseline) shapes.push(rule(ctx, key, at, plot, horizontal, GRIDLINE_OPACITY));
         }
     }
-    const drawn = layers.flatMap((layer, i) =>
-        axes
-            .filter(({ id }) => id === layer.axis)
-            .map((axis) => {
-                const at = { band, scale: scaleOf(axis), blanks };
-                return layer.type === 'column'
-                    ? barMarks(marks, layer, texts[i], at, columns, horizontal)
-                    : lineMarks(marks, layer, texts[i], at, spec.plots.area.fillOpacity);
-            }),
-    );
+    const drawn = layers.flatMap((layer, i) => {
+        const axis = axes.find(({ id }) => id === layer.axis);
+        if (!axis) return [];
+        const at = { band, scale: scaleOf(axis), blanks };
+        return layer.type === 'column'
+            ? barMarks(marks, layer, texts[i], at, columns, horizontal)
+            : lineMarks(marks, layer, texts[i], at, spec.plots.area.fillOpacity);
+    });
     shapes.push(...drawn.flatMap((layer) => layer.shapes), ...drawn.flatMap((layer) => layer.markers));
     if (baseline !== null) shapes.push(rule(ctx, 'baseline', baseline, plot, horizontal));
     // Crowded data labels hide, never move, as Highcharts' do: the biggest bar's label keeps its place, and on a line
@@ -262,13 +260,12 @@ function placeUpright(
     const estimate = (x.visible ? floor - gap - lh : floor) - below - top;
     const n = Math.min(MAX_TICK_COUNT, Math.max(2, Math.floor(estimate / (fontSize * VERTICAL_TICK_SPACING))));
     const axes = axesAt(ctx, spec, drawnAxes, n);
-    const sideRoom = (side: ChartValueAxisId) =>
-        axes
-            .filter(({ id }) => id === side)
-            .reduce((room, { id, widths }) => {
-                const { title, visible } = spec.axes[id];
-                return room + titleRoom(ctx, title.text) + (visible ? Math.max(...widths) + gap : 0);
-            }, 0);
+    const sideRoom = (side: ChartValueAxisId) => {
+        const axis = axes.find(({ id }) => id === side);
+        if (!axis) return 0;
+        const { title, visible } = spec.axes[side];
+        return titleRoom(ctx, title.text) + (visible ? Math.max(...axis.widths) + gap : 0);
+    };
     const left = frame.left + sideRoom('y');
     const right = frame.right - sideRoom('y2');
     // Points on the ticks keep the end data labels inside the plot, and the end names while they stand upright.

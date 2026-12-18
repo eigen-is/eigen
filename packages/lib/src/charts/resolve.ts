@@ -31,7 +31,7 @@ import {
 import { truncateText } from '../validation/text';
 import { bool, color, fontFamily, oneOf, str, strokeWidth } from '../vector/kinds/read-fields';
 import { prop } from '../vector/types';
-import { chartFamily, DEFAULT_CHART_SERIES_STYLE, defaultChartSpec } from './defaults';
+import { DEFAULT_CHART_SERIES_STYLE, defaultChartSpec } from './defaults';
 import {
     chartPointIndex,
     isChartSeriesId,
@@ -139,7 +139,7 @@ function validChartSpec(v: unknown): ChartSpec {
             },
             pie: {},
         },
-        series: Object.fromEntries(data.series.map(({ id }) => [id, seriesStyle(own(series, id), type)])),
+        series: Object.fromEntries(data.series.map(({ id }) => [id, seriesStyle(own(series, id))])),
         points: chartPoints(prop(spec, 'points'), data.series),
         data,
     };
@@ -168,15 +168,13 @@ function chartAxis(v: unknown, defaults: ChartAxis): ChartAxis {
     };
 }
 
-// A series type that is unknown, or of a family that can't share the chart's plot, draws in the chart's type.
-function seriesStyle(v: unknown, chartType: ChartSpec['chart']['type']): ChartSeriesStyle {
+function seriesStyle(v: unknown): ChartSeriesStyle {
     const style = optionalRecord(v);
-    const type = oneOf(prop(style, 'type'), CHART_TYPES, null);
     const line = optionalRecord(prop(style, 'line'));
     const widthPx = finiteOr(prop(line, 'widthPx'), null);
     const defaults = DEFAULT_CHART_SERIES_STYLE;
     return {
-        type: type && chartFamily(type) === chartFamily(chartType) ? type : defaults.type,
+        type: oneOf(prop(style, 'type'), CHART_TYPES, defaults.type),
         yAxis: oneOf(prop(style, 'yAxis'), CHART_VALUE_AXIS_IDS, defaults.yAxis),
         color: color(prop(style, 'color'), defaults.color),
         line: {

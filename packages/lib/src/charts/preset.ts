@@ -7,6 +7,7 @@ import type {
     ChartPresetName,
     ChartSpec,
     ChartSpecChange,
+    ChartSpecOp,
     ChartStacking,
     ChartType,
     ChartValueAxisId,
@@ -134,7 +135,8 @@ function withStacking(spec: ChartSpec, type: StackingChartType, stacking: ChartS
 }
 
 // The change to the next spec. A chart that turns keeps its categories in the order the user sees, and an axis that
-// switches between raw values and shares drops its bounds, since a raw max of 100 would read as 10,000%.
+// switches between raw values and shares drops its bounds, since a raw max of 100 would read as 10,000%. Those are set
+// to null even where this spec has none, as a peer may have set one meanwhile.
 function settledChange(spec: ChartSpec, next: ChartSpec): ChartSpecChange {
     const axes = { ...next.axes };
     const horizontal = isHorizontalChart(next);
@@ -142,9 +144,9 @@ function settledChange(spec: ChartSpec, next: ChartSpec): ChartSpecChange {
         const reversed = chartReversed(spec) ? !horizontal : null;
         axes.x = { ...axes.x, scale: { ...axes.x.scale, reversed } };
     }
-    for (const id of CHART_VALUE_AXIS_IDS) {
-        if (isPercentAxis(next, id) === isPercentAxis(spec, id)) continue;
-        axes[id] = { ...axes[id], scale: { ...axes[id].scale, min: null, max: null } };
-    }
-    return chartSpecChange(spec, { ...next, axes });
+    const unbounded = CHART_VALUE_AXIS_IDS.filter((id) => isPercentAxis(next, id) !== isPercentAxis(spec, id)).flatMap(
+        (id) =>
+            ['min', 'max'].map((end): ChartSpecOp => ({ op: 'set', path: ['axes', id, 'scale', end], value: null })),
+    );
+    return [...chartSpecChange(spec, { ...next, axes }), ...unbounded];
 }

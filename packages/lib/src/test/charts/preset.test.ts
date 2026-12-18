@@ -220,4 +220,31 @@ describe('an axis that switches between raw values and shares drops its bounds',
         expect(maxes(after(spec, chartSeriesTypeChange(spec, 's-0', 'line')))).toEqual([null, 5]);
         expect(maxes(after(spec, chartPresetChange(spec, 'line')))).toEqual([null, 5]);
     });
+
+    test("a bound a peer set meanwhile goes too, and the peer's other edits stay", () => {
+        const spec = typed([null, 'line'], { axes: ['y', 'y2'] });
+        const { y, y2 } = spec.axes;
+        const newer = {
+            ...spec,
+            title: { text: 'Peer' },
+            axes: {
+                ...spec.axes,
+                y: { ...y, scale: { ...y.scale, min: 1, max: 100 } },
+                y2: { ...y2, scale: { ...y2.scale, max: 100 } },
+            },
+        };
+        const shares = after(newer, chartStackingChange(spec, 'percent'));
+        expect([shares.axes.y.scale.min, shares.axes.y.scale.max]).toEqual([null, null]);
+        expect([shares.axes.y2.scale.max, shares.title.text]).toEqual([100, 'Peer']);
+    });
+});
+
+test('a preset clears the series types a pie stores and does not draw', () => {
+    const stored = typed([null, 'line'], { type: 'pie' });
+    const pie = after(stored, []);
+    expect([chartPresetOf(pie), ...drawnTypes(pie)]).toEqual(['pie', 'pie', 'pie']);
+    const newer = { ...stored, title: { text: 'Peer' } };
+    const column = after(newer, chartPresetChange(pie, 'column'));
+    expect([chartPresetOf(column), ...storedTypes(column)]).toEqual(['column', null, null]);
+    expect(column.title.text).toBe('Peer');
 });
