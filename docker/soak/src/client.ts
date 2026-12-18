@@ -6,15 +6,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { app } from '@apps/api';
 import { treaty } from '@elysiajs/eden';
-
-export type S3Config = {
-    endpoint: string;
-    bucket: string;
-    prefix: string;
-    accessKeyId: string;
-    secretAccessKey: string;
-    region: string;
-};
+import type { S3Config } from '@workspace/lib/types/mount';
 
 export type Stack = {
     run: string;
