@@ -31,7 +31,8 @@ export function saveValidation(
     const ops = ruleCut(ctx, sheet, ranges, id);
     if (!ops) return false;
     const held = sheet.records('validation');
-    const order = held.get(id)?.order ?? nextRuleOrder(Object.fromEntries(held));
+    const before = held.get(id);
+    const order = before?.order ?? nextRuleOrder(Object.fromEntries(held));
     ops.push({
         kind: 'record',
         sheet: sheetId,
@@ -40,7 +41,8 @@ export function saveValidation(
         set: { ranges: [...ranges], order, rule },
         whole: 1,
     });
-    if (rule.type === 'checkbox' && rule.value2 !== '') {
+    // Only as it becomes a tick box: a later edit leaves the cells somebody cleared empty.
+    if (rule.type === 'checkbox' && before?.rule.type !== 'checkbox' && rule.value2 !== '') {
         const runs = uncheckedRuns(sheet, ranges, rule.value2);
         if (runs.length > 0) ops.push({ kind: 'input', sheet: sheetId, runs });
     }
