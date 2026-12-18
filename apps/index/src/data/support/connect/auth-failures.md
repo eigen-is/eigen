@@ -25,9 +25,9 @@ A `401 Unauthorized` error means Eigen got your username and password but couldn
 
 **An admin signed you out everywhere or reset your password.** Both delete every app password you had. Make a new one and enter it in the app.
 
-**The app shows `429 Too many failed authentication attempts`.** Too many sign-ins failed, and Eigen stops checking passwords for a while. An app with a valid app password still gets in, so give the app that keeps failing a new one.
+**The app shows `429 Too many failed authentication attempts`.** Too many sign-ins failed, and Eigen answers every wrong password this way for up to 15 minutes. An app with a valid app password still gets in, so give the app that keeps failing a new one.
 
-**The account is deactivated or a guest account.** A deactivated account is refused in every app: ask your administrator. A guest account works in the browser only, and apps show `403 Guests cannot access this resource` as a password problem.
+**The account is deactivated or a guest account.** A deactivated account is refused in every app: ask your administrator. A guest account works in the browser only.
 
 ## The app can't connect, or the connection times out
 

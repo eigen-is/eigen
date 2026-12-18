@@ -679,7 +679,7 @@ test('Reset password on a deactivated account says they stay deactivated', async
     expect(prompt()?.textContent).toContain('They stay deactivated until you reactivate them.');
 });
 
-test('Remove 2FA asks first in red, saying how they sign in, that their apps take the password, and the mail', async () => {
+test('Remove 2FA asks first in red, saying how they sign in, and the mail', async () => {
     me = { id: 'admin-1' };
     removeTwoFactor.mockClear();
     const detail = await renderForm({ ...account(USER, 'member'), twoFactor: 'on' });

@@ -99,7 +99,7 @@ Eigen's single sign-on is OIDC through better-auth's `sso` plugin ([SSO.md](../S
 
 SSO also fixes identity. The login form composes `username@mailDomain` (`packages/ui/src/components/layout/pages/login-page.tsx`), so an external address cannot sign in today; SSO bypasses the form, and the Eigen identity, the mailbox and the `From` address become the same string.
 
-Protocol clients are unaffected: `verifyProtocolAuth` tries the app password first, so SSO users reach CalDAV, CardDAV and WebDAV with one. IMAP clients point at the provider.
+Protocol clients are unaffected: `verifyProtocolAuth` takes an app password only, so SSO users reach CalDAV, CardDAV and WebDAV with one. IMAP clients point at the provider.
 
 ## Reference scenario: one Microsoft 365 mailbox on a local instance
 

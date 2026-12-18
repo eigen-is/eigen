@@ -307,7 +307,7 @@ route in `../../apps/api/src/routes/mail.ts`, every `/mail/*` HTTP contract.
 ## Authentication
 
 This is the load-bearing part. Eigen authenticates with better-auth (email/password, optional
-2FA, optional app passwords). Stalwart needs to authenticate the same users for:
+2FA, app passwords). Stalwart needs to authenticate the same users for:
 
 1. **Eigen BE → Stalwart JMAP** (when the API process serves the user's `/mail/*` request).
 2. **External clients → Stalwart IMAP/JMAP/SMTP** (when the user sets up iOS Mail).
@@ -571,9 +571,9 @@ test coverage in `../../apps/api/src/test/mail/mail.test.ts` running against an 
   `jmap-jam` is 2KB and could become unmaintained; `jmap-client-ts` is heavier. We may end up
   writing our own thin JMAP client (~300 LOC) rather than depending on either — this is fine,
   JMAP-over-HTTP is simple.
-- **2FA users**. Today, `verifyProtocolAuth` refuses primary-password auth when 2FA is enabled
-  — users with 2FA must use app passwords. Same rule for Stalwart via the SQL backend: only
-  app-password rows in the bridge query. Confirm before coding.
+- **App passwords only**. `verifyProtocolAuth` takes an app password and never the account
+  password. Same rule for Stalwart via the SQL backend: only app-password rows in the bridge
+  query. Confirm before coding.
 - **iMIP timing**. Moving iMIP processing from synchronous-to-delivery (current) to
   event-driven (Stalwart EventSource) introduces a small race window. Almost certainly fine,
   but a known regression.

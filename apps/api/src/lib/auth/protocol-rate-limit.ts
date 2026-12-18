@@ -1,8 +1,8 @@
-// The limit on failed sign-ins over the mail and DAV protocols. Protocol auth checks passwords itself, outside
-// better-auth's HTTP rate limit, so without this the protocol servers would take unlimited password guesses. Only
-// failures count, per account and per IP, over a 15-minute window, because protocol clients sign in again on every
-// poll and a limit on every attempt would lock out busy clients and offices behind one address. An account is the email
-// a person signs in with, in any spelling, or the owner id of a team whose mailbox is opened.
+// The limit on failed sign-ins over the mail and DAV protocols, which pass outside better-auth's HTTP rate limit. A good
+// app password is taken before the limit, so it only answers a flood of refusals with 429 and keeps it out of the
+// security log. Only failures count, per account and per IP, over a 15-minute window, because protocol clients sign in
+// again on every poll. An account is the email a person signs in with, in any spelling, or the owner id of a team whose
+// mailbox is opened.
 
 import { cleanAddress } from '@workspace/lib/validation';
 import { ApiError } from '../core/errors';
@@ -12,7 +12,6 @@ const WINDOW_MS = 15 * 60 * 1000;
 const accountFailures = new WindowLimiter(WINDOW_MS, 10);
 const ipFailures = new WindowLimiter(WINDOW_MS, 50);
 
-// Called before any password work, so a full bucket costs no hash.
 export function checkProtocolAuthLimit(account: string, ip?: string): void {
     if (accountFailures.isFull(cleanAddress(account)) || (ip && ipFailures.isFull(ip))) {
         throw new ApiError(429, 'Too many failed authentication attempts — try again later');
