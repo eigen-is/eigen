@@ -23,12 +23,13 @@ import {
     CHECKBOX_CHECKED_VALUE,
     CHECKBOX_UNCHECKED_VALUE,
     getCellDataValidation,
+    NO_RANGE_MESSAGE,
     rangeLabel,
     validationRange,
     validationValueProblem,
 } from '../../state';
 import { removeValidation, setValidation } from '../../state/writers/rules';
-import { CellRangeDialog, NO_RANGE_MESSAGE, PickRangeButton } from '../CellRangeDialog';
+import { CellRangeDialog, PickRangeButton } from '../CellRangeDialog';
 
 const VALIDATION_TYPES = [
     { value: 'dropdown', label: 'Drop-down list' },

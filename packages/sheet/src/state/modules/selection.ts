@@ -1,8 +1,11 @@
 // The grid's cell selection: normalizing a range around its merges into the pixel boxes the overlay draws, the
-// selection of one cell or merge, select all, the headers a selection lights and the status bar's sum and count. The
-// keyboard and mouse handlers call it on the context they are changing, and the overlay places a peer's ring by it.
+// selection of one cell or merge, the selected ranges as rectangles, select all, the headers a selection lights and
+// the status bar's sum and count. The keyboard and mouse handlers call it on the context they are changing, and the
+// overlay places a peer's ring by it.
 
 import { numberDisplay } from '@workspace/formula/format';
+import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context } from '../context';
 import type { Selection } from '../types';
 import { mergeBorder } from './cell';
@@ -65,6 +68,16 @@ export function cellSelection(ctx: Context, r: number, c: number): Selection {
         { row: [top, bottom], column: [left, right], row_focus: top, column_focus: left },
     ]);
     return selection;
+}
+
+// The selected ranges, a whole row or column to the grid's end, as Excel formats one.
+export function selectedRanges(ctx: Context): Rect[] {
+    return (ctx.selections ?? []).map(({ row, column, row_select, column_select }) => [
+        row[0],
+        column[0],
+        column_select ? GRID_ROWS - 1 : row[1],
+        row_select ? GRID_COLUMNS - 1 : column[1],
+    ]);
 }
 
 export function selectAll(ctx: Context) {

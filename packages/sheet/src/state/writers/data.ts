@@ -10,8 +10,7 @@ import { intersect } from '@workspace/lib/sheets/rect';
 import type { SortKey } from '../../engine/book/derive';
 import { regionAround } from '../../engine/region';
 import type { Context } from '../context';
-import type { ConditionRuleType } from '../modules/condition-format';
-import { CF_PRESETS } from '../modules/condition-format';
+import { REFERENCE_FORMULAS } from '../modules/condition-draft';
 import { normalizeSelection } from '../modules/selection';
 import type { Apply, Derive } from '../session';
 import type { ConditionRulesProps } from '../types';
@@ -95,16 +94,6 @@ export function filterColumn(
     apply([{ kind: 'record', sheet: sheet.id, type: 'filterColumn', id, set, whole: 1 }]);
 }
 
-// The formulas Excel writes for a rule whose value reads a cell, with the rule's top-left cell and its typed values.
-// The engine's comparisons hold literals only, so such a rule is a formula rule, which reads the cell as it paints.
-const REFERENCE_FORMULAS: Partial<Record<ConditionRuleType, (cell: string, values: string[]) => string>> = {
-    greaterThan: (cell, [value]) => `${cell}>${value}`,
-    lessThan: (cell, [value]) => `${cell}<${value}`,
-    equal: (cell, [value]) => `${cell}=${value}`,
-    textContains: (cell, [value]) => `NOT(ISERROR(SEARCH(${value},${cell})))`,
-    between: (cell, [lower, upper]) => `AND(${cell}>=${lower},${cell}<=${upper})`,
-};
-
 // Adds the dialog's rule over the selection, last, once `conditionRuleError` has passed it. A formula Excel's rule
 // reads from the top-left of the first range is stored as its key there.
 export function addConditionRule(ctx: Context, apply: Apply, rules: ConditionRulesProps): void {
@@ -147,13 +136,16 @@ export function addConditionRule(ctx: Context, apply: Apply, rules: ConditionRul
     ]);
 }
 
-// Adds a color scale or a data bar of the Format menu's presets over the selection, last.
-export function addPresetRule(ctx: Context, apply: Apply, preset: string): void {
+// Adds a color scale or a data bar in the colors of a Format menu preset over the selection, last.
+export function addPresetRule(
+    ctx: Context,
+    apply: Apply,
+    type: 'colorGradation' | 'dataBar',
+    colors: readonly string[],
+): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    const format = CF_PRESETS[preset];
     const ranges = selectedRects(ctx);
-    if (!sheet || !format || ranges.length === 0) return;
-    const type = preset.startsWith('colorGradation') ? 'colorGradation' : 'dataBar';
+    if (!sheet || ranges.length === 0) return;
     const order = nextRuleOrder(Object.fromEntries(sheet.records('conditionalFormat')));
     const id = crypto.randomUUID();
     apply([
@@ -162,7 +154,7 @@ export function addPresetRule(ctx: Context, apply: Apply, preset: string): void 
             sheet: sheet.id,
             type: 'conditionalFormat',
             id,
-            set: { type, ranges, order, format },
+            set: { type, ranges, order, format: [...colors] },
             whole: 1,
         },
     ]);

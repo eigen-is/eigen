@@ -2,7 +2,7 @@
 // as its book lists them, each with its range, a plain-English description and a swatch of its style. Its delete
 // button per rule asks first, then deletes the rule, so the dialog is a list with only Close in its footer.
 
-import { parseStored, printA1, rangeToA1 } from '@workspace/formula/text';
+import { rangeToA1 } from '@workspace/formula/text';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DialogFooter } from '@workspace/ui/components/dialog';
@@ -13,6 +13,8 @@ import { Trash2 } from 'lucide-react';
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
+import type { Context } from '../../state';
+import { ruleFormula } from '../../state';
 import { deleteRules } from '../../state/writers/rules';
 import { RULE_COPY } from './ConditionRules';
 
@@ -31,7 +33,6 @@ export function ManageRules() {
     const { context, setContext } = useContext(WorkbookContext);
     const dialogProps = useDialogProps();
     const rules = context.book.sheet(context.currentSheetId)?.rules('conditionalFormat') ?? [];
-    const sheetName = (id: string) => context.book.sheet(id)?.fields.name;
     const deleteDialog = useDialogValue<[string, Readonly<ConditionalFormatRecord>]>();
     const deleting = deleteDialog.value;
 
@@ -53,7 +54,7 @@ export function ManageRules() {
                         <div key={id} className="flex items-center gap-3 px-3 py-2 text-sm">
                             <RuleSwatch rule={rule} />
                             <div className="flex-1 min-w-0">
-                                <div className="font-medium truncate">{describeRule(rule, sheetName)}</div>
+                                <div className="font-medium truncate">{describeRule(rule, context)}</div>
                                 <div className="text-xs text-muted-foreground truncate">{rangesText(rule.ranges)}</div>
                             </div>
                             <TooltipButton
@@ -75,7 +76,7 @@ export function ManageRules() {
                     title="Delete rule?"
                     description={
                         <>
-                            Delete <strong>{describeRule(deleting[1], sheetName)}</strong> on{' '}
+                            Delete <strong>{describeRule(deleting[1], context)}</strong> on{' '}
                             {rangesText(deleting[1].ranges)}? Its cells lose this formatting.
                         </>
                     }
@@ -128,27 +129,23 @@ function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }) {
     );
 }
 
-function describeRule(rule: Readonly<ConditionalFormatRecord>, sheetName: (id: string) => string | undefined): string {
+function describeRule(rule: Readonly<ConditionalFormatRecord>, ctx: Context): string {
     switch (rule.type) {
         case 'colorGradation':
             return 'Color scale';
         case 'dataBar':
             return 'Data bar';
         case 'default':
-            return describeDefaultRule(rule, sheetName);
+            return describeDefaultRule(rule, ctx);
     }
 }
 
-function describeDefaultRule(rule: Readonly<DefaultRuleRecord>, sheetName: (id: string) => string | undefined): string {
+function describeDefaultRule(rule: Readonly<DefaultRuleRecord>, ctx: Context): string {
     const label = RULE_LABELS[rule.conditionName] ?? rule.conditionName;
     const values = rule.conditionValue;
     switch (rule.conditionName) {
-        // A formula rule holds its stored key, which reads as typed at the rule's first cell.
-        case 'formula': {
-            const key = String(values[0]);
-            const tree = parseStored(key);
-            return `${label} ${'reason' in tree ? key.slice(1) : printA1(tree, rule.ranges[0][0], rule.ranges[0][1], sheetName)}`;
-        }
+        case 'formula':
+            return `${label} ${ruleFormula(ctx, rule)}`;
         case 'greaterThan':
         case 'greaterThanOrEqual':
         case 'lessThan':

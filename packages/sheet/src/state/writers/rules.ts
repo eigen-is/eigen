@@ -1,11 +1,12 @@
-// The writers of a sheet's rules: a data-validation rule put on cells or taken off them, the tick box, and rules of
-// either kind deleted. Each reads the book the screen shows and applies one batch, such as a rule's record with the
+// The writers of a sheet's rules: a data-validation rule put on cells or taken off them, the tick box, a conditional
+// format saved or moved among the others, and rules of either kind deleted. Each reads the book the screen shows and applies one batch, such as a rule's record with the
 // cells a tick box seeds. The menus and the dialogs call them.
 
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { MAX_RULE_RANGES, nextRuleOrder } from '@workspace/lib/sheets';
-import type { InputContent, Op, Rect, Span } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, InputContent, Op, Rect, Span } from '@workspace/lib/sheets/ops';
 import { intersect, meets, outsideOf } from '@workspace/lib/sheets/rect';
+import { generateNKeysBetween } from '@workspace/lib/vector';
 import { runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
 import type { RuleKind } from '../../engine/book/records';
@@ -74,6 +75,43 @@ export function insertTickBox(ctx: Context, apply: Apply): void {
         value1: CHECKBOX_CHECKED_VALUE,
         value2: CHECKBOX_UNCHECKED_VALUE,
     });
+}
+
+// Puts a conditional format under its id, a new one or in place of the one there, and says whether it landed.
+export function saveConditionRule(
+    ctx: Context,
+    apply: Apply,
+    sheetId: string,
+    id: string,
+    rule: ConditionalFormatRecord,
+): boolean {
+    if (!ctx.book.sheet(sheetId)) return false;
+    return apply([{ kind: 'record', sheet: sheetId, type: 'conditionalFormat', id, set: rule, whole: 1 }]);
+}
+
+// Moves a conditional format past the next one, towards the rule that wins a cell or away from it.
+export function moveRule(ctx: Context, apply: Apply, sheetId: string, id: string, towards: 'winner' | 'loser'): void {
+    const rules = ctx.book.sheet(sheetId)?.rules('conditionalFormat') ?? [];
+    const at = rules.findIndex(([held]) => held === id);
+    const to = towards === 'winner' ? at + 1 : at - 1;
+    if (at < 0 || to < 0 || to >= rules.length) return;
+    const others = rules.toSpliced(at, 1);
+    const before = others[to - 1]?.[1].order;
+    // Rules two peers added at once share a key, and no key lies between those: the ones after it get new keys too.
+    let end = to;
+    while (others[end]?.[1].order === before) end += 1;
+    const run = [rules[at], ...others.slice(to, end)];
+    const orders = generateNKeysBetween(before, others[end]?.[1].order, run.length);
+    apply(
+        run.map(([id, rule], i) => ({
+            kind: 'record',
+            sheet: sheetId,
+            type: 'conditionalFormat',
+            id,
+            set: { ...rule, order: orders[i] },
+            whole: 1,
+        })),
+    );
 }
 
 // Deletes a sheet's rules of one kind by their ids, as one step.

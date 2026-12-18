@@ -365,20 +365,19 @@ describe('a conditional-format rule', () => {
             },
         });
         select(ctx, [0, 4], [0, 0]);
-        addPresetRule(ctx, apply, 'solidColorDataBar_1');
+        addPresetRule(ctx, apply, 'dataBar', ['#60a5fa']);
         addConditionRule(ctx, apply, dialog({}));
         expect(cf(ctx).map(([id, { type }]) => (id === 'old' ? id : type))).toEqual(['old', 'dataBar', 'default']);
     });
 
-    test('a preset adds a color scale or a data bar over the selection, and an unknown preset nothing', () => {
+    test('a preset adds a color scale or a data bar over the selection', () => {
         const { ctx, apply, batches } = grid({});
         select(ctx, [0, 4], [0, 0]);
-        addPresetRule(ctx, apply, 'colorGradation_7');
-        addPresetRule(ctx, apply, 'solidColorDataBar_1');
-        addPresetRule(ctx, apply, 'colorGradation_99');
-        expect(cf(ctx).map(([, { type, ranges }]) => [type, ranges])).toEqual([
-            ['colorGradation', [[0, 0, 4, 0]]],
-            ['dataBar', [[0, 0, 4, 0]]],
+        addPresetRule(ctx, apply, 'colorGradation', ['#ff6467', '#ffffff']);
+        addPresetRule(ctx, apply, 'dataBar', ['#60a5fa']);
+        expect(cf(ctx).map(([, rule]) => rule)).toMatchObject([
+            { type: 'colorGradation', ranges: [[0, 0, 4, 0]], format: ['#ff6467', '#ffffff'] },
+            { type: 'dataBar', ranges: [[0, 0, 4, 0]], format: ['#60a5fa'] },
         ]);
         expect(batches).toHaveLength(2);
     });

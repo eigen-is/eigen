@@ -1,0 +1,248 @@
+import { describe, expect, test } from 'bun:test';
+import { eigenColor } from '@workspace/lib/constants/colors';
+import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
+import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';
+import type { ConditionDraft } from '../../../state/modules/condition-draft';
+import {
+    BAR_PRESETS,
+    conditionDraft,
+    conditionRule,
+    newConditionDraft,
+    SCALE_PRESETS,
+    STYLE_PRESETS,
+    withKind,
+} from '../../../state/modules/condition-draft';
+import { workbookOf } from '../../book';
+import { bookContext } from '../factories/book-context';
+
+const context = () => bookContext(workbookOf({ name: 'Main' }, { id: 's2', name: 'Data' }));
+
+const RANGES: DefaultRuleRecord['ranges'] = [
+    [1, 1, 5, 1],
+    [0, 3, 1_048_575, 3],
+];
+
+// A rule as the dialog or an import stores one, over B2:B6 and D:D.
+function stored(
+    conditionName: ConditionalFormatConditionName,
+    conditionValue: DefaultRuleRecord['conditionValue'],
+    format: DefaultRuleRecord['format'] = { textColor: null, cellColor: '#d0fae5' },
+): DefaultRuleRecord {
+    return { type: 'default', ranges: RANGES, order: 'a3', format, conditionName, conditionValue };
+}
+
+const CONDITIONS: Record<ConditionalFormatConditionName, DefaultRuleRecord['conditionValue']> = {
+    greaterThan: ['5'],
+    greaterThanOrEqual: [5],
+    lessThan: [-2.5],
+    lessThanOrEqual: ['5'],
+    equal: ['FY2024'],
+    notEqual: ['=A1'],
+    textContains: ['late'],
+    between: ['1', '9'],
+    notBetween: [1, 9],
+    occurrenceDate: ['2026/11/02'],
+    duplicateValue: ['1'],
+    top10: ['5000'],
+    top10_percent: ['10'],
+    last10: [3],
+    last10_percent: ['10'],
+    aboveAverage: [],
+    belowAverage: [],
+    formula: ['=RC>[s2]!R1C1'],
+};
+
+const ROUND_TRIPS: [string, ConditionalFormatRecord][] = [
+    ['a formula that never parsed', stored('formula', ['==SUM('])],
+    ['a formula that reads a sheet that is gone', stored('formula', ['=[gone]!R1C1>1'])],
+    ['a format that omits a color', stored('greaterThan', ['5'], { textColor: '#e7000b' })],
+    ['a format with no colors', stored('formula', ['=RC>1'], {})],
+    ['a color scale', { type: 'colorGradation', ranges: RANGES, order: 'a3', format: ['#f00', '#ffffff', '#00ff00'] }],
+    ['a data bar', { type: 'dataBar', ranges: RANGES, order: 'a3', format: ['#60a5fa'] }],
+];
+
+let name: ConditionalFormatConditionName;
+for (name in CONDITIONS) ROUND_TRIPS.push([name, stored(name, CONDITIONS[name])]);
+
+const draftOf = (change: Partial<ConditionDraft>): ConditionDraft => ({ ...newConditionDraft('B2:B6'), ...change });
+const ruleOf = (change: Partial<ConditionDraft>) => conditionRule(context(), draftOf(change), 'a0');
+const refused = (message: string) => ({ field: 'value' as const, message });
+
+describe('conditionRule(conditionDraft)', () => {
+    test.each(ROUND_TRIPS)('gives back %s', (_name, rule) => {
+        const ctx = context();
+        expect(conditionRule(ctx, conditionDraft(ctx, rule), rule.order, rule)).toEqual(rule);
+    });
+
+    test('a formula rule reads as typed at its first cell, and makes the same key with no rule held', () => {
+        const ctx = context();
+        const rule = stored('formula', CONDITIONS.formula);
+        const draft = conditionDraft(ctx, rule);
+        expect(draft).toMatchObject({ kind: 'formula', ranges: 'B2:B6, D:D', value1: '=B2>Data!$A$1' });
+        expect(conditionRule(ctx, draft, rule.order)).toEqual(rule);
+    });
+
+    test('a rule opens under the kind its condition belongs to', () => {
+        const ctx = context();
+        const kinds = ROUND_TRIPS.map(([name, rule]) => [name, conditionDraft(ctx, rule).kind]);
+        expect(kinds.filter(([, kind]) => kind === 'ranking').map(([name]) => name)).toEqual([
+            'top10',
+            'top10_percent',
+            'last10',
+            'last10_percent',
+            'aboveAverage',
+            'belowAverage',
+        ]);
+        expect(kinds.filter(([, kind]) => kind === 'scale' || kind === 'bar')).toEqual([
+            ['a color scale', 'scale'],
+            ['a data bar', 'bar'],
+        ]);
+    });
+});
+
+describe('an edit of a held rule', () => {
+    const edited = (held: DefaultRuleRecord, change: Partial<ConditionDraft>) => {
+        const ctx = context();
+        return conditionRule(ctx, { ...conditionDraft(ctx, held), ...change }, held.order, held);
+    };
+
+    test('of a color alone keeps a number a number, and a Top 5000 its count', () => {
+        for (const held of [stored('greaterThanOrEqual', [5]), stored('top10', ['5000'])]) {
+            expect(edited(held, { cellColor: '#ffe2e2' })).toEqual({
+                ...held,
+                format: { textColor: null, cellColor: '#ffe2e2' },
+            });
+        }
+    });
+
+    test('of a value alone keeps a format that omits a color', () => {
+        const held = stored('greaterThanOrEqual', [5], { textColor: '#e7000b' });
+        expect(edited(held, { value1: '6' })).toEqual({ ...held, conditionValue: ['6'] });
+    });
+
+    test('of the ranges alone keeps a value, and a formula reads from the new first cell', () => {
+        const top = stored('top10', ['5000']);
+        expect(edited(top, { ranges: 'C3' })).toEqual({ ...top, ranges: [[2, 2, 2, 2]] });
+        const formula = stored('formula', ['=RC>5']);
+        expect(edited(formula, { ranges: 'B3:B6' })).toEqual({
+            ...formula,
+            ranges: [[2, 1, 5, 1]],
+            conditionValue: ['=R[-1]C>5'],
+        });
+    });
+
+    test('of the condition checks the value again', () => {
+        expect(edited(stored('top10', ['5000']), { condition: 'last10' })).toEqual(
+            refused('Enter a whole number from 1 to 1000'),
+        );
+    });
+});
+
+describe('a value that starts with =', () => {
+    // Over B2:B6, each rule reads B2 against A1.
+    const keys: [ConditionalFormatConditionName, string, string, string][] = [
+        ['greaterThan', '=A1', '', '=RC>R[-1]C[-1]'],
+        ['greaterThanOrEqual', '=$A$1', '', '=RC>=R1C1'],
+        ['lessThan', '=A1', '', '=RC<R[-1]C[-1]'],
+        ['lessThanOrEqual', '=A1', '', '=RC<=R[-1]C[-1]'],
+        ['equal', '=Data!A1', '', '=RC=[s2]!R[-1]C[-1]'],
+        ['notEqual', '=A1', '', '=RC<>R[-1]C[-1]'],
+        ['textContains', '=A1', '', '=NOT(ISERROR(SEARCH(R[-1]C[-1],RC)))'],
+        ['between', '=A1', '9', '=AND(RC>=R[-1]C[-1],RC<=9)'],
+        ['notBetween', '=A1', '9', '=OR(RC<R[-1]C[-1],RC>9)'],
+    ];
+    test.each(keys)('makes a formula rule of %s', (condition, value1, value2, key) => {
+        expect(ruleOf({ condition, value1, value2 })).toMatchObject({
+            conditionName: 'formula',
+            conditionValue: [key],
+        });
+    });
+
+    test('is read on the rule’s own sheet, past the rows the grid shows too', () => {
+        expect(ruleOf({ value1: '=A50000' })).toMatchObject({ conditionValue: ['=RC>R[49998]C[-1]'] });
+    });
+});
+
+describe('a refusal', () => {
+    const CELL = 'Enter a single cell, such as =A1';
+    const NUMBER = 'Enter a number, or a cell such as =A1';
+    const VALUE = 'Enter a value, or a cell such as =A1';
+    const COUNT = 'Enter a whole number from 1 to 1000';
+    const FORMULA = 'Enter a formula, such as =$A1>10';
+
+    test('of the ranges comes first', () => {
+        expect(ruleOf({ ranges: 'foo' })).toEqual({
+            field: 'ranges',
+            message: 'Enter a cell range, such as A1:B10',
+        });
+    });
+
+    const refusals: [string, ConditionalFormatConditionName, string[], string][] = [
+        ['no cell after =', 'greaterThan', ['=', '=abc', '=Nowhere!A1'], CELL],
+        ['several cells after =', 'equal', ['=A1:B1', '=A1,B1', '=A:A'], CELL],
+        ['text for a number', 'greaterThan', ['', ' ', 'abc'], NUMBER],
+        ['text for a number, or equal', 'lessThanOrEqual', ['abc'], NUMBER],
+        ['an empty value', 'notEqual', [''], VALUE],
+        ['an empty text', 'textContains', [''], VALUE],
+        ['no date', 'occurrenceDate', [''], 'Select a date'],
+        ['a count outside 1 to 1000', 'top10', ['0', '1001', '2.5', ''], COUNT],
+        ['a percentage outside 1 to 1000', 'last10_percent', ['0'], COUNT],
+        ['a formula that is none', 'formula', ['', 'A1>1', '=', '=SUM(', '=A1>>1'], FORMULA],
+        ['a formula past its bound', 'formula', [`="${'x'.repeat(9000)}"=A1`], 'This formula is too long.'],
+    ];
+    test.each(refusals)('of %s', (_what, condition, values, message) => {
+        for (const value1 of values) expect(ruleOf({ condition, value1 })).toEqual(refused(message));
+    });
+
+    test('of the second value of Between and Not between', () => {
+        for (const condition of ['between', 'notBetween'] as const) {
+            expect(ruleOf({ condition, value1: '1', value2: '' })).toEqual(refused(NUMBER));
+            expect(ruleOf({ condition, value1: '1', value2: '=A1:A2' })).toEqual(refused(CELL));
+        }
+    });
+});
+
+describe('a new draft', () => {
+    test('is a highlight in the first style, which waits for a value', () => {
+        expect(newConditionDraft('B2')).toEqual({
+            ranges: 'B2',
+            kind: 'highlight',
+            condition: 'greaterThan',
+            value1: '',
+            value2: '',
+            textColor: eigenColor('emerald', 800),
+            cellColor: eigenColor('emerald', 100),
+            colors: [],
+        });
+    });
+
+    test('takes the defaults of the kind picked, and keeps its ranges and style', () => {
+        const typed = draftOf({ value1: '5', value2: '6', cellColor: null });
+        const kept = { ranges: 'B2:B6', cellColor: null, value2: '' };
+        expect(withKind(typed, 'ranking')).toMatchObject({ ...kept, condition: 'top10', value1: '10' });
+        expect(withKind(typed, 'formula')).toMatchObject({ ...kept, condition: 'formula', value1: '' });
+        expect(withKind(withKind(typed, 'ranking'), 'highlight')).toMatchObject({
+            ...kept,
+            condition: 'greaterThan',
+            value1: '',
+        });
+    });
+
+    test('as a scale runs from white at the lowest to green, and as a bar is blue', () => {
+        const ctx = context();
+        const scale = conditionRule(ctx, withKind(draftOf({}), 'scale'), 'a0');
+        expect(scale).toMatchObject({ type: 'colorGradation', format: [eigenColor('emerald', 400), '#ffffff'] });
+        const bar = conditionRule(ctx, withKind(draftOf({}), 'bar'), 'a0');
+        expect(bar).toMatchObject({ type: 'dataBar', format: [eigenColor('blue', 400)] });
+    });
+
+    test('has each preset under a name of its own', () => {
+        for (const [presets, count] of [
+            [STYLE_PRESETS, 6],
+            [SCALE_PRESETS, 12],
+            [BAR_PRESETS, 6],
+        ] as const) {
+            expect(new Set(presets.map(({ label }) => label)).size).toBe(count);
+        }
+    });
+});

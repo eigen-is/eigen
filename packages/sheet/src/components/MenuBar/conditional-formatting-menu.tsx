@@ -13,7 +13,7 @@ import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import type { ConditionRuleType } from '../../state';
-import { CF_PRESETS } from '../../state';
+import { BAR_PRESETS, SCALE_PRESETS } from '../../state';
 import { addPresetRule } from '../../state/writers/data';
 import { deleteRules } from '../../state/writers/rules';
 import { ConditionRules, RULE_COPY } from '../ConditionFormat/ConditionRules';
@@ -47,39 +47,13 @@ const RULE_SUBMENUS = [
     { title: 'Item selection rules', rules: ITEM_SELECTION_RULES },
 ];
 
-// Each label names the stops in the order the swatch draws them: the color of the highest value first.
-const COLOR_SCALE_PRESETS = [
-    { key: 'colorGradation_1', label: 'Red-yellow-green color gradation' },
-    { key: 'colorGradation_2', label: 'Green-yellow-red color gradation' },
-    { key: 'colorGradation_3', label: 'Red-white-green color gradation' },
-    { key: 'colorGradation_4', label: 'Green-white-red color gradation' },
-    { key: 'colorGradation_5', label: 'Red-white-blue color gradation' },
-    { key: 'colorGradation_6', label: 'Blue-white-red color gradation' },
-    { key: 'colorGradation_7', label: 'Red-white color gradation' },
-    { key: 'colorGradation_8', label: 'White-red color gradation' },
-    { key: 'colorGradation_9', label: 'White-green color gradation' },
-    { key: 'colorGradation_10', label: 'Green-white color gradation' },
-    { key: 'colorGradation_11', label: 'Yellow-green color gradation' },
-    { key: 'colorGradation_12', label: 'Green-yellow color gradation' },
-];
-
-const DATA_BAR_PRESETS = [
-    { key: 'solidColorDataBar_1', label: 'Blue data bar' },
-    { key: 'solidColorDataBar_2', label: 'Green data bar' },
-    { key: 'solidColorDataBar_3', label: 'Red data bar' },
-    { key: 'solidColorDataBar_4', label: 'Orange data bar' },
-    { key: 'solidColorDataBar_5', label: 'Light blue data bar' },
-    { key: 'solidColorDataBar_6', label: 'Purple data bar' },
-];
-
 const PRESET_SUBMENUS = [
-    { title: 'Color scale', presets: COLOR_SCALE_PRESETS },
-    { title: 'Data bar', presets: DATA_BAR_PRESETS },
-];
+    { title: 'Color scale', type: 'colorGradation', presets: SCALE_PRESETS },
+    { title: 'Data bar', type: 'dataBar', presets: BAR_PRESETS },
+] as const;
 
 // The colors of a color scale from the highest value's down, or a data bar's one color. A preset never repeats a color.
-function PresetSwatch({ presetKey }: { presetKey: string }) {
-    const colors = CF_PRESETS[presetKey] ?? [];
+function PresetSwatch({ colors }: { colors: readonly string[] }) {
     return (
         <div className="flex w-12 h-4 rounded-sm overflow-hidden border border-border">
             {colors.map((color) => (
@@ -115,16 +89,16 @@ export function ConditionalFormattingSubmenu() {
                     </DropdownMenuSub>
                 ))}
 
-                {PRESET_SUBMENUS.map(({ title, presets }) => (
+                {PRESET_SUBMENUS.map(({ title, type, presets }) => (
                     <DropdownMenuSub key={title}>
                         <DropdownMenuSubTrigger>{title}</DropdownMenuSubTrigger>
                         <DropdownMenuSubContent className="sheet-mousedown-cancel">
-                            {presets.map(({ key, label }) => (
+                            {presets.map(({ label, colors }) => (
                                 <DropdownMenuItem
-                                    key={key}
-                                    onClick={() => setContext((ctx, apply) => addPresetRule(ctx, apply, key))}
+                                    key={label}
+                                    onClick={() => setContext((ctx, apply) => addPresetRule(ctx, apply, type, colors))}
                                 >
-                                    <PresetSwatch presetKey={key} />
+                                    <PresetSwatch colors={colors} />
                                     <span>{label}</span>
                                 </DropdownMenuItem>
                             ))}

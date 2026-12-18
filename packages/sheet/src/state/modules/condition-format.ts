@@ -1,9 +1,8 @@
 // Conditional formats in the editor: the styles the rules give the cells of a rectangle, which a paint asks for over
-// what it paints, the check of the rule the dialog builds for the selection, and the color-scale and data-bar presets.
-// A formula rule is computed in the book's worker, so a paint styles by the answers held so far. The evaluation of the
-// other rules lives in the engine, which the server export shares.
+// what it paints, and the check of the rule the dialog builds for the selection. A formula rule is computed in the
+// book's worker, so a paint styles by the answers held so far. The evaluation of the other rules lives in the engine,
+// which the server export shares.
 
-import { eigenColor } from '@workspace/lib/constants/colors';
 import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
 import { intersect } from '@workspace/lib/sheets/rect';
@@ -22,39 +21,15 @@ export type ConditionRuleType = Exclude<
     'greaterThanOrEqual' | 'lessThanOrEqual' | 'notEqual' | 'notBetween' | 'formula'
 >;
 
-const SINGLE_CELL = 'Enter a single cell, such as =A1';
-const NUMBER_OR_CELL = 'Enter a number, or a cell such as =A1';
-const VALUE_OR_CELL = 'Enter a value, or a cell such as =A1';
-
-// The color scales and data bars the Format menu offers, by its preset keys, in the Eigen colors closest to Excel's
-// presets. A scale's stops run from the highest value to the lowest, and a rule keeps the colors it was made with.
-const RED = eigenColor('red', 400);
-const YELLOW = eigenColor('yellow', 200);
-const GREEN = eigenColor('emerald', 400);
-const BLUE = eigenColor('blue', 400);
-const WHITE = '#ffffff';
-
-export const CF_PRESETS: Record<string, string[]> = {
-    colorGradation_1: [RED, YELLOW, GREEN],
-    colorGradation_2: [GREEN, YELLOW, RED],
-    colorGradation_3: [RED, WHITE, GREEN],
-    colorGradation_4: [GREEN, WHITE, RED],
-    colorGradation_5: [RED, WHITE, BLUE],
-    colorGradation_6: [BLUE, WHITE, RED],
-    colorGradation_7: [RED, WHITE],
-    colorGradation_8: [WHITE, RED],
-    colorGradation_9: [WHITE, GREEN],
-    colorGradation_10: [GREEN, WHITE],
-    colorGradation_11: [YELLOW, GREEN],
-    colorGradation_12: [GREEN, YELLOW],
-    // A data bar has one color. A negative value's bar is always red.
-    solidColorDataBar_1: [BLUE],
-    solidColorDataBar_2: [GREEN],
-    solidColorDataBar_3: [RED],
-    solidColorDataBar_4: [eigenColor('amber', 400)],
-    solidColorDataBar_5: [eigenColor('blue', 300)],
-    solidColorDataBar_6: [eigenColor('violet', 400)],
-};
+// Why a rule's value is refused, as a form shows it under the field.
+export const VALUE_REFUSALS = {
+    cell: 'Enter a single cell, such as =A1',
+    number: 'Enter a number, or a cell such as =A1',
+    value: 'Enter a value, or a cell such as =A1',
+    date: 'Select a date',
+    count: 'Enter a whole number from 1 to 1000',
+    formula: 'Enter a formula, such as =$A1>10',
+} as const;
 
 // Why the dialog's rule can't be saved, or undefined when it can. The dialog shows the reason under its fields and
 // stays open, so the check runs before the rule is written.
@@ -62,28 +37,26 @@ export function conditionRuleError(ctx: Context, rules: ConditionRulesProps): st
     switch (rules.rulesType) {
         case 'greaterThan':
         case 'lessThan':
-            return typedValueError(ctx, [rules.rulesValue], isRealNum, NUMBER_OR_CELL);
+            return typedValueError(ctx, [rules.rulesValue], isRealNum, VALUE_REFUSALS.number);
         // These also compare text, so only an empty value is refused.
         case 'equal':
         case 'textContains':
-            return typedValueError(ctx, [rules.rulesValue], (v) => v !== '', VALUE_OR_CELL);
+            return typedValueError(ctx, [rules.rulesValue], (v) => v !== '', VALUE_REFUSALS.value);
         case 'between':
             return typedValueError(
                 ctx,
                 [rules.betweenValue.value1, rules.betweenValue.value2],
                 isRealNum,
-                NUMBER_OR_CELL,
+                VALUE_REFUSALS.number,
             );
         case 'occurrenceDate':
-            return rules.dateValue ? undefined : 'Select a date';
+            return rules.dateValue ? undefined : VALUE_REFUSALS.date;
         case 'top10':
         case 'top10_percent':
         case 'last10':
         case 'last10_percent': {
             const n = parseInt(rules.projectValue, 10);
-            return n.toString() !== rules.projectValue || n < 1 || n > 1000
-                ? 'Enter a whole number from 1 to 1000'
-                : undefined;
+            return n.toString() !== rules.projectValue || n < 1 || n > 1000 ? VALUE_REFUSALS.count : undefined;
         }
         default:
             return undefined;
@@ -106,7 +79,7 @@ function typedValueError(
         const ranges = getRangeByTxt(ctx, value.slice(1));
         const [range] = ranges;
         if (ranges.length !== 1 || !range || range.row[0] !== range.row[1] || range.column[0] !== range.column[1]) {
-            return SINGLE_CELL;
+            return VALUE_REFUSALS.cell;
         }
     }
     return undefined;

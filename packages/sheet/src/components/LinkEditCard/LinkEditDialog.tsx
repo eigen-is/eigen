@@ -18,12 +18,13 @@ import {
     computeOverlayRegions,
     freezeOf,
     isLinkValid,
+    NO_RANGE_MESSAGE,
     normalizeSelection,
     overlayAnchorToViewport,
     overlayRegionForCell,
 } from '../../state';
 import { saveLink } from '../../state/writers/looks';
-import { CellRangeDialog, NO_RANGE_MESSAGE, PickRangeButton } from '../CellRangeDialog';
+import { CellRangeDialog, PickRangeButton } from '../CellRangeDialog';
 
 // The range picker opens a few pixels under the link's cell.
 const RANGE_PICKER_GAP = 5;

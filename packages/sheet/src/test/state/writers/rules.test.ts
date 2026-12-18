@@ -1,12 +1,19 @@
-// The rule writers in the editor's terms: a validation rule put on cells or taken off, a tick box, and rules deleted.
-// Each batch is read as the wire reads it and landed on the workbook the context reads.
+// The rule writers in the editor's terms: a validation rule put on cells or taken off, a tick box, a conditional format
+// saved or moved, and rules deleted. Each batch is read as the wire reads it and landed on the workbook the context reads.
 
 import { describe, expect, test } from 'bun:test';
 import { MAX_RULE_RANGES } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../../state/context';
-import { deleteRules, insertTickBox, removeValidation, setValidation } from '../../../state/writers/rules';
+import {
+    deleteRules,
+    insertTickBox,
+    moveRule,
+    removeValidation,
+    saveConditionRule,
+    setValidation,
+} from '../../../state/writers/rules';
 import { writerGrid } from '../factories/writer-grid';
 
 const valuesDown = (sheet: Sheet, c: number, rows: number) => Array.from({ length: rows }, (_, r) => sheet.value(r, c));
@@ -116,14 +123,90 @@ describe('a validation rule', () => {
     });
 });
 
-describe('deleteRules', () => {
-    const bar = (order: string): ConditionalFormatRecord => ({
-        type: 'dataBar',
-        ranges: [[0, 0, 4, 0]],
-        order,
-        format: ['#60a5fa'],
+const bar = (order: string): ConditionalFormatRecord => ({
+    type: 'dataBar',
+    ranges: [[0, 0, 4, 0]],
+    order,
+    format: ['#60a5fa'],
+});
+
+describe('saveConditionRule', () => {
+    test('makes a rule or replaces the one of its id, whole, each in one batch', () => {
+        const { ctx, apply, batches, sheet } = writerGrid({}, {});
+        expect(saveConditionRule(ctx, apply, 's2', 'a', bar('a0'))).toBe(true);
+        const scale: ConditionalFormatRecord = { ...bar('a1'), type: 'colorGradation', format: ['#ffffff', '#00ff00'] };
+        expect(saveConditionRule(ctx, apply, 's2', 'a', scale)).toBe(true);
+        expect(sheet('s2').rules('conditionalFormat')).toEqual([['a', scale]]);
+        expect(batches).toHaveLength(2);
     });
 
+    test('says false when the batch is refused or the sheet is gone', () => {
+        const { ctx, apply, batches } = writerGrid({});
+        expect(saveConditionRule(ctx, () => false, 's1', 'a', bar('a0'))).toBe(false);
+        expect(saveConditionRule(ctx, apply, 'gone', 'a', bar('a0'))).toBe(false);
+        expect(batches).toEqual([]);
+    });
+});
+
+describe('moveRule', () => {
+    // The rules of these order keys, named a, b, c, … and read back first to last, so the winner is last.
+    const listed = (...orders: string[]) => {
+        const rules = Object.fromEntries(orders.map((order, at) => [String.fromCharCode(97 + at), bar(order)]));
+        const { ctx, apply, batches, sheet } = writerGrid({}, { records: { conditionalFormat: rules } });
+        return {
+            move: (id: string, towards: 'winner' | 'loser') => moveRule(ctx, apply, 's2', id, towards),
+            ids: () =>
+                sheet('s2')
+                    .rules('conditionalFormat')
+                    .map(([id]) => id)
+                    .join(''),
+            batches,
+        };
+    };
+
+    test('passes one rule towards the winner or the loser, and writes that rule alone', () => {
+        const { move, ids, batches } = listed('a0', 'a1', 'a2', 'a3');
+        move('b', 'winner');
+        expect(ids()).toBe('acbd');
+        move('b', 'winner');
+        expect(ids()).toBe('acdb');
+        move('b', 'loser');
+        move('b', 'loser');
+        move('b', 'loser');
+        expect(ids()).toBe('bacd');
+        expect(batches.map((ops) => ops.length)).toEqual([1, 1, 1, 1, 1]);
+    });
+
+    test('does nothing at either end, or for a rule that is gone', () => {
+        const { move, batches } = listed('a0', 'a1');
+        move('b', 'winner');
+        move('a', 'loser');
+        move('z', 'winner');
+        expect(batches).toEqual([]);
+    });
+
+    test.each([
+        ['b', 'winner', 'acbde'],
+        ['d', 'loser', 'abdce'],
+        ['a', 'winner', 'bacde'],
+        ['e', 'loser', 'abced'],
+        ['c', 'loser', 'acbde'],
+    ] as const)('over rules that share a key, %s towards the %s, is one batch', (id, towards, after) => {
+        const { move, ids, batches } = listed('a0', 'a1', 'a1', 'a1', 'a2');
+        move(id, towards);
+        expect(ids()).toBe(after);
+        expect(batches).toHaveLength(1);
+    });
+
+    test('over rules that all share one key is one batch', () => {
+        const { move, ids, batches } = listed('a0', 'a0', 'a0');
+        move('a', 'winner');
+        expect(ids()).toBe('bac');
+        expect(batches).toHaveLength(1);
+    });
+});
+
+describe('deleteRules', () => {
     test('takes rules of a sheet by id, one or several in one batch, and none writes nothing', () => {
         const { ctx, apply, batches, sheet } = writerGrid(
             { records: { conditionalFormat: { z: bar('a0') } } },
