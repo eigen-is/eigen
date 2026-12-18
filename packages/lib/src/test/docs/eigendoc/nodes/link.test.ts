@@ -13,11 +13,12 @@ afterAll(() => {
     Object.assign(globalThis, previous);
 });
 
-function typed(content: JSONContent[], at: (editor: Editor) => number, keys: string[]): string[] {
+function typed(content: JSONContent[], at: (editor: Editor) => number, keys: (string | { paste: string })[]): string[] {
     const editor = new Editor({ extensions: getDocExtensions(), content: { type: 'doc', content } });
     editor.commands.setTextSelection(at(editor));
     for (const key of keys) {
-        if (key === 'Enter') editor.commands.splitBlock();
+        if (typeof key !== 'string') editor.view.pasteText(key.paste, new window.Event('paste') as ClipboardEvent);
+        else if (key === 'Enter') editor.commands.splitBlock();
         else for (const char of key) editor.view.dispatch(editor.state.tr.insertText(char));
     }
     const linked: string[] = [];
@@ -47,4 +48,14 @@ test('past a footnote the URL links itself alone', () => {
         'example.com http://example.com',
     ]);
     expect(typed([paragraph(text('Claim'), note)], end, ['example.com '])).toEqual(['example.com http://example.com']);
+});
+
+test.each([
+    ['a space', ' more'],
+    ['a dot', '. More'],
+    ['a comma', ', more'],
+    ['a letter', 's'],
+])('%s typed at the end of a pasted URL is no part of the link', (_case, after) => {
+    const url = 'https://eigen.is/docs';
+    expect(typed([paragraph(text('See '))], end, [{ paste: url }, after])).toEqual([`${url} ${url}`]);
 });

@@ -4,6 +4,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ## [Unreleased]
 
+### Fixed
+
+- **Links in Docs** — text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
+
 ## [0.5.2] - 2026-12-18
 
 A team can have its own email address, such as `support@`, and a mailbox its members share: they answer as the team, and everyone sees what was already answered. Mail can also reply for you while you're away. Admins can lock a person out without deleting their files and mail, and see who signed in. This release also fixes several security issues, so update soon. After the update, everyone signs in once more.

@@ -1,3 +1,7 @@
+// The Docs link mark, part of the schema the editor and the server's export share. In the editor it links a URL once a
+// space or Enter ends it, reading past a footnote's note, and it ends with its text, so what is typed after a link is
+// plain.
+
 import { combineTransactionSteps, getChangedRanges } from '@tiptap/core';
 import type { LinkOptions } from '@tiptap/extension-link';
 import Link, { isAllowedUri } from '@tiptap/extension-link';
@@ -92,11 +96,9 @@ function autolink(type: MarkType, options: EigenLinkOptions): Plugin {
 // the whole doc, so the first textblock would link again here what its writer never linked.
 type EigenLinkOptions = LinkOptions & { remote: (tr: Transaction) => boolean };
 
-// StarterKit's link with the autolink above in place of TipTap's, which is configured off (`autolink: false`); the mark
-// stays inclusive, as it is with TipTap's on, so text typed at a link's end joins it. Clear formatting keeps it, as
-// Google Docs' does.
+// StarterKit's link with the autolink above in place of TipTap's, which is configured off (`autolink: false`). That also
+// makes the mark non-inclusive, so text typed at a link's end is plain. Clear formatting keeps it, as Google Docs' does.
 export const EigenLink = Link.extend<EigenLinkOptions>({
-    inclusive: () => true,
     clearable: false,
     addOptions() {
         return { ...Link.options, remote: () => false };

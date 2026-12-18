@@ -107,27 +107,16 @@ test.each([
     editor.destroy();
 });
 
-// A mark that ends with its text (`inclusive: false`) ends at the atom as it would at the text's end.
-test.each([
-    ['an inclusive link runs on', true],
-    ['a link that ends with its text stays behind', false],
-])('after an equation, %s as after plain text', (_case, inclusive) => {
+test('a link ends at an equation as at the end of plain text, and the bold around it runs on', () => {
     const linked = {
         type: 'text',
         text: 'a',
         marks: [{ type: 'bold' }, { type: 'link', attrs: { href: 'https://e.com' } }],
     };
-    const editorOf = (content: object[]) =>
-        new Editor({
-            extensions: [...getDocExtensions(), AtomMarks],
-            content: { type: 'doc', content: [{ type: 'paragraph', content }] },
-        });
-    const withEquation = editorOf([linked, equation]);
-    const plain = editorOf([linked]);
-    for (const editor of [withEquation, plain]) editor.schema.marks['link'].spec.inclusive = inclusive;
-    const marks = typeAt(withEquation, 3, 'c');
-    expect(marks).toEqual(typeAt(plain, 2, 'c'));
-    expect(marks).toHaveLength(inclusive ? 2 : 1);
+    const withEquation = editorWith([linked, equation]);
+    const plain = editorWith([linked]);
+    expect(typeAt(withEquation, 3, 'c')).toEqual(['bold']);
+    expect(typeAt(plain, 2, 'c')).toEqual(['bold']);
     withEquation.destroy();
     plain.destroy();
 });
