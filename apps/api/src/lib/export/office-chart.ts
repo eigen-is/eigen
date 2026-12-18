@@ -9,7 +9,7 @@ import type { ZipWriteEntry } from '../core/zip';
 import type { Lost } from '../document/transform/protocol';
 import { CHART_CONTENT_TYPE } from '../ooxml/ooxml-chart';
 import type { ChartWriteOptions } from '../ooxml/ooxml-chart-writer';
-import { chartLookSimplified, embeddedChartBook, writeChart } from '../ooxml/ooxml-chart-writer';
+import { chartAxesSimplified, chartLookSimplified, embeddedChartBook, writeChart } from '../ooxml/ooxml-chart-writer';
 import type { PackagePart, PartRelationships } from '../ooxml/opc';
 import { partRelationships, relationshipsXml, relsPathOf } from '../ooxml/opc';
 import { writeXlsx } from './sheets/xlsx/to-xlsx';
@@ -57,7 +57,7 @@ export function addOfficeChart(
         lost('charts-dropped');
         return undefined;
     }
-    if (chartLookSimplified(options.look, layer)) lost('charts-simplified');
+    if (chartLookSimplified(options.look, layer) || chartAxesSimplified(spec)) lost('charts-simplified');
     const file = `${charts.name}${++charts.count}.xml`;
     const path = `${charts.folder}/charts/${file}`;
     if (!book) {
