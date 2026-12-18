@@ -1,6 +1,7 @@
-// The chart presets as the menus list them, with a name and an icon each: the editor's Type switch and every app's
-// Insert → Chart.
+// The chart types as the menus list them, with a name and an icon each: the presets in the editor's Type switch and
+// every app's Insert → Chart, and the types one series can draw as.
 
+import { CARTESIAN_CHART_TYPES } from '@workspace/lib/charts';
 import type { ChartPresetName } from '@workspace/lib/types/chart';
 import { CHART_PRESETS } from '@workspace/lib/types/chart';
 import type { LucideIcon } from 'lucide-react';
@@ -17,3 +18,5 @@ const CHART_TYPE_ROWS: Record<ChartPresetName, { label: string; icon: LucideIcon
 };
 
 export const CHART_TYPE_OPTIONS = CHART_PRESETS.map((value) => ({ value, ...CHART_TYPE_ROWS[value] }));
+
+export const SERIES_TYPE_OPTIONS = [...CARTESIAN_CHART_TYPES].map((value) => ({ value, ...CHART_TYPE_ROWS[value] }));

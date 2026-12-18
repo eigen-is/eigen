@@ -193,6 +193,38 @@ describe('ChartPanelSection', () => {
         expect(buttonIn(container, 'Edit data')).toBeDefined();
     });
 
+    // Both charts start from the sample, so their series share their ids.
+    test('another selected chart starts at All series, and an edit of the same one keeps the picked series', async () => {
+        let show = (_: VectorChartElement) => {};
+        function Panel() {
+            const [element, setElement] = useState(chart('c1'));
+            show = setElement;
+            return createElement(ChartPanelSection, {
+                elements: [element],
+                scene: new Map([[element.id, element]]),
+                onChange: () => {},
+                onChangeEach: () => {},
+                onReplace: () => {},
+            });
+        }
+        const container = await render(createElement(Panel));
+        const select = () => container.querySelector<HTMLElement>('[role="combobox"][aria-label="Series"]');
+        await act(async () => {
+            select()?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+            select()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        });
+        const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+            (el) => el.textContent?.trim() === 'Hot star',
+        );
+        await act(async () => option?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 })));
+        await click(option);
+        expect(select()?.textContent).toBe('Hot star');
+        await act(async () => show({ ...chart('c1'), x: 10 }));
+        expect(select()?.textContent).toBe('Hot star');
+        await act(async () => show(chart('c2')));
+        expect(select()?.textContent).toBe('All series');
+    });
+
     test("Convert to shapes replaces the chart with its layout's shapes", async () => {
         const { container, replaced, writes } = await section([chart('c1')]);
         await click(buttonIn(container, 'Convert to shapes'));

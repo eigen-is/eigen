@@ -1,6 +1,6 @@
 // The chart editor of the properties panel: its types, stacking, font, titles, axes, legend, gridlines, series and
 // slice colors, data labels and Edit data each write one change, and a typed title is one gesture until left or undone.
-// The host's series look rows sit at the top of the Series or the Slices section.
+// A series picked in the Series select has rows of its own: its type, axis, width, color and data labels.
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
     applyChartSpecChange,
@@ -15,13 +15,13 @@ import { EIGEN_FONT_NAMES } from '@workspace/lib/constants/fonts';
 import type {
     ChartAxis,
     ChartLook,
+    ChartSeriesStyle,
     ChartSpec,
     ChartSpecChange,
     ChartStacking,
     ChartType,
     StoredChartSpec,
 } from '@workspace/lib/types/chart';
-import type { ReactNode } from 'react';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 
@@ -30,7 +30,7 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { PropertyGestureContext, PropertyHistoryContext } = await import('../../../components/properties-panel');
-const { ChartEditor, SeriesLookRows } = await import('../../../components/charts');
+const { ChartEditor } = await import('../../../components/charts');
 
 let cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -44,7 +44,13 @@ afterEach(async () => {
 async function mount(
     spec: ChartSpec,
     beginGesture?: () => () => void,
-    host: { categories?: string[]; seriesNames?: string[]; onEditData?: () => void; seriesLook?: ReactNode } = {},
+    host: {
+        categories?: string[];
+        seriesNames?: string[];
+        onEditData?: () => void;
+        look?: ChartLook;
+        onLookChange?: (patch: Partial<ChartLook>) => void;
+    } = {},
     history: { undo: () => void; redo: () => void } | null = null,
 ) {
     const changes: ChartSpec[] = [];
@@ -57,7 +63,8 @@ async function mount(
         const editor = createElement(ChartEditor, {
             spec: current,
             stored,
-            seriesLook: null,
+            look: FLAT_CHART_LOOK,
+            onLookChange: () => {},
             ...host,
             onChange: (change: ChartSpecChange) => {
                 stored = applyChartSpecChange(stored, change);
@@ -81,6 +88,12 @@ async function mount(
         container.remove();
     });
 
+    // A spec that arrives from elsewhere, such as a peer's.
+    const show = async (next: ChartSpec) => {
+        current = next;
+        stored = JSON.parse(JSON.stringify(next));
+        await draw();
+    };
     const sectionTitles = () => [...container.querySelectorAll('h4')].map((h) => h.textContent);
     const rowLabels = () => [...container.querySelectorAll('span.w-14')].map((span) => span.textContent?.trim() ?? '');
     const rowsIn = (section: string) => {
@@ -112,15 +125,17 @@ async function mount(
         const field = input(placeholder);
         await act(async () => field.dispatchEvent(new Event('focusout', { bubbles: true })));
     };
-    // A row's control sits beside its label span.
-    const row = (label: string) => {
-        const span = [...container.querySelectorAll('span.w-14')].find((s) => s.textContent?.trim() === label);
+    // A row's control sits beside its label span. `section` tells apart a label two sections share, such as Type.
+    const row = (label: string, section?: string) => {
+        const heading = [...container.querySelectorAll('h4')].find((h) => h.textContent === section);
+        const scope = section === undefined ? container : heading?.parentElement;
+        const span = [...(scope?.querySelectorAll('span.w-14') ?? [])].find((s) => s.textContent?.trim() === label);
         const control = span?.nextElementSibling;
         if (!control) throw new Error(`no "${label}" row; saw ${rowLabels().join(', ')}`);
         return control as HTMLElement;
     };
-    const choose = async (label: string, option: string) => {
-        const trigger = row(label).querySelector('[data-slot="select-trigger"]');
+    const choose = async (label: string, option: string, section?: string) => {
+        const trigger = row(label, section).querySelector('[data-slot="select-trigger"]');
         if (!trigger) throw new Error(`"${label}" is not a select`);
         await act(async () => {
             trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
@@ -137,14 +152,16 @@ async function mount(
             item.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         });
     };
-    const options = async (label: string) => {
-        const trigger = row(label).querySelector('[data-slot="select-trigger"]');
+    const options = async (label: string, section?: string) => {
+        const trigger = row(label, section).querySelector('[data-slot="select-trigger"]');
         await act(async () => {
             trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
             trigger?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         });
         const list = [...document.querySelectorAll('[data-slot="select-content"]')].at(-1);
-        const texts = [...(list?.querySelectorAll('[role="option"]') ?? [])].map((el) => el.textContent?.trim());
+        const texts = [...(list?.querySelectorAll('[role="option"]') ?? [])].map(
+            (el) => `${el.textContent?.trim()}${el.hasAttribute('data-disabled') ? ' (disabled)' : ''}`,
+        );
         await act(async () => {
             document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         });
@@ -196,6 +213,7 @@ async function mount(
     };
     return {
         changes,
+        show,
         last,
         sectionTitles,
         rowLabels,
@@ -451,10 +469,12 @@ describe('ChartEditor', () => {
         expect(pie.row('Legend').textContent).toBe('Auto');
     });
 
-    test('the gridlines box turns the value gridlines off', async () => {
+    test('the gridlines box turns the value gridlines off, and back on is automatic again', async () => {
         const editor = await mount(sample('column'));
         await editor.click('Vertical axis: Gridlines');
         expect(editor.last().axes.y.gridlines.visible).toBe(false);
+        await editor.click('Vertical axis: Gridlines');
+        expect(editor.last().axes.y.gridlines.visible).toBeNull();
     });
 
     test('each axis section shows or hides its axis, one write a click', async () => {
@@ -752,23 +772,219 @@ describe('ChartEditor', () => {
         expect(released).toBe(1);
     });
 
-    test('the series look rows sit at the top of the Series and the Slices section and write their fields', async () => {
+    test('the look rows lead the Series section under its select, and the Slices section, and write their fields', async () => {
         const writes: Partial<ChartLook>[] = [];
-        const seriesLook = createElement(SeriesLookRows, {
-            charts: [FLAT_CHART_LOOK],
-            onChange: (patch: Partial<ChartLook>) => writes.push(patch),
-        });
-        const column = await mount(sample('column'), undefined, { seriesLook });
-        expect(column.rowsIn('Series').slice(0, 3)).toEqual(['Fill', 'Width', 'Sun']);
+        const onLookChange = (patch: Partial<ChartLook>) => writes.push(patch);
+        const column = await mount(sample('column'), undefined, { onLookChange });
+        expect(column.rowsIn('Series').slice(0, 4)).toEqual(['Series', 'Fill', 'Width', 'Sun']);
         await column.choose('Fill', 'Hachure');
         const width = column.row('Width').querySelector('input');
         if (!width) throw new Error('no Width field');
         await act(async () => width.focus());
         await type(width, '3');
 
-        const pie = await mount(sample('pie'), undefined, { seriesLook });
+        const pie = await mount(sample('pie'), undefined, { onLookChange });
         expect(pie.rowsIn('Slices').slice(0, 3)).toEqual(['Fill', 'Width', '300–400']);
         await pie.choose('Fill', 'None');
         expect(writes).toEqual([{ seriesFillStyle: 'hachure' }, { seriesStrokeWidth: 3 }, { seriesFillStyle: 'none' }]);
+    });
+});
+
+// The sample's hot star, its last series: a line in the combo, a column in the column chart.
+const HOT_STAR = 'Hot star';
+
+// The spec with the series' styles patched, by id.
+function styled(spec: ChartSpec, patches: Record<string, Partial<ChartSeriesStyle>>): ChartSpec {
+    const series = Object.entries(spec.series).map(([id, style]) => [id, { ...style, ...patches[id] }]);
+    return { ...spec, series: Object.fromEntries(series) };
+}
+
+// The first `count` series of the sample.
+function only(spec: ChartSpec, count: number): ChartSpec {
+    if (spec.data.source !== 'inline') throw new Error('the sample is inline');
+    const series = spec.data.series.slice(0, count);
+    return {
+        ...spec,
+        data: { ...spec.data, series },
+        series: Object.fromEntries(series.map(({ id }) => [id, spec.series[id]])),
+    };
+}
+
+describe('a combo in the chart editor', () => {
+    test('Combo is disabled under two drawn series', async () => {
+        const editor = await mount(only(sample('column'), 1));
+        expect(await editor.options('Type')).toEqual(['Bar', 'Column', 'Line', 'Area', 'Combo (disabled)', 'Pie']);
+        expect(await (await mount(only(sample('column'), 2))).options('Type')).toContain('Combo');
+    });
+
+    test('Stacking shows while a column or an area draws, reads mixed when they differ, and a pick writes both', async () => {
+        const combo = sample('combo');
+        expect((await mount(combo)).row('Stacking').textContent).toBe('None');
+        const mixed = styled(
+            { ...combo, plots: { ...combo.plots, column: { stacking: 'stacked' } } },
+            { 's-3': { type: 'area' } },
+        );
+        const editor = await mount(mixed);
+        expect(editor.row('Stacking').textContent).toBe('—');
+        await editor.choose('Stacking', '100%');
+        expect(editor.changes).toHaveLength(1);
+        expect([editor.last().plots.column.stacking, editor.last().plots.area.stacking]).toEqual([
+            'percent',
+            'percent',
+        ]);
+        expect(editor.row('Stacking').textContent).toBe('100%');
+        // Stored a column chart, but its series all draw lines.
+        const line = { type: 'line' as const };
+        const lines = styled(sample('column'), { 's-1': line, 's-2': line, 's-3': line });
+        expect((await mount(lines)).rowLabels()).not.toContain('Stacking');
+    });
+
+    test('the Series select lists All series and every series, and a picked one shows its own rows', async () => {
+        const editor = await mount(sample('combo'));
+        expect(await editor.options('Series')).toEqual(['All series', 'Sun', 'Bulb (incandescent)', HOT_STAR]);
+        expect(editor.row('Series').textContent).toBe('All series');
+        expect(editor.rowsIn('Series')).toEqual(['Series', 'Fill', 'Width', 'Sun', 'Bulb (incandescent)', HOT_STAR]);
+        await editor.choose('Series', HOT_STAR);
+        expect(editor.rowsIn('Series')).toEqual(['Series', 'Type', 'Axis', 'Width', 'Color']);
+        expect(editor.row('Type', 'Series').textContent).toBe('Line');
+        expect(editor.row('Axis').textContent).toBe('Left axis');
+        expect(editor.boxLabels()).toContain('Data labels');
+        // Only a line has a width of its own.
+        await editor.choose('Series', 'Sun');
+        expect(editor.rowsIn('Series')).toEqual(['Series', 'Type', 'Axis', 'Color']);
+        expect(editor.changes).toEqual([]);
+        await editor.choose('Series', 'All series');
+        expect(editor.rowsIn('Series')).toContain('Fill');
+    });
+
+    test('one series and a pie have no Series select; a bar chart has one, without Type or Axis', async () => {
+        expect((await mount(only(sample('column'), 1))).rowsIn('Series')).toEqual(['Fill', 'Width', 'Sun']);
+        const pie = await mount({ ...sample('column'), chart: { ...sample('column').chart, type: 'pie' } });
+        expect(pie.rowLabels()).not.toContain('Series');
+        const bar = await mount(sample('bar'));
+        await bar.choose('Series', 'Sun');
+        expect(bar.rowsIn('Series')).toEqual(['Series', 'Color']);
+    });
+
+    test("a picked series' Type is one write, and the chart's Type follows what draws", async () => {
+        const editor = await mount(sample('column'));
+        await editor.choose('Series', HOT_STAR);
+        expect(await editor.options('Type', 'Series')).toEqual(['Column', 'Line', 'Area']);
+        await editor.choose('Type', 'Line', 'Series');
+        expect(editor.changes).toEqual([styled(sample('column'), { 's-3': { type: 'line' } })]);
+        expect(editor.row('Type', 'Chart').textContent).toBe('Combo');
+        expect(editor.row('Series').textContent).toBe(HOT_STAR);
+        await editor.choose('Type', 'Column', 'Series');
+        expect(editor.last()).toEqual(sample('column'));
+        expect(editor.row('Type', 'Chart').textContent).toBe('Column');
+    });
+
+    test('a series moved to the right axis is one write and brings the Right vertical axis section', async () => {
+        const editor = await mount(sample('combo'));
+        expect(editor.sectionTitles()).toEqual(['Chart', 'Horizontal axis', 'Vertical axis', 'Series']);
+        await editor.choose('Series', HOT_STAR);
+        expect(await editor.options('Axis')).toEqual(['Left axis', 'Right axis']);
+        await editor.choose('Axis', 'Right axis');
+        expect(editor.changes).toEqual([styled(sample('combo'), { 's-3': { yAxis: 'y2' } })]);
+        expect(editor.sectionTitles()).toEqual([
+            'Chart',
+            'Horizontal axis',
+            'Vertical axis',
+            'Right vertical axis',
+            'Series',
+        ]);
+        expect(editor.rowsIn('Right vertical axis')).toEqual(editor.rowsIn('Vertical axis'));
+    });
+
+    test('the right axis section edits the second axis alone, its gridlines off until asked for', async () => {
+        const editor = await mount(styled(sample('combo'), { 's-3': { yAxis: 'y2' } }));
+        const before = editor.row('Min', 'Vertical axis').querySelector('input')?.value;
+        await editor.type('Right vertical axis title', 'Degrees');
+        const max = editor.row('Max', 'Right vertical axis').querySelector('input');
+        if (!max) throw new Error('no Max field');
+        await act(async () => max.focus());
+        await type(max, '40');
+        await editor.click('Right vertical axis: Gridlines');
+        const { y, y2 } = editor.last().axes;
+        expect(y).toEqual(sample('combo').axes.y);
+        expect(y2).toMatchObject({
+            title: { text: 'Degrees' },
+            scale: { min: null, max: 40 },
+            gridlines: { visible: true },
+        });
+        expect(editor.row('Min', 'Vertical axis').querySelector('input')?.value).toBe(before);
+        await editor.click('Right vertical axis: Gridlines');
+        expect(editor.last().axes.y2.gridlines.visible).toBeNull();
+        await editor.click('Right vertical axis: Show axis');
+        expect([editor.last().axes.y.visible, editor.last().axes.y2.visible]).toEqual([true, false]);
+    });
+
+    test('only the axis of a 100% stack reads its bounds as percents', async () => {
+        const combo = styled(sample('combo'), { 's-3': { yAxis: 'y2' } });
+        const { y, y2 } = combo.axes;
+        const editor = await mount({
+            ...combo,
+            plots: { ...combo.plots, column: { stacking: 'percent' } },
+            axes: {
+                ...combo.axes,
+                y: { ...y, scale: { ...y.scale, max: 0.5 } },
+                y2: { ...y2, scale: { ...y2.scale, max: 0.5 } },
+            },
+        });
+        expect(editor.row('Max', 'Vertical axis').querySelector('input')?.value).toBe('50');
+        expect(editor.row('Max', 'Right vertical axis').querySelector('input')?.value).toBe('0.5');
+    });
+
+    test('with every series on the right axis the Vertical axis section is gone', async () => {
+        const right = { yAxis: 'y2' as const };
+        const editor = await mount(styled(sample('column'), { 's-1': right, 's-2': right, 's-3': right }));
+        expect(editor.sectionTitles()).toEqual(['Chart', 'Horizontal axis', 'Right vertical axis', 'Series']);
+        expect(editor.box('Gridlines').dataset.state).toBe('checked');
+    });
+
+    test("a picked line's Width is its own, and the chart's width again when it is typed back", async () => {
+        const editor = await mount(sample('combo'), undefined, { look: { ...FLAT_CHART_LOOK, seriesStrokeWidth: 2 } });
+        await editor.choose('Series', HOT_STAR);
+        const width = editor.row('Width').querySelector('input');
+        if (!width) throw new Error('no Width field');
+        expect(width.value).toBe('2');
+        await act(async () => width.focus());
+        await type(width, '6');
+        expect(editor.changes).toEqual([styled(sample('combo'), { 's-3': { line: { smooth: false, widthPx: 6 } } })]);
+        await type(width, '2');
+        expect(editor.last()).toEqual(sample('combo'));
+    });
+
+    test('Data labels and Color write the picked series alone', async () => {
+        const editor = await mount(sample('combo'));
+        await editor.choose('Series', HOT_STAR);
+        await act(async () => editor.box('Data labels').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+        expect(editor.changes).toEqual([styled(sample('combo'), { 's-3': { labels: { visible: true } } })]);
+        expect(editor.box('Data labels').dataset.state).toBe('checked');
+        expect(editor.row('Color').textContent).toBe('Automatic');
+        await act(async () =>
+            editor
+                .row('Color')
+                .querySelector('button')
+                ?.dispatchEvent(new MouseEvent('click', { bubbles: true })),
+        );
+        const swatch = document.querySelector<HTMLButtonElement>('[data-slot="popover-content"] button[title^="#"]');
+        if (!swatch) throw new Error('the color popover has no swatch');
+        await act(async () => swatch.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+        expect(Object.values(editor.last().series).map(({ color }) => color)).toEqual([null, null, swatch.title]);
+        await editor.choose('Series', 'All series');
+        expect(editor.box('Data labels').dataset.state).toBe('indeterminate');
+    });
+
+    test('the pick falls back to All series when its series is gone', async () => {
+        const editor = await mount(sample('combo'));
+        await editor.choose('Series', HOT_STAR);
+        await editor.show(only(sample('combo'), 2));
+        expect(editor.row('Series').textContent).toBe('All series');
+        expect(editor.rowsIn('Series')).toEqual(['Series', 'Fill', 'Width', 'Sun', 'Bulb (incandescent)']);
+        // One left: no select, and the rows of all.
+        await editor.choose('Series', 'Sun');
+        await editor.show(only(sample('combo'), 1));
+        expect(editor.rowsIn('Series')).toEqual(['Fill', 'Width', 'Sun']);
     });
 });

@@ -1,6 +1,6 @@
 // The presets a chart is made from and switched to, such as Bar or Combo, and the edits of what its series draw: their
-// types, value axes and stacking. The panel's rows and Insert → Chart call these, so every chart spells a mix of types
-// one way. Each edit also fixes what the switch would break: the order of the categories when the chart turns, and the
+// types, value axes and stacking, and an axis' gridlines. The panel's rows and Insert → Chart call these, so every chart
+// spells a mix of types one way. Each edit also fixes what the switch would break: the order of the categories when the chart turns, and the
 // bounds of an axis that starts or stops showing shares.
 
 import type {
@@ -16,6 +16,7 @@ import type {
 import { CHART_VALUE_AXIS_IDS } from '../types/chart';
 import { chartSpecChange } from './change';
 import {
+    automaticChartGridlines,
     chartReversed,
     chartSeriesStyle,
     chartSeriesType,
@@ -99,6 +100,12 @@ export function chartStackingChange(spec: ChartSpec, stacking: ChartStacking): C
         spec,
         types.reduce((next, type) => withStacking(next, type, stacking), spec),
     );
+}
+
+// A pick equal to the automatic value stores null, so the gridlines still follow the axes the series move to.
+export function chartGridlinesChange(spec: ChartSpec, axis: ChartValueAxisId, visible: boolean): ChartSpecChange {
+    const value = visible === automaticChartGridlines(spec, axis) ? null : visible;
+    return [{ op: 'set', path: ['axes', axis, 'gridlines', 'visible'], value }];
 }
 
 // Google's combo: the first half of the drawn series, rounded up, are columns and the rest lines. A chart that already
