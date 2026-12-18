@@ -138,12 +138,7 @@ export function MarkdownToolbarButtons({ editor, sourceMode, onToggleSource }: M
                         </AppBarMenu>
 
                         <AppBarMenu label="Insert">
-                            <DropdownMenuItem
-                                onClick={() => {
-                                    const url = window.prompt('URL');
-                                    if (url) editor.chain().focus().setLink({ href: url }).run();
-                                }}
-                            >
+                            <DropdownMenuItem onClick={() => promptForLink(editor)}>
                                 <Link className="h-4 w-4" /> Link
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => editor.chain().focus().setHorizontalRule().run()}>
@@ -268,10 +263,7 @@ export function MarkdownToolbarButtons({ editor, sourceMode, onToggleSource }: M
                         <TooltipButton
                             icon={Link}
                             tooltipText="Link"
-                            onClick={() => {
-                                const url = window.prompt('URL');
-                                if (url) editor.chain().focus().setLink({ href: url }).run();
-                            }}
+                            onClick={() => promptForLink(editor)}
                             preventFocusLoss
                             active={editor.isActive('link')}
                         />
@@ -298,4 +290,13 @@ export function MarkdownToolbarButtons({ editor, sourceMode, onToggleSource }: M
             )}
         </>
     );
+}
+
+// With the caret inside a link, the whole link gets the new address.
+function promptForLink(editor: Editor) {
+    const url = window.prompt('URL');
+    if (!url) return;
+    const chain = editor.chain().focus();
+    if (editor.isActive('link')) chain.extendMarkRange('link');
+    chain.setLink({ href: url }).run();
 }

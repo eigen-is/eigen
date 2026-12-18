@@ -116,3 +116,23 @@ test('in a Markdown file, text typed after a pasted URL is no part of the link',
     expect(editable?.querySelector('a')?.textContent).toBe('https://eigen.is');
     expect(editable?.textContent).toBe('https://eigen.is. More');
 });
+
+test.each([
+    ['in a link gives that link the new address', 3, 'docs', ' here'],
+    ['after a link puts the address in as a link of its own', 5, 'docshttps://new.example', ' here'],
+])('in a Markdown file, Link with the caret %s', async (_case, at, linked, plain) => {
+    content = { content: '[docs](https://eigen.is) here', etag: '"opened"', editMode: 'markdown' };
+    // Wide enough for the toolbar's buttons, which a narrow window folds into menus.
+    const { innerWidth, prompt } = window;
+    window.innerWidth = 1400;
+    window.prompt = () => 'https://new.example';
+    await editFile('notes.md');
+    const editable: (HTMLElement & { editor?: Editor }) | null = document.querySelector('.ProseMirror');
+    await act(async () => void editable?.editor?.commands.setTextSelection(at));
+    await act(async () => document.querySelector<HTMLElement>('button[aria-label="Link"]')?.click());
+    Object.assign(window, { innerWidth, prompt });
+    const links = [...(editable?.querySelectorAll('a') ?? [])];
+    expect(links.map((a) => a.textContent).join('')).toBe(linked);
+    expect(links.at(-1)?.getAttribute('href')).toBe('https://new.example');
+    expect(editable?.textContent).toBe(`${linked}${plain}`);
+});

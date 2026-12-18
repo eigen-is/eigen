@@ -2,28 +2,23 @@
 // copy, edit and remove, as the sheet's link card offers them. A right-click on a link opens the menu even with no
 // selection, which would otherwise leave the browser's own menu.
 
-import { getMarkRange } from '@tiptap/core';
 import type { Editor } from '@tiptap/react';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import { webLinkHref } from '@workspace/lib/validation';
 import type { MenuSectionsProps } from '@workspace/ui/components/context-menu';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { Copy, ExternalLink, Pencil, Unlink } from 'lucide-react';
+import type { DocLink } from './link-dialog';
+import { linkAt } from './link-dialog';
 
-export type LinkAtPointer = { from: number; to: number; href: string };
-
-export function linkAtPointer(editor: Editor, event: MouseEvent): LinkAtPointer | null {
-    const type = editor.schema.marks['link'];
+export function linkAtPointer(editor: Editor, event: MouseEvent): DocLink | null {
     const onLink = event.target instanceof Element && event.target.closest('a') != null;
     const at = onLink && editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
-    const range = type && at && getMarkRange(editor.state.doc.resolve(at.pos), type);
-    if (!range) return null;
-    const href = editor.state.doc.nodeAt(range.from)?.marks.find((mark) => mark.type === type)?.attrs['href'];
-    return href ? { ...range, href } : null;
+    return at ? linkAt(editor, at.pos) : null;
 }
 
 // onEdit opens the link dialog on the link.
-export function linkMenuSections(editor: Editor, link: LinkAtPointer, onEdit: () => void): MenuSectionsProps {
+export function linkMenuSections(editor: Editor, link: DocLink, onEdit: () => void): MenuSectionsProps {
     const opens = webLinkHref(link.href);
     return {
         open: opens && (
