@@ -395,8 +395,31 @@ describe('A move another owner refuses', () => {
     });
 });
 
+describe('A move that failed once its copy was stored', () => {
+    test('finishes on a retry, with one copy and one invitation', async () => {
+        const heard = listen();
+        const series = await weekly(mover, own, { data: { attendees: [guest(MAILED)] } });
+        await heard(series);
+        const before = await rowsOf(oliviaCal);
+        const ask = relay.askHome;
+        spyOn(relay, 'askHome').mockImplementationOnce(async (ownerId, kind, question) => {
+            await ask(ownerId, kind, question);
+            throw new Error('The answer was lost');
+        });
+        const body = { targetCalendarId: oliviaCal.id, targetOwnerId: oliviaCal.owner, etag: series.etag };
+        expect((await move(mover, own, series.id, body)).status).toBe(500);
+        expect(await seriesIn(own, series.uid)).not.toEqual([]);
+
+        expect((await move(mover, own, series.id, body)).status).toBe(200);
+        const copies = (await rowsOf(oliviaCal)).filter((row) => !before.some((known) => known.uid === row.uid));
+        expect(copies).toHaveLength(1);
+        expect(await seriesIn(own, series.uid)).toEqual([]);
+        expect(await heard(series)).toEqual([`${MAILED} CANCEL series old`, `${MAILED} REQUEST series new`]);
+    });
+});
+
 describe('Two moves of one event at once', () => {
-    test('the same move sent twice stores one copy, invites its guests once, and the second is a 409', async () => {
+    test('the same move sent twice stores one copy, invites its guests once, and the second is a 412', async () => {
         const heard = listen();
         const series = await weekly(mover, own, { data: { attendees: [guest(MAILED)] } });
         await heard(series);
@@ -406,7 +429,7 @@ describe('Two moves of one event at once', () => {
         const both = Promise.all([move(mover, own, series.id, body), move(mover, own, series.id, body)]);
         await arrived;
         release();
-        expect((await both).map((res) => res.status).toSorted()).toEqual([200, 409]);
+        expect((await both).map((res) => res.status).toSorted()).toEqual([200, 412]);
         const copies = (await rowsOf(oliviaCal)).filter((row) => !before.some((known) => known.uid === row.uid));
         expect(copies).toHaveLength(1);
         expect(await seriesIn(own, series.uid)).toEqual([]);

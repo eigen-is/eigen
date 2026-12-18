@@ -86,21 +86,25 @@ export async function addResource(
     calendarId: string,
     resource: ICAL.Component,
     user?: User,
+    moved = false,
 ): Promise<CalendarEvent> {
     // The checks that decide which resource is written run inside the lock.
-    const after = await calendar.writeLock.run(async () => {
+    const { after, held } = await calendar.writeLock.run(async () => {
         // A resource under a calendar nobody owns any more would dangle on its foreign key.
         if (!calendar.calendarRow(calendarId)) throw new ApiError(404, 'Calendar not found');
         keepOrganizers(resource, organizerOf(calendar.home, user), writeContext(true));
         const prepared = prepareResource(calendarId, resource, null);
-        if (uidHolder(calendar, calendarId, prepared.uid)) {
-            throw new ApiError(409, 'An event with this UID already exists');
-        }
+        // A move's UID is that move's alone, so a copy held under it was stored by a try that failed later: the retry
+        // takes it and goes on to leave its source.
+        const held = uidHolder(calendar, calendarId, prepared.uid);
+        if (held && !moved) throw new ApiError(409, 'An event with this UID already exists');
         // Eigen mints every name it writes: a UID is its author's string and may carry `/`, `..` or quotes.
-        await calendar.writeResource({ calendarId, uri: `${crypto.randomUUID()}.ics`, prepared, creditBytes: 0 });
-        const [lead] = prepared.rows.filter((row) => !row.parentEventId);
-        return seriesOf(calendar, requireEvent(calendar, lead.id));
+        const uri = `${crypto.randomUUID()}.ics`;
+        if (!held) await calendar.writeResource({ calendarId, uri, prepared, creditBytes: 0 });
+        const [lead] = held ? leadsOf(calendar, held.id) : prepared.rows.filter((row) => !row.parentEventId);
+        return { after: seriesOf(calendar, requireEvent(calendar, lead.id)), held };
     });
+    if (held) return after.master;
 
     calendar.announce(SSEventType.CALENDAR_EVENT_CREATED, calendarId);
     if (user && !after.master.invitation) tellGuests(calendar.home, user, null, after).catch(console.error);
@@ -227,7 +231,7 @@ export async function moveToOwner(
         }
         // The Home that stores the copy organizes it, and someone else's invitation goes without its guests.
         const dropped = ['organizer', EIGEN.organizerEvent, EIGEN.organizerUser, ...(invitation ? ['attendee'] : [])];
-        // The same move sent twice copies under one UID, so the target's UID check refuses the second unwritten.
+        // One move of one version copies under one UID, so sent twice or retried the target stores it once.
         const uid = Bun.randomUUIDv5(resource.etag, resource.id);
         return { ics: serializeResource(copyResource(file, uid, dropped)), etag: resource.etag };
     });
@@ -236,19 +240,14 @@ export async function moveToOwner(
         ics,
         mover: user,
     });
-    // Each series of the file leaves, as a copy of single dates holds one per date.
     const deleted = await calendar.writeLock.run(async () => {
         const resource = resourceOf(calendar, id);
         // Gone, moved or changed since the copy was read, it stays, and so does the copy.
         if (resource?.calendarId !== calendarId) throw new ApiError(412, 'Event was changed elsewhere');
         assertEtag(resource, etag);
-        const leads = calendar.db
-            .select({ id: schema.events.id })
-            .from(schema.events)
-            .where(and(eq(schema.events.resourceId, resource.id), isNull(schema.events.parentEventId)))
-            .all();
         const written: Written[] = [];
-        for (const lead of leads) written.push(await writeSeries(calendar, calendarId, lead.id, {}, null, user));
+        for (const lead of leadsOf(calendar, resource.id))
+            written.push(await writeSeries(calendar, calendarId, lead.id, {}, null, user));
         return written;
     });
     tellDeleted(calendar, calendarId, deleted, user);
@@ -459,9 +458,18 @@ function assertEtag(resource: StoredResource, expectedEtag: string | undefined):
     }
 }
 
-function uidHolder(calendar: Calendar, calendarId: string, uid: string): { uri: string } | undefined {
+// The top-level events of one file: its series, or each date of a copy that holds single dates only.
+function leadsOf(calendar: Calendar, resourceId: string): { id: string }[] {
     return calendar.db
-        .select({ uri: schema.resources.uri })
+        .select({ id: schema.events.id })
+        .from(schema.events)
+        .where(and(eq(schema.events.resourceId, resourceId), isNull(schema.events.parentEventId)))
+        .all();
+}
+
+function uidHolder(calendar: Calendar, calendarId: string, uid: string): { id: string } | undefined {
+    return calendar.db
+        .select({ id: schema.resources.id })
         .from(schema.resources)
         .where(and(eq(schema.resources.calendarId, calendarId), eq(schema.resources.uid, uid)))
         .get();
