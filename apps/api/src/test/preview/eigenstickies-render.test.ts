@@ -200,6 +200,18 @@ describe('a card in the preview', () => {
         expect(body).not.toMatch(/evil\.example|javascript:|alert|display:none/);
     });
 
+    test('a description whose markup closes its own wrappers stays inside its card', () => {
+        const breakout =
+            '<li><div><section><li>x</li></section></div><a href="https://evil.example">out</a><input></li>';
+        const { document } = renderCards({
+            t1: card({ description: breakout.repeat(5) }),
+            t2: card({ title: 'Next' }),
+        });
+        expect(document.querySelectorAll('.board-cards > .board-card')).toHaveLength(2);
+        expect(document.querySelectorAll('[inert] a')).toHaveLength(5);
+        expect(document.querySelectorAll('a:not([inert] *), input:not([inert] *)')).toHaveLength(0);
+    });
+
     test('a checklist keeps its boxes and shows how far it is done', () => {
         const item = (checked: boolean, text: string) =>
             `<li data-checked="${checked}" data-type="taskItem"><label><input type="checkbox"${checked ? ' checked="checked"' : ''}><span></span></label><div><p>${text}</p></div></li>`;

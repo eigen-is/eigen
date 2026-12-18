@@ -229,8 +229,11 @@ const CARD_ONLY: SanitizeConfig = {
 // A comment card's description, for a preview that draws it. An input is a checklist's box and nothing else, so one a
 // peer wrote as a password field or a button comes out as a box too.
 export function sanitizeCardHtml(html: string): string {
-    DOMPurify.addHook('uponSanitizeElement', (node, { tagName }) => {
+    DOMPurify.addHook('uponSanitizeElement', (node, { tagName, allowedTags }) => {
         if (tagName === 'input' && isElement(node)) node.setAttribute('type', 'checkbox');
+        // An <li> inside another with no list between closes the outer one when the preview is parsed again, and the
+        // tags after it then close the card around it.
+        if (tagName === 'li') allowedTags['li'] = /^(UL|OL)$/.test(node.parentNode?.nodeName ?? '');
     });
     try {
         return sanitizeExportHtml(html, CARD_ONLY);
