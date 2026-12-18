@@ -37,7 +37,6 @@ import type {
 import { ApiError, newSyncGen, payloadTooLarge } from '../core';
 import type { Home } from '../home';
 import { atHome } from '../home';
-import { parseResource } from '../ical';
 import type { Revision } from '../ical/ical-component';
 import type { ParsedEvent } from '../ical/ical-parse';
 import type { User } from '../user';
@@ -45,6 +44,7 @@ import type { PutResourceOptions, ResourceRow } from './dav-store';
 import * as davStore from './dav-store';
 import { CALENDAR_DB_CONFIG } from './db-config';
 import * as events from './events';
+import type { MovedIn } from './home-calls';
 import * as invitations from './invitations';
 import type { JoinedEvent } from './mappers';
 import { dbCalendarToCalendarItem, toEvent } from './mappers';
@@ -483,9 +483,9 @@ export class Calendar {
         return events.moveToOwner(this, calendarId, id, target, input, user, expectedEtag);
     }
 
-    // The file of a series another owner's Home moved here, stored as a new event this Home organizes.
-    public async storeMovedEvent(calendarId: string, ics: string, mover: User): Promise<CalendarEvent> {
-        return events.addResource(this, calendarId, parseResource(ics), mover, true);
+    // A series another owner's Home moves here, for this Home to organize, or null when its mover may not write here.
+    public async storeMovedEvent(moved: MovedIn): Promise<CalendarEvent | null> {
+        return events.storeMoved(this, moved);
     }
 
     // A whole `.ics` into one calendar of this Home, each series written through the store a device sync takes.
