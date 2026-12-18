@@ -1,6 +1,12 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
-import { chartColor, DEFAULT_CHART_SERIES_STYLE, MAX_CHART_POINTS, MAX_CHART_SERIES } from '@workspace/lib/charts';
+import {
+    chartColor,
+    DEFAULT_CHART_SERIES_STYLE,
+    defaultChartSpec,
+    MAX_CHART_POINTS,
+    MAX_CHART_SERIES,
+} from '@workspace/lib/charts';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import type { ChartSpec } from '@workspace/lib/types/chart';
@@ -105,7 +111,6 @@ describe('a bar chart', () => {
             legend: { position: 'right' },
             axes: {
                 x: {
-                    kind: null,
                     title: { text: '' },
                     visible: true,
                     gridlines: { visible: false },
@@ -113,13 +118,13 @@ describe('a bar chart', () => {
                     scale,
                 },
                 y: {
-                    kind: null,
                     title: { text: '' },
                     visible: true,
-                    gridlines: { visible: true },
+                    gridlines: { visible: null },
                     labels: { format: null },
                     scale,
                 },
+                y2: defaultChartSpec('column', { source: 'inline', categories: [], series: [] }).axes.y2,
             },
             plots: { column: { stacking: 'none' }, line: {}, area: { stacking: 'none', fillOpacity: 30 }, pie: {} },
             series: { 'x-0': styled(ACCENTS[0]), 'x-1': styled(ACCENTS[1]) },
@@ -297,7 +302,7 @@ describe('a line chart', () => {
         const marked = spec(space(line('standard', '<c:smooth val="1"/>', '<c:marker val="1"/>') + AXES));
         expect(marked.series['x-0']).toEqual({
             ...styled(ACCENTS[0]),
-            line: { smooth: true },
+            line: { smooth: true, widthPx: null },
             marker: { visible: true },
         });
         // No markers is a line's own, stored as null.

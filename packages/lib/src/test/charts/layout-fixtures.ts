@@ -72,13 +72,12 @@ const DEFAULT_AXES = defaultChartSpec('column', { source: 'inline', categories: 
 export type AxisPatch = { [K in keyof ChartAxis]?: ChartAxis[K] extends object ? Partial<ChartAxis[K]> : ChartAxis[K] };
 export type SpecPatch = Partial<Omit<ChartSpec, 'chart' | 'axes'>> & {
     chart?: Partial<ChartSpec['chart']>;
-    axes?: Partial<Record<'x' | 'y', AxisPatch>>;
+    axes?: Partial<Record<keyof ChartSpec['axes'], AxisPatch>>;
 };
 
 // An axis the patch names lays over the untitled default, not the sample's titled one.
 function axisOver(axis: ChartAxis, patch: AxisPatch): ChartAxis {
     return {
-        kind: patch.kind ?? axis.kind,
         title: { ...axis.title, ...patch.title },
         visible: patch.visible ?? axis.visible,
         gridlines: { ...axis.gridlines, ...patch.gridlines },
@@ -105,15 +104,22 @@ export function sampleData(chart: Drawn): ChartData {
 
 export function layout(drawn: Drawn, patch: SpecPatch = {}, options: Options = {}): ChartLayout {
     const sample = sampleChartSpec(preset(drawn));
+    const data = options.data ?? sampleData(drawn);
     const { chart, axes, ...rest } = patch;
-    const axis = (id: 'x' | 'y') => {
+    const axis = (id: keyof ChartSpec['axes']) => {
         const over = axes?.[id];
         return over ? axisOver(DEFAULT_AXES[id], over) : sample.axes[id];
     };
     return layoutChart({
         id: 'c1',
-        spec: { ...sample, ...rest, chart: { ...sample.chart, ...chart }, axes: { x: axis('x'), y: axis('y') } },
-        data: options.data ?? sampleData(drawn),
+        spec: {
+            ...sample,
+            ...rest,
+            chart: { ...sample.chart, ...chart },
+            axes: { x: axis('x'), y: axis('y'), y2: axis('y2') },
+            data: { source: 'inline', ...data },
+        },
+        data,
         width: options.width ?? 640,
         height: options.height ?? 400,
         look: { ...LOOK, ...options.look },

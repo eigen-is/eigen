@@ -182,7 +182,7 @@ describe('writeChart with range data', () => {
 
     test('a line chart keeps its markers and smooth lines', () => {
         const series = {
-            's-1': styled(null, { marker: { visible: true }, line: { smooth: true } }),
+            's-1': styled(null, { marker: { visible: true }, line: { smooth: true, widthPx: null } }),
             's-2': styled('#112233'),
         };
         const spec = rangeSpec('line', { series });
@@ -216,6 +216,7 @@ describe('writeChart with range data', () => {
                 legend: { position: legend },
                 chart: { blanks: 'span', fontFamily: 'Source Serif' },
                 axes: {
+                    ...DEFAULT_AXES,
                     x: { ...x, title: { text: 'Region' }, visible: false, scale: { ...x.scale, reversed: true } },
                     y: {
                         ...y,
@@ -932,7 +933,7 @@ describe('an area chart', () => {
 
     test('an area series writes no marker and no smooth line, which the schema has no place for', () => {
         const spec = areaSpec({
-            series: { 's-1': styled(null, { marker: { visible: true }, line: { smooth: true } }) },
+            series: { 's-1': styled(null, { marker: { visible: true }, line: { smooth: true, widthPx: null } }) },
         });
         const xml = root(writeChart(spec, { ranges, look: FLAT_CHART_LOOK, frame: FRAME }));
         expect([find(xml, 'marker').length, find(xml, 'smooth').length]).toEqual([0, 0]);

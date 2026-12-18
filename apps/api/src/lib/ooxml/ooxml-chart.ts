@@ -273,7 +273,10 @@ function chartSpec(
         return {
             ...DEFAULT_CHART_SERIES_STYLE,
             color: auto(fills.colors[index], chartColor(index)),
-            line: { smooth: type === 'line' && isOnElement(child(ser, 'smooth')) === true },
+            line: {
+                ...DEFAULT_CHART_SERIES_STYLE.line,
+                smooth: type === 'line' && isOnElement(child(ser, 'smooth')) === true,
+            },
             marker: { visible: auto(marked, chartMarkers(DEFAULT_CHART_SERIES_STYLE)) },
             labels: { visible: labeled(ser) },
         };
@@ -295,7 +298,7 @@ function chartSpec(
     const blanks =
         CHART_BLANKS.find((option) => option === (dispBlanksAs ? (val(dispBlanksAs) ?? 'zero') : 'gap')) ?? 'gap';
     const defaults = defaultChartSpec(type, { source: 'inline', categories: [], series: [] });
-    const { x, y } = defaults.axes;
+    const { x, y, y2 } = defaults.axes;
     const placement = PLACEMENT_BY_CROSS_BETWEEN.get(val(child(valueAxis, 'crossBetween')) ?? '');
     const legend = legendPosition(child(chart, 'legend'));
     const presentation: Omit<ChartSpec, 'title' | 'points' | 'data'> = {
@@ -325,7 +328,7 @@ function chartSpec(
                 visible: visible(valueAxis),
                 // A pie has no value axis, so it keeps its type's gridlines.
                 gridlines: {
-                    visible: valueAxis ? child(valueAxis, 'majorGridlines') !== undefined : y.gridlines.visible,
+                    visible: valueAxis ? auto(child(valueAxis, 'majorGridlines') !== undefined, true) : null,
                 },
                 labels: { format: format && format !== 'General' ? chartLabel(format) : null },
                 scale: {
@@ -334,6 +337,7 @@ function chartSpec(
                     max: numberOf(val(child(scaling, 'max'))),
                 },
             },
+            y2,
         },
         plots: {
             ...defaults.plots,

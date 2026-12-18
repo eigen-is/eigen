@@ -11,6 +11,7 @@ import {
     CHART_TITLE_SCALE,
     chartColor,
     chartFontSize,
+    chartGridlines,
     chartLegendPosition,
     chartMarkers,
     chartPlacement,
@@ -317,7 +318,7 @@ function groupXml(spec: ChartSpec, marks: Marks, sources: Source[]): string {
     const bars = stacked ? 1 : spec.data.series.length;
     const gap = Math.min(MAX_GAP_WIDTH, Math.round((100 * bars * (1 - BAR_GROUP_WIDTH)) / BAR_GROUP_WIDTH));
     return [
-        `<c:barChart><c:barDir val="${isHorizontalChart(spec.chart) ? 'bar' : 'col'}"/>`,
+        `<c:barChart><c:barDir val="${isHorizontalChart(spec) ? 'bar' : 'col'}"/>`,
         `<c:grouping val="${GROUPING_BY_STACKING.get(stacking)}"/><c:varyColors val="0"/>${series}`,
         `<c:gapWidth val="${gap}"/>${stacked ? '<c:overlap val="100"/>' : ''}${axes}</c:barChart>`,
     ].join('');
@@ -394,7 +395,7 @@ function markShapeXml(color: string, { width, style }: Marks): string {
 // category axis has the value axis cross it at that end, so the value axis stays where Eigen draws it.
 function axesXml(spec: ChartSpec, look: ChartLook, width: number, size: number): string {
     const { x: categoryAxis, y: valueAxis } = spec.axes;
-    const sideways = isHorizontalChart(spec.chart);
+    const sideways = isHorizontalChart(spec);
     const maxMin = categoryAxis.scale.reversed ?? sideways;
     const stroke = (opacity = 1) => lineXml(width, look.axisColor, { opacity });
     const deleted = (visible: boolean) => `<c:delete val="${visible ? 0 : 1}"/>`;
@@ -415,7 +416,7 @@ function axesXml(spec: ChartSpec, look: ChartLook, width: number, size: number):
         `<c:crossAx val="${VALUE_AXIS}"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`,
         `<c:valAx><c:axId val="${VALUE_AXIS}"/>${scaling('minMax', bounds)}${deleted(valueAxis.visible)}`,
         `<c:axPos val="${sideways ? 'b' : 'l'}"/>`,
-        valueAxis.gridlines.visible
+        chartGridlines(spec, 'y')
             ? `<c:majorGridlines><c:spPr>${stroke(GRIDLINE_OPACITY / 100)}</c:spPr></c:majorGridlines>`
             : '',
         axisTitleXml(valueAxis.title.text, !sideways, size),

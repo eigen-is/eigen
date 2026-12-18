@@ -601,7 +601,11 @@ describe('line', () => {
     });
 
     test('smooth draws round, markers are ellipses in the series color', () => {
-        const out = lineOf('span', { color: '#1baf7a', marker: { visible: true }, line: { smooth: true } });
+        const out = lineOf('span', {
+            color: '#1baf7a',
+            marker: { visible: true },
+            line: { smooth: true, widthPx: null },
+        });
         expect(lines(out, 'line')[0].roundness).toBe('round');
         expect(lines(out, 'line')[0].strokeColor).toBe('#1baf7a');
         expect(
@@ -1244,7 +1248,10 @@ describe('area', () => {
 
     test('an area draws no markers and no smooth line, whatever its series say', () => {
         const styles = Object.fromEntries(
-            data.series.map(({ id }) => [id, style({ marker: { visible: true }, line: { smooth: true } })]),
+            data.series.map(({ id }) => [
+                id,
+                style({ marker: { visible: true }, line: { smooth: true, widthPx: null } }),
+            ]),
         );
         const out = layout('area', { ...bare, series: styles }, { data });
         expect(ofPart(out, 'marker')).toEqual([]);

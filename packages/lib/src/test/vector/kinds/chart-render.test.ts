@@ -50,10 +50,10 @@ const SHARES_SPEC: ChartSpec = {
         series: [{ id: 's-1', name: 'Share', values: [0.1, 0.25] }],
     },
 };
-const { x: X_AXIS, y: Y_AXIS } = SHARES_SPEC.axes;
+const { y: Y_AXIS } = SHARES_SPEC.axes;
 const PERCENT_SPEC: ChartSpec = {
     ...SHARES_SPEC,
-    axes: { x: X_AXIS, y: { ...Y_AXIS, labels: { ...Y_AXIS.labels, format: '0%' } } },
+    axes: { ...SHARES_SPEC.axes, y: { ...Y_AXIS, labels: { ...Y_AXIS.labels, format: '0%' } } },
 };
 
 const svgOf = (spec: ChartSpec | null, data?: ChartData | 'ref' | 'too-many-points'): string =>

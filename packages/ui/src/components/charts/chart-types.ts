@@ -2,7 +2,7 @@
 // Insert → Chart. A row is a preset of a type and its orientation, so Bar and Column are two rows of one type.
 
 import { isHorizontalChart } from '@workspace/lib/charts';
-import type { ChartPreset } from '@workspace/lib/types/chart';
+import type { ChartPreset, ChartSpec } from '@workspace/lib/types/chart';
 import type { LucideIcon } from 'lucide-react';
 import { ChartArea, ChartBar, ChartColumn, ChartLine, ChartPie } from 'lucide-react';
 
@@ -22,6 +22,6 @@ export const CHART_TYPE_ROWS: Record<ChartTypeName, { label: string; icon: Lucid
 export const CHART_TYPE_OPTIONS = CHART_TYPE_NAMES.map((value) => ({ value, ...CHART_TYPE_ROWS[value] }));
 
 // The row a chart reads as: Bar for a column chart on its side, else its type's.
-export function chartTypeName(chart: ChartPreset): ChartTypeName {
-    return isHorizontalChart(chart) ? 'bar' : chart.type;
+export function chartTypeName(spec: ChartSpec): ChartTypeName {
+    return isHorizontalChart(spec) ? 'bar' : spec.chart.type;
 }

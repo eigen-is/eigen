@@ -8,7 +8,7 @@ import type { ChartLabel, ChartShape, ChartSpec } from '../types/chart';
 import type { VectorLinearElement } from '../vector/types';
 import type { Context, Frame } from './context';
 import { LABEL_SHARE } from './context';
-import { chartPlacement, chartReversed, chartStacking, isHorizontalChart } from './defaults';
+import { chartGridlines, chartPlacement, chartReversed, chartStacking, isHorizontalChart } from './defaults';
 import { fit, hideCrowded, keepUntouched, label, measure } from './labels';
 import type { PaintedSeries, ValueLabel, ValueText } from './marks';
 import { barMarks, lineMarks } from './marks';
@@ -42,7 +42,7 @@ export function layoutCartesian(
     const { lineHeight: lh, gap, fontSize } = ctx;
     const { type, blanks } = spec.chart;
     const { x, y } = spec.axes;
-    const horizontal = isHorizontalChart(spec.chart);
+    const horizontal = isHorizontalChart(spec);
     // A line or an area plots points along the category axis, on the ticks or between them; a bar needs its band.
     const points = type === 'line' || type === 'area';
     const onTicks = points && chartPlacement(spec) === 'onTicks';
@@ -201,7 +201,8 @@ export function layoutCartesian(
         }
         // The baseline draws zero's line; without it a gridline does, as Office keeps its 0 line. Every tick keeps
         // its gridline, its label hidden or not.
-        if (y.gridlines.visible && (t !== zero || !showNames)) shapes.push(rule(`gridline:${i}`, at, GRIDLINE_OPACITY));
+        if (chartGridlines(spec, 'y') && (t !== zero || !showNames))
+            shapes.push(rule(`gridline:${i}`, at, GRIDLINE_OPACITY));
     }
     ctx.labels.push(...hideCrowded(ctx, tickLabels, Math.max(0, axis.ticks.indexOf(zero))));
     const valueLabels: ValueLabel[] = [];

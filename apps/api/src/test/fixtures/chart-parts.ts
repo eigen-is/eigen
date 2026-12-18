@@ -42,6 +42,6 @@ export function withDataLabels(spec: ChartSpec, ids: string[]): ChartSpec {
 // pie's, its values' format aside, which the values carry.
 export function axesOf(spec: ChartSpec): ChartSpec {
     if (spec.chart.type !== 'pie') return spec;
-    const { x, y } = DEFAULT_AXES;
-    return { ...spec, axes: { x, y: { ...y, labels: spec.axes.y.labels } } };
+    const { x, y, y2 } = DEFAULT_AXES;
+    return { ...spec, axes: { x, y: { ...y, labels: spec.axes.y.labels }, y2 } };
 }

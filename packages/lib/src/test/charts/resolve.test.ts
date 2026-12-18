@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
     chartPointIndex,
     chartSearchText,
+    chartSpecWrites,
     DEFAULT_CHART_SERIES_STYLE,
     defaultChartSpec,
     holdsUnknownChartData,
@@ -9,7 +10,9 @@ import {
     MAX_CHART_POINTS,
     MAX_CHART_SERIES,
     MAX_CHART_SPEC_BYTES,
+    newChartSpecParts,
     parseChartSpec,
+    readChartSpec,
     sampleChartSpec,
 } from '../../charts';
 import { chartFamily } from '../../charts/defaults';
@@ -36,6 +39,9 @@ describe('chartSearchText', () => {
             '800–900',
             '900–1000',
         ]);
+        const { axes } = chart();
+        const titled = chart({ axes: { ...axes, y2: { ...axes.y2, title: { text: 'Margin' } } } });
+        expect(chartSearchText(titled).split('\n')).toContain('Margin');
         expect(chartSearchText(null)).toBe('');
     });
 });
@@ -86,29 +92,57 @@ describe('parseChartSpec', () => {
         expect(parseChartSpec(stored({ axes: 'x' }))?.axes).toEqual(defaults.axes);
     });
 
-    test("an unknown axis kind reads null, the type's own, and an axis this build doesn't draw is left out", () => {
-        const axes = parseChartSpec(
-            stored({ axes: { x: { kind: 'date' }, y: { kind: 'log' }, y2: { kind: 'value', visible: false } } }),
-        )?.axes;
-        expect([axes?.x.kind, axes?.y.kind]).toEqual([null, null]);
-        expect(Object.keys(axes ?? {})).toEqual(['x', 'y']);
-        expect(parseChartSpec(stored({ axes: { x: { kind: 'value' } } }))?.axes.x.kind).toBe('value');
+    test('a chart saved by 0.5.x reads the same, and an edit keeps its axis kinds and x2 as stored', () => {
+        const axis = chart().axes.y;
+        const axes = {
+            x: { ...chart().axes.x, kind: null },
+            y: { ...axis, kind: 'value', gridlines: { visible: true } },
+            x2: { kind: 'category', visible: false },
+        };
+        const { stored: kept, spec } = readChartSpec({ ...newChartSpecParts(chart()), specAxes: JSON.stringify(axes) });
+        expect(spec).toEqual(chart({ axes: { ...chart().axes, y: { ...axis, gridlines: { visible: true } } } }));
+        const { specAxes } = chartSpecWrites(kept, [{ op: 'set', path: ['axes', 'y', 'visible'], value: false }]);
+        expect(JSON.parse(specAxes ?? '')).toEqual({ ...axes, y: { ...axes.y, visible: false } });
     });
 
-    test("a series' unknown type draws in the chart's, and a series on an axis this build doesn't draw draws on y", () => {
+    test('the second value axis reads as the first does, its defaults filled', () => {
+        const { y2 } = defaultChartSpec('column', chart().data).axes;
+        expect(parseChartSpec(stored({ axes: {} }))?.axes.y2).toEqual(y2);
+        expect(
+            parseChartSpec(stored({ axes: { y2: { title: { text: 'Margin' }, scale: { max: 1 } } } }))?.axes.y2,
+        ).toEqual({ ...y2, title: { text: 'Margin' }, scale: { ...y2.scale, max: 1 } });
+    });
+
+    test("a value axis' gridlines read null, automatic, unless stored on or off, and a category axis' read off", () => {
+        const visible = (id: 'x' | 'y' | 'y2', value: unknown) =>
+            parseChartSpec(stored({ axes: { [id]: { gridlines: { visible: value } } } }))?.axes[id].gridlines.visible;
+        for (const id of ['y', 'y2'] as const)
+            expect([true, false, null, 'yes', undefined].map((value) => visible(id, value))).toEqual([
+                true,
+                false,
+                null,
+                null,
+                null,
+            ]);
+        expect([visible('x', undefined), visible('x', null), visible('x', true)]).toEqual([false, false, true]);
+    });
+
+    test("a series' unknown type draws in the chart's, and a series on an unknown axis draws on y", () => {
         const style = (series: unknown) => parseChartSpec(stored({ series: { 's-1': series } }))?.series['s-1'];
         expect(style({ type: 'line' })?.type).toBe('line');
         expect(style({ type: 'area' })?.type).toBe('area');
         expect(style({ type: 'scatter' })?.type).toBeNull();
         expect(style({ type: 'bar' })?.type).toBeNull();
         expect(style({ plot: 'line' })?.type).toBeNull();
-        expect(style({ yAxis: 'y2' })?.yAxis).toBe('y');
+        expect(style({ yAxis: 'y2' })?.yAxis).toBe('y2');
         expect(style({ yAxis: 'y3' })?.yAxis).toBe('y');
         expect(style({ line: { smooth: true }, marker: { visible: true } })).toEqual({
             ...DEFAULT_CHART_SERIES_STYLE,
-            line: { smooth: true },
+            line: { smooth: true, widthPx: null },
             marker: { visible: true },
         });
+        const width = (widthPx: unknown) => style({ line: { widthPx } })?.line.widthPx;
+        expect([0, 3.5, -1, 1e9, '3', null].map(width)).toEqual([0, 3.5, 0, 100, null, null]);
         expect(style({ line: true, marker: 'circle' })).toEqual(DEFAULT_CHART_SERIES_STYLE);
         expect(style({ marker: { visible: false } })?.marker.visible).toBe(false);
         expect(style({ marker: { visible: 'no' } })?.marker.visible).toBeNull();
@@ -196,7 +230,11 @@ describe('parseChartSpec', () => {
         const { x, y } = chart().axes;
         for (const reversed of [true, false, null]) {
             const spec = chart({
-                axes: { x: { ...x, visible: false, scale: { ...x.scale, reversed } }, y: { ...y, visible: false } },
+                axes: {
+                    ...chart().axes,
+                    x: { ...x, visible: false, scale: { ...x.scale, reversed } },
+                    y: { ...y, visible: false },
+                },
             });
             expect(parseChartSpec(JSON.stringify(spec))).toEqual(spec);
         }
@@ -364,7 +402,10 @@ describe('parseChartSpec', () => {
             extra: 1,
             chart: { ...spec.chart, extra: 2 },
             axes: { ...spec.axes, y: { ...spec.axes.y, extra: 2, scale: { ...spec.axes.y.scale, extra: 2 } } },
-            series: { ...spec.series, 's-1': { ...spec.series['s-1'], extra: 2, line: { smooth: false, extra: 2 } } },
+            series: {
+                ...spec.series,
+                's-1': { ...spec.series['s-1'], extra: 2, line: { smooth: false, widthPx: null, extra: 2 } },
+            },
             points: { 's-1': { 0: { color: '#eb6834', extra: 2 } } },
             data: { ...spec.data, extra: 3, series: spec.data.series.map((s) => ({ ...s, extra: 4 })) },
         };

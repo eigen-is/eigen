@@ -5,6 +5,7 @@
 
 import {
     chartColor,
+    chartGridlines,
     chartPointColor,
     chartReversed,
     chartSeriesStyle,
@@ -98,7 +99,7 @@ export function ChartEditor({
     const stacking = chartStacking(spec, type);
     const pie = type === 'pie';
     // A bar chart lies on its side, so its value axis is the horizontal one.
-    const valueHorizontal = isHorizontalChart(spec.chart);
+    const valueHorizontal = isHorizontalChart(spec);
 
     // A pie's slices are its first series with values' points, so a range pie whose values were all deleted has none.
     // Without the sheet's resolved categories its slices go by number.
@@ -198,7 +199,7 @@ export function ChartEditor({
             <PropertyCheckbox
                 label="Gridlines"
                 aria-label={`${axis}: Gridlines`}
-                checked={y.gridlines.visible}
+                checked={chartGridlines(spec, 'y')}
                 onCheckedChange={(visible) => onChange([set(['axes', 'y', 'gridlines', 'visible'], visible)])}
             />
         </>
@@ -215,7 +216,12 @@ export function ChartEditor({
                 ? []
                 : [
                       set(['chart', 'orientation'], next.orientation),
-                      set(['axes', 'x', 'scale', 'reversed'], chartReversed(spec) ? !isHorizontalChart(next) : null),
+                      set(
+                          ['axes', 'x', 'scale', 'reversed'],
+                          chartReversed(spec)
+                              ? !isHorizontalChart({ ...spec, chart: { ...spec.chart, ...next } })
+                              : null,
+                      ),
                   ]),
             ...(carried && chartStacking(spec, next.type) !== stacking
                 ? [set(['plots', next.type, 'stacking'], stacking)]
@@ -229,7 +235,7 @@ export function ChartEditor({
             <PropertySection title="Chart">
                 <MergedSelect
                     label="Type"
-                    value={chartTypeName(spec.chart)}
+                    value={chartTypeName(spec)}
                     options={CHART_TYPE_OPTIONS}
                     onChange={(name) => setPreset(CHART_TYPE_ROWS[name].preset)}
                 />
