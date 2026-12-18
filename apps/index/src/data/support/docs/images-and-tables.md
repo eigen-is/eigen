@@ -5,7 +5,7 @@ type: how-to
 tags: [docs, images, charts, tables, formatting, editor]
 related: [docs/format-text, docs/get-started]
 order: 50
-updated: 2026-12-13
+updated: 2026-12-18
 ---
 
 Insert images, charts, and tables anywhere in a document. Images come from your device or from Drive. Charts start with sample data you then edit. Tables start as a 3×3 grid that you grow from there.
@@ -48,10 +48,12 @@ Right-click an image and choose **Download original image** to get the file at i
 ## Add a chart
 
 1. Place your cursor where you want the chart.
-2. Choose **Insert → Chart**, then **Bar**, **Column**, **Line**, **Area**, or **Pie**.
+2. Choose **Insert → Chart**, then **Bar**, **Column**, **Line**, **Area**, **Combo**, or **Pie**.
 3. The chart appears with sample data. Drag a handle to resize it.
 
 On a wide screen, selecting a chart opens the **Chart** panel. It places the chart as the **Image** panel places an image, and sets its **Type**, **Title**, **Legend**, axes, and colors. **Sketch** sets how rough the chart looks, from **Architect** (clean) to **Cartoonist**.
+
+To show one series as a line among columns, or on an axis of its own, see [Combine columns, lines, and areas](/support/sheets/add-a-chart#combine-columns-lines-and-areas). The steps are the same here.
 
 ### Edit the numbers
 
