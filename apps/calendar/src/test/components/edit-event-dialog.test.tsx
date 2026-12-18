@@ -1,14 +1,19 @@
 // Edit event keeps the dialog contract, and an emptied title says "Add a title" under the field. A guest typed but not
-// added is saved with the event, and a series shows no form until its master has loaded. Save or Enter in the title
-// saves a one-off event and closes it once. While the save runs,
-// Cancel and Escape wait, and a save the server refuses keeps the dialog open beside the hook's toast, with no
-// unhandled rejection. A series occurrence asks which events the change applies to, and a move to another owner asks
-// first, and each closes Edit event once its save is done. A move retried after a failed delete copies again.
-// "This event" saves the date's whole guest list, and "All events" from a date with its own list saves the series' own
-// list with only the guests added or removed there. Copying an invitation's guests saves nothing. A save hands back
-// what the server stored and where the occurrence starts now. An emptied date keeps the form and its old date.
+// added is saved with the event, and a series shows its form at once. Save or Enter in the title saves a one-off event
+// and closes it once. While the save runs, Cancel and Escape wait, and a save the server refuses keeps the dialog open
+// beside the hook's toast, with no unhandled rejection. A series occurrence asks which events the change applies to,
+// every date offers every scope, and each scope is one update of the series that names the date and sends only what
+// was typed. A save that mails guests asks first, for the guests of the dates it changes, and Cancel at either question
+// sends nothing and brings back the form. A move to another owner asks first, and each closes Edit event once its save
+// is done. A move retried after a failed delete copies again. Copying an invitation's guests saves nothing. A save
+// hands back what the server stored and where the occurrence starts now. An emptied date keeps the form and its old date.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
-import type { CalendarEventOccurrence, CalendarItem, UpdateEventInput } from '@workspace/lib/types/calendar';
+import type {
+    CalendarEventOccurrence,
+    CalendarItem,
+    SeriesScope,
+    UpdateEventInput,
+} from '@workspace/lib/types/calendar';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
@@ -16,6 +21,7 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
+import { dialogTitles } from '../dialog-titles';
 
 installHappyDom();
 
@@ -65,6 +71,14 @@ const standup: CalendarEventOccurrence = {
     title: 'Standup',
     rrule: 'FREQ=WEEKLY',
 };
+// A date of it with its own times, as the range read gives one: no rule, and its series as the parent.
+const edited: CalendarEventOccurrence = {
+    ...standup,
+    id: 'o1',
+    rrule: null,
+    parentEventId: 's1',
+    recurrenceDate: '2026-10-09',
+};
 const guests = { attendees: [{ email: 'ada@example.org', status: 'pending' as const, role: 'required' as const }] };
 // An invitation whose copy sits in a calendar the viewer can no longer pick, so Save would move it to another one.
 const invitation: CalendarEventOccurrence = {
@@ -82,20 +96,27 @@ const LOOKUP: Record<string, Person> = {
     [OLD_ANNA]: { kind: 'former', name: 'Anna Jansen' },
     [BEA]: { kind: 'member', name: 'Bea de Wit', email: 'bea@test.eigen.is', avatar: `p/avatar/${BEA}` },
 };
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+// The saver is a member, so the save tells her own line nothing.
+const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 // Stable across renders, as React Query's results are, or the dialog's effects would rerun on every render.
 const oneCalendar = { data: [work] };
 const twoCalendars = { data: [work, personal] };
 let calendars = oneCalendar;
 const sharedCalendars = { data: [] };
 const noMaster = { data: undefined };
-const standupMaster = { data: standup };
 let master: { data: CalendarEventOccurrence | undefined } = noMaster;
 const idle = {
     mutateAsync: mock(async (_input: unknown): Promise<CalendarEventOccurrence | undefined> => undefined),
     isPending: false,
 };
-const updateEvent = { mutateAsync: mock(async (_input: UpdateEventInput) => ({ etag: '2' })), isPending: false };
+const updateEvent = {
+    mutateAsync: mock(
+        async (_input: UpdateEventInput & SeriesScope): Promise<Partial<CalendarEventOccurrence>> => ({
+            etag: '2',
+        }),
+    ),
+    isPending: false,
+};
 const deleteEvent = { mutateAsync: mock(async (_input: unknown) => {}), isPending: false };
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
@@ -111,11 +132,6 @@ mock.module('@workspace/lib/calendar', () => ({
     useDeleteEvent: () => deleteEvent,
     useMoveEvent: () => idle,
     useEvent: () => master,
-    // A save on the series reads the master fresh, through the same query config.
-    eventQueryConfig: (ownerId: string, calendarId: string, id: string) => ({
-        ...realCalendar.eventQueryConfig(ownerId, calendarId, id),
-        queryFn: async () => master.data,
-    }),
 }));
 let suggestions: ContactSuggestion[] = [];
 mock.module('@workspace/lib/contacts', () => ({
@@ -185,7 +201,10 @@ function Harness() {
     });
 }
 
+// The event the last open() showed, for what a save that sends no times leaves it at.
+let opened = dentist;
 async function open(event = dentist, ownerId = session.user.id) {
+    opened = event;
     ({ unmount } = await renderInDocument(
         createElement(EditEventDialog, { open: true, onOpenChange, event, ownerId, onSaved }),
     ));
@@ -202,6 +221,18 @@ const button = (label: string) => {
 };
 const click = (label: string) => act(async () => button(label).click());
 const save = () => click('Save');
+const SEND = 'Send update emails to guests?';
+const send = async () => {
+    await click('Send');
+    await settle();
+};
+const pickScope = async (scope: string) => {
+    await act(async () => document.querySelector<HTMLButtonElement>(`#recurring-${scope}`)?.click());
+    await click('OK');
+    await settle();
+};
+const scopeOptions = () => [...document.querySelectorAll('[role="dialog"] label')].map((label) => label.textContent);
+const sentUpdates = () => updateEvent.mutateAsync.mock.calls.map(([input]) => input);
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 const titleField = () => {
     const field = document.querySelector<HTMLInputElement>('[role="dialog"] input[placeholder="Add title"]');
@@ -258,10 +289,10 @@ test('an emptied title says "Add a title" under the field and saves nothing', as
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
 });
 
-// When the last Save of an event without a series starts and ends.
+// When the event starts and ends after the last Save of an event without a series, which sends only times it changed.
 const savedTimes = () => {
     const saved = updateEvent.mutateAsync.mock.calls.at(-1)?.[0];
-    return [saved?.startTime, saved?.endTime];
+    return [saved?.startTime ?? opened.startTime, saved?.endTime ?? opened.endTime];
 };
 
 test('an emptied start date or all-day end date keeps the form, and Save keeps the date', async () => {
@@ -324,36 +355,36 @@ test('a guest typed but not added is saved with the event', async () => {
     await open();
     await type(guestField(), 'ada@example.org');
     await save();
-    await settle();
+    await send();
     expect(updateEvent.mutateAsync.mock.calls.at(-1)?.[0].data?.attendees).toEqual([
         { email: 'ada@example.org', name: undefined, status: 'pending', role: 'required' },
     ]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
-test('a series shows no form until its master has loaded', async () => {
-    await open(standup);
-    expect(document.querySelector('[role="dialog"] input')).toBeNull();
-    expect(() => button('Save')).toThrow();
+test('a series shows its form at once, before its master has loaded', async () => {
+    await open(edited);
+    expect(titleField().value).toBe('Standup');
+    expect(button('Save').disabled).toBe(false);
 });
 
 test('Save updates the event and closes the dialog', async () => {
     await open();
+    await type(titleField(), 'Dentist at nine');
     await save();
     await settle();
-    expect(updateEvent.mutateAsync.mock.calls.map(([input]) => [input.id, input.title])).toEqual([['e1', 'Dentist']]);
+    expect(updateEvent.mutateAsync.mock.calls.map(([input]) => [input.id, input.title])).toEqual([
+        ['e1', 'Dentist at nine'],
+    ]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
 test('a save hands back the occurrence, what the server stored and where the occurrence starts now', async () => {
     const split = { ...standup, id: 's2', uid: 's2@eigen' };
-    idle.mutateAsync.mockImplementationOnce(async () => split);
-    master = standupMaster;
+    updateEvent.mutateAsync.mockImplementationOnce(async () => split);
     await open(standup);
     await save();
-    await act(async () => document.querySelector<HTMLButtonElement>('#recurring-this-and-following')?.click());
-    await click('OK');
-    await settle();
+    await pickScope('this-and-following');
     expect(onSaved.mock.calls).toEqual([[{ occurrence: standup, saved: split, startTime: standup.startTime }]]);
 });
 
@@ -375,9 +406,12 @@ test('a save the server refuses keeps the dialog open, with no unhandled rejecti
 
 test('Enter in the title saves the event and closes the dialog', async () => {
     await open();
+    await type(titleField(), 'Dentist at nine');
     await act(async () => pressEnter(titleField()));
     await settle();
-    expect(updateEvent.mutateAsync.mock.calls.map(([input]) => [input.id, input.title])).toEqual([['e1', 'Dentist']]);
+    expect(updateEvent.mutateAsync.mock.calls.map(([input]) => [input.id, input.title])).toEqual([
+        ['e1', 'Dentist at nine'],
+    ]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
@@ -396,84 +430,167 @@ test('while a save runs, Save shows it is busy and Cancel and Escape wait for it
 });
 
 test('Save on a series occurrence asks which events to change, and that answer saves and closes it once', async () => {
-    master = standupMaster;
     await open(standup);
     await save();
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
-    expect(idle.mutateAsync).not.toHaveBeenCalled();
-    expect(dialogText().some((text) => text?.includes('Edit recurring event'))).toBe(true);
+    expect(dialogTitles()).toEqual(['Edit recurring event']);
     expect(onOpenChange).not.toHaveBeenCalled();
 
     await click('OK');
     await settle();
-    expect(idle.mutateAsync.mock.calls.map(([input]) => input)).toMatchObject([{ parentEventId: 's1' }]);
+    expect(sentUpdates()).toMatchObject([{ id: 's1', scope: 'this', occurrence: '2026-10-09' }]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
-// What the last "This event" save posted.
-const savedForOneDate = () => idle.mutateAsync.mock.calls.map(([input]) => input).at(-1);
+test.each(['this', 'this-and-following', 'all'] as const)(
+    '%s is one update of the series, naming the date and sending only what was typed',
+    async (scope) => {
+        await open(standup);
+        await type(titleField(), 'Standup at nine');
+        await save();
+        await pickScope(scope);
+        expect(sentUpdates()).toEqual([
+            { calendarId: 'work', id: 's1', etag: '1', scope, occurrence: '2026-10-09', title: 'Standup at nine' },
+        ]);
+        expect(idle.mutateAsync).not.toHaveBeenCalled();
+        expect(onOpenChange.mock.calls).toEqual([[false]]);
+    },
+);
+
+test('an edited date offers every scope, and saves on its series', async () => {
+    await open(edited);
+    await type(titleField(), 'Standup at nine');
+    await save();
+    expect(scopeOptions()).toEqual(['This event', 'This and following events', 'All events in series']);
+    await pickScope('this-and-following');
+    expect(sentUpdates()).toEqual([
+        {
+            calendarId: 'work',
+            id: 's1',
+            etag: '1',
+            scope: 'this-and-following',
+            occurrence: '2026-10-09',
+            title: 'Standup at nine',
+        },
+    ]);
+});
+
+test('Cancel on the recurring choice sends nothing and brings back the form as it was typed', async () => {
+    await open(standup);
+    await type(titleField(), 'Standup at nine');
+    await save();
+    await click('Cancel');
+    expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+    expect(dialogTitles()).toEqual(['Edit event']);
+    expect(titleField().value).toBe('Standup at nine');
+    expect(onOpenChange).not.toHaveBeenCalled();
+});
+
 const ada = guests.attendees[0];
 const bea = { email: 'bea@example.org', status: 'accepted' as const, role: 'required' as const };
 
-test("This event saves the series' guests on a date the user did not change them on", async () => {
-    master = { data: { ...standup, data: { attendees: [ada, bea] } } };
-    await open({ ...standup, data: { attendees: [ada, bea] } });
+test('a save that mails guests asks first, and Send saves it and closes the dialog once', async () => {
+    await open({ ...dentist, data: guests });
+    await type(titleField(), 'Dentist at nine');
     await save();
-    await click('OK');
-    await settle();
-    expect(savedForOneDate()).toMatchObject({ parentEventId: 's1', data: { attendees: [ada, bea] } });
+    expect(dialogTitles()).toEqual([SEND]);
+    expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+    await send();
+    expect(sentUpdates().map((input) => input.title)).toEqual(['Dentist at nine']);
+    expect(dialogTitles()).not.toContain(SEND);
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
-test('This event keeps the list a date already holds, and saves the one the user changed', async () => {
-    master = { data: { ...standup, data: { attendees: [ada, bea] } } };
-    const moved = { ...standup, id: 'o1', rrule: null, parentEventId: 's1', recurrenceDate: '2026-10-09' };
-    await open({ ...moved, data: { attendees: [bea] } });
+test('Cancel on the guest question sends nothing and brings back the form as it was typed', async () => {
+    await open({ ...standup, data: guests });
+    await type(titleField(), 'Standup at nine');
     await save();
-    await click('OK');
-    await settle();
-    expect(savedForOneDate()).toMatchObject({ data: { attendees: [bea] } });
-    await unmount();
+    await pickScope('all');
+    expect(dialogTitles()).toEqual([SEND]);
+    await click('Cancel');
+    expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+    expect(dialogTitles()).toEqual(['Edit event']);
+    expect(titleField().value).toBe('Standup at nine');
+    expect(onOpenChange).not.toHaveBeenCalled();
+});
 
-    await open({ ...standup, data: { attendees: [ada, bea] } });
-    await click(`Remove ${ada.email}`);
+test('a save that tells nobody but me saves at once', async () => {
+    const me = { email: session.user.email, status: 'accepted' as const, role: 'required' as const };
+    await open({ ...dentist, data: { attendees: [me] } });
+    await type(titleField(), 'Dentist at nine');
     await save();
-    await click('OK');
     await settle();
-    expect(savedForOneDate()).toMatchObject({ data: { attendees: [bea] } });
+    expect(sentUpdates().map((input) => input.title)).toEqual(['Dentist at nine']);
+    expect(dialogTitles()).not.toContain(SEND);
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+// The series' guests hear a change to more than one date, and a date's own guests a change to that date.
+test.each([
+    ['this', false],
+    ['this-and-following', true],
+    ['all', true],
+] as const)(
+    'on a date without guests of a series with guests, %s asks before it mails them: %p',
+    async (scope, asks) => {
+        master = { data: { ...standup, data: guests } };
+        await open(edited);
+        await type(titleField(), 'Standup at nine');
+        await save();
+        await pickScope(scope);
+        expect(dialogTitles().includes(SEND)).toBe(asks);
+        expect(updateEvent.mutateAsync).toHaveBeenCalledTimes(asks ? 0 : 1);
+    },
+);
+
+test('This event on a date whose guests the user left alone sends no guests', async () => {
+    await open({ ...standup, data: { attendees: [ada, bea] } });
+    await type(titleField(), 'Standup at nine');
+    await save();
+    await pickScope('this');
+    await send();
+    expect(sentUpdates()).toMatchObject([{ scope: 'this', title: 'Standup at nine' }]);
+    expect(sentUpdates()[0]?.data).toBeUndefined();
+});
+
+test('This event sends the list the user changed, and asks first, as the guest left hears it', async () => {
+    await open({ ...standup, data: { attendees: [ada, bea] } });
+    await click(`Remove ${bea.email}`);
+    await save();
+    await pickScope('this');
+    expect(dialogTitles()).toEqual([SEND]);
+    await send();
+    expect(sentUpdates()).toMatchObject([{ scope: 'this', data: { attendees: [ada] } }]);
 });
 
 const addGuest = async (email: string) => {
     await type(guestField(), email);
     await act(async () => pressEnter(guestField()));
 };
-// What the last "All events" save posted.
-const savedForSeries = () => updateEvent.mutateAsync.mock.calls.map(([input]) => input).at(-1);
-const saveForAll = async () => {
-    await save();
-    await act(async () => document.querySelector<HTMLButtonElement>('#recurring-all')?.click());
-    await click('OK');
-    await settle();
-};
+// What the last save sent.
+const savedForSeries = () => sentUpdates().at(-1);
 
 test("All events from a date with its own list leaves the series' guests and data alone", async () => {
     master = { data: { ...standup, data: { attendees: [ada, bea], url: 'https://series.test' } } };
-    const moved = { ...standup, id: 'o1', rrule: null, parentEventId: 's1', recurrenceDate: '2026-10-09' };
-    await open({ ...moved, data: { attendees: [bea], url: 'https://date.test' } });
-    await saveForAll();
-    expect(savedForSeries()).toMatchObject({ id: 's1' });
+    await open({ ...edited, data: { attendees: [bea], url: 'https://date.test' } });
+    await save();
+    await pickScope('all');
+    await send();
+    expect(savedForSeries()).toMatchObject({ id: 's1', scope: 'all' });
     expect(JSON.stringify(savedForSeries())).not.toContain('example.org');
     expect(JSON.stringify(savedForSeries())).not.toContain('https://date.test');
 });
 
-test('All events from a date with its own list applies only the guests added or removed there', async () => {
+test('All events from a date with its own list sends that list as the user left it, for the server to apply', async () => {
     master = { data: { ...standup, data: { attendees: [ada, bea], url: 'https://series.test' } } };
-    const moved = { ...standup, id: 'o1', rrule: null, parentEventId: 's1', recurrenceDate: '2026-10-09' };
     const cy = { ...ada, email: 'cy@example.org' };
-    await open({ ...moved, data: { attendees: [bea, cy], url: 'https://date.test' } });
+    await open({ ...edited, data: { attendees: [bea, cy], url: 'https://date.test' } });
     await click(`Remove ${bea.email}`);
     await addGuest('dee@example.org');
-    await saveForAll();
-    expect(savedForSeries()?.data?.attendees?.map((guest) => guest.email)).toEqual([ada.email, 'dee@example.org']);
+    await save();
+    await pickScope('all');
+    await send();
+    expect(savedForSeries()?.data?.attendees?.map((guest) => guest.email)).toEqual([cy.email, 'dee@example.org']);
     expect(JSON.stringify(savedForSeries())).not.toContain('https://');
 });
 
@@ -481,7 +598,7 @@ test("removing a one-off event's last guest saves an empty list", async () => {
     await open({ ...dentist, data: { attendees: [ada] } });
     await click(`Remove ${ada.email}`);
     await save();
-    await settle();
+    await send();
     expect(savedForSeries()?.data?.attendees).toEqual([]);
 });
 
@@ -554,7 +671,7 @@ test('a save sends a deleted guest back with the stamp stored for her, beside a 
     await type(titleField(), 'Dentist at nine');
     await type(guestField(), 'dee@example.org');
     await save();
-    await settle();
+    await send();
     expect(updateEvent.mutateAsync.mock.calls.at(-1)?.[0].data?.attendees).toEqual([
         oldAnna,
         ada,
@@ -583,7 +700,7 @@ test('a member picked in the guest field is sent with their reference, and a typ
     suggestions = [];
     await type(guestField(), 'ada@example.org');
     await save();
-    await settle();
+    await send();
     expect(updateEvent.mutateAsync.mock.calls.at(-1)?.[0].data?.attendees).toEqual([
         { email: 'bea@test.eigen.is', name: 'Bea de Wit', status: 'pending', role: 'required', ref: BEA },
         { email: 'ada@example.org', name: undefined, status: 'pending', role: 'required' },
@@ -597,7 +714,7 @@ test('a guest whose stamp names a deleted account shows as deleted, and Remove s
     expect(dialogText().join('')).toContain('Anna Jansen (deleted)');
     await click(`Remove ${oldAnna.email}`);
     await save();
-    await settle();
+    await send();
     expect(updateEvent.mutateAsync.mock.calls.at(-1)?.[0].data?.attendees).toEqual([ada]);
 });
 
@@ -614,7 +731,7 @@ test("a member picked for a deleted guest's address, once she is removed, is sen
             ?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     });
     await save();
-    await settle();
+    await send();
     expect(updateEvent.mutateAsync.mock.calls.at(-1)?.[0].data?.attendees).toEqual([
         { email, name: 'Anna de Boer', status: 'pending', role: 'required', ref: NEW_ANNA },
     ]);

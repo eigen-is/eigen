@@ -11,7 +11,7 @@ export type HeldEtag = {
     holdEtag: (etag: string) => void;
     refuse: () => void;
     // Runs a Save that sends the held etag. A rejection stays one, and a stale etag counts as a refusal.
-    saveHeld: (write: () => Promise<void>) => Promise<void>;
+    saveHeld: <T>(write: () => Promise<T>) => Promise<T>;
 };
 
 export function useHeldEtag(liveEtag: string, typing: boolean, onRefused?: () => void): HeldEtag {

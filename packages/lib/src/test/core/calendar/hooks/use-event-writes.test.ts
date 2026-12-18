@@ -37,24 +37,14 @@ afterAll(() => {
 
 const { act } = await import('react');
 const { wasToasted } = await import('../../../../core/api-error');
-const { useCreateEvent, useDeleteEvent, useMoveEvent, useUpdateEvent } = await import(
-    '../../../../core/calendar/hooks/use-calendar'
-);
+const { useDeleteEvent, useMoveEvent, useUpdateEvent } = await import('../../../../core/calendar/hooks/use-calendar');
 const { calendarKeys } = await import('../../../../core/calendar/hooks/keys');
 
 const stale = { data: null, error: { status: 412, value: 'Event was changed elsewhere' }, status: 412 };
 const STALE_TOAST = 'error: This event changed elsewhere. Check it and try again.';
 const event = { calendarId: 'work', id: 'e1', etag: 'v1' };
-const override = {
-    calendarId: 'work',
-    title: 'One occurrence',
-    startTime: new Date(0),
-    endTime: new Date(0),
-    allDay: false,
-    parentEventId: 's1',
-    recurrenceDate: '2026-10-09',
-    etag: 'v1',
-};
+// One date of a series, named by the series and the date's key.
+const oneDate = { ...event, id: 's1', scope: 'this' as const, occurrence: '2026-10-09' };
 
 const move = { ...event, targetCalendarId: 'personal' };
 
@@ -71,7 +61,8 @@ async function run<Input>(useWrite: () => { mutateAsync: (input: Input) => Promi
 const runUpdate = () => run(() => useUpdateEvent(OWNER), event);
 const runDelete = () => run(() => useDeleteEvent(OWNER), event);
 const runMove = () => run(() => useMoveEvent(OWNER), move);
-const runOverride = () => run(() => useCreateEvent(OWNER), override);
+const runOneDate = () => run(() => useUpdateEvent(OWNER), { ...oneDate, title: 'One occurrence' });
+const runDeleteOneDate = () => run(() => useDeleteEvent(OWNER), oneDate);
 
 beforeEach(() => {
     toasts.length = 0;
@@ -95,14 +86,26 @@ describe('what an event write sends', () => {
         expect(sent).toEqual([{ write: 'move', args: [{ targetCalendarId: 'personal', etag: 'v1' }] }]);
     });
 
-    test("an override's creation carries the etag in its body", async () => {
-        await runOverride();
-        expect(sent).toMatchObject([{ write: 'post', args: [{ parentEventId: 's1', etag: 'v1' }] }]);
+    test("an update of one date carries the date's scope and key beside the etag in its body", async () => {
+        await runOneDate();
+        expect(sent).toEqual([
+            {
+                write: 'put',
+                args: [{ etag: 'v1', scope: 'this', occurrence: '2026-10-09', title: 'One occurrence' }],
+            },
+        ]);
+    });
+
+    test("a delete of one date carries the date's scope and key beside the etag in its query", async () => {
+        await runDeleteOneDate();
+        expect(sent).toEqual([
+            { write: 'delete', args: [{}, { query: { etag: 'v1', scope: 'this', occurrence: '2026-10-09' } }] },
+        ]);
     });
 });
 
 describe('an event write that meets a 412', () => {
-    const staleWrites = { update: runUpdate, delete: runDelete, move: runMove, 'override create': runOverride };
+    const staleWrites = { update: runUpdate, delete: runDelete, move: runMove, 'one date': runOneDate };
     for (const [name, runWrite] of Object.entries(staleWrites)) {
         test(`a stale ${name} says the event changed elsewhere, reloads the events, and counts as toasted`, async () => {
             answer = stale;

@@ -1,11 +1,19 @@
 // A stored series on the calendar side: the occurrences of one master in a window, where its edited dates go when the
-// organizer moves it, and how far an organizer's update may take a rule a guest shortened. The range reads, the event
-// writes and the inbound invitation paths call it. The wall-clock arithmetic and the limits on a rule belong to the
-// iCalendar layer.
+// organizer moves it, how its rule moves with its start or ends before a date, and how far an organizer's update may
+// take a rule a guest shortened. The range reads, the event writes and the inbound invitation paths call it. The
+// wall-clock arithmetic and the limits on a rule belong to the iCalendar layer.
 
 // Deep import (not the @workspace/lib/calendar barrel) to keep React out of the API module graph.
-import { laterInZone, occurrenceDateToString, seriesDay, truncateRRule } from '@workspace/lib/calendar/calendar-utils';
+import {
+    laterInZone,
+    localToUtc,
+    nthWeekdayOfMonth,
+    occurrenceDateToString,
+    seriesDay,
+} from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, CalendarEventOccurrence } from '@workspace/lib/types/calendar';
+import type { Options } from 'rrule';
+import { RRule, Weekday } from 'rrule';
 import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent } from '../ical/ical-parse';
 import type { RuleWalk } from '../ical/wall-clock';
@@ -101,4 +109,62 @@ export function constrainRRule(incoming: ParsedEvent, cut: string | null): strin
     const until = wallClockRule(incoming.rrule, incoming.timezone).until;
     if (until && occurrenceDateToString(until) < cut) return incoming.rrule;
     return truncateRRule(incoming.rrule, cut, incoming);
+}
+
+// A timed series' UNTIL is an instant every client reads alike: the last second before the cut day starts in its zone,
+// else in UTC. Beside an all-day DTSTART, RFC 5545 §3.3.10 makes it the day before the cut as a DATE.
+export function truncateRRule(
+    rrule: string,
+    cutDate: string,
+    series: { timezone: string | null; allDay: boolean },
+): string {
+    const options = RRule.parseString(rrule);
+    const day = new Date(`${cutDate}T00:00:00Z`);
+    const tz = series.allDay ? null : series.timezone;
+    const start = tz ? localToUtc(tz, day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), 0, 0, 0) : day;
+    options.until = new Date(start.getTime() - 1000);
+    delete options.count;
+    return ruleText(options, series.allDay);
+}
+
+type SeriesStart = Pick<CalendarEvent, 'startTime' | 'allDay' | 'timezone'>;
+
+// A rule names its days in the wall clock it expands in, and RRule skips a start the rule does not name. So a part
+// naming one day of the start moves with it; a set of weekdays, such as Monday to Friday, stands on its own. An UNTIL
+// moves as many days in that wall clock, so the series keeps its last date.
+export function shiftRRuleDays(rrule: string, from: SeriesStart, to: SeriesStart): string {
+    const fromDay = seriesDay(from);
+    const toDay = seriesDay(to);
+    const offset = Math.round((toDay.getTime() - fromDay.getTime()) / DAY_MS);
+    if (offset === 0) return rrule;
+
+    const options = RRule.parseString(rrule);
+    const weekdays = [options.byweekday ?? []].flat();
+    if (weekdays.length === 1) {
+        const day = weekdays[0];
+        const { weekday, n } =
+            day instanceof Weekday ? day : typeof day === 'number' ? new Weekday(day) : Weekday.fromStr(day);
+        // A prefix counted from the end of the month still counts from there.
+        const daysLeft =
+            new Date(Date.UTC(toDay.getUTCFullYear(), toDay.getUTCMonth() + 1, 0)).getUTCDate() - toDay.getUTCDate();
+        const nth = !n ? undefined : n < 0 ? -Math.ceil((daysLeft + 1) / 7) : nthWeekdayOfMonth(toDay.getUTCDate());
+        options.byweekday = new Weekday((((weekday + offset) % 7) + 7) % 7, nth);
+    }
+    const monthDays = [options.bymonthday ?? []].flat();
+    if (monthDays.length === 1 && monthDays[0] === fromDay.getUTCDate()) {
+        options.bymonthday = toDay.getUTCDate();
+        const months = [options.bymonth ?? []].flat();
+        if (months.length === 1 && months[0] === fromDay.getUTCMonth() + 1) options.bymonth = toDay.getUTCMonth() + 1;
+    }
+    if (options.until) {
+        const zone = !to.allDay && to.timezone && /UNTIL=\d{8}T\d{6}Z/i.test(rrule) ? to.timezone : 'UTC';
+        options.until = laterInZone(options.until, zone, offset);
+    }
+    return ruleText(options, to.allDay);
+}
+
+// Beside an all-day DTSTART, RFC 5545 §3.3.10 makes the UNTIL a DATE, which strict clients require.
+function ruleText(options: Partial<Options>, allDay: boolean): string {
+    const text = new RRule(options).toString().replace(/^RRULE:/, '');
+    return allDay ? text.replace(/(UNTIL=\d{8})T\d{6}Z/, '$1') : text;
 }

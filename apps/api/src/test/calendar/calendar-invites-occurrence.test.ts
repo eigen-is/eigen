@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
-import { truncateRRule } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem, EventData } from '@workspace/lib/types/calendar';
 import { processInboundImip } from '../../lib/calendar/imip';
+import { truncateRRule } from '../../lib/calendar/recurrence';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
 import { utcStampString } from '../../lib/ical/ical-parse';

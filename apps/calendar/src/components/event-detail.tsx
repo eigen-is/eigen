@@ -1,23 +1,20 @@
 // The detail column that opens at the right when you click an event in a calendar view, such as the week grid. It shows
 // the event's time, place, guests and calendar, and a guest of an invitation can reply to it here. Its bar edits,
 // deletes or exports the event, and a delete or a reply on a repeating event first asks which occurrences it applies
-// to. A save or a reply keeps the column open on the event as saved; a delete closes it. The view route mounts it for
-// the event its URL names, and calls its `edit` when that event is clicked again.
+// to; the delete is one call that names the series and the date, an invitation's too. A save or a reply keeps the
+// column open on the event as saved; a delete closes it. The view route mounts it for the event its URL names, and
+// calls its `edit` when that event is clicked again.
 
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import {
     isAttendee,
     isSeriesOccurrence,
     isTransferableCalendarHome,
-    occurrenceScopes,
-    truncateRRule,
-    useCreateEvent,
     useDeleteEvent,
     useExportCalendar,
     useMyCalendarPerson,
     useRsvp,
     useSharedCalendarLabel,
-    useUpdateEvent,
 } from '@workspace/lib/calendar';
 import type {
     CalendarEventOccurrence,
@@ -26,7 +23,6 @@ import type {
     RsvpStatus,
     SharedCalendar,
 } from '@workspace/lib/types/calendar';
-import { RECURRENCE_SCOPES } from '@workspace/lib/types/calendar';
 import { Button } from '@workspace/ui/components/button';
 import { EventDetailCard } from '@workspace/ui/components/calendar';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
@@ -75,15 +71,12 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
     // Each opening mounts Edit event anew, so nothing typed in the last one comes back.
     const [editMount, setEditMount] = useState(0);
     const deleteEvent = useDeleteEvent(ownerId);
-    const createEvent = useCreateEvent(ownerId);
-    const updateEvent = useUpdateEvent(ownerId);
     const rsvp = useRsvp(user?.id || '');
     const { exportCalendar, isExporting } = useExportCalendar();
     const isGuest = useIsGuest();
     const sharedCalendars = useMemo(() => (sharedCalendar ? [sharedCalendar] : []), [sharedCalendar]);
     const sharedCalendarLabel = useSharedCalendarLabel(sharedCalendars);
 
-    const isException = !!event.parentEventId;
     const isPartOfSeries = isSeriesOccurrence(event);
     const calendarName = calendar?.name || (sharedCalendar ? sharedCalendarLabel(sharedCalendar) : null);
     const canEdit = !sharedCalendar || sharedCalendar.permission === 'write';
@@ -97,65 +90,14 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
     const attendees = event.data?.attendees ?? [];
     const myAttendeeStatus = attendees.find((a) => isAttendee(a, me))?.status;
 
-    const handleRecurringDelete = async (scope: RecurrenceScope) => {
-        if (event.invitation && isPartOfSeries) {
-            const eventId = event.parentEventId || event.id;
-            if (scope === 'all') {
-                await deleteEvent.mutateAsync({ id: eventId, calendarId: event.calendarId, etag: event.etag });
-            } else {
-                await rsvp.mutateAsync({
-                    calendarId: event.calendarId,
-                    eventId,
-                    status: 'declined',
-                    scope,
-                    recurrenceDate: event.occurrenceDate,
-                    remove: true,
-                });
-            }
-        } else if (scope === 'this') {
-            if (isException) {
-                await updateEvent.mutateAsync({
-                    id: event.id,
-                    calendarId: event.calendarId,
-                    etag: event.etag,
-                    status: 'cancelled',
-                });
-            } else {
-                await createEvent.mutateAsync({
-                    calendarId: event.calendarId,
-                    title: event.title,
-                    startTime: event.startTime,
-                    endTime: event.endTime,
-                    allDay: event.allDay,
-                    parentEventId: event.id,
-                    recurrenceDate: event.occurrenceDate,
-                    status: 'cancelled',
-                    etag: event.etag,
-                });
-            }
-        } else if (scope === 'this-and-following') {
-            if (event.rrule) {
-                const truncated = truncateRRule(event.rrule, event.occurrenceDate, event);
-                await updateEvent.mutateAsync({
-                    id: event.id,
-                    calendarId: event.calendarId,
-                    etag: event.etag,
-                    rrule: truncated,
-                });
-            }
-        } else {
-            await deleteEvent.mutateAsync({
-                id: event.parentEventId || event.id,
-                calendarId: event.calendarId,
-                etag: event.etag,
-            });
-        }
-        // The column closes only after the delete is done. If it fails, the confirm dialog stays open for a retry.
-        onClose();
-    };
-
-    const handleNonRecurringDelete = async () => {
-        await deleteEvent.mutateAsync({ id: event.id, calendarId: event.calendarId, etag: event.etag });
+    // The column closes only after the delete is done. If it fails, the confirm dialog stays open for a retry.
+    const handleDelete = async (scope?: RecurrenceScope) => {
+        await deleteEvent.mutateAsync({
+            id: event.parentEventId || event.id,
+            calendarId: event.calendarId,
+            etag: event.etag,
+            ...(scope && { scope, occurrence: event.occurrenceDate }),
+        });
         onClose();
     };
 
@@ -281,7 +223,7 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
                         Delete <strong>{event.title}</strong>? This cannot be undone.
                     </>
                 }
-                onConfirm={handleNonRecurringDelete}
+                onConfirm={() => handleDelete()}
                 confirmText="Delete"
                 destructive
             />
@@ -290,10 +232,7 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
                 open={showRecurringDeleteDialog}
                 onOpenChange={setShowRecurringDeleteDialog}
                 title="Delete recurring event"
-                onConfirm={handleRecurringDelete}
-                // An invitation's this and following goes to the series on the server, so even a changed date offers
-                // it.
-                options={event.invitation ? RECURRENCE_SCOPES : occurrenceScopes(event)}
+                onConfirm={handleDelete}
             />
 
             <RecurringActionDialog

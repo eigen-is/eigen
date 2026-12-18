@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { shiftRRuleDays } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
+import { shiftRRuleDays } from '../../lib/calendar/recurrence';
 import type { CreateEventRequest } from '../../lib/calendar/types';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';

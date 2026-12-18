@@ -17,6 +17,7 @@ import type {
     CalendarEventOccurrence,
     CalendarItem,
     CreateEventInput,
+    SeriesScope,
     SharedCalendar,
     UpdateEventInput,
 } from '@workspace/lib/types/calendar';
@@ -120,9 +121,13 @@ const updateEvent = {
     mutateAsync: mock(async (_input: UpdateEventInput): Promise<CalendarEventOccurrence | undefined> => undefined),
     isPending: false,
 };
-let master: { data: CalendarEventOccurrence | undefined } = { data: undefined };
+// No series row loads: the events these tests save hold their own guests.
+const noSeries = { data: undefined };
 const createOwners: string[] = [];
-const deleteEvent = { mutateAsync: mock(async (_input: { id: string; calendarId: string }) => {}), isPending: false };
+const deleteEvent = {
+    mutateAsync: mock(async (_input: Partial<UpdateEventInput & SeriesScope>) => {}),
+    isPending: false,
+};
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
@@ -155,7 +160,7 @@ mock.module('@workspace/lib/calendar', () => ({
     },
     useDeleteEvent: () => deleteEvent,
     useUpdateEvent: () => updateEvent,
-    useEvent: () => master,
+    useEvent: () => noSeries,
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
@@ -186,7 +191,6 @@ beforeEach(() => {
     sharedEvents = { data: [teamSync], isLoading: false };
     createEvent.mutateAsync.mockClear();
     updateEvent.mutateAsync.mockClear();
-    master = { data: undefined };
     deleteEvent.mutateAsync.mockClear();
     createOwners.length = 0;
 });
@@ -338,18 +342,10 @@ test('deleting one occurrence of a series cancels that day and keeps the series'
     expect(dialogTitle()).toBe('Delete recurring event');
     await click(button('OK'));
 
-    expect(deleteEvent.mutateAsync).not.toHaveBeenCalled();
-    expect(createEvent.mutateAsync).toHaveBeenCalledWith({
-        calendarId: 'work',
-        title: 'Weekly',
-        startTime: at(22, 9),
-        endTime: at(22, 10),
-        allDay: false,
-        parentEventId: 'Weekly',
-        recurrenceDate: '2026-10-22',
-        status: 'cancelled',
-        etag: 'e1',
-    });
+    expect(createEvent.mutateAsync).not.toHaveBeenCalled();
+    expect(deleteEvent.mutateAsync.mock.calls).toEqual([
+        [{ id: 'Weekly', calendarId: 'work', etag: 'e1', scope: 'this', occurrence: '2026-10-22' }],
+    ]);
 });
 
 // Clicks a day of the grid and creates the event the New event dialog it opens names "Dentist".
@@ -1231,9 +1227,7 @@ async function saveOpenEvent(scope?: string) {
 test('a save that splits the series at the open occurrence follows it to the new series', async () => {
     const split = { ...weekly(16), id: 'Split', title: 'Weekly from Friday' };
     ownEvents.data = [weekly(13), weekly(16)];
-    master = { data: weekly(13) };
-    updateEvent.mutateAsync.mockImplementationOnce(async () => ({ ...weekly(13), etag: 'e2' }));
-    createEvent.mutateAsync.mockImplementationOnce(async () => {
+    updateEvent.mutateAsync.mockImplementationOnce(async () => {
         ownEvents = { ...ownEvents, data: [weekly(13), split] };
         return split;
     });

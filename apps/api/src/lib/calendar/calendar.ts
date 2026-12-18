@@ -13,6 +13,7 @@ import type {
     CalendarShare,
     CalendarShareInput,
     RecurrenceScope,
+    SeriesScope,
     SharedCalendar,
     SharedWithMeCalendar,
 } from '@workspace/lib/types/calendar';
@@ -55,7 +56,7 @@ import { notifySharedCalendarUsers, propagateCalendarShare } from './share-propa
 import * as shares from './shares';
 import { buildCalendarEvent } from './sse-events';
 import { exportEvents, importEvents } from './transfer';
-import type { CreateEventRequest, EventPatchRequest, InvitationLink, OccurrenceRef, SeriesScope } from './types';
+import type { CreateEventRequest, EventPatchRequest, InvitationLink, OccurrenceRef } from './types';
 
 export class Calendar {
     private managedDb!: ManagedDatabase<typeof schema>;

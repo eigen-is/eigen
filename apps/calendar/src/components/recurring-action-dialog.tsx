@@ -1,8 +1,10 @@
-// Asks which events of a series an edit, a delete or a drop applies to: this one, this and the following ones, or all.
-// The event dialogs open it before they change a recurring event, and OK hands the choice to their onConfirm. A host
-// with a next question, such as a drop's guest question, resolves false and closes it by its open flag instead.
+// Asks which events of a series an edit, a delete, a drop or a reply applies to: this one, this and the following ones,
+// or all, unless the host offers fewer. The event dialogs open it before they change a recurring event, and OK hands the
+// choice to their onConfirm. A host with a next question, such as a save's guest question, resolves false and closes
+// it by its open flag instead.
 
 import type { RecurrenceScope } from '@workspace/lib/types/calendar';
+import { RECURRENCE_SCOPES } from '@workspace/lib/types/calendar';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Label } from '@workspace/ui/components/label';
 import { RadioGroup, RadioGroupItem } from '@workspace/ui/components/radio-group';
@@ -20,10 +22,16 @@ type RecurringActionDialogProps = {
     onOpenChange: (open: boolean) => void;
     title: string;
     onConfirm: (scope: RecurrenceScope) => ReturnType<DialogAction>;
-    options: readonly RecurrenceScope[];
+    options?: readonly RecurrenceScope[];
 };
 
-export function RecurringActionDialog({ open, onOpenChange, title, onConfirm, options }: RecurringActionDialogProps) {
+export function RecurringActionDialog({
+    open,
+    onOpenChange,
+    title,
+    onConfirm,
+    options = RECURRENCE_SCOPES,
+}: RecurringActionDialogProps) {
     return (
         <FormDialog open={open} onOpenChange={onOpenChange} title={title} size="sm">
             <RecurringActionForm title={title} onConfirm={onConfirm} options={options} />
@@ -35,7 +43,7 @@ function RecurringActionForm({
     title,
     onConfirm,
     options,
-}: Pick<RecurringActionDialogProps, 'title' | 'onConfirm' | 'options'>) {
+}: Pick<RecurringActionDialogProps, 'title' | 'onConfirm'> & { options: readonly RecurrenceScope[] }) {
     const [selected, setSelected] = useState(options[0]);
 
     return (

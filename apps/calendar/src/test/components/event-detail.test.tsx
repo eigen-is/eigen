@@ -1,6 +1,7 @@
 // The event's detail column has its actions in its bar, each named so a screen reader finds them, and another owner's
-// read-only event has none. An event the server calls an invitation offers its replies and locks its details. Edit and Delete open their dialogs, and a save or a reply keeps the column open while a
-// delete closes it. Its body is the event's title and time with no block, the calendar under them, then the event's
+// read-only event has none. An event the server calls an invitation offers its replies and locks its details. Edit and
+// Delete open their dialogs, and a save or a reply keeps the column open while a delete closes it. A delete of a series
+// offers every scope on every date and is one delete of the series that names the date, an invitation's too. Its body is the event's title and time with no block, the calendar under them, then the event's
 // sections. A shared calendar's event names its creator, with their address only in the creator's card.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
@@ -234,40 +235,45 @@ test('the button named Delete event asks to delete it, and the delete closes the
     await click('Delete event');
     expect(dialogTitles()).toEqual(['Delete event']);
     await click('Delete');
-    expect(deleteEvent.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(deleteEvent.mutateAsync.mock.calls.map(([input]) => input)).toEqual([
+        { id: 'e1', calendarId: 'work', etag: '1' },
+    ]);
     expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-test('deleting this and following occurrences of an invitation declines them and keeps the series', async () => {
-    await open({ ...dentist, invitation: true, rrule: 'FREQ=WEEKLY' });
-    await click('Delete event');
-    await act(async () => {
-        document.querySelector<HTMLElement>('[role="dialog"] label[for="recurring-this-and-following"]')?.click();
-    });
-    await click('OK');
-    expect(rsvp.mutateAsync).toHaveBeenCalledTimes(1);
-    expect(rsvp.mutateAsync.mock.calls[0]?.[0]).toMatchObject({
-        status: 'declined',
-        scope: 'this-and-following',
-        remove: true,
-    });
-    expect(deleteEvent.mutateAsync).not.toHaveBeenCalled();
-});
+const SCOPES = ['this', 'this-and-following', 'all'] as const;
+const changedDate = { ...dentist, id: 'e1-override', parentEventId: 'e1', recurrenceDate: '2026-10-09' };
 
-test("deleting a changed occurrence of an invitation offers this and following, which declines the series' rest", async () => {
-    await open({ ...dentist, invitation: true, id: 'e1-override', parentEventId: 'e1', recurrenceDate: '2026-10-09' });
-    await click('Delete event');
-    const options = [...document.querySelectorAll('[role="dialog"] [role="radio"]')].map((radio) => radio.id);
-    expect(options).toEqual(['recurring-this', 'recurring-this-and-following', 'recurring-all']);
-});
+for (const [whose, invitation] of [
+    ['my own series', false],
+    ['an invitation', true],
+] as const) {
+    test.each(SCOPES)(`deleting %s of ${whose} is one delete of the series that names the date`, async (scope) => {
+        await open({ ...dentist, invitation, rrule: 'FREQ=WEEKLY' });
+        await click('Delete event');
+        await act(async () => {
+            document.querySelector<HTMLElement>(`[role="dialog"] label[for="recurring-${scope}"]`)?.click();
+        });
+        await click('OK');
+        expect(deleteEvent.mutateAsync.mock.calls.map(([input]) => input)).toEqual([
+            { id: 'e1', calendarId: 'work', etag: '1', scope, occurrence: '2026-10-09' },
+        ]);
+        expect(rsvp.mutateAsync).not.toHaveBeenCalled();
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
 
-test('deleting a changed occurrence offers no this and following, as it has no rule to cut', async () => {
-    await open({ ...dentist, id: 'e1-override', parentEventId: 'e1', recurrenceDate: '2026-10-09' });
-    await click('Delete event');
-    expect(dialogTitles()).toEqual(['Delete recurring event']);
-    const options = [...document.querySelectorAll('[role="dialog"] [role="radio"]')].map((radio) => radio.id);
-    expect(options).toEqual(['recurring-this', 'recurring-all']);
-});
+    test(`deleting a changed date of ${whose} offers every scope, and names its series`, async () => {
+        await open({ ...changedDate, invitation });
+        await click('Delete event');
+        expect(dialogTitles()).toEqual(['Delete recurring event']);
+        const options = [...document.querySelectorAll('[role="dialog"] [role="radio"]')].map((radio) => radio.id);
+        expect(options).toEqual(['recurring-this', 'recurring-this-and-following', 'recurring-all']);
+        await click('OK');
+        expect(deleteEvent.mutateAsync.mock.calls.map(([input]) => input)).toEqual([
+            { id: 'e1', calendarId: 'work', etag: '1', scope: 'this', occurrence: '2026-10-09' },
+        ]);
+    });
+}
 
 test("the event has no block, in its calendar's color or not, and the calendar is in the line under it", async () => {
     await open({ ...dentist, location: 'Grote Markt' });

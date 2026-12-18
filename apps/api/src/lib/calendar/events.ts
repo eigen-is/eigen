@@ -3,7 +3,7 @@
 // hands its event changes to it, so the routes and the invitation code share one path.
 
 import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
-import type { CalendarEvent, RecurrenceScope } from '@workspace/lib/types/calendar';
+import type { CalendarEvent, RecurrenceScope, SeriesScope } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { and, eq } from 'drizzle-orm';
@@ -34,7 +34,7 @@ import { prepareResource, resourceBytes } from './resource-store';
 import * as schema from './schema';
 import { dateOf, seriesOf } from './series';
 import { editSeries } from './series-edit';
-import type { CreateEventRequest, EventPatchRequest, Series, SeriesScope } from './types';
+import type { CreateEventRequest, EventPatchRequest, Series } from './types';
 
 // Where an edit writes and what it credits against the quota; the bytes are the one column no caller needs by default.
 const STORED_RESOURCE = {

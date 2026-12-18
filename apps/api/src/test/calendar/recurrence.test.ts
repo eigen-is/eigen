@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { localToUtc, truncateRRule, utcToLocal } from '@workspace/lib/calendar/calendar-utils';
+import { localToUtc, utcToLocal } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import { RRule } from 'rrule';
-import { constrainRRule, expandRecurrence } from '../../lib/calendar/recurrence';
+import { constrainRRule, expandRecurrence, truncateRRule } from '../../lib/calendar/recurrence';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { computeOccurrenceTimes } from '../../lib/ical/wall-clock';
 

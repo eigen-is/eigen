@@ -1,13 +1,7 @@
 // Types the calendar store's own modules share, such as the arguments of an event write, and the link the home relay
 // and inbound mail vouch for when a REQUEST arrives. The types the web app reads live with the shared calendar types.
 
-import type {
-    Attendee,
-    CalendarEvent,
-    CreateEventInput,
-    EventData,
-    RecurrenceScope,
-} from '@workspace/lib/types/calendar';
+import type { Attendee, CalendarEvent, CreateEventInput, EventData, SeriesScope } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
@@ -44,6 +38,12 @@ export type GuestMessage = {
 
 // The wire shape minus the positional calendarId, plus the fields only the server sets, which the web app never sends.
 export type CreateEventArgs = Omit<CreateEventInput, 'calendarId'> & {
+    // A date of a series, kept for the old web create of one date: its series, its key and the etag that series
+    // answers to. A cancelled one is an exclusion.
+    parentEventId?: string | null;
+    recurrenceDate?: string | null;
+    status?: CalendarEvent['status'];
+    etag?: string;
     sequence?: number;
     // Set only by an invitation receiver. The organizer's stamp replaces the local clock, so the next message can be
     // ordered against it, and a copy of one date keeps the organizer's RECURRENCE-ID.
@@ -56,9 +56,6 @@ export type CreateEventArgs = Omit<CreateEventInput, 'calendarId'> & {
 // A guest as a request sends them: a picked member's `ref` is only a claim until the write checks it.
 export type AttendeeInput = Omit<Attendee, 'ref'> & { ref?: string };
 export type EventDataInput = Omit<EventData, 'attendees'> & { attendees?: AttendeeInput[] };
-
-// Which dates of a series a web write changes, from the date the user opened: by default all of them, from the first.
-export type SeriesScope = { scope?: RecurrenceScope; occurrence?: string };
 
 // A create and a patch as they reach the store, before their people are stamped.
 export type CreateEventRequest = Omit<CreateEventArgs, 'data'> & { data?: EventDataInput | null };

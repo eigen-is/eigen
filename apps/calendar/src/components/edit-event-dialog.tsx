@@ -1,39 +1,41 @@
-// The Edit event dialog: every field of an existing event and its guests. A change to a repeating event first asks
-// which occurrences it applies to, a move to another owner's calendar that loses something warns first, and an
-// invitation from someone else only lets you pick its calendar. The event's detail column mounts it anew for each
-// opening, shows a series once its master has loaded, and hands it the event a save stored. A field shows what
-// the user changed, else the event as it is now, so a refetch or a refused Save moves only what nobody touched.
+// The Edit event dialog: every field of an existing event and its guests. Its save asks what a save of an event asks,
+// such as which dates of a repeating event it changes, and sends what the user changed; a move to another owner's
+// calendar that loses something warns first, and an invitation from someone else only lets you pick its calendar. The
+// event's detail column mounts it anew for each opening and hands it the event a save stored. A field shows what the
+// user changed, else the event as it is now, so a refetch or a refused Save moves only what nobody touched.
 
 import { useAuth } from '@workspace/lib/auth';
 import {
     isAttendee,
     isSeriesOccurrence,
-    occurrenceScopes,
     toLocalDateString,
     useCalendarOptions,
     useCalendars,
     useCreateEvent,
     useDeleteEvent,
-    useEvent,
     useMoveEvent,
     useRefuseStaleEvent,
-    useSaveOccurrence,
     useSharedCalendars,
     viewerTimeZone,
 } from '@workspace/lib/calendar';
-import type { Attendee, CalendarEvent, CalendarEventOccurrence, RecurrenceScope } from '@workspace/lib/types/calendar';
+import type {
+    Attendee,
+    CalendarEvent,
+    CalendarEventOccurrence,
+    CalendarOption,
+    EventChanges,
+} from '@workspace/lib/types/calendar';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { AttendeeList } from '@workspace/ui/components/calendar';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { LoadingState } from '@workspace/ui/components/layout/app';
 import { useState } from 'react';
 import { AttendeeEditor, useGuestInput } from './attendee-editor';
 import { calendarKey } from './calendar-utils';
 import type { EventFieldDetails, EventFieldTimes } from './event-form-fields';
 import { buildEventTimes, EventFormFields, timesDiffer } from './event-form-fields';
+import { useEventSaveSteps } from './event-save-steps';
 import type { EventSave } from './hooks/use-event-detail-state';
-import { RecurringActionDialog } from './recurring-action-dialog';
 import { toTimeString } from './time-select';
 
 type EditEventDialogProps = {
@@ -58,17 +60,17 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const calendarOptions = useCalendarOptions(viewerId, calendars, sharedCalendars);
 
     // The fields live here, not in a child that mounts with the dialog as New event's do. Edit event hides behind the
-    // recurring choice or the move warning, and a cancel there brings it back with the edits still in it.
+    // save's questions or the move warning, and a cancel there brings it back with the edits still in it.
     const [typed, setTyped] = useState<TypedFields>({});
-    const [showRecurringDialog, setShowRecurringDialog] = useState(false);
     const [showMoveConfirm, setShowMoveConfirm] = useState(false);
 
     // A refused save goes back to the form the toast says to check.
     const held = useHeldEtag(event.etag, Object.keys(typed).length > 0, () => {
-        setShowRecurringDialog(false);
         setShowMoveConfirm(false);
+        saveSteps.cancel();
     });
     const { heldEtag, holdEtag, refuse, saveHeld } = held;
+    const saveSteps = useEventSaveSteps(event, ownerId, held);
 
     const times = typed.times ?? fieldTimes(event);
     const edit = (change: TypedFields) => setTyped((current) => ({ ...current, ...change }));
@@ -80,17 +82,10 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const selectedCal = calendarOptions.find((c) => calendarKey(c) === selectedCalKey);
     const calendarChanged = selectedCal?.id !== event.calendarId || selectedCal?.ownerId !== ownerId;
 
-    const saveOccurrence = useSaveOccurrence(ownerId, held);
     const createEvent = useCreateEvent(selectedCal?.ownerId || ownerId);
     const deleteEventOnSource = useDeleteEvent(ownerId);
     const moveEvent = useMoveEvent(ownerId);
     const refuseStaleEvent = useRefuseStaleEvent(ownerId);
-    // The series' own guests are on its master.
-    const { data: master } = useEvent(
-        ownerId,
-        event.calendarId,
-        open && isSeriesOccurrence(event) ? event.parentEventId || event.id : null,
-    );
 
     const title = typed.title ?? event.title;
     const description = typed.description ?? event.description ?? '';
@@ -99,10 +94,9 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     // Each guest goes out as the server's stored line for them, with its reply and stamp: a pick found by its stamp, a
     // typed address by the address.
     const serverAttendees = event.data?.attendees ?? [];
-    const storedAs = (stored: readonly Attendee[], guest: Attendee) => stored.find((line) => isAttendee(guest, line));
-    const withReplies = (typedGuests: readonly Attendee[] | undefined) =>
-        typedGuests?.map((guest) => storedAs(serverAttendees, guest) ?? guest) ?? serverAttendees;
-    const attendees = withReplies(typed.attendees);
+    const withReplies = (typedGuests: readonly Attendee[]) =>
+        typedGuests.map((guest) => serverAttendees.find((line) => isAttendee(guest, line)) ?? guest);
+    const attendees = typed.attendees ? withReplies(typed.attendees) : serverAttendees;
     const guestInput = useGuestInput({ attendees, onChange: (value) => edit({ attendees: value }) });
     const isRecurring = !!event.rrule;
     const isPartOfSeries = isSeriesOccurrence(event);
@@ -127,149 +121,131 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         selectedCalKey !== currentCalKey ||
         guestInput.hasText;
 
-    // A guest the Save just added is in `typedGuests` before a render puts them in `typed`.
-    const write = async (scope: RecurrenceScope, typedGuests: readonly Attendee[] | undefined) => {
+    // The event as the save leaves it, and what of it the user changed, which is all an update sends. A guest the Save
+    // just added is in `typedGuests` before a render puts them in `typed`.
+    const saving = (typedGuests: readonly Attendee[] | undefined) => {
         const { start, end } = buildEventTimes(times);
-        const savedGuests = withReplies(typedGuests);
-
-        const seriesGuests = (own: readonly Attendee[]) => {
-            const listed = (guest: Attendee) => savedGuests.some((line) => isAttendee(line, guest));
-            const kept = own.filter((guest) => !storedAs(serverAttendees, guest) || listed(guest));
-            const joined = savedGuests.filter((guest) => !storedAs(serverAttendees, guest) && !storedAs(own, guest));
-            return [...kept, ...joined];
-        };
-        const edited = {
+        const guests = typedGuests && withReplies(typedGuests);
+        const fields = {
             title: title.trim(),
             description: description.trim() || null,
             location: location.trim() || null,
+        };
+        const when = {
             allDay,
             startTime: start,
             endTime: end,
             rrule,
             timezone: allDay ? null : (event.timezone ?? viewerTimeZone()),
-            data: { ...event.data, attendees: savedGuests },
         };
-        // The series' guests are its own list plus or minus the guests changed here, so one this date leaves out stays.
-        const seriesData =
-            master && typedGuests ? { attendees: seriesGuests(master.data?.attendees ?? []) } : undefined;
-        const occurrenceSave = { occurrence: event, edited, seriesData };
-
-        const targetId = event.parentEventId || event.id;
-
-        let saved: CalendarEvent;
-        if (!calendarChanged || !selectedCal) {
-            saved = await saveOccurrence({ ...occurrenceSave, scope });
-        } else if (selectedCal.ownerId === ownerId) {
-            // The server-owned move carries the exception children and the organizer link, and fires no decline.
-            const updated = await saveOccurrence({ ...occurrenceSave, scope: 'all' });
-            holdEtag(updated.etag);
-            saved = await moveEvent.mutateAsync({
-                calendarId: event.calendarId,
-                id: targetId,
-                targetCalendarId: selectedCal.id,
-                etag: updated.etag,
-            });
-        } else {
-            // Two Homes have no atomic move. The event is recreated, then deleted, and the organizer link and the
-            // overrides stay behind. An override is copied as one event, without a rule.
-            saved = await createEvent.mutateAsync({
-                calendarId: selectedCal.id,
-                ...edited,
-                rrule: event.parentEventId ? undefined : rrule,
-            });
-            await deleteEventOnSource.mutateAsync({
-                id: targetId,
-                calendarId: event.calendarId,
-                etag: heldEtag,
-            });
-        }
-        onSaved({ occurrence: event, saved, startTime: start });
+        const changes: EventChanges = {
+            ...(fields.title !== event.title && { title: fields.title }),
+            ...(fields.description !== event.description && { description: fields.description }),
+            ...(fields.location !== event.location && { location: fields.location }),
+            ...(timesDiffer(times, fieldTimes(event)) && when),
+            ...(guests && { data: { attendees: guests } }),
+        };
+        const edited = { ...fields, ...when, data: { ...event.data, attendees: guests ?? serverAttendees } };
+        return { edited, changes };
     };
 
-    // A cross-home copy or a split's new series, made by a form already behind the event, would only stand beside the
-    // original.
-    const save = async (scope: RecurrenceScope, typedGuests = typed.attendees): Promise<false | undefined> => {
-        if ((crossHomeMove || scope === 'this-and-following') && heldEtag !== event.etag) {
+    // A move to another calendar saves the edits on the whole series, then moves it. A cross-home copy made by a form
+    // already behind the event would only stand beside the original.
+    const move = async (
+        target: CalendarOption,
+        typedGuests: readonly Attendee[] | undefined,
+    ): Promise<false | undefined> => {
+        if (target.ownerId !== ownerId && heldEtag !== event.etag) {
             refuseStaleEvent();
             refuse();
             return false;
         }
-        await saveHeld(() => write(scope, typedGuests));
-    };
-
-    // Edit event is hidden while the recurring choice or the move warning is up, so their save closes it too.
-    const saveAndClose = async (scope: RecurrenceScope) => {
-        if ((await save(scope)) !== false) onOpenChange(false);
+        const { edited, changes } = saving(typedGuests);
+        const targetId = event.parentEventId || event.id;
+        await saveHeld(async () => {
+            let saved: CalendarEvent;
+            if (target.ownerId === ownerId) {
+                // The server-owned move carries the exception children and the organizer link, and fires no decline.
+                const updated = await saveSteps.write(changes, isPartOfSeries ? 'all' : null);
+                holdEtag(updated.etag);
+                saved = await moveEvent.mutateAsync({
+                    calendarId: event.calendarId,
+                    id: targetId,
+                    targetCalendarId: target.id,
+                    etag: updated.etag,
+                });
+            } else {
+                // Two Homes have no atomic move. The event is recreated, then deleted, and the organizer link and the
+                // overrides stay behind. An override is copied as one event, without a rule.
+                saved = await createEvent.mutateAsync({
+                    calendarId: target.id,
+                    ...edited,
+                    rrule: event.parentEventId ? undefined : rrule,
+                });
+                await deleteEventOnSource.mutateAsync({ id: targetId, calendarId: event.calendarId, etag: heldEtag });
+            }
+            onSaved({ occurrence: event, saved, startTime: edited.startTime });
+        });
     };
 
     return (
         <>
             <FormDialog
-                open={open && !showRecurringDialog && !showMoveConfirm}
+                open={open && !saveSteps.asking && !showMoveConfirm}
                 onOpenChange={onOpenChange}
                 title="Edit event"
             >
-                {isPartOfSeries && !master ? (
-                    <LoadingState />
-                ) : (
-                    <FormDialogForm
-                        changed={changed}
-                        submitLabel="Save"
-                        readOnly={!canSave}
-                        onSubmit={async () => {
-                            const guests = guestInput.commitGuests();
-                            // An invitation's title is the organizer's, so its copy moves whatever the title holds.
-                            if ((!event.invitation && !title.trim()) || guests === false) return false;
-                            if (crossHomeMove && moveLossReasons.length > 0) {
-                                setShowMoveConfirm(true);
-                                return false;
-                            }
-                            if (isPartOfSeries && !calendarChanged) {
-                                setShowRecurringDialog(true);
-                                return false;
-                            }
-                            return save('all', guests);
-                        }}
-                    >
-                        {event.invitation && (
-                            <p className="text-xs text-muted-foreground">
-                                You were invited to this event. Only the organizer can change its details.
-                            </p>
-                        )}
+                <FormDialogForm
+                    changed={changed}
+                    submitLabel="Save"
+                    readOnly={!canSave}
+                    onSubmit={async () => {
+                        const guests = guestInput.commitGuests() ?? typed.attendees;
+                        // An invitation's title is the organizer's, so its copy moves whatever the title holds.
+                        if ((!event.invitation && !title.trim()) || guests === false) return false;
+                        if (crossHomeMove && moveLossReasons.length > 0) {
+                            setShowMoveConfirm(true);
+                            return false;
+                        }
+                        if (calendarChanged && selectedCal) return move(selectedCal, guests);
+                        const { edited, changes } = saving(guests);
+                        const saved = await saveSteps.save(changes);
+                        if (saved === false) return false;
+                        onSaved({ occurrence: event, saved, startTime: edited.startTime });
+                    }}
+                >
+                    {event.invitation && (
+                        <p className="text-xs text-muted-foreground">
+                            You were invited to this event. Only the organizer can change its details.
+                        </p>
+                    )}
 
-                        <EventFormFields
-                            details={{ title, description, location, calendarKey: selectedCalKey }}
-                            onDetailsChange={edit}
-                            times={times}
-                            onTimesChange={(change) => edit({ times: { ...times, ...change } })}
-                            calendarOptions={calendarOptions}
-                            timezone={event.timezone || viewerTimeZone()}
-                            detailsDisabled={event.invitation}
-                            guests={
-                                event.invitation ? (
-                                    attendees.length > 0 && (
-                                        <AttendeeList attendees={attendees} organizer={event.data?.organizer} />
-                                    )
-                                ) : (
-                                    <AttendeeEditor
-                                        attendees={attendees}
-                                        onChange={(value) => edit({ attendees: value })}
-                                        input={guestInput}
-                                    />
+                    <EventFormFields
+                        details={{ title, description, location, calendarKey: selectedCalKey }}
+                        onDetailsChange={edit}
+                        times={times}
+                        onTimesChange={(change) => edit({ times: { ...times, ...change } })}
+                        calendarOptions={calendarOptions}
+                        timezone={event.timezone || viewerTimeZone()}
+                        detailsDisabled={event.invitation}
+                        guests={
+                            event.invitation ? (
+                                attendees.length > 0 && (
+                                    <AttendeeList attendees={attendees} organizer={event.data?.organizer} />
                                 )
-                            }
-                        />
-                    </FormDialogForm>
-                )}
+                            ) : (
+                                <AttendeeEditor
+                                    attendees={attendees}
+                                    onChange={(value) => edit({ attendees: value })}
+                                    input={guestInput}
+                                />
+                            )
+                        }
+                    />
+                </FormDialogForm>
             </FormDialog>
 
-            <RecurringActionDialog
-                open={showRecurringDialog}
-                onOpenChange={setShowRecurringDialog}
-                title="Edit recurring event"
-                onConfirm={saveAndClose}
-                options={occurrenceScopes(event)}
-            />
+            {saveSteps.dialogs}
 
             <ConfirmDialog
                 open={showMoveConfirm}
@@ -277,7 +253,10 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                 title="Move to another calendar owner?"
                 description={`Moving this event to a calendar owned by someone else recreates it there, so ${moveLossReasons.join(', and ')}.`}
                 confirmText="Move"
-                onConfirm={() => saveAndClose('all')}
+                onConfirm={async () => {
+                    // Edit event is hidden behind the warning, so the move's save closes it too.
+                    if (selectedCal && (await move(selectedCal, typed.attendees)) !== false) onOpenChange(false);
+                }}
             />
         </>
     );
