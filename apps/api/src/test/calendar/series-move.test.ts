@@ -10,7 +10,7 @@ import * as mailer from '../../lib/mailer/mailer';
 import type { User } from '../../lib/user';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { testRef } from '../reference-test-helpers';
-import { eventually, findOrFail, getTestContext } from '../setup';
+import { eventually, findOrFail, freshUser, getTestContext } from '../setup';
 
 const TZ = 'Europe/Amsterdam';
 const HOUR = 3600_000;
@@ -27,6 +27,13 @@ async function organizer(): Promise<Organizer> {
     };
 }
 
+// A test user's own Home, as the relay reaches it.
+async function member(id: string): Promise<Organizer> {
+    const { calendar, user } = await getHome(id);
+    const calendarId = findOrFail(await calendar.getCalendars(), (c) => c.isDefault).id;
+    return { calendar, calendarId, user };
+}
+
 // What a calendar shows of every series it holds in 2027: each date's start and title, in order.
 async function shown(calendar: Calendar, calendarId: string): Promise<string[]> {
     const rows = await calendar.getEventsInRange(
@@ -35,6 +42,19 @@ async function shown(calendar: Calendar, calendarId: string): Promise<string[]> 
         calendarId,
     );
     return rows.map((row) => `${row.startTime.toISOString()} ${row.allDay ? 'all day ' : ''}${row.title}`).toSorted();
+}
+
+// When each date of one series a calendar shows in January 2027 starts and ends.
+async function spans(o: Organizer, uid: string): Promise<string[]> {
+    const rows = await o.calendar.getEventsInRange(
+        new Date('2027-01-01T00:00:00Z'),
+        new Date('2027-02-01T00:00:00Z'),
+        o.calendarId,
+    );
+    return rows
+        .filter((row) => row.uid === uid)
+        .map((row) => `${row.startTime.toISOString()} ${row.endTime.toISOString()}`)
+        .toSorted();
 }
 
 // The edited and cancelled dates a series holds, by key, with their titles.
@@ -712,6 +732,76 @@ describe('A moved series from an outside organizer', () => {
     });
 });
 
+describe('A longer series resets a date the guest set apart alone', () => {
+    const BOSS = 'boss@else.test';
+    const LONGER = [
+        '2027-01-04T09:00:00.000Z 2027-01-04T11:00:00.000Z',
+        '2027-01-11T09:00:00.000Z 2027-01-11T11:00:00.000Z',
+        '2027-01-18T09:00:00.000Z 2027-01-18T11:00:00.000Z',
+    ];
+    const remind = (g: Organizer, master: CalendarEvent) =>
+        g.calendar.updateEvent(
+            g.calendarId,
+            master.id,
+            { scope: 'this', occurrence: '2027-01-11', data: { reminders: [{ type: 'notification', minutes: 5 }] } },
+            g.user,
+        );
+
+    test('from an outside organizer by mail', async () => {
+        const g = await organizer();
+        const weekly = (sequence: number, end: string) => {
+            const text = [
+                'BEGIN:VCALENDAR',
+                'VERSION:2.0',
+                'PRODID:-//x//x//EN',
+                'METHOD:REQUEST',
+                'BEGIN:VEVENT',
+                'UID:boss@else',
+                `DTSTAMP:2026120${sequence + 1}T000000Z`,
+                `SEQUENCE:${sequence}`,
+                `ORGANIZER:mailto:${BOSS}`,
+                `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${g.user.email}`,
+                `DTSTART;TZID=${TZ}:20270104T100000`,
+                `DTEND;TZID=${TZ}:20270104T${end}0000`,
+                'RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=3',
+                'SUMMARY:Weekly',
+                'END:VEVENT',
+                'END:VCALENDAR',
+                '',
+            ];
+            const link = {
+                organizerEmail: BOSS,
+                organizerEventId: 'boss@else',
+                organizerUserId: testRef(BOSS),
+                createByUserId: testRef(BOSS),
+            };
+            return g.calendar.receiveRequest(parseIcs(text.join('\r\n')).events, link);
+        };
+        await weekly(0, '11');
+        const [copy] = storedEvents(g.calendar, g.calendarId);
+        await remind(g, copy);
+        await weekly(1, '12');
+        expect(await spans(g, 'boss@else')).toEqual(LONGER);
+    });
+
+    test('from an organizer on this server by relay', async () => {
+        const alice = await member((await freshUser('Organizer')).id);
+        const bob = await member((await freshUser('Guest')).id);
+        const attendees = [{ email: bob.user.email, status: 'pending' as const, role: 'required' as const }];
+        const master = await series(alice, { rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=3', data: { attendees } });
+        const copy = await eventually(
+            async () => (await bob.calendar.getEventsByUid(master.uid)).find((e) => !e.parentEventId),
+            'the invitation to reach Bob',
+        );
+        await remind(bob, copy);
+        await moveSeries(alice, master, { endTime: new Date(master.endTime.getTime() + HOUR) });
+        await eventually(
+            async () => JSON.stringify(await spans(bob, master.uid)) === JSON.stringify(LONGER) || undefined,
+            "the longer series to reach Bob's copy",
+        );
+    });
+});
+
 describe('A date an outside organizer sends that the copy does not hold', () => {
     const BOSS = 'boss@else.test';
     const at = (name: string, date: string, hour = '10') => `${name};TZID=${TZ}:${date}T${hour}0000`;
@@ -811,12 +901,6 @@ describe('A date an outside organizer sends that the copy does not hold', () => 
 
 // Two members of this server, so every message travels over the home relay.
 describe("A relayed guest's copy of a moved series", () => {
-    async function member(id: string): Promise<Organizer> {
-        const { calendar, user } = await getHome(id);
-        const calendarId = findOrFail(await calendar.getCalendars(), (c) => c.isDefault).id;
-        return { calendar, calendarId, user };
-    }
-
     test("holds the organizer's dates and keeps the guest's own answer for one date", async () => {
         const ctx = await getTestContext();
         const alice = await member(ctx.alice.user.id);

@@ -53,12 +53,27 @@ export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEn
     return results;
 }
 
+type Schedule = Pick<CalendarEvent, 'startTime' | 'endTime' | 'allDay' | 'timezone' | 'rrule'>;
+
+// A series moves when its start, all-day, zone, rule or length changes, and then its edited and cancelled dates go
+// with it.
+export function isSeriesMove(before: Schedule, after: Schedule): boolean {
+    const length = (at: Schedule) => at.endTime.getTime() - at.startTime.getTime();
+    return (
+        after.startTime.getTime() !== before.startTime.getTime() ||
+        after.allDay !== before.allDay ||
+        after.timezone !== before.timezone ||
+        after.rrule !== before.rrule ||
+        length(after) !== length(before)
+    );
+}
+
 // Where the organizer's move of a series takes each edited and cancelled date by key, null for one that goes, and each
 // edited date's new times. `walked` is the old rule's walk over the dates' keys.
 export function seriesMoves(
     before: Series,
     walked: RuleWalk,
-    after: Pick<CalendarEvent, 'startTime' | 'endTime' | 'allDay' | 'timezone' | 'rrule'>,
+    after: Schedule,
 ): { moves: Map<string, string | null>; patches: Map<string, EventPatch> } {
     const from = before.master;
     const days = (seriesDay(after).getTime() - seriesDay(from).getTime()) / DAY_MS;

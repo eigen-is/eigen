@@ -12,7 +12,7 @@ import type { EventPatch, VEventEdit, WriteContext } from '../ical/ical-componen
 import type { RuleWalk } from '../ical/wall-clock';
 import { computeOccurrenceTimes, DAY_MS, fromWallClock, ruleYields, wallClockDate } from '../ical/wall-clock';
 import { eventForResource, validateEventInput } from './event-input';
-import { seriesMoves, shiftRRuleDays, truncateRRule } from './recurrence';
+import { isSeriesMove, seriesMoves, shiftRRuleDays, truncateRRule } from './recurrence';
 import { dateOf } from './series';
 import type { CreateEventArgs, Series } from './types';
 
@@ -146,13 +146,7 @@ function seriesEdits(
     validateEventInput({ startTime, endTime, rrule });
 
     const after = { startTime, endTime, allDay, timezone, rrule };
-    const moving =
-        startTime.getTime() !== master.startTime.getTime() ||
-        allDay !== master.allDay ||
-        timezone !== master.timezone ||
-        rrule !== master.rrule ||
-        endTime.getTime() - startTime.getTime() !== lengthOf(master);
-    const { moves, patches } = moving
+    const { moves, patches } = isSeriesMove(master, after)
         ? seriesMoves(series, walked, after)
         : { moves: new Map<string, string | null>(), patches: new Map<string, EventPatch>() };
     const attendees = typed.data?.attendees;
