@@ -122,7 +122,8 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
     useEffect(() => {
         if (hidden || !preview) return;
         setContext((ctx) => {
-            ctx.draftRule = { sheetId, id, rule: preview };
+            // A copy, as the counts kept by a record miss the edits made while the panel hid it.
+            ctx.draftRule = { sheetId, id, rule: { ...preview } };
         });
         return () =>
             setContext((ctx) => {

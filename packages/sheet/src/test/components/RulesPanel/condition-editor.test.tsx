@@ -20,6 +20,7 @@ const { WorkbookContext } = await import('../../../context');
 const { mountWorkbook } = await import('../mounted-workbook');
 const { RulesPanel, Workbook } = await import('../../../components');
 const { changeSheet } = await import('../../../state');
+const { conditionalStyles } = await import('../../../state/modules/condition-format');
 const { nextRuleOrder } = await import('@workspace/lib/sheets');
 
 type RulesKind = import('../../../state').RulesKind;
@@ -701,6 +702,34 @@ test('a panel that comes back from under another one shows its preview again', a
     await panel.set({ hidden: true });
     await panel.set({ hidden: false });
     await panel.preview({ conditionValue: ['3'] });
+});
+
+test('a scale that comes back from under another panel reads a value a peer typed meanwhile', async () => {
+    const panel = await mount({ scale: SCALE });
+    const colors = () => {
+        const ctx = panel.context();
+        const styles = conditionalStyles(ctx, [[0, 0, 2, 0]], undefined, ctx.draftRule);
+        return [0, 1, 2].map((row) => styles?.[`${row}_0`]?.cellColor);
+    };
+    const typed = async (row: number, v: number) => {
+        await panel.peer({ kind: 'input', sheet: 's1', runs: [[[row, 0, row, 0], { v }]] });
+        await waitUntil(() => panel.book().sheet('s1')?.value(row, 0) === v, `${v} in row ${row}`);
+    };
+    const reversed = { format: ['#333333', '#222222', '#111111'] };
+    await typed(0, 5);
+    await typed(1, 9);
+    await panel.open('Color scale');
+    await panel.click('Reverse');
+    await panel.preview(reversed);
+    const [low, high] = colors();
+    expect(low).not.toBe(high);
+    await panel.set({ hidden: true });
+    await typed(2, 100);
+    await panel.set({ hidden: false });
+    await panel.preview(reversed);
+    const [lowest, middle, highest] = colors();
+    expect([lowest, highest]).toEqual([low, high]);
+    expect(middle).not.toBe(high);
 });
 
 test('Done stores the rule and takes its preview away in one version', async () => {
