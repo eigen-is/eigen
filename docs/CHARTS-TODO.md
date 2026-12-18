@@ -56,6 +56,7 @@ Ranked by what a user notices, from a study of how ECharts, Chart.js, Plotly, Ve
 | 14 | **A file's manual layout** | S–M | `c:layout` places the plot area, legend and title in 232 pptx and 174 xlsx corpus charts, and the reader drops it, so the layout places them itself. An imported chart whose frame overlaps a slide title draws its plot under the title, where PowerPoint draws it lower. |
 | 15 | **The value axis on the far side** | S | Excel draws the value axis at the top or right when the category axis runs `maxMin` (`c:orientation`) or the value axis crosses at the category axis's max (`c:crosses max`). Eigen always draws it at the bottom or left (`packages/lib/src/charts/cartesian.ts`), so such an imported chart shows it on the other side. |
 | 16 | **A chart on a new deck's title slide loses its first colour** | S | The palette's first colour (`EIGEN_ACCENT_COLORS_SHUFFLED[0]`, `packages/lib/src/charts/defaults.ts`) is also the background of a new deck's title slide (`SEED_BACKGROUND_COLOR`, `apps/slides/src/components/slides/seed-deck.ts`), so a chart placed there draws its first slice or series invisible. Skip a palette colour too close to the background the chart sits on, or seed the title slide in another colour. |
+| 17 | **Combos as Office draws them** | M | Excel draws the columns of two value axes over each other where Eigen draws them side by side, so such a chart counts as simplified. The reader refuses the mixes the spec can't draw, such as columns grouped two ways or a bar chart with a second value axis ([CHARTS.md](CHARTS.md#a-combo-reads-its-groups-as-one-chart-and-finds-y2-by-the-side-it-stands-on)); 3 corpus files hold a refused combo. Overlapping columns need row 2's overlap, and two groupings a stacking per type and axis. |
 
 ## Editing and the Office round trip
 
@@ -66,6 +67,8 @@ Ranked by what a user notices, from a study of how ECharts, Chart.js, Plotly, Ve
 - **Skip hidden rows and columns (Excel/Google default)** (S–M): `resolveRangeChartData` (`packages/sheet/src/engine/chart-data.ts`) plots hidden rows and columns, so a chart over a filtered table shows the filtered-out rows. Skip what `config.rowhidden` and `colhidden` hide, with a spec field (Excel's `c:plotVisOnly`) carried by the chart panel's Setup and the xlsx writer. The help-center article says hidden cells are included for now.
 
 - **Clearing a row's cells in Edit data leaves an unnamed slice** (S): in a chart's Edit data (`ChartDataDialog`, `packages/ui/src/components/charts/chart-data-dialog.tsx`), emptying every cell of a row without deleting the row keeps the row (`specOf` in `chart-data-grid.ts` writes every row), so a pie draws a slice with no name. Drop a row left empty at Save.
+
+- **Switch rows/columns twice loses series settings** (S): `chartRangeData` (`packages/sheet/src/engine/chart-range.ts`) keeps a series' id by its place, so a switch to fewer series drops the rest, and switching back gives them new ids without their color, type and axis. Undo brings them back. Keep the dropped ids' styles, or match series by the block they came from.
 
 ## Linking and annotating
 
