@@ -137,7 +137,8 @@ export function RuleList({ kind, focusId, onOpen, onAdd }: RuleListProps) {
             </ul>
             <div className="flex shrink-0 items-center justify-between gap-2 border-t app-gutter-x py-2">
                 <p className="text-xs text-muted-foreground">
-                    The top rule wins. Marked rules are on the selected cells.
+                    {kind === 'conditionalFormat' && 'The top rule wins. '}
+                    Marked rules are on the selected cells.
                 </p>
                 <Button
                     variant="ghost"

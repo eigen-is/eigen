@@ -14,6 +14,7 @@ import type { Context, RulesKind } from '../../state';
 import { selectedRanges } from '../../state';
 import { ConditionEditor } from './condition-editor';
 import { RuleList } from './rule-list';
+import { ValidationEditor } from './validation-editor';
 
 const TITLES: Readonly<Record<RulesKind, string>> = {
     conditionalFormat: 'Conditional formatting',
@@ -38,9 +39,7 @@ export function RulesPanel({ kind, onKindChange, hidden }: RulesPanelProps) {
     const { context } = useContext(WorkbookContext);
     const { isMobile } = useLayout();
     const [view, setView] = useState(() => firstView(context, kind));
-    const { focusId } = view;
-    // Only a conditional format has an editor.
-    const opened = view.kind === 'conditionalFormat' ? view.opened : undefined;
+    const { opened, focusId } = view;
     const title = TITLES[view.kind];
 
     const sheet = opened && context.book.sheet(opened.sheetId);
@@ -52,21 +51,25 @@ export function RulesPanel({ kind, onKindChange, hidden }: RulesPanelProps) {
     else if (hidden && focusId !== undefined) setView({ ...view, focusId: undefined });
 
     const onAdd = () => setView(newRule(context, view.kind));
+    const editor = opened && {
+        ...opened,
+        title,
+        kind: view.kind,
+        wanted: kind,
+        onKindChange,
+        onBack: () => setView({ kind: view.kind, focusId: opened.id }),
+        hidden,
+    };
 
     return (
         <div className={cn(isMobile ? 'absolute inset-0' : 'contents', hidden && 'hidden')}>
-            {opened ? (
-                <ConditionEditor
-                    {...opened}
-                    rule={sheet?.records('conditionalFormat').get(opened.id)}
-                    title={title}
-                    kind={view.kind}
-                    wanted={kind}
-                    onKindChange={onKindChange}
-                    onBack={() => setView({ kind: view.kind, focusId: opened.id })}
-                    hidden={hidden}
-                />
-            ) : (
+            {editor && view.kind === 'conditionalFormat' && (
+                <ConditionEditor {...editor} rule={sheet?.records('conditionalFormat').get(editor.id)} />
+            )}
+            {editor && view.kind === 'validation' && (
+                <ValidationEditor {...editor} held={sheet?.records('validation').get(editor.id)} />
+            )}
+            {!editor && (
                 <DetailColumn
                     width="panel"
                     rightSlot

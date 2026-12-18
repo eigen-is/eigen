@@ -8,7 +8,6 @@ import {
     newValidationDraft,
     validationDraft,
     validationRule,
-    validationValueProblem,
 } from '../../../state/modules/validation-draft';
 import type { SheetSpec } from '../../book';
 import { workbookOf } from '../../book';
@@ -110,7 +109,7 @@ describe('an edit of a held rule', () => {
         expect(edited(listRule('Yes, No'), { options: ['Yes', ' No', 'Maybe'] })).toMatchObject({
             rule: { value1: 'Yes,No,Maybe' },
         });
-        expect(edited(kept[1], { type2: 'laterThan' })).toEqual(refused('The value entered is not a date type'));
+        expect(edited(kept[1], { type2: 'laterThan' })).toEqual(refused('Select a date'));
     });
 });
 
@@ -145,7 +144,6 @@ describe('a drop-down', () => {
     });
 });
 
-// The dialog checks its draft with validationValueProblem, and the editor gets the same words through validationRule.
 describe('a refusal', () => {
     test('of the ranges comes first', () => {
         expect(ruleOf({ ranges: 'foo', options: [] })).toEqual({
@@ -154,33 +152,29 @@ describe('a refusal', () => {
         });
     });
 
-    const NUMBER = 'The value entered is not a numeric type';
-    const LENGTH = 'Text length must be an integer greater than or equal to 0';
-    const DATE = 'The value entered is not a date type';
-    const ORDER = 'The value 2 cannot be less than the value 1';
+    const BOTH = 'Enter both values';
+    const NUMBER = 'Enter a number';
+    const LENGTH = 'Enter a whole number, 0 or more';
+    const DATE = 'Select a date';
+    const ORDER = 'The second value must be at least the first';
     const refusals: [type: string, type2: string, value1: string, value2: string, message: string][] = [
-        ['checkbox', '', '', '', 'Checkbox content cannot be empty'],
-        ['checkbox', '', 'Yes', '', 'Checkbox content cannot be empty'],
+        ['checkbox', '', '', '', BOTH],
+        ['checkbox', '', 'Yes', '', BOTH],
         ['number', 'equal', 'abc', '', NUMBER],
         ['number_integer', 'between', '1', '', NUMBER],
         ['number_decimal', 'between', '5', '1', ORDER],
-        ['text_content', 'include', '', '', 'The text content cannot be empty'],
-        ['text_length', 'equal', '', '', NUMBER],
+        ['text_content', 'include', '', '', 'Enter some text'],
+        ['text_length', 'equal', '', '', LENGTH],
         ['text_length', 'equal', '1.5', '', LENGTH],
-        ['text_length', 'between', '1', '', NUMBER],
+        ['text_length', 'between', '1', '', LENGTH],
         ['text_length', 'between', '1', '2.5', LENGTH],
         ['text_length', 'notBetween', '5', '1', ORDER],
         ['date', 'equal', 'soon', '', DATE],
         ['date', 'between', '2026-01-01', '', DATE],
-        ['date', 'between', '2026-01-02', '2026-01-01', 'Date 2 cannot be less than date 1'],
+        ['date', 'between', '2026-01-02', '2026-01-01', 'The second date must not be before the first'],
     ];
     test.each(refusals)('of %s %s "%s" "%s"', (type, type2, value1, value2, message) => {
         expect(ruleOf({ type, type2, value1, value2 })).toEqual(refused(message));
-    });
-
-    test('of a list with no options keeps the words of the dialog there', () => {
-        expect(validationValueProblem(listRule(''))).toBe('The drop-down list option cannot be empty');
-        expect(validationValueProblem(listRule('Red,Green'))).toBeUndefined();
     });
 });
 

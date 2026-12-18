@@ -1,6 +1,6 @@
-// The writers of a sheet's rules: a data-validation rule saved or taken off cells, the tick box, a conditional format
-// saved or moved among the others, and rules of either kind deleted. Each reads the book the screen shows and applies
-// one batch, such as a rule's record with the cells a tick box seeds. The menus and the dialogs call them.
+// The writers of a sheet's rules: a data-validation rule saved, the tick box, a conditional format saved or moved among
+// the others, and rules of either kind deleted. Each reads the book the screen shows and applies one batch, such as a
+// rule's record with the cells a tick box seeds. The menus and the rules panel call them.
 
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { MAX_RULE_RANGES, nextRuleOrder } from '@workspace/lib/sheets';
@@ -15,11 +15,6 @@ import type { Context } from '../context';
 import { CHECKBOX_CHECKED_VALUE, CHECKBOX_UNCHECKED_VALUE } from '../modules/data-validation';
 import type { Apply } from '../session';
 import { clipToUsedExtent } from '../utils';
-
-// Puts one new rule on `rect` in place of its cells' rules.
-export function setValidation(ctx: Context, apply: Apply, rect: Rect, rule: DataValidationRule): void {
-    saveValidation(ctx, apply, ctx.currentSheetId, crypto.randomUUID(), [rect], rule);
-}
 
 // Puts a validation rule under its id on `ranges`, in place of the other rules of their cells, and says whether it
 // landed. A rule that was there keeps its place in the order, and a new one goes last, so it wins.
@@ -52,21 +47,14 @@ export function saveValidation(
     return apply(ops);
 }
 
-// Takes `rect` out of every validation rule.
-export function removeValidation(ctx: Context, apply: Apply, rect: Rect): void {
-    const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet) return;
-    const ops = ruleCut(ctx, sheet, [rect]);
-    if (ops && ops.length > 0) apply(ops);
-}
-
-// Insert › Tick box has no dialog to check the range in, so a whole column or row stops where the sheet's cells stop,
+// Insert › Tick box shows no range to check first, so a whole column or row stops where the sheet's cells stop,
 // as a tick box past them marks nothing. A dragged range keeps its size.
 export function insertTickBox(ctx: Context, apply: Apply): void {
     const last = ctx.selections?.at(-1);
     if (!last) return;
     const [{ row, column }] = clipToUsedExtent(ctx, [last]);
-    setValidation(ctx, apply, [row[0], column[0], row[1], column[1]], {
+    const rect: Rect = [row[0], column[0], row[1], column[1]];
+    saveValidation(ctx, apply, ctx.currentSheetId, crypto.randomUUID(), [rect], {
         type: 'checkbox',
         type2: '',
         value1: CHECKBOX_CHECKED_VALUE,

@@ -1,13 +1,12 @@
-// The range picker: a small dialog that names the range selected on the grid, for a link or a validation rule to
-// use. It opens in the slot's non-modal shell, so the grid stays usable to pick on, and its field follows the
-// selection. Its opener decides what Select and Cancel do, such as opening its own dialog again with the pick. Its
-// form takes Enter and Cmd+Enter as a dialog form does, and Select waits until there is a range. PickRangeButton is the
-// button in such an opener's field that calls for the picker.
+// The range picker: a small dialog that names the range selected on the grid, for a link to use. It opens in the slot's
+// non-modal shell, so the grid stays usable to pick on, and its field follows the selection. Its opener decides what
+// Select and Cancel do, such as opening its own dialog again with the pick. Its form takes Enter and Cmd+Enter as a
+// dialog form does, and Select waits until there is a range. PickRangeButton is the button in a range's field, such as
+// the link dialog's or a rule's, that starts a pick.
 
 import { DialogHeader, DialogTitle } from '@workspace/ui/components/dialog';
 import { FormFooter } from '@workspace/ui/components/form-dialog';
 import { FormShell } from '@workspace/ui/components/form-shell';
-import { Input } from '@workspace/ui/components/input';
 import { InputGroupButton } from '@workspace/ui/components/input-group';
 import { TextField } from '@workspace/ui/components/text-field';
 import { Grid3x3 } from 'lucide-react';
@@ -18,22 +17,17 @@ import { isLinkValid, rangeLabel } from '../../state';
 
 type CellRangeDialogProps = {
     value: string;
-    // A link is followed from any sheet, so it is typeable and its text carries the sheet name. A validation range is
-    // pick-only and relative to the current sheet.
-    variant: 'link' | 'validation';
     onConfirm: (rangeText: string) => void;
     onCancel: () => void;
 };
 
-export function CellRangeDialog({ value, variant, onConfirm, onCancel }: CellRangeDialogProps) {
+export function CellRangeDialog({ value, onConfirm, onCancel }: CellRangeDialogProps) {
     const { context } = useContext(WorkbookContext);
     const [rangeText, setRangeText] = useState(value);
-    const isLink = variant === 'link';
     usePickingRange(true);
 
     // Only a typed range can be malformed, never one picked on the grid.
     const validity = isLinkValid('cellrange', rangeText);
-    const invalid = isLink && !validity.isValid;
 
     // The picker opens on the stored range, such as an existing link's. The sync below skips its mount pass, which
     // would overwrite that with the grid's selection before the user picks anything.
@@ -47,8 +41,8 @@ export function CellRangeDialog({ value, variant, onConfirm, onCancel }: CellRan
         }
         if (!context.selections) return;
         const range = context.selections[context.selections.length - 1];
-        const currentId = isLink ? '' : context.currentSheetId;
-        setRangeText(rangeLabel(context, context.currentSheetId, range, currentId));
+        // A link is followed from any sheet, so its text always names the sheet.
+        setRangeText(rangeLabel(context, context.currentSheetId, range, ''));
     }, [context.selections]);
 
     return (
@@ -59,31 +53,19 @@ export function CellRangeDialog({ value, variant, onConfirm, onCancel }: CellRan
             <FormShell
                 className="flex flex-col gap-4"
                 onSubmit={() => {
-                    if (invalid) return false;
+                    if (!validity.isValid) return false;
                     onConfirm(rangeText);
                 }}
             >
-                {isLink ? (
-                    <TextField
-                        label="Cell range"
-                        labelClassName="sr-only"
-                        spellCheck={false}
-                        placeholder="Select cells using the cursor or enter directly"
-                        value={rangeText}
-                        onChange={setRangeText}
-                        error={validity.tooltip}
-                    />
-                ) : (
-                    // A value display, not a text box. Out of the tab order, Radix doesn't give it the opening focus,
-                    // which would draw it with a ring and its value selected.
-                    <Input
-                        aria-label="Cell range"
-                        readOnly
-                        tabIndex={-1}
-                        placeholder="Select a range of cells"
-                        value={rangeText}
-                    />
-                )}
+                <TextField
+                    label="Cell range"
+                    labelClassName="sr-only"
+                    spellCheck={false}
+                    placeholder="Select cells using the cursor or enter directly"
+                    value={rangeText}
+                    onChange={setRangeText}
+                    error={validity.tooltip}
+                />
                 <FormFooter pending={false} onCancel={onCancel} canSubmit={!!rangeText} submitLabel="Select" />
             </FormShell>
         </>

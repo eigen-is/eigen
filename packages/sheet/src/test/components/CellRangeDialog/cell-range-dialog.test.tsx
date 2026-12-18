@@ -12,6 +12,7 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const { renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
 const { CellRangeDialog } = await import('../../../components/CellRangeDialog');
+const { InputBox } = await import('../../../components/SheetOverlay/InputBox');
 type Dialogs = Parameters<Parameters<typeof sheetDialogForm>[0]>[0];
 
 const RANGE = 'Cell range';
@@ -24,10 +25,9 @@ const cancel = mock(reopen);
 
 const openPicker = (d: Dialogs) => {
     slot = d;
-    d.showNonModalDialog(
-        createElement(CellRangeDialog, { value: '', variant: 'link', onConfirm: select, onCancel: cancel }),
-        { onEscape: cancel },
-    );
+    d.showNonModalDialog(createElement(CellRangeDialog, { value: '', onConfirm: select, onCancel: cancel }), {
+        onEscape: cancel,
+    });
 };
 
 test('the range picker keeps the dialog contract', async () => {
@@ -66,4 +66,21 @@ test('the grid knows of the pick while the picker is open, and no longer once it
     expect(dialog.context().pickingRange).toBe(true);
     await dialog.click('Cancel');
     expect(dialog.context().pickingRange).toBeUndefined();
+});
+
+// Whichever dialog takes the slot, the editor comes back: it must not stay off-screen for good.
+test('the cell editor waits off-screen only while the picker holds the slot', async () => {
+    const B3 = { row: [2, 2], column: [1, 1], row_focus: 2, column_focus: 1 };
+    const dialog = await renderSheetDialog(
+        () => {},
+        { selections: [B3] },
+        () => createElement(InputBox),
+    );
+    const parked = () => document.querySelector<HTMLElement>('.sheet-input-box')?.style.left === '-10000px';
+    expect(parked()).toBe(false);
+    await dialog.show(openPicker);
+    expect(parked()).toBe(true);
+    await dialog.show((d) => d.showConfirm({ title: 'Delete sheet?', description: 'A question', onConfirm: () => {} }));
+    expect(dialog.dialogs()[0]?.textContent).toContain('A question');
+    expect(parked()).toBe(false);
 });
