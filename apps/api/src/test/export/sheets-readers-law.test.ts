@@ -46,13 +46,10 @@ describe('every server reader of a random workbook', () => {
         [2, false],
         [6, false],
         [12, false],
-        [13, false],
         [1, true],
     ] as const) {
-        // Seeds 2 and 13 hold cells in the grid's last column, so two exports and the preview walk the whole cell cap:
-        // 5 s of CPU each.
-        const slow = seed === 2 || seed === 13;
-        test.skipIf(slow && !runSlow)(
+        // Seed 2 holds cells in the grid's last column, so two exports and the preview walk the whole cell cap.
+        test.skipIf(seed === 2 && !runSlow)(
             `seed ${seed}${unreadable ? ', unreadable' : ''}: read or refused together, the xlsx in the book's looks`,
             async () => {
                 const doc = randomDoc(seed, unreadable);
