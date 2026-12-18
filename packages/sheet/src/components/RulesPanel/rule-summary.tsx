@@ -112,12 +112,7 @@ export function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }
         );
     }
     if (rule.type === 'colorGradation') {
-        return (
-            <div
-                className={SWATCH_CLASS}
-                style={{ background: `linear-gradient(to right, ${rule.format.join(', ')})` }}
-            />
-        );
+        return <div className={SWATCH_CLASS} style={{ background: scaleGradient(rule.format) }} />;
     }
     const [color] = rule.format;
     return (
@@ -125,6 +120,11 @@ export function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }
             <div className="h-3 w-5 rounded-sm" style={{ backgroundColor: color }} />
         </div>
     );
+}
+
+// Drawn from the lowest value's color to the highest's, which is stored first.
+export function scaleGradient(colors: readonly string[]): string {
+    return `linear-gradient(to right, ${colors.toReversed().join(', ')})`;
 }
 
 export function ValidationSwatch({ rule }: { rule: Readonly<DataValidationRule> }) {

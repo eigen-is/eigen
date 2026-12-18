@@ -9,6 +9,7 @@ installHappyDom();
 
 const { act, createElement, useContext, useState } = await import('react');
 const { LayoutContext } = await import('@workspace/ui/components/layout/app');
+const { WorkbookContext } = await import('../../../context');
 const { mountWorkbook } = await import('../mounted-workbook');
 const { RulesPanel } = await import('../../../components');
 
@@ -57,6 +58,8 @@ function Host({ kind, shown, closed, host }: HostProps) {
     const layout = useContext(LayoutContext);
     const [{ hidden = false, isMobile = false }, setShown] = useState(shown);
     host.show = setShown;
+    // A menu opens the panel, and there is none before the workbook has loaded.
+    if (useContext(WorkbookContext).context.loading) return null;
     const panel = createElement(RulesPanel, { kind, hidden, onKindChange: (next) => closed.push(next) });
     return createElement(LayoutContext.Provider, { value: { ...layout, isMobile } }, panel);
 }

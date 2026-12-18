@@ -16,7 +16,7 @@ type RangeFieldProps = {
     label: string;
     value: string;
     onChange: (text: string) => void;
-    error?: string;
+    problem?: string;
     // The sheet the rule is on, which the grid may have left.
     sheetId: string;
     several: boolean;
@@ -29,7 +29,7 @@ export function RangeField({
     label,
     value,
     onChange,
-    error,
+    problem,
     sheetId,
     several,
     startsActive = false,
@@ -80,7 +80,7 @@ export function RangeField({
                 label={label}
                 value={value}
                 onChange={onChange}
-                error={error}
+                problem={problem}
                 spellCheck={false}
                 description={picking && 'Drag on the grid to change it'}
                 // The ring stays on while the focus is on the grid.

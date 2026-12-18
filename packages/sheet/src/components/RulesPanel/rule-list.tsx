@@ -14,6 +14,7 @@ import type { ReactNode } from 'react';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import type { Book } from '../../engine/book/handle';
+import { useRuleOutline } from '../../hooks/useRuleOutline';
 import type { RulesKind } from '../../state';
 import { centerCellInView, rangesText, selectedRanges, selectionText } from '../../state';
 import type { Recipe } from '../../state/session';
@@ -25,11 +26,13 @@ type ListedRule = { id: string; ranges: readonly Rect[]; summary: string; swatch
 
 type RuleListProps = {
     kind: RulesKind;
+    // The rule whose row takes the focus as the list mounts, or the first row when the rule is not here.
+    focusId?: string;
     onOpen: (id: string) => void;
     onAdd: () => void;
 };
 
-export function RuleList({ kind, onOpen, onAdd }: RuleListProps) {
+export function RuleList({ kind, focusId, onOpen, onAdd }: RuleListProps) {
     const { context, getContext, setContext } = useContext(WorkbookContext);
     const { book, currentSheetId: sheetId } = context;
     const rules = useMemo(() => listedRules(book, sheetId, kind), [book, sheetId, kind]);
@@ -38,8 +41,15 @@ export function RuleList({ kind, onOpen, onAdd }: RuleListProps) {
 
     const listRef = useRef<HTMLUListElement>(null);
     const addRef = useRef<HTMLButtonElement>(null);
-    // The place in the list that takes the focus once the rules have changed.
-    const focusAt = useRef<number>(undefined);
+    // The place in the list that takes the focus once the rules have changed, or as the list mounts.
+    const focusAt = useRef(
+        focusId === undefined
+            ? undefined
+            : Math.max(
+                  0,
+                  rules.findIndex(({ id }) => id === focusId),
+              ),
+    );
 
     const write = (at: number | undefined, recipe: Recipe) => {
         const { book: before } = getContext();
@@ -155,20 +165,9 @@ type RuleRowProps = {
 };
 
 function RuleRow({ rule: { ranges, summary, swatch }, sheetId, marked, onOpen, children }: RuleRowProps) {
-    const { setContext } = useContext(WorkbookContext);
     const [pointed, setPointed] = useState(false);
 
-    useEffect(() => {
-        if (!pointed) return;
-        setContext((ctx) => {
-            ctx.ruleOutline = { sheetId, ranges };
-        });
-        return () =>
-            setContext((ctx) => {
-                // Another row may have put its own in place already.
-                if (ctx.ruleOutline?.ranges === ranges) ctx.ruleOutline = undefined;
-            });
-    }, [pointed, sheetId, ranges, setContext]);
+    useRuleOutline(sheetId, pointed ? rangesText(ranges) : undefined);
 
     return (
         <li

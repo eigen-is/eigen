@@ -1,0 +1,476 @@
+// The conditional-format editor in the rule panel, on a real grid: it keeps the form contract, Done is one edit, what
+// nobody typed follows the stored rule, and a draft goes only once the person says so.
+
+import { expect, mock, test } from 'bun:test';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import type { Batch, ConditionalFormatRecord, Op, Rect } from '@workspace/lib/sheets/ops';
+import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pressEnter } from '@workspace/ui/test/press-enter';
+import { workbookOf } from '../../book';
+import { documentOf } from '../../document';
+
+installHappyDom();
+
+const { act, createElement, useContext, useState } = await import('react');
+const { LayoutContext } = await import('@workspace/ui/components/layout/app');
+const { WorkbookContext } = await import('../../../context');
+const { mountWorkbook } = await import('../mounted-workbook');
+const { RulesPanel, Workbook } = await import('../../../components');
+const { changeSheet } = await import('../../../state');
+const { nextRuleOrder } = await import('@workspace/lib/sheets');
+
+type RulesKind = import('../../../state').RulesKind;
+type SheetSpec = import('../../book').SheetSpec;
+
+// An imported rule: its value is a number and it names no text color.
+const IMPORTED: ConditionalFormatRecord = {
+    type: 'default',
+    ranges: [[1, 1, 5, 1]],
+    order: 'a0',
+    format: { cellColor: '#d0fae5' },
+    conditionName: 'greaterThanOrEqual',
+    conditionValue: [5],
+};
+const SCALE: ConditionalFormatRecord = {
+    type: 'colorGradation',
+    ranges: [[0, 0, 3, 0]],
+    order: 'a1',
+    format: ['#111111', '#222222', '#333333'],
+};
+const TICK_BOX = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
+
+const sheetWith = (conditionalFormat: Record<string, ConditionalFormatRecord>): SheetSpec[] => [
+    {
+        id: 's1',
+        name: 'One',
+        cells: { B2: 5 },
+        records: {
+            conditionalFormat,
+            // Later in order than every conditional format.
+            validation: { v: { ranges: [[8, 8, 8, 8] satisfies Rect], order: 'a9', rule: TICK_BOX } },
+        },
+    },
+    { id: 's2', name: 'Two' },
+];
+
+type HostState = { kind: RulesKind; hidden: boolean; isMobile: boolean };
+type HostProps = { asked: (RulesKind | null)[]; host: { set?: (next: Partial<HostState>) => void } };
+
+// The app around the panel: it opens it on a loaded workbook, and shows the kind it is told.
+function Host({ asked, host }: HostProps) {
+    const layout = useContext(LayoutContext);
+    const { loading } = useContext(WorkbookContext).context;
+    const [{ kind, hidden, isMobile }, setState] = useState<HostState>({
+        kind: 'conditionalFormat',
+        hidden: false,
+        isMobile: false,
+    });
+    const set = (next: Partial<HostState>) => setState((held) => ({ ...held, ...next }));
+    host.set = set;
+    if (loading) return null;
+    const onKindChange = (next: RulesKind | null) => {
+        asked.push(next);
+        if (next) set({ kind: next });
+    };
+    const panel = createElement(RulesPanel, { kind, hidden, onKindChange });
+    return createElement(LayoutContext.Provider, { value: { ...layout, isMobile } }, panel);
+}
+
+const labelOf = (element: Element) => element.getAttribute('aria-label') ?? element.textContent;
+
+async function mount(rules: Record<string, ConditionalFormatRecord> = {}) {
+    const asked: HostProps['asked'] = [];
+    const host: HostProps['host'] = {};
+    const grid = await mountWorkbook(sheetWith(rules), () => createElement(Host, { asked, host }));
+    // The last one of its name, so a question over the panel is answered first.
+    const button = (name: string) => {
+        const found = [...document.querySelectorAll('button')].filter((each) => labelOf(each) === name).at(-1);
+        if (!found) throw new Error(`no ${name} button`);
+        return found;
+    };
+    const click = (name: string) =>
+        act(async () => {
+            button(name).focus();
+            button(name).click();
+        });
+    const texts = (selector: string) => [...document.querySelectorAll(selector)].map((each) => each.textContent);
+    return {
+        ...grid,
+        asked,
+        set: (next: Partial<HostState>) => act(async () => host.set?.(next)),
+        button,
+        click,
+        rows: () => texts('[data-slot="detail-column"] li .truncate'),
+        // Opens the rule of a row by what the row says.
+        open: (summary: string) =>
+            act(async () => {
+                const rows = [...grid.container.querySelectorAll<HTMLElement>('li button')];
+                rows.find(({ textContent }) => textContent?.includes(summary))?.click();
+            }),
+        // Picks a condition from the list "Format cells if" opens.
+        choose: async (label: string) => {
+            await act(async () => field('Format cells if').click());
+            const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+            const option = options.find(({ textContent }) => textContent === label);
+            if (!option) throw new Error(`no ${label} among ${options.map(({ textContent }) => textContent)}`);
+            await act(async () => {
+                option.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'mouse' }));
+                option.click();
+            });
+        },
+        pickColor: async (label: string, color: string) => {
+            await click(label);
+            await act(async () => document.querySelector<HTMLElement>(`[title="${color}"]`)?.click());
+        },
+        escape: () =>
+            act(async () => {
+                const target = document.activeElement ?? document.body;
+                target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+            }),
+        value: (label: string) => {
+            const input = field(label);
+            return input instanceof HTMLInputElement ? input.value : input.textContent;
+        },
+        errors: () => texts('[data-slot="field-error"]'),
+        editing: () => document.querySelector('[data-slot="detail-column"] form') !== null,
+        asking: () => texts('[role="dialog"] h2').includes('Discard changes?'),
+        rule: (id: string) => grid.book().sheet('s1')?.records('conditionalFormat').get(id),
+        peer: (...ops: Op[]) => grid.peers(batch(...ops)),
+        focused: () => labelOf(document.activeElement ?? document.body),
+    };
+}
+
+const batch = (...ops: Op[]): Batch => ({ g: 0, now: 45_000, seed: 1, ops });
+const ROW_ABOVE: Op = { kind: 'lines', sheet: 's1', rows: true, insert: true, spans: [[0, 0]] };
+
+test('the editor keeps the form contract', async () => {
+    const onSubmit = mock(() => undefined);
+    const render = () => {
+        const { stored } = documentOf(encodeBook(workbookOf(...sheetWith({})).content()));
+        const counted = {
+            open: stored.open,
+            append: (text: string) => {
+                onSubmit();
+                return stored.append(text);
+            },
+        };
+        return createElement(Workbook, {
+            stored: counted,
+            rightSlot: createElement(Host, { asked: [], host: {} }),
+        });
+    };
+    await expectFormContract({
+        kind: 'card',
+        render,
+        submitLabel: 'Done',
+        firstField: 'Apply to range',
+        onSubmit,
+        makeChanged: () => type('Value', '3'),
+        makeInvalid: () => type('Value', 'abc'),
+        invalidField: 'Value',
+        savesAtOnce: true,
+    });
+});
+
+test('with no rule on the selection it starts a new one there, and Done adds it as the winner in one edit', async () => {
+    const panel = await mount({ old: IMPORTED });
+    expect(panel.value('Apply to range')).toBe('A1');
+    await panel.dragCells([1, 1], [5, 1]);
+    expect(panel.value('Apply to range')).toBe('B2:B6');
+    expect(panel.context().ruleOutline).toEqual({ sheetId: 's1', ranges: [[1, 1, 5, 1]] });
+    await type('Value', '15');
+    await panel.click('Done');
+    expect(panel.batches).toEqual([
+        [
+            {
+                kind: 'record',
+                sheet: 's1',
+                type: 'conditionalFormat',
+                id: expect.any(String),
+                set: {
+                    type: 'default',
+                    ranges: [[1, 1, 5, 1]],
+                    // Right after the other conditional format, whatever order the validation rule holds.
+                    order: nextRuleOrder({ old: IMPORTED }),
+                    format: { textColor: '#006045', cellColor: '#d0fae5' },
+                    conditionName: 'greaterThan',
+                    conditionValue: ['15'],
+                },
+                whole: 1,
+            },
+        ],
+    ]);
+    expect(panel.rows()).toEqual(['Greater than 15', 'B2:B6', 'Greater than or equal to 5', 'B2:B6']);
+    expect(panel.focused()).toContain('Greater than 15');
+});
+
+test('with a rule on the selection it starts on the list', async () => {
+    const panel = await mount({ scale: SCALE });
+    expect(panel.editing()).toBe(false);
+    await panel.click('Add rule');
+    expect(panel.value('Apply to range')).toBe('A1');
+});
+
+test('a stored rule opens after its range, and a Done with nothing typed writes nothing', async () => {
+    const panel = await mount({ old: IMPORTED, scale: SCALE });
+    await panel.open('equal to 5');
+    expect(panel.focused()).toBe('Highlight');
+    expect(panel.context().pickingRange).toBeUndefined();
+    await panel.pressCell(7, 3);
+    expect(panel.value('Apply to range')).toBe('B2:B6');
+    await panel.click('Done');
+    expect(panel.batches).toEqual([]);
+    expect(panel.focused()).toContain('equal to 5');
+});
+
+test('a new color on an imported rule leaves its value a number', async () => {
+    const panel = await mount({ old: IMPORTED, scale: SCALE });
+    await panel.open('equal to 5');
+    await panel.click('Red text');
+    await panel.click('Done');
+    expect(panel.batches).toHaveLength(1);
+    expect(panel.rule('old')).toEqual({ ...IMPORTED, format: { textColor: '#e7000b', cellColor: null } });
+});
+
+test('a row a peer inserts above while only the color is typed moves the range Done writes', async () => {
+    const panel = await mount({ old: IMPORTED, scale: SCALE });
+    await panel.open('equal to 5');
+    await panel.click('Red text');
+    await panel.peer(ROW_ABOVE);
+    expect(panel.value('Apply to range')).toBe('B3:B7');
+    await panel.click('Done');
+    expect(panel.batches).toHaveLength(1);
+    expect(panel.rule('old')).toMatchObject({ ranges: [[2, 1, 6, 1]], conditionValue: [5] });
+});
+
+test.each<[string, Op]>([
+    ['rule', { kind: 'record', sheet: 's1', type: 'conditionalFormat', id: 'old', whole: undefined }],
+    ['sheet', { kind: 'sheet', delete: ['s1'] }],
+])("a peer's delete of the %s closes the editor, and nothing is written", async (_what, gone) => {
+    const panel = await mount({ old: IMPORTED, scale: SCALE });
+    await panel.open('equal to 5');
+    await panel.click('Red text');
+    await panel.peer(gone);
+    expect(panel.editing()).toBe(false);
+    expect(panel.asking()).toBe(false);
+    expect(panel.batches).toEqual([]);
+    expect(panel.context().ruleOutline?.ranges).not.toEqual([[1, 1, 5, 1]]);
+});
+
+test('a refused value or range says why under its field and keeps the editor', async () => {
+    const panel = await mount();
+    await type('Value', 'abc');
+    expect(panel.errors()).toEqual([]);
+    await act(async () => pressEnter(field('Value')));
+    expect(panel.errors()).toEqual(['Enter a number, or a cell such as =A1']);
+    expect(field('Value').getAttribute('aria-invalid')).toBe('true');
+    await type('Value', '3');
+    expect(panel.errors()).toEqual([]);
+    await type('Apply to range', 'nowhere');
+    await panel.click('Done');
+    expect(panel.errors()).toEqual(['Enter a cell range, such as A1:B10']);
+    expect(panel.focused()).toBe(labelOf(field('Apply to range')));
+    expect(panel.batches).toEqual([]);
+});
+
+test.each([
+    ['Esc', 'Escape', []],
+    ['the back', 'Conditional formatting', []],
+    ['the X', 'Close', [null]],
+])('%s asks once something is typed, and goes on Discard', async (_way, control, asked) => {
+    const panel = await mount({ scale: SCALE });
+    const leave = () => (control === 'Escape' ? panel.escape() : panel.click(control));
+    await panel.click('Add rule');
+    await type('Value', '3');
+    await leave();
+    expect(panel.asking()).toBe(true);
+    await panel.click('Keep editing');
+    expect(panel.value('Value')).toBe('3');
+    expect(panel.asked).toEqual([]);
+    await leave();
+    await panel.click('Discard');
+    expect(panel.asked).toEqual(asked);
+    // The host unmounts the panel it is told to close, and this one only notes it.
+    expect(panel.editing()).toBe(control === 'Close');
+    expect(panel.batches).toEqual([]);
+});
+
+test('Cancel drops what was typed without asking', async () => {
+    const panel = await mount({ scale: SCALE });
+    await panel.click('Add rule');
+    await type('Value', '3');
+    await panel.click('Cancel');
+    expect(panel.asking()).toBe(false);
+    expect(panel.editing()).toBe(false);
+    expect(panel.batches).toEqual([]);
+});
+
+test('Esc with nothing typed goes back to the list, and one a color picker uses does not', async () => {
+    const panel = await mount({ scale: SCALE });
+    await panel.click('Add rule');
+    await panel.click('Fill');
+    await panel.escape();
+    expect(panel.editing()).toBe(true);
+    await panel.escape();
+    expect(panel.editing()).toBe(false);
+    expect(panel.asked).toEqual([]);
+});
+
+test('a menu that asks for the other kind waits for the answer over a typed draft', async () => {
+    const panel = await mount();
+    await type('Value', '3');
+    await panel.set({ kind: 'validation' });
+    expect(panel.asked).toEqual(['conditionalFormat']);
+    expect(panel.asking()).toBe(true);
+    await panel.click('Keep editing');
+    expect(panel.value('Value')).toBe('3');
+    await panel.set({ kind: 'validation' });
+    await panel.click('Discard');
+    expect(panel.asked).toEqual(['conditionalFormat', 'conditionalFormat', 'validation']);
+    expect(panel.find('[data-slot="detail-column"]').textContent).toContain('Data validation');
+});
+
+test('a menu that asks for the other kind gets it at once with nothing typed', async () => {
+    const panel = await mount();
+    await panel.set({ kind: 'validation' });
+    expect(panel.asking()).toBe(false);
+    expect(panel.asked).not.toContain('conditionalFormat');
+    expect(panel.find('[data-slot="detail-column"]').textContent).toContain('Data validation');
+    await panel.set({ kind: 'conditionalFormat' });
+    expect(panel.value('Apply to range')).toBe('A1');
+});
+
+test('a save the workbook refuses keeps the draft', async () => {
+    const panel = await mount();
+    await type('Value', '3');
+    await panel.step((ctx) => {
+        ctx.allowEdit = false;
+    });
+    await panel.click('Done');
+    expect(panel.value('Value')).toBe('3');
+    expect(panel.batches).toEqual([]);
+    await panel.step((ctx) => {
+        ctx.allowEdit = true;
+    });
+    await panel.click('Done');
+    expect(panel.batches).toHaveLength(1);
+    expect(panel.editing()).toBe(false);
+});
+
+test('a draft outlives a panel over it, which outlines and picks nothing, and a list that returns takes no focus', async () => {
+    const panel = await mount();
+    await type('Value', '3');
+    await panel.set({ hidden: true });
+    expect(panel.context().ruleOutline).toBeUndefined();
+    expect(panel.context().pickingRange).toBeUndefined();
+    await panel.escape();
+    await panel.set({ hidden: false });
+    expect(panel.asking()).toBe(false);
+    expect(panel.value('Value')).toBe('3');
+    await panel.click('Done');
+    expect(panel.focused()).toContain('Greater than 3');
+    await panel.set({ hidden: true });
+    await panel.set({ hidden: false });
+    expect(document.activeElement === document.body).toBe(true);
+});
+
+test('the editor stays on its own sheet when another one opens', async () => {
+    const panel = await mount();
+    await type('Value', '3');
+    await panel.step((ctx) => changeSheet(ctx, 's2'));
+    await panel.pressCell(4, 4);
+    expect(panel.value('Apply to range')).toBe('A1');
+    await panel.click('Done');
+    expect(panel.batches.flat()).toMatchObject([{ sheet: 's1', set: { ranges: [[0, 0, 0, 0]] } }]);
+});
+
+test('a condition keeps the typed value of its own sort, and duplicates and unique values store theirs', async () => {
+    const panel = await mount();
+    await type('Value', '3');
+    await panel.choose('Between');
+    expect(panel.value('Lower value')).toBe('3');
+    await panel.choose('Date is');
+    expect(panel.value('Date')).toBe('');
+    await type('Date', '2026-01-05');
+    await panel.choose('Text contains');
+    expect(panel.value('Value')).toBe('');
+    await panel.choose('Duplicate value');
+    await panel.choose('Unique value');
+    expect(panel.value('Format cells if')).toBe('Unique value');
+    await panel.click('Done');
+    expect(panel.batches.flat()).toMatchObject([{ set: { conditionName: 'duplicateValue', conditionValue: ['1'] } }]);
+    await panel.open('Unique value');
+    await panel.choose('Duplicate value');
+    await panel.click('Done');
+    expect(panel.batches[1]).toMatchObject([{ set: { conditionName: 'duplicateValue', conditionValue: ['0'] } }]);
+});
+
+test('top and bottom start at 10 and keep another count', async () => {
+    const panel = await mount();
+    await panel.click('Top and bottom');
+    expect(panel.value('Number of cells')).toBe('10');
+    await type('Number of cells', '5');
+    await panel.choose('Last 10%');
+    expect(panel.value('Percent of cells')).toBe('5');
+    await panel.choose('Above average');
+    await panel.choose('Last 10');
+    expect(panel.value('Number of cells')).toBe('10');
+    await type('Number of cells', '1001');
+    await panel.click('Done');
+    expect(panel.errors()).toEqual(['Enter a whole number from 1 to 1000']);
+});
+
+test('a formula rule is one field', async () => {
+    const panel = await mount();
+    await panel.click('Formula');
+    await type('Format cells if', 'A1>10');
+    await panel.click('Done');
+    expect(panel.errors()).toEqual(['Enter a formula, such as =$A1>10']);
+    await type('Format cells if', '=$A1>10');
+    await panel.click('Done');
+    expect(panel.rows()).toEqual(['Formula =$A1>10', 'A1']);
+});
+
+test('the colors of a highlight may each be none', async () => {
+    const panel = await mount({ old: IMPORTED, scale: SCALE });
+    await panel.open('equal to 5');
+    expect(panel.button('Red text').getAttribute('aria-checked')).toBe('false');
+    await panel.pickColor('Fill', 'None');
+    await panel.click('Done');
+    expect(panel.rule('old')).toMatchObject({ format: { textColor: null, cellColor: null } });
+});
+
+test('a scale names its stops from the lowest, reverses them and takes a ready one, and a bar has one color', async () => {
+    const panel = await mount({ scale: SCALE });
+    await panel.open('Color scale');
+    const stops = () => ['Lowest', 'Middle', 'Highest'].map((label) => panel.button(label).style.backgroundColor);
+    expect(stops()).toEqual(['#333333', '#222222', '#111111']);
+    await panel.click('Reverse');
+    expect(stops()).toEqual(['#111111', '#222222', '#333333']);
+    await panel.pickColor('Middle', '#000000');
+    await panel.click('Done');
+    expect(panel.rule('scale')).toEqual({ ...SCALE, format: ['#333333', '#000000', '#111111'] });
+    await panel.open('Color scale');
+    await panel.click('White-red color gradation');
+    expect(() => panel.button('Middle')).toThrow();
+    await panel.click('Data bar');
+    await panel.click('Green data bar');
+    await panel.click('Done');
+    expect(panel.rule('scale')).toEqual({ ...SCALE, type: 'dataBar', format: ['#00d492'] });
+});
+
+test('a phone types its range, and its back goes to the list first', async () => {
+    const panel = await mount();
+    await panel.set({ isMobile: true });
+    expect(panel.context().pickingRange).toBeUndefined();
+    await type('Apply to range', 'C:C');
+    await type('Value', '3');
+    await panel.click('Done');
+    expect(panel.rows()).toEqual(['Greater than 3', 'C:C']);
+    await panel.open('Greater than 3');
+    await panel.click('Conditional formatting');
+    expect(panel.asked).toEqual([]);
+    await panel.click('Conditional formatting');
+    expect(panel.asked).toEqual([null]);
+});
