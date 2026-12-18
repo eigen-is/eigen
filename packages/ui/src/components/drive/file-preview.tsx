@@ -199,6 +199,8 @@ function TextPreviewBody({ data, isLoading }: { data: TextPreviewResult | undefi
                 <div className="p-8 min-h-full flex justify-center">
                     <div className="w-full max-w-[960px]" dangerouslySetInnerHTML={{ __html: data.body }} />
                 </div>
+            ) : data.mode === 'eigenstickies' ? (
+                <div className="eigenstickies-preview" dangerouslySetInnerHTML={{ __html: data.body }} />
             ) : (
                 <div
                     className="eigen-prose p-8 max-w-4xl mx-auto [&_pre]:whitespace-pre-wrap [&_pre]:break-words"

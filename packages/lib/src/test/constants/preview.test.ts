@@ -16,6 +16,7 @@ describe('isSearchableTextFile', () => {
         expect(isSearchableTextFile('application/eigendoc', 'doc.eigendoc')).toBe(false);
         expect(isSearchableTextFile('application/eigensheets', 's.eigensheets')).toBe(false);
         expect(isSearchableTextFile('application/eigenvector', 'plan.eigenvector')).toBe(false);
+        expect(isSearchableTextFile('application/eigenstickies', 'plan.eigenstickies')).toBe(false);
     });
     test('binary is not searchable', () => {
         expect(isSearchableTextFile('image/png', 'photo.png')).toBe(false);
@@ -38,6 +39,9 @@ describe('getTextPreviewMode', () => {
     test('a vector drawing is a text preview — its body is the compositor page', () => {
         expect(getTextPreviewMode('application/eigenvector', 'plan.eigenvector')).toBe('eigenvector');
     });
+    test('a board is a text preview — its body is the columns and their cards', () => {
+        expect(getTextPreviewMode('application/eigenstickies', 'plan.eigenstickies')).toBe('eigenstickies');
+    });
     test('a vCard has no text preview — the drive hero would render its base64 photo wall', () => {
         expect(getTextPreviewMode('text/vcard', 'team.vcf')).toBeNull();
         expect(getTextPreviewMode('text/x-vcard', 'team.vcf')).toBeNull();
@@ -52,6 +56,7 @@ describe('getBytesTextPreviewMode', () => {
         expect(getBytesTextPreviewMode('application/eigendoc', 'spoof.txt')).toBe('plaintext');
         expect(getBytesTextPreviewMode('application/eigensheets', 'spoof.md')).toBe('markdown');
         expect(getBytesTextPreviewMode('application/eigenvector', 'plan.eigenvector')).toBeNull();
+        expect(getBytesTextPreviewMode('application/eigenstickies', 'plan.eigenstickies')).toBeNull();
     });
     test('everything else matches getTextPreviewMode', () => {
         expect(getBytesTextPreviewMode('text/plain', 'notes.txt')).toBe('plaintext');

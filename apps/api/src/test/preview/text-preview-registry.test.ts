@@ -41,6 +41,7 @@ describe('getTextPreviewMode', () => {
         expect(getTextPreviewMode('application/eigendoc', 'x')).toBe('eigendoc');
         expect(getTextPreviewMode('application/eigenslides', 'x')).toBe('eigenslides');
         expect(getTextPreviewMode('application/eigensheets', 'x')).toBe('eigensheets');
+        expect(getTextPreviewMode('application/eigenstickies', 'x')).toBe('eigenstickies');
     });
 
     test('markdown and plaintext take precedence over code', () => {

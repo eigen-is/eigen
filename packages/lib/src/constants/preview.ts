@@ -1,4 +1,14 @@
-import { DRIVE_MIME_DOC, DRIVE_MIME_SHEETS, DRIVE_MIME_SLIDES, DRIVE_MIME_VECTOR } from '../types/drive';
+// What kind of preview a file gets from its mime and name, such as a text mode or an image the browser decodes itself,
+// with the limits a preview keeps to. The API renders by it and every surface that offers a preview, such as Drive's
+// details and quick look, asks it first, so both sides agree on what has one.
+
+import {
+    DRIVE_MIME_DOC,
+    DRIVE_MIME_SHEETS,
+    DRIVE_MIME_SLIDES,
+    DRIVE_MIME_STICKIES,
+    DRIVE_MIME_VECTOR,
+} from '../types/drive';
 import { CODE_EXTENSIONS, isIcsFile, isStructuredTextFile, isVCardFile } from '../types/file-kinds';
 
 const CODE_MIMES = [
@@ -45,11 +55,16 @@ export const BROWSER_IMAGE_MIMES = new Set([
 // What loose bytes render as; the other TextPreviewModes are collab documents rendered from Yjs.
 export type BytesTextPreviewMode = 'markdown' | 'plaintext' | 'code';
 
-export type TextPreviewMode = BytesTextPreviewMode | 'eigendoc' | 'eigenslides' | 'eigensheets' | 'eigenvector';
+export type TextPreviewMode =
+    | BytesTextPreviewMode
+    | 'eigendoc'
+    | 'eigenslides'
+    | 'eigensheets'
+    | 'eigenvector'
+    | 'eigenstickies';
 
-// The logical box a canvas preview body is composed at: the drive hero scales a preview from its
-// intrinsic width (drive-preview.tsx), so a drawing of any size previews through one known number,
-// and the height caps how far a tall, narrow drawing may be magnified. 16:9, the hero's own ratio.
+// The box a canvas preview is composed at, in the 16:9 of Drive's details, which scale a preview from its own width.
+// The height caps how far a tall, narrow drawing is magnified.
 export const CANVAS_PREVIEW_WIDTH = 960;
 export const CANVAS_PREVIEW_HEIGHT = 540;
 
@@ -77,14 +92,13 @@ export function getTextPreviewMode(mimeType: string, fileName: string): TextPrev
     if (mimeType === DRIVE_MIME_SLIDES) return 'eigenslides';
     if (mimeType === DRIVE_MIME_SHEETS) return 'eigensheets';
     if (mimeType === DRIVE_MIME_VECTOR) return 'eigenvector';
+    if (mimeType === DRIVE_MIME_STICKIES) return 'eigenstickies';
     return getBytesTextPreviewMode(mimeType, fileName);
 }
 
-// Which files drive-wide content search indexes from their own bytes: the text preview modes whose RAW
-// BODY is the content, plus a .vcf, whose names and organizations the extractor pulls out of the cards
-// rather than the raw body (docs/SEARCH.md), and an .ics, whose raw body carries the summaries and
-// locations a search is after. Eigen container modes (eigendoc/eigenslides/eigensheets/eigenvector) are
-// excluded — their bodies come from the Yjs loaders via the content-reindex sweep.
+// Which files content search indexes from their own bytes. A .vcf and an .ics have no text preview but hold text worth
+// finding. An Eigen document, such as a doc or a board, is indexed from its Yjs state, and a plain file wearing its
+// mime not at all.
 export function isSearchableTextFile(mimeType: string, fileName: string): boolean {
     if (isVCardFile(mimeType, fileName) || isIcsFile(mimeType, fileName)) return true;
     const mode = getTextPreviewMode(mimeType, fileName);

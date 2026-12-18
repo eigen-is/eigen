@@ -242,13 +242,14 @@ function docPage(setup: PageSetup): IntrinsicPage {
 const DOC_PAGE = docPage(DEFAULT_PAGE_SETUP);
 const CANVAS_PAGE: IntrinsicPage = { widthPx: CANVAS_PREVIEW_WIDTH };
 
-// The page each mode composes on, whose width the hero scales to its own. A deck and a drawing both compose at
-// CANVAS_PREVIEW_WIDTH. A sheet's width depends on its content, so null measures the rendered body instead.
+// The page each mode composes on, whose width the hero scales to its own. A wide board runs past the canvas page, so its
+// hero shows the first columns. A sheet's width depends on its content, so null measures the rendered body instead.
 const INTRINSIC_PAGE: Record<TextPreviewMode, IntrinsicPage | null> = {
     eigendoc: DOC_PAGE,
     eigenslides: CANVAS_PAGE,
     eigensheets: null,
     eigenvector: CANVAS_PAGE,
+    eigenstickies: CANVAS_PAGE,
     markdown: DOC_PAGE,
     plaintext: DOC_PAGE,
     code: DOC_PAGE,
@@ -261,6 +262,7 @@ const WRAPPER_CLASS: Record<TextPreviewMode, string> = {
     eigenslides: '',
     eigensheets: 'eigensheets-preview',
     eigenvector: '',
+    eigenstickies: 'eigenstickies-preview',
     markdown: 'eigen-prose',
     plaintext: 'eigen-prose',
     code: 'drive-preview-code',

@@ -430,6 +430,60 @@
         max-width: none;
     }
 
+    /* A board's preview fragment (quick look + drive hero), drawn as the board is: the
+       app's columns and CardTile's cards, colors as colorSurface. Tailwind never scans the
+       API's source, so its renderer (apps/api/src/lib/preview/eigenstickies-render.ts)
+       emits these plain names. */
+    .eigenstickies-preview .board {
+        @apply flex w-max p-4;
+    }
+    .eigenstickies-preview .board-column {
+        @apply mx-1.5 w-[280px] shrink-0;
+    }
+    .eigenstickies-preview .board-header {
+        @apply h-10 truncate bg-muted px-3 text-sm/10 font-medium;
+    }
+    .eigenstickies-preview .board-cards {
+        @apply flex flex-col gap-2 px-3 pt-6 pb-3;
+    }
+    .eigenstickies-preview .board-card {
+        @apply p-3 text-sm;
+    }
+    .eigenstickies-preview .board-card:not(.board-card-colored) {
+        @apply border bg-card text-card-foreground;
+    }
+    .eigenstickies-preview .board-card-colored {
+        @apply bg-(--surface-bg) text-(--surface-fg) shadow-[inset_2px_0_0_0_color-mix(in_oklab,var(--surface-indicator),var(--surface-bg))];
+        @apply dark:bg-[color-mix(in_oklab,var(--surface-indicator)_14%,var(--background))] dark:text-card-foreground dark:shadow-[inset_2px_0_0_0_var(--surface-indicator)];
+    }
+    .eigenstickies-preview .board-cover {
+        @apply mb-2 h-20 w-full object-cover;
+    }
+    .eigenstickies-preview .board-title {
+        @apply line-clamp-2;
+    }
+    .eigenstickies-preview .board-description {
+        @apply mt-1 max-h-24 overflow-hidden text-xs opacity-70 [mask-image:linear-gradient(to_bottom,black_70%,transparent)];
+    }
+    .eigenstickies-preview .board-description > * + * {
+        @apply mt-1.5;
+    }
+    .eigenstickies-preview .board-progress {
+        @apply mt-2 flex items-center gap-2 text-xs tabular-nums opacity-60;
+    }
+    .eigenstickies-preview .board-progress-bar {
+        @apply h-1 flex-1 overflow-hidden rounded-full bg-current/20;
+    }
+    .eigenstickies-preview .board-progress-bar > div {
+        @apply h-full bg-current;
+    }
+    .eigenstickies-preview .board-attachments {
+        @apply mt-2 flex items-center gap-0.5 text-xs opacity-50;
+    }
+    .eigenstickies-preview .board-attachments svg {
+        @apply size-3;
+    }
+
     /* DrivePreview hero: scaled-down server-rendered HTML preview for an
        eigendoc/slides/sheet/text file. The component wraps innerHTML in this
        class; rules below tame the wrapped body. The hero shows page one only —
