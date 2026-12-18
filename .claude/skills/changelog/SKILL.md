@@ -9,7 +9,13 @@ description: Use when adding to, rewriting, polishing or reviewing Eigen's `CHAN
 
 ## What goes in
 
-One bullet per thing a person notices since the last release tag (`git describe --tags --abbrev=0`), not since the last commit, so most commits get none. That leaves out:
+**A release's section is about as long as those before it, however much work went in.** The owner asks for this every release. There is no hard limit: compare the bullets and words of `[Unreleased]` with the last five releases before you hand anything back, and condense until it is in line with them.
+
+- **One bullet per topic, not per change.** Everything about drafts, or about repeating events, is one bullet that names the two or three effects most people notice. A new line first looks for the bullet it can join.
+- **A small fix gets no bullet**: a rare case, a detail of one dialog, a nudge in the look, a label. Leave it out; the commit has it. An audit that finds a missing change adds it only when it beats a bullet already there.
+- **What always stays**: a new feature, data someone could lose, what an updater has to do, and a security fix, merged with its neighbors.
+
+Changes count since the last release tag (`git describe --tags --abbrev=0`), not since the last commit. Never in:
 
 - a regression introduced and fixed between two tags
 - refactors, renames, lint rules, cast counts, tests, check timings and review fixes
@@ -34,7 +40,7 @@ Keep every fact a reader can act on: a menu path, a shortcut, a limit, a loss. C
 - a second example, and a sentence that restates the first one's consequence
 - what a person already expects, and what didn't change ("still adds one person at a time")
 
-Merge bullets a reader would see as one change, such as two fixes to the same path bar. A Word, Excel or PowerPoint round trip keeps its own bullet, as in 0.4.0.
+Merge bullets a reader would see as one change, such as two fixes to the same path bar.
 
 ## The marker `./eigen update` reads
 
@@ -42,14 +48,14 @@ Merge bullets a reader would see as one change, such as two fixes to the same pa
 
 ## The intro is the GitHub release
 
-`bun run release publish` posts the paragraph under the version heading as the whole GitHub release ([TESTING.md § A GitHub release says what changed in a few lines](../../../docs/TESTING.md#a-github-release-says-what-changed-in-a-few-lines)), and `./eigen update --check` shows it. Write it at release time, for someone who has never used Eigen: two to five plain sentences naming the main changes, no list and no internal names. A note an updater needs, such as reloading open documents, closes it in one sentence. Until the release, `[Unreleased]` has no intro, and that note is the first `### Changed` bullet.
+`bun run release publish` posts the paragraph under the version heading as the whole GitHub release ([TESTING.md § A GitHub release says what changed in a few lines](../../../docs/TESTING.md#a-github-release-says-what-changed-in-a-few-lines)), and `./eigen update --check` shows it. Write it at release time, for someone who has never used Eigen: two to five plain sentences, no list and no internal names. It opens with the one thing the release is about and what people can do with it, then goes on in order of what matters to them. Leave out what doesn't fit that line, since a string of unrelated features is a list too. A note an updater needs, such as reloading open documents, closes it in one sentence. Until the release, `[Unreleased]` has no intro, and that note is the first `### Changed` bullet.
 
 ## Every claim is checked
 
 Commit messages overclaim and speak from the code's side ("refreshes the owner's access list" is not the list the person you shared with sees), so back each bullet with the code that does it, check shortcuts, limits, counts and lists one by one, and make sure a claim holds for every case it names. Before a tag, check `[Unreleased]` against `git log` since the last tag.
 
-On a polish pass, `[Unreleased]` gets the real work and released sections get small consistency edits only.
+On a polish pass, `[Unreleased]` gets the real work, its size first, and released sections get small consistency edits only.
 
 ## When you hand it back
 
-Run `bun scripts/check-docs-links.ts` and `bunx --bun @biomejs/biome check CHANGELOG.md`. Report the character count before and after, what you merged or cut and why, and every claim you corrected, with its evidence (a commit or `file` and symbol).
+Run `bun scripts/check-docs-links.ts` and `bunx --bun @biomejs/biome check CHANGELOG.md`. Report the bullet and word count before and after, beside the last five releases', what you merged or cut and why, and every claim you corrected, with its evidence (a commit or `file` and symbol).
