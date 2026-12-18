@@ -22,7 +22,6 @@
     "@workspace/math": "workspace:*",
     "better-auth": "^1.7.30",
     "es-toolkit": "^1.53.2",
-    "immer": "^9.0.21",
     "lib0": "^0.2.119",
     "linkifyjs": "^4.4.0",
     "nanoid": "^5.1.16",
