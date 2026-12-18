@@ -109,6 +109,12 @@ describe("a cell's background", () => {
         expect(fills.some(({ style }) => style === '#ff0000')).toBe(false);
     });
 
+    test('a rule still being edited is painted before it is stored', () => {
+        const ctx = grid({ cells: { B1: 1 } });
+        ctx.draftRule = { sheetId: ctx.currentSheetId, id: 'new', rule: fillRule };
+        expect(painted(ctx).fills).toContainEqual({ style: '#00ff00', rect: [73, -1, 74, 20] });
+    });
+
     test("a merge's fill covers its cells and stops a pixel short of its right edge", () => {
         const { fills } = painted(
             grid({ cells: { A1: 'x' }, merges: ['A1:B1'], looks: [['A1:B1', { bg: '#ff0000' }]] }),

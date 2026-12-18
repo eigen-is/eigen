@@ -4,9 +4,11 @@
 import { expect, mock, test } from 'bun:test';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, ConditionalFormatRecord, Op, Rect } from '@workspace/lib/sheets/ops';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
+import { isMatch } from 'es-toolkit/compat';
 import { workbookOf } from '../../book';
 import { documentOf } from '../../document';
 
@@ -21,6 +23,7 @@ const { changeSheet } = await import('../../../state');
 const { nextRuleOrder } = await import('@workspace/lib/sheets');
 
 type RulesKind = import('../../../state').RulesKind;
+type Context = import('../../../state').Context;
 type SheetSpec = import('../../book').SheetSpec;
 
 // An imported rule: its value is a number and it names no text color.
@@ -54,21 +57,29 @@ const sheetWith = (conditionalFormat: Record<string, ConditionalFormatRecord>): 
     { id: 's2', name: 'Two' },
 ];
 
-type HostState = { kind: RulesKind; hidden: boolean; isMobile: boolean };
-type HostProps = { asked: (RulesKind | null)[]; host: { set?: (next: Partial<HostState>) => void } };
+type HostState = { kind: RulesKind; hidden: boolean; isMobile: boolean; mounted: boolean };
+type HostProps = {
+    asked: (RulesKind | null)[];
+    host: { set?: (next: Partial<HostState>) => void };
+    // Every version the app drew, with the rules of the first sheet then, as a book reads later edits too.
+    versions: { draftRule: Context['draftRule']; rules: number }[];
+};
 
 // The app around the panel: it opens it on a loaded workbook, and shows the kind it is told.
-function Host({ asked, host }: HostProps) {
+function Host({ asked, host, versions }: HostProps) {
     const layout = useContext(LayoutContext);
-    const { loading } = useContext(WorkbookContext).context;
-    const [{ kind, hidden, isMobile }, setState] = useState<HostState>({
+    const { context } = useContext(WorkbookContext);
+    const rules = context.book.sheet('s1')?.records('conditionalFormat').size ?? 0;
+    versions.push({ draftRule: context.draftRule, rules });
+    const [{ kind, hidden, isMobile, mounted }, setState] = useState<HostState>({
         kind: 'conditionalFormat',
         hidden: false,
         isMobile: false,
+        mounted: true,
     });
     const set = (next: Partial<HostState>) => setState((held) => ({ ...held, ...next }));
     host.set = set;
-    if (loading) return null;
+    if (context.loading || !mounted) return null;
     const onKindChange = (next: RulesKind | null) => {
         asked.push(next);
         if (next) set({ kind: next });
@@ -82,7 +93,8 @@ const labelOf = (element: Element) => element.getAttribute('aria-label') ?? elem
 async function mount(rules: Record<string, ConditionalFormatRecord> = {}) {
     const asked: HostProps['asked'] = [];
     const host: HostProps['host'] = {};
-    const grid = await mountWorkbook(sheetWith(rules), () => createElement(Host, { asked, host }));
+    const versions: HostProps['versions'] = [];
+    const grid = await mountWorkbook(sheetWith(rules), () => createElement(Host, { asked, host, versions }));
     // The last one of its name, so a question over the panel is answered first.
     const button = (name: string) => {
         const found = [...document.querySelectorAll('button')].filter((each) => labelOf(each) === name).at(-1);
@@ -98,6 +110,16 @@ async function mount(rules: Record<string, ConditionalFormatRecord> = {}) {
     return {
         ...grid,
         asked,
+        versions,
+        // Waits for the draft the grid paints to hold `part`, or for none.
+        preview: (part: Partial<ConditionalFormatRecord> | undefined) =>
+            waitUntil(
+                () => {
+                    const rule = grid.context().draftRule?.rule;
+                    return part ? rule !== undefined && isMatch(rule, part) : rule === undefined;
+                },
+                `a preview of ${JSON.stringify(part)}`,
+            ),
         set: (next: Partial<HostState>) => act(async () => host.set?.(next)),
         button,
         click,
@@ -157,7 +179,7 @@ test('the editor keeps the form contract', async () => {
         };
         return createElement(Workbook, {
             stored: counted,
-            rightSlot: createElement(Host, { asked: [], host: {} }),
+            rightSlot: createElement(Host, { asked: [], host: {}, versions: [] }),
         });
     };
     await expectFormContract({
@@ -347,9 +369,11 @@ test('a save the workbook refuses keeps the draft', async () => {
     await panel.step((ctx) => {
         ctx.allowEdit = false;
     });
+    await panel.preview({ conditionValue: ['3'] });
     await panel.click('Done');
     expect(panel.value('Value')).toBe('3');
     expect(panel.batches).toEqual([]);
+    expect(panel.context().draftRule).toBeDefined();
     await panel.step((ctx) => {
         ctx.allowEdit = true;
     });
@@ -474,4 +498,101 @@ test('a phone types its range, and its back goes to the list first', async () =>
     expect(panel.asked).toEqual([]);
     await panel.click('Conditional formatting');
     expect(panel.asked).toEqual([null]);
+});
+
+test('the grid shows the rule as it is typed, and the stored one again for a value the form refuses', async () => {
+    const panel = await mount({ old: IMPORTED, scale: SCALE });
+    await panel.open('equal to 5');
+    await type('Value', '3');
+    await panel.preview({ conditionValue: ['3'] });
+    expect(panel.context().draftRule).toEqual({
+        sheetId: 's1',
+        id: 'old',
+        rule: { ...IMPORTED, conditionValue: ['3'] },
+    });
+    await type('Value', 'abc');
+    await panel.preview(undefined);
+    expect(panel.rule('old')).toEqual(IMPORTED);
+    expect(panel.batches).toEqual([]);
+});
+
+test('a rule opened with nothing typed shows as it is stored', async () => {
+    const panel = await mount({ old: IMPORTED, scale: SCALE });
+    await panel.open('equal to 5');
+    expect(panel.versions.every(({ draftRule }) => draftRule === undefined)).toBe(true);
+});
+
+test('a preview follows the rows a peer inserts and the place a peer gives its rule', async () => {
+    const panel = await mount({ old: IMPORTED, scale: SCALE });
+    await panel.open('equal to 5');
+    await panel.click('Red text');
+    await panel.preview({ ranges: [[1, 1, 5, 1]], order: 'a0' });
+    await panel.peer(ROW_ABOVE);
+    await panel.preview({ ranges: [[2, 1, 6, 1]], order: 'a0' });
+    const moved: ConditionalFormatRecord = { ...IMPORTED, ranges: [[2, 1, 6, 1]], order: 'a2' };
+    await panel.peer({ kind: 'record', sheet: 's1', type: 'conditionalFormat', id: 'old', set: moved, whole: 1 });
+    await panel.preview({ order: 'a2' });
+});
+
+test('an editor nobody types in starts no version of its own when an answer or a press brings one', async () => {
+    const panel = await mount();
+    await panel.click('Formula');
+    await type('Format cells if', '=A1>3');
+    await panel.preview({ conditionValue: ['=RC>3'] });
+    const held = panel.context().draftRule;
+    let last: Context | undefined;
+    for (let answers = 0; answers < 3; answers += 1) {
+        await panel.step((ctx) => {
+            ctx.answered += 1;
+            last = ctx;
+        });
+        expect(panel.context() === last).toBe(true);
+    }
+    expect(panel.context().draftRule).toBe(held);
+});
+
+type Panel = Awaited<ReturnType<typeof mount>>;
+
+test.each<[string, (panel: Panel) => Promise<void>]>([
+    ['Cancel', (panel) => panel.click('Cancel')],
+    [
+        'Discard',
+        async (panel) => {
+            await panel.escape();
+            await panel.click('Discard');
+        },
+    ],
+    ['closing the panel', (panel) => panel.set({ mounted: false })],
+    ['a panel over it', (panel) => panel.set({ hidden: true })],
+    [
+        "a peer's delete of the rule",
+        (panel) => panel.peer({ kind: 'record', sheet: 's1', type: 'conditionalFormat', id: 'old', whole: undefined }),
+    ],
+    ["a peer's delete of the sheet", (panel) => panel.peer({ kind: 'sheet', delete: ['s1'] })],
+])('%s takes the preview off the grid', async (_how, leave) => {
+    const panel = await mount({ old: IMPORTED, scale: SCALE });
+    await panel.open('equal to 5');
+    await type('Value', '3');
+    await panel.preview({ conditionValue: ['3'] });
+    await leave(panel);
+    expect(panel.context().draftRule).toBeUndefined();
+});
+
+test('a panel that comes back from under another one shows its preview again', async () => {
+    const panel = await mount();
+    await type('Value', '3');
+    await panel.preview({ conditionValue: ['3'] });
+    await panel.set({ hidden: true });
+    await panel.set({ hidden: false });
+    await panel.preview({ conditionValue: ['3'] });
+});
+
+test('Done stores the rule and takes its preview away in one version', async () => {
+    const panel = await mount();
+    await type('Value', '3');
+    await panel.preview({ conditionValue: ['3'] });
+    await panel.click('Done');
+    const stored = panel.versions.filter(({ rules }) => rules > 0);
+    expect(stored.length).toBeGreaterThan(0);
+    expect(stored.every(({ draftRule }) => draftRule === undefined)).toBe(true);
 });

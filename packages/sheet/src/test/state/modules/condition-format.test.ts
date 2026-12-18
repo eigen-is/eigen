@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'bun:test';
 import { sheetFinder, storedText } from '@workspace/formula/text';
 import type { SingleRange } from '@workspace/lib/sheets';
+import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
+import { applyOps } from '../../../engine/book/apply-ops';
+import type { RuleAsk } from '../../../engine/book/book-worker';
+import type { Context } from '../../../state/context';
+import { handleCopy } from '../../../state/events/copy';
+import { consumePendingCopy } from '../../../state/modules/clipboard';
 import { conditionalStyles } from '../../../state/modules/condition-format';
+import { getFilterColumnColors } from '../../../state/modules/filter-menu';
+import { RuleAnswers } from '../../../state/rule-answers';
+import { settleView } from '../../../state/view';
+import { workbookOf } from '../../book';
+import { bookContext } from '../factories/book-context';
 import type { SheetsContext } from '../factories/context';
 import { workbookContextFactory } from '../factories/context';
 import { bookOf } from '../factories/old-book';
@@ -172,5 +183,120 @@ describe('state/condition-format — formula rules resolve relative refs per cel
 
     it('paints nothing for a formula that does not parse', () => {
         expect(painted('=A1>', [range(0, 5, 0, 1)])).toEqual([]);
+    });
+});
+
+const RED = '#ff0000';
+const GREEN = '#00ff00';
+const BLUE = '#0000ff';
+const A1_TO_A3: Rect = [0, 0, 2, 0];
+
+const over = (value: string, cellColor: string, order: string, ...ranges: Rect[]): DefaultRuleRecord => ({
+    type: 'default',
+    ranges,
+    order,
+    format: { textColor: null, cellColor },
+    conditionName: 'greaterThan',
+    conditionValue: [value],
+});
+
+const scale: ConditionalFormatRecord = {
+    type: 'colorGradation',
+    ranges: [A1_TO_A3],
+    order: 'a1',
+    format: [GREEN, RED],
+};
+
+// A1:A3 holds 1, 2 and 3 and so does B1:B3, on a sheet with a rule that colors what is over `value` in column A red.
+const book = (value = '1') => {
+    const cells = { A1: 1, A2: 2, A3: 3, B1: 1, B2: 2, B3: 3 };
+    const conditionalFormat = { held: over(value, RED, 'a1', A1_TO_A3) };
+    return workbookOf({ cells, records: { conditionalFormat } }, { cells });
+};
+
+const draftOf = (id: string, rule: ConditionalFormatRecord, sheetId = 's1') => ({ sheetId, id, rule });
+
+// Each styled cell's fill as a paint reads it, the draft passed as the canvas passes it.
+const fills = (ctx: Context) =>
+    Object.fromEntries(
+        Object.entries(conditionalStyles(ctx, [[0, 0, 9, 9]], undefined, ctx.draftRule)).map(([cell, style]) => [
+            cell,
+            style.cellColor,
+        ]),
+    );
+
+describe('state/condition-format — the rule an editor still holds', () => {
+    it('colors its cells for the reader that passes it, and for no other', () => {
+        const draftRule = draftOf('new', over('2', BLUE, 'a2', [0, 1, 2, 1]));
+        const ctx = bookContext(book(), { draftRule });
+        expect(fills(ctx)).toEqual({ '1_0': RED, '2_0': RED, '2_1': BLUE });
+        expect(Object.keys(conditionalStyles(ctx, [[0, 0, 9, 9]]))).toEqual(['1_0', '2_0']);
+    });
+
+    it('is in no copy and in no color of the filter menu', () => {
+        const draftRule = draftOf('new', over('0', BLUE, 'a2', A1_TO_A3));
+        const selections = [{ row: [0, 2], column: [0, 0], row_focus: 0, column_focus: 0 }];
+        const ctx = bookContext(book('2'), { draftRule, selections });
+        handleCopy(ctx);
+        const copied = consumePendingCopy()?.html;
+        expect(copied).toContain(RED);
+        expect(copied).not.toContain(BLUE);
+        const offered = JSON.stringify(getFilterColumnColors(ctx, 0, 0, 2));
+        expect(offered).toContain(RED);
+        expect(offered).not.toContain(BLUE);
+    });
+
+    it('stands in for the rule it edits, on the ranges that rule has left too', () => {
+        const ctx = bookContext(book(), { draftRule: draftOf('held', over('0', BLUE, 'a1', [0, 1, 0, 1])) });
+        expect(fills(ctx)).toEqual({ '0_1': BLUE });
+    });
+
+    it('yields to a rule later in the order, and wins over an earlier one', () => {
+        const ctx = bookContext(book());
+        ctx.draftRule = draftOf('new', over('0', BLUE, 'a0', A1_TO_A3));
+        expect(fills(ctx)).toEqual({ '0_0': BLUE, '1_0': RED, '2_0': RED });
+        ctx.draftRule = draftOf('new', over('2', BLUE, 'a2', A1_TO_A3));
+        expect(fills(ctx)).toEqual({ '1_0': RED, '2_0': BLUE });
+    });
+
+    it('colors no cell of another sheet', () => {
+        const ctx = bookContext(book(), { draftRule: draftOf('held', over('0', BLUE, 'a1', A1_TO_A3)) });
+        ctx.currentSheetId = 's2';
+        expect(fills(ctx)).toEqual({});
+    });
+
+    it('counts a scale again once a value under it changes, and so does the rule it stands in for', () => {
+        const workbook = workbookOf({
+            cells: { A1: 1, A2: 2, A3: 3 },
+            records: { conditionalFormat: { held: { ...scale, format: [BLUE, RED] } } },
+        });
+        const ctx = bookContext(workbook, { draftRule: draftOf('held', scale) });
+        const stored = () => conditionalStyles(ctx, [A1_TO_A3])['2_0']?.cellColor;
+        expect(fills(ctx)['2_0']).toBe(GREEN);
+        expect(stored()).toBe(BLUE);
+        applyOps(workbook, [{ kind: 'input', sheet: 's1', cells: [[0, 0, { v: 9 }]] }]);
+        settleView(ctx, [['s1', [5, 5, 5, 5]]], false);
+        expect(fills(ctx)['2_0']).toBe(GREEN);
+        settleView(ctx, [['s1', [0, 0, 0, 0]]], false);
+        expect(fills(ctx)['2_0']).not.toBe(GREEN);
+        expect(fills(ctx)['0_0']).toBe(GREEN);
+        expect(stored()).not.toBe(BLUE);
+        applyOps(workbook, [{ kind: 'input', sheet: 's1', cells: [[0, 0, { v: 1 }]] }]);
+        settleView(ctx, 'all', true);
+        expect(fills(ctx)['2_0']).toBe(GREEN);
+    });
+
+    it('asks a formula of the worker once over two paints', () => {
+        const asks: RuleAsk[] = [];
+        const rule: DefaultRuleRecord = {
+            ...over('', BLUE, 'a2', A1_TO_A3),
+            conditionName: 'formula',
+            conditionValue: ['=RC>1'],
+        };
+        const ctx = bookContext(book(), { rules: new RuleAnswers((ask) => asks.push(ask)) });
+        ctx.draftRule = draftOf('new', rule);
+        fills(ctx);
+        fills(ctx);
+        expect(asks).toEqual([{ id: 1, sheet: 's1', formula: '=RC>1', rect: A1_TO_A3 }]);
     });
 });

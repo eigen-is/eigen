@@ -1,11 +1,13 @@
 // The editor of one conditional format, a new one or one the sheet holds, in the rule panel's form. It shows the fields
 // of the rule's kind: a condition with its values and colors, a formula, a color scale's stops or a data bar's color.
-// A field nobody touched follows the stored rule, so a row inserted meanwhile moves the range along. Done writes the
-// rule as one edit, a new one after the sheet's other conditional formats, so it wins.
+// A field nobody touched follows the stored rule, so a row inserted meanwhile moves the range along. The grid shows the
+// rule while it is typed, a moment behind, as a draft in the context. Done writes it as one edit, a new one after the
+// sheet's other conditional formats, so it wins.
 
 import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
 import { nextRuleOrder } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord } from '@workspace/lib/sheets/ops';
+import { useDebouncedValue } from '@workspace/lib/use-debounced-value';
 import { useFollowedFields } from '@workspace/lib/use-followed-fields';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
@@ -21,9 +23,10 @@ import {
 } from '@workspace/ui/components/select';
 import { NO_AUTOFILL, TextField } from '@workspace/ui/components/text-field';
 import { ToggleGroup, ToggleGroupItem } from '@workspace/ui/components/toggle-group';
+import { isEqual } from 'es-toolkit';
 import type { LucideIcon } from 'lucide-react';
 import { ArrowUpDown, ChartBar, Highlighter, Rows4, SquareFunction } from 'lucide-react';
-import { useContext, useId, useState } from 'react';
+import { useContext, useEffect, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import type { ConditionDraft, ConditionKind, Context } from '../../state';
 import { conditionDraft, conditionRule, newConditionDraft, onSheet, selectionText, withKind } from '../../state';
@@ -68,6 +71,9 @@ const RANKINGS: readonly ChoiceGroup[] = [
     { choices: ['top10', 'top10_percent', 'last10', 'last10_percent', 'aboveAverage', 'belowAverage'] },
 ];
 
+// Each new preview counts its ranges again, so it waits until the typing rests.
+const PREVIEW_DELAY_MS = 150;
+
 type ConditionEditorProps = RuleFormHost & {
     id: string;
     // The rule as the sheet holds it, none for a new one.
@@ -76,19 +82,39 @@ type ConditionEditorProps = RuleFormHost & {
 
 export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
     const { context, setContext } = useContext(WorkbookContext);
-    const { sheetId } = form;
+    const { sheetId, hidden } = form;
     const [blank] = useState(() => newConditionDraft(selectionText(context, sheetId, true)));
     const { fields, edit, typing } = useFollowedFields(rule ? conditionDraft(onSheet(context, sheetId), rule) : blank);
     const { kind } = fields;
 
-    const built = (ctx: Context) => {
-        const held = ctx.book.sheet(sheetId)?.records('conditionalFormat');
-        const order = rule?.order ?? nextRuleOrder(Object.fromEntries(held ?? []));
-        return conditionRule(onSheet(ctx, sheetId), fields, order, rule);
-    };
+    const orderIn = (ctx: Context) =>
+        rule?.order ?? nextRuleOrder(Object.fromEntries(ctx.book.sheet(sheetId)?.records('conditionalFormat') ?? []));
+    const built = (ctx: Context) => conditionRule(onSheet(ctx, sheetId), fields, orderIn(ctx), rule);
     const shown = built(context);
     const problem = 'message' in shown ? shown : undefined;
     const valueProblem = problem?.field === 'value' ? problem.message : undefined;
+
+    // As text, which stays the same while nobody changes the rule, where each render makes new objects. The grid keeps a
+    // rule's counts and answers by its record, so the record must stay the same too.
+    const draftText = useDebouncedValue(JSON.stringify({ fields, order: orderIn(context) }), PREVIEW_DELAY_MS);
+    useEffect(() => {
+        if (hidden) return;
+        const draft: { fields: ConditionDraft; order: string } = JSON.parse(draftText);
+        setContext((ctx) => {
+            const held = ctx.book.sheet(sheetId)?.records('conditionalFormat').get(id);
+            const made = conditionRule(onSheet(ctx, sheetId), draft.fields, draft.order, held);
+            const unchanged = 'message' in made || isEqual(made, held);
+            const draftRule = unchanged ? undefined : { sheetId, id, rule: made };
+            if (!isEqual(ctx.draftRule, draftRule)) ctx.draftRule = draftRule;
+        });
+    }, [draftText, hidden, sheetId, id, setContext]);
+    useEffect(() => {
+        if (hidden) return;
+        return () =>
+            setContext((ctx) => {
+                ctx.draftRule = undefined;
+            });
+    }, [hidden, setContext]);
 
     const save = () => {
         if (rule && !typing) return;
@@ -96,6 +122,7 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
         setContext((ctx, apply) => {
             const made = built(ctx);
             saved = !('message' in made) && saveConditionRule(ctx, apply, sheetId, id, made);
+            if (saved) ctx.draftRule = undefined;
         });
         return saved ? undefined : false;
     };
