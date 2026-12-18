@@ -1,7 +1,7 @@
 // The panel beside the grid for a sheet's conditional formats or its data-validation rules: their list, or the editor
-// of one in its place. The host mounts it in the Workbook's right slot and says which kind it shows. Opened with no rule
-// on the selected cells it starts on a new one, and an editor whose rule or sheet somebody deleted gives way to the
-// list. While hidden, as under a panel that covers it, it stays mounted and draws nothing, so a draft lives on. As
+// of one in its place. The host mounts it in the Workbook's right slot and says which kind it shows. Opened with no
+// rule on the selected cells it starts on a new one, and an editor whose rule or sheet somebody deleted gives way to
+// the list. While hidden, as under a panel that covers it, it stays mounted and draws nothing, so a draft lives on. As
 // it closes the grid takes the focus. On a phone it covers the workbook.
 
 import { DetailColumn, useLayout } from '@workspace/ui/components/layout/app';

@@ -15,7 +15,7 @@ import {
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 
-const context = () => bookContext(workbookOf({ name: 'Main' }, { id: 's2', name: 'Data' }));
+const BOOK = bookContext(workbookOf({ name: 'Main' }, { id: 's2', name: 'Data' })).book;
 
 const RANGES: DefaultRuleRecord['ranges'] = [
     [1, 1, 5, 1],
@@ -65,26 +65,23 @@ let name: ConditionalFormatConditionName;
 for (name in CONDITIONS) ROUND_TRIPS.push([name, stored(name, CONDITIONS[name])]);
 
 const draftOf = (change: Partial<ConditionDraft>): ConditionDraft => ({ ...newConditionDraft('B2:B6'), ...change });
-const ruleOf = (change: Partial<ConditionDraft>) => conditionRule(context(), draftOf(change), 'a0');
+const ruleOf = (change: Partial<ConditionDraft>) => conditionRule(BOOK, draftOf(change), 'a0');
 const refused = (message: string, field: 'value1' | 'value2' = 'value1') => ({ field, message });
 
 describe('conditionRule(conditionDraft)', () => {
     test.each(ROUND_TRIPS)('gives back %s', (_name, rule) => {
-        const ctx = context();
-        expect(conditionRule(ctx, conditionDraft(ctx, rule), rule.order, rule)).toEqual(rule);
+        expect(conditionRule(BOOK, conditionDraft(BOOK, rule), rule.order, rule)).toEqual(rule);
     });
 
     test('a formula rule reads as typed at its first cell, and makes the same key with no rule held', () => {
-        const ctx = context();
         const rule = stored('formula', CONDITIONS.formula);
-        const draft = conditionDraft(ctx, rule);
+        const draft = conditionDraft(BOOK, rule);
         expect(draft).toMatchObject({ kind: 'formula', ranges: 'B2:B6, D:D', value1: '=B2>Data!$A$1' });
-        expect(conditionRule(ctx, draft, rule.order)).toEqual(rule);
+        expect(conditionRule(BOOK, draft, rule.order)).toEqual(rule);
     });
 
     test('a rule opens under the kind its condition belongs to', () => {
-        const ctx = context();
-        const kinds = ROUND_TRIPS.map(([name, rule]) => [name, conditionDraft(ctx, rule).kind]);
+        const kinds = ROUND_TRIPS.map(([name, rule]) => [name, conditionDraft(BOOK, rule).kind]);
         expect(kinds.filter(([, kind]) => kind === 'ranking').map(([name]) => name)).toEqual([
             'top10',
             'top10_percent',
@@ -102,8 +99,7 @@ describe('conditionRule(conditionDraft)', () => {
 
 describe('an edit of a held rule', () => {
     const edited = (held: DefaultRuleRecord, change: Partial<ConditionDraft>) => {
-        const ctx = context();
-        return conditionRule(ctx, { ...conditionDraft(ctx, held), ...change }, held.order, held);
+        return conditionRule(BOOK, { ...conditionDraft(BOOK, held), ...change }, held.order, held);
     };
 
     test('of a color alone keeps a number a number, and a Top 5000 its count', () => {
@@ -124,9 +120,9 @@ describe('an edit of a held rule', () => {
         const top = stored('top10', ['5000']);
         expect(edited(top, { ranges: 'C3' })).toEqual({ ...top, ranges: [[2, 2, 2, 2]] });
         const formula = stored('formula', ['=RC>5']);
-        const draft = conditionDraft(context(), formula, [[2, 1, 5, 1]]);
+        const draft = conditionDraft(BOOK, formula, [[2, 1, 5, 1]]);
         expect(draft).toMatchObject({ ranges: 'B3:B6', value1: '=B3>5' });
-        expect(conditionRule(context(), draft, formula.order, formula)).toEqual({ ...formula, ranges: [[2, 1, 5, 1]] });
+        expect(conditionRule(BOOK, draft, formula.order, formula)).toEqual({ ...formula, ranges: [[2, 1, 5, 1]] });
     });
 
     test('of the ranges and the formula reads what was typed at the new first cell', () => {
@@ -248,10 +244,9 @@ describe('a new draft', () => {
     });
 
     test('as a scale runs from white at the lowest to green, and as a bar is blue', () => {
-        const ctx = context();
-        const scale = conditionRule(ctx, withKind(draftOf({}), 'scale'), 'a0');
+        const scale = conditionRule(BOOK, withKind(draftOf({}), 'scale'), 'a0');
         expect(scale).toMatchObject({ type: 'colorGradation', format: [eigenColor('emerald', 400), '#ffffff'] });
-        const bar = conditionRule(ctx, withKind(draftOf({}), 'bar'), 'a0');
+        const bar = conditionRule(BOOK, withKind(draftOf({}), 'bar'), 'a0');
         expect(bar).toMatchObject({ type: 'dataBar', format: [eigenColor('blue', 400)] });
     });
 

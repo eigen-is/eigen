@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { MAX_RULE_RANGES } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context } from '../../../state/context';
-import { onSheet, rangesText, ruleRanges, selectionText } from '../../../state/modules/rule-ranges';
+import { rangesText, ruleRanges, selectionText } from '../../../state/modules/rule-ranges';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 
@@ -28,23 +28,23 @@ describe('ruleRanges', () => {
         ['2:2', [[1, 0, 1, LAST_COLUMN]]],
     ];
     test.each(read)('reads %s', (text, ranges) => {
-        expect(ruleRanges(contextOf(), text)).toEqual(ranges);
+        expect(ruleRanges(text)).toEqual(ranges);
     });
 
     test.each(['', 'foo', 'Data!A1', 'Main!A1', 'A1,', 'A1 B2', '=A1', 'A1048577'])('refuses "%s"', (text) => {
-        expect(ruleRanges(contextOf(), text)).toBeUndefined();
+        expect(ruleRanges(text)).toBeUndefined();
     });
 
     test('reads as many ranges as a rule may hold, and refuses one more', () => {
         const list = (count: number) => Array.from({ length: count }, () => 'A1').join(',');
-        expect(ruleRanges(contextOf(), list(MAX_RULE_RANGES))).toHaveLength(MAX_RULE_RANGES);
-        expect(ruleRanges(contextOf(), list(MAX_RULE_RANGES + 1))).toBeUndefined();
+        expect(ruleRanges(list(MAX_RULE_RANGES))).toHaveLength(MAX_RULE_RANGES);
+        expect(ruleRanges(list(MAX_RULE_RANGES + 1))).toBeUndefined();
     });
 });
 
 describe('rangesText', () => {
     test.each(['B:B', 'B2:B1048576', 'B:D', '2:2', '2:4', 'B2', 'B2:C6, D1', 'A:XFD'])('gives %s back', (text) => {
-        expect(rangesText(ruleRanges(contextOf(), text) ?? [])).toBe(text);
+        expect(rangesText(ruleRanges(text) ?? [])).toBe(text);
     });
 });
 
@@ -72,14 +72,6 @@ describe('selectionText', () => {
         expect(selectionText(contextOf({ selections, currentSheetId: 's3' }), 's1', true)).toBe(
             "'My sheet'!B2:B6, 'My sheet'!D1",
         );
-    });
-});
-
-describe('onSheet', () => {
-    test('is the context itself on its own sheet, and a copy that reads another', () => {
-        const ctx = contextOf();
-        expect(onSheet(ctx, 's1')).toBe(ctx);
-        expect(onSheet(ctx, 's2').currentSheetId).toBe('s2');
-        expect(ctx.currentSheetId).toBe('s1');
+        expect(selectionText(contextOf({ selections }), undefined, false)).toBe('Main!D1');
     });
 });

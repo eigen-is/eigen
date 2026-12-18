@@ -28,7 +28,6 @@ import {
     changeSheet,
     misfits,
     newValidationDraft,
-    onSheet,
     reachView,
     ruleRanges,
     selectionText,
@@ -115,7 +114,7 @@ type ValidationEditorProps = RuleFormHost & {
 export function ValidationEditor({ id, held, ...form }: ValidationEditorProps) {
     const { context, setContext } = useContext(WorkbookContext);
     const { sheetId, isNew, hidden } = form;
-    const ctx = onSheet(context, sheetId);
+    const ctx = { book: context.book, currentSheetId: sheetId };
     const [blank, setBlank] = useState(() => newValidationDraft(ctx, selectionText(context, sheetId, true)));
     const { fields, edit, typing } = useFollowedFields(held ? validationDraft(held) : blank);
     const { type, options } = fields;
@@ -129,7 +128,7 @@ export function ValidationEditor({ id, held, ...form }: ValidationEditorProps) {
         if (held && !typing) return;
         let saved = false;
         setContext((ctx, apply) => {
-            const made = validationRule(onSheet(ctx, sheetId), fields, held);
+            const made = validationRule({ book: ctx.book, currentSheetId: sheetId }, fields, held);
             saved = !('message' in made) && saveValidation(ctx, apply, sheetId, id, made.ranges, made.rule);
         });
         return saved ? undefined : false;
@@ -141,7 +140,7 @@ export function ValidationEditor({ id, held, ...form }: ValidationEditorProps) {
             ranges={fields.ranges}
             onRangesChange={(ranges) => {
                 edit({ ranges });
-                const rects = ruleRanges(ctx, ranges);
+                const rects = ruleRanges(ranges);
                 if (!held && rects) setBlank({ ...blank, options: cellOptions(ctx, rects) });
             }}
             problem={problem}

@@ -7,6 +7,7 @@ import { parseA1, parseStored, printA1, sheetFinder, storedKey, toA1 } from '@wo
 import { eigenColor } from '@workspace/lib/constants/colors';
 import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
+import type { Book } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import { resolveCellRange } from '../../engine/formula-utils';
 import { isRealNum } from '../../engine/validation';
@@ -61,8 +62,8 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
     { label: 'Red text', textColor: eigenColor('red', 600), cellColor: null },
 ];
 
-// The Eigen colors closest to Excel's presets. A label names the lowest value's color first, as
-// its swatch does, though the stops are stored from the highest.
+// The Eigen colors closest to Excel's presets. A label names the lowest value's color first, as its swatch does, though
+// the stops are stored from the highest.
 export const SCALE_PRESETS: readonly ColorsPreset[] = [
     { label: 'Green to yellow to red', colors: [RED, YELLOW, GREEN] },
     { label: 'Red to yellow to green', colors: [GREEN, YELLOW, RED] },
@@ -96,6 +97,15 @@ const KIND_DEFAULTS: Record<ConditionKind, Pick<ConditionDraft, 'condition' | 'v
     bar: { condition: 'greaterThan', value1: '', value2: '', colors: [BLUE] },
     formula: { condition: 'formula', value1: '', value2: '', colors: [] },
 };
+
+export const RANKING_CONDITIONS: readonly ConditionalFormatConditionName[] = [
+    'top10',
+    'top10_percent',
+    'last10',
+    'last10_percent',
+    'aboveAverage',
+    'belowAverage',
+];
 
 // The formulas Excel writes for a rule whose value reads a cell, with the rule's top-left cell and its typed values.
 // The engine's comparisons hold literals only, so such a rule is a formula rule, which reads the cell as it paints.
@@ -134,7 +144,7 @@ export function withKind(draft: ConditionDraft, kind: ConditionKind): ConditionD
 
 // The draft of a stored rule, laid over `ranges`: a formula keeps its key, and reads as at their first cell.
 export function conditionDraft(
-    ctx: Context,
+    book: Book,
     rule: Readonly<ConditionalFormatRecord>,
     ranges = rule.ranges,
 ): ConditionDraft {
@@ -148,14 +158,15 @@ export function conditionDraft(
         ...draft,
         kind: kindOf(conditionName),
         condition: conditionName,
-        value1: conditionName === 'formula' ? ruleFormula(ctx, { ...rule, ranges }) : String(first),
+        value1: conditionName === 'formula' ? ruleFormula({ book }, { ...rule, ranges }) : String(first),
         value2: String(second),
         textColor: format.textColor ?? null,
         cellColor: format.cellColor ?? null,
     };
 }
 
-// A formula rule's formula, with its =, as it reads at the rule's first cell. Text that never parsed is as it was typed.
+// A formula rule's formula, with its =, as it reads at the rule's first cell. Text that never parsed is as it was
+// typed.
 export function ruleFormula(
     { book }: Pick<Context, 'book'>,
     { ranges, conditionValue }: Readonly<DefaultRuleRecord>,
@@ -166,25 +177,25 @@ export function ruleFormula(
     return 'reason' in tree ? key.slice(1) : printA1(tree, row, column, (id) => book.sheet(id)?.fields.name);
 }
 
-// The rule a draft makes on the context's sheet, or why it can't be saved. `held` is the rule the draft edits.
+// The rule a draft makes, or why it can't be saved. `held` is the rule the draft edits.
 export function conditionRule(
-    ctx: Context,
+    book: Book,
     draft: ConditionDraft,
     order: string,
     held?: Readonly<ConditionalFormatRecord>,
 ): ConditionalFormatRecord | RuleProblem {
     const { kind, colors, textColor, cellColor } = draft;
-    const ranges = ruleRanges(ctx, draft.ranges);
+    const ranges = ruleRanges(draft.ranges);
     if (!ranges) return { field: 'ranges', message: NO_RANGE_MESSAGE };
     if (kind === 'scale') return { type: 'colorGradation', ranges, order, format: [...colors] };
     if (kind === 'bar') return { type: 'dataBar', ranges, order, format: [...colors] };
 
     const before = held?.type === 'default' ? held : undefined;
-    const shown = before && conditionDraft(ctx, before, ranges);
+    const shown = before && conditionDraft(book, before, ranges);
     const sameCondition =
         shown?.condition === draft.condition && shown.value1 === draft.value1 && shown.value2 === draft.value2;
     const sameColors = shown?.textColor === textColor && shown.cellColor === cellColor;
-    const condition = before && sameCondition ? before : typedCondition(ctx, draft, ranges[0]);
+    const condition = before && sameCondition ? before : typedCondition(book, draft, ranges[0]);
     if ('message' in condition) return condition;
     return {
         type: 'default',
@@ -202,24 +213,13 @@ export function valueProblem(message: string, at = 0): RuleProblem {
 }
 
 function kindOf(condition: ConditionalFormatConditionName): ConditionKind {
-    switch (condition) {
-        case 'formula':
-            return 'formula';
-        case 'top10':
-        case 'top10_percent':
-        case 'last10':
-        case 'last10_percent':
-        case 'aboveAverage':
-        case 'belowAverage':
-            return 'ranking';
-        default:
-            return 'highlight';
-    }
+    if (condition === 'formula') return 'formula';
+    return RANKING_CONDITIONS.includes(condition) ? 'ranking' : 'highlight';
 }
 
 // The condition a draft's fields make at the rule's first cell, or why they make none.
 function typedCondition(
-    ctx: Context,
+    book: Book,
     { condition, value1, value2 }: ConditionDraft,
     first: Rect,
 ): Condition | RuleProblem {
@@ -230,15 +230,15 @@ function typedCondition(
         case 'greaterThanOrEqual':
         case 'lessThan':
         case 'lessThanOrEqual':
-            return comparison(ctx, condition, [value1], first, isRealNum, number);
+            return comparison(book, condition, [value1], first, isRealNum, number);
         case 'between':
         case 'notBetween':
-            return comparison(ctx, condition, [value1, value2], first, isRealNum, number);
+            return comparison(book, condition, [value1, value2], first, isRealNum, number);
         // These also compare text, so only an empty value is refused.
         case 'equal':
         case 'notEqual':
         case 'textContains':
-            return comparison(ctx, condition, [value1], first, (typed) => typed !== '', value);
+            return comparison(book, condition, [value1], first, (typed) => typed !== '', value);
         case 'occurrenceDate':
             return value1 ? literal : valueProblem(date);
         case 'duplicateValue':
@@ -254,14 +254,14 @@ function typedCondition(
         case 'belowAverage':
             return { conditionName: condition, conditionValue: [] };
         case 'formula':
-            return value1.startsWith('=') ? formulaCondition(ctx, value1, first, formula) : valueProblem(formula);
+            return value1.startsWith('=') ? formulaCondition(book, value1, first, formula) : valueProblem(formula);
     }
 }
 
 // As in Excel and Google Sheets, a value that starts with = names one cell, such as =A1 or =Data!A1. Any other value,
 // FY2024 included, is the value itself, and `accepts` decides whether the rule takes it.
 function comparison(
-    ctx: Context,
+    book: Book,
     condition: ConditionalFormatConditionName,
     values: string[],
     first: Rect,
@@ -270,7 +270,7 @@ function comparison(
 ): Condition | RuleProblem {
     for (const [at, value] of values.entries()) {
         if (value.startsWith('=')) {
-            if (!isOneCell(ctx, value.slice(1))) return valueProblem(VALUE_REFUSALS.cell, at);
+            if (!isOneCell(book, value.slice(1))) return valueProblem(VALUE_REFUSALS.cell, at);
         } else if (!accepts(value)) return valueProblem(refusal, at);
     }
     const written = REFERENCE_FORMULAS[condition];
@@ -278,18 +278,18 @@ function comparison(
         return { conditionName: condition, conditionValue: values };
     }
     const operands = values.map((value) => value.replace(/^=/, ''));
-    return formulaCondition(ctx, `=${written(toA1(first[0], first[1]), operands)}`, first, refusal);
+    return formulaCondition(book, `=${written(toA1(first[0], first[1]), operands)}`, first, refusal);
 }
 
-function isOneCell(ctx: Context, reference: string): boolean {
-    const range = resolveCellRange(sheetFinder(sheetNames(ctx.book)), reference, ctx.currentSheetId);
+function isOneCell(book: Book, reference: string): boolean {
+    const range = resolveCellRange(sheetFinder(sheetNames(book)), reference, '');
     return range !== null && range.row[0] === range.row[1] && range.column[0] === range.column[1];
 }
 
 // A typed formula as a condition, its key made at the rule's first cell, as Excel reads it, or `refusal` when it does
 // not parse.
-function formulaCondition(ctx: Context, typed: string, [row, column]: Rect, refusal: string): Condition | RuleProblem {
-    const tree = parseA1(typed, row, column, sheetFinder(sheetNames(ctx.book)));
+function formulaCondition(book: Book, typed: string, [row, column]: Rect, refusal: string): Condition | RuleProblem {
+    const tree = parseA1(typed, row, column, sheetFinder(sheetNames(book)));
     if ('reason' in tree) return valueProblem(refusal);
     const key = storedKey(tree);
     return typeof key === 'string'

@@ -23,6 +23,7 @@ import {
     tileLane,
 } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
+import { sheetNames } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { carriedLines } from '../modules/carry';
 import { scalarText } from '../modules/cell';
@@ -212,7 +213,7 @@ export function mergeCells(ctx: Context, apply: Apply, type: MergeType): void {
     }
     const formats: FormatOp[] = [];
     const ops: Op[] = [];
-    const finder = sheetFinder(ctx.book.sheets().map(({ id, fields }) => ({ id, name: fields.name })));
+    const finder = sheetFinder(sheetNames(ctx.book));
     for (const [top, left, bottom, right] of ranges) {
         const blocks: Rect[] = [];
         if (type === 'merge-all') blocks.push([top, left, bottom, right]);

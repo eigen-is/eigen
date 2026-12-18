@@ -3,17 +3,15 @@
 
 import { useContext, useEffect } from 'react';
 import { WorkbookContext } from '../context';
-import type { Context } from '../state';
-import { onSheet, ruleRanges } from '../state';
+import { ruleRanges } from '../state';
 
 export function useRuleOutline(sheetId: string, text: string | undefined): void {
     const { setContext } = useContext(WorkbookContext);
     useEffect(() => {
-        if (text === undefined) return;
-        let outline: Context['ruleOutline'];
+        const ranges = text === undefined ? undefined : ruleRanges(text);
+        if (!ranges) return;
+        const outline = { sheetId, ranges };
         setContext((ctx) => {
-            const ranges = ruleRanges(onSheet(ctx, sheetId), text);
-            outline = ranges && { sheetId, ranges };
             ctx.ruleOutline = outline;
         });
         return () =>

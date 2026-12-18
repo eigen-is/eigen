@@ -119,7 +119,6 @@ type PresetSwatchesProps<Preset> = {
     onPick: (preset: Preset) => void;
 };
 
-// The ready looks of a kind, the one the rule has marked.
 function PresetSwatches<Preset extends { label: string }>({
     label,
     className,

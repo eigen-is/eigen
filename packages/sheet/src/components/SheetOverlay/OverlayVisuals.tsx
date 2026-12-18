@@ -45,7 +45,8 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
     const { context, setContext, refs } = useContext(WorkbookContext);
 
     // A list chevron or a tick box under the pointer outranks the move band and the fill handle: the press bubbles to
-    // the cell area, which opens the list or toggles the box. Decided outside the recipe, as stopPropagation can't wait.
+    // the cell area, which opens the list or toggles the box. Decided outside the recipe, as stopPropagation can't
+    // wait.
     const onHandleMouseDown = (e: React.MouseEvent<HTMLDivElement>, handle: 'move' | 'fill') => {
         const { nativeEvent } = e;
         const cellArea = refs.cellArea.current;
@@ -163,8 +164,8 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
                             onMouseDown={(e) => onHandleMouseDown(e, 'move')}
                         >
                             <div className="sheet-cs-inner-border" />
-                            {/* A read-only grid and a range pick have neither handle, so a press on the selection's edge
-                                selects a cell. */}
+                            {/* A read-only grid and a range pick have neither handle, so a press on the selection's
+                                edge selects a cell. */}
                             {context.allowEdit && !context.pickingRange && (
                                 <>
                                     {/* Its stopPropagation keeps the parent's move-start off: at the corner the fill

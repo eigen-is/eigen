@@ -233,7 +233,7 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
         everyCell: false,
         style: (read, r, c, v) => (v !== null && matches(v, read, r, c) ? styled : null),
     });
-    // A dialog's threshold is a string. As in Excel, greater and less match only numbers, and equal compares numbers
+    // A typed threshold is a string. As in Excel, greater and less match only numbers, and equal compares numbers
     // when both sides are numeric, else the exact text.
     const threshold = Number(first);
     const sameNumber = (v: Scalar) => typeof v === 'number' && !Number.isNaN(threshold);

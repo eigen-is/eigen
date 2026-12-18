@@ -16,10 +16,13 @@ import { valueProblem } from './condition-draft';
 import { cellPassesRule } from './data-validation';
 import { NO_RANGE_MESSAGE, rangesText, ruleRanges } from './rule-ranges';
 
+// The book, and the sheet the rule is on, which the grid may have left.
+type RuleSheet = Pick<Context, 'book' | 'currentSheetId'>;
+
 export type ValidationDraft = {
     ranges: string;
     // A drop-down whose options are the cells value1 names is a 'range' here, and a 'dropdown' once stored.
-    type: DataValidationRule['type'] | 'range';
+    type: string;
     type2: string;
     value1: string;
     value2: string;
@@ -49,14 +52,14 @@ const MAX_MISFITS = 1000;
 const MAX_CELLS_READ = 100_000;
 
 // A drop-down of the texts the ranges' cells show.
-export function newValidationDraft(ctx: Context, ranges: string): ValidationDraft {
+export function newValidationDraft(ctx: RuleSheet, ranges: string): ValidationDraft {
     return {
         ranges,
         type: 'dropdown',
         type2: '',
         value1: '',
         value2: '',
-        options: cellOptions(ctx, ruleRanges(ctx, ranges) ?? []),
+        options: cellOptions(ctx, ruleRanges(ranges) ?? []),
         several: false,
         prohibitInput: false,
         hintShow: false,
@@ -64,7 +67,7 @@ export function newValidationDraft(ctx: Context, ranges: string): ValidationDraf
     };
 }
 
-export function cellOptions(ctx: Context, ranges: readonly Rect[]): string[] {
+export function cellOptions(ctx: RuleSheet, ranges: readonly Rect[]): string[] {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const options = new Set<string>();
     if (!sheet) return [];
@@ -106,14 +109,14 @@ export function validationDraft({ ranges, rule }: Readonly<ValidationRecord>): V
     return { ...draft, type2: '', value1: '', options: value1.split(',').filter((option) => option !== ''), several };
 }
 
-// The rule a draft makes on the context's sheet, or why it can't be saved. `held` is the rule the draft edits.
+// The rule a draft makes on its sheet, or why it can't be saved. `held` is the rule the draft edits.
 export function validationRule(
-    ctx: Context,
+    ctx: RuleSheet,
     draft: ValidationDraft,
     held?: Readonly<ValidationRecord>,
 ): { ranges: Rect[]; rule: DataValidationRule } | RuleProblem {
     const { prohibitInput, hintShow, hintValue } = draft;
-    const ranges = ruleRanges(ctx, draft.ranges);
+    const ranges = ruleRanges(draft.ranges);
     if (!ranges) return { field: 'ranges', message: NO_RANGE_MESSAGE };
     // An import, or a list typed with spaces, holds values the check refuses or rewrites.
     const sameValues =
@@ -125,7 +128,7 @@ export function validationRule(
 
 // The cells that hold a value the rule refuses, and whether there may be more than it gives.
 export function misfits(
-    ctx: Pick<Context, 'book' | 'currentSheetId'>,
+    ctx: RuleSheet,
     ranges: readonly Rect[],
     rule: DataValidationRule,
 ): { cells: readonly { r: number; c: number }[]; more: boolean } {
@@ -148,7 +151,7 @@ export function misfits(
 
 // The type and values a draft's fields make, or why they make none.
 function typedRule(
-    ctx: Context,
+    ctx: RuleSheet,
     { type, type2, value1, value2, options, several }: ValidationDraft,
 ): DataValidationRule | RuleProblem {
     if (type === 'range') {

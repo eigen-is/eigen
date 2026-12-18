@@ -33,7 +33,7 @@ import {
     conditionDraft,
     conditionRule,
     newConditionDraft,
-    onSheet,
+    RANKING_CONDITIONS,
     rangesText,
     ruleRanges,
     selectionText,
@@ -76,9 +76,7 @@ const HIGHLIGHTS: readonly ChoiceGroup[] = [
     { label: 'Duplicates', choices: ['duplicateValue', 'uniqueValue'] },
 ];
 
-const RANKINGS: readonly ChoiceGroup[] = [
-    { choices: ['top10', 'top10_percent', 'last10', 'last10_percent', 'aboveAverage', 'belowAverage'] },
-];
+const RANKINGS: readonly ChoiceGroup[] = [{ choices: RANKING_CONDITIONS }];
 
 // Each new preview counts its ranges again, so it waits until the typing rests.
 const PREVIEW_DELAY_MS = 150;
@@ -97,7 +95,7 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
     const [pinned, setPinned] = useState<string>();
     const range = useFollowedFields({ ranges: pinned ?? (rule ? rangesText(rule.ranges) : blank.ranges) });
     const { ranges } = range.fields;
-    const held = rule ? conditionDraft(onSheet(context, sheetId), rule, ruleRanges(context, ranges)) : blank;
+    const held = rule ? conditionDraft(context.book, rule, ruleRanges(ranges)) : blank;
     const rest = useFollowedFields(held);
     const fields = { ...rest.fields, ranges };
     const typing = range.typing || rest.typing;
@@ -112,31 +110,25 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
 
     const orderIn = (ctx: Context) =>
         rule?.order ?? nextRuleOrder(Object.fromEntries(ctx.book.sheet(sheetId)?.records('conditionalFormat') ?? []));
-    const built = (ctx: Context) => conditionRule(onSheet(ctx, sheetId), fields, orderIn(ctx), rule);
-    const shown = built(context);
-    const problem = 'message' in shown ? shown : undefined;
+    const built = (ctx: Context) => conditionRule(ctx.book, fields, orderIn(ctx), rule);
+    const made = built(context);
+    const problem = 'message' in made ? made : undefined;
 
-    // As text, which stays the same while nobody changes the rule, where each render makes new objects. The grid keeps a
-    // rule's counts by its record, so the record must stay the same too.
-    const draftText = useDebouncedValue(JSON.stringify({ fields, order: orderIn(context) }), PREVIEW_DELAY_MS);
+    // One record while the rule reads the same, as each render makes a new one and the grid keeps counts by the record.
+    const changed = 'message' in made || isEqual(made, rule) ? undefined : made;
+    const [shown, setShown] = useState(changed);
+    if (!isEqual(shown, changed)) setShown(changed);
+    const preview = useDebouncedValue(shown, PREVIEW_DELAY_MS);
     useEffect(() => {
-        if (hidden) return;
-        const draft: { fields: ConditionDraft; order: string } = JSON.parse(draftText);
+        if (hidden || !preview) return;
         setContext((ctx) => {
-            const held = ctx.book.sheet(sheetId)?.records('conditionalFormat').get(id);
-            const made = conditionRule(onSheet(ctx, sheetId), draft.fields, draft.order, held);
-            const unchanged = 'message' in made || isEqual(made, held);
-            const draftRule = unchanged ? undefined : { sheetId, id, rule: made };
-            if (!isEqual(ctx.draftRule, draftRule)) ctx.draftRule = draftRule;
+            ctx.draftRule = { sheetId, id, rule: preview };
         });
-    }, [draftText, hidden, sheetId, id, setContext]);
-    useEffect(() => {
-        if (hidden) return;
         return () =>
             setContext((ctx) => {
                 ctx.draftRule = undefined;
             });
-    }, [hidden, setContext]);
+    }, [preview, hidden, sheetId, id, setContext]);
 
     const save = () => {
         if (rule && !typing) return;
