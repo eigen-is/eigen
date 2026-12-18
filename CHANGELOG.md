@@ -4,9 +4,19 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ## [Unreleased]
 
+### Added
+
+- **Rules panel in Sheets** — **Format → Conditional formatting** and **Data → Data validation** open a panel beside the grid with every rule on the sheet. Drag on the grid to set a rule's range. The cells show a conditional format while you edit it
+- **Changing conditional formats in Sheets** — click a rule to edit it, also one from an Excel file, and move rules up or down. The top rule wins
+- **Formulas in conditional formatting** — color cells by a formula of your own, such as `=$A1>10`
+- **Drop-down lists in Sheets** — a new drop-down list starts with the values its cells already hold, and each option has its own line
+- **Cells that don't fit a rule** — while you edit a data validation rule in Sheets, the panel counts the cells that break it. **Show** takes you to the next one
+
 ### Fixed
 
 - **Typing after a link** — in Docs, Mail, Stickies, Slides, Vector and Drive's Markdown editor, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
+- **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before
+- **Linking to cells in Sheets** — picking the range for a link only selects cells. It no longer ticks a tick box or opens a drop-down list on the way
 
 ## [0.5.2] - 2026-12-18
 
