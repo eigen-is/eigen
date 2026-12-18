@@ -110,6 +110,8 @@ export type Context = {
 
     selectionActive: boolean;
     selections: Selection[] | undefined;
+    // Whether a range field or the range picker follows the selection, so a press on the grid only selects.
+    pickingRange?: boolean;
     formulaRangeSelections: SingleRange[];
     formulaRangeHighlight: ({
         rangeIndex: number;

@@ -1,7 +1,8 @@
 // The rectangles drawn over the grid in each pane region, such as the selection, the focus box, formula ranges and
 // peers' rings, plus the selection's move band and fill handle, whose press starts a cell move or a fill drag on a grid
-// that edits. Each pane renders them once in content coordinates, and its overflow clip shows its part; a peer's name
-// shows only in the pane holding its cell. The state layer moves some of them itself, such as the move preview.
+// that edits, unless a field picks a range. Each pane renders them once in content coordinates, and its overflow clip
+// shows its part; a peer's name shows only in the pane holding its cell. The state layer moves some of them itself,
+// such as the move preview.
 
 import { PresenceLabel } from '@workspace/ui/components/collab';
 import { cn } from '@workspace/ui/lib/utils';
@@ -142,8 +143,9 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
                             onMouseDown={(e) => onHandleMouseDown(e, 'move')}
                         >
                             <div className="sheet-cs-inner-border" />
-                            {/* A read-only grid has neither handle, so a press on the selection's edge selects a cell. */}
-                            {context.allowEdit && (
+                            {/* A read-only grid and a range pick have neither handle, so a press on the selection's edge
+                                selects a cell. */}
+                            {context.allowEdit && !context.pickingRange && (
                                 <>
                                     {/* Its stopPropagation keeps the parent's move-start off: at the corner the fill
                                         wins. */}

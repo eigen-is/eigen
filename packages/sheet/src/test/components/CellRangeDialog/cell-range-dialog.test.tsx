@@ -60,3 +60,10 @@ test('Select waits until there is a range, and Enter hands the opener what was t
     expect(select.mock.calls).toEqual([['Sheet1!B2']]);
     expect(document.body.textContent).toContain('The opener');
 });
+
+test('the grid knows of the pick while the picker is open, and no longer once its opener is back', async () => {
+    const dialog = await renderSheetDialog(openPicker);
+    expect(dialog.context().pickingRange).toBe(true);
+    await dialog.click('Cancel');
+    expect(dialog.context().pickingRange).toBeUndefined();
+});
