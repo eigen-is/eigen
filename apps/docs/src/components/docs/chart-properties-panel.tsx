@@ -23,6 +23,7 @@ import {
     figureMaxWidth,
     fitFigureSize,
     isAspectLocked,
+    selectedFigureTurn,
     setAspectLocked,
     setFigureLayout,
 } from './extensions/figure-frame';
@@ -43,6 +44,7 @@ function useSelectedChart(editor: Editor) {
                 ...chartBox(attrs),
                 look: readChartLook(attrs),
                 locked: isAspectLocked(e.state, 'chart'),
+                turn: selectedFigureTurn(e.state, 'chart'),
                 inFlowOnly: selectionDrawsInLine(e),
             };
         },
@@ -62,7 +64,7 @@ type ChartPropertiesPanelProps = {
 };
 
 export function ChartPropertiesPanel({ editor, undoManager, onEditData }: ChartPropertiesPanelProps) {
-    const { stored, spec, layout, alignment, caption, width, height, look, locked, inFlowOnly } =
+    const { stored, spec, layout, alignment, caption, width, height, look, locked, turn, inFlowOnly } =
         useSelectedChart(editor);
     const beginGesture = useCallback(() => holdCapture(undoManager), [undoManager]);
     // A field that writes as the user types keeps the caret out of the editor's keymap, so it hands ⌘Z to the doc.
@@ -97,6 +99,7 @@ export function ChartPropertiesPanel({ editor, undoManager, onEditData }: ChartP
                     />
                     {spec && (
                         <ChartSections
+                            key={turn}
                             spec={spec}
                             stored={stored}
                             onChange={(change) => write(chartSpecWrites(stored, change))}

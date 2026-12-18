@@ -490,21 +490,26 @@ export function FigureFrame({
 // Keep aspect ratio, by default on for a picture alone, as on a slide. A choice lasts while its figure stays selected,
 // as a node has no id to remember it by.
 const ASPECT_LOCKED_BY_DEFAULT: Record<FigureFrameNode, boolean> = { figure: true, chart: false, textBox: false };
-type AspectChoice = { pos: number; locked: boolean };
-const ASPECT_LOCK_KEYS: Record<FigureFrameNode, PluginKey<AspectChoice | null>> = {
-    figure: new PluginKey('figureAspectLock'),
-    chart: new PluginKey('chartAspectLock'),
-    textBox: new PluginKey('textBoxAspectLock'),
+// `turn` counts the selections, so it changes when another figure is selected. A null `locked` is the kind's default.
+type SelectedFigure = { pos: number | null; turn: number; locked: boolean | null };
+const SELECTED_FIGURE_KEYS: Record<FigureFrameNode, PluginKey<SelectedFigure>> = {
+    figure: new PluginKey('selectedFigure'),
+    chart: new PluginKey('selectedChart'),
+    textBox: new PluginKey('selectedTextBox'),
 };
 
 const selectedFigureAt = (state: EditorState, name: FigureFrameNode) =>
     state.selection instanceof NodeSelection && state.selection.node.type.name === name ? state.selection.from : null;
 
 export const isAspectLocked = (state: EditorState, name: FigureFrameNode): boolean =>
-    ASPECT_LOCK_KEYS[name].getState(state)?.locked ?? ASPECT_LOCKED_BY_DEFAULT[name];
+    SELECTED_FIGURE_KEYS[name].getState(state)?.locked ?? ASPECT_LOCKED_BY_DEFAULT[name];
+
+// A React key for the selected figure's panel rows, which keeps their state while the same figure stays selected.
+export const selectedFigureTurn = (state: EditorState, name: FigureFrameNode): number | undefined =>
+    SELECTED_FIGURE_KEYS[name].getState(state)?.turn;
 
 export const setAspectLocked = (editor: Editor, name: FigureFrameNode, locked: boolean) =>
-    editor.view.dispatch(editor.state.tr.setMeta(ASPECT_LOCK_KEYS[name], locked));
+    editor.view.dispatch(editor.state.tr.setMeta(SELECTED_FIGURE_KEYS[name], locked));
 
 // The lock a node view's grips follow, which the selected figure carries as a decoration.
 export function aspectLockedIn(decorations: readonly PMDecoration[], name: FigureFrameNode): boolean {
@@ -512,21 +517,24 @@ export function aspectLockedIn(decorations: readonly PMDecoration[], name: Figur
     return lock ? lock.spec.aspectLocked === true : ASPECT_LOCKED_BY_DEFAULT[name];
 }
 
-// The choice follows its figure through an edit around it. A peer's change replaces the whole doc, which maps every
-// position away, while the selection survives it, so the choice survives it too.
-function aspectLockPlugin(name: FigureFrameNode): Plugin<AspectChoice | null> {
-    const key = ASPECT_LOCK_KEYS[name];
-    return new Plugin<AspectChoice | null>({
+// The state follows its figure through an edit around it. A peer's change replaces the whole doc, which maps every
+// position away, while the selection survives it, so the state survives it too.
+function selectedFigurePlugin(name: FigureFrameNode): Plugin<SelectedFigure> {
+    const key = SELECTED_FIGURE_KEYS[name];
+    return new Plugin<SelectedFigure>({
         key,
         state: {
-            init: () => null,
-            apply(tr, choice, _oldState, state) {
-                const at = selectedFigureAt(state, name);
+            init: () => ({ pos: null, turn: 0, locked: null }),
+            apply(tr, last, _oldState, state) {
+                const pos = selectedFigureAt(state, name);
+                if (pos === null) return { pos, turn: last.turn, locked: null };
+                const same = last.pos !== null && (tr.getMeta(ySyncPluginKey) || tr.mapping.map(last.pos) === pos);
                 const locked: unknown = tr.getMeta(key);
-                if (at === null) return null;
-                if (typeof locked === 'boolean') return { pos: at, locked };
-                if (!choice || (!tr.getMeta(ySyncPluginKey) && tr.mapping.map(choice.pos) !== at)) return null;
-                return { pos: at, locked: choice.locked };
+                return {
+                    pos,
+                    turn: same ? last.turn : last.turn + 1,
+                    locked: typeof locked === 'boolean' ? locked : same ? last.locked : null,
+                };
             },
         },
         props: {
@@ -540,10 +548,11 @@ function aspectLockPlugin(name: FigureFrameNode): Plugin<AspectChoice | null> {
     });
 }
 
-// A click beside a block figure's content, a drag out of its paragraph and the lock, for the figure node named `name`.
+// A click beside a block figure's content, a drag out of its paragraph and the selected figure, for the figure node
+// named `name`.
 export function figureFramePlugins(name: FigureFrameNode): Plugin[] {
     return [
-        aspectLockPlugin(name),
+        selectedFigurePlugin(name),
         new Plugin({
             key: new PluginKey('figureClickBeside'),
             props: {

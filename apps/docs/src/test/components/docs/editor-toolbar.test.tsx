@@ -38,6 +38,7 @@ const { formatForDisplay, getHotkeyManager } = await import('@tanstack/react-hot
 const { Editor } = await import('@tiptap/react');
 const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { AuthProvider } = await import('@workspace/lib/auth');
+const { chartPresetOf, readChartSpec } = await import('@workspace/lib/charts');
 const { BAND_EXCLUDED_NODES, DEFAULT_PAGE_SETUP, getDocExtensions } = await import('@workspace/lib/docs/eigendoc');
 const { DRIVE_MIME_DOC } = await import('@workspace/lib/types/drive');
 const { drivePath } = await import('@workspace/ui/test/drive-path');
@@ -963,6 +964,20 @@ test("Insert › Page elements holds Header, Footer and Google's page number pre
     expect(openMenuEntries()).toEqual(['Header', 'Footer', 'Page numbers']);
     await openSubmenu('Page numbers');
     expect(openMenuEntries()).toEqual(PAGE_NUMBER_ENTRIES);
+});
+
+test('Insert › Chart lists Combo with its icon after Area, and a pick places one at the caret', async () => {
+    editor.commands.setContent(ONE_PARAGRAPH);
+    editor.commands.setTextSelection(2);
+    await render(1920, true);
+    await openMenu('Insert');
+    await openSubmenu('Chart');
+    expect(openMenuEntries()).toEqual(['Bar', 'Column', 'Line', 'Area', 'Combo', 'Pie']);
+    expect(document.querySelector('[role="menuitem"] svg.lucide-chart-no-axes-combined')).not.toBeNull();
+    await clickItem('Combo');
+    const inserted = editor.$node('chart');
+    const { spec } = readChartSpec(inserted?.attributes ?? {});
+    expect(spec && chartPresetOf(spec)).toBe('combo');
 });
 
 test('Format › Page numbers holds the same presets', async () => {

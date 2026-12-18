@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
     applyChartSpecChange,
     canonicalChartTypes,
+    chartGridlinesChange,
     chartPresetChange,
     chartPresetOf,
     chartReversed,
@@ -199,6 +200,17 @@ describe('a series of its own', () => {
         const lone = typed([null, 'line']);
         expect(after(lone, chartStackingChange(lone, 'stacked')).plots.area.stacking).toBe('none');
     });
+});
+
+test('gridlines picked as the axis would draw them by itself are automatic again', () => {
+    const picks = (spec: ChartSpec, axis: ChartValueAxisId) =>
+        [true, false].map(
+            (visible) => after(spec, chartGridlinesChange(spec, axis, visible)).axes[axis].gridlines.visible,
+        );
+    const both = typed([null, 'line'], { axes: ['y', 'y2'] });
+    expect(picks(both, 'y')).toEqual([null, false]);
+    expect(picks(both, 'y2')).toEqual([true, null]);
+    expect(picks(typed([null, null], { axes: ['y2', 'y2'] }), 'y2')).toEqual([null, false]);
 });
 
 describe('an axis that switches between raw values and shares drops its bounds', () => {

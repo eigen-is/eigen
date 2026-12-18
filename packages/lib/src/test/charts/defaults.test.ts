@@ -18,6 +18,7 @@ import {
     isHorizontalChart,
     isPercentAxis,
     isStackingChartType,
+    isValueAxisDrawn,
     newChartSpecParts,
     parseChartSpec,
     readChartSpec,
@@ -265,6 +266,13 @@ describe('what the drawn series say', () => {
         const { y2 } = right.axes;
         const off = { ...right, axes: { ...right.axes, y2: { ...y2, gridlines: { visible: false } } } };
         expect(chartGridlines(off, 'y2')).toBe(false);
+    });
+
+    test('a value axis draws while a drawn series is on it, and a bar chart has the first alone', () => {
+        const drawn = (spec: ChartSpec) => [isValueAxisDrawn(spec, 'y'), isValueAxisDrawn(spec, 'y2')];
+        expect(drawn(combo(['column', 'line'], {}, ['y', 'y2']))).toEqual([true, true]);
+        expect(drawn(combo(['column', 'line'], {}, ['y2', 'y2']))).toEqual([false, true]);
+        expect(drawn(combo(['column', 'column'], { orientation: 'horizontal' }, ['y', 'y2']))).toEqual([true, false]);
     });
 
     test('an axis shows shares when a drawn series on it is in a 100% stack', () => {

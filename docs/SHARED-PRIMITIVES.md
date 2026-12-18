@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2736 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2739 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (345)
+## Components (344)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -61,7 +61,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ChartLookSections` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-look-sections.tsx |
 | `ChartSections` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-sections.tsx |
 | `InlineChartDataDialog` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-data-dialog.tsx |
-| `SeriesLookRows` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-look-sections.tsx |
 | `ChatCreateWizard` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-create-wizard.tsx |
 | `ChatMessageInput` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-message-input.tsx |
 | `ChatMessageList` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-message-list.tsx |
@@ -1304,7 +1303,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1468)
+## Utilities & constants (1472)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1551,6 +1550,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `applyChartSpecChange` | `@workspace/lib/charts` | packages/lib/src/charts/change.ts |
 | `BAR_GROUP_WIDTH` | `@workspace/lib/charts` | packages/lib/src/charts/scales.ts |
 | `canonicalChartTypes` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
+| `CARTESIAN_CHART_TYPES` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `CHART_DEFAULT_SIZE` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `CHART_MAX_SIDE` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
 | `CHART_MESSAGES` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
@@ -1558,6 +1558,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `chartColor` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartFontSize` | `@workspace/lib/charts` | packages/lib/src/charts/context.ts |
 | `chartGridlines` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `chartGridlinesChange` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
 | `chartLabel` | `@workspace/lib/charts` | packages/lib/src/charts/resolve.ts |
 | `chartLegendPosition` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartMarkers` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
@@ -1582,6 +1583,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DEFAULT_CHART_SERIES_STYLE` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `defaultChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `drawnChartSeries` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `drawnChartTypes` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `exceedsChartSpecBytes` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
 | `exceedsChartSpecDepth` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
 | `exceedsInlineGridLimits` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
@@ -1600,6 +1602,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isPercentAxis` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `isSketchCapped` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
 | `isStackingChartType` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `isValueAxisDrawn` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `layoutChart` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
 | `layoutChartMessage` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
 | `MAX_CHART_LABEL_LENGTH` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |

@@ -3,7 +3,7 @@
 // as Google Slides' does, and keeps the tools, which below the compact breakpoint no button reaches.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '../../happy-dom';
-import { menuRows, rowLabel } from '../../menu-rows';
+import { clickRow, menuRows, openSubmenu, rowLabel } from '../../menu-rows';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -201,6 +201,21 @@ test("an Edit row runs the canvas's own action", async () => {
         });
     }
     expect(log).toEqual(['cut', 'copy', 'paste', 'selectAll', 'duplicate', 'delete']);
+});
+
+// Slides and Vector share this menu.
+test('Insert › Chart lists Combo with its icon after Area, and a pick places one', async () => {
+    const inserted: string[] = [];
+    await render({ canvasRef: { current: { ...handle(), insertChart: (preset) => inserted.push(preset) } } });
+    await openMenu('Insert');
+    await openSubmenu('Chart');
+    const rows = [
+        ...([...document.querySelectorAll('[role="menu"]')].at(-1)?.querySelectorAll('[role="menuitem"]') ?? []),
+    ];
+    expect(rows.map(rowLabel)).toEqual(['Bar', 'Column', 'Line', 'Area', 'Combo', 'Pie']);
+    expect(rows[4].querySelector('svg.lucide-chart-no-axes-combined')).not.toBeNull();
+    await clickRow('Combo');
+    expect(inserted).toEqual(['combo']);
 });
 
 // A canvas card anchors to one element, so Insert › Comment, last after a separator as in Google's, takes one.

@@ -2,6 +2,7 @@ export { GRIDLINE_OPACITY } from './cartesian';
 export { applyChartSpecChange, chartSpecChange } from './change';
 export { CHART_TITLE_SCALE, chartFontSize } from './context';
 export {
+    CARTESIAN_CHART_TYPES,
     CHART_DEFAULT_SIZE,
     chartColor,
     chartGridlines,
@@ -18,9 +19,11 @@ export {
     DEFAULT_CHART_SERIES_STYLE,
     defaultChartSpec,
     drawnChartSeries,
+    drawnChartTypes,
     isHorizontalChart,
     isPercentAxis,
     isStackingChartType,
+    isValueAxisDrawn,
 } from './defaults';
 export {
     CHART_MESSAGES,
@@ -50,6 +53,7 @@ export {
 export { FLAT_CHART_LOOK, readChartLook } from './look';
 export {
     canonicalChartTypes,
+    chartGridlinesChange,
     chartPresetChange,
     chartPresetOf,
     chartSeriesAxisChange,
