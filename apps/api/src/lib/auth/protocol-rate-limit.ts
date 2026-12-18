@@ -1,5 +1,5 @@
 // The limit on failed sign-ins over the mail and DAV protocols, which pass outside better-auth's HTTP rate limit. A good
-// app password is taken before the limit, so it only answers a flood of refusals with 429 and keeps it out of the
+// app password is taken before the limit, so the limit only answers a flood of refusals with 429 and keeps it out of the
 // security log. Only failures count, per account and per IP, over a 15-minute window, because protocol clients sign in
 // again on every poll. An account is the email a person signs in with, in any spelling, or the owner id of a team whose
 // mailbox is opened.
@@ -21,10 +21,4 @@ export function checkProtocolAuthLimit(account: string, ip?: string): void {
 export function recordProtocolAuthFailure(account: string, ip?: string): void {
     accountFailures.record(cleanAddress(account));
     if (ip) ipFailures.record(ip);
-}
-
-// A person's success clears their bucket, so a polling client never fills it. The IP's only ages out, or one valid
-// account could reset the count for guesses across many accounts.
-export function clearProtocolAuthFailures(account: string): void {
-    accountFailures.release(cleanAddress(account));
 }

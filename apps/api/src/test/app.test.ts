@@ -99,7 +99,7 @@ test('a page of another site cannot sign a visitor in as its own guest', async (
     }
 });
 
-test('a WebDAV client that names an origin of its own writes with its password', async () => {
+test('a WebDAV client that names an origin of its own writes with its app password', async () => {
     const { user } = (await getTestContext()).alice;
     const href = `/webdav/${user.id}/default/origin-${crypto.randomUUID()}.txt`;
     const put = await davRequest('PUT', href, {

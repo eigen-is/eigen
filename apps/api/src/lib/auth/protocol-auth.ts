@@ -16,7 +16,9 @@ import { addressOwner } from '../user/address-owner';
 import { referenceOfUser } from '../user/references';
 import { clientIpKey, requireMailbox } from './access';
 import { APP_PASSWORD_LENGTH, auth } from './auth';
-import { checkProtocolAuthLimit, clearProtocolAuthFailures, recordProtocolAuthFailure } from './protocol-rate-limit';
+import { checkProtocolAuthLimit, recordProtocolAuthFailure } from './protocol-rate-limit';
+
+type Refusal = { reason: ProtocolRefusal; who?: Reference };
 
 // Better Auth logs every missed key lookup at ERROR, so only a value shaped like an app password is looked up.
 const APP_PASSWORD_SHAPE = new RegExp(`^[A-Za-z]{${APP_PASSWORD_LENGTH}}$`);
@@ -71,9 +73,8 @@ export async function verifyMailLogin(
     const isMember = makerId !== null && (await getTeamMemberIds([teamId], [makerId])).length > 0;
     const maker = isMember ? await getUserById(makerId) : null;
     const who = teamOwnerId(teamId);
-    // The count stays as it is: emptied, it would let one member's phone clear what a guesser runs up.
     if (maker && !isGuest(maker) && !maker.deactivatedAt) return { ownerId: who, email };
-    return refuse(who, 'mail', ip, { reason: passwordRefusal(password), who });
+    return refuse(who, 'mail', ip, { reason: refusalReason(password), who });
 }
 
 // `ip` is the client's address, not the caller's, such as the one Dovecot forwards for a mail login. Dovecot's own
@@ -91,19 +92,11 @@ export async function verifyProtocolAuth(
     // Looked up for an unknown address too, so the time to answer does not tell which addresses have an account.
     const makerId = await appPasswordMaker(password);
     // Before the failure limit, so a stale client or a flood of guesses never locks out an app that has a good one.
-    if (user && makerId === user.id) {
-        clearProtocolAuthFailures(email);
-        return user;
-    }
+    if (user && makerId === user.id) return user;
     return refuse(email, via, ip, refusalOf(found, password));
 }
 
-function refuse(
-    account: string,
-    via: 'mail' | 'dav',
-    ip: string | undefined,
-    why: { reason: ProtocolRefusal; who?: Reference },
-): never {
+function refuse(account: string, via: 'mail' | 'dav', ip: string | undefined, why: Refusal): never {
     checkProtocolAuthLimit(account, ip);
     recordProtocolAuthFailure(account, ip);
     writeSecurityLog({ kind: 'sign-in', via, outcome: 'failed', ...why, ip: ip ?? null });
@@ -118,13 +111,13 @@ async function appPasswordMaker(password: string): Promise<string | null> {
 }
 
 // What the address typed is never stored, so an address no account has, or a guest's, reads only as no-account.
-function refusalOf(found: User | null, password: string): { reason: ProtocolRefusal; who?: Reference } {
+function refusalOf(found: User | null, password: string): Refusal {
     if (!found || isGuest(found)) return { reason: 'no-account' };
     const who = referenceOfUser(found);
     if (found.deactivatedAt) return { reason: 'deactivated', who };
-    return { reason: passwordRefusal(password), who };
+    return { reason: refusalReason(password), who };
 }
 
-function passwordRefusal(password: string): ProtocolRefusal {
+function refusalReason(password: string): ProtocolRefusal {
     return APP_PASSWORD_SHAPE.test(password) ? 'wrong-app-password' : 'app-password-needed';
 }

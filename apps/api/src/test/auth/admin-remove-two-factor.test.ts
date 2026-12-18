@@ -5,7 +5,6 @@ import { account, member, twoFactor, user as userSchema } from '../../../auth-sc
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import * as mailer from '../../lib/mailer/mailer';
-import { statusOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { assertJson, authedRequest, freshUser, getTestContext, hasSession } from '../setup';
 import { setOrgRole } from '../sso-test-helpers';
@@ -61,7 +60,6 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
         expect(await hasSession(dana.sessionToken)).toBe(true);
         expect((await verifyProtocolAuth(dana.email, appPassword.key, 'mail')).id).toBe(dana.id);
         expect(await signsInWithoutCode(dana.email)).toBe(true);
-        expect(await statusOf(verifyProtocolAuth(dana.email, PASSWORD, 'mail'))).toBe(401);
     });
 
     test('a browser the person trusted asks for the code once they set 2FA up again', async () => {

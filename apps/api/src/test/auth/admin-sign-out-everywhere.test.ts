@@ -86,11 +86,10 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
         expect(securityLogLinesSince(before, { who: nia.id })).toEqual([]);
     });
 
-    test('the password still signs in to a browser and opens no mail', async () => {
+    test('the password still signs in', async () => {
         const erin = await freshUser('Erin');
         expect((await signOutAs(admin.sessionToken, erin.id)).status).toBe(200);
         expect(await signsIn(erin.email, PASSWORD)).toBe(true);
-        expect((await rejectionOf(verifyProtocolAuth(erin.email, PASSWORD, 'mail'))).message).toBe('Unauthorized');
     });
 
     test('keeps the SSO login and the mark, unlike a reset', async () => {

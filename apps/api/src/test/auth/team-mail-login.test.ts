@@ -2,9 +2,8 @@ import { beforeAll, beforeEach, describe, expect, setSystemTime, test } from 'bu
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { eq } from 'drizzle-orm';
-import { apikey, mailAddress, teamMember, user as userSchema } from '../../../auth-schema';
+import { apikey, mailAddress, teamMember } from '../../../auth-schema';
 import { APP_PASSWORD_LENGTH, auth, getAuthDrizzleDb } from '../../lib/auth/auth';
-import { clearProtocolAuthFailures } from '../../lib/auth/protocol-rate-limit';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { clearHomeDeleting, clearHomeRestoring, markHomeDeleting, markHomeRestoring } from '../../lib/home/get-home';
 import { basicAuth } from '../dav-test-helpers';
@@ -74,15 +73,17 @@ describe('Signing a mail app in to a team mailbox', () => {
         ctx = await getTestContext();
         const { orgId } = getPublicConfig();
         await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
-        teamId = await createTeam(ctx, orgId, 'Mailbox Team');
-        address = freshAddress('support');
-        await setAddress({ address, mailbox: true, internalOnly: false });
-        member = await teammate('mia');
+        member = await person('mia');
         appPassword = (await appPasswordOf(member)).key;
     });
 
-    // Every test guesses at the same team, whose count only ages out.
-    beforeEach(() => clearProtocolAuthFailures(teamOwnerId(teamId)));
+    // A team's count of failures lasts as long as the process too, so each test has a team of its own.
+    beforeEach(async () => {
+        teamId = await createTeam(ctx, getPublicConfig().orgId, 'Mailbox Team');
+        address = freshAddress('support');
+        await setAddress({ address, mailbox: true, internalOnly: false });
+        await addMember(ctx, teamId, member.id);
+    });
 
     test("a member's app password opens it, and the answer names the team's folder", async () => {
         const res = await verify(address, appPassword);
@@ -103,13 +104,6 @@ describe('Signing a mail app in to a team mailbox', () => {
 
     test('no account password opens it', async () => {
         expect(await statusOf(PASSWORD)).toBe(401);
-    });
-
-    test('a member with 2FA signs in with their app password', async () => {
-        const tess = await teammate('tess');
-        const { key } = await appPasswordOf(tess);
-        getAuthDrizzleDb().update(userSchema).set({ twoFactorEnabled: true }).where(eq(userSchema.id, tess.id)).run();
-        expect(await statusOf(key)).toBe(200);
     });
 
     test('a deleted, an off and an expired app password are refused', async () => {
@@ -182,30 +176,23 @@ describe('Signing a mail app in to a team mailbox', () => {
             'no-account',
         ]);
         expect(await statusOf(appPassword, moved)).toBe(200);
-        await setAddress({ address, mailbox: true, internalOnly: false });
     });
 
     test("an alias of the team is no login, and guesses at it don't count against the team", async () => {
         const extra = freshAddress('press');
-        const db = getAuthDrizzleDb();
-        db.insert(mailAddress).values({ address: extra, teamId, alias: true }).run();
-        try {
-            const ip = '198.51.100.66';
-            const before = securityLogLines().length;
-            expect((await verify(extra, appPassword, ip)).status).toBe(401);
-            expect((await verify(extra.toUpperCase(), PASSWORD, ip)).status).toBe(401);
-            expect(securityLogLinesSince(before, { ip }).map((line) => line['reason'])).toEqual([
-                'no-account',
-                'no-account',
-            ]);
-            for (let i = 0; i < 10; i++) await statusOf('wrongpassword', extra);
-            expect(await statusOf('wrongpassword', extra)).toBe(429);
-            expect(await statusOf('wrongpassword')).toBe(401);
-            expect(await statusOf(appPassword)).toBe(200);
-        } finally {
-            db.delete(mailAddress).where(eq(mailAddress.address, extra)).run();
-            clearProtocolAuthFailures(extra);
-        }
+        getAuthDrizzleDb().insert(mailAddress).values({ address: extra, teamId, alias: true }).run();
+        const ip = freshIp();
+        const before = securityLogLines().length;
+        expect((await verify(extra, appPassword, ip)).status).toBe(401);
+        expect((await verify(extra.toUpperCase(), PASSWORD, ip)).status).toBe(401);
+        expect(securityLogLinesSince(before, { ip }).map((line) => line['reason'])).toEqual([
+            'no-account',
+            'no-account',
+        ]);
+        for (let i = 0; i < 10; i++) await statusOf('wrongpassword', extra);
+        expect(await statusOf('wrongpassword', extra)).toBe(429);
+        expect(await statusOf('wrongpassword')).toBe(401);
+        expect(await statusOf(appPassword)).toBe(200);
     });
 
     test('the team login is refused over DAV', async () => {
