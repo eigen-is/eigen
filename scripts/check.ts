@@ -1,8 +1,8 @@
 // `bun run check`: every gate CI runs and every workspace's tests, side by side on the machine's cores, the API suite
-// on several isolated workers with its slow tests on, with CI's 30 s test timeout. Each step's output is printed whole
-// when the step ends, so steps that run together never interleave. Every step runs to its end, the summary names each
-// failed step, and the exit code is 1 when any failed. `bun run check` starts it with --no-env-file, so no step
-// inherits the root .env files' settings.
+// on several isolated workers in CI's one shuffled order with its slow tests on, with CI's 30 s test timeout. Each
+// step's output is printed whole when the step ends, so steps that run together never interleave. Every step runs to
+// its end, the summary names each failed step, and the exit code is 1 when any failed. `bun run check` starts it with
+// --no-env-file, so no step inherits the root .env files' settings.
 
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
@@ -29,14 +29,14 @@ const GATES: Step[] = [
 ];
 
 // Every workspace with a `test` script, as `bun --filter '*' test` finds them. The API suite takes the workers and
-// the per-file timings CI uses, which start its slowest files first.
+// the per-file timings CI uses, which start its slowest files first, and CI's seed, so an order bug fails here alike.
 const suites: Step[] = [];
 for (const workspace of await listWorkspaces()) {
     const pkg = await Bun.file(`${workspace}/package.json`).json();
     if (!pkg.scripts?.test) continue;
     const api = workspace === 'apps/api';
     const cmd = ['bun', 'run', 'test', '--timeout=30000'];
-    if (api) cmd.push(`--parallel=${API_WORKERS}`, '--timings=src/test/timings.json');
+    if (api) cmd.push(`--parallel=${API_WORKERS}`, '--timings=src/test/timings.json', '--randomize', '--seed=11');
     // Without the flag the API suite skips its slow tests, such as a backup killed halfway.
     const env = api ? { EIGEN_SLOW_TESTS: '1' } : undefined;
     suites.push({ name: `test ${workspace}`, cmd, cwd: workspace, cores: api ? API_WORKERS : 1, env });

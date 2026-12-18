@@ -162,7 +162,7 @@ jobs:
         working-directory: apps/api
         run: |
           mkdir -p "$RUNNER_TEMP/shard"
-          bun run test --parallel=4 --timeout 30000 --shard=${{ matrix.shard }}/3 --timings=src/test/timings.json --update-timings 2>&1 | tee "$RUNNER_TEMP/api.log"
+          bun run test --parallel=4 --timeout 30000 --randomize --seed=11 --shard=${{ matrix.shard }}/3 --timings=src/test/timings.json --update-timings 2>&1 | tee "$RUNNER_TEMP/api.log"
           grep -oE 'across [0-9]+ files?' "$RUNNER_TEMP/api.log" | tail -1 | grep -oE '[0-9]+' > "$RUNNER_TEMP/shard/files-${{ matrix.shard }}"
           cp src/test/timings.json "$RUNNER_TEMP/shard/timings-${{ matrix.shard }}.json"
 
