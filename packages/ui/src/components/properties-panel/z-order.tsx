@@ -19,7 +19,7 @@ export const Z_ORDER_ROWS: readonly { op: ZOp; label: string; hotkey: HotkeyChor
 
 const BUTTON_ICONS = { toBack: SendToBack, backward: ChevronDown, forward: ChevronUp, toFront: BringToFront };
 
-// The Arrange row, back to front. Presentational — the host owns what each op does.
+// The Arrange row, back to front.
 export function ZOrderButtons({ onApply }: { onApply: (op: ZOp) => void }) {
     return (
         <div className="flex items-center gap-1">
@@ -36,8 +36,7 @@ export function ZOrderButtons({ onApply }: { onApply: (op: ZOp) => void }) {
     );
 }
 
-// ⌘[ and ⌘] step the selection back and forward, and with Shift they send it all the way. The host folds its gates,
-// such as whether the user may write and whether anything is selected, into `enabled`.
+// ⌘[ and ⌘] step the selection back and forward, and with Shift they send it all the way.
 export function useZOrderHotkeys(enabled: boolean, onApply: (op: ZOp) => void): void {
     useHotkeys(
         Z_ORDER_ROWS.map(({ op, hotkey }) => ({ hotkey, callback: () => onApply(op) })),
