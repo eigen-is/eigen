@@ -3,24 +3,24 @@
 // its formatting, so its box only shows it. The editor opens it from the toolbar, Insert and a link's right-click menu
 // on a range: linkDialogTarget widens the selection to a link it lies in, so the dialog edits that link whole.
 
-import { getMarkRange } from '@tiptap/core';
 import type { Editor } from '@tiptap/react';
 import { webLinkHref } from '@workspace/lib/validation';
 import type { DialogProps } from '@workspace/ui/components/form-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { LinkAddressField, LinkTextField } from '@workspace/ui/components/link-fields';
 import { useState } from 'react';
+import type { DocLink } from './link-at';
+import { linkAt } from './link-at';
 
 // href is the link being edited, or empty for a new one. The selection stays as it is until Apply.
-export type LinkDialogTarget = { editor: Editor; from: number; to: number; href: string };
+export type LinkDialogTarget = DocLink & { editor: Editor };
 
 export function linkDialogTarget(editor: Editor): LinkDialogTarget {
-    const { $from, from, to } = editor.state.selection;
-    const type = editor.schema.marks['link'];
-    const link = type && getMarkRange($from, type);
-    const range = link && link.from <= from && link.to >= to ? link : { from, to };
+    const { from, to } = editor.state.selection;
+    const link = linkAt(editor, from);
+    if (link && link.to >= to) return { editor, ...link };
     const { href = '' } = editor.getAttributes('link');
-    return { editor, ...range, href };
+    return { editor, from, to, href };
 }
 
 export function LinkDialog({ open, onOpenChange, onCloseAutoFocus, ...target }: DialogProps & LinkDialogTarget) {
