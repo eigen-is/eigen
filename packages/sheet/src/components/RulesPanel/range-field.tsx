@@ -82,7 +82,8 @@ export function RangeField({
                 onChange={onChange}
                 problem={problem}
                 spellCheck={false}
-                description={picking && 'Drag on the grid to change it'}
+                // Always there, as a hint that goes on the press that ends the pick would move what was pressed.
+                description={!isMobile && 'Click here, then drag on the grid'}
                 // The ring stays on while the focus is on the grid.
                 className={cn(
                     picking &&

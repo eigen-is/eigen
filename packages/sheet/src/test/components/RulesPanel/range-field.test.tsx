@@ -172,6 +172,21 @@ test('another control of the panel ends the pick, and a second range field takes
     expect(grid.source.value).toBe('B3');
 });
 
+test('the hint and every field stay in their place as the pick ends, or the press that ends it would miss', async () => {
+    const grid = await mount({ startsActive: true });
+    const column = grid.find('[data-slot="detail-column"]');
+    const drawn = () => [...column.querySelectorAll('[data-slot]')].map((part) => part.getAttribute('data-slot'));
+    const before = drawn();
+    const hints = () => [...column.querySelectorAll('[data-slot="field-description"]')].map((each) => each.textContent);
+    expect(hints()).toEqual(['Click here, then drag on the grid', 'Click here, then drag on the grid']);
+    await act(async () => {
+        grid.source.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    });
+    expect(grid.context().pickingRange).toBeUndefined();
+    expect(drawn()).toEqual(before);
+    expect(hints()).toHaveLength(2);
+});
+
 test("a peer's row resize leaves a typed range", async () => {
     const grid = await mount();
     await grid.pressCell(2, 1);
@@ -204,4 +219,5 @@ test('a phone field only types', async () => {
     const grid = await mount({ startsActive: true, isMobile: true });
     expect(grid.context().pickingRange).toBeUndefined();
     expect(grid.container.querySelector('[aria-label="Select cell range"]')).toBeNull();
+    expect(grid.container.querySelector('[data-slot="field-description"]')).toBeNull();
 });
