@@ -11,6 +11,7 @@ import { act, createElement, createRef, useContext } from 'react';
 import type { WorkbookInstance } from '../../components/Workbook';
 import { Workbook } from '../../components/Workbook';
 import { WorkbookContext } from '../../context';
+import type { Hooks } from '../../state';
 import type { SheetSpec } from '../book';
 import { workbookOf } from '../book';
 import { documentOf } from '../document';
@@ -23,7 +24,7 @@ function Pane({ held, pane }: { held: { current?: Held }; pane: () => ReactNode 
     return pane();
 }
 
-export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode) {
+export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, hooks: Hooks = {}) {
     const workbook = createRef<WorkbookInstance>();
     const held: { current?: Held } = {};
     const document = documentOf(encodeBook(workbookOf(...specs).content()));
@@ -38,7 +39,12 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode) {
         },
     };
     const { container, unmount } = await renderInDocument(
-        createElement(Workbook, { ref: workbook, stored: counted, rightSlot: createElement(Pane, { held, pane }) }),
+        createElement(Workbook, {
+            ref: workbook,
+            stored: counted,
+            hooks,
+            rightSlot: createElement(Pane, { held, pane }),
+        }),
     );
     const find = (selector: string) => {
         const element = container.querySelector(selector);

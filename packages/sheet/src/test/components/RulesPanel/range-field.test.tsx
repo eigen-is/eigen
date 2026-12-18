@@ -10,7 +10,9 @@ const { act, createElement, useContext, useState } = await import('react');
 const { DetailColumn, LayoutContext } = await import('@workspace/ui/components/layout/app');
 const { mountWorkbook } = await import('../mounted-workbook');
 const { RangeField } = await import('../../../components/RulesPanel/range-field');
-const { changeSheet } = await import('../../../state');
+const { LinkEditDialog } = await import('../../../components/LinkEditCard/LinkEditDialog');
+const { useDialog } = await import('../../../hooks/useDialog');
+const { changeSheet, revealSearchMatch } = await import('../../../state');
 
 type SheetSpec = import('../../book').SheetSpec;
 
@@ -39,14 +41,32 @@ const SPECS: SheetSpec[] = [
 
 type Options = { several?: boolean; startsActive?: boolean; isMobile?: boolean };
 
-// A rule's two range fields in a panel's column, with a button after them.
-function Form({ options, host }: { options: Options; host: { hide?: (hidden: boolean) => void } }) {
+const NEW_LINK = createElement(LinkEditDialog, {
+    link: {
+        sheetId: 's1',
+        r: 0,
+        c: 0,
+        rc: '0_0',
+        originText: '',
+        originType: 'cellrange',
+        originAddress: '',
+        position: { left: 0, top: 0, right: 74, bottom: 20 },
+        isEditing: true,
+    },
+});
+
+type Host = { hide?: (hidden: boolean) => void; openLink?: () => void };
+
+// A rule's two range fields in a panel's column with a button after them, and a find bar outside the column.
+function Form({ options, host }: { options: Options; host: Host }) {
     const layout = useContext(LayoutContext);
     const { isMobile = false, several = true, startsActive } = options;
     const [text, setText] = useState('D4');
     const [source, setSource] = useState('');
     const [hidden, setHidden] = useState(false);
+    const { showDialog } = useDialog();
     host.hide = setHidden;
+    host.openLink = () => showDialog(NEW_LINK);
     const shared = { sheetId: 's1', hidden };
     const column = createElement(
         DetailColumn,
@@ -68,14 +88,15 @@ function Form({ options, host }: { options: Options; host: { hide?: (hidden: boo
         }),
         createElement('button', { type: 'button' }, 'Done'),
     );
-    return createElement(LayoutContext.Provider, { value: { ...layout, isMobile } }, column);
+    const findBar = createElement('input', { 'aria-label': 'Find' });
+    return createElement(LayoutContext.Provider, { value: { ...layout, isMobile } }, column, findBar);
 }
 
 // Compared here, as a failed toBe on elements prints the whole document.
 const focused = (element: Element | null) => document.activeElement === element;
 
 async function mount(options: Options = {}) {
-    const host: { hide?: (hidden: boolean) => void } = {};
+    const host: Host = {};
     const grid = await mountWorkbook(SPECS, () => createElement(Form, { options, host }));
     const [field, source] = grid.container.querySelectorAll<HTMLInputElement>('[data-slot="detail-column"] input');
     const done = [...grid.container.querySelectorAll('button')].find(({ textContent }) => textContent === 'Done');
@@ -85,6 +106,17 @@ async function mount(options: Options = {}) {
         source,
         done,
         hide: (hidden: boolean) => act(async () => host.hide?.(hidden)),
+        openLink: () => act(async () => host.openLink?.()),
+        // A button of the dialog that is open.
+        clickInDialog: (name: string) =>
+            act(async () => {
+                const buttons = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')];
+                buttons.find((each) => (each.getAttribute('aria-label') ?? each.textContent) === name)?.click();
+            }),
+        pressPointer: (selector: string) =>
+            act(async () => {
+                grid.find(selector).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+            }),
         focus: (element?: HTMLElement) => act(async () => element?.focus()),
         open: (sheetId: string) => grid.step((ctx) => changeSheet(ctx, sheetId)),
     };
@@ -170,6 +202,55 @@ test('another control of the panel ends the pick, and a second range field takes
     expect(grid.context().pickingRange).toBeUndefined();
     await grid.pressCell(3, 1);
     expect(grid.source.value).toBe('B3');
+});
+
+test('a match the find bar selects leaves the range, as the pick ended with the focus in the bar', async () => {
+    const grid = await mount();
+    await grid.focus(grid.field);
+    await grid.focus(grid.find('[aria-label="Find"]'));
+    await grid.step((ctx) => revealSearchMatch(ctx, { sheetId: 's1', r: 1, c: 0 }));
+    expect(grid.context().selections).toMatchObject([{ row: [1, 1], column: [0, 0] }]);
+    expect(grid.field.value).toBe('D4');
+});
+
+test.each([
+    ['the formula bar', '#sheet-functionbox-cell'],
+    ['a menu', '[role="menubar"] [role="menuitem"]'],
+    ['the find bar', '[aria-label="Find"]'],
+])('a press on %s ends the pick', async (_what, selector) => {
+    const grid = await mount();
+    await grid.focus(grid.field);
+    await grid.pressPointer(selector);
+    expect(grid.context().pickingRange).toBeUndefined();
+});
+
+test('the pick goes on while the focus or a press is on the grid, its headers or the sheet tabs', async () => {
+    const grid = await mount();
+    await grid.focus(grid.field);
+    await grid.focus(grid.find('#sheet-rich-text-editor'));
+    const tab = '.app-statusbar [role="button"]';
+    for (const place of ['.sheet-cell-table', '.sheet-col-header', '.sheet-row-header', tab]) {
+        await grid.pressPointer(place);
+    }
+    await grid.focus(grid.find(tab));
+    expect(grid.context().pickingRange).toBe(true);
+    await grid.pressCell(2, 1);
+    expect(grid.field.value).toBe('B3');
+});
+
+test("a link's range picker that closes leaves a field the next focus picks in again", async () => {
+    const grid = await mount();
+    await grid.focus(grid.field);
+    await grid.openLink();
+    await grid.clickInDialog('Select cell range');
+    expect(grid.context().pickingRange).toBe(true);
+    await grid.clickInDialog('Cancel');
+    await grid.clickInDialog('Cancel');
+    expect(grid.context().pickingRange).toBeUndefined();
+    await grid.focus(grid.field);
+    expect(grid.context().pickingRange).toBe(true);
+    await grid.pressCell(2, 1);
+    expect(grid.field.value).toBe('B3');
 });
 
 test('the hint and every field stay in their place as the pick ends, or the press that ends it would miss', async () => {

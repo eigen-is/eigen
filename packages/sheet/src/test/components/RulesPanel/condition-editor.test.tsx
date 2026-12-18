@@ -94,7 +94,9 @@ async function mount(rules: Record<string, ConditionalFormatRecord> = {}) {
     const asked: HostProps['asked'] = [];
     const host: HostProps['host'] = {};
     const versions: HostProps['versions'] = [];
-    const grid = await mountWorkbook(sheetWith(rules), () => createElement(Host, { asked, host, versions }));
+    const grid = await mountWorkbook(sheetWith(rules), () => createElement(Host, { asked, host, versions }), {
+        onOpenRules: (kind) => host.set?.({ kind, mounted: true }),
+    });
     // The last one of its name, so a question over the panel is answered first.
     const button = (name: string) => {
         const found = [...document.querySelectorAll('button')].filter((each) => labelOf(each) === name).at(-1);
@@ -225,6 +227,26 @@ test('with no rule on the selection it starts a new one there, and Done adds it 
     ]);
     expect(panel.rows()).toEqual(['Greater than 15', 'B2:B6', 'Greater than or equal to 5', 'B2:B6']);
     expect(panel.focused()).toContain('Greater than 15');
+});
+
+test('opened from the Format menu, a new rule follows the grid at once', async () => {
+    const panel = await mount();
+    await panel.set({ mounted: false });
+    const named = (name: string) =>
+        [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+            (row) => row.textContent?.trim() === name,
+        );
+    await act(async () => {
+        named('Format')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    });
+    await act(async () => {
+        named('Conditional formatting')?.click();
+        // The menu hands the focus back in a timer of its own, which runs before this later one.
+        await new Promise((resolve) => setTimeout(resolve));
+    });
+    expect(panel.context().pickingRange).toBe(true);
+    await panel.pressCell(2, 1);
+    expect(panel.value('Apply to range')).toBe('B3');
 });
 
 test('with a rule on the selection it starts on the list', async () => {

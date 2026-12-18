@@ -1,7 +1,8 @@
 // A rule's range as a text field that can also be filled on the grid. From the moment it has the focus, or at once when
-// it starts active, it follows the selection, until another control of its panel takes the focus or a press; a press
-// on the grid or a sheet tab leaves it active. A field of several ranges takes only those of its rule's sheet, and a
-// field of one takes the last and names another sheet. A phone has no grid beside its panel, so there it only types.
+// it starts active, it follows the selection, until the focus or a press goes anywhere but the field, the grid and the
+// sheet tabs, such as to the find bar, whose matches are selected too. A field of several ranges takes only those of
+// its rule's sheet, and a field of one takes the last and names another sheet. A phone has no grid beside its panel, so
+// there it only types.
 
 import { useLayout } from '@workspace/ui/components/layout/app';
 import { TextField } from '@workspace/ui/components/text-field';
@@ -11,6 +12,9 @@ import { WorkbookContext } from '../../context';
 import { usePickingRange } from '../../hooks/usePickingRange';
 import { selectionText } from '../../state';
 import { PickRangeButton } from '../CellRangeDialog';
+
+// The grid with its headers and its cell input, and the sheet tabs under it.
+const GRID_AND_TABS = '.sheet-overlay, .app-statusbar';
 
 type RangeFieldProps = {
     label: string;
@@ -47,9 +51,8 @@ export function RangeField({
     useEffect(() => {
         if (!picking) return;
         const onTaken = ({ target }: Event) => {
-            const field = fieldRef.current;
-            if (!field || !(target instanceof Node) || field.contains(target)) return;
-            if (field.closest('[data-slot="detail-column"]')?.contains(target)) setActive(false);
+            if (!(target instanceof Element) || target.closest(GRID_AND_TABS)) return;
+            if (!fieldRef.current?.contains(target)) setActive(false);
         };
         // Captured, so this field has ended its pick before a second range field starts one on the same event.
         document.addEventListener('focusin', onTaken, true);
