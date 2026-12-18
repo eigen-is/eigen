@@ -369,7 +369,8 @@ function requestedEdit(
         const { title, description, location, startTime, endTime, allDay, status } = parsed;
         const patch = {
             ...moved({ title, description, location, startTime, endTime, allDay, timezone, status }, existing),
-            rrule: (key === null && constrainRRule(parsed, cut)) || undefined,
+            // A series message with no rule ends a repeat the copy could expand: its organizer stopped the series.
+            rrule: key === null ? (constrainRRule(parsed, cut) ?? (existing.rrule ? null : undefined)) : undefined,
             data: attendees ? { ...existing.data, attendees } : undefined,
         };
         return { kind: 'patch', patch, ctx: events.writeContext(false, parsed) };

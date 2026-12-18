@@ -54,8 +54,9 @@ export function editSeries(
     if (master.recurrenceDate || (scope === 'this' && master.rrule)) {
         return { scope: 'this', key: at, edits: dateEdits(series, at, patch, ctx) };
     }
+    const alone = master.rrule && patch?.rrule === null ? dateAlone(series, walked, at, patch, ctx) : null;
     if (!master.rrule || scope === 'all' || at === first) {
-        const edits = patch && seriesEdits(master, series, walked, key, patch, ctx, new Map());
+        const edits = alone ?? (patch && seriesEdits(master, series, walked, key, patch, ctx, new Map()));
         return { scope: 'all', key: at, edits };
     }
     const later = new Map(keys.filter((date) => date >= at).map((date) => [date, null]));
@@ -64,16 +65,14 @@ export function editSeries(
     if (!patch) return { scope: 'this-and-following', key: at, edits: cut };
     // The later half starts at the date's own slot, and a COUNT keeps what the earlier half didn't spend.
     const left = master.rrule.replace(/COUNT=(\d+)/i, (_, count) => `COUNT=${Number(count) - walked.before(at)}`);
-    // "Does not repeat" makes the later half one date, which keeps none of the series' edited or cancelled dates.
-    const once = patch.rrule === null;
     const rest = {
-        master: { ...master, ...computeOccurrenceTimes(master, at), rrule: once ? null : left },
-        dates: series.dates.filter((date) => !once && later.has(date.recurrenceDate ?? '')),
+        master: { ...master, ...computeOccurrenceTimes(master, at), rrule: left },
+        dates: series.dates.filter((date) => later.has(date.recurrenceDate ?? '')),
     };
-    const gone = new Map(keys.filter((date) => once || !later.has(date)).map((date) => [date, null]));
+    const gone = new Map(keys.filter((date) => !later.has(date)).map((date) => [date, null]));
     // An RDATE's date stays with the earlier half alone, or a client would show it twice.
-    const copy = copyResource(file, crypto.randomUUID(), once ? ['rdate', 'rrule'] : ['rdate']);
-    const edits = seriesEdits(master, rest, walked, at, patch, ctx, gone);
+    const copy = copyResource(file, crypto.randomUUID(), ['rdate']);
+    const edits = alone ?? seriesEdits(master, rest, walked, at, patch, ctx, gone);
     return { scope: 'this-and-following', key: at, edits: cut, split: { file: copy, edits } };
 }
 
@@ -89,6 +88,20 @@ export function exceptionEdit(parent: CalendarEvent, input: CreateEventArgs, ctx
         now: ctx.now,
     });
     return { kind: 'override', event, ctx };
+}
+
+// "Does not repeat" leaves the date the user opened as the one event in the series' place, as it shows with what the
+// save typed, and every other date goes.
+function dateAlone(series: Series, walked: RuleWalk, at: string, typed: EventPatch, ctx: WriteContext): Edits {
+    const { master } = series;
+    const edited: Partial<CalendarEvent> =
+        series.dates.find((date) => date.recurrenceDate === at && date.status !== 'cancelled') ?? {};
+    const { title, description, location, startTime, endTime, allDay, timezone, status, data } = edited;
+    const own = { title, description, location, startTime, endTime, allDay, timezone, status };
+    const shown = { ...own, ...typed, data: data ? { ...data, ...typed.data } : typed.data };
+    const one = { master: { ...master, ...computeOccurrenceTimes(master, at), rrule: null }, dates: [] };
+    const gone = new Map(series.dates.flatMap((date) => date.recurrenceDate ?? []).map((date) => [date, null]));
+    return seriesEdits(master, one, walked, at, shown, ctx, gone);
 }
 
 // One date as the write leaves it: its own VEVENT patched, a new one from the date as it shows, or an EXDATE. A date
@@ -159,7 +172,7 @@ function seriesEdits(
     const attendees = typed.data?.attendees;
     const patch = {
         ...moved({ ...typed, startTime, endTime, allDay, timezone: timezone ?? typed.timezone }, stored),
-        rrule: rrule && rrule !== stored.rrule ? rrule : undefined,
+        rrule: rrule !== stored.rrule ? rrule : undefined,
         data: typed.data && { ...typed.data, attendees: attendees && seriesGuests(master, date, attendees) },
     };
     const edits: Edits = new Map([[null, { kind: 'patch', patch, ctx, moves: new Map([...dropped, ...moves]) }]]);

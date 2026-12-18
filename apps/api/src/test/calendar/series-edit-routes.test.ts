@@ -6,6 +6,7 @@ import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home/get-home';
 import { sizeHome } from '../../lib/home/home-jobs';
+import { davRequest } from '../dav-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { addMember, assertJson, call, createTeam, eventually, findOrFail, freshUser, getTestContext } from '../setup';
 
@@ -305,5 +306,75 @@ describe('PUT and DELETE of an event take a scope and a date', () => {
             '2027-01-18 Weekly true',
             '2027-01-25 Weekly true',
         ]);
+    });
+});
+
+describe('"Does not repeat" on a whole series', () => {
+    // The organizer's stored file, read the way their CalDAV client reads it, its folded lines joined.
+    async function storedLines(user: TestUser, uid: string): Promise<string[]> {
+        const calendarId = await defaultCalendarOf(user);
+        const home = await getHome(user.id);
+        const resource = findOrFail(await home.calendar.listResources(calendarId), (r) => r.uid === uid);
+        const res = await davRequest('GET', `/dav/calendars/${user.id}/${calendarId}/${resource.uri}`, user);
+        expect(res.status).toBe(200);
+        return (await res.text()).replace(/\r\n[ \t]/g, '').split('\r\n');
+    }
+
+    test.each([
+        ['all, from a later date', 'all', '2027-01-18'],
+        ['this and following, from the first date', 'this-and-following', '2027-01-04'],
+    ])('at %s, the organizer and the guest keep that one date', async (_, scope, occurrence) => {
+        const { organizer, guest, url, guestUrl, series, read } = await invited();
+        const body = { scope, occurrence, rrule: null, etag: series.etag };
+        const saved = await assertJson<CalendarEvent>(await call(organizer, 'PUT', `${url}/${series.id}`, body));
+        expect([saved.id, saved.uid, saved.rrule]).toEqual([series.id, series.uid, null]);
+        const one = [`${occurrence} Weekly true`];
+        expect(await shown(organizer, url)).toEqual(one);
+        await eventually(async () => ((await shown(guest, guestUrl)).length === 1 ? true : undefined), 'one date');
+        expect(await shown(guest, guestUrl)).toEqual(one);
+        const lines = await storedLines(organizer, series.uid);
+        const repeats = /^(RRULE|RDATE|EXDATE|X-EIGEN-EXDATE|RECURRENCE-ID)[:;]/;
+        expect(lines.filter((line) => line === 'BEGIN:VEVENT' || repeats.test(line))).toEqual(['BEGIN:VEVENT']);
+        expect((await read(organizer, `${url}/${series.id}`)).sequence).toBeGreaterThan(series.sequence);
+    });
+
+    test('a guest of an edited date that went is told it was cancelled', async () => {
+        const { organizer, url, series, read } = await invited();
+        const other = await freshUser('Edited date guest');
+        const otherUrl = `/calendar/${other.id}/calendars/${await defaultCalendarOf(other)}/events`;
+        const date = await read(organizer, `${url}/${series.id}`);
+        const attendees = [
+            ...(date.data?.attendees ?? []),
+            { email: other.email, status: 'pending', role: 'required' },
+        ];
+        const edit = { scope: 'this', occurrence: '2027-01-25', data: { attendees } };
+        expect((await call(organizer, 'PUT', `${url}/${series.id}`, edit)).status).toBe(200);
+        await eventually(async () => ((await shown(other, otherUrl)).length === 1 ? true : undefined), 'the date');
+        const body = { scope: 'all', occurrence: '2027-01-11', rrule: null };
+        expect((await call(organizer, 'PUT', `${url}/${series.id}`, body)).status).toBe(200);
+        expect(await shown(organizer, url)).toEqual(['2027-01-11 Weekly true']);
+        await eventually(async () => ((await dates(other, otherUrl)).length === 0 ? true : undefined), 'the cancel');
+    });
+
+    test('a one-off event and an invitation stay as they were', async () => {
+        const { organizer, guest, url, guestUrl, read } = await invited();
+        const once = await assertJson<CalendarEvent>(
+            await call(organizer, 'POST', url, {
+                title: 'Once',
+                startTime: new Date('2027-01-05T09:00:00Z'),
+                endTime: new Date('2027-01-05T10:00:00Z'),
+                allDay: false,
+            }),
+        );
+        const [copy] = await dates(guest, guestUrl);
+        for (const [user, eventUrl] of [
+            [organizer, `${url}/${once.id}`],
+            [guest, `${guestUrl}/${copy.parentEventId ?? copy.id}`],
+        ] as const) {
+            const { etag } = await read(user, eventUrl);
+            expect((await call(user, 'PUT', eventUrl, { scope: 'all', rrule: null, etag })).status).toBe(200);
+            expect((await read(user, eventUrl)).etag).toBe(etag);
+        }
+        expect(await shown(guest, guestUrl)).toEqual(FOUR_MONDAYS);
     });
 });

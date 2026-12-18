@@ -1285,15 +1285,16 @@ describe('Occurrence moved to another window', () => {
 });
 
 // What the calendar app's edit dialog sends when the user says "all events in series" from an occurrence it
-// already overrode: a PUT to the master carrying the override's own fields, `rrule: null` among them.
-test('a series-wide edit with a null rrule leaves the series recurring, and reaches every occurrence', async () => {
+// already overrode: a PUT to the master carrying the override's own fields. The date reads with no rule, so the dialog
+// sends none unless the user picked one.
+test('a series-wide edit from an overridden date leaves the series recurring, and reaches every occurrence', async () => {
     const calId = (await newCalendar(alice, 'Null rule')).id;
     const series = await newEvent(alice, calId, { title: 'Weekly Sync', rrule: 'FREQ=WEEKLY;COUNT=4' });
     const moved = { title: 'Moved Sync', startTime: '2025-03-19T12:00:00Z', endTime: '2025-03-19T13:00:00Z' };
     await saveDate(alice, calId, series.id, '2025-03-19', moved);
 
     const updated = await assertJson<CalendarEvent>(
-        await call(alice, 'PUT', `${eventsUrl(alice, calId)}/${series.id}`, { ...moved, allDay: false, rrule: null }),
+        await call(alice, 'PUT', `${eventsUrl(alice, calId)}/${series.id}`, { ...moved, allDay: false }),
     );
     expect(updated.rrule).toBe('FREQ=WEEKLY;COUNT=4');
 

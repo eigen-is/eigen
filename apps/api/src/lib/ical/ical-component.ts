@@ -589,9 +589,12 @@ function patchVEvent(
         if (vevent.getFirstProperty('dtend')) changed = clearProperty(vevent, 'duration') || changed;
     }
 
-    // A null incoming rrule never removes a stored one: the projection nulls the rules the index cannot expand, such as
-    // sub-daily or an out-of-range dtstart.
-    const ruleMoved = !!patch.rrule && setProperty(vevent, rruleProperty(patch.rrule));
+    // A null rule ends the repeat, and the dates RDATE adds go with it. The callers name one only for a series the user
+    // stopped, never for the rules the index cannot expand and so projects as null, such as sub-daily.
+    const ruleMoved =
+        patch.rrule === null
+            ? [clearProperty(vevent, 'rrule'), clearProperty(vevent, 'rdate')].includes(true)
+            : !!patch.rrule && setProperty(vevent, rruleProperty(patch.rrule));
     changed = ruleMoved || changed;
 
     const data = patch.data;

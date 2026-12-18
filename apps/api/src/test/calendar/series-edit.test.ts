@@ -378,6 +378,129 @@ describe('Editing a whole series from one of its dates', () => {
     });
 });
 
+// The lines a series' file holds for its other dates, the zone's own rules aside. An event that doesn't repeat holds none.
+const REPEATS = ['BEGIN:VEVENT', 'RRULE:FREQ=WEEKLY', 'RDATE', 'EXDATE', 'X-EIGEN-EXDATE', 'RECURRENCE-ID'];
+
+describe('"Does not repeat" on a whole series', () => {
+    test.each([
+        ['a later date', '2027-01-25', '01-25T09:00 Weekly'],
+        ['an edited date', '2027-02-01', '02-01T14:00 Moved'],
+        ['no date', undefined, '01-04T09:00 Weekly'],
+    ])('from %s leaves that date alone, as it shows, under the series', async (_, occurrence, line) => {
+        const o = await organizer();
+        const old = await editedSeries(o);
+        const saved = await update(o, old.id, { scope: 'all', occurrence, rrule: null });
+        expect(await shown(o)).toEqual([line]);
+        expect([saved.id, saved.uid, saved.rrule]).toEqual([old.id, old.uid, null]);
+        expect(await files(o, ...REPEATS)).toEqual([['BEGIN:VEVENT']]);
+    });
+
+    test.each([
+        ['a plain date', '2027-01-25'],
+        ['an edited date', '2027-01-18'],
+    ])('from %s with a new title, time and color in the same save, the date takes them', async (_, occurrence) => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await update(o, id, {
+            scope: 'all',
+            occurrence,
+            title: 'Once',
+            startTime: new Date(`${occurrence}T11:00:00Z`),
+            endTime: new Date(`${occurrence}T13:00:00Z`),
+            rrule: null,
+            data: { color: '#ff0000' },
+        });
+        expect(await shown(o)).toEqual([`${occurrence.slice(5)}T11:00 Once`]);
+        const [row] = storedEvents(o.calendar, o.calendarId);
+        expect([row.endTime.toISOString(), row.data?.color]).toEqual([`${occurrence}T13:00:00.000Z`, '#ff0000']);
+    });
+
+    test.each([
+        [
+            'an all-day series',
+            {
+                startTime: new Date('2027-01-04T00:00:00Z'),
+                endTime: new Date('2027-01-05T00:00:00Z'),
+                allDay: true,
+                timezone: null,
+            },
+            '2027-01-18',
+            ['Mon all day'],
+            '01-18T00:00 Weekly',
+        ],
+        [
+            'a date past the clock change',
+            { rrule: 'FREQ=WEEKLY;BYDAY=MO' },
+            '2027-03-29',
+            ['Mon 10:00'],
+            '03-29T08:00 Weekly',
+        ],
+    ] as const)('%s keeps the date where it was', async (_, created, occurrence, clock, line) => {
+        const o = await organizer();
+        const { id } = await series(o, created);
+        await update(o, id, { scope: 'all', occurrence, rrule: null });
+        expect(await clocks(o)).toEqual([...clock]);
+        expect(await shown(o)).toEqual([line]);
+    });
+
+    test('an RDATE goes with the rule', async () => {
+        const o = await organizer();
+        const body = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//x//x//EN',
+            'BEGIN:VEVENT',
+            'UID:rdate-once@eigen',
+            'DTSTAMP:20261201T000000Z',
+            `DTSTART;TZID=${TZ}:20270104T100000`,
+            `DTEND;TZID=${TZ}:20270104T110000`,
+            'RRULE:FREQ=WEEKLY;COUNT=8',
+            `RDATE;TZID=${TZ}:20270107T100000`,
+            'SUMMARY:Weekly',
+            'END:VEVENT',
+            'END:VCALENDAR',
+            '',
+        ].join('\r\n');
+        expect((await putResource(o.calendar, o.calendarId, 'rdate-once.ics', body)).ok).toBe(true);
+        const { id } = await master(o);
+        await update(o, id, { scope: 'all', occurrence: '2027-01-11', rrule: null });
+        expect(await shown(o)).toEqual(['01-11T09:00 Weekly']);
+        expect(await files(o, ...REPEATS)).toEqual([['BEGIN:VEVENT']]);
+    });
+
+    test('a series whose rule the index cannot expand keeps it', async () => {
+        const o = await organizer();
+        const body = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//x//x//EN',
+            'BEGIN:VEVENT',
+            'UID:hourly@eigen',
+            'DTSTAMP:20261201T000000Z',
+            'DTSTART:20270104T090000Z',
+            'DTEND:20270104T093000Z',
+            'RRULE:FREQ=HOURLY;COUNT=10',
+            'SUMMARY:Hourly',
+            'END:VEVENT',
+            'END:VCALENDAR',
+            '',
+        ].join('\r\n');
+        expect((await putResource(o.calendar, o.calendarId, 'hourly.ics', body)).ok).toBe(true);
+        const { id } = await master(o);
+        await update(o, id, { scope: 'all', title: 'Renamed', rrule: null });
+        expect(await files(o, 'SUMMARY', 'RRULE:FREQ=HOURLY')).toEqual([
+            ['RRULE:FREQ=HOURLY;COUNT=10', 'SUMMARY:Renamed'],
+        ]);
+    });
+
+    test('an event that does not repeat is left as it was', async () => {
+        const o = await organizer();
+        const { id, etag } = await series(o, { rrule: null });
+        const saved = await update(o, id, { scope: 'all', rrule: null });
+        expect(saved.etag).toBe(etag);
+    });
+});
+
 describe('Deleting dates of a series', () => {
     test.each(KINDS)('this date: %s goes, and only it', async (_, key) => {
         const o = await organizer();

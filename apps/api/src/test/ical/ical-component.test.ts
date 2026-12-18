@@ -300,11 +300,14 @@ describe('kitchen-sink fidelity under a patch', () => {
         expect(partstats).toEqual(['ACCEPTED', 'ACCEPTED']);
     });
 
-    test('a null rrule in the patch does not remove the sub-daily RRULE', () => {
+    // The series edit names a null rule only for a series the user stopped, never for one the index can't expand.
+    test('a null rrule in the patch ends the repeat, its RDATE with it, as a scheduling change', () => {
         const resource = parseResource(KITCHEN_SINK);
-        patchEvent(resource, null, { title: 'Renamed sink', rrule: null }, CTX);
+        patchEvent(resource, null, { rrule: null }, CTX);
 
-        expect(String(masterOf(resource).getFirstPropertyValue('rrule'))).toBe('FREQ=HOURLY;COUNT=10');
+        const master = masterOf(resource);
+        expect([master.hasProperty('rrule'), master.hasProperty('rdate')]).toEqual([false, false]);
+        expect(Number(master.getFirstPropertyValue('sequence'))).toBe(3);
     });
 
     test('an unchanged reminder list does not touch the AUDIO alarm', () => {

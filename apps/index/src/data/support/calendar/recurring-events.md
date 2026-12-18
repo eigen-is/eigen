@@ -41,6 +41,8 @@ To move a repeating event to another day, change the date of one occurrence and 
 
 To stop a series from a given date, open an occurrence after the first one, set the dropdown to **Does not repeat** and choose **This and following events**. That occurrence becomes a single event, and the ones after it are deleted.
 
+To stop a series altogether, open the occurrence you want to keep, set the dropdown to **Does not repeat** and choose **All events in series**. That occurrence stays as a single event, and every other occurrence is deleted. Guests get an update of the same invitation.
+
 ## Delete an occurrence or the whole series
 
 1. Click the occurrence you want to delete.
