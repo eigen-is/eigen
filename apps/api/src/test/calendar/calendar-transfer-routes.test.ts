@@ -15,22 +15,23 @@ import { parseResource } from '../../lib/ical';
 import * as icalParse from '../../lib/ical/ical-parse';
 import type { OutboundMail } from '../../lib/mailer/mailer';
 import { storedEvents } from '../calendar-test-helpers';
-import { basicAuth, DAV_PASSWORD } from '../dav-test-helpers';
+import { basicAuth } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import type { TestUser } from '../setup';
 import {
     app,
     assertJson,
     authedRequest,
+    call,
     collectSSE,
     createTestGuest,
-    createTestUser,
     driveGet,
     drivePost,
     driveUpload,
     eventually,
     findOrFail,
     firstMountId,
+    freshUser,
     getTestContext,
     testServer,
 } from '../setup';
@@ -87,8 +88,7 @@ describe('Calendar transfer routes', () => {
     let bobCalendarId: string;
     let mountId: string;
     let rootId: string;
-    let guestToken: string;
-    let guestId: string;
+    let guest: TestUser;
 
     const importRequest = (user: TestUser, target: string, body: BodyInit, headers: Record<string, string> = {}) =>
         importRaw(user, 'calendar', ICS_MIME, body, { query: `?calendarId=${encodeURIComponent(target)}`, headers });
@@ -147,10 +147,7 @@ describe('Calendar transfer routes', () => {
     };
 
     const eventsInRange = async (user: TestUser, from: string, to: string): Promise<CalendarEventOccurrence[]> => {
-        const res = await authedRequest(
-            user.sessionToken,
-            `/calendar/${user.id}/event-range/${epoch(from)}/${epoch(to)}`,
-        );
+        const res = await call(user, 'GET', `/calendar/${user.id}/event-range/${epoch(from)}/${epoch(to)}`);
         return assertJson<CalendarEventOccurrence[]>(res);
     };
 
@@ -158,15 +155,16 @@ describe('Calendar transfer routes', () => {
 
     // One calendar's occurrences, so an imported series and a CalDAV-PUT one can be compared side by side.
     const calendarRange = async (calId: string, from: string, to: string): Promise<CalendarEventOccurrence[]> => {
-        const res = await authedRequest(
-            alice.sessionToken,
+        const res = await call(
+            alice,
+            'GET',
             `/calendar/${alice.id}/calendars/${calId}/event-range/${epoch(from)}/${epoch(to)}`,
         );
         return assertJson<CalendarEventOccurrence[]>(res);
     };
 
     const defaultCalendarOf = async (user: TestUser): Promise<CalendarItem> => {
-        const res = await authedRequest(user.sessionToken, `/calendar/${user.id}/calendars`);
+        const res = await call(user, 'GET', `/calendar/${user.id}/calendars`);
         return findOrFail(await assertJson<CalendarItem[]>(res), (c) => c.isDefault);
     };
 
@@ -183,22 +181,18 @@ describe('Calendar transfer routes', () => {
     const controlCancellation = async (): Promise<string> => {
         const title = `Control ${crypto.randomUUID()}`;
         const created = await assertJson<CalendarEvent>(
-            await authedRequest(alice.sessionToken, `/calendar/${alice.id}/calendars/${calendarId}/events`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title,
-                    startTime: '2026-04-30T09:00:00Z',
-                    endTime: '2026-04-30T10:00:00Z',
-                    allDay: false,
-                    data: { attendees: [{ email: CONTROL_GUEST, status: 'pending', role: 'required' }] },
-                }),
+            await call(alice, 'POST', `/calendar/${alice.id}/calendars/${calendarId}/events`, {
+                title,
+                startTime: '2026-04-30T09:00:00Z',
+                endTime: '2026-04-30T10:00:00Z',
+                allDay: false,
+                data: { attendees: [{ email: CONTROL_GUEST, status: 'pending', role: 'required' }] },
             }),
         );
-        const removed = await authedRequest(
-            alice.sessionToken,
+        const removed = await call(
+            alice,
+            'DELETE',
             `/calendar/${alice.id}/calendars/${calendarId}/events/${created.id}`,
-            { method: 'DELETE' },
         );
         expect(removed.status).toBe(200);
         return `Canceled: ${title}`;
@@ -210,23 +204,22 @@ describe('Calendar transfer routes', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        alice = await createTestUser('ics-import-alice@test.eigen.is', DAV_PASSWORD, 'Ics Import Alice');
-        bob = await createTestUser('ics-import-bob@test.eigen.is', DAV_PASSWORD, 'Ics Import Bob');
+        alice = await freshUser('Ics Import Alice');
+        bob = await freshUser('Ics Import Bob');
 
         calendarId = (await defaultCalendarOf(alice)).id;
         bobCalendarId = (await defaultCalendarOf(bob)).id;
 
-        const created = await authedRequest(alice.sessionToken, `/calendar/${alice.id}/calendars`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Imported', color: '#ff0000' }),
+        const created = await call(alice, 'POST', `/calendar/${alice.id}/calendars`, {
+            name: 'Imported',
+            color: '#ff0000',
         });
         secondCalendarId = (await assertJson<CalendarItem>(created)).id;
 
         mountId = await firstMountId(alice.sessionToken, alice.id);
         rootId = (await driveGet(alice.sessionToken, alice.id, mountId, 'root')).id;
 
-        ({ id: guestId, sessionToken: guestToken } = await createTestGuest('Import Guest'));
+        guest = await createTestGuest('Import Guest');
     });
 
     test('a file of events lands in the calendar, and each one is the importing user to edit and delete', async () => {
@@ -253,23 +246,13 @@ describe('Calendar transfer routes', () => {
         spy.mockClear();
 
         const kickoff = findOrFail(listed, (e) => e.uid === `plain-1-${stamp}@other`);
-        const edit = await authedRequest(
-            alice.sessionToken,
-            `/calendar/${alice.id}/calendars/${calendarId}/events/${kickoff.id}`,
-            {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title: 'Kickoff (moved)' }),
-            },
-        );
+        const edit = await call(alice, 'PUT', `/calendar/${alice.id}/calendars/${calendarId}/events/${kickoff.id}`, {
+            title: 'Kickoff (moved)',
+        });
         expect((await assertJson<CalendarEvent>(edit)).title).toBe('Kickoff (moved)');
 
         const retro = findOrFail(listed, (e) => e.uid === `plain-2-${stamp}@other`);
-        const removed = await authedRequest(
-            alice.sessionToken,
-            `/calendar/${alice.id}/calendars/${calendarId}/events/${retro.id}`,
-            { method: 'DELETE' },
-        );
+        const removed = await call(alice, 'DELETE', `/calendar/${alice.id}/calendars/${calendarId}/events/${retro.id}`);
         expect(removed.status).toBe(200);
 
         const control = await controlCancellation();
@@ -377,21 +360,15 @@ describe('Calendar transfer routes', () => {
         const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         spy.mockClear();
 
-        const edited = await authedRequest(
-            alice.sessionToken,
-            `/calendar/${alice.id}/calendars/${calendarId}/events/${stored.id}`,
-            {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title: 'Offsite (rescheduled)' }),
-            },
-        );
+        const edited = await call(alice, 'PUT', `/calendar/${alice.id}/calendars/${calendarId}/events/${stored.id}`, {
+            title: 'Offsite (rescheduled)',
+        });
         expect((await assertJson<CalendarEvent>(edited)).title).toBe('Offsite (rescheduled)');
 
-        const removed = await authedRequest(
-            alice.sessionToken,
+        const removed = await call(
+            alice,
+            'DELETE',
             `/calendar/${alice.id}/calendars/${calendarId}/events/${stored.id}`,
-            { method: 'DELETE' },
         );
         expect(removed.status).toBe(200);
 
@@ -405,7 +382,7 @@ describe('Calendar transfer routes', () => {
         spy.mockRestore();
     });
 
-    // R19: the stored bytes are the truth, so an import keeps every line the client wrote and drops scheduling only.
+    // The stored bytes are the truth, so an import keeps every line the client wrote and drops scheduling only.
     // Everything here is something Eigen does not model — ATTACH, CATEGORIES, GEO, RDATE, a rich VALARM.
     test('a kitchen-sink event imports with every line the file wrote, scheduling aside', async () => {
         const uid = `kitchen-${crypto.randomUUID()}@client`;
@@ -502,7 +479,7 @@ describe('Calendar transfer routes', () => {
         expect(veventOf(served, uid).getFirstPropertyValue('x-eigen-imported-organizer')).toBe(organizer);
     });
 
-    // R19: an imported invitation is the user's own event, filed under the address that organized it — so
+    // An imported invitation is the user's own event, filed under the address that organized it — so
     // that organizer, and nobody else, may later claim it back over iMIP.
     test('an inbound REQUEST from the address an import filed adopts that event in place', async () => {
         const stamp = crypto.randomUUID();
@@ -637,7 +614,7 @@ describe('Calendar transfer routes', () => {
             const stored = findOrFail(await april(), (e) => e.uid === uid);
             const served = await davGet(`/dav/calendars/${alice.id}/${calendarId}/${stored.uri}`);
             expect(served).toContain('TZID:America/New_York');
-            expect(new Date(stored.startTime).toISOString()).toBe('2026-04-19T13:00:00.000Z');
+            expect(stored.startTime.toISOString()).toBe('2026-04-19T13:00:00.000Z');
         }
     });
 
@@ -863,7 +840,7 @@ describe('Calendar transfer routes', () => {
 
         const throughCalDav = await calendarRange(secondCalendarId, '2026-05-01T00:00:00Z', '2026-06-30T23:59:59Z');
         const shape = (events: CalendarEventOccurrence[]) =>
-            events.map((e) => `${e.occurrenceDate} ${e.title} ${new Date(e.startTime).toISOString()}`).sort();
+            events.map((e) => `${e.occurrenceDate} ${e.title} ${e.startTime.toISOString()}`).sort();
         expect(shape(series)).toEqual(shape(throughCalDav.filter((e) => e.uid === uid)));
     });
 
@@ -897,7 +874,7 @@ describe('Calendar transfer routes', () => {
         );
         expect(propfind.status).toBe(207);
         const hrefs = [...(await propfind.text()).matchAll(/<D:href>([^<]*)<\/D:href>/g)].map((m) => m[1]);
-        expect(hrefs.length).toBeGreaterThan(0);
+        expect(hrefs).toContain(`/dav/calendars/${alice.id}/${calendarId}/${stored[0].uri}`);
         for (const href of hrefs) expect(href.startsWith(`/dav/calendars/${alice.id}/${calendarId}/`)).toBe(true);
     });
 
@@ -967,7 +944,7 @@ describe('Calendar transfer routes', () => {
         // What landed stays landed: the retry skips it by UID and writes the rest.
         const retry = await assertJson<ImportCountsResult>(await importRequest(alice, calendarId, file));
         expect(retry).toEqual({ imported: events - landed, skipped: landed, failed: 0 });
-    }, 60_000);
+    });
 
     test('a file past the event ceiling is refused before anything is written', async () => {
         const stamp = crypto.randomUUID();
@@ -1042,7 +1019,7 @@ describe('Calendar transfer routes', () => {
         expect(result.imported).toBe(1000);
         expect(sse.events.filter((e) => e.type === SSEventType.CALENDAR_EVENTS_CHANGED).length).toBe(1);
         expect(sse.events.filter((e) => e.type === SSEventType.CALENDAR_EVENT_CREATED).length).toBe(0);
-    }, 30_000);
+    });
 
     test('CalDAV clients pick the imported events up', async () => {
         const stamp = crypto.randomUUID();
@@ -1110,10 +1087,8 @@ describe('Calendar transfer routes', () => {
     });
 
     test('a calendar shared with the caller is not an import target', async () => {
-        const shared = await authedRequest(bob.sessionToken, `/calendar/${bob.id}/calendars/${bobCalendarId}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ shares: [{ targetId: alice.email, permission: 'write' }] }),
+        const shared = await call(bob, 'PUT', `/calendar/${bob.id}/calendars/${bobCalendarId}`, {
+            shares: [{ targetId: alice.email, permission: 'write' }],
         });
         expect(shared.status).toBe(200);
 
@@ -1129,10 +1104,8 @@ describe('Calendar transfer routes', () => {
     // says: that read and that write cross homes, which only the relay may do.
     test("a calendar in another user's home is neither an import nor an export target", async () => {
         for (const permission of ['free-busy', 'read', 'write'] as const) {
-            const shared = await authedRequest(bob.sessionToken, `/calendar/${bob.id}/calendars/${bobCalendarId}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ shares: [{ targetId: alice.email, permission }] }),
+            const shared = await call(bob, 'PUT', `/calendar/${bob.id}/calendars/${bobCalendarId}`, {
+                shares: [{ targetId: alice.email, permission }],
             });
             expect(shared.status).toBe(200);
 
@@ -1154,11 +1127,7 @@ describe('Calendar transfer routes', () => {
             );
             expect(imported.status).toBe(403);
 
-            const sent = await authedRequest(alice.sessionToken, `/calendar/${bob.id}/export`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ calendarId: bobCalendarId }),
-            });
+            const sent = await call(alice, 'POST', `/calendar/${bob.id}/export`, { calendarId: bobCalendarId });
             expect(sent.status).toBe(403);
         }
     });
@@ -1185,11 +1154,7 @@ describe('Calendar transfer routes', () => {
             );
             expect(imported.status).toBe(403);
 
-            const sent = await authedRequest(alice.sessionToken, `/calendar/${encodeURIComponent(ownerId)}/export`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ calendarId }),
-            });
+            const sent = await call(alice, 'POST', `/calendar/${encodeURIComponent(ownerId)}/export`, { calendarId });
             expect(sent.status).toBe(403);
         }
     });
@@ -1256,7 +1221,7 @@ describe('Calendar transfer routes', () => {
 
         const res = await importRequest(alice, calendarId, file);
         expect(await assertJson<ImportCountsResult>(res)).toEqual({ imported: count, skipped: 0, failed: 0 });
-    }, 120_000);
+    });
 
     test.each([
         ['bytes', 'not a calendar, just some bytes\r\n'],
@@ -1291,7 +1256,7 @@ describe('Calendar transfer routes', () => {
 
         expect(res.status).toBe(413);
         expect((await april()).some((event) => event.uid.startsWith(uid))).toBe(false);
-    }, 60_000);
+    });
 
     test('series the Home already holds are skipped before they cost a parse', async () => {
         const uid = crypto.randomUUID();
@@ -1430,8 +1395,8 @@ describe('Calendar transfer routes', () => {
 
     test('a guest is refused on both import routes', async () => {
         const raw = await authedRequest(
-            guestToken,
-            `/calendar/${guestId}/import?calendarId=${encodeURIComponent(calendarId)}`,
+            guest.sessionToken,
+            `/calendar/${guest.id}/import?calendarId=${encodeURIComponent(calendarId)}`,
             {
                 method: 'POST',
                 headers: { 'Content-Type': ICS_MIME },
@@ -1442,7 +1407,7 @@ describe('Calendar transfer routes', () => {
         );
         expect(raw.status).toBe(403);
 
-        const fromDrive = await authedRequest(guestToken, `/calendar/${guestId}/import-from-drive`, {
+        const fromDrive = await authedRequest(guest.sessionToken, `/calendar/${guest.id}/import-from-drive`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -1456,15 +1421,9 @@ describe('Calendar transfer routes', () => {
     });
 
     test('an import into a shared calendar reaches the Home it is shared with', async () => {
-        const shareRes = await authedRequest(
-            alice.sessionToken,
-            `/calendar/${alice.id}/calendars/${secondCalendarId}`,
-            {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ shares: [{ targetId: bob.email, permission: 'read' }] }),
-            },
-        );
+        const shareRes = await call(alice, 'PUT', `/calendar/${alice.id}/calendars/${secondCalendarId}`, {
+            shares: [{ targetId: bob.email, permission: 'read' }],
+        });
         expect(shareRes.status).toBe(200);
 
         const sse = await collectSSE(bob.id);
@@ -1487,39 +1446,63 @@ describe('Calendar transfer routes', () => {
     // An export is the stored bytes minus the lines Eigen owns, joined into one VCALENDAR. Its own
     // calendar, so the whole-collection assertions below are exact.
     describe('export', () => {
-        let exportCalendarId: string;
-
         const exportRequest = (user: TestUser, ownerId: string, target: string, ids?: string[]) =>
-            authedRequest(user.sessionToken, `/calendar/${ownerId}/export`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ calendarId: target, ...(ids ? { ids } : {}) }),
-            });
+            call(user, 'POST', `/calendar/${ownerId}/export`, { calendarId: target, ...(ids ? { ids } : {}) });
 
-        const exported = async (ids?: string[]): Promise<string> => {
-            const res = await exportRequest(alice, alice.id, exportCalendarId, ids);
+        const exported = async (target: string): Promise<string> => {
+            const res = await exportRequest(alice, alice.id, target);
             expect(res.status).toBe(200);
             expect(res.headers.get('Content-Type')).toBe('text/calendar; charset=utf-8');
             return res.text();
         };
 
-        beforeAll(async () => {
-            const created = await authedRequest(alice.sessionToken, `/calendar/${alice.id}/calendars`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Exportable', color: '#00ff00' }),
-            });
-            exportCalendarId = (await assertJson<CalendarItem>(created)).id;
-        });
+        const newCalendar = async (user: TestUser): Promise<string> => {
+            const body = { name: 'Exportable', color: '#00ff00' };
+            return (await assertJson<CalendarItem>(await call(user, 'POST', `/calendar/${user.id}/calendars`, body)))
+                .id;
+        };
 
-        test('a stored resource exports byte-for-byte, the lines Eigen owns aside', async () => {
-            const uid = 'export-kitchen@client';
-            const vevent = [
+        // A calendar of Alice's for one test, holding these files as a device stored them.
+        const calendarWith = async (...files: string[]): Promise<string> => {
+            const target = await newCalendar(alice);
+            for (const file of files) {
+                expect((await putIcs(target, `${crypto.randomUUID()}.ics`, file)).status).toBe(201);
+            }
+            return target;
+        };
+
+        const storedIn = async (target: string) => storedEvents((await getHome(alice.id)).calendar, target);
+
+        // Exports the one event of this file, named by its id, and returns the name the header gives the file.
+        const exportedName = async (lines: string[]): Promise<string | null> => {
+            const target = await calendarWith(vcal(lines));
+            const res = await exportRequest(
+                alice,
+                alice.id,
+                target,
+                (await storedIn(target)).map((e) => e.id),
+            );
+            expect(res.status).toBe(200);
+            return res.headers.get('Content-Disposition');
+        };
+
+        // A daily series of three whose second day moved to the afternoon.
+        const seriesWithOverride = () => {
+            const uid = `${crypto.randomUUID()}@client`;
+            return vcal(
+                vevent(uid, 'Series', '20270501T090000Z', '20270501T093000Z', ['RRULE:FREQ=DAILY;COUNT=3']),
+                vevent(uid, 'Series moved', '20270502T140000Z', '20270502T143000Z', ['RECURRENCE-ID:20270502T090000Z']),
+            );
+        };
+
+        // A weekly series in New York with lines Eigen has no field for.
+        const kitchenSink = () =>
+            vcal(VTZ_NY, [
                 'BEGIN:VEVENT',
-                `UID:${uid}`,
+                `UID:${crypto.randomUUID()}@client`,
                 'DTSTAMP:20260101T000000Z',
                 'SUMMARY:Exported kitchen sink',
-                'DESCRIPTION:has a \\; semicolon and a \\, comma',
+                'DESCRIPTION:has a ; semicolon and a \\, comma',
                 'DTSTART;TZID=America/New_York:20270415T120000',
                 'DTEND;TZID=America/New_York:20270415T130000',
                 'RRULE:FREQ=WEEKLY;COUNT=10',
@@ -1528,11 +1511,41 @@ describe('Calendar transfer routes', () => {
                 'ATTACH;FMTTYPE=text/plain;VALUE=URI:https://example.com/agenda.txt',
                 'X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-ADDRESS="Herengracht 1\\nAmsterdam";X-APPLE-RADIUS=49;X-TITLE=Office:geo:52.37,4.89',
                 'END:VEVENT',
-            ];
-            expect((await putIcs(exportCalendarId, 'export-kitchen.ics', vcal(VTZ_NY, vevent))).status).toBe(201);
+            ]);
 
-            const text = await exported();
-            const stored = await davGet(`/dav/calendars/${alice.id}/${exportCalendarId}/export-kitchen.ics`);
+        // A series made in the app with one day cancelled, so it holds every X-EIGEN- line the store writes: the row
+        // id, the author, the color, and the stamp beside an EXDATE, which carries its facts as parameters.
+        const addStampedSeries = async (target: string): Promise<void> => {
+            const events = `/calendar/${alice.id}/calendars/${target}/events`;
+            const created = await assertJson<CalendarEvent>(
+                await call(alice, 'POST', events, {
+                    title: 'Stamped series',
+                    startTime: '2027-03-01T09:00:00.000Z',
+                    endTime: '2027-03-01T10:00:00.000Z',
+                    allDay: false,
+                    rrule: 'FREQ=DAILY;COUNT=5',
+                    data: { color: '#ff8800' },
+                }),
+            );
+            const cancelled = await call(alice, 'POST', events, {
+                title: 'Stamped series',
+                startTime: '2027-03-02T09:00:00.000Z',
+                endTime: '2027-03-02T10:00:00.000Z',
+                allDay: false,
+                status: 'cancelled',
+                parentEventId: created.id,
+                recurrenceDate: '2027-03-02',
+            });
+            expect(cancelled.status).toBe(200);
+            expect(await davGet(`/dav/calendars/${alice.id}/${target}/${created.uri}`)).toContain('X-EIGEN-EXDATE');
+        };
+
+        test('a stored resource exports byte-for-byte, the lines Eigen owns aside', async () => {
+            const target = await calendarWith(kitchenSink());
+
+            const text = await exported(target);
+            const [{ uri }] = await storedIn(target);
+            const stored = await davGet(`/dav/calendars/${alice.id}/${target}/${uri}`);
             // Every line the file holds travels verbatim: no ical.js re-serialization stands between them.
             for (const line of stored.split('\r\n')) {
                 if (line.startsWith('X-EIGEN-') || line.startsWith('PRODID:')) continue;
@@ -1542,83 +1555,44 @@ describe('Calendar transfer routes', () => {
         });
 
         test('a whole calendar is one VCALENDAR, each VTIMEZONE once, the events by start time', async () => {
-            const second = [
+            const earlier = [
                 'BEGIN:VEVENT',
-                'UID:export-second@client',
+                `UID:${crypto.randomUUID()}@client`,
                 'DTSTAMP:20260101T000000Z',
                 'SUMMARY:Earlier in the same zone',
                 'DTSTART;TZID=America/New_York:20270101T120000',
                 'DTEND;TZID=America/New_York:20270101T130000',
                 'END:VEVENT',
             ];
-            expect((await putIcs(exportCalendarId, 'export-second.ics', vcal(VTZ_NY, second))).status).toBe(201);
 
-            const text = await exported();
+            const text = await exported(await calendarWith(kitchenSink(), vcal(VTZ_NY, earlier)));
+
             expect(text.match(/BEGIN:VCALENDAR/g)).toHaveLength(1);
             expect(text.match(/BEGIN:VTIMEZONE/g)).toHaveLength(1);
             expect(text.endsWith('END:VCALENDAR\r\n')).toBe(true);
             // The zone has to lead the events that name it, or a reader takes their wall times as floating.
             expect(text.indexOf('BEGIN:VTIMEZONE')).toBeLessThan(text.indexOf('BEGIN:VEVENT'));
-            expect(text.indexOf('SUMMARY:Earlier in the same zone')).toBeLessThan(
-                text.indexOf('SUMMARY:Exported kitchen sink'),
-            );
+            expect(text.match(/^SUMMARY:.*(?=\r$)/gm)).toEqual([
+                'SUMMARY:Earlier in the same zone',
+                'SUMMARY:Exported kitchen sink',
+            ]);
         });
 
-        // Every X-EIGEN- line the store writes: the row id, the author, the color, and the stamp beside an
-        // EXDATE, which carries its facts as parameters.
         test('no export carries an X-EIGEN- line, whatever the store stamped on the resource', async () => {
-            const created = await assertJson<CalendarEvent>(
-                await authedRequest(alice.sessionToken, `/calendar/${alice.id}/calendars/${exportCalendarId}/events`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Stamped series',
-                        startTime: '2027-03-01T09:00:00.000Z',
-                        endTime: '2027-03-01T10:00:00.000Z',
-                        allDay: false,
-                        rrule: 'FREQ=DAILY;COUNT=5',
-                        data: { color: '#ff8800' },
-                    }),
-                }),
-            );
-            const cancelled = await authedRequest(
-                alice.sessionToken,
-                `/calendar/${alice.id}/calendars/${exportCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Stamped series',
-                        startTime: '2027-03-02T09:00:00.000Z',
-                        endTime: '2027-03-02T10:00:00.000Z',
-                        allDay: false,
-                        status: 'cancelled',
-                        parentEventId: created.id,
-                        recurrenceDate: '2027-03-02',
-                    }),
-                },
-            );
-            expect(cancelled.status).toBe(200);
-            expect(await davGet(`/dav/calendars/${alice.id}/${exportCalendarId}/${created.uri}`)).toContain(
-                'X-EIGEN-EXDATE',
-            );
+            const target = await calendarWith();
+            await addStampedSeries(target);
 
-            expect(await exported()).not.toContain('X-EIGEN');
+            const text = await exported(target);
+
+            expect(text).toContain('SUMMARY:Stamped series');
+            expect(text).not.toContain('X-EIGEN');
         });
 
         test('an override id exports the series it belongs to', async () => {
-            const uid = 'export-override@client';
-            const file = vcal(
-                vevent(uid, 'Series', '20270501T090000Z', '20270501T093000Z', ['RRULE:FREQ=DAILY;COUNT=3']),
-                vevent(uid, 'Series moved', '20270502T140000Z', '20270502T143000Z', ['RECURRENCE-ID:20270502T090000Z']),
-            );
-            expect((await putIcs(exportCalendarId, 'export-override.ics', file)).status).toBe(201);
+            const target = await calendarWith(seriesWithOverride(), kitchenSink());
+            const override = findOrFail(await storedIn(target), (e) => e.recurrenceDate !== null);
 
-            const home = await getHome(alice.id);
-            const rows = await home.calendar.getEventsByUid(uid);
-            const override = findOrFail(rows, (e) => e.recurrenceDate !== null);
-
-            const res = await exportRequest(alice, alice.id, exportCalendarId, [override.id]);
+            const res = await exportRequest(alice, alice.id, target, [override.id]);
             expect(res.status).toBe(200);
             // The name comes from the row the id named, not from a re-parse of the resource being served.
             expect(res.headers.get('Content-Disposition')).toBe('attachment; filename="Series moved.ics"');
@@ -1629,19 +1603,19 @@ describe('Calendar transfer routes', () => {
         });
 
         // Into another Home, because a UID this Home already holds is a skip: the round trip is what an
-        // export is for, and it holds when every VEVENT comes back property for property. Runs here, so
-        // the calendar it exports holds a VTIMEZONE, an exclusion and an override.
+        // export is for, and it holds when every VEVENT comes back property for property.
         test('an export re-imports into another home line for line', async () => {
-            const text = await exported();
+            const target = await calendarWith(kitchenSink(), seriesWithOverride());
+            await addStampedSeries(target);
+            const text = await exported(target);
+            expect(text).toContain('BEGIN:VTIMEZONE');
+            expect(text).toContain('EXDATE');
 
-            const result = await assertJson<ImportCountsResult>(
-                await importRaw(bob, 'calendar', ICS_MIME, text, {
-                    query: `?calendarId=${encodeURIComponent(bobCalendarId)}`,
-                }),
-            );
-            expect(result).toEqual({ imported: 4, skipped: 0, failed: 0 });
+            const bobsTarget = await newCalendar(bob);
+            const result = await assertJson<ImportCountsResult>(await importRequest(bob, bobsTarget, text));
+            expect(result).toEqual({ imported: 3, skipped: 0, failed: 0 });
 
-            const res = await exportRequest(bob, bob.id, bobCalendarId);
+            const res = await exportRequest(bob, bob.id, bobsTarget);
             expect(res.status).toBe(200);
 
             // Keyed per series member, and blind to what an import is allowed to change: scheduling goes,
@@ -1660,74 +1634,53 @@ describe('Calendar transfer routes', () => {
                 return out;
             };
             const roundTripped = members(await res.text());
-            expect(text).toContain('BEGIN:VTIMEZONE');
-            expect(text).toContain('EXDATE');
             // A key carries the RECURRENCE-ID, so an override is one of the members compared.
             expect(Object.keys(roundTripped).filter((key) => !key.endsWith('|'))).toHaveLength(1);
             expect(roundTripped).toEqual(members(text));
         });
 
         test('an unknown event id is 404 and an unknown calendar is 404', async () => {
-            expect((await exportRequest(alice, alice.id, exportCalendarId, [crypto.randomUUID()])).status).toBe(404);
+            const target = await calendarWith(kitchenSink());
+            expect((await exportRequest(alice, alice.id, target, [crypto.randomUUID()])).status).toBe(404);
             expect((await exportRequest(alice, alice.id, crypto.randomUUID())).status).toBe(404);
         });
 
         // The clamp cuts at a UTF-16 unit, so a title whose 200th unit is half an emoji reaches the header
-        // as a lone surrogate — which is not a string a percent-encoder can spell.
+        // as a lone surrogate, which is not a string a percent-encoder can spell.
         test('an emoji at the filename clamp still exports', async () => {
-            const uid = 'export-emoji@client';
-            const summary = `${'a'.repeat(199)}😀tail`;
-            const file = vcal(vevent(uid, summary, '20270701T090000Z', '20270701T093000Z'));
-            expect((await putIcs(exportCalendarId, 'export-emoji.ics', file)).status).toBe(201);
-
-            const home = await getHome(alice.id);
-            const row = findOrFail(await home.calendar.getEventsByUid(uid), (e) => e.recurrenceDate === null);
-            const res = await exportRequest(alice, alice.id, exportCalendarId, [row.id]);
-            expect(res.status).toBe(200);
-            expect(res.headers.get('Content-Disposition')).toContain('.ics');
+            const uid = crypto.randomUUID();
+            const name = await exportedName(
+                vevent(uid, `${'a'.repeat(199)}😀tail`, '20270701T090000Z', '20270701T093000Z'),
+            );
+            expect(name).toContain(`${'a'.repeat(199)}`);
+            expect(name).toContain('.ics');
         });
 
         // A SUMMARY is a client's text and the header names a file the client then writes.
         test('a path in a title never reaches the filename header', async () => {
-            const uid = 'export-path@client';
-            const file = vcal(vevent(uid, '../../../etc/passwd', '20270801T090000Z', '20270801T093000Z'));
-            expect((await putIcs(exportCalendarId, 'export-path.ics', file)).status).toBe(201);
-
-            const home = await getHome(alice.id);
-            const row = findOrFail(await home.calendar.getEventsByUid(uid), (e) => e.recurrenceDate === null);
-            const res = await exportRequest(alice, alice.id, exportCalendarId, [row.id]);
-            expect(res.status).toBe(200);
-            expect(res.headers.get('Content-Disposition')).toBe('attachment; filename=".._.._.._etc_passwd.ics"');
+            const uid = crypto.randomUUID();
+            expect(await exportedName(vevent(uid, '../../../etc/passwd', '20270801T090000Z', '20270801T093000Z'))).toBe(
+                'attachment; filename=".._.._.._etc_passwd.ics"',
+            );
         });
 
         // A VEVENT need not carry a SUMMARY, and an event with no title falls back to the calendar's name
         // the way a whole-calendar export does.
         test('an event with no title exports under the calendar name', async () => {
-            const uid = 'export-untitled@client';
-            const file = vcal([
+            const name = await exportedName([
                 'BEGIN:VEVENT',
-                `UID:${uid}`,
+                `UID:${crypto.randomUUID()}`,
                 'DTSTART:20270901T090000Z',
                 'DTEND:20270901T093000Z',
                 'END:VEVENT',
             ]);
-            expect((await putIcs(exportCalendarId, 'export-untitled.ics', file)).status).toBe(201);
-
-            const home = await getHome(alice.id);
-            const row = findOrFail(await home.calendar.getEventsByUid(uid), (e) => e.recurrenceDate === null);
-            const res = await exportRequest(alice, alice.id, exportCalendarId, [row.id]);
-            expect(res.status).toBe(200);
-            expect(res.headers.get('Content-Disposition')).toBe('attachment; filename="Exportable.ics"');
+            expect(name).toBe('attachment; filename="Exportable.ics"');
         });
 
         test("bob cannot export alice's calendar, and a guest cannot export at all", async () => {
-            expect((await exportRequest(bob, alice.id, exportCalendarId)).status).toBe(403);
-            const guest = await authedRequest(guestToken, `/calendar/${guestId}/export`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ calendarId: exportCalendarId }),
-            });
-            expect(guest.status).toBe(403);
+            const target = await calendarWith();
+            expect((await exportRequest(bob, alice.id, target)).status).toBe(403);
+            expect((await exportRequest(guest, guest.id, target)).status).toBe(403);
         });
     });
 });

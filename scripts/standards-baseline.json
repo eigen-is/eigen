@@ -29,6 +29,7 @@
   "unused-primitive-types": 0,
   "test-cpu-clocks": {
     "apps/api/src/test/calendar/calendar-inbound-request.test.ts": 1,
+    "apps/api/src/test/calendar/recurrence.test.ts": 1,
     "apps/api/src/test/core/xml.test.ts": 2,
     "apps/api/src/test/cpu-time.ts": 3,
     "apps/api/src/test/ical/ical-js-parameters.test.ts": 1,
@@ -46,7 +47,6 @@
   },
   "test-performance-now": {
     "apps/api/src/test/backup/pack-verify.test.ts": 2,
-    "apps/api/src/test/calendar/recurrence.test.ts": 2,
     "apps/api/src/test/collab/collab-close-compaction.test.ts": 1,
     "apps/api/src/test/ical/ical-parse.test.ts": 2,
     "apps/api/src/test/mail/mail-draft-file.test.ts": 2,
@@ -87,9 +87,6 @@
   },
   "test-timeout-arg": {
     "apps/api/src/test/auth/sso-proxy-path.test.ts": 1,
-    "apps/api/src/test/caldav/caldav.test.ts": 1,
-    "apps/api/src/test/calendar/calendar-transfer-routes.test.ts": 4,
-    "apps/api/src/test/ical/ical-js-parameters.test.ts": 1,
     "apps/api/src/test/server/seed-demo.test.ts": 1
   }
 }

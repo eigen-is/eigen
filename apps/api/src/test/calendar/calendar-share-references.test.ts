@@ -4,7 +4,7 @@ import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { lyingReferences } from '../lying-references';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, freshUser } from '../setup';
+import { assertJson, call, createTestUser, ensureServer, freshUser } from '../setup';
 
 const PASSWORD = 'testpassword123';
 
@@ -16,28 +16,19 @@ beforeAll(async () => {
 });
 
 async function newCalendar(name: string): Promise<CalendarItem> {
-    return assertJson<CalendarItem>(
-        await authedRequest(bob.sessionToken, `/calendar/${bob.id}/calendars`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name }),
-        }),
-    );
+    return assertJson<CalendarItem>(await call(bob, 'POST', `/calendar/${bob.id}/calendars`, { name }));
 }
 
 const saveCalendar = (calendar: CalendarItem, body: object) =>
-    authedRequest(bob.sessionToken, `/calendar/${bob.id}/calendars/${calendar.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
+    call(bob, 'PUT', `/calendar/${bob.id}/calendars/${calendar.id}`, body);
 
 const read = (targetId: string) => ({ targetId, permission: 'read' });
 
 // Whether `user` may read the calendar's events, as the route a shared calendar is drawn from decides.
 async function reads(user: TestUser, calendar: CalendarItem): Promise<boolean> {
-    const res = await authedRequest(
-        user.sessionToken,
+    const res = await call(
+        user,
+        'GET',
         `/calendar/${bob.id}/calendars/${calendar.id}/event-range/1700000000/1900000000`,
     );
     return res.status === 200;
@@ -91,28 +82,28 @@ describe('a calendar share', () => {
 });
 
 describe('a calendar shared with a member who was deleted', () => {
-    let anna: TestUser;
-    let newAnna: TestUser;
-    let calendar: CalendarItem;
-
-    beforeAll(async () => {
-        anna = await freshUser('Anna');
-        calendar = await assertJson<CalendarItem>(
+    // A calendar whose one reader is gone, and the new user who holds her address.
+    async function sharedWithDeletedAnna() {
+        const anna = await freshUser('Anna');
+        const calendar = await assertJson<CalendarItem>(
             await saveCalendar(await newCalendar('With Anna'), { shares: [read(anna.email)] }),
         );
         await deleteUserCompletely(anna.id);
-        newAnna = await createTestUser(anna.email, PASSWORD, 'New Anna');
-    });
+        return { calendar, newAnna: await createTestUser(anna.email, PASSWORD, 'New Anna') };
+    }
 
     test('is renamed with its stored shares sent back, and the new holder of her address reads nothing', async () => {
+        const { calendar, newAnna } = await sharedWithDeletedAnna();
         const res = await saveCalendar(calendar, { name: 'Renamed', shares: calendar.shares });
         const renamed = await assertJson<CalendarItem>(res);
         expect(renamed.name).toBe('Renamed');
+        expect(renamed.shares).toHaveLength(1);
         expect(renamed.shares).toEqual(calendar.shares);
         expect(await reads(newAnna, calendar)).toBe(false);
     });
 
     test('drops her share when the save leaves it out', async () => {
+        const { calendar } = await sharedWithDeletedAnna();
         const saved = await assertJson<CalendarItem>(await saveCalendar(calendar, { shares: [] }));
         expect(saved.shares).toEqual([]);
     });

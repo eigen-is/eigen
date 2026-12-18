@@ -1,6 +1,3 @@
-// The person stamp, `X-EIGEN-USER=<id>` on an ATTENDEE or ORGANIZER line, at the text level: it belongs to its
-// address in the whole event, it comes back from the stored resource on every PUT, a row's reference writes it, the
-// trusted projection reads it and nothing that leaves the Home carries it. Pinned on the bytes written.
 import { describe, expect, test } from 'bun:test';
 import type { Attendee, CalendarEvent } from '@workspace/lib/types/calendar';
 import type ICAL from 'ical.js';

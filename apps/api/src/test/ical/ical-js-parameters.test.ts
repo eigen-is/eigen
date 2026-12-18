@@ -39,16 +39,12 @@ describe('ical.js content line parameters', () => {
     test.each([
         ['unquoted', ';A=1'],
         ['quoted', ';A="1"'],
-    ])(
-        'a line of a million bytes of %s parameters parses in time linear in its length',
-        (_name, parameter) => {
-            const line = `X-A${parameter.repeat(Math.floor(1_048_576 / parameter.length))}:v`;
-            const cpuMs = cpuClock();
-            const [, params, , value] = contentLine(line);
-            expect(cpuMs()).toBeLessThan(700);
-            expect(params).toEqual({ a: '1' });
-            expect(value).toBe('v');
-        },
-        120_000,
-    );
+    ])('a line of a million bytes of %s parameters parses in time linear in its length', (_name, parameter) => {
+        const line = `X-A${parameter.repeat(Math.floor(1_048_576 / parameter.length))}:v`;
+        const cpuMs = cpuClock();
+        const [, params, , value] = contentLine(line);
+        expect(cpuMs()).toBeLessThan(700);
+        expect(params).toEqual({ a: '1' });
+        expect(value).toBe('v');
+    });
 });

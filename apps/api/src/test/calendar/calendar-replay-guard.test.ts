@@ -9,6 +9,7 @@ import { makeSyntheticUser } from '../../lib/user';
 import { CALENDAR_TEST_ROOT, makeCalendar, receiveMailed } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
+import { findOrFail, present } from '../setup';
 
 const ORG = 'organizer@external.com';
 const UID = 'replay-guard@external.com';
@@ -74,7 +75,7 @@ async function seeded(): Promise<{ calendar: Calendar; calendarId: string }> {
 }
 
 const masterOf = async (calendar: Calendar): Promise<CalendarEvent> =>
-    (await calendar.getEventsByUid(UID)).find((e) => !e.parentEventId)!;
+    findOrFail(await calendar.getEventsByUid(UID), (e) => !e.parentEventId);
 
 const exceptionOf = async (calendar: Calendar): Promise<CalendarEvent | undefined> =>
     (await calendar.getEventsByUid(UID)).find((e) => e.parentEventId);
@@ -195,11 +196,11 @@ describe('inbound message ordering', () => {
 
     test('an identical redelivery writes nothing', async () => {
         const { calendar, calendarId } = await seeded();
-        const before = (await calendar.getCalendarById(calendarId))!.ctag;
+        const before = present(await calendar.getCalendarById(calendarId), 'the calendar').ctag;
 
         await receiveMailed(calendar, parsedOf(request('Title A', 2, '20260401T100000Z')), ORG);
 
-        expect((await calendar.getCalendarById(calendarId))!.ctag).toBe(before);
+        expect(present(await calendar.getCalendarById(calendarId), 'the calendar').ctag).toBe(before);
     });
 
     test('a series REQUEST with a moved and a cancelled occurrence, delivered twice, writes nothing the second time', async () => {
