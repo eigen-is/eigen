@@ -118,9 +118,9 @@ function seriesEdits(
 ): Edits {
     const { master } = series;
     const date = key ? dateOf(series, key) : master;
-    // What the user changed on the opened date, the series takes, each in the wall clock of its own zone: as many days
-    // on as they moved the date, and the clock time, the zone, all-day and the length only where they changed that
-    // date's. So a date at its own time or in its own zone gives the series neither.
+    // What the user changed on the opened date, the series takes: as many days on as they moved the date, and the clock
+    // time, the zone, all-day and the length only where they changed that date's. Every clock is read in the series' own
+    // zone, where its rule steps, so a date at its own time or in its own zone gives the series neither.
     const to = {
         startTime: typed.startTime ?? date.startTime,
         allDay: typed.allDay ?? date.allDay,
@@ -128,17 +128,16 @@ function seriesEdits(
     };
     const allDay = to.allDay === date.allDay ? master.allDay : to.allDay;
     const timezone = allDay ? null : to.timezone === date.timezone ? master.timezone : to.timezone;
-    type Slot = Pick<CalendarEvent, 'startTime' | 'allDay' | 'timezone'>;
-    const zone = (at: Pick<Slot, 'allDay' | 'timezone'>) => (at.allDay || !at.timezone ? 'UTC' : at.timezone);
-    const wall = (at: Slot) => wallClockDate(at.startTime, zone(at)).getTime();
+    const zone = (at: Pick<CalendarEvent, 'allDay'>) => (at.allDay ? 'UTC' : (timezone ?? master.timezone ?? 'UTC'));
+    const wall = (at: Pick<CalendarEvent, 'startTime' | 'allDay'>) => wallClockDate(at.startTime, zone(at)).getTime();
     const [was, now, held] = [wall(date), wall(to), wall(master)];
     const clocks = (now - was) % DAY_MS !== 0 || to.allDay !== date.allDay;
     const days = now - (now % DAY_MS) - (was - (was % DAY_MS));
     const shift = days + (clocks ? (now % DAY_MS) - (held % DAY_MS) : 0);
     // A series nothing moved keeps its instant, which a wall clock can't always name twice.
     const startTime =
-        shift || zone({ allDay, timezone }) !== zone(master)
-            ? fromWallClock(new Date(held + shift), zone({ allDay, timezone }))
+        shift || allDay !== master.allDay || timezone !== master.timezone
+            ? fromWallClock(new Date(held + shift), zone({ allDay }))
             : master.startTime;
     const lengthOf = (event: Pick<CalendarEvent, 'startTime' | 'endTime'>) =>
         event.endTime.getTime() - event.startTime.getTime();
@@ -154,7 +153,8 @@ function seriesEdits(
         startTime.getTime() !== master.startTime.getTime() ||
         allDay !== master.allDay ||
         timezone !== master.timezone ||
-        rrule !== master.rrule;
+        rrule !== master.rrule ||
+        endTime.getTime() - startTime.getTime() !== lengthOf(master);
     const { moves, patches } = moving
         ? seriesMoves(series, walked, after)
         : { moves: new Map<string, string | null>(), patches: new Map<string, EventPatch>() };

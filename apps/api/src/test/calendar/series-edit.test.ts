@@ -318,6 +318,36 @@ describe('Editing a whole series from one of its dates', () => {
         expect((await master(o)).timezone).toBe(TZ);
     });
 
+    test('from a date in its own zone, an hour later is an hour later for the series', async () => {
+        const o = await organizer();
+        const { id } = await series(o);
+        // The same instant as the series' date, spelled in New York.
+        const own = { startTime: new Date('2027-01-18T09:00:00Z'), endTime: new Date('2027-01-18T10:00:00Z') };
+        await update(o, id, { scope: 'this', occurrence: '2027-01-18', ...own, timezone: 'America/New_York' });
+        await update(o, id, {
+            scope: 'all',
+            occurrence: '2027-01-18',
+            startTime: new Date('2027-01-18T10:00:00Z'),
+            endTime: new Date('2027-01-18T11:00:00Z'),
+            timezone: 'America/New_York',
+        });
+        expect(await clocks(o)).toEqual(['Mon 11:00']);
+    });
+
+    test('a new length alone reaches the edited dates that were as long as the series', async () => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await update(o, id, {
+            scope: 'all',
+            occurrence: '2027-01-11',
+            startTime: new Date('2027-01-11T09:00:00Z'),
+            endTime: new Date('2027-01-11T11:00:00Z'),
+        });
+        const rows = await o.calendar.getEventsInRange(new Date('2027-01-01'), new Date('2027-12-31'), o.calendarId);
+        const hours = rows.map((row) => (row.endTime.getTime() - row.startTime.getTime()) / 3600_000);
+        expect(new Set(hours)).toEqual(new Set([2]));
+    });
+
     test('made all-day from a date at its own time, the series keeps its day', async () => {
         const o = await organizer();
         const { id } = await editedSeries(o);
