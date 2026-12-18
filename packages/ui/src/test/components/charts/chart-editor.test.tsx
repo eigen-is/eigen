@@ -15,6 +15,7 @@ import { EIGEN_FONT_NAMES } from '@workspace/lib/constants/fonts';
 import type {
     ChartAxis,
     ChartLook,
+    ChartPresetName,
     ChartSeriesStyle,
     ChartSpec,
     ChartSpecChange,
@@ -236,7 +237,7 @@ async function mount(
 
 // A row of the Type menu: a type upright, or Bar, a column chart on its side.
 type Row = ChartType | 'bar';
-const sample = (row: Row) => sampleChartSpec(row);
+const sample = (preset: ChartPresetName) => sampleChartSpec(preset);
 
 // The spec as the editor reads it back after a Type switch.
 const ofType = (spec: ChartSpec, row: Row): ChartSpec => {
