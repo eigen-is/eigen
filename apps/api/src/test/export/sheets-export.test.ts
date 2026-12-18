@@ -3,6 +3,7 @@ import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { ConditionalFormatRule, DataValidationRule, SheetValidation } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -19,7 +20,6 @@ import { exportDocument } from '../../lib/export/export-document';
 import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
 import { getHome } from '../../lib/home/get-home';
 import { parseOoxml, SML_NS } from '../../lib/ooxml/ooxml';
-import { cpuClock } from '../cpu-time';
 import { seedDocumentMedia } from '../fixtures/golden-documents';
 import {
     cellAt,
@@ -621,19 +621,28 @@ describe('Sheets xlsx export — conditional formatting', () => {
     // A number test that backtracks is quadratic in a run of digits: 100,000 of them took 9 s.
     // Past Excel's 255 characters a quoted string drops the rule, counted.
     test('weighs a text operand of 100,000 digits in linear time and drops it', async () => {
-        const operand = `${'1'.repeat(100_000)}x`;
-        const rule: FormatList[number] = {
-            type: 'default',
+        const rule = {
+            type: 'default' as const,
             ranges: [{ row: [0, 0], column: [0, 0] }],
             format: { textColor: '#AA0000', cellColor: null },
-            conditionName: 'equal',
+            conditionName: 'equal' as const,
             conditionRange: [],
-            conditionValue: [operand],
         };
-        const cpuMs = cpuClock();
+        const digits = bookOf(cfSheet([{ ...rule, conditionValue: [`${'1'.repeat(100_000)}x`] }], {}));
+        const letters = bookOf(cfSheet([{ ...rule, conditionValue: ['x'.repeat(100_000)] }], {}));
         const warnings: TransformWarning[] = [];
-        const buffer = exportXlsx(bookOf(cfSheet([rule], {})), { warnings });
-        expect(cpuMs()).toBeLessThan(1_000);
+        const buffer = exportXlsx(digits, { warnings });
+        // One export of the digits against a hundred of as many letters, which no number test walks: far under 1,
+        // and hundreds where the test backtracks.
+        const ratio = await costRatio(
+            { run: () => exportXlsx(digits) },
+            {
+                run: () => {
+                    for (let i = 0; i < 100; i++) exportXlsx(letters);
+                },
+            },
+        );
+        expect(ratio).toBeLessThan(1);
         expect(writtenFormats(buffer).size).toBe(0);
         expect(warnings).toEqual([{ code: 'conditional-formats-dropped', count: 1 }]);
     });
@@ -689,26 +698,6 @@ describe('Sheets xlsx export — conditional formatting', () => {
             ['=[sheet-1]!R[-1]C[-2]>0', [[2, 2]]],
         ]);
         expect(lit(twice)).toEqual(lit(read));
-    });
-
-    test('exports formula rules as expression sans leading equals', async () => {
-        const rules: FormatList = [
-            {
-                type: 'default',
-                ranges: [{ row: [1, 3], column: [1, 1] }],
-                format: { textColor: '#0000FF', cellColor: null },
-                conditionName: 'formula',
-                conditionRange: [],
-                conditionValue: ['=LEN(RC)>2'],
-            },
-        ];
-        const book = bookOf(cfSheet(rules, { B2: 'longtext' }));
-        expect(writtenFormats(exportXlsx(book)).get('B2:B4')).toMatchObject([
-            { attributes: { type: 'expression' }, formulas: ['LEN(B2)>2'] },
-        ]);
-
-        const rt = roundTrip(book);
-        expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
     });
 
     test('exports a formula rule over several ranges as one rule with a multi-range sqref', async () => {
@@ -1354,25 +1343,6 @@ describe('Sheets xlsx export — hyperlinks', () => {
         });
     });
 
-    test('a formula cell keeps its link', async () => {
-        const doc = sheetsDocOf([{ cells: { A1: '=SUM(B1:B3)', B1: 1, B2: 2, B3: 3 } }], {
-            batches: [
-                [
-                    {
-                        kind: 'format',
-                        sheet: 's1',
-                        ranges: [[0, 0, 0, 0]],
-                        set: { link: { type: 'webpage', address: 'https://example.com' } },
-                    },
-                ],
-            ],
-        });
-        const [sheet] = roundTrip(bookOfDoc(doc));
-        expect(formulaAt(sheet, 'A1')).toBe('=SUM(B1:B3)');
-        expect(cellAt(sheet, 'A1')?.v).toBe(6);
-        expect(linksOf(sheet)).toEqual({ '0_0': { type: 'webpage', address: 'https://example.com' } });
-    });
-
     test('a link on a cell without a value is written on the empty cell', async () => {
         const book = bookOf({ cells: { B2: { link: { type: 'webpage', address: 'https://example.com/docs' } } } });
         const [sheet] = roundTrip(book);
@@ -1458,10 +1428,12 @@ describe('Sheets xlsx export — the stored workbook', () => {
     });
 
     test('a doc with log batches exports the batches edits', async () => {
+        const link = { type: 'webpage' as const, address: 'https://example.com' };
         const doc = sheetsDocOf([{ cells: { A1: 'was', B1: 2 } }], {
             batches: [
                 [{ kind: 'input', sheet: 's1', cells: [[0, 0, { v: 'edited' }]] }],
                 [{ kind: 'input', sheet: 's1', cells: [[1, 0, { v: 'added' }]] }],
+                [{ kind: 'format', sheet: 's1', ranges: [[0, 1, 0, 1]], set: { link } }],
             ],
         });
         const { data, warnings } = await exported(doc);
@@ -1470,6 +1442,7 @@ describe('Sheets xlsx export — the stored workbook', () => {
         expect(cellAt(sheet, 'A1')?.v).toBe('edited');
         expect(cellAt(sheet, 'B1')?.v).toBe(2);
         expect(cellAt(sheet, 'A2')?.v).toBe('added');
+        expect(linksOf(sheet)).toEqual({ '0_1': link });
     });
 
     test('an uncomputed workbook exports computed values', async () => {
@@ -1547,5 +1520,5 @@ describe('an xlsx export carries the sheets’ images', () => {
         expect(contentTypes).toContain('<Default Extension="jpeg" ContentType="image/jpeg"/>');
         expect(contentTypes).toContain('<Default Extension="png" ContentType="image/png"/>');
         expect(readZipEntry(result.data, 'xl/drawings/_rels/drawing2.xml.rels')).toContain('../media/image1.jpeg');
-    }, 120_000);
+    });
 });

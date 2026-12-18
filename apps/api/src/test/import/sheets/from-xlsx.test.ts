@@ -314,7 +314,7 @@ describe('the reader', () => {
         expect(sheet.rows).toEqual([
             [[0, 0], { custom: 1 }],
             [[2, 2], { size: 40 }],
-            [[3, 3], { size: expect.any(Number) }],
+            [[3, 3], { size: 545 }],
         ]);
     });
 
@@ -998,7 +998,7 @@ describe("the reader's row and column looks", () => {
             }),
         );
         expect(lookAt(sheet, 'A1').fa).toBeUndefined();
-        expect(lookAt(sheet, 'A2').fa).toBeDefined();
+        expect(lookAt(sheet, 'A2').fa).toBe('MM-dd-yy');
     });
 });
 
@@ -1641,7 +1641,7 @@ describe("the reader's output budget", () => {
         const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }] }));
         expect(new Set(sheet.cells.map(([, , cell]) => cell.f)).size).toBe(1);
         expect(formulaAt(sheet, `B${copies + 1}`)?.startsWith(`=A${copies + 1}+A${copies + 2}+`)).toBe(true);
-    }, 30_000);
+    });
 
     test('a formula that uses a defined name is walked within a budget of its own', () => {
         const formula = `Rate&"${'x'.repeat(8_000)}"`;
@@ -1652,7 +1652,7 @@ describe("the reader's output budget", () => {
             status: 413,
             message: 'This spreadsheet is too large to import',
         });
-    }, 30_000);
+    });
 
     // Excel refuses two sheets of one name, in any case; a formula naming it means the first.
     test('a sheet named as an earlier one is numbered as Excel numbers a copy', () => {

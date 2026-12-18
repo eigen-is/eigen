@@ -28,7 +28,7 @@ They are in [TESTING.md](../../../docs/TESTING.md). Read [the seven-point checkl
 1. **Look first.** Grep for a test of the same behaviour; extend it or add a row to its `test.each`. A new route test goes in the file that covers that contract: booting the server costs each API file about 1.5 s, while a file without it runs in about 10 ms.
 2. **Read two siblings and the shared helpers** at the root of the workspace's `src/test/`, and of `packages/ui` and `packages/lib`. Where a sibling breaks the checklist, follow the checklist.
 3. **See it fail.** Run it before the fix, or break the line it covers, see it go red for the right reason, and put the line back.
-4. **Run the file alone, then twice with `--randomize`**; `bun run check` never tests the order. A failing run prints its seed, and `--seed <n>` repeats it.
+4. **Run the file alone, then twice with `--randomize`**; `bun run check` and CI test the API suite in one order only, seed 11, which misses some order bugs. A failing run prints its seed, and `--seed <n>` repeats it.
 
    ```bash
    cd apps/api && bun test --preload ./src/test/preload.ts ./src/test/<domain>/<file>.test.ts --randomize

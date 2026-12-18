@@ -519,8 +519,8 @@ describe('pptx shapes', () => {
             ),
         );
         const spPr = first(plain, P, 'spPr');
-        expect(xmlChild(spPr, A, 'noFill')).toBeDefined();
-        expect(xmlChild(first(spPr, A, 'ln'), A, 'noFill')).toBeDefined();
+        expect(xmlChild(spPr, A, 'noFill')?.local).toBe('noFill');
+        expect(xmlChild(first(spPr, A, 'ln'), A, 'noFill')?.local).toBe('noFill');
         const fill = first(gradient, A, 'gradFill');
         const stops = descendants(fill, A, 'gs');
         expect(srgb(stops[0]).val).toBe('FF0000');
@@ -662,7 +662,7 @@ describe('pptx shapes', () => {
         // A freehand stroke is its ink: the outline the canvas fills, in the stroke color, with no line.
         expect(descendants(stroke, A, 'quadBezTo').length).toBeGreaterThan(4);
         expect(srgb(first(first(stroke, P, 'spPr'), A, 'solidFill')).val).toBe('1E1E1E');
-        expect(xmlChild(first(stroke, A, 'ln'), A, 'noFill')).toBeDefined();
+        expect(xmlChild(first(stroke, A, 'ln'), A, 'noFill')?.local).toBe('noFill');
         expect(descendants(closed, A, 'close')).toHaveLength(1);
         expect(srgb(first(first(closed, P, 'spPr'), A, 'solidFill')).val).toBe('00FF00');
     });
@@ -714,7 +714,7 @@ describe('pptx shapes', () => {
         expect(srgb(first(first(closed, P, 'spPr'), A, 'solidFill')).val).toBe('00FF00');
         expect(srgb(first(closed, A, 'ln')).val).toBe('0000FF');
         expect(attr(first(open, A, 'path'), 'fill')).toBe('none');
-        expect(xmlChild(first(open, P, 'spPr'), A, 'noFill')).toBeDefined();
+        expect(xmlChild(first(open, P, 'spPr'), A, 'noFill')?.local).toBe('noFill');
         expect(descendants(open, A, 'close')).toHaveLength(0);
     });
 
@@ -1003,8 +1003,8 @@ describe('pptx text', () => {
         expect(geometry(shape)).toBe('pie');
         expect(paragraphs(shape)).toEqual(['Thin']);
         const spPr = first(shape, P, 'spPr');
-        expect(xmlChild(spPr, A, 'noFill')).toBeDefined();
-        expect(xmlChild(first(spPr, A, 'ln'), A, 'noFill')).toBeDefined();
+        expect(xmlChild(spPr, A, 'noFill')?.local).toBe('noFill');
+        expect(xmlChild(first(spPr, A, 'ln'), A, 'noFill')?.local).toBe('noFill');
     });
 
     test('a painted rounded box is its outline, so the text keeps the whole box; an unpainted one is a rect', () => {

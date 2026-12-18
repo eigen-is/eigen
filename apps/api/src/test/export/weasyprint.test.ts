@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,7 +43,12 @@ describe('shebangPython', () => {
 // A fresh process, since the probe is cached, with only a stub on PATH: a `weasyprint` launcher whose shebang names a
 // stub python. Not python3, which the probe would try next. Its `probe` answers the version probe and its `render` a
 // render. `script` runs with htmlToPdf, HTML and `outcome` (a render's PDF text or its status and message) in scope, and
-// what it writes last to stdout, after the runner's log lines, comes back parsed.
+// what it writes last to stdout, after the runner's log lines, comes back parsed. A stub that runs ANNOUNCE settles the
+// script's `started()`, as both ends of a pipe in the file system wait for the other, and adds its pid to
+// `spawnedPids()`. Only the first render writes to the pipe, so one that should never run hangs on no reader.
+const ANNOUNCE =
+    'if [ ! -e "$0.pids" ]; then echo $$ > "$0.pids"; echo started > "$0.started"; else echo $$ >> "$0.pids"; fi';
+
 async function runWithStubPython(probe: string, render: string, script: string) {
     const dir = mkdtempSync(join(tmpdir(), 'stub-weasyprint-'));
     const python = join(dir, 'python3.13');
@@ -50,6 +56,7 @@ async function runWithStubPython(probe: string, render: string, script: string) 
         mode: 0o755,
     });
     writeFileSync(join(dir, 'weasyprint'), `#!${python}\n`, { mode: 0o755 });
+    execFileSync('mkfifo', [`${python}.started`]);
     try {
         const module = JSON.stringify(Bun.resolveSync('../../lib/export/weasyprint', import.meta.dir));
         const proc = Bun.spawn(
@@ -57,6 +64,9 @@ async function runWithStubPython(probe: string, render: string, script: string) 
                 process.execPath,
                 '-e',
                 `const { htmlToPdf } = await import(${module});
+                const { readFile, writeFile } = await import('node:fs/promises');
+                const started = () => readFile(${JSON.stringify(`${python}.started`)});
+                const spawnedPids = async () => (await readFile(${JSON.stringify(`${python}.pids`)}, 'utf8')).trim().split('\\n').map(Number);
                 const HTML = ${JSON.stringify(HTML)};
                 const outcome = (render) => render.then(
                     (pdf) => ({ pdf: pdf.toString() }),
@@ -76,69 +86,93 @@ async function runWithStubPython(probe: string, render: string, script: string) 
     }
 }
 
-// Each export's outcome, one after the other.
-async function exportWithStubPython(probe: string, render: string, exports = 1) {
+// One export's outcome.
+async function exportWithStubPython(probe: string, render: string) {
     const { result, stderr } = await runWithStubPython(
         probe,
         render,
-        `const outcomes = [];
-        for (let i = 0; i < ${exports}; i++) outcomes.push(await outcome(htmlToPdf(HTML)));
-        process.stdout.write(JSON.stringify(outcomes));`,
+        'process.stdout.write(JSON.stringify(await outcome(htmlToPdf(HTML))));',
     );
-    return { outcomes: result, stderr };
+    return { exported: result, stderr };
 }
 
 describe('htmlToPdf with a stub WeasyPrint', () => {
     test('one older than 68 answers 501 naming what it found and the minimum', async () => {
-        const { outcomes } = await exportWithStubPython('echo 62.3; exit 0', "printf '%%PDF-'");
-        expect(outcomes).toEqual([
-            { status: 501, message: expect.stringContaining('WeasyPrint 68 or later, not 62.3') },
-        ]);
+        const { exported } = await exportWithStubPython('echo 62.3; exit 0', "printf '%%PDF-'");
+        expect(exported).toEqual({ status: 501, message: expect.stringContaining('WeasyPrint 68 or later, not 62.3') });
     });
 
     test('a crash answers a bare 500 and logs the traceback', async () => {
-        const { outcomes, stderr } = await exportWithStubPython(
+        const { exported, stderr } = await exportWithStubPython(
             'echo 70.0; exit 0',
             "echo 'Traceback (most recent call last):' >&2; exit 1",
         );
-        expect(outcomes).toEqual([{ status: 500, message: 'PDF generation failed' }]);
+        expect(exported).toEqual({ status: 500, message: 'PDF generation failed' });
         expect(stderr).toContain('Traceback');
     });
 
     test('a render that segfaults renders once more', async () => {
-        const { outcomes, stderr } = await exportWithStubPython(
+        const { exported, stderr } = await exportWithStubPython(
             'echo 70.0; exit 0',
             `if [ ! -e "$0.crashed" ]; then : > "$0.crashed"; kill -SEGV $$; fi\nprintf '%%PDF-'`,
         );
-        expect(outcomes).toEqual([{ pdf: '%PDF-' }]);
+        expect(exported).toEqual({ pdf: '%PDF-' });
         expect(stderr).toContain('SIGSEGV');
     });
 
+    test('what a render that succeeds says on stderr goes to the log, its PDF whole', async () => {
+        const { exported, stderr } = await exportWithStubPython(
+            'echo 70.0; exit 0',
+            "echo 'bands grow no margin' >&2; printf '%%PDF-'",
+        );
+        expect(exported).toEqual({ pdf: '%PDF-' });
+        expect(stderr).toContain('[export] WeasyPrint: bands grow no margin');
+    });
+
+    test("a launcher's python without WeasyPrint leaves the render to python3", async () => {
+        const { result } = await runWithStubPython(
+            'case "$0" in */python3) echo 70.0; exit 0;; *) exit 1;; esac',
+            '/usr/bin/basename "$0"',
+            `const { copyFile } = await import('node:fs/promises');
+            await copyFile(process.env.PATH + '/python3.13', process.env.PATH + '/python3');
+            process.stdout.write(JSON.stringify(await outcome(htmlToPdf(HTML))));`,
+        );
+        expect(result).toEqual({ pdf: 'python3\n' });
+    });
+
     test('a render that segfaults twice answers a bare 500', async () => {
-        const { outcomes } = await exportWithStubPython('echo 70.0; exit 0', 'kill -SEGV $$');
-        expect(outcomes).toEqual([{ status: 500, message: 'PDF generation failed' }]);
+        const { exported } = await exportWithStubPython('echo 70.0; exit 0', 'kill -SEGV $$');
+        expect(exported).toEqual({ status: 500, message: 'PDF generation failed' });
     });
 
     test('a render that fails otherwise renders no more', async () => {
-        const { outcomes } = await exportWithStubPython(
+        const { exported } = await exportWithStubPython(
             'echo 70.0; exit 0',
             `if [ -e "$0.failed" ]; then printf '%%PDF-'; exit 0; fi\n: > "$0.failed"; exit 1`,
         );
-        expect(outcomes).toEqual([{ status: 500, message: 'PDF generation failed' }]);
+        expect(exported).toEqual({ status: 500, message: 'PDF generation failed' });
     });
 
-    // `exec`, so the timeout kills the sleep itself and nothing holds the probe's stdout open.
+    // `exec`, so the timeout kills the sleep itself and nothing holds the probe's stdout open. The script cuts the
+    // first spawn's timeout, so the probe's five seconds pass in one, and reports the one it was given.
     test('a probe that hangs answers 501 and the next export probes again', async () => {
-        const { outcomes } = await exportWithStubPython(
+        const { result } = await runWithStubPython(
             `if [ ! -e "$0.hung" ]; then : > "$0.hung"; exec /bin/sleep 30; fi\necho 70.0; exit 0`,
             "printf '%%PDF-'",
-            2,
+            `const { spawn } = Bun;
+            const timeouts = [];
+            Bun.spawn = (command, options) => {
+                timeouts.push(options.timeout);
+                return spawn(command, timeouts.length === 1 ? { ...options, timeout: 1_000 } : options);
+            };
+            const outcomes = [await outcome(htmlToPdf(HTML)), await outcome(htmlToPdf(HTML))];
+            process.stdout.write(JSON.stringify({ outcomes, probeTimeout: timeouts[0] }));`,
         );
-        expect(outcomes).toEqual([
-            { status: 501, message: expect.stringContaining('WeasyPrint 68 or later.') },
-            { pdf: '%PDF-' },
-        ]);
-    }, 15_000);
+        expect(result).toEqual({
+            outcomes: [{ status: 501, message: expect.stringContaining('WeasyPrint 68 or later.') }, { pdf: '%PDF-' }],
+            probeTimeout: 5_000,
+        });
+    });
 
     // A render holds GBs, as a transform child does, so it holds the runner's one slot: each stub render takes a lock
     // dir and reports whether another render held it.
@@ -150,7 +184,7 @@ describe('htmlToPdf with a stub WeasyPrint', () => {
             process.stdout.write(JSON.stringify(outcomes));`,
         );
         expect(result).toEqual(Array(4).fill({ pdf: 'alone' }));
-    }, 15_000);
+    });
 
     // A waiting render is priced as an export in the runner's queue: the sixth predicts 150 s of wait, past the bound.
     test('past the waiting renders an export answers 503 busy', async () => {
@@ -164,63 +198,59 @@ describe('htmlToPdf with a stub WeasyPrint', () => {
             ...Array(5).fill({ pdf: '%PDF-' }),
             { status: 503, message: 'The server is busy, please try again in a moment' },
         ]);
-    }, 15_000);
+    });
 
     // The aborted waiter leaves the queue at once, its HTML with it, and never spawns.
     test('a waiting export whose request aborts leaves the queue before the render ahead of it ends', async () => {
         const { result } = await runWithStubPython(
             'echo 70.0; exit 0',
-            `echo $$ >> "$0.pids"; /bin/sleep 1; printf '%%PDF-'`,
+            `${ANNOUNCE}; while [ ! -e "$0.go" ]; do /bin/sleep 0.05; done; printf '%%PDF-'`,
             `const controller = new AbortController();
-            const started = Date.now();
-            const first = outcome(htmlToPdf(HTML));
-            const second = htmlToPdf(HTML, 1, controller.signal).then(() => 'rendered', () => Date.now() - started);
-            await Bun.sleep(100);
+            const order = [];
+            const first = htmlToPdf(HTML).then(() => order.push('the first rendered'));
+            const second = htmlToPdf(HTML, 1, controller.signal).then(
+                () => order.push('the second rendered'),
+                () => order.push('the second left'),
+            );
+            await started();
             controller.abort();
-            const leftAfter = await second;
-            await first;
-            const { readFileSync } = await import('node:fs');
-            const spawned = readFileSync(process.env.PATH + '/python3.13.pids', 'utf8').trim().split('\\n').length;
-            process.stdout.write(JSON.stringify({ leftAfter, spawned }));`,
+            await writeFile(process.env.PATH + '/python3.13.go', '');
+            await Promise.all([first, second]);
+            process.stdout.write(JSON.stringify({ order, spawned: (await spawnedPids()).length }));`,
         );
-        expect(result.spawned).toBe(1);
-        expect(result.leftAfter).toBeLessThan(800);
-    }, 15_000);
+        expect(result).toEqual({ order: ['the second left', 'the first rendered'], spawned: 1 });
+    });
 
-    // The stub execs the sleep, so its pid is the render's: an abort must leave no such process.
+    // The stub execs a sleep far longer than the test, so its pid is the render's: an abort must leave no such process.
     test('an aborted export kills its render, and one still waiting never starts', async () => {
         const { result } = await runWithStubPython(
             'echo 70.0; exit 0',
-            'echo $$ >> "$0.pids"; exec /bin/sleep 30',
+            `${ANNOUNCE}; exec /bin/sleep 120`,
             `const controller = new AbortController();
-            const started = Date.now();
             const renders = [outcome(htmlToPdf(HTML, 1, controller.signal)), outcome(htmlToPdf(HTML, 1, controller.signal))];
-            const { readFileSync, existsSync } = await import('node:fs');
-            const pids = () => existsSync(process.env.PATH + '/python3.13.pids') ? readFileSync(process.env.PATH + '/python3.13.pids', 'utf8').trim().split('\\n').filter(Boolean).map(Number) : [];
-            while (pids().length === 0) await Bun.sleep(20);
+            await started();
             controller.abort();
             const outcomes = await Promise.all(renders);
-            const alive = pids().filter((pid) => { try { process.kill(pid, 0); return true; } catch { return false; } });
-            process.stdout.write(JSON.stringify({ ms: Date.now() - started, spawned: pids().length, alive, failed: outcomes.every((o) => !o.pdf) }));`,
+            const pids = await spawnedPids();
+            const alive = pids.filter((pid) => { try { process.kill(pid, 0); return true; } catch { return false; } });
+            process.stdout.write(JSON.stringify({ spawned: pids.length, alive, failed: outcomes.every((o) => !o.pdf) }));`,
         );
-        expect(result).toMatchObject({ spawned: 1, alive: [], failed: true });
-        expect(result.ms).toBeLessThan(5_000);
-    }, 15_000);
+        expect(result).toEqual({ spawned: 1, alive: [], failed: true });
+    });
 
     // The wrapper the transform child runs under: the OOM killer takes the render before the API, a data limit, and no core.
-    test.skipIf(process.platform !== 'linux')(
+    test.skipIf(!existsSync('/proc/self/oom_score_adj'))(
         'a render runs under the limits a transform child takes',
         async () => {
-            const { outcomes } = await exportWithStubPython(
+            const { exported } = await exportWithStubPython(
                 'echo 70.0; exit 0',
                 '/bin/cat /proc/self/oom_score_adj /proc/self/coredump_filter; /bin/grep -E "^Max (data size|core file size)" /proc/self/limits',
             );
-            const [{ pdf }] = outcomes;
+            const { pdf } = exported;
             expect(pdf).toStartWith('1000\n00000000\n');
             expect(pdf).not.toMatch(/Max data size\s+unlimited/);
             expect(pdf).toMatch(/Max core file size\s+0\s/);
         },
-        15_000,
     );
 });
 

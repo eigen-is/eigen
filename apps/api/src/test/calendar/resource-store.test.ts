@@ -13,6 +13,7 @@ import {
 import { breakTransaction } from '../db-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
+import { present } from '../setup';
 
 describe('calendar blob store', () => {
     beforeAll(() => {
@@ -35,7 +36,9 @@ describe('calendar blob store', () => {
         const rows = storedEvents(harness.instance, calendarId);
         expect(rows.map((r) => r.title)).toEqual(['Kickoff']);
         expect(rows[0].uri).toBe('first.ics');
-        expect(rows[0].etag).toBe((await harness.instance.getResource(calendarId, 'first.ics'))!.etag);
+        expect(rows[0].etag).toBe(
+            present(await harness.instance.getResource(calendarId, 'first.ics'), 'the resource').etag,
+        );
     });
 });
 
@@ -47,7 +50,7 @@ describe('a write that does not commit', () => {
         await putResource(calendar, calendarId, 'kept.ics', vcal(vevent('kept@eigen', 'Before')));
         const before = resourceRowOf(calendar, calendarId, 'kept.ics');
         const bytesBefore = await calendar.size();
-        const ctagBefore = (await calendar.getCollection(calendarId))!.ctag;
+        const ctagBefore = present(await calendar.getCollection(calendarId), 'the collection').ctag;
 
         const restore = breakTransaction(calendar);
         try {
@@ -61,9 +64,9 @@ describe('a write that does not commit', () => {
 
         // The stored bytes are the resource: a failed write hands the reader the previous ones, unchanged.
         expect(await resourceTextOf(calendar, calendarId, 'kept.ics')).toContain('SUMMARY:Before');
-        expect((await calendar.getResource(calendarId, 'kept.ics'))!.etag).toBe(before.etag);
+        expect(present(await calendar.getResource(calendarId, 'kept.ics'), 'the resource').etag).toBe(before.etag);
         expect(resourceRowOf(calendar, calendarId, 'kept.ics')).toEqual(before);
-        expect((await calendar.getCollection(calendarId))!.ctag).toBe(ctagBefore);
+        expect(present(await calendar.getCollection(calendarId), 'the collection').ctag).toBe(ctagBefore);
         // The delta is applied only once the transaction returns, so a rollback leaves no drift.
         expect(await calendar.size()).toBe(bytesBefore);
     });
@@ -97,7 +100,7 @@ describe('a write that does not commit', () => {
         const calendarId = await defaultCalendarId(harness);
         await putResource(calendar, calendarId, 'doomed.ics', vcal(vevent('doomed@eigen', 'Doomed')));
         const before = resourceRowOf(calendar, calendarId, 'doomed.ics');
-        const ctagBefore = (await calendar.getCollection(calendarId))!.ctag;
+        const ctagBefore = present(await calendar.getCollection(calendarId), 'the collection').ctag;
         const bytesBefore = await calendar.size();
 
         const restore = breakTransaction(calendar);
@@ -110,7 +113,7 @@ describe('a write that does not commit', () => {
         }
 
         expect(resourceRowOf(calendar, calendarId, 'doomed.ics')).toEqual(before);
-        expect((await calendar.getCollection(calendarId))!.ctag).toBe(ctagBefore);
+        expect(present(await calendar.getCollection(calendarId), 'the collection').ctag).toBe(ctagBefore);
         expect(await calendar.getDeletedResourcesSince(calendarId, 0)).toEqual([]);
         expect(await calendar.size()).toBe(bytesBefore);
     });
@@ -143,11 +146,11 @@ describe('deleting', () => {
         const stored = storedEvents(calendar, calendarId)[0];
 
         await calendar.deleteEvent(calendarId, stored.id);
-        const ctagAfterDelete = (await calendar.getCollection(calendarId))!.ctag;
+        const ctagAfterDelete = present(await calendar.getCollection(calendarId), 'the collection').ctag;
 
         await calendar.deleteEvent(calendarId, stored.id);
 
-        expect((await calendar.getCollection(calendarId))!.ctag).toBe(ctagAfterDelete);
+        expect(present(await calendar.getCollection(calendarId), 'the collection').ctag).toBe(ctagAfterDelete);
         expect(await calendar.deleteResource(calendarId, 'erased.ics', { ifMatch: null })).toEqual({
             ok: false,
             error: 'not-found',
@@ -168,7 +171,7 @@ describe('the syncGen of a calendar row', () => {
         const ticked = spyOn(Date, 'now').mockReturnValue((seconds + 5) * 1000);
         try {
             const later = await calendar.createCalendar({ name: 'Later', color: '#16a34a' });
-            expect((await calendar.getCollection(later.id))!.syncGen).toBe(seconds + 5);
+            expect(present(await calendar.getCollection(later.id), 'the collection').syncGen).toBe(seconds + 5);
         } finally {
             ticked.mockRestore();
         }

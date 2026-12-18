@@ -1075,7 +1075,7 @@ describe('doc export — equations', () => {
         } finally {
             mathmlToSvg.mockRestore();
         }
-    }, 60_000);
+    });
 
     // A row of 1,997 ⨌, about all MATH_LIMITS.size admits: 24 KB of MathML, about 4.1 MB of SVG. Each copy counts, as
     // the sanitizer and WeasyPrint read each, and MathJax stops at the one that does not fit.
@@ -1113,7 +1113,7 @@ describe('doc export — equations', () => {
         } finally {
             mathmlToSvg.mockRestore();
         }
-    }, 60_000);
+    });
 
     // Each fences() draws 0.15 MB, where bytes alone would admit 68 copies. A copy past the budget is text, as WeasyPrint
     // would draw it again.
@@ -1135,7 +1135,7 @@ describe('doc export — equations', () => {
         } finally {
             mathmlToSvg.mockRestore();
         }
-    }, 60_000);
+    });
 
     // The HTML download and the preview write MathML, which jsdom pays for by the element, every copy. Past the budget
     // an equation is its linear text, whether it carries LaTeX or not.
@@ -1198,7 +1198,7 @@ describe('doc export — equations', () => {
 
         expect((await exportEquations('html', ...paper)).match(/<math/g)).toHaveLength(1000);
         expect((await exportEquations('pdf-html', ...paper)).match(/class="math-svg"/g)).toHaveLength(1000);
-    }, 60_000);
+    });
 
     // DOMPurify's MathML profile drops <none>, which holds an empty script's place.
     test('a prescript keeps its empty slot', async () => {
@@ -1599,7 +1599,7 @@ describe('doc export — HTML data: figures', () => {
             .jpeg()
             .withExif({ IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '52/1 5/1 0/1' } })
             .toBuffer();
-        expect((await sharp(photo).metadata()).exif).toBeDefined();
+        expect((await sharp(photo).metadata()).exif).toBeInstanceOf(Buffer);
         const [src] = await imgSrcsOf(format, dataUri('image/jpeg', photo));
         const drawn = Buffer.from(src?.split(',')[1] ?? '', 'base64');
         const { format: type, width, exif } = await sharp(drawn).metadata();
@@ -1625,7 +1625,7 @@ describe('doc export — HTML data: figures', () => {
 // Worker.terminate() does not stop libvips, so only sharp's own timeout frees the one transform slot from a filter
 // librsvg grinds through for minutes.
 describe('doc export — docx SVG fallback timeout', () => {
-    const slow = `<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="2560"><filter id="f" x="0" y="0" width="1" height="1"><feTurbulence baseFrequency="0.9" numOctaves="10"/></filter><rect width="2560" height="2560" filter="url(#f)"/></svg>`;
+    const slow = `<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048"><filter id="f" x="0" y="0" width="1" height="1"><feTurbulence baseFrequency="0.9" numOctaves="10"/></filter><rect width="2048" height="2048" filter="url(#f)"/></svg>`;
     const fast = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>';
 
     const figure = (mediaName: string): JSONContent => ({
@@ -1654,7 +1654,7 @@ describe('doc export — docx SVG fallback timeout', () => {
         } finally {
             mock.module('../../lib/shared/thumbnail-timeout', () => original);
         }
-    }, 30_000);
+    });
 });
 
 function listItem(text: string, ...nested: JSONContent[]): JSONContent {
@@ -1778,7 +1778,7 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
         const [width, height] = (boxes[0] ?? '').split(' ').map(Number);
         expect(width).toBeCloseTo(300, 3);
         expect(height).toBeCloseTo(60, 3);
-    }, 60_000);
+    });
 
     // A column narrower than the picture, as a later page setup leaves one, shrinks its width, and the box around it
     // keeps the height in step.
@@ -1795,41 +1795,37 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
         const [width = 0, height] = (boxes[0] ?? '').split(' ').map(Number);
         expect(width).toBeLessThan(1000);
         expect(height).toBeCloseTo(width / 5, 3);
-    }, 60_000);
+    });
 
     // WeasyPrint draws an absolute box from its paragraph's padding box, in front of the text or behind it.
-    test.each(['front', 'behind'])(
-        'a %s image prints at its offsets from its paragraph',
-        async (layout) => {
-            const png = await sharp({ create: { width: 200, height: 100, channels: 3, background: '#888' } })
-                .png()
-                .toBuffer();
-            const figure = {
-                type: 'figure',
-                attrs: {
-                    src: `data:image/png;base64,${png.toString('base64')}`,
-                    width: 200,
-                    layout,
-                    offsetX: -30,
-                    offsetY: 24,
-                },
-            };
-            const html = await pdfHtml(
-                { type: 'paragraph', content: [{ type: 'text', text: 'Before' }] },
-                { type: 'paragraph', content: [figure, { type: 'text', text: 'Anchor' }] },
-            );
-            const boxes = await laidOut(
-                html,
-                "if tag == 'img' or tag == 'p' and type(box).__name__ == 'BlockBox': print(tag, box.padding_box_x(), box.padding_box_y(), box.width)",
-            );
-            const [, anchor, image] = boxes.map((line) => line.split(' '));
-            expect(image?.[0]).toBe('img');
-            expect(Number(image?.[1])).toBeCloseTo(Number(anchor?.[1]) - 30, 3);
-            expect(Number(image?.[2])).toBeCloseTo(Number(anchor?.[2]) + 24, 3);
-            expect(Number(image?.[3])).toBeCloseTo(200, 3);
-        },
-        60_000,
-    );
+    test.each(['front', 'behind'])('a %s image prints at its offsets from its paragraph', async (layout) => {
+        const png = await sharp({ create: { width: 200, height: 100, channels: 3, background: '#888' } })
+            .png()
+            .toBuffer();
+        const figure = {
+            type: 'figure',
+            attrs: {
+                src: `data:image/png;base64,${png.toString('base64')}`,
+                width: 200,
+                layout,
+                offsetX: -30,
+                offsetY: 24,
+            },
+        };
+        const html = await pdfHtml(
+            { type: 'paragraph', content: [{ type: 'text', text: 'Before' }] },
+            { type: 'paragraph', content: [figure, { type: 'text', text: 'Anchor' }] },
+        );
+        const boxes = await laidOut(
+            html,
+            "if tag == 'img' or tag == 'p' and type(box).__name__ == 'BlockBox': print(tag, box.padding_box_x(), box.padding_box_y(), box.width)",
+        );
+        const [, anchor, image] = boxes.map((line) => line.split(' '));
+        expect(image?.[0]).toBe('img');
+        expect(Number(image?.[1])).toBeCloseTo(Number(anchor?.[1]) - 30, 3);
+        expect(Number(image?.[2])).toBeCloseTo(Number(anchor?.[2]) + 24, 3);
+        expect(Number(image?.[3])).toBeCloseTo(200, 3);
+    });
 });
 
 (python !== null ? describe : describe.skip)('doc export — text boxes (WeasyPrint)', () => {
@@ -1886,7 +1882,7 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
         expect(top).toBeCloseTo(4.8 + 1, 0);
         expect(bottom).toBeCloseTo(4.8 + 1 + room, 0);
         expect(middle).toBeCloseTo(4.8 + 1 + room / 2, 0);
-    }, 60_000);
+    });
 });
 
 (python !== null ? describe : describe.skip)('doc export — tables across pages (WeasyPrint)', () => {
@@ -1909,7 +1905,7 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
         const onFirstPage = await firstPageTexts(rows);
         expect(onFirstPage).toContain('Intro 1');
         expect(onFirstPage).toContain('Row 1');
-    }, 60_000);
+    });
 
     test('a row taller than what is left of the page starts on it and goes on over the next', async () => {
         const lines = Array.from({ length: 60 }, (_, i) => `Line ${i + 1}`);
@@ -1917,7 +1913,7 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
         expect(onFirstPage).toContain('Intro 1');
         expect(onFirstPage).toContain('Line 1');
         expect(onFirstPage).not.toContain('Line 60');
-    }, 60_000);
+    });
 });
 
 // WeasyPrint's auto layout widens a column to its longest word and its padding, as a browser does, so a table whose
@@ -1951,17 +1947,17 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
         const [[width, ...columns] = []] = await tables(table([100, 200, 200, 40, 40, 40]));
         expect(width).toBeCloseTo(620, 3);
         expect(columns.map(Math.round)).toEqual([100, 200, 200, 40, 40, 40]);
-    }, 60_000);
+    });
 
     test('a table of 63 columns at the floor prints within the column', async () => {
         const [[width = Infinity] = []] = await tables(table(Array.from({ length: 63 }, () => 25)));
         expect(width).toBeLessThanOrEqual(columnPx);
-    }, 60_000);
+    });
 
     test('a table with a column of no width keeps the auto layout', async () => {
         const [[, ...columns] = []] = await tables(table([100, null]));
         expect(columns[0]).toBeGreaterThan(100);
-    }, 60_000);
+    });
 
     // A fixed column doesn't widen to hold the table in its cell, so that table fits the cell, not the page's column.
     test('a table in a narrow cell prints inside that cell', async () => {
@@ -1993,7 +1989,7 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
         );
         expect(left).toBeGreaterThanOrEqual(firstColumn);
         expect(right).toBeLessThanOrEqual(secondColumn);
-    }, 60_000);
+    });
 });
 
 (python !== null ? describe : describe.skip)('doc export — ordered list numbers (WeasyPrint)', () => {
@@ -2009,7 +2005,7 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
         );
         const markers = await laidOut(html, "if 'marker' in tag and hasattr(box, 'text'): print(box.text.strip())");
         expect(markers).toEqual(['3.', 'v.', '4.', 'b.', 'c.', 'I.']);
-    }, 60_000);
+    });
 
     // WeasyPrint gives a formatting context its whole width and moves it below a float it doesn't fit beside
     // (avoid_collisions, layout/float.py), where Chrome narrows it: the PDF's list starts below the figure, never
@@ -2032,7 +2028,7 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
         );
         expect(markers).toHaveLength(3);
         for (const top of markers) expect(Number(top)).toBeGreaterThanOrEqual(Number(image));
-    }, 60_000);
+    });
 
     // A Docs list is its own formatting context, which keeps its items' margins in: each item still follows the one
     // above at one step, out of a nested list too, and the list's own margin is all there is after it.
@@ -2040,48 +2036,39 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
     test.each([11, 13])(
         'nested lists step evenly from item to item, out of a nested list too, at a %i pt Normal',
         async (size) => {
-            const sized = async (...content: JSONContent[]) => {
-                const doc = seededDoc({ type: 'doc', content });
-                doc.getMap(STYLE_ROOT).set('size', size);
-                const { data } = await renderEigendocExport(
-                    doc,
-                    'pdf-html',
-                    'Report.eigendoc',
-                    async () => [],
-                    undefined,
-                );
-                return new TextDecoder().decode(data);
-            };
-            const html = await sized(
-                orderedList(
-                    {},
-                    listItem(
-                        'one',
-                        orderedList({}, listItem('a', orderedList({}, listItem('i'), listItem('ii'))), listItem('b')),
+            const doc = seededDoc({
+                type: 'doc',
+                content: [
+                    orderedList(
+                        {},
+                        listItem(
+                            'one',
+                            orderedList(
+                                {},
+                                listItem('a', orderedList({}, listItem('i'), listItem('ii'))),
+                                listItem('b'),
+                            ),
+                        ),
+                        listItem('two'),
                     ),
-                    listItem('two'),
-                ),
-                paragraph('after'),
+                    paragraph('after'),
+                    orderedList({}, listItem('x')),
+                    paragraph('y'),
+                ],
+            });
+            doc.getMap(STYLE_ROOT).set('size', size);
+            const tops = await laidOut(
+                await exported('pdf-html', doc),
+                "if type(box).__name__ == 'TextBox' and box.text.strip(): print(box.position_y)",
             );
-            const lines = async (doc: string) => [
-                ...new Set(
-                    (
-                        await laidOut(
-                            doc,
-                            "if type(box).__name__ == 'TextBox' and box.text.strip(): print(box.position_y)",
-                        )
-                    ).map((top) => Math.round(Number(top) * 100) / 100),
-                ),
-            ];
-            const [one = 0, a = 0, i = 0, ii = 0, b = 0, two = 0, after = 0] = await lines(html);
+            const lines = [...new Set(tops.map((top) => Math.round(Number(top) * 100) / 100))];
+            const [one = 0, a = 0, i = 0, ii = 0, b = 0, two = 0, after = 0, item = 0, next = 0] = lines;
             // A nested list opens 0.2em below its item; out of one, the step is an item's, where it was 5 px more.
             expect(a - one).toBeCloseTo(i - a, 1);
             expect(b - ii).toBeCloseTo(ii - i, 1);
             expect(two - b).toBeCloseTo(ii - i, 1);
-            const [item = 0, next = 0] = await lines(await sized(orderedList({}, listItem('x')), paragraph('y')));
             expect(after - two).toBeCloseTo(next - item, 0);
         },
-        60_000,
     );
 });
 
@@ -2109,7 +2096,7 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
             expect(width).toBeCloseTo(column[0], 1);
             expect(width / height).toBeCloseTo(Number(drawn[i][1]) / Number(drawn[i][2]), 0);
         });
-    }, 60_000);
+    });
 });
 
 // D16: an unformatted paragraph draws the doc's Normal, and a paragraph's own format still wins. The line is measured
@@ -2117,37 +2104,34 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
 // What WeasyPrint prints on the line of each entry: its text boxes, the leader's and the page number's among them, with
 // the right edge of each and of the text column.
 (python !== null ? describe : describe.skip)('doc export — table of contents layouts (WeasyPrint)', () => {
-    const entryLine = async (attrs: Record<string, unknown>) => {
-        const html = await pdfHtml(
-            { type: 'tableOfContents', attrs: { levels: 1, ...attrs } },
-            { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Intro' }] },
-        );
+    test('Dotted leads with dots to the number at the edge, Plain text with none, and Links prints no number', async () => {
+        const toc = (attrs: Record<string, unknown>) => ({ type: 'tableOfContents', attrs: { levels: 1, ...attrs } });
+        const html = await pdfHtml(toc({}), toc({ leader: 'none' }), toc({ pageNumbers: false }), {
+            type: 'heading',
+            attrs: { level: 1 },
+            content: [{ type: 'text', text: 'Intro' }],
+        });
         const lines = await laidOut(
             html,
-            "if tag == 'article': print('COLUMN', round(box.content_box_x() + box.width))\n        if tag == 'nav':\n            line = next(b for b in walk(box) if type(b).__name__ == 'LineBox')\n            for text in [b for b in walk(line) if type(b).__name__ == 'TextBox']: print('TEXT', round(text.position_x + text.width), repr(text.text))",
+            "if tag == 'article': print('COLUMN', round(box.content_box_x() + box.width))\n        if tag == 'nav':\n            line = next(b for b in walk(box) if type(b).__name__ == 'LineBox')\n            print('NAV')\n            for text in [b for b in walk(line) if type(b).__name__ == 'TextBox']: print('TEXT', round(text.position_x + text.width), repr(text.text))",
         );
         const column = Number(lines.find((line) => line.startsWith('COLUMN'))?.split(' ')[1]);
-        const boxes = lines
-            .filter((line) => line.startsWith('TEXT'))
-            .map((line) => {
-                const [, right, ...text] = line.split(' ');
-                return { right: Number(right), text: text.join(' ') };
-            });
-        return { column, boxes };
-    };
-
-    test('Dotted leads with dots to the number at the edge, Plain text with none, and Links prints no number', async () => {
-        const dotted = await entryLine({});
-        expect(dotted.boxes.filter(({ text }) => text === "'.'").length).toBeGreaterThan(10);
-        expect(dotted.boxes.at(-1)?.text).toBe("'1'");
-        const plain = await entryLine({ leader: 'none' });
-        expect(plain.boxes.some(({ text }) => text.includes('.'))).toBe(false);
-        expect(dotted.boxes.at(-1)?.right).toBe(plain.boxes.at(-1)?.right);
-        expect(plain.boxes.at(-1)?.text).toBe("'1'");
-        expect(Math.abs((plain.boxes.at(-1)?.right ?? 0) - plain.column)).toBeLessThan(2);
-        const links = await entryLine({ pageNumbers: false });
-        expect(links.boxes.map(({ text }) => text)).toEqual(["'Intro'"]);
-    }, 60_000);
+        const entries: { right: number; text: string }[][] = [];
+        for (const line of lines) {
+            if (line === 'NAV') entries.push([]);
+            const [kind, right, ...text] = line.split(' ');
+            if (kind === 'TEXT') entries.at(-1)?.push({ right: Number(right), text: text.join(' ') });
+        }
+        expect(entries).toHaveLength(3);
+        const [dotted, plain, links] = entries;
+        expect(dotted.filter(({ text }) => text === "'.'").length).toBeGreaterThan(10);
+        expect(dotted.at(-1)?.text).toBe("'1'");
+        expect(plain.some(({ text }) => text.includes('.'))).toBe(false);
+        expect(dotted.at(-1)?.right).toBe(plain.at(-1)?.right);
+        expect(plain.at(-1)?.text).toBe("'1'");
+        expect(Math.abs((plain.at(-1)?.right ?? 0) - column)).toBeLessThan(2);
+        expect(links.map(({ text }) => text)).toEqual(["'Intro'"]);
+    });
 });
 
 (python !== null ? describe : describe.skip)('doc export — the Normal (WeasyPrint)', () => {
@@ -2175,7 +2159,7 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
             'Source Serif 4 16.0 1.37 8.0 0.0',
             'Source Serif 4 16.0 1.37 0.0 0.0',
         ]);
-    }, 60_000);
+    });
 
     // A run draws its line at its own font's single line, as Word does: Inter's 1.21, Source Serif 4's 1.371.
     test("a paragraph's line is its line spacing times the line of the font its text draws in", async () => {
@@ -2197,7 +2181,7 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
             "if tag == 'p' and type(box).__name__ == 'BlockBox': print(round(box.height / box.style['font_size'], 2))",
         );
         expect(boxes).toEqual(['1.21', '1.37', '2.74']);
-    }, 60_000);
+    });
 });
 
 // The bands sit in .page, which carries the Normal, so a running header inherits it in its margin box.
@@ -2214,7 +2198,7 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
         );
         // The page's own boxes first, then its margin boxes.
         expect(boxes).toEqual(['Source Serif 4 16.0 Body text', 'Source Serif 4 16.0 Acme header']);
-    }, 60_000);
+    });
 });
 
 // D13: a paragraph's own spacing and indents, as Word and Google Docs draw them.
@@ -2247,7 +2231,7 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
                 paragraph('c'),
             ),
         ).toEqual([11, 11, 0, 0]);
-    }, 60_000);
+    });
 
     // CSS margins collapse to the larger; Word and Google Docs add the two.
     test('a space before adds to the space after the paragraph above', async () => {
@@ -2266,7 +2250,7 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
             content: [{ type: 'text', text: 'h' }],
         };
         expect(await gaps(paragraph('a'), heading)).toEqual([17]);
-    }, 60_000);
+    });
 
     // A list owns the spacing of its items, as the docx writes it.
     test("in a list item a stored space before or after draws nothing of the list's", async () => {
@@ -2280,7 +2264,7 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
             content: [item({ spaceAfter: 40 }), item({ spaceBefore: 40 }), item({})],
         });
         expect(stored).toEqual(plain);
-    }, 60_000);
+    });
 
     // Word's w:left and w:hanging, Google's Left and Hanging: the body lines at Left, the first line hanging out of it.
     test('a hanging indent draws the first line left of the body lines, which stand at the left indent', async () => {
@@ -2293,7 +2277,7 @@ for page in weasyprint.HTML(string=sys.stdin.read()).render().pages:
         const [column, first, second] = lines.map(Number);
         expect(Math.round(((first - column) * 0.75 * 2.54) / 0.72) / 100).toBe(1);
         expect(Math.round(((second - column) * 0.75 * 2.54) / 0.72) / 100).toBe(2);
-    }, 60_000);
+    });
 });
 
 // A doc with a header and a footer holding page numbers, page 1's own header when it differs, and `pages` pages.
@@ -2519,7 +2503,7 @@ async function pageTexts(html: string): Promise<string[]> {
             'Body 2Acme headerPage 2 of 3',
             'Body 3Acme headerPage 3 of 3',
         ]);
-    }, 60_000);
+    });
 
     // No first-page footer: page 1 prints none.
     test('page 1 prints its own header and no footer when it differs', async () => {
@@ -2527,7 +2511,7 @@ async function pageTexts(html: string): Promise<string[]> {
             'Body 1Letterhead',
             'Body 2Acme headerPage 2 of 2',
         ]);
-    }, 60_000);
+    });
 
     // A docx's NUMPAGES lands in the body of a doc with no bands, as Google's Page count goes anywhere text goes.
     test("a body's page number and page count print in a doc with no bands", async () => {
@@ -2541,7 +2525,7 @@ async function pageTexts(html: string): Promise<string[]> {
             ],
         });
         expect(await pageTexts(await exported('pdf-html', doc))).toEqual(['Pages: 2', 'Page 2']);
-    }, 60_000);
+    });
 });
 
 // A doc of `pages` pages whose header and footer hold `lines` lines each, at the 2 cm margins, page 1's header one line
@@ -2625,7 +2609,7 @@ const MARGIN_PX = px(20);
             expect(body[0]).toBeGreaterThanOrEqual(header?.[1] ?? Infinity);
             expect(body[1]).toBeLessThan(footer?.[0] ?? -Infinity);
         }
-    }, 60_000);
+    });
 
     test('page 1 takes the margin its own header needs, the other pages the one theirs needs', async () => {
         const { renders, pages } = await printedLines(tallBandsDoc(3, 5, true));
@@ -2636,7 +2620,7 @@ const MARGIN_PX = px(20);
             expect(body[0]).toBeGreaterThanOrEqual(header?.[1] ?? Infinity);
             expect(body[0]).toBeGreaterThan(first.body[0] + 100);
         }
-    }, 60_000);
+    });
 
     // The probe lays out a page 2 whatever the doc's length, so the page a grown page 1 pushes the body onto clears its
     // own header. 24 paragraphs are the most one page holds at the 2 cm margins.
@@ -2652,7 +2636,7 @@ const MARGIN_PX = px(20);
         expect(renders).toBe(1);
         expect(pages.length).toBe(2);
         for (const { header, body } of pages) expect(body[0]).toBeGreaterThanOrEqual(header?.[1] ?? Infinity);
-    }, 60_000);
+    });
 
     // A Header style's line has no space after, so it fits the 2 cm margin, and a footer ends on its 1.27 cm.
     test('a one-line header at the 2 cm margin keeps the margin, and the footer sits on its distance', async () => {
@@ -2660,7 +2644,7 @@ const MARGIN_PX = px(20);
         expect(renders).toBe(1);
         expect(pages[0].body[0]).toBeCloseTo(MARGIN_PX, 0);
         expect(pages[0].footer?.[1]).toBeCloseTo(px(297 - 12.7), 0);
-    }, 60_000);
+    });
 
     // A 240 mm letterhead would leave each page a line of body.
     test('the grown margins leave the body half the page', async () => {
@@ -2668,18 +2652,18 @@ const MARGIN_PX = px(20);
         expect(renders).toBe(1);
         expect(pages.length).toBeLessThanOrEqual(6);
         for (const { body } of pages) expect(body[0]).toBeLessThan(px(297 / 2));
-    }, 60_000);
+    });
 
     test('a doc without bands pays for no probe', async () => {
         const { renders, probes } = await printedLines(seededDoc());
         expect([renders, probes]).toEqual([1, 0]);
-    }, 60_000);
+    });
 
     test('a WeasyPrint whose layout internals moved prints the doc once, its margins as set', async () => {
         const { renders, probes, pages } = await printedLines(tallBandsDoc(2, 5), { broken: true });
         expect([renders, probes]).toEqual([1, 0]);
         expect(pages[0].body[0]).toBeCloseTo(MARGIN_PX, 0);
-    }, 60_000);
+    });
 });
 
 const note = (...paragraphs: JSONContent[]): JSONContent => ({ type: 'footnote', content: paragraphs });
@@ -2819,7 +2803,7 @@ describe('doc export — footnotes', () => {
         });
         const { body } = new JSDOM(await exported('pdf-html', doc)).window.document;
         expect(body.querySelector('span.footnote')).toBeNull();
-        expect(body.querySelector('section.footnotes')).not.toBeNull();
+        expect(body.querySelectorAll('section.footnotes')).toHaveLength(1);
     });
 
     // A stretched picture counts at its stored height, not as tall as it is wide.
@@ -2862,7 +2846,7 @@ describe('doc export — footnotes', () => {
             ],
         });
         const { body } = new JSDOM(await exported('pdf-html', doc)).window.document;
-        expect(body.querySelector('section.footnotes')).not.toBeNull();
+        expect(body.querySelectorAll('section.footnotes')).toHaveLength(1);
         expect(body.querySelector('h1')?.getAttribute('data-bookmark')).toBe('Intro');
         expect(await exportStyle('pdf-html', doc)).toContain(
             '[data-bookmark] { bookmark-label: attr(data-bookmark); }',
@@ -2973,7 +2957,7 @@ describe('doc export — footnotes', () => {
         expect(boxes.filter(([text]) => text.trim() === '1')).toHaveLength(2);
         for (const other of pages.filter((_, index) => index !== page))
             expect(other.some(([text]) => text.includes('line'))).toBe(false);
-    }, 60_000);
+    });
 });
 
 describe('doc export — the table of contents', () => {

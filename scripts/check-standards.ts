@@ -1,8 +1,8 @@
 // Counts the mechanical code standards that Biome can't express, over the workspaces, for `bun run check`. A hard
 // zero fails on any hit. A ratcheted count fails when it rises above its allowance in the baseline file: one total,
-// or one allowance per file, as for casts, `!`, a test's clock reads and an API test's sleeps and timeouts, so a new
-// one can't hide behind a removal elsewhere. Every run lowers an allowance to a count that fell, so a cleanup needs
-// no second step. `--verbose` prints each file's counts.
+// or one allowance per file, as for casts, `!`, a test's clock reads and an API test's sleeps, timeouts and loose
+// asserts, so a new one can't hide behind a removal elsewhere. Every run lowers an allowance to a count that fell, so
+// a cleanup needs no second step. `--verbose` prints each file's counts.
 
 import { dialogFooterHits } from './dialog-footer';
 import { sentenceCaseHits } from './sentence-case';
@@ -202,6 +202,9 @@ const TEST_WAIT = /\bBun\.sleep\(|\bsetTimeout\(/g;
 // that group rather than the arguments.
 const TEST_CALL = /(?<![\w$.])(?:(test|it|describe)|beforeAll|afterAll|beforeEach|afterEach)(?:\s*\.\s*\w+)*\s*\(/g;
 const CURRIED_CALL = /\s*(?:\.\s*\w+\s*)*\(/y;
+// An API test file, and the assertions that a wrong value passes as well.
+const API_TEST_FILE = /^apps\/api\/src\/test\/.*\.test\.ts$/;
+const WEAK_ASSERT = /\.(?:toBeDefined|toBeTruthy)\(\)/g;
 
 function inApiTests(path: string): boolean {
     return path.startsWith(API_TESTS) && !WAITING_HARNESS.has(path.slice(API_TESTS.length));
@@ -472,6 +475,23 @@ const METRICS: readonly Metric[] = [
         tests: true,
         count: testTimeoutArgs,
         fix: "A test fits bun's 5 s default: shrink its fixture, share its setup, or gate it on runSlow (test-env.ts). See docs/TESTING.md § Every API test meets a seven-point checklist.",
+    },
+    {
+        id: 'test-rejects',
+        label: '`.rejects` in API tests',
+        hardZero: true,
+        tests: true,
+        count: ({ path, code }) => (API_TEST_FILE.test(path) ? countMatches(code, /\.rejects\b/g) : 0),
+        fix: 'Read a rejection with rejectionOf, or a refusal with statusOf, from rejection-test-helpers.ts, and assert its message or status. See docs/TESTING.md § Every API test meets a seven-point checklist.',
+    },
+    {
+        id: 'test-weak-asserts',
+        label: '`toBeDefined()` and `toBeTruthy()` in API tests',
+        hardZero: false,
+        perFile: true,
+        tests: true,
+        count: ({ path, code }) => (API_TEST_FILE.test(path) ? countMatches(code, WEAK_ASSERT) : 0),
+        fix: 'Compare the value: toBe, toEqual or toMatchObject with what the code must return, so a wrong value fails too. See docs/TESTING.md § Every API test meets a seven-point checklist.',
     },
 ];
 

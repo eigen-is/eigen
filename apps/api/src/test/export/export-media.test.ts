@@ -192,7 +192,7 @@ describe('collectExportMedia', () => {
             spy.mockRestore();
         }
         expect(peak).toBe(1);
-    }, 60_000);
+    });
 
     // An SVG's siblings inline into it, so what it sends can outgrow its file: the prepared bytes are the cap too. A
     // zeroed buffer of its own is sent as it is, so the test commits no memory for it.
@@ -237,15 +237,24 @@ describe('collectExportMedia', () => {
             spy.mockRestore();
         }
         expect(calls).toBe(1);
-    }, 60_000);
+    });
 
-    // The quality each source was encoded at, by file name, read off the calls to the thumbnail Worker.
-    async function collectWithQuality(format: 'docx' | 'pdf-html'): Promise<[ExportMedia[], Map<string, unknown>]> {
+    // One export of every file per format, for the tests that only read it: its media, and the quality each source was
+    // encoded at, by file name, off the calls to the thumbnail Worker.
+    type Collected = { media: ExportMedia[]; quality: Map<string, unknown> };
+    const collections = new Map<string, Promise<Collected>>();
+    function collected(format: 'docx' | 'pdf-html' | 'html' = 'docx'): Promise<Collected> {
+        const kept = collections.get(format) ?? collectWithQuality(format);
+        collections.set(format, kept);
+        return kept;
+    }
+
+    async function collectWithQuality(format: 'docx' | 'pdf-html' | 'html'): Promise<Collected> {
         const spy = spyOn(thumbnails, 'generateImagePreview');
         try {
             const media = await collect(format);
             const quality = new Map(spy.mock.calls.map(([, , fileName, , , options]) => [fileName, options?.quality]));
-            return [media, quality];
+            return { media, quality };
         } finally {
             spy.mockRestore();
         }
@@ -254,7 +263,7 @@ describe('collectExportMedia', () => {
     test.each(['docx', 'pdf-html'] as const)(
         '%s takes a JPEG at 90 of an opaque lossless source and at 80 of a photo, with the size sent',
         async (format) => {
-            const [media, quality] = await collectWithQuality(format);
+            const { media, quality } = await collected(format);
             const kinds = (name: string) => {
                 const { contentType, data, width, height } = find(media, name);
                 const signature = signatureOf(data).slice(0, contentType === 'image/png' ? 8 : 6);
@@ -270,7 +279,6 @@ describe('collectExportMedia', () => {
             expect(kinds('photo.avif')).toEqual(['image/jpeg', JPEG_SIGNATURE, 80, 320, 200]);
             expect(kinds('still.gif')).toEqual(['image/jpeg', JPEG_SIGNATURE, 90, 60, 40]);
         },
-        60_000,
     );
 
     test('the WebP sources are what the format rule reads: VP8L lossless, VP8 lossy, VP8X with ICC, EXIF or alpha', () => {
@@ -283,7 +291,7 @@ describe('collectExportMedia', () => {
     });
 
     test('a transparent image stays a transparent PNG, whatever its type or stored MIME says', async () => {
-        const media = await collect();
+        const { media } = await collected();
         for (const name of ['clear.webp', 'clear.tiff', 'clear.jpg']) {
             const { contentType, data, width, height } = find(media, name);
             const alpha = (await sharp(Buffer.from(data)).ensureAlpha().raw().toBuffer())[3];
@@ -296,75 +304,74 @@ describe('collectExportMedia', () => {
                 0,
             ]);
         }
-    }, 60_000);
+    });
 
     test('a source with alpha is a PNG of it, pixel for pixel, never the lossy preview', async () => {
-        const overlay = find(await collect(), 'overlay.png');
+        const overlay = find((await collected()).media, 'overlay.png');
         const raw = (bytes: Buffer) => sharp(bytes).raw().toBuffer();
         const source = sources.get('overlay.png');
         if (!source) throw new Error('no source');
         expect(overlay.contentType).toBe('image/png');
         expect((await raw(Buffer.from(overlay.data))).equals(await raw(source))).toBe(true);
-    }, 60_000);
+    });
 
     test('a source past 2560 px shrinks to it, its ratio kept, and reports the size it was sent at', async () => {
-        const wide = find(await collect(), 'wide.png');
+        const wide = find((await collected()).media, 'wide.png');
         const { width, height } = await sharp(Buffer.from(wide.data)).metadata();
         expect([width, height]).toEqual([2560, 853]);
         expect([wide.width, wide.height]).toEqual([2560, 853]);
-    }, 60_000);
+    });
 
     // The source is read whole, so one past the cap is left out unread, and the document counts it as dropped.
     test.each(['docx', 'pdf-html'] as const)(
         '%s leaves out a source past MAX_DECOMPRESSED_BYTES and sends the rest',
         async (format) => {
-            const names = (await collect(format)).map((item) => item.name);
+            const names = (await collected(format)).media.map((item) => item.name);
             expect(names).not.toContain('huge.png');
             expect(names).toContain('chart.png');
         },
-        60_000,
     );
 
     test("a photo's EXIF, its GPS included, does not reach the export", async () => {
         const source = sources.get('photo.jpg');
         if (!source) throw new Error('no source');
-        expect((await sharp(source).metadata()).exif).toBeDefined();
-        const photo = find(await collect(), 'photo.jpg');
+        expect((await sharp(source).metadata()).exif?.includes('Eigen')).toBe(true);
+        const photo = find((await collected()).media, 'photo.jpg');
         expect((await sharp(Buffer.from(photo.data)).metadata()).exif).toBeUndefined();
         expect(Buffer.from(photo.data).includes('Eigen')).toBe(false);
-    }, 60_000);
+    });
 
     test('an SVG is its own bytes, which the transform Worker sanitizes and draws its PNG from', async () => {
-        const media = await collect();
+        const { media } = await collected();
         const svg = find(media, 'drawing.svg');
         expect([svg.contentType, svg.width, svg.height]).toEqual(['image/svg+xml', undefined, undefined]);
         expect(Buffer.from(svg.data).toString('utf8')).toBe(SVG);
         expect(find(media, 'html.svg').contentType).toBe('image/svg+xml');
-    }, 60_000);
+    });
 
     test('media no reader can draw is dropped', async () => {
-        const names = (await collect()).map((item) => item.name);
+        const names = (await collected()).media.map((item) => item.name);
         expect(names).not.toContain('broken.png');
         expect(names).not.toContain('clip.mp4');
-    }, 60_000);
+    });
 
     // The export deadline, sharp's pixel limit and the fallback's timeout bound the work.
     test('an export hands an SVG past SVG_INLINE_MAX_BYTES to the Worker', async () => {
-        expect(find(await collect(), 'huge.svg').contentType).toBe('image/svg+xml');
-    }, 60_000);
+        expect(find((await collected()).media, 'huge.svg').contentType).toBe('image/svg+xml');
+    });
 
     test("an export shows only what the viewer shows as an image: a PDF's media stays out, whatever its name", async () => {
-        const names = (await collect()).map((item) => item.name);
+        const names = (await collected()).media.map((item) => item.name);
         expect(names).not.toContain('art.ai');
-    }, 60_000);
+    });
 
     // The browser that opens the download draws a WebP, and an animated GIF's preview still moves.
     test('the HTML download keeps the screen preview: WebP rasters, the SVG as its own bytes, no size', async () => {
-        const media = await collect('html');
+        const { media } = await collected('html');
         const rasters = media.filter((item) => item.contentType !== 'image/svg+xml');
         expect(rasters.map((item) => item.name)).toContain('photo.jpg');
         for (const item of rasters) expect([item.name, item.contentType]).toEqual([item.name, 'image/webp']);
         for (const item of media) expect([item.width, item.height]).toEqual([undefined, undefined]);
         expect(Buffer.from(find(media, 'drawing.svg').data).toString('utf8')).toBe(SVG);
-    }, 60_000);
+    });
 });

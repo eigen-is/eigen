@@ -559,5 +559,5 @@ describe('a large sheet', () => {
         const sheet = sheetXml(bytes, 1);
         expect(sheet).toContain('<dimension ref="A1:J100000"/>');
         expect(sheet).toEndWith('</worksheet>');
-    }, 60_000);
+    });
 });

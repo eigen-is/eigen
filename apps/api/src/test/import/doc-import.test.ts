@@ -168,7 +168,7 @@ describe('Eigendoc docx import/convert', () => {
         const name = await docImageName(converted.id);
         expect(name).toMatch(GOLDEN_DOCX_IMAGE_NAME);
         expect(await readDocMedia(converted.id, name)).toEqual(Buffer.from(TEST_PNG_BYTES));
-    }, 120_000);
+    });
 
     test('import .docx replaces the existing eigendoc content instead of appending', async () => {
         const docPath = await createDoc('import-target');
@@ -186,7 +186,7 @@ describe('Eigendoc docx import/convert', () => {
         expect(JSON.stringify(json)).not.toContain('PRIOR CONTENT');
         expect(nodeTypes(json)).toEqual(['heading', 'paragraph', 'bulletList', 'paragraph']);
         expect(await readDocMedia(docPath.id, await docImageName(docPath.id))).toEqual(Buffer.from(TEST_PNG_BYTES));
-    }, 120_000);
+    });
 
     test('an import answers with what the file held that did not come over', async () => {
         const docPath = await createDoc('import-summary-target');
@@ -194,7 +194,7 @@ describe('Eigendoc docx import/convert', () => {
         const body = `<w:p><w:pPr>${pgSz(11906, 16838)}</w:pPr><w:r><w:t>One</w:t></w:r></w:p><w:p><w:r><w:t>Two</w:t></w:r></w:p>${pgSz(15840, 12240)}`;
         const result = await assertJson<ImportResult>(await importRequest(docPath.id, await buildDocxWithBody(body)));
         expect(result).toEqual({ success: true, summary: "1 section's page setup was not imported." });
-    }, 120_000);
+    });
 
     test('import saves a version first, which restores the document as it was', async () => {
         const docPath = await createDoc('import-version-target');
@@ -212,7 +212,7 @@ describe('Eigendoc docx import/convert', () => {
         const json = await readDocJson(docPath.id);
         expect(JSON.stringify(json)).toContain('PRIOR CONTENT');
         expect(JSON.stringify(json)).not.toContain(GOLDEN_DOCX_HEADING);
-    }, 120_000);
+    });
 
     test('an insert into a document is refused, before anything is written', async () => {
         const docPath = await createDoc('import-insert-target');
@@ -222,7 +222,7 @@ describe('Eigendoc docx import/convert', () => {
         expect(await res.text()).toBe('A document import replaces the document');
         expect(await readDocJson(docPath.id)).toEqual(before);
         expect(await listVersions(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docPath.id)).toEqual([]);
-    }, 120_000);
+    });
 
     // A version holds the document, not its media folder: each import's pictures stay beside the earlier ones'.
     test('a replace then a restore shows the restored version its own pictures', async () => {
@@ -240,7 +240,7 @@ describe('Eigendoc docx import/convert', () => {
         await restoreVersion(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docPath.id, beforeSecond);
         expect(await docImageName(docPath.id)).toBe(first);
         expect(await readDocMedia(docPath.id, first)).toEqual(Buffer.from(TEST_PNG_BYTES));
-    }, 120_000);
+    });
 
     // An open tab draws an image once its drive event lands.
     test('import writes its media through Drive: a drive event per image', async () => {
@@ -255,7 +255,7 @@ describe('Eigendoc docx import/convert', () => {
         expect(
             sse.events.some((event) => event.type === SSEventType.DRIVE_FILE_UPLOADED && event.path.id === created.id),
         ).toBe(true);
-    }, 120_000);
+    });
 
     test("a writer the doc is shared with re-imports into it, its pictures beside the earlier import's", async () => {
         const docPath = await createDoc('shared-import-target');
@@ -274,7 +274,7 @@ describe('Eigendoc docx import/convert', () => {
         const second = await docImageName(docPath.id);
         expect(await readDocMedia(docPath.id, second)).toEqual(Buffer.from(altBytes));
         expect((await mediaNames(docPath.id)).sort()).toEqual([first, second].sort());
-    }, 120_000);
+    });
 
     // An open tab looks each figure's media name up once, as the update reaches it: a name with no row yet spins forever.
     test('import saves the media before the document names it', async () => {
@@ -295,7 +295,7 @@ describe('Eigendoc docx import/convert', () => {
         }
         const rows = await Promise.all((idsAtUpdate ?? []).map((id) => mount.getPath(id)));
         expect(rows.map((row) => row?.name)).toContain(await docImageName(docPath.id));
-    }, 120_000);
+    });
 
     // The Worker reads no config: the job carries the origin, so a link into this instance comes back root-relative.
     test('import makes a link to this instance root-relative', async () => {
@@ -308,28 +308,28 @@ describe('Eigendoc docx import/convert', () => {
         );
         expect((await assertJson<{ success: boolean }>(await importRequest(docPath.id, docx))).success).toBe(true);
         expect(JSON.stringify(await readDocJson(docPath.id))).toContain('"href":"/doc/x?y#z"');
-    }, 60_000);
+    });
 
     test('convert rejects non-.docx files', async () => {
         const uploaded = await upload('not a document', 'notes.txt', 'text/plain');
         const res = await convertRequest(uploaded.id);
         expect(res.status).toBe(400);
         expect(await res.text()).toBe('Only .docx files can be converted to Docs');
-    }, 60_000);
+    });
 
     test('convert of a garbage .docx returns 400 Not a valid docx file', async () => {
         const uploaded = await upload('not a document at all', 'garbage.docx');
         const res = await convertRequest(uploaded.id);
         expect(res.status).toBe(400);
         expect(await res.text()).toBe('Not a valid docx file');
-    }, 60_000);
+    });
 
     test('import with a non-docx body returns 400, not 500', async () => {
         const docPath = await createDoc('garbage-import-target');
         const res = await importRequest(docPath.id, toTransferableBuffer(Buffer.from('not a valid docx file')));
         expect(res.status).toBe(400);
         expect(await res.text()).toBe('Not a valid docx file');
-    }, 60_000);
+    });
 
     test('import route surfaces the decompression-bomb guard as 413 This document is too large to import', async () => {
         const docPath = await createDoc('bomb-import-target');
@@ -337,7 +337,7 @@ describe('Eigendoc docx import/convert', () => {
         const res = await importRequest(docPath.id, toTransferableBuffer(bomb));
         expect(res.status).toBe(413);
         expect(await res.text()).toBe('This document is too large to import');
-    }, 60_000);
+    });
 
     test('write revoked while the transform ran blocks the commit', async () => {
         // The route checks write before buffering, then the job queues and transforms
@@ -356,7 +356,8 @@ describe('Eigendoc docx import/convert', () => {
         });
 
         const bob = await getUserById(ctx.bob.user.id);
-        const bobDrive = await getSharedDrive(ctx.alice.user.id, bob!);
+        if (!bob) throw new Error('bob missing');
+        const bobDrive = await getSharedDrive(ctx.alice.user.id, bob);
         const { path } = await bobDrive.resolveFile(mountId, docPath.id);
 
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docPath.id}/acl`, {
@@ -365,17 +366,11 @@ describe('Eigendoc docx import/convert', () => {
 
         const before = await readDocJson(docPath.id);
         const buffer = Buffer.from(await buildGoldenDocx(TEST_PNG_BYTES));
-        let error: unknown;
-        try {
-            await importIntoDocument(bobDrive, path, buffer, REPLACE, bob!, 'foreground');
-        } catch (e) {
-            error = e;
-        }
-        expect(error).toBeInstanceOf(ApiError);
-        expect((error as ApiError).status).toBe(403);
-        expect((error as ApiError).message).toBe('No write permission');
+        expect(await rejectionOf(importIntoDocument(bobDrive, path, buffer, REPLACE, bob, 'foreground'))).toEqual(
+            new ApiError(403, 'No write permission'),
+        );
         expect(await readDocJson(docPath.id)).toEqual(before);
-    }, 60_000);
+    });
 
     test('an import aborted after the transform writes neither media nor update', async () => {
         const docPath = await createDoc('abort-import-target');
@@ -401,7 +396,7 @@ describe('Eigendoc docx import/convert', () => {
         }
         expect(await mediaNames(docPath.id)).toEqual([]);
         expect(await readDocJson(docPath.id)).toEqual(before);
-    }, 60_000);
+    });
 
     test('write revoked during the version blocks the commit', async () => {
         // The recheck closes the race only if it comes after every slow await before the write, the version included.
@@ -417,7 +412,8 @@ describe('Eigendoc docx import/convert', () => {
         });
 
         const bob = await getUserById(ctx.bob.user.id);
-        const bobDrive = await getSharedDrive(ctx.alice.user.id, bob!);
+        if (!bob) throw new Error('bob missing');
+        const bobDrive = await getSharedDrive(ctx.alice.user.id, bob);
         const { path } = await bobDrive.resolveFile(mountId, docPath.id);
 
         const realSave = bobDrive.saveVersion.bind(bobDrive);
@@ -431,20 +427,16 @@ describe('Eigendoc docx import/convert', () => {
 
         const before = await readDocJson(docPath.id);
         const buffer = Buffer.from(await buildGoldenDocx(TEST_PNG_BYTES));
-        let error: unknown;
         try {
-            await importIntoDocument(bobDrive, path, buffer, REPLACE, bob!, 'foreground');
-        } catch (e) {
-            error = e;
+            expect(await rejectionOf(importIntoDocument(bobDrive, path, buffer, REPLACE, bob, 'foreground'))).toEqual(
+                new ApiError(403, 'No write permission'),
+            );
         } finally {
             saveSpy.mockRestore();
         }
-        expect(error).toBeInstanceOf(ApiError);
-        expect((error as ApiError).status).toBe(403);
-        expect((error as ApiError).message).toBe('No write permission');
         expect(await readDocJson(docPath.id)).toEqual(before);
         expect(await mediaNames(docPath.id)).toEqual([]);
-    }, 60_000);
+    });
 
     test('convert rejects a stored .docx over the upload limit with 413', async () => {
         // /convert buffers an already-stored file, so it needs its own bound — the
@@ -458,7 +450,7 @@ describe('Eigendoc docx import/convert', () => {
         } finally {
             await setMaxUploadSizeMB(ctx.alice.user.sessionToken, 35);
         }
-    }, 60_000);
+    });
 });
 
 // Someone who edits only through "Anyone signed in with the link, can edit" waits behind the people the item is
@@ -503,7 +495,7 @@ describe('docx import and convert priority', () => {
         } finally {
             run.mockRestore();
         }
-    }, 120_000);
+    });
 
     test("a convert follows the reader access to the source's folder, not to the file", async () => {
         const body = await buildGoldenDocx(TEST_PNG_BYTES);
@@ -538,7 +530,7 @@ describe('docx import and convert priority', () => {
         } finally {
             run.mockRestore();
         }
-    }, 120_000);
+    });
 });
 
 // The extracted images count toward the mount's quota as an upload does; a re-import overwrites none, so is credited none.
@@ -585,7 +577,7 @@ describe('docx import quota', () => {
         });
         expect(await readDocJson(docPath.id)).toEqual(before);
         expect(await mediaNames(docPath.id)).toEqual([]);
-    }, 120_000);
+    });
 
     test("a re-import is charged its images in full, as the earlier import's stay", async () => {
         const docPath = await createDoc('quota-reimport-target');
@@ -599,7 +591,34 @@ describe('docx import quota', () => {
         });
         expect(await readDocJson(docPath.id)).toEqual(before);
         expect(await mediaNames(docPath.id)).toEqual([await docImageName(docPath.id)]);
-    }, 120_000);
+    });
+
+    test("an editor's import is charged to the drive of the document's owner, not to the editor's own", async () => {
+        const docPath = await createDoc('quota-owner-target');
+        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docPath.id}/acl`, {
+            add: [{ id: ctx.bob.user.email, read: true, write: true }],
+        });
+        const before = await readDocJson(docPath.id);
+        const docx = await deflatedDocx(image(4));
+        // withMountRoom lowers the server default for everyone, so Bob's own drive is given room.
+        const bobDrive = (await getHome(ctx.bob.user.id)).drive;
+        const bobMount = { ...bobDrive.getMountConfig(mountId) };
+        await withMountRoom(IMAGE_BYTES / 2, async () => {
+            bobDrive.updateMount({ ...bobMount, maxSizeMB: 1024 });
+            try {
+                const res = await authedRequest(
+                    ctx.bob.user.sessionToken,
+                    `/drive/${ctx.alice.user.id}/${mountId}/file/${docPath.id}/import?mode=replace`,
+                    { method: 'POST', body: docx },
+                );
+                expect([res.status, await res.text()]).toEqual([507, 'Not enough storage left']);
+            } finally {
+                bobDrive.updateMount(bobMount);
+            }
+        });
+        expect(await readDocJson(docPath.id)).toEqual(before);
+        expect(await mediaNames(docPath.id)).toEqual([]);
+    });
 
     test('a convert whose images exceed the room is refused before the document is created', async () => {
         const uploaded = await upload(await deflatedDocx(image(3)), 'quota-convert.docx');
@@ -611,29 +630,6 @@ describe('docx import quota', () => {
         const home = await getHome(ctx.alice.user.id);
         const { mount } = await home.drive.resolveFile(mountId, rootId);
         expect(await mount.getChildByName(rootId, 'quota-convert.eigendoc')).toBeNull();
-    }, 120_000);
-});
-
-describe('docx import resource guards', () => {
-    test('rejects a docx whose declared decompressed size exceeds the cap', async () => {
-        // openZip reads each entry's declared size straight from the zip central directory and
-        // never decompresses, so it needs no real bomb payload — the fixture forges a tiny entry's
-        // declared size just over the 200 MB cap. The cap holds before anything inflates (that
-        // OOM is uncatchable, so a post-parse check would never fire).
-        const bomb = buildDeclaredSizeBombZip('word/document.xml', 201 * 1024 * 1024);
-
-        let error: unknown;
-        try {
-            importDocxToEigendocUpdate(toTransferableBuffer(bomb), {
-                publicOrigin: undefined,
-                maxMediaBytes: MAX_DECOMPRESSED_BYTES,
-            });
-        } catch (e) {
-            error = e;
-        }
-        expect(error).toBeInstanceOf(ApiError);
-        expect((error as ApiError).status).toBe(413);
-        expect((error as ApiError).message).toBe('This document is too large to import');
     });
 });
 
@@ -665,7 +661,7 @@ describe('docx import errors', () => {
         expect(await res.text()).toBe(
             'This document is password-protected. Remove the password in Word and import it again.',
         );
-    }, 60_000);
+    });
 
     test('another OLE file, such as a .doc, is not a valid docx file', async () => {
         expect(await importError(ole('WordDocument'))).toEqual([400, 'Not a valid docx file']);

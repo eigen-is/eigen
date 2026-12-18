@@ -9,6 +9,7 @@ import { CALENDAR_TEST_ROOT, makeCalendar, resourceTextOf, storedEvents } from '
 import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
+import { findOrFail, present } from '../setup';
 
 const event = (uid: string, summary: string, extra: string[] = []): string[] => [
     'BEGIN:VEVENT',
@@ -147,13 +148,13 @@ describe('putResource', () => {
         const calendarId = await defaultCalendarId(harness);
         await put(harness.instance, calendarId, 'same.ics', vcal(event('same@eigen', 'Same')));
         const stored = await resourceTextOf(harness.instance, calendarId, 'same.ics');
-        const ctag = (await harness.instance.getCollection(calendarId))!.ctag;
+        const ctag = present(await harness.instance.getCollection(calendarId), 'the collection').ctag;
         harness.broadcasts.length = 0;
 
         const result = await put(harness.instance, calendarId, 'same.ics', stored);
 
         expect(result).toMatchObject({ ok: true, created: false, unchanged: true });
-        expect((await harness.instance.getCollection(calendarId))!.ctag).toBe(ctag);
+        expect(present(await harness.instance.getCollection(calendarId), 'the collection').ctag).toBe(ctag);
         expect(harness.broadcasts).toEqual([]);
     });
 
@@ -162,7 +163,7 @@ describe('putResource', () => {
         const calendarId = await defaultCalendarId(harness);
 
         const created = await put(harness.instance, calendarId, 'landed.ics', vcal(event('landed@eigen', 'Landed')));
-        const stored = (await harness.instance.getResourceMeta(calendarId, 'landed.ics'))!;
+        const stored = present(await harness.instance.getResourceMeta(calendarId, 'landed.ics'), 'the resource');
         const rewritten = await put(harness.instance, calendarId, 'landed.ics', vcal(event('landed@eigen', 'Again')));
 
         expect(created).toMatchObject({ ok: true, id: stored.id, created: true });
@@ -308,7 +309,7 @@ describe('putResource', () => {
             ]),
         );
         expect(result.ok).toBe(true);
-        const detached = storedEvents(harness.instance, calendarId).find((r) => r.uid === 'detached@eigen')!;
+        const detached = findOrFail(storedEvents(harness.instance, calendarId), (r) => r.uid === 'detached@eigen');
         expect(detached.recurrenceDate).toBe('2026-04-08');
         expect(detached.parentEventId).toBeNull();
 
@@ -414,6 +415,23 @@ describe('a window that opens inside a repeated occurrence', () => {
         ]);
         expect(resources.map((resource) => resource.uri).sort()).toEqual(['single.ics', 'weekly.ics']);
     });
+});
+
+// Eigen draws no RDATE, so it can't tell which days such a resource reaches: the client gets it and decides.
+test('a window query always returns a resource with dates Eigen does not expand', async () => {
+    const harness = await makeCalendar();
+    const calendarId = await defaultCalendarId(harness);
+    await put(harness.instance, calendarId, 'plain.ics', vcal(event('plain@eigen', 'Plain')));
+    const listed = event('listed@eigen', 'Listed', ['RDATE:20260601T100000Z']);
+    await put(harness.instance, calendarId, 'listed.ics', vcal(listed));
+
+    const found = await harness.instance.getResourcesInRange(
+        calendarId,
+        new Date('2026-06-01T00:00:00Z'),
+        new Date('2026-06-02T00:00:00Z'),
+    );
+
+    expect(found.map((resource) => resource.uri)).toEqual(['listed.ics']);
 });
 
 describe('a query window wider than one expansion', () => {

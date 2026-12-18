@@ -125,6 +125,18 @@ describe('counters', () => {
         ]);
     });
 
+    test('the numbers one level down start again under the next item', async () => {
+        const heading = '<w:pStyle w:val="Heading1"/>';
+        const json = await imported([0, 1, 1, 0, 1].map((ilvl) => numbered(10, 'Part', ilvl, heading)).join(''));
+        expect(nodesOfType(json, 'heading').map((node) => nodesOfType(node, 'text')[0]?.text)).toEqual([
+            '1. Part',
+            '1.1. Part',
+            '1.2. Part',
+            '2. Part',
+            '2.1. Part',
+        ]);
+    });
+
     // No list holds a title either: it keeps its look and its number as text.
     test.each(['Title', 'Subtitle'])('a numbered %s keeps its label as text', async (name) => {
         const styles = `<w:style w:type="paragraph" w:styleId="${name}"><w:name w:val="${name}"/></w:style>`;

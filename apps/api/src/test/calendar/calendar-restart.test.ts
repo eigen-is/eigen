@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { rmSync } from 'node:fs';
 import { CALENDAR_TEST_ROOT, makeCalendar, resourceTextOf, storedEvents } from '../calendar-test-helpers';
+import { present } from '../setup';
 
 describe('calendar restart', () => {
     beforeAll(() => {
@@ -16,7 +17,7 @@ describe('calendar restart', () => {
             endTime: new Date('2026-03-02T09:15:00Z'),
             allDay: false,
         });
-        const ctag = (await harness.instance.getCalendarById(cal.id))!.ctag;
+        const ctag = present(await harness.instance.getCalendarById(cal.id), 'the calendar').ctag;
         const uri = storedEvents(harness.instance, cal.id)[0].uri;
         const stored = await resourceTextOf(harness.instance, cal.id, uri);
 

@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { inflateSync } from 'node:zlib';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { EXPORT_SUMMARY_HEADER } from '@workspace/lib/types/drive-convert';
@@ -8,7 +8,10 @@ import { writeMathml } from '@workspace/math';
 import type { Sharp } from 'sharp';
 import sharp from 'sharp';
 import { openZip } from '../../lib/core/zip';
+import type { DocumentTransformResponse } from '../../lib/document/transform/protocol';
+import { documentTransformRunner } from '../../lib/document/transform/runner';
 import { EXPORT_CSP } from '../../lib/export/sanitize';
+import { htmlToPdf } from '../../lib/export/weasyprint';
 import { getHome } from '../../lib/home/get-home';
 import {
     buildGoldenDeckScene,
@@ -83,10 +86,11 @@ beforeAll(async () => {
     await seedDocumentMedia(hatchedDeck.mount, hatchedDeck.path, GOLDEN_MEDIA_NAME, TEST_PNG_BYTES);
 });
 
-function exportRequest(pathId: string, format: string) {
+function exportRequest(pathId: string, format: string, signal?: AbortSignal) {
     return authedRequest(
         ctx.alice.user.sessionToken,
         `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/export/${format}`,
+        { signal },
     );
 }
 
@@ -109,7 +113,7 @@ describe('Eigendoc export route — response contract', () => {
         expect(html).toContain(GOLDEN_BEYOND_CAP);
         expect(html).toContain('src="data:image/webp;base64,');
         expect(html).not.toMatch(/<script/i);
-    }, 120_000);
+    });
 
     test('docx export serves a zip workbook with the wordprocessing content type', async () => {
         const res = await exportRequest(docPath.id, 'docx');
@@ -125,17 +129,36 @@ describe('Eigendoc export route — response contract', () => {
         // container name — frozen output, and the conversion now runs in the Worker.
         const core = new TextDecoder().decode(openZip(buffer).read('docProps/core.xml'));
         expect(core).toContain('<dc:title>Doc Contract</dc:title>');
-    }, 120_000);
+    });
 
-    test.each(['xlsx', 'pptx'])(
-        'an unsupported format, %s, is rejected with 400',
-        async (format) => {
-            const res = await exportRequest(docPath.id, format);
-            expect(res.status).toBe(400);
-            expect(await res.text()).toContain('not supported');
-        },
-        60_000,
-    );
+    test.each(['xlsx', 'pptx'])('an unsupported format, %s, is rejected with 400', async (format) => {
+        const res = await exportRequest(docPath.id, format);
+        expect(res.status).toBe(400);
+        expect(await res.text()).toContain('not supported');
+    });
+
+    // The client leaves once the runner has the job. The runner also takes background reindexes, so only exports count.
+    test('an export whose client is gone is canceled, not rendered', async () => {
+        const controller = new AbortController();
+        const exports: Promise<DocumentTransformResponse>[] = [];
+        const real = documentTransformRunner.run.bind(documentTransformRunner);
+        const run = spyOn(documentTransformRunner, 'run').mockImplementation((request, opts) => {
+            const job = real(request, opts);
+            if (request.kind === 'export') {
+                exports.push(job);
+                controller.abort();
+            }
+            return job;
+        });
+        try {
+            await exportRequest(docPath.id, 'docx', controller.signal);
+            expect(await Promise.all(exports)).toEqual([
+                { ok: false, error: expect.objectContaining({ code: 'canceled' }) },
+            ]);
+        } finally {
+            run.mockRestore();
+        }
+    });
 });
 
 describe('Eigenslides export route — response contract', () => {
@@ -156,7 +179,7 @@ describe('Eigenslides export route — response contract', () => {
         expect(html).toContain('data:image/webp;base64,');
         expect(html).not.toMatch(/<script/i);
         expect(html).toContain('<div class="deck">');
-    }, 120_000);
+    });
 
     test('pptx export serves a presentation with the presentationml content type', async () => {
         const res = await exportRequest(deckPath.id, 'pptx');
@@ -177,19 +200,19 @@ describe('Eigenslides export route — response contract', () => {
         ).toBe('ffd8ff');
         // A deck the pptx holds whole says nothing about losses.
         expect(res.headers.get(EXPORT_SUMMARY_HEADER)).toBeNull();
-    }, 120_000);
+    });
 
     test('a pptx that draws a fill simpler says so in its summary header', async () => {
         const res = await exportRequest(hatchedDeckPath.id, 'pptx');
         expect(res.status).toBe(200);
         expect(decodeURIComponent(res.headers.get(EXPORT_SUMMARY_HEADER) ?? '')).toBe('1 fill was simplified.');
-    }, 120_000);
+    });
 
     test('an unsupported format is rejected with 400', async () => {
         const res = await exportRequest(deckPath.id, 'docx');
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('not supported');
-    }, 60_000);
+    });
 });
 
 describe('Export route — a plain file wearing an eigen mime', () => {
@@ -210,12 +233,17 @@ describe('Export route — a plain file wearing an eigen mime', () => {
         const res = await exportRequest(spoofed.id, 'pdf');
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('not supported');
-    }, 60_000);
+    });
 });
 
 const suite = weasyPrintPython ? describe : describe.skip;
 
 suite('Document export routes — PDF (WeasyPrint end-to-end)', () => {
+    // The first render looks for WeasyPrint, which imports it once more.
+    beforeAll(async () => {
+        await htmlToPdf('<p>x</p>');
+    });
+
     test('eigendoc pdf export serves a rendered PDF as an attachment', async () => {
         const res = await exportRequest(docPath.id, 'pdf');
         expect(res.status).toBe(200);
@@ -223,7 +251,7 @@ suite('Document export routes — PDF (WeasyPrint end-to-end)', () => {
         expect(res.headers.get('content-disposition')).toBe('attachment; filename="Doc Contract.pdf"');
         const pdf = Buffer.from(await res.arrayBuffer());
         expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
-    }, 120_000);
+    });
 
     // MathJax and the font ranges it loads per character run in the Worker, and WeasyPrint draws the SVG as paths: a PDF
     // of text alone holds no curve.
@@ -259,7 +287,7 @@ suite('Document export routes — PDF (WeasyPrint end-to-end)', () => {
             curves += content.match(/ c\n/g)?.length ?? 0;
         }
         expect(curves).toBeGreaterThan(20);
-    }, 120_000);
+    });
 
     // A new doc or sheet showing one picture, printed to PDF: the filter of each image the PDF holds, and how many soft
     // masks carry an image's alpha.
@@ -307,26 +335,22 @@ suite('Document export routes — PDF (WeasyPrint end-to-end)', () => {
     test.each([
         ['doc', 'doc'],
         ['sheet', 'sheets'],
-    ] as const)(
-        'a photo in a %s prints as the JPEG WeasyPrint embeds as it is',
-        async (_, type) => {
-            const printed = await printedPicture(type, 'photo.jpg', 'image/jpeg', await gradient(3).jpeg().toBuffer());
-            expect(printed).toEqual({ images: ['DCTDecode'], masks: 0 });
-        },
-        120_000,
-    );
+    ] as const)('a photo in a %s prints as the JPEG WeasyPrint embeds as it is', async (_, type) => {
+        const printed = await printedPicture(type, 'photo.jpg', 'image/jpeg', await gradient(3).jpeg().toBuffer());
+        expect(printed).toEqual({ images: ['DCTDecode'], masks: 0 });
+    });
 
     // A screenshot or chart is an opaque PNG, which WeasyPrint would decode and deflate again: it prints as a JPEG too.
     test('an opaque PNG prints as a JPEG', async () => {
         const printed = await printedPicture('doc', 'screenshot.png', 'image/png', await gradient(3).png().toBuffer());
         expect(printed).toEqual({ images: ['DCTDecode'], masks: 0 });
-    }, 120_000);
+    });
 
     // JPEG has no alpha, so a lossy WebP with one prints as a PNG, its alpha a soft mask beside it.
     test('a picture with alpha prints as a PNG, its alpha a soft mask', async () => {
         const printed = await printedPicture('doc', 'clear.webp', 'image/webp', await gradient(4).webp().toBuffer());
         expect(printed).toEqual({ images: ['FlateDecode'], masks: 1 });
-    }, 120_000);
+    });
 
     test('eigenslides pdf export serves a rendered PDF as an attachment', async () => {
         const res = await exportRequest(deckPath.id, 'pdf');
@@ -335,5 +359,5 @@ suite('Document export routes — PDF (WeasyPrint end-to-end)', () => {
         expect(res.headers.get('content-disposition')).toBe('attachment; filename="Deck Contract.pdf"');
         const pdf = Buffer.from(await res.arrayBuffer());
         expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
-    }, 120_000);
+    });
 });

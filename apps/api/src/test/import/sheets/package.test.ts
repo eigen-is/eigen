@@ -135,6 +135,11 @@ describe('the workbook', () => {
         expect(book.date1904).toBe(true);
     });
 
+    test.each(['0', 'false'])('counts dates from 1900 when date1904 is written as %s', (value) => {
+        const workbookPr = `<workbookPr date1904="${value}"/>`;
+        expect(readXlsxPackage(xlsxFixture({ sheets: [{}], workbookPr })).date1904).toBe(false);
+    });
+
     test('a damaged styles or theme part costs the looks, not the workbook', () => {
         const book = readXlsxPackage(
             xlsxFixture({

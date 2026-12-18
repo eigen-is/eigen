@@ -1,6 +1,6 @@
 // The environment every API test file runs in, set by the preload before any test file loads: a run folder of the
 // file's own as EIGEN_DATA_ROOT, set before the app and auth modules open their SQLite files, and the switch for
-// the tests that run only on CI or on request. setup.ts imports it first too.
+// the tests that run only on CI, in `bun run check` or on request. setup.ts imports it first too.
 
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -41,5 +41,5 @@ process.env['EIGEN_SSO_PRIVATE_ORIGINS'] = SSO_STUB_ORIGIN;
 mkdirSync(join(TEST_DATA_DIR, 'server'), { recursive: true });
 mkdirSync(join(TEST_DATA_DIR, 'home'), { recursive: true });
 
-// A test that can't fit bun's 5 s alone runs on CI and when EIGEN_SLOW_TESTS=1 asks, which takes --timeout=30000 too.
+// A test that can't fit bun's 5 s alone runs on CI and when EIGEN_SLOW_TESTS=1 asks, as `bun run check` does.
 export const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);

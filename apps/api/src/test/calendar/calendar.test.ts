@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { rmSync } from 'node:fs';
 import { seriesEditFromOccurrence } from '@workspace/lib/calendar/calendar-utils';
 import type {
@@ -12,7 +12,9 @@ import type { Notification } from '@workspace/lib/types/notification';
 import * as schema from '../../lib/calendar/schema';
 import { getHome } from '../../lib/home';
 import { clearHomeRestoring, markHomeRestoring } from '../../lib/home/get-home';
+import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import { parseIcs } from '../../lib/ical';
+import * as mailer from '../../lib/mailer/mailer';
 import {
     CALENDAR_TEST_ROOT,
     defaultCalendarId,
@@ -26,234 +28,181 @@ import {
 } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
-import type { TestContext } from '../setup';
-import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
+import type { TestContext, TestUser } from '../setup';
+import {
+    assertJson,
+    call,
+    createTestGuest,
+    eventually,
+    findOrFail,
+    freshUser,
+    getTestContext,
+    present,
+} from '../setup';
+
+let ctx: TestContext;
+let alice: TestUser;
+let bob: TestUser;
+let charlie: TestUser;
+
+beforeAll(async () => {
+    ctx = await getTestContext();
+    alice = ctx.alice.user;
+    bob = ctx.bob.user;
+    charlie = ctx.charlie.user;
+});
+
+// Wednesday 12 March 2025: the day, and the hour most events below are on.
+const DAY = Date.parse('2025-03-12T00:00:00Z') / 1000;
+const ONE_HOUR = {
+    startTime: new Date('2025-03-12T10:00:00Z'),
+    endTime: new Date('2025-03-12T11:00:00Z'),
+    allDay: false,
+};
+const later = (time: Date, ms: number) => new Date(time.getTime() + ms);
+
+const calendarsUrl = (owner: TestUser) => `/calendar/${owner.id}/calendars`;
+const eventsUrl = (owner: TestUser, calendarId: string) => `${calendarsUrl(owner)}/${calendarId}/events`;
+
+const calendarsOf = async (owner: TestUser) =>
+    assertJson<CalendarItem[]>(await call(owner, 'GET', calendarsUrl(owner)));
+
+const newCalendar = async (owner: TestUser, name: string) =>
+    assertJson<CalendarItem>(await call(owner, 'POST', calendarsUrl(owner), { name, color: '#34a853' }));
+
+const newEvent = async (owner: TestUser, calendarId: string, fields: object) =>
+    assertJson<CalendarEvent>(await call(owner, 'POST', eventsUrl(owner, calendarId), { ...ONE_HOUR, ...fields }));
+
+const shareWith = async (owner: TestUser, calendarId: string, shares: object[]) =>
+    assertJson<CalendarItem>(await call(owner, 'PUT', `${calendarsUrl(owner)}/${calendarId}`, { shares }));
+
+// The occurrences of one calendar in the days from DAY on.
+const occurrencesIn = async (owner: TestUser, calendarId: string, days: number) =>
+    assertJson<CalendarEventOccurrence[]>(
+        await call(owner, 'GET', `${calendarsUrl(owner)}/${calendarId}/event-range/${DAY}/${DAY + days * 86400}`),
+    );
+
+const sharedWith = async (reader: TestUser) =>
+    assertJson<SharedCalendar[]>(await call(reader, 'GET', `/calendar/${reader.id}/shared`));
 
 describe('Calendar', () => {
-    let ctx: TestContext;
-    let aliceCalendarId: string;
-    let aliceEventId: string;
-    let aliceRecurringEventId: string;
-
-    beforeAll(async () => {
-        ctx = await getTestContext();
-    });
-
     describe('Calendar CRUD', () => {
-        test('init creates default Personal calendar', async () => {
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`);
-            const calendars = await assertJson<CalendarItem[]>(res);
-            expect(calendars.length).toBeGreaterThanOrEqual(1);
-            const personal = findOrFail(calendars, (c) => c.isDefault === true);
-            expect(personal.name).toBeTruthy();
-            aliceCalendarId = personal.id;
+        test('a new user has one calendar, the default one under their own name', async () => {
+            const owner = await freshUser('Calendar Owner');
+            const calendars = await calendarsOf(owner);
+            expect(calendars.map((c) => [c.name, c.isDefault])).toEqual([['Calendar Owner', true]]);
         });
 
         test('create calendar', async () => {
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Work', color: '#34a853' }),
-            });
-            const cal = await assertJson<CalendarItem>(res);
+            const cal = await newCalendar(alice, 'Work');
             expect(cal.name).toBe('Work');
             expect(cal.color).toBe('#34a853');
             expect(cal.isDefault).toBe(false);
-            expect(cal.id).toBeDefined();
-
-            const listRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars`,
-            );
-            const calendars = await assertJson<CalendarItem[]>(listRes);
-            expect(calendars.length).toBeGreaterThanOrEqual(2);
-            expect(calendars.find((c: CalendarItem) => c.id === cal.id)).toBeDefined();
+            expect((await calendarsOf(alice)).filter((c) => c.id === cal.id)).toEqual([cal]);
         });
 
         test('update calendar name and color', async () => {
-            const listRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars`,
-            );
-            const calendars = await assertJson<CalendarItem[]>(listRes);
-            const work = findOrFail(calendars, (c) => c.name === 'Work');
-
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${work.id}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name: 'Work Projects', color: '#4285f4' }),
-                },
-            );
+            const work = await newCalendar(alice, 'Work');
+            const { shares } = await shareWith(alice, work.id, [{ targetId: bob.id, permission: 'read' }]);
+            expect(shares).toHaveLength(1);
+            const res = await call(alice, 'PUT', `${calendarsUrl(alice)}/${work.id}`, {
+                name: 'Work Projects',
+                color: '#4285f4',
+            });
             const updated = await assertJson<CalendarItem>(res);
             expect(updated.name).toBe('Work Projects');
             expect(updated.color).toBe('#4285f4');
+            // The request names no shares, so it takes nobody's access away.
+            expect(updated.shares).toEqual(shares);
         });
 
         test('delete non-default calendar succeeds', async () => {
-            const listRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars`,
-            );
-            const calendars = await assertJson<CalendarItem[]>(listRes);
-            const work = findOrFail(calendars, (c) => c.name === 'Work Projects');
-
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${work.id}`,
-                { method: 'DELETE' },
-            );
+            const work = await newCalendar(alice, 'Work');
+            const res = await call(alice, 'DELETE', `${calendarsUrl(alice)}/${work.id}`);
             expect(res.status).toBe(200);
-
-            const listRes2 = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars`,
-            );
-            const calendars2 = await assertJson<CalendarItem[]>(listRes2);
-            expect(calendars2.find((c: CalendarItem) => c.name === 'Work Projects')).toBeUndefined();
+            expect((await calendarsOf(alice)).map((c) => c.id)).not.toContain(work.id);
         });
 
         test('delete default calendar fails', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}`,
-                { method: 'DELETE' },
-            );
+            const personal = findOrFail(await calendarsOf(alice), (c) => c.isDefault);
+            const res = await call(alice, 'DELETE', `${calendarsUrl(alice)}/${personal.id}`);
             expect(res.status).toBe(400);
+            expect((await calendarsOf(alice)).map((c) => c.id)).toContain(personal.id);
         });
 
-        const createCalendarRequest = (body: unknown) =>
-            authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body),
-            });
-
-        test('a color that is not a hex color is refused', async () => {
-            const res = await createCalendarRequest({ name: 'Hostile', color: 'javascript:alert(1)' });
-            expect(res.status).toBe(400);
-
-            const listRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars`,
-            );
-            const calendars = await assertJson<CalendarItem[]>(listRes);
-            expect(calendars.find((c) => c.name === 'Hostile')).toBeUndefined();
-        });
+        const createCalendarRequest = (body: object) => call(alice, 'POST', calendarsUrl(alice), body);
 
         // Apple writes the eight-digit form, so a calendar takes three, six or eight digits in either case.
-        test.each(['#abcd', '#aabbccd', 'aabbcc', 'rgb(1, 2, 3)'])('the color %p is refused', async (color) => {
-            const res = await createCalendarRequest({ name: 'Odd', color });
-            expect(res.status).toBe(400);
-        });
+        test.each(['javascript:alert(1)', '#abcd', '#aabbccd', 'aabbcc', 'rgb(1, 2, 3)'])(
+            'the color %p is refused',
+            async (color) => {
+                const name = `Odd ${crypto.randomUUID()}`;
+                const res = await createCalendarRequest({ name, color });
+                expect(res.status).toBe(400);
+                expect((await calendarsOf(alice)).map((c) => c.name)).not.toContain(name);
+            },
+        );
 
         test.each(['#ABC', '#aabbcc', '#AABBCCDD'])('the color %p is taken', async (color) => {
-            const res = await createCalendarRequest({ name: `Hex ${color}`, color });
-            expect(res.status).toBe(200);
+            const created = await assertJson<CalendarItem>(await createCalendarRequest({ name: 'Hex', color }));
+            expect(created.color).toBe(color);
         });
 
         test('a 3 000-character name is refused', async () => {
-            const res = await createCalendarRequest({ name: 'x'.repeat(3000), color: '#34a853' });
-            expect(res.status).toBeGreaterThanOrEqual(400);
-
-            const listRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars`,
-            );
-            const calendars = await assertJson<CalendarItem[]>(listRes);
-            expect(calendars.find((c) => c.name.length > 200)).toBeUndefined();
+            const name = 'x'.repeat(3000);
+            const res = await createCalendarRequest({ name, color: '#34a853' });
+            expect(res.status).toBe(422);
+            expect((await calendarsOf(alice)).filter((c) => c.name.startsWith('xxx'))).toEqual([]);
         });
 
         test('a calendar created without a color gets the default one', async () => {
             const created = await assertJson<CalendarItem>(await createCalendarRequest({ name: 'No Color' }));
             expect(created.color).toBe('#4285f4');
-
-            await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars/${created.id}`, {
-                method: 'DELETE',
-            });
         });
 
         test('an update refuses a bad color and a bad name, and keeps the stored ones', async () => {
-            const created = await assertJson<CalendarItem>(
-                await createCalendarRequest({ name: 'Bounded', color: '#34a853' }),
-            );
-            const update = (body: unknown) =>
-                authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars/${created.id}`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body),
-                });
+            const created = await newCalendar(alice, 'Bounded');
+            const update = (body: object) => call(alice, 'PUT', `${calendarsUrl(alice)}/${created.id}`, body);
 
             expect((await update({ color: 'javascript:alert(1)' })).status).toBe(400);
-            expect((await update({ name: 'y'.repeat(3000) })).status).toBeGreaterThanOrEqual(400);
+            expect((await update({ name: 'y'.repeat(3000) })).status).toBe(422);
             // Apple writes the eight-digit form; it stays valid.
             expect((await update({ color: '#34a85380' })).status).toBe(200);
 
-            const listRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars`,
-            );
-            const stored = findOrFail(await assertJson<CalendarItem[]>(listRes), (c) => c.id === created.id);
+            const stored = findOrFail(await calendarsOf(alice), (c) => c.id === created.id);
             expect(stored.name).toBe('Bounded');
             expect(stored.color).toBe('#34a85380');
-
-            await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars/${created.id}`, {
-                method: 'DELETE',
-            });
         });
     });
 
     describe('Event CRUD', () => {
+        let calendarId: string;
+
+        beforeAll(async () => {
+            calendarId = (await newCalendar(alice, 'Event CRUD')).id;
+        });
+
         test('create event with all fields', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Team Standup',
-                        startTime: new Date(1741773600 * 1000),
-                        endTime: new Date(1741777200 * 1000),
-                        allDay: false,
-                        description: 'Daily sync',
-                        location: 'Room A',
-                        data: { reminders: [{ type: 'notification', minutes: 10 }] },
-                    }),
-                },
-            );
-            const event = await assertJson<CalendarEvent>(res);
+            const event = await newEvent(alice, calendarId, {
+                title: 'Team Standup',
+                description: 'Daily sync',
+                location: 'Room A',
+                data: { reminders: [{ type: 'notification', minutes: 10 }] },
+            });
             expect(event.title).toBe('Team Standup');
             expect(event.description).toBe('Daily sync');
             expect(event.location).toBe('Room A');
-            expect(new Date(event.startTime).getTime()).toBe(1741773600 * 1000);
-            expect(new Date(event.endTime).getTime()).toBe(1741777200 * 1000);
+            expect(event.startTime).toEqual(ONE_HOUR.startTime);
+            expect(event.endTime).toEqual(ONE_HOUR.endTime);
             expect(event.allDay).toBe(false);
             expect(event.status).toBe('confirmed');
-            expect(event.uid).toBeDefined();
-            expect(event.uri).toContain('.ics');
-            expect(event.data!.reminders).toHaveLength(1);
-            aliceEventId = event.id;
+            expect(event.uid).toMatch(/^[0-9a-f-]{36}$/);
+            expect(event.uri).toMatch(/^[0-9a-f-]{36}\.ics$/);
+            expect(event.data?.reminders).toEqual([{ type: 'notification', minutes: 10 }]);
         });
 
         test('create event with minimal fields', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Lunch',
-                        startTime: new Date(1741780800 * 1000),
-                        endTime: new Date(1741784400 * 1000),
-                        allDay: false,
-                    }),
-                },
-            );
-            const event = await assertJson<CalendarEvent>(res);
+            const event = await newEvent(alice, calendarId, { title: 'Lunch' });
             expect(event.title).toBe('Lunch');
             expect(event.description).toBeNull();
             expect(event.location).toBeNull();
@@ -261,63 +210,32 @@ describe('Calendar', () => {
         });
 
         test('update event partially', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${aliceEventId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ title: 'Team Standup (updated)', location: 'Room B' }),
-                },
-            );
+            const created = await newEvent(alice, calendarId, {
+                title: 'Team Standup',
+                description: 'Daily sync',
+                location: 'Room A',
+            });
+            const res = await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${created.id}`, {
+                title: 'Team Standup (updated)',
+                location: 'Room B',
+            });
             const event = await assertJson<CalendarEvent>(res);
             expect(event.title).toBe('Team Standup (updated)');
             expect(event.location).toBe('Room B');
             expect(event.description).toBe('Daily sync');
         });
 
-        test('etag changes on update', async () => {
-            const res1 = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${aliceEventId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ title: 'Team Standup v2' }),
-                },
-            );
-            const event1 = await assertJson<CalendarEvent>(res1);
-            const etag1 = event1.etag;
-
-            const res2 = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${aliceEventId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ title: 'Team Standup v3' }),
-                },
-            );
-            const event2 = await assertJson<CalendarEvent>(res2);
-            expect(event2.etag).not.toBe(etag1);
-        });
-
         test('updating with the current etag succeeds, a stale one is rejected with 412', async () => {
-            const url = `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${aliceEventId}`;
-            const put = (body: object): Promise<Response> =>
-                authedRequest(ctx.alice.user.sessionToken, url, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body),
-                });
-            const loaded = await assertJson<CalendarEvent>(await authedRequest(ctx.alice.user.sessionToken, url));
+            const loaded = await newEvent(alice, calendarId, { title: 'Loaded' });
+            const url = `${eventsUrl(alice, calendarId)}/${loaded.id}`;
+            const put = (body: object): Promise<Response> => call(alice, 'PUT', url, body);
 
             const first = await assertJson<CalendarEvent>(await put({ title: 'Fresh', etag: loaded.etag }));
             expect(first.title).toBe('Fresh');
 
             const second = await put({ title: 'Loser', etag: loaded.etag });
             expect(second.status).toBe(412);
-            const stored = await assertJson<CalendarEvent>(await authedRequest(ctx.alice.user.sessionToken, url));
+            const stored = await assertJson<CalendarEvent>(await call(alice, 'GET', url));
             expect(stored.title).toBe('Fresh');
             expect(stored.etag).toBe(first.etag);
 
@@ -326,503 +244,214 @@ describe('Calendar', () => {
         });
 
         test('delete event', async () => {
-            const createRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'To Delete',
-                        startTime: new Date(1741780800 * 1000),
-                        endTime: new Date(1741784400 * 1000),
-                        allDay: false,
-                    }),
-                },
-            );
-            const created = await assertJson<CalendarEvent>(createRes);
+            const created = await newEvent(alice, calendarId, { title: 'To Delete' });
+            const drawn = async () => {
+                const range = `/calendar/${alice.id}/event-range/${DAY}/${DAY + 86400}`;
+                const events = await assertJson<CalendarEventOccurrence[]>(await call(alice, 'GET', range));
+                return events.some((e) => e.id === created.id);
+            };
+            expect(await drawn()).toBe(true);
 
-            const delRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${created.id}`,
-                { method: 'DELETE' },
-            );
-            expect(delRes.status).toBe(200);
-
-            const rangeRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/event-range/1741737600/1741824000`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(rangeRes);
-            expect(events.find((e: CalendarEventOccurrence) => e.id === created.id)).toBeUndefined();
+            const res = await call(alice, 'DELETE', `${eventsUrl(alice, calendarId)}/${created.id}`);
+            expect(res.status).toBe(200);
+            expect(await drawn()).toBe(false);
         });
     });
 
     describe('RRULE storage and round-trip', () => {
-        // RRULE strings are stored and transmitted as-is, so every shape a client may write comes back as it
-        // went in. ical.js owns the serialization, so the parts round-trip by meaning, not by order.
-        test('every rule shape comes back as it went in', async () => {
-            const rules = {
-                'Weekly Sync': 'FREQ=WEEKLY;BYDAY=WE',
-                'Monthly Review': 'FREQ=MONTHLY;BYMONTHDAY=15;COUNT=12',
-                'Every 3 Days': 'FREQ=DAILY;INTERVAL=3',
-                'Last Friday': 'FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-1',
-                'CalDAV Complex': 'FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=30',
-            };
-            for (const [title, rrule] of Object.entries(rules)) {
-                const res = await authedRequest(
-                    ctx.alice.user.sessionToken,
-                    `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                    {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            title,
-                            startTime: new Date(1741773600 * 1000),
-                            endTime: new Date(1741777200 * 1000),
-                            allDay: false,
-                            rrule,
-                        }),
-                    },
-                );
-                const event = await assertJson<CalendarEvent>(res);
-                expect(event.rrule!.split(';').sort()).toEqual(rrule.split(';').sort());
-                // The weekly one is the series every exception test below overrides an occurrence of.
-                if (title === 'Weekly Sync') aliceRecurringEventId = event.id;
-            }
+        let calendarId: string;
+
+        beforeAll(async () => {
+            calendarId = (await newCalendar(alice, 'Rules')).id;
+        });
+
+        // ical.js owns the serialization, so the parts of a rule round-trip by meaning, not by order.
+        test.each([
+            'FREQ=WEEKLY;BYDAY=WE',
+            'FREQ=MONTHLY;BYMONTHDAY=15;COUNT=12',
+            'FREQ=DAILY;INTERVAL=3',
+            'FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-1',
+            'FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=30',
+        ])('the rule %s comes back as it went in', async (rrule) => {
+            const event = await newEvent(alice, calendarId, { title: 'Ruled', rrule });
+            expect(event.rrule?.split(';').sort()).toEqual(rrule.split(';').sort());
         });
 
         test('non-recurring event has null rrule', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'One-off Meeting',
-                        startTime: new Date(1741773600 * 1000),
-                        endTime: new Date(1741777200 * 1000),
-                        allDay: false,
-                    }),
-                },
-            );
-            const event = await assertJson<CalendarEvent>(res);
+            const event = await newEvent(alice, calendarId, { title: 'One-off Meeting' });
             expect(event.rrule).toBeNull();
         });
     });
 
     describe('Recurrence expansion', () => {
+        let calendarId: string;
+
+        beforeAll(async () => {
+            calendarId = (await newCalendar(alice, 'Expansion')).id;
+            await newEvent(alice, calendarId, { title: 'Weekly Sync', rrule: 'FREQ=WEEKLY;BYDAY=WE' });
+        });
+
         test('weekly recurring event expands in range', async () => {
-            const from = 1741737600;
-            const to = from + 28 * 86400;
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/event-range/${from}/${to}`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(res);
-            const weeklySyncs = events.filter((e: CalendarEventOccurrence) => e.title === 'Weekly Sync');
-            expect(weeklySyncs.length).toBeGreaterThanOrEqual(2);
-            for (const e of weeklySyncs) {
-                expect(e.occurrenceDate).toBeDefined();
-            }
+            const events = await occurrencesIn(alice, calendarId, 28);
+            expect(events.map((e) => [e.title, e.occurrenceDate])).toEqual([
+                ['Weekly Sync', '2025-03-12'],
+                ['Weekly Sync', '2025-03-19'],
+                ['Weekly Sync', '2025-03-26'],
+                ['Weekly Sync', '2025-04-02'],
+            ]);
         });
 
         test('events outside range are excluded', async () => {
-            const from = 1;
-            const to = 100;
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/event-range/${from}/${to}`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(res);
-            expect(events.length).toBe(0);
+            const res = await call(alice, 'GET', `${calendarsUrl(alice)}/${calendarId}/event-range/1/100`);
+            expect(await assertJson<CalendarEventOccurrence[]>(res)).toEqual([]);
         });
     });
 
     describe('Recurrence exceptions', () => {
+        // A calendar of its own with one weekly series, and the four occurrences it draws.
+        async function weeklySeries() {
+            const calendarId = (await newCalendar(alice, 'Exceptions')).id;
+            const series = await newEvent(alice, calendarId, { title: 'Weekly Sync', rrule: 'FREQ=WEEKLY' });
+            const occurrences = await occurrencesIn(alice, calendarId, 28);
+            expect(occurrences.map((e) => e.occurrenceDate)).toEqual([
+                '2025-03-12',
+                '2025-03-19',
+                '2025-03-26',
+                '2025-04-02',
+            ]);
+            return { calendarId, series, occurrences };
+        }
+
         test('cancel a single occurrence', async () => {
-            const from = 1741737600;
-            const to = from + 28 * 86400;
-
-            const beforeRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/event-range/${from}/${to}`,
-            );
-            const beforeEvents = await assertJson<CalendarEventOccurrence[]>(beforeRes);
-            const weeklySyncs = beforeEvents.filter((e: CalendarEventOccurrence) => e.title === 'Weekly Sync');
-            expect(weeklySyncs.length).toBeGreaterThan(1);
-            const targetDate = weeklySyncs[1].occurrenceDate;
-
-            const cancelRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Weekly Sync',
-                        startTime: weeklySyncs[1].startTime,
-                        endTime: weeklySyncs[1].endTime,
-                        allDay: false,
-                        parentEventId: aliceRecurringEventId,
-                        recurrenceDate: targetDate,
-                        status: 'cancelled',
-                    }),
-                },
-            );
-            expect(cancelRes.status).toBe(200);
-
-            const afterRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/event-range/${from}/${to}`,
-            );
-            const afterEvents = await assertJson<CalendarEventOccurrence[]>(afterRes);
-            const afterSyncs = afterEvents.filter(
-                (e: CalendarEventOccurrence) =>
-                    e.title === 'Weekly Sync' && e.occurrenceDate === targetDate && !e.parentEventId,
-            );
-            expect(afterSyncs.length).toBe(0);
+            const { calendarId, series, occurrences } = await weeklySeries();
+            await newEvent(alice, calendarId, {
+                title: 'Weekly Sync',
+                startTime: occurrences[1].startTime,
+                endTime: occurrences[1].endTime,
+                parentEventId: series.id,
+                recurrenceDate: '2025-03-19',
+                status: 'cancelled',
+            });
+            const after = await occurrencesIn(alice, calendarId, 28);
+            expect(after.map((e) => e.occurrenceDate)).toEqual(['2025-03-12', '2025-03-26', '2025-04-02']);
         });
 
         test('modify a single occurrence', async () => {
-            const from = 1741737600;
-            const to = from + 28 * 86400;
-
-            const beforeRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/event-range/${from}/${to}`,
-            );
-            const beforeEvents = await assertJson<CalendarEventOccurrence[]>(beforeRes);
-            const weeklySyncs = beforeEvents.filter(
-                (e: CalendarEventOccurrence) => e.title === 'Weekly Sync' && !e.parentEventId,
-            );
-            expect(weeklySyncs.length).toBeGreaterThan(0);
-            const first = weeklySyncs[0];
-
-            const modRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Weekly Sync (moved)',
-                        startTime: new Date(new Date(first.startTime).getTime() + 3600_000),
-                        endTime: new Date(new Date(first.endTime).getTime() + 3600_000),
-                        allDay: false,
-                        parentEventId: aliceRecurringEventId,
-                        recurrenceDate: first.occurrenceDate,
-                    }),
-                },
-            );
-            expect(modRes.status).toBe(200);
-
-            const afterRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/event-range/${from}/${to}`,
-            );
-            const afterEvents = await assertJson<CalendarEventOccurrence[]>(afterRes);
-            const modified = findOrFail(afterEvents, (e) => e.title === 'Weekly Sync (moved)');
-            expect(new Date(modified.startTime).getTime()).toBe(new Date(first.startTime).getTime() + 3600_000);
+            const { calendarId, series, occurrences } = await weeklySeries();
+            await newEvent(alice, calendarId, {
+                title: 'Weekly Sync (moved)',
+                startTime: later(occurrences[0].startTime, 3600_000),
+                endTime: later(occurrences[0].endTime, 3600_000),
+                parentEventId: series.id,
+                recurrenceDate: '2025-03-12',
+            });
+            const after = await occurrencesIn(alice, calendarId, 28);
+            expect(after.map((e) => [e.title, e.startTime.toISOString()]).sort()).toEqual([
+                ['Weekly Sync (moved)', '2025-03-12T11:00:00.000Z'],
+                ['Weekly Sync', '2025-03-19T10:00:00.000Z'],
+                ['Weekly Sync', '2025-03-26T10:00:00.000Z'],
+                ['Weekly Sync', '2025-04-02T10:00:00.000Z'],
+            ]);
         });
-    });
 
-    describe('Delete modified exception', () => {
         test('cancelling a modified exception hides it instead of resurfacing original', async () => {
-            const from = 1741737600;
-            const to = from + 28 * 86400;
-
-            // Create a weekly recurring event
-            const createRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Exception Delete Test',
-                        startTime: new Date((from + 3600) * 1000),
-                        endTime: new Date((from + 7200) * 1000),
-                        allDay: false,
-                        rrule: 'FREQ=WEEKLY;COUNT=4',
-                    }),
-                },
-            );
-            const parent = await assertJson<CalendarEvent>(createRes);
-
-            // Get the first occurrence
-            const eventsRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/event-range/${from}/${to}`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(eventsRes);
-            const firstOcc = findOrFail(events, (e) => e.title === 'Exception Delete Test');
-
-            // Modify the first occurrence (create exception)
-            const modRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Exception Delete Test (modified)',
-                        startTime: new Date(new Date(firstOcc.startTime).getTime() + 1800_000),
-                        endTime: new Date(new Date(firstOcc.endTime).getTime() + 1800_000),
-                        allDay: false,
-                        parentEventId: parent.id,
-                        recurrenceDate: firstOcc.occurrenceDate,
-                    }),
-                },
-            );
-            const exception = await assertJson<CalendarEvent>(modRes);
-
-            // Now cancel the exception (simulate "delete this" on a modified occurrence)
-            const cancelRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${exception.id}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ status: 'cancelled' }),
-                },
-            );
-            expect(cancelRes.status).toBe(200);
-
-            // The occurrence should be gone — not resurfaced as the original
-            const afterRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/event-range/${from}/${to}`,
-            );
-            const afterEvents = await assertJson<CalendarEventOccurrence[]>(afterRes);
-            const remaining = afterEvents.filter(
-                (e: CalendarEventOccurrence) =>
-                    e.title === 'Exception Delete Test' || e.title === 'Exception Delete Test (modified)',
-            );
-            // Should have 3 occurrences (4 total - 1 canceled), not 4
-            expect(remaining.length).toBe(3);
-            expect(
-                remaining.find((e: CalendarEventOccurrence) => e.occurrenceDate === firstOcc.occurrenceDate),
-            ).toBeUndefined();
+            const { calendarId, series, occurrences } = await weeklySeries();
+            const exception = await newEvent(alice, calendarId, {
+                title: 'Weekly Sync (modified)',
+                startTime: later(occurrences[0].startTime, 1800_000),
+                endTime: later(occurrences[0].endTime, 1800_000),
+                parentEventId: series.id,
+                recurrenceDate: '2025-03-12',
+            });
+            // What "delete this event" sends for an occurrence that was modified before.
+            const res = await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${exception.id}`, {
+                status: 'cancelled',
+            });
+            expect(res.status).toBe(200);
+            const after = await occurrencesIn(alice, calendarId, 28);
+            expect(after.map((e) => e.occurrenceDate)).toEqual(['2025-03-19', '2025-03-26', '2025-04-02']);
         });
     });
 
     describe('This and following operations', () => {
-        let thisFollowingEventId = '';
-
-        test('setup: create a daily recurring event for this-and-following tests', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Daily Standup',
-                        startTime: new Date(1741773600 * 1000),
-                        endTime: new Date(1741777200 * 1000),
-                        allDay: false,
-                        rrule: 'FREQ=DAILY',
-                    }),
-                },
-            );
-            const event = await assertJson<CalendarEvent>(res);
-            thisFollowingEventId = event.id;
-        });
-
         test('delete this and following: truncate RRULE with UNTIL removes future occurrences', async () => {
-            const from = 1741737600;
-            const to = from + 14 * 86400;
+            const calendarId = (await newCalendar(alice, 'Truncated')).id;
+            const series = await newEvent(alice, calendarId, { title: 'Daily Standup', rrule: 'FREQ=DAILY' });
+            expect(await occurrencesIn(alice, calendarId, 14)).toHaveLength(14);
 
-            const beforeRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/event-range/${from}/${to}`,
-            );
-            const beforeEvents = await assertJson<CalendarEventOccurrence[]>(beforeRes);
-            const standups = beforeEvents.filter((e: CalendarEventOccurrence) => e.title === 'Daily Standup');
-            expect(standups.length).toBeGreaterThanOrEqual(10);
-
-            const cutoffOcc = standups[5];
-            const cutoffDate = new Date(`${cutoffOcc.occurrenceDate}T00:00:00Z`);
-            const untilDate = new Date(cutoffDate);
-            untilDate.setUTCDate(untilDate.getUTCDate() - 1);
-            untilDate.setUTCHours(23, 59, 59, 0);
-            const untilStr = untilDate
-                .toISOString()
-                .replace(/[-:]/g, '')
-                .replace(/\.\d{3}/, '');
-
-            const truncatedRRule = `FREQ=DAILY;UNTIL=${untilStr}`;
-            const updateRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${thisFollowingEventId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ rrule: truncatedRRule }),
-                },
-            );
-            expect(updateRes.status).toBe(200);
-
-            const afterRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/event-range/${from}/${to}`,
-            );
-            const afterEvents = await assertJson<CalendarEventOccurrence[]>(afterRes);
-            const afterStandups = afterEvents.filter((e: CalendarEventOccurrence) => e.title === 'Daily Standup');
-            expect(afterStandups.length).toBe(5);
-            for (const s of afterStandups) {
-                expect(s.occurrenceDate < cutoffOcc.occurrenceDate).toBe(true);
-            }
+            // Deleted from 17 March on, so the rule ends with the day before it.
+            const res = await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${series.id}`, {
+                rrule: 'FREQ=DAILY;UNTIL=20250316T235959Z',
+            });
+            expect(res.status).toBe(200);
+            const after = await occurrencesIn(alice, calendarId, 14);
+            expect(after.map((e) => e.occurrenceDate)).toEqual([
+                '2025-03-12',
+                '2025-03-13',
+                '2025-03-14',
+                '2025-03-15',
+                '2025-03-16',
+            ]);
         });
 
         test('edit this and following: truncate parent + create new series', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Weekly Review',
-                        startTime: new Date(1741773600 * 1000),
-                        endTime: new Date(1741777200 * 1000),
-                        allDay: false,
-                        rrule: 'FREQ=WEEKLY;BYDAY=WE',
-                    }),
-                },
-            );
-            const parentEvent = await assertJson<CalendarEvent>(res);
+            const calendarId = (await newCalendar(alice, 'Split')).id;
+            const rrule = 'FREQ=WEEKLY;BYDAY=WE';
+            const series = await newEvent(alice, calendarId, { title: 'Weekly Review', rrule });
+            expect(await occurrencesIn(alice, calendarId, 42)).toHaveLength(6);
 
-            const from = 1741737600;
-            const to = from + 42 * 86400;
-            const beforeRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/event-range/${from}/${to}`,
-            );
-            const beforeEvents = await assertJson<CalendarEventOccurrence[]>(beforeRes);
-            const reviews = beforeEvents.filter((e: CalendarEventOccurrence) => e.title === 'Weekly Review');
-            expect(reviews.length).toBeGreaterThanOrEqual(4);
+            // Edited from 26 March on: the old series ends the day before, and a new one starts an hour later.
+            const res = await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${series.id}`, {
+                rrule: `${rrule};UNTIL=20250325T235959Z`,
+            });
+            expect(res.status).toBe(200);
+            await newEvent(alice, calendarId, {
+                title: 'Weekly Review (updated)',
+                startTime: new Date('2025-03-26T11:00:00Z'),
+                endTime: new Date('2025-03-26T12:00:00Z'),
+                rrule,
+            });
 
-            const cutoffOcc = reviews[2];
-            const cutoffDate = new Date(`${cutoffOcc.occurrenceDate}T00:00:00Z`);
-            const untilDate = new Date(cutoffDate);
-            untilDate.setUTCDate(untilDate.getUTCDate() - 1);
-            untilDate.setUTCHours(23, 59, 59, 0);
-            const untilStr = untilDate
-                .toISOString()
-                .replace(/[-:]/g, '')
-                .replace(/\.\d{3}/, '');
-            const truncatedRRule = `FREQ=WEEKLY;BYDAY=WE;UNTIL=${untilStr}`;
-
-            const updateRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${parentEvent.id}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ rrule: truncatedRRule }),
-                },
-            );
-            expect(updateRes.status).toBe(200);
-
-            const newRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Weekly Review (updated)',
-                        startTime: new Date(new Date(cutoffOcc.startTime).getTime() + 3600_000),
-                        endTime: new Date(new Date(cutoffOcc.endTime).getTime() + 3600_000),
-                        allDay: false,
-                        rrule: 'FREQ=WEEKLY;BYDAY=WE',
-                    }),
-                },
-            );
-            expect(newRes.status).toBe(200);
-
-            const afterRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/event-range/${from}/${to}`,
-            );
-            const afterEvents = await assertJson<CalendarEventOccurrence[]>(afterRes);
-            const oldReviews = afterEvents.filter((e: CalendarEventOccurrence) => e.title === 'Weekly Review');
-            const newReviews = afterEvents.filter(
-                (e: CalendarEventOccurrence) => e.title === 'Weekly Review (updated)',
-            );
-            expect(oldReviews.length).toBe(2);
-            expect(newReviews.length).toBeGreaterThanOrEqual(3);
+            const after = await occurrencesIn(alice, calendarId, 42);
+            const startsOf = (title: string) =>
+                after.filter((e) => e.title === title).map((e) => e.startTime.toISOString());
+            expect(startsOf('Weekly Review')).toEqual(['2025-03-12T10:00:00.000Z', '2025-03-19T10:00:00.000Z']);
+            expect(startsOf('Weekly Review (updated)')).toEqual([
+                '2025-03-26T11:00:00.000Z',
+                '2025-04-02T11:00:00.000Z',
+                '2025-04-09T11:00:00.000Z',
+                '2025-04-16T11:00:00.000Z',
+            ]);
         });
     });
 
     describe('Sharing', () => {
-        let sharedCalendarId: string;
+        // A calendar of Alice with one event, shared as `shares` says.
+        async function sharedCalendar(...shares: { targetId: string; permission: string }[]) {
+            const calendarId = (await newCalendar(alice, 'Shared Cal')).id;
+            const event = await newEvent(alice, calendarId, { title: 'Shared Event' });
+            await shareWith(alice, calendarId, shares);
+            return { calendarId, event, eventUrl: `${eventsUrl(alice, calendarId)}/${event.id}` };
+        }
+        const grant = (user: TestUser, permission: string) => ({ targetId: user.email, permission });
 
-        test('share calendar with Bob', async () => {
-            const createRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name: 'Shared Cal', color: '#ea4335' }),
-                },
-            );
-            const cal = await assertJson<CalendarItem>(createRes);
-            sharedCalendarId = cal.id;
+        const readRange = (reader: TestUser, calendarId: string) =>
+            call(reader, 'GET', `${calendarsUrl(alice)}/${calendarId}/event-range/${DAY}/${DAY + 86400}`);
 
-            const createEventRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Shared Event',
-                        startTime: new Date(1741773600 * 1000),
-                        endTime: new Date(1741777200 * 1000),
-                        allDay: false,
-                    }),
-                },
-            );
-            expect(createEventRes.status).toBe(200);
-
-            const shareRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        shares: [{ targetId: ctx.bob.user.email, permission: 'read' }],
-                    }),
-                },
-            );
-            expect(shareRes.status).toBe(200);
-        });
+        const createAs = (writer: TestUser, calendarId: string) =>
+            call(writer, 'POST', eventsUrl(alice, calendarId), { ...ONE_HOUR, title: 'Bob Event' });
 
         test('Bob sees shared calendar in shared list', async () => {
-            const res = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`);
-            const shared = await assertJson<SharedCalendar[]>(res);
-            const found = findOrFail(shared, (s) => s.calendarId === sharedCalendarId);
+            const { calendarId } = await sharedCalendar(grant(bob, 'read'));
+            const found = findOrFail(await sharedWith(bob), (s) => s.calendarId === calendarId);
             expect(found.calendarName).toBe('Shared Cal');
             expect(found.permission).toBe('read');
         });
 
         test("an update to Bob's entry changes only the fields he sent", async () => {
-            const shared = await assertJson<SharedCalendar[]>(
-                await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`),
-            );
-            const entry = findOrFail(shared, (s) => s.calendarId === sharedCalendarId);
-            const put = (id: string, body: Record<string, unknown>) =>
-                authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared/${id}`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body),
-                });
+            const { calendarId } = await sharedCalendar(grant(bob, 'read'));
+            const entry = findOrFail(await sharedWith(bob), (s) => s.calendarId === calendarId);
+            const put = (id: string, body: object) => call(bob, 'PUT', `/calendar/${bob.id}/shared/${id}`, body);
 
             const colored = await assertJson<SharedCalendar>(await put(entry.id, { color: '#34a853' }));
             expect(colored.color).toBe('#34a853');
@@ -836,58 +465,78 @@ describe('Calendar', () => {
             expect((await put(crypto.randomUUID(), { visible: true })).status).toBe(404);
         });
 
+        test('Bob takes one shared calendar off his list, and nobody else can', async () => {
+            const gone = await sharedCalendar(grant(bob, 'read'));
+            const kept = await sharedCalendar(grant(bob, 'read'));
+            const listed = async () => (await sharedWith(bob)).map((s) => s.calendarId);
+            const { id } = findOrFail(await sharedWith(bob), (s) => s.calendarId === gone.calendarId);
+            const guest = await createTestGuest('Calendar Guest');
+
+            for (const [who, owner, message] of [
+                [charlie, bob, 'ownerId does not match'],
+                [guest, bob, 'Guests cannot access'],
+                [guest, guest, 'Guests cannot access'],
+            ] as const) {
+                const refused = await call(who, 'DELETE', `/calendar/${owner.id}/shared/${id}`);
+                expect(refused.status).toBe(403);
+                expect(await refused.text()).toContain(message);
+            }
+            expect(await listed()).toEqual(expect.arrayContaining([gone.calendarId, kept.calendarId]));
+
+            expect((await call(bob, 'DELETE', `/calendar/${bob.id}/shared/${id}`)).status).toBe(200);
+            const after = await listed();
+            expect(after).not.toContain(gone.calendarId);
+            expect(after).toContain(kept.calendarId);
+        });
+
+        test('only somebody who may write a calendar sees who else it is shared with', async () => {
+            const { calendarId } = await sharedCalendar(grant(bob, 'write'), grant(charlie, 'read'));
+            const accessOf = async (user: TestUser) =>
+                assertJson(await call(user, 'GET', `${calendarsUrl(alice)}/${calendarId}/access`));
+            const shares = [
+                { targetId: testRef(bob.id), permission: 'write' },
+                { targetId: testRef(charlie.id), permission: 'read' },
+            ];
+            expect(await accessOf(alice)).toEqual({ ownerUserId: alice.id, shares });
+            expect(await accessOf(bob)).toEqual({ ownerUserId: alice.id, shares });
+            expect(await accessOf(charlie)).toEqual({ ownerUserId: alice.id, shares: [] });
+        });
+
+        const notificationsOf = async (user: TestUser) =>
+            assertJson<Notification[]>(await call(user, 'GET', `/notifications/${user.id}`));
+
         test('Bob gets a calendar-share notification with the actor display name', async () => {
-            const notifs = await assertJson<Notification[]>(
-                await authedRequest(ctx.bob.user.sessionToken, `/notifications/${ctx.bob.user.id}`),
-            );
-            const shared = notifs.find((n) => n.tag === `calendar-share:${sharedCalendarId}:${ctx.alice.user.id}`);
-            expect(shared?.title).toBe(`${ctx.alice.user.name} shared a calendar`);
-            expect(shared?.actor).toBe(testRef(ctx.alice.user.id));
-            expect(shared?.body).toBe('Shared Cal');
+            const { calendarId } = await sharedCalendar(grant(bob, 'read'));
+            const tag = `calendar-share:${calendarId}:${alice.id}`;
+            const shared = findOrFail(await notificationsOf(bob), (n) => n.tag === tag);
+            expect(shared.title).toBe(`${alice.name} shared a calendar`);
+            expect(shared.actor).toBe(testRef(alice.id));
+            expect(shared.body).toBe('Shared Cal');
         });
 
         test('a share change tells Bob again only when it raises his access', async () => {
-            const asAlice = (path: string, method: string, body: object) =>
-                authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars${path}`, {
-                    method,
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body),
-                });
-            const cal = await assertJson<CalendarItem>(await asAlice('', 'POST', { name: 'Reshared Cal' }));
-            const share = async (shares: object[]) =>
-                expect((await asAlice(`/${cal.id}`, 'PUT', { shares })).status).toBe(200);
+            const cal = await newCalendar(alice, 'Reshared Cal');
             const bobsRow = async () =>
-                (
-                    await assertJson<Notification[]>(
-                        await authedRequest(ctx.bob.user.sessionToken, `/notifications/${ctx.bob.user.id}`),
-                    )
-                ).find((n) => n.tag === `calendar-share:${cal.id}:${ctx.alice.user.id}`);
-            const bob = { targetId: ctx.bob.user.email, permission: 'read' };
+                findOrFail(await notificationsOf(bob), (n) => n.tag === `calendar-share:${cal.id}:${alice.id}`);
 
-            await share([bob]);
-            const first = await bobsRow();
-            if (!first) throw new Error('Bob got no share notification');
-            const marked = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/notifications/${ctx.bob.user.id}/${first.id}/read`,
-                { method: 'PATCH' },
-            );
+            await shareWith(alice, cal.id, [grant(bob, 'read')]);
+            const marked = await call(bob, 'PATCH', `/notifications/${bob.id}/${(await bobsRow()).id}/read`);
             expect(marked.status).toBe(200);
 
-            await share([bob, { targetId: ctx.charlie.user.email, permission: 'read' }]);
-            expect((await bobsRow())?.read).toBe(true);
+            await shareWith(alice, cal.id, [grant(bob, 'read'), grant(charlie, 'read')]);
+            expect((await bobsRow()).read).toBe(true);
 
-            await share([{ ...bob, permission: 'write' }]);
-            expect((await bobsRow())?.read).toBe(false);
+            await shareWith(alice, cal.id, [grant(bob, 'write')]);
+            expect((await bobsRow()).read).toBe(false);
         });
 
         test('a share notice with no actor names nobody', async () => {
-            const bobHome = await getHome(ctx.bob.user.id);
+            const bobHome = await getHome(bob.id);
             const calendarId = crypto.randomUUID();
             const persist = spyOn(bobHome.notifications, 'persist');
             try {
-                await bobHome.calendar.receiveShare(ctx.alice.user.id, calendarId, 'Actorless Cal', 'read');
-                await bobHome.calendar.removeShare(ctx.alice.user.id, calendarId);
+                await bobHome.calendar.receiveShare(alice.id, calendarId, 'Actorless Cal', 'read');
+                await bobHome.calendar.removeShare(alice.id, calendarId);
                 const notices = persist.mock.calls.map((call) => call[0]).filter((n) => n.body === 'Actorless Cal');
                 expect(notices.map((n) => n.title)).toEqual(['Calendar shared with you', 'Access removed']);
             } finally {
@@ -896,1413 +545,583 @@ describe('Calendar', () => {
         });
 
         test('Bob can read events from shared calendar', async () => {
-            const res = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}/event-range/1741737600/1741824000`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(res);
-            expect(events.length).toBeGreaterThan(0);
-            expect(events[0].title).toBe('Shared Event');
+            const { calendarId, event } = await sharedCalendar(grant(bob, 'read'));
+            const events = await assertJson<CalendarEventOccurrence[]>(await readRange(bob, calendarId));
+            expect(events.map((e) => [e.id, e.title])).toEqual([[event.id, 'Shared Event']]);
         });
 
         test('Bob cannot write to read-only shared calendar', async () => {
-            const res = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Bob Event',
-                        startTime: new Date(1741773600 * 1000),
-                        endTime: new Date(1741777200 * 1000),
-                        allDay: false,
-                    }),
-                },
-            );
-            expect(res.status).toBe(403);
+            const { calendarId } = await sharedCalendar(grant(bob, 'read'));
+            expect((await createAs(bob, calendarId)).status).toBe(403);
         });
 
         test('Charlie has no access to shared calendar', async () => {
-            const res = await authedRequest(
-                ctx.charlie.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}/event-range/1741737600/1741824000`,
-            );
-            expect(res.status).toBe(403);
+            const { calendarId } = await sharedCalendar(grant(bob, 'read'));
+            expect((await readRange(charlie, calendarId)).status).toBe(403);
         });
 
         test('upgrade Bob to write permission', async () => {
-            const shareRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        shares: [{ targetId: ctx.bob.user.email, permission: 'write' }],
-                    }),
-                },
-            );
-            expect(shareRes.status).toBe(200);
-
-            const writeRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Bob Event',
-                        startTime: new Date(1741780800 * 1000),
-                        endTime: new Date(1741784400 * 1000),
-                        allDay: false,
-                    }),
-                },
-            );
-            expect(writeRes.status).toBe(200);
-            const event = await assertJson<CalendarEvent>(writeRes);
-            expect(event.title).toBe('Bob Event');
+            const { calendarId } = await sharedCalendar(grant(bob, 'read'));
+            await shareWith(alice, calendarId, [grant(bob, 'write')]);
+            expect((await assertJson<CalendarEvent>(await createAs(bob, calendarId))).title).toBe('Bob Event');
         });
 
         test('Bob can update event on shared calendar with write permission', async () => {
-            const eventsRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}/event-range/1741737600/1741824000`,
+            const { eventUrl } = await sharedCalendar(grant(bob, 'write'));
+            const updated = await assertJson<CalendarEvent>(
+                await call(bob, 'PUT', eventUrl, { title: 'Bob Event Updated' }),
             );
-            const events = await assertJson<CalendarEventOccurrence[]>(eventsRes);
-            const bobEvent = findOrFail(events, (e) => e.title === 'Bob Event');
-
-            const updateRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}/events/${bobEvent.id}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ title: 'Bob Event Updated' }),
-                },
-            );
-            const updated = await assertJson<CalendarEvent>(updateRes);
             expect(updated.title).toBe('Bob Event Updated');
         });
 
         test('Bob can delete event on shared calendar with write permission', async () => {
-            const eventsRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}/event-range/1741737600/1741824000`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(eventsRes);
-            const bobEvent = findOrFail(events, (e) => e.title === 'Bob Event Updated');
-
-            const deleteRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}/events/${bobEvent.id}`,
-                {
-                    method: 'DELETE',
-                },
-            );
-            expect(deleteRes.status).toBe(200);
+            const { eventUrl } = await sharedCalendar(grant(bob, 'write'));
+            expect((await call(bob, 'DELETE', eventUrl)).status).toBe(200);
+            expect((await call(alice, 'GET', eventUrl)).status).toBe(404);
         });
 
         test('read-only user cannot update or delete shared events', async () => {
-            const shareRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        shares: [
-                            { targetId: ctx.bob.user.email, permission: 'write' },
-                            { targetId: ctx.charlie.user.email, permission: 'read' },
-                        ],
-                    }),
-                },
-            );
-            expect(shareRes.status).toBe(200);
-
-            const eventsRes = await authedRequest(
-                ctx.charlie.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}/event-range/1741737600/1741824000`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(eventsRes);
-            expect(events.length).toBeGreaterThan(0);
-            const eventId = events[0].id;
-
-            const updateRes = await authedRequest(
-                ctx.charlie.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}/events/${eventId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ title: 'Hacked' }),
-                },
-            );
-            expect(updateRes.status).toBe(403);
-
-            const deleteRes = await authedRequest(
-                ctx.charlie.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}/events/${eventId}`,
-                {
-                    method: 'DELETE',
-                },
-            );
-            expect(deleteRes.status).toBe(403);
+            const { eventUrl } = await sharedCalendar(grant(bob, 'write'), grant(charlie, 'read'));
+            expect((await call(charlie, 'PUT', eventUrl, { title: 'Hacked' })).status).toBe(403);
+            expect((await call(charlie, 'DELETE', eventUrl)).status).toBe(403);
+            const stored = await assertJson<CalendarEvent>(await call(alice, 'GET', eventUrl));
+            expect(stored.title).toBe('Shared Event');
         });
 
         test('created event has createByUserId set', async () => {
-            const createRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Bob Created Event',
-                        startTime: new Date(1741780800 * 1000),
-                        endTime: new Date(1741784400 * 1000),
-                        allDay: false,
-                    }),
-                },
-            );
-            const event = await assertJson<CalendarEvent>(createRes);
-            expect(event.createByUserId).toBe(testRef(ctx.bob.user.id));
+            const { calendarId } = await sharedCalendar(grant(bob, 'write'));
+            const event = await assertJson<CalendarEvent>(await createAs(bob, calendarId));
+            expect(event.createByUserId).toBe(testRef(bob.id));
         });
 
         test('free-busy permission returns only time blocks', async () => {
-            const shareRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        shares: [
-                            { targetId: ctx.bob.user.email, permission: 'write' },
-                            { targetId: ctx.charlie.user.email, permission: 'free-busy' },
-                        ],
-                    }),
-                },
-            );
-            expect(shareRes.status).toBe(200);
+            const { calendarId } = await sharedCalendar(grant(bob, 'write'), grant(charlie, 'free-busy'));
+            const blocks = await assertJson<FreeBusyBlock[]>(await readRange(charlie, calendarId));
+            expect(blocks).toEqual([{ ...ONE_HOUR, status: 'confirmed' }]);
+        });
 
-            const res = await authedRequest(
-                ctx.charlie.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}/event-range/1741737600/1741824000`,
-            );
-            const blocks = await assertJson<FreeBusyBlock[]>(res);
-            expect(blocks.length).toBeGreaterThan(0);
-            expect(blocks[0].startTime).toBeDefined();
-            expect(blocks[0].endTime).toBeDefined();
-            expect('title' in blocks[0]).toBe(false);
-            expect('description' in blocks[0]).toBe(false);
+        test('free-busy permission hides a cancelled event and refuses to open any', async () => {
+            const { calendarId, eventUrl } = await sharedCalendar(grant(charlie, 'free-busy'));
+            await newEvent(alice, calendarId, { title: 'Called off', status: 'cancelled' });
+            const own = await assertJson<CalendarEventOccurrence[]>(await readRange(alice, calendarId));
+            expect(own.map((e) => e.status).sort()).toEqual(['cancelled', 'confirmed']);
+            const blocks = await assertJson<FreeBusyBlock[]>(await readRange(charlie, calendarId));
+            expect(blocks.map((b) => b.status)).toEqual(['confirmed']);
+
+            const opened = await call(charlie, 'GET', eventUrl);
+            expect(opened.status).toBe(403);
+            expect(await opened.text()).toContain('Read permission required');
         });
 
         test('unshare removes from Bob shared list', async () => {
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalendarId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ shares: [] }),
-                },
-            );
-
-            const res = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`);
-            const shared = await assertJson<SharedCalendar[]>(res);
-            expect(shared.find((s: SharedCalendar) => s.calendarId === sharedCalendarId)).toBeUndefined();
+            const { calendarId } = await sharedCalendar(grant(bob, 'read'));
+            const listed = async () => (await sharedWith(bob)).some((s) => s.calendarId === calendarId);
+            expect(await listed()).toBe(true);
+            await shareWith(alice, calendarId, []);
+            expect(await listed()).toBe(false);
         });
 
         test('deleting a shared calendar removes it from Bob and tells him', async () => {
-            const asAlice = (path: string, init: RequestInit) =>
-                authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars${path}`, init);
-            const bobsShared = async () =>
-                assertJson<SharedCalendar[]>(
-                    await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`),
-                );
-            const cal = await assertJson<CalendarItem>(
-                await asAlice('', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name: 'Deleted Shared Cal' }),
-                }),
-            );
-            const shareRes = await asAlice(`/${cal.id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ shares: [{ targetId: ctx.bob.user.email, permission: 'write' }] }),
-            });
-            expect(shareRes.status).toBe(200);
-            expect(findOrFail(await bobsShared(), (s) => s.calendarId === cal.id).permission).toBe('write');
+            const name = `Deleted ${crypto.randomUUID()}`;
+            const cal = await newCalendar(alice, name);
+            await shareWith(alice, cal.id, [grant(bob, 'write')]);
+            expect(findOrFail(await sharedWith(bob), (s) => s.calendarId === cal.id).permission).toBe('write');
 
-            expect((await asAlice(`/${cal.id}`, { method: 'DELETE' })).status).toBe(200);
+            expect((await call(alice, 'DELETE', `${calendarsUrl(alice)}/${cal.id}`)).status).toBe(200);
 
-            expect((await bobsShared()).find((s) => s.calendarId === cal.id)).toBeUndefined();
-            const notifs = await assertJson<Notification[]>(
-                await authedRequest(ctx.bob.user.sessionToken, `/notifications/${ctx.bob.user.id}`),
+            expect((await sharedWith(bob)).find((s) => s.calendarId === cal.id)).toBeUndefined();
+            const removed = findOrFail(
+                await notificationsOf(bob),
+                (n) => n.type === 'calendar-unshare' && n.body === name,
             );
-            const removed = findOrFail(notifs, (n) => n.type === 'calendar-unshare' && n.body === 'Deleted Shared Cal');
-            expect(removed.title).toBe(`${ctx.alice.user.name} removed your access`);
+            expect(removed.title).toBe(`${alice.name} removed your access`);
         });
 
         test('an unshare that never reached Bob leaves his list at the next sync Alice answers', async () => {
-            const asAlice = (path: string, init: RequestInit) =>
-                authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars${path}`, init);
-            const bobsShared = async () =>
-                assertJson<SharedCalendar[]>(
-                    await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/shared`),
-                );
-            const share = (calendarId: string, shares: object[]) =>
-                asAlice(`/${calendarId}`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ shares }),
-                });
-            const cal = await assertJson<CalendarItem>(
-                await asAlice('', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name: 'Lost Unshare Cal' }),
-                }),
-            );
-            expect((await share(cal.id, [{ targetId: ctx.bob.user.email, permission: 'read' }])).status).toBe(200);
-            expect((await bobsShared()).some((s) => s.calendarId === cal.id)).toBe(true);
+            const { calendarId } = await sharedCalendar(grant(bob, 'read'));
+            const listed = async () => (await sharedWith(bob)).some((s) => s.calendarId === calendarId);
+            expect(await listed()).toBe(true);
 
-            const bobHome = await getHome(ctx.bob.user.id);
+            const bobHome = await getHome(bob.id);
             const lost = spyOn(bobHome.calendar, 'removeShare').mockRejectedValue(new Error('lost'));
             const errors = spyOn(console, 'error').mockImplementation(() => {});
             try {
-                expect((await share(cal.id, [])).status).toBe(200);
-                expect(lost).toHaveBeenCalled();
+                await shareWith(alice, calendarId, []);
+                await drainHomeDeliveries();
+                expect(lost).toHaveBeenCalledTimes(1);
 
                 // A sync that Alice's home gives no answer to keeps the entry.
-                markHomeRestoring(ctx.alice.user.id);
+                markHomeRestoring(alice.id);
                 try {
-                    expect((await bobsShared()).some((s) => s.calendarId === cal.id)).toBe(true);
+                    expect(await listed()).toBe(true);
                 } finally {
-                    clearHomeRestoring(ctx.alice.user.id);
+                    clearHomeRestoring(alice.id);
                 }
             } finally {
                 lost.mockRestore();
                 errors.mockRestore();
             }
 
-            expect((await bobsShared()).some((s) => s.calendarId === cal.id)).toBe(false);
+            expect(await listed()).toBe(false);
         });
     });
 
-    describe('Cross-calendar write escalation (IDOR)', () => {
-        let sharedCalId: string; // calendar A — Bob has write
-        let privateCalId: string; // calendar B — Bob has no access
-        let privateEventId: string;
+    describe('A write share on one calendar', () => {
+        let sharedCalId: string;
+        let privateCalId: string;
 
         beforeAll(async () => {
-            const aRes = await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'IDOR Shared A', color: '#ea4335' }),
-            });
-            sharedCalId = (await assertJson<CalendarItem>(aRes)).id;
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ shares: [{ targetId: ctx.bob.user.email, permission: 'write' }] }),
-                },
-            );
-
-            const bRes = await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'IDOR Private B', color: '#4285f4' }),
-            });
-            privateCalId = (await assertJson<CalendarItem>(bRes)).id;
-            const evRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${privateCalId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Alice Private Event',
-                        startTime: new Date(1741773600 * 1000),
-                        endTime: new Date(1741777200 * 1000),
-                        allDay: false,
-                    }),
-                },
-            );
-            privateEventId = (await assertJson<CalendarEvent>(evRes)).id;
+            sharedCalId = (await newCalendar(alice, 'Bob writes here')).id;
+            await shareWith(alice, sharedCalId, [{ targetId: bob.email, permission: 'write' }]);
+            privateCalId = (await newCalendar(alice, 'Bob has no access')).id;
         });
 
-        test('write-share on A cannot update an event living in B', async () => {
-            const res = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalId}/events/${privateEventId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ title: 'Hijacked' }),
-                },
-            );
+        const readAsAlice = async (id: string) =>
+            assertJson<CalendarEvent>(await call(alice, 'GET', `${eventsUrl(alice, privateCalId)}/${id}`));
+
+        test('cannot update an event living in another calendar', async () => {
+            const { id } = await newEvent(alice, privateCalId, { title: 'Alice Private Event' });
+            const res = await call(bob, 'PUT', `${eventsUrl(alice, sharedCalId)}/${id}`, { title: 'Hijacked' });
             expect(res.status).toBe(404);
+            expect((await readAsAlice(id)).title).toBe('Alice Private Event');
         });
 
-        test('write-share on A cannot delete an event living in B', async () => {
-            const res = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${sharedCalId}/events/${privateEventId}`,
-                { method: 'DELETE' },
-            );
+        test('cannot delete an event living in another calendar', async () => {
+            const { id } = await newEvent(alice, privateCalId, { title: 'Alice Private Event' });
+            const res = await call(bob, 'DELETE', `${eventsUrl(alice, sharedCalId)}/${id}`);
             expect(res.status).toBe(404);
+            expect((await readAsAlice(id)).title).toBe('Alice Private Event');
         });
 
-        test('the B event is untouched after the escalation attempts', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${privateCalId}/event-range/1741737600/1741824000`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(res);
-            const evt = findOrFail(events, (e) => e.id === privateEventId);
-            expect(evt.title).toBe('Alice Private Event');
-        });
-
-        test('the owner can still edit the event via its own calId', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${privateCalId}/events/${privateEventId}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ title: 'Alice Private Event Edited' }),
-                },
-            );
-            expect(res.status).toBe(200);
-            const updated = await assertJson<CalendarEvent>(res);
-            expect(updated.title).toBe('Alice Private Event Edited');
+        test('leaves the owner free to edit the event in its own calendar', async () => {
+            const { id } = await newEvent(alice, privateCalId, { title: 'Alice Private Event' });
+            const res = await call(alice, 'PUT', `${eventsUrl(alice, privateCalId)}/${id}`, { title: 'Edited' });
+            expect((await assertJson<CalendarEvent>(res)).title).toBe('Edited');
         });
     });
 
-    describe('Cross-user isolation', () => {
-        test('Bob calendars are separate from Alice', async () => {
-            const aliceRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars`,
-            );
-            const aliceCals = await assertJson<CalendarItem[]>(aliceRes);
-
-            const bobRes = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/calendars`);
-            const bobCals = await assertJson<CalendarItem[]>(bobRes);
-
-            const aliceIds = new Set(aliceCals.map((c: CalendarItem) => c.id));
-            const bobIds = new Set(bobCals.map((c: CalendarItem) => c.id));
-            const overlap = [...aliceIds].filter((id) => bobIds.has(id));
-            expect(overlap.length).toBe(0);
-        });
+    test('Bob calendars are separate from Alice', async () => {
+        const aliceIds = (await calendarsOf(alice)).map((c) => c.id);
+        const bobIds = (await calendarsOf(bob)).map((c) => c.id);
+        expect(aliceIds.filter((id) => bobIds.includes(id))).toEqual([]);
     });
 
-    describe('Frontend-like event creation and range queries', () => {
-        let freshCalendarId: string;
+    describe('A range read over all calendars of the owner', () => {
+        let defaultId: string;
 
         beforeAll(async () => {
-            const res = await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/calendars`);
-            const calendars = await assertJson<CalendarItem[]>(res);
-            freshCalendarId = findOrFail(calendars, (c) => c.isDefault).id;
+            defaultId = findOrFail(await calendarsOf(bob), (c) => c.isDefault).id;
         });
 
-        test('create timed event (like FE sends) and verify occurrenceDate in range response', async () => {
-            const startTime = new Date('2026-03-10T09:00:00Z');
-            const endTime = new Date('2026-03-10T10:00:00Z');
+        const rangeOf = async (fromIso: string, toIso: string) => {
+            const [from, to] = [fromIso, toIso].map((iso) => Math.floor(Date.parse(iso) / 1000));
+            const res = await call(bob, 'GET', `/calendar/${bob.id}/event-range/${from}/${to}`);
+            return assertJson<CalendarEventOccurrence[]>(res);
+        };
+        const march = () => rangeOf('2026-03-01T00:00:00Z', '2026-03-31T23:59:59Z');
 
-            const createRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/calendars/${freshCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Morning Meeting',
-                        startTime,
-                        endTime,
-                        allDay: false,
-                        description: null,
-                        location: null,
-                        rrule: null,
-                    }),
-                },
-            );
-            const created = await assertJson<CalendarEvent>(createRes);
-            expect(created.id).toBeDefined();
+        test('a timed event is keyed by the date it starts on', async () => {
+            const created = await newEvent(bob, defaultId, {
+                title: 'Morning Meeting',
+                startTime: '2026-03-10T09:00:00Z',
+                endTime: '2026-03-10T10:00:00Z',
+                description: null,
+                location: null,
+                rrule: null,
+            });
             expect(created.title).toBe('Morning Meeting');
 
-            const from = Math.floor(new Date('2026-03-01T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-03-31T23:59:59Z').getTime() / 1000);
-            const rangeRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/event-range/${from}/${to}`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(rangeRes);
-            const found = findOrFail(events, (e) => e.id === created.id);
+            const found = findOrFail(await march(), (e) => e.id === created.id);
             expect(found.occurrenceDate).toBe('2026-03-10');
             expect(found.title).toBe('Morning Meeting');
         });
 
-        test('create all-day event (FE style: midnight UTC to next midnight UTC) and verify occurrenceDate', async () => {
-            const startTime = new Date('2026-03-15T00:00:00Z');
-            const endTime = new Date('2026-03-16T00:00:00Z');
-
-            const createRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/calendars/${freshCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'All Day Conference',
-                        startTime,
-                        endTime,
-                        allDay: true,
-                    }),
-                },
-            );
-            expect(createRes.status).toBe(200);
-
-            const from = Math.floor(new Date('2026-03-01T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-03-31T23:59:59Z').getTime() / 1000);
-            const rangeRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/event-range/${from}/${to}`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(rangeRes);
-            const found = findOrFail(events, (e) => e.title === 'All Day Conference');
+        // An all-day event runs from midnight UTC to a later midnight UTC.
+        test('an all-day event is keyed by its day', async () => {
+            const created = await newEvent(bob, defaultId, {
+                title: 'All Day Conference',
+                startTime: '2026-03-15T00:00:00Z',
+                endTime: '2026-03-16T00:00:00Z',
+                allDay: true,
+            });
+            const found = findOrFail(await march(), (e) => e.id === created.id);
             expect(found.occurrenceDate).toBe('2026-03-15');
             expect(found.allDay).toBe(true);
         });
 
-        test('create multi-day all-day event and verify occurrenceDate is start date', async () => {
-            const startTime = new Date('2026-03-20T00:00:00Z');
-            const endTime = new Date('2026-03-23T00:00:00Z');
-
-            await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/calendars/${freshCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: '3-Day Retreat',
-                        startTime,
-                        endTime,
-                        allDay: true,
-                    }),
-                },
-            );
-
-            const from = Math.floor(new Date('2026-03-01T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-03-31T23:59:59Z').getTime() / 1000);
-            const rangeRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/event-range/${from}/${to}`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(rangeRes);
-            const found = findOrFail(events, (e) => e.title === '3-Day Retreat');
-            expect(found.occurrenceDate).toBe('2026-03-20');
-        });
-
-        test('event at end of day boundary is included in correct range', async () => {
-            const startTime = new Date('2026-03-31T23:00:00Z');
-            const endTime = new Date('2026-04-01T00:30:00Z');
-
-            const createRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/calendars/${freshCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Late Night Event',
-                        startTime,
-                        endTime,
-                        allDay: false,
-                    }),
-                },
-            );
-            const created = await assertJson<CalendarEvent>(createRes);
-
-            const marchFrom = Math.floor(new Date('2026-03-01T00:00:00Z').getTime() / 1000);
-            const marchTo = Math.floor(new Date('2026-03-31T23:59:59Z').getTime() / 1000);
-            const marchRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/event-range/${marchFrom}/${marchTo}`,
-            );
-            const marchEvents = await assertJson<CalendarEventOccurrence[]>(marchRes);
-            expect(marchEvents.find((e: CalendarEventOccurrence) => e.id === created.id)).toBeDefined();
-
-            const aprilFrom = Math.floor(new Date('2026-04-01T00:00:00Z').getTime() / 1000);
-            const aprilTo = Math.floor(new Date('2026-04-30T23:59:59Z').getTime() / 1000);
-            const aprilRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/event-range/${aprilFrom}/${aprilTo}`,
-            );
-            const aprilEvents = await assertJson<CalendarEventOccurrence[]>(aprilRes);
-            expect(aprilEvents.find((e: CalendarEventOccurrence) => e.id === created.id)).toBeDefined();
-        });
-
-        test('event not in range is excluded', async () => {
-            const janFrom = Math.floor(new Date('2026-01-01T00:00:00Z').getTime() / 1000);
-            const janTo = Math.floor(new Date('2026-01-31T23:59:59Z').getTime() / 1000);
-            const res = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/event-range/${janFrom}/${janTo}`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(res);
-            const marchEvents = events.filter(
-                (e: CalendarEventOccurrence) => e.title === 'Morning Meeting' || e.title === 'All Day Conference',
-            );
-            expect(marchEvents.length).toBe(0);
-        });
-
-        test('recurring weekly event creates correct occurrences in range', async () => {
-            const startTime = new Date('2026-04-06T14:00:00Z');
-            const endTime = new Date('2026-04-06T15:00:00Z');
-
-            await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/calendars/${freshCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Weekly Standup Bob',
-                        startTime,
-                        endTime,
-                        allDay: false,
-                        rrule: 'FREQ=WEEKLY;BYDAY=MO',
-                    }),
-                },
-            );
-
-            const from = Math.floor(new Date('2026-04-01T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-04-30T23:59:59Z').getTime() / 1000);
-            const rangeRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/event-range/${from}/${to}`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(rangeRes);
-            const standups = events.filter((e: CalendarEventOccurrence) => e.title === 'Weekly Standup Bob');
-            expect(standups.length).toBeGreaterThanOrEqual(4);
-
-            const dates = standups.map((e: CalendarEventOccurrence) => e.occurrenceDate).sort();
-            expect(dates).toContain('2026-04-06');
-            expect(dates).toContain('2026-04-13');
-            expect(dates).toContain('2026-04-20');
-            expect(dates).toContain('2026-04-27');
-
-            for (const s of standups) {
-                expect(new Date(s.endTime).getTime() - new Date(s.startTime).getTime()).toBe(3600_000);
-            }
-        });
-
-        test('daily recurring event with COUNT limits occurrences', async () => {
-            const startTime = new Date('2026-05-01T10:00:00Z');
-            const endTime = new Date('2026-05-01T11:00:00Z');
-
-            await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/calendars/${freshCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Sprint Countdown',
-                        startTime,
-                        endTime,
-                        allDay: false,
-                        rrule: 'FREQ=DAILY;COUNT=5',
-                    }),
-                },
-            );
-
-            const from = Math.floor(new Date('2026-05-01T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-05-31T23:59:59Z').getTime() / 1000);
-            const rangeRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/event-range/${from}/${to}`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(rangeRes);
-            const countdowns = events.filter((e: CalendarEventOccurrence) => e.title === 'Sprint Countdown');
-            expect(countdowns.length).toBe(5);
-            expect(countdowns[0].occurrenceDate).toBe('2026-05-01');
-            expect(countdowns[4].occurrenceDate).toBe('2026-05-05');
-        });
-
-        test('all events in range response have occurrenceDate field', async () => {
-            const from = Math.floor(new Date('2026-03-01T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-03-31T23:59:59Z').getTime() / 1000);
-            const res = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/event-range/${from}/${to}`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(res);
-            expect(events.length).toBeGreaterThan(0);
-            for (const e of events) {
-                expect(e.occurrenceDate).toBeDefined();
-                expect(e.occurrenceDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-            }
-        });
-
-        test('per-calendar range query only returns events from that calendar', async () => {
-            const createCalRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/calendars`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name: 'Side Project', color: '#ff6600' }),
-                },
-            );
-            const sideCal = await assertJson<CalendarItem>(createCalRes);
-
-            const startTime = new Date('2026-03-12T15:00:00Z');
-            const endTime = new Date('2026-03-12T16:00:00Z');
-            await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/calendars/${sideCal.id}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Side Project Meeting',
-                        startTime,
-                        endTime,
-                        allDay: false,
-                    }),
-                },
-            );
-
-            const from = Math.floor(new Date('2026-03-01T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2026-03-31T23:59:59Z').getTime() / 1000);
-
-            const sideRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/calendars/${sideCal.id}/event-range/${from}/${to}`,
-            );
-            const sideEvents = await assertJson<CalendarEventOccurrence[]>(sideRes);
-            expect(sideEvents.length).toBe(1);
-            expect(sideEvents[0].title).toBe('Side Project Meeting');
-
-            const allRes = await authedRequest(
-                ctx.bob.user.sessionToken,
-                `/calendar/${ctx.bob.user.id}/event-range/${from}/${to}`,
-            );
-            const allEvents = await assertJson<CalendarEventOccurrence[]>(allRes);
-            expect(allEvents.find((e: CalendarEventOccurrence) => e.title === 'Side Project Meeting')).toBeDefined();
-            expect(allEvents.find((e: CalendarEventOccurrence) => e.title === 'Morning Meeting')).toBeDefined();
-
-            await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/calendars/${sideCal.id}`, {
-                method: 'DELETE',
+        test('an all-day event of several days is keyed by its first day', async () => {
+            const created = await newEvent(bob, defaultId, {
+                title: '3-Day Retreat',
+                startTime: '2026-03-20T00:00:00Z',
+                endTime: '2026-03-23T00:00:00Z',
+                allDay: true,
             });
+            const found = (await march()).filter((e) => e.id === created.id);
+            expect(found.map((e) => e.occurrenceDate)).toEqual(['2026-03-20']);
+        });
+
+        test('an event over midnight at the end of a month is in both months, and in no other', async () => {
+            const created = await newEvent(bob, defaultId, {
+                title: 'Late Night Event',
+                startTime: '2026-03-31T23:00:00Z',
+                endTime: '2026-04-01T00:30:00Z',
+            });
+            const holds = (events: CalendarEventOccurrence[]) => events.some((e) => e.id === created.id);
+            expect(holds(await march())).toBe(true);
+            expect(holds(await rangeOf('2026-04-01T00:00:00Z', '2026-04-30T23:59:59Z'))).toBe(true);
+            expect(holds(await rangeOf('2026-01-01T00:00:00Z', '2026-01-31T23:59:59Z'))).toBe(false);
+        });
+
+        test('a weekly series draws every week of the range, each as long as the first', async () => {
+            const created = await newEvent(bob, defaultId, {
+                title: 'Weekly Standup Bob',
+                startTime: '2026-04-06T14:00:00Z',
+                endTime: '2026-04-06T15:00:00Z',
+                rrule: 'FREQ=WEEKLY;BYDAY=MO',
+            });
+            const standups = (await rangeOf('2026-04-01T00:00:00Z', '2026-04-30T23:59:59Z')).filter(
+                (e) => e.uid === created.uid,
+            );
+            expect(standups.map((e) => [e.occurrenceDate, e.startTime.toISOString(), e.endTime.toISOString()])).toEqual(
+                ['2026-04-06', '2026-04-13', '2026-04-20', '2026-04-27'].map((date) => [
+                    date,
+                    `${date}T14:00:00.000Z`,
+                    `${date}T15:00:00.000Z`,
+                ]),
+            );
+        });
+
+        test('a daily series with a COUNT stops after that many', async () => {
+            const created = await newEvent(bob, defaultId, {
+                title: 'Sprint Countdown',
+                startTime: '2026-05-01T10:00:00Z',
+                endTime: '2026-05-01T11:00:00Z',
+                rrule: 'FREQ=DAILY;COUNT=5',
+            });
+            const countdowns = (await rangeOf('2026-05-01T00:00:00Z', '2026-05-31T23:59:59Z')).filter(
+                (e) => e.uid === created.uid,
+            );
+            expect(countdowns.map((e) => e.occurrenceDate)).toEqual([
+                '2026-05-01',
+                '2026-05-02',
+                '2026-05-03',
+                '2026-05-04',
+                '2026-05-05',
+            ]);
+        });
+
+        test('takes the events of each calendar, where a range read of one calendar takes only its own', async () => {
+            const side = await newCalendar(bob, 'Side Project');
+            const meeting = { startTime: '2026-03-12T15:00:00Z', endTime: '2026-03-12T16:00:00Z' };
+            const own = await newEvent(bob, side.id, { title: 'Side Project Meeting', ...meeting });
+            const other = await newEvent(bob, defaultId, { title: 'Default Meeting', ...meeting });
+
+            const [from, to] = [Date.UTC(2026, 2, 1) / 1000, Date.UTC(2026, 3, 1) / 1000];
+            const sideRes = await call(bob, 'GET', `${calendarsUrl(bob)}/${side.id}/event-range/${from}/${to}`);
+            const sideEvents = await assertJson<CalendarEventOccurrence[]>(sideRes);
+            expect(sideEvents.map((e) => [e.id, e.title])).toEqual([[own.id, 'Side Project Meeting']]);
+
+            const all = (await march()).map((e) => e.id);
+            expect(all).toContain(own.id);
+            expect(all).toContain(other.id);
         });
     });
 
-    describe('Regression: Malformed RRULE validation', () => {
-        test('a create carrying an unparseable RRULE returns 400', async () => {
-            for (const rrule of ['INVALID_RRULE_STRING', ';;;not-a-rule;;;']) {
-                const res = await authedRequest(
-                    ctx.alice.user.sessionToken,
-                    `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                    {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            title: 'Bad Recurrence',
-                            startTime: new Date(1741773600 * 1000),
-                            endTime: new Date(1741777200 * 1000),
-                            allDay: false,
-                            rrule,
-                        }),
-                    },
-                );
-                expect(res.status).toBe(400);
-            }
+    describe('What a recurrence rule is refused for', () => {
+        let calendarId: string;
+
+        beforeAll(async () => {
+            calendarId = (await newCalendar(alice, 'Refused rules')).id;
         });
 
-        test('update event with invalid RRULE returns 400', async () => {
-            // First create a valid event
-            const createRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Valid Event For RRULE Update Test',
-                        startTime: new Date(1741773600 * 1000),
-                        endTime: new Date(1741777200 * 1000),
-                        allDay: false,
-                    }),
-                },
-            );
-            const event = await assertJson<CalendarEvent>(createRes);
+        const create = (fields: object) =>
+            call(alice, 'POST', eventsUrl(alice, calendarId), { ...ONE_HOUR, title: 'Ruled', ...fields });
+        const update = (id: string, fields: object) =>
+            call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${id}`, fields);
 
-            // Try to update with invalid RRULE
-            const updateRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${event.id}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        rrule: 'NOT_VALID_AT_ALL',
-                    }),
-                },
-            );
-            expect(updateRes.status).toBe(400);
-        });
-    });
-
-    // recurrenceDate is a wall-clock occurrence key (YYYY-MM-DD), but old FE builds sent the full
-    // ISO datetime. The route normalizes to the canonical key at the boundary and rejects the
-    // unkeyable — raw stored garbage used to crash CalDAV serving downstream.
-    describe('Regression: recurrenceDate boundary validation', () => {
-        const exceptionBody = (recurrenceDate: string, parentEventId: string) => ({
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Exception key format',
-                startTime: new Date(1741773600 * 1000),
-                endTime: new Date(1741777200 * 1000),
-                allDay: false,
-                parentEventId,
-                recurrenceDate,
-            }),
+        test.each(['INVALID_RRULE_STRING', ';;;not-a-rule;;;'])('a create with the unparseable %p', async (rrule) => {
+            expect((await create({ rrule })).status).toBe(400);
         });
 
-        test.each(['garbage', '2026-03-19T04:00:00.000Z'])(
-            'create exception on %s returns 400',
-            async (recurrenceDate) => {
-                const res = await authedRequest(
-                    ctx.alice.user.sessionToken,
-                    `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                    exceptionBody(recurrenceDate, aliceRecurringEventId),
-                );
-                expect(res.status).toBe(400);
+        test('an update to an unparseable rule', async () => {
+            const event = await newEvent(alice, calendarId, { title: 'Single' });
+            expect((await update(event.id, { rrule: 'NOT_VALID_AT_ALL' })).status).toBe(400);
+        });
+
+        // Expanding one costs a step per second, minute or hour of the window.
+        test.each(['FREQ=SECONDLY', 'FREQ=MINUTELY;INTERVAL=5', 'FREQ=HOURLY'])(
+            'a create with the sub-daily %s',
+            async (rrule) => {
+                expect((await create({ rrule })).status).toBe(400);
             },
         );
 
-        // `Date.parse` reads these as 2 March, 1 March and 1 January, so each would write a second RECURRENCE-ID for that day.
-        test.each(['2026-02-30', '2026-03', '2026'])('create exception on %s returns 400', async (recurrenceDate) => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                exceptionBody(recurrenceDate, aliceRecurringEventId),
-            );
-            expect(res.status).toBe(400);
-            expect(await res.text()).toBe('Invalid occurrence date');
+        test('an update to a sub-daily rule', async () => {
+            const event = await newEvent(alice, calendarId, { title: 'Single' });
+            expect((await update(event.id, { rrule: 'FREQ=SECONDLY' })).status).toBe(400);
+        });
+
+        test('a create firing more than 24 times a day in daily words', async () => {
+            const hours = Array.from({ length: 24 }, (_, i) => i).join(',');
+            expect((await create({ rrule: `FREQ=DAILY;BYHOUR=${hours};BYMINUTE=0,30` })).status).toBe(400);
+        });
+
+        // rrule walks from the start to the window, so a start far from any year people use costs seconds.
+        const FAR_PAST = { startTime: '1000-01-01T09:00:00Z', endTime: '1000-01-01T10:00:00Z' };
+        const FAR_FUTURE = { startTime: '9999-01-01T09:00:00Z', endTime: '9999-01-01T10:00:00Z' };
+
+        test.each([
+            ['1000', FAR_PAST],
+            ['9999', FAR_FUTURE],
+        ])('a create of a series that starts in the year %s', async (_year, times) => {
+            expect((await create({ ...times, rrule: 'FREQ=DAILY' })).status).toBe(400);
+        });
+
+        test('an update that moves the start of a series far away', async () => {
+            const event = await newEvent(alice, calendarId, { title: 'Series', rrule: 'FREQ=DAILY;COUNT=5' });
+            expect((await update(event.id, FAR_PAST)).status).toBe(400);
+        });
+
+        test('an update that makes a far-away single event repeat, which may stand there alone', async () => {
+            const event = await newEvent(alice, calendarId, { title: 'Ancient single event', ...FAR_PAST });
+            expect((await update(event.id, { rrule: 'FREQ=DAILY' })).status).toBe(400);
         });
     });
 
-    describe('Regression: recurrence DoS bounds (finding 19)', () => {
-        const subDailyBody = (rrule: string) => ({
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: `DoS ${rrule}`,
-                startTime: new Date(1741773600 * 1000),
-                endTime: new Date(1741777200 * 1000),
-                allDay: false,
-                rrule,
-            }),
-        });
+    test.each([
+        ['a date no year holds', 'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30'],
+        ['a position rrule refuses', 'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=0'],
+    ])('a create with %s keeps the event, without its repeats', async (_name, rrule) => {
+        const calendarId = (await newCalendar(alice, 'Never fires')).id;
+        expect((await newEvent(alice, calendarId, { title: 'Kept', rrule })).rrule).toBeNull();
+    });
 
-        test('a create carrying a sub-daily frequency returns 400', async () => {
-            for (const rrule of ['FREQ=SECONDLY', 'FREQ=MINUTELY;INTERVAL=5', 'FREQ=HOURLY']) {
-                const res = await authedRequest(
-                    ctx.alice.user.sessionToken,
-                    `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                    subDailyBody(rrule),
-                );
+    describe('The occurrence date of an override', () => {
+        // `Date.parse` reads the last three as 2 March, 1 March and 1 January, so each would write a second
+        // RECURRENCE-ID for that day.
+        test.each(['garbage', '2026-03-19T04:00:00.000Z', '2026-02-30', '2026-03', '2026'])(
+            'create exception on %s returns 400',
+            async (recurrenceDate) => {
+                const calendarId = (await newCalendar(alice, 'Keyed')).id;
+                const series = await newEvent(alice, calendarId, { title: 'Series', rrule: 'FREQ=WEEKLY' });
+                const res = await call(alice, 'POST', eventsUrl(alice, calendarId), {
+                    ...ONE_HOUR,
+                    title: 'Exception key format',
+                    parentEventId: series.id,
+                    recurrenceDate,
+                });
                 expect(res.status).toBe(400);
-            }
-        });
+                expect(await res.text()).toBe('Invalid occurrence date');
+            },
+        );
+    });
 
-        test('a create firing more than 24 times a day in daily words returns 400', async () => {
-            const hours = Array.from({ length: 24 }, (_, i) => i).join(',');
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                subDailyBody(`FREQ=DAILY;BYHOUR=${hours};BYMINUTE=0,30`),
-            );
-            expect(res.status).toBe(400);
-        });
+    describe('The bounds on what one range read expands', () => {
+        const rangeIn = async (calendarId: string, fromIso: string, toIso: string) => {
+            const [from, to] = [fromIso, toIso].map((iso) => Math.floor(Date.parse(iso) / 1000));
+            const res = await call(alice, 'GET', `${calendarsUrl(alice)}/${calendarId}/event-range/${from}/${to}`);
+            return assertJson<CalendarEventOccurrence[]>(res);
+        };
 
-        test.each([
-            ['a date no year holds', 'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30'],
-            ['a position rrule refuses', 'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=0'],
-        ])('a create with %s keeps the event, without its repeats', async (_name, rrule) => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                subDailyBody(rrule),
-            );
-            expect(res.status).toBe(200);
-            expect((await assertJson<{ rrule: string | null }>(res)).rrule).toBeNull();
-        });
-
-        test('update event to FREQ=SECONDLY returns 400', async () => {
-            const createRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'DoS update target',
-                        startTime: new Date(1741773600 * 1000),
-                        endTime: new Date(1741777200 * 1000),
-                        allDay: false,
-                    }),
-                },
-            );
-            const event = await assertJson<CalendarEvent>(createRes);
-            const updateRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${event.id}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ rrule: 'FREQ=SECONDLY' }),
-                },
-            );
-            expect(updateRes.status).toBe(400);
-        });
-
-        // A recurring event whose dtstart is far outside the sane range (1900-2200) makes rrule
-        // iterate dtstart→window even at an allowed frequency (~seconds of event-loop stall) —
-        // reject it at the write boundary like the sub-daily frequencies.
-        test('create recurring event with a far-out-of-range dtstart returns 400', async () => {
-            const rangeBody = (startIso: string, endIso: string) => ({
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title: 'DoS out-of-range dtstart',
-                    startTime: new Date(startIso),
-                    endTime: new Date(endIso),
-                    allDay: false,
-                    rrule: 'FREQ=DAILY',
-                }),
+        test('leave every occurrence of a weekly year', async () => {
+            const calendarId = (await newCalendar(alice, 'Weekly year')).id;
+            await newEvent(alice, calendarId, {
+                title: 'Every Monday',
+                startTime: '2027-01-04T09:00:00Z',
+                endTime: '2027-01-04T10:00:00Z',
+                rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=52',
             });
-            const ancient = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                rangeBody('1000-01-01T09:00:00Z', '1000-01-01T10:00:00Z'),
-            );
-            expect(ancient.status).toBe(400);
-            const farFuture = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                rangeBody('9999-01-01T09:00:00Z', '9999-01-01T10:00:00Z'),
-            );
-            expect(farFuture.status).toBe(400);
+            const weekly = await rangeIn(calendarId, '2027-01-01T00:00:00Z', '2027-12-31T23:59:59Z');
+            expect(weekly).toHaveLength(52);
+            expect(weekly[51].occurrenceDate).toBe('2027-12-27');
         });
 
-        test('update moving a recurring event start out of range returns 400', async () => {
-            const createRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Range update target',
-                        startTime: new Date('2027-03-01T09:00:00Z'),
-                        endTime: new Date('2027-03-01T10:00:00Z'),
-                        allDay: false,
-                        rrule: 'FREQ=DAILY;COUNT=5',
-                    }),
-                },
-            );
-            const event = await assertJson<CalendarEvent>(createRes);
-            const updateRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${event.id}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        startTime: new Date('1000-01-01T09:00:00Z'),
-                        endTime: new Date('1000-01-01T10:00:00Z'),
-                    }),
-                },
-            );
-            expect(updateRes.status).toBe(400);
-        });
-
-        test('update adding an rrule to a far-out-of-range single event returns 400', async () => {
-            // A single (non-recurring) event may sit anywhere in time — only pairing it with an
-            // rrule creates the iterate-to-window vector.
-            const createRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Ancient single event',
-                        startTime: new Date('1000-01-01T09:00:00Z'),
-                        endTime: new Date('1000-01-01T10:00:00Z'),
-                        allDay: false,
-                    }),
-                },
-            );
-            const event = await assertJson<CalendarEvent>(createRes);
-            const updateRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${event.id}`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ rrule: 'FREQ=DAILY' }),
-                },
-            );
-            expect(updateRes.status).toBe(400);
-        });
-
-        test('normal weekly recurrence still returns every occurrence (no regression)', async () => {
-            const calRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name: 'DoS Weekly Cal', color: '#00aa88' }),
-                },
-            );
-            const cal = await assertJson<CalendarItem>(calRes);
-
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${cal.id}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'DoS Weekly',
-                        startTime: new Date('2027-01-04T09:00:00Z'), // Monday
-                        endTime: new Date('2027-01-04T10:00:00Z'),
-                        allDay: false,
-                        rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=52',
-                    }),
-                },
-            );
-
-            const from = Math.floor(new Date('2027-01-01T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2027-12-31T23:59:59Z').getTime() / 1000);
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${cal.id}/event-range/${from}/${to}`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(res);
-            const weekly = events.filter((e) => e.title === 'DoS Weekly');
-            // All 52 occurrences must survive the count cap + window clamp untouched.
-            expect(weekly.length).toBe(52);
-        });
-
-        test('an over-wide window is clamped so expansion stays bounded', async () => {
-            const calRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name: 'DoS Clamp Cal', color: '#aa0088' }),
-                },
-            );
-            const cal = await assertJson<CalendarItem>(calRes);
-
-            // Unbounded DAILY rule (no COUNT/UNTIL) — the allowed-frequency vector.
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${cal.id}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'DoS Daily',
-                        startTime: new Date('2030-01-01T09:00:00Z'),
-                        endTime: new Date('2030-01-01T10:00:00Z'),
-                        allDay: false,
-                        rrule: 'FREQ=DAILY',
-                    }),
-                },
-            );
-
-            const from = Math.floor(new Date('2030-01-01T00:00:00Z').getTime() / 1000);
-            const to = Math.floor(new Date('2038-01-01T00:00:00Z').getTime() / 1000); // 8-year span
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${cal.id}/event-range/${from}/${to}`,
-            );
-            const events = await assertJson<CalendarEventOccurrence[]>(res);
-            const daily = events.filter((e) => e.title === 'DoS Daily');
-            // Window clamped to ~5 years: bounded count and nothing near the requested 8-year edge.
-            expect(daily.length).toBeGreaterThan(1500);
-            expect(daily.length).toBeLessThan(2100);
-            expect(daily.every((e) => e.occurrenceDate < '2036-01-01')).toBe(true);
+        test('cut a daily series without an end after five years', async () => {
+            const calendarId = (await newCalendar(alice, 'Eight years')).id;
+            await newEvent(alice, calendarId, {
+                title: 'Every day',
+                startTime: '2030-01-01T09:00:00Z',
+                endTime: '2030-01-01T10:00:00Z',
+                rrule: 'FREQ=DAILY',
+            });
+            const daily = await rangeIn(calendarId, '2030-01-01T00:00:00Z', '2038-01-01T00:00:00Z');
+            // Five years of 366 days each, the first and the last day included.
+            expect([daily.length, daily.at(-1)?.occurrenceDate]).toEqual([1831, '2035-01-05']);
         });
     });
 });
 
 describe('Calendar invite email to Eigen user', () => {
-    let testCtx: TestContext;
     let calendarId: string;
 
     beforeAll(async () => {
-        testCtx = await getTestContext();
-        const calRes = await authedRequest(
-            testCtx.alice.user.sessionToken,
-            `/calendar/${testCtx.alice.user.id}/calendars`,
-        );
-        const cals = await assertJson<Array<{ id: string }>>(calRes);
-        calendarId = cals[0].id;
+        calendarId = (await newCalendar(alice, 'Invite mails')).id;
     });
 
     async function setToggle(value: boolean) {
-        await authedRequest(testCtx.alice.user.sessionToken, '/settings/server', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ notifications: { email: { userOnCalendarInvite: value } } }),
+        const res = await call(alice, 'PUT', '/settings/server', {
+            notifications: { email: { userOnCalendarInvite: value } },
         });
+        expect(res.status).toBe(200);
     }
 
-    async function createEventWithBob(title: string): Promise<void> {
-        await authedRequest(
-            testCtx.alice.user.sessionToken,
-            `/calendar/${testCtx.alice.user.id}/calendars/${calendarId}/events`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title,
-                    startTime: new Date(1745000000 * 1000),
-                    endTime: new Date(1745003600 * 1000),
-                    allDay: false,
-                    data: {
-                        attendees: [
-                            {
-                                email: testCtx.bob.user.email,
-                                name: testCtx.bob.user.name,
-                                status: 'pending',
-                                role: 'required',
-                            },
-                        ],
-                    },
-                }),
-            },
-        );
-    }
-
-    const bobHoldsInvite = async (title: string): Promise<boolean> => {
-        const home = await getHome(testCtx.bob.user.id);
-        const calendars = await home.calendar.getCalendars();
-        const rows = calendars.map((c) => storedEvents(home.calendar, c.id));
-        return rows.flat().some((e) => e.title === title);
-    };
-
-    // JsonStore is shared across the suite — reset before AND after each test.
-    beforeEach(() => setToggle(true));
+    // The server settings outlive the file, so the toggle goes back to its default after each test.
     afterEach(() => setToggle(true));
 
+    // The mails Bob gets once he holds his copy of an event he is invited to. The mail and the copy are two halves of
+    // one fan-out, so by then a mail that was going to be sent has been.
+    async function mailsToBob(toggle: boolean): Promise<string[]> {
+        await setToggle(toggle);
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        sent.mockClear();
+        try {
+            const { uid } = await newEvent(alice, calendarId, {
+                title: 'Invited',
+                data: { attendees: [{ email: bob.email, name: bob.name, status: 'pending', role: 'required' }] },
+            });
+            const { calendar } = await getHome(bob.id);
+            await eventually(async () => (await calendar.getEventsByUid(uid))[0], "the invitation in Bob's calendar");
+            await drainHomeDeliveries();
+            return sent.mock.calls
+                .map(([mail]) => mail)
+                .filter((mail) => mail.to.some((to) => to.address === bob.email))
+                .map((mail) => mail.subject);
+        } finally {
+            sent.mockRestore();
+        }
+    }
+
     test('emails Eigen attendee when toggle on', async () => {
-        await setToggle(true);
-        const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear(); // spyOn returns a shared mock; reset call history per test
-
-        await createEventWithBob('Invite-toggle-on');
-
-        const calls = await eventually(async () => {
-            const sent = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === testCtx.bob.user.email));
-            return sent.length ? sent : undefined;
-        }, 'the invitation mail to Bob');
-        expect(calls.length).toBe(1);
-        expect(calls[0][0].subject).toContain('Invitation:');
-        spy.mockRestore();
+        expect(await mailsToBob(true)).toEqual(['Invitation: Invited']);
     });
 
     test('does not email Eigen attendee when toggle off', async () => {
-        await setToggle(false);
-        const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear(); // spyOn returns a shared mock; reset call history per test
-
-        await createEventWithBob('Invite-toggle-off');
-        // The mail and the linked copy are two halves of one fan-out: once Bob holds the copy, a mail that
-        // was going to be sent has been.
-        await eventually(
-            async () => (await bobHoldsInvite('Invite-toggle-off')) || undefined,
-            "the invitation to reach Bob's calendar",
-        );
-
-        const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === testCtx.bob.user.email));
-        expect(calls.length).toBe(0);
-        spy.mockRestore();
+        expect(await mailsToBob(false)).toEqual([]);
     });
 });
 
-// Audit #24: every occurrence-level write keeps the series timezone, or the exception serializes in Z
-// form and keys against a different wall-clock day than the series it belongs to.
-describe('Calendar occurrence timezone consistency (audit #24)', () => {
+// An override without the series timezone is written in UTC, and keys on another wall-clock day than its series.
+describe("An answer to part of a series keeps the series' timezone", () => {
     const NY = 'America/New_York';
-    let testCtx: TestContext;
-    let aliceCalId: string;
-    let bobCalId: string;
-    let linkedId: string;
 
-    async function getBobRange(fromIso: string, toIso: string) {
-        const from = Math.floor(new Date(fromIso).getTime() / 1000);
-        const to = Math.floor(new Date(toIso).getTime() / 1000);
-        const res = await authedRequest(
-            testCtx.bob.user.sessionToken,
-            `/calendar/${testCtx.bob.user.id}/event-range/${from}/${to}`,
-        );
-        return assertJson<CalendarEventOccurrence[]>(res);
-    }
-
-    beforeAll(async () => {
-        testCtx = await getTestContext();
-        aliceCalId = findOrFail(
-            await assertJson<CalendarItem[]>(
-                await authedRequest(testCtx.alice.user.sessionToken, `/calendar/${testCtx.alice.user.id}/calendars`),
-            ),
-            (c) => c.isDefault,
-        ).id;
-        bobCalId = findOrFail(
-            await assertJson<CalendarItem[]>(
-                await authedRequest(testCtx.bob.user.sessionToken, `/calendar/${testCtx.bob.user.id}/calendars`),
-            ),
-            (c) => c.isDefault,
-        ).id;
-
-        await authedRequest(
-            testCtx.alice.user.sessionToken,
-            `/calendar/${testCtx.alice.user.id}/calendars/${aliceCalId}/events`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title: 'Etag Series',
-                    startTime: '2026-03-02T04:00:00.000Z', // Mar 1 23:00 EST
-                    endTime: '2026-03-02T04:50:00.000Z',
-                    allDay: false,
-                    rrule: 'FREQ=DAILY;COUNT=5',
-                    timezone: NY,
-                    data: { attendees: [{ email: testCtx.bob.user.email, status: 'pending', role: 'required' }] },
-                }),
-            },
-        );
-
+    // A daily series at 23:00 in New York that Bob is invited to, in his own default calendar.
+    async function bobsCopy() {
+        const calendarId = (await newCalendar(alice, 'New York')).id;
+        const { uid } = await newEvent(alice, calendarId, {
+            title: 'Late series',
+            startTime: '2026-03-02T04:00:00Z',
+            endTime: '2026-03-02T04:50:00Z',
+            rrule: 'FREQ=DAILY;COUNT=5',
+            timezone: NY,
+            data: { attendees: [{ email: bob.email, status: 'pending', role: 'required' }] },
+        });
+        const { calendar } = await getHome(bob.id);
         const linked = await eventually(
-            async () => (await getBobRange('2026-03-01', '2026-03-08')).find((e) => e.title === 'Etag Series'),
+            async () => (await calendar.getEventsByUid(uid))[0],
             "the series to reach Bob's calendar",
         );
-        linkedId = linked.id;
         expect(linked.timezone).toBe(NY);
+        const answer = async (body: object) =>
+            assertJson(await call(bob, 'PUT', `${eventsUrl(bob, linked.calendarId)}/${linked.id}/rsvp`, body));
+        return { answer, stored: () => storedEvents(calendar, linked.calendarId).filter((e) => e.uid === uid) };
+    }
+
+    test('an RSVP for one occurrence, and one that changes it', async () => {
+        const { answer, stored } = await bobsCopy();
+        for (const status of ['accepted', 'tentative']) {
+            await answer({ status, scope: 'this', recurrenceDate: '2026-03-03' });
+            const overrides = stored().filter((e) => e.parentEventId);
+            expect(overrides.map((e) => [e.recurrenceDate, e.timezone, e.data?.attendees?.[0].status])).toEqual([
+                ['2026-03-03', NY, status],
+            ]);
+        }
     });
 
-    test('receiveRsvpForOccurrence stores an etag that includes the timezone', async () => {
-        const rsvp = (status: string) =>
-            authedRequest(
-                testCtx.bob.user.sessionToken,
-                `/calendar/${testCtx.bob.user.id}/calendars/${bobCalId}/events/${linkedId}/rsvp`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ status, scope: 'this', recurrenceDate: '2026-03-03' }),
-                },
-            );
-        await assertJson(await rsvp('accepted')); // creates the exception
-        await assertJson(await rsvp('tentative')); // updates it via the etag-omitting branch
-
-        const home = await getHome(testCtx.bob.user.id);
-        const exc = storedEvents(home.calendar, bobCalId).find((e) => e.parentEventId === linkedId);
-        expect(exc).toBeDefined();
-        expect(exc!.timezone).toBe(NY); // exception now inherits the parent's timezone
-    });
-
-    test('removeThisAndFuture keeps the series timezone', async () => {
-        await assertJson(
-            await authedRequest(
-                testCtx.bob.user.sessionToken,
-                `/calendar/${testCtx.bob.user.id}/calendars/${bobCalId}/events/${linkedId}/rsvp`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        status: 'declined',
-                        scope: 'this-and-following',
-                        remove: true,
-                        recurrenceDate: '2026-03-04',
-                    }),
-                },
-            ),
-        );
-        const home = await getHome(testCtx.bob.user.id);
-        const row = storedEvents(home.calendar, bobCalId).find((e) => e.id === linkedId);
-        expect(row).toBeDefined();
-        expect(row!.timezone).toBe(NY);
+    test('a decline of this and the following ones', async () => {
+        const { answer, stored } = await bobsCopy();
+        await answer({ status: 'declined', scope: 'this-and-following', remove: true, recurrenceDate: '2026-03-04' });
+        const [series] = stored();
+        expect(series.timezone).toBe(NY);
+        expect(series.rrule).toContain('UNTIL=');
     });
 });
 
-// The server owns a move between calendars: a calendarId re-home that preserves every field + the row
-// identity, drags exception children along, and never runs deleteEvent's iMIP path.
+// A move re-homes the stored resource: the event keeps its id and every field, its overrides come along, and no guest
+// or organizer hears of a delete.
 describe('Event move across calendars', () => {
-    let ctx: TestContext;
     let sourceCalId: string;
     let targetCalId: string;
 
-    const eventsUrl = (calId: string) => `/calendar/${ctx.alice.user.id}/calendars/${calId}/events`;
-    const rangeUrl = (calId: string, fromIso: string, toIso: string) =>
-        `/calendar/${ctx.alice.user.id}/calendars/${calId}/event-range/${Math.floor(
-            new Date(fromIso).getTime() / 1000,
-        )}/${Math.floor(new Date(toIso).getTime() / 1000)}`;
-    const moveUrl = (calId: string, id: string) =>
-        `/calendar/${ctx.alice.user.id}/calendars/${calId}/events/${id}/move`;
-
     beforeAll(async () => {
-        ctx = await getTestContext();
-        const mk = async (name: string) => {
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name, color: '#4285f4' }),
-            });
-            return (await assertJson<CalendarItem>(res)).id;
-        };
-        sourceCalId = await mk('Move Source');
-        targetCalId = await mk('Move Target');
+        sourceCalId = (await newCalendar(alice, 'Move Source')).id;
+        targetCalId = (await newCalendar(alice, 'Move Target')).id;
     });
 
-    test('re-homes the event preserving timezone, attendees, reminders and recurrence (same id)', async () => {
-        const createRes = await authedRequest(ctx.alice.user.sessionToken, eventsUrl(sourceCalId), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Movable Rich',
-                startTime: '2026-09-01T09:00:00Z',
-                endTime: '2026-09-01T10:00:00Z',
-                allDay: false,
-                timezone: 'America/New_York',
-                rrule: 'FREQ=WEEKLY;BYDAY=TU;COUNT=4',
-                data: {
-                    attendees: [{ email: 'guest@example.com', name: 'Guest', status: 'pending', role: 'required' }],
-                    reminders: [{ type: 'notification', minutes: 15 }],
-                },
-            }),
-        });
-        const created = await assertJson<CalendarEvent>(createRes);
+    const moveUrl = (calId: string, id: string) => `${eventsUrl(alice, calId)}/${id}/move`;
+    const moveToTarget = async (calId: string, id: string) =>
+        assertJson<CalendarEvent>(await call(alice, 'PUT', moveUrl(calId, id), { targetCalendarId: targetCalId }));
 
-        const moveRes = await authedRequest(ctx.alice.user.sessionToken, moveUrl(sourceCalId, created.id), {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ targetCalendarId: targetCalId }),
+    // The titles one calendar draws of one resource, 28 days from DAY on.
+    const drawn = async (calId: string, uid: string) =>
+        (await occurrencesIn(alice, calId, 28)).filter((e) => e.uid === uid).map((e) => e.title);
+
+    test('re-homes the event preserving timezone, attendees, reminders and recurrence (same id)', async () => {
+        const created = await newEvent(alice, sourceCalId, {
+            title: 'Movable Rich',
+            timezone: 'America/New_York',
+            rrule: 'FREQ=WEEKLY;BYDAY=WE;COUNT=3',
+            data: {
+                attendees: [{ email: 'guest@example.com', name: 'Guest', status: 'pending', role: 'required' }],
+                reminders: [{ type: 'notification', minutes: 15 }],
+            },
         });
-        const moved = await assertJson<CalendarEvent>(moveRes);
-        expect(moved.id).toBe(created.id); // UPDATE re-home, not create+delete
+
+        const moved = await moveToTarget(sourceCalId, created.id);
+        expect(moved.id).toBe(created.id);
         expect(moved.calendarId).toBe(targetCalId);
         expect(moved.timezone).toBe('America/New_York');
-        expect(moved.rrule!.split(';').sort()).toEqual(['BYDAY=TU', 'COUNT=4', 'FREQ=WEEKLY']);
-        expect(moved.data?.attendees?.[0]?.email).toBe('guest@example.com');
-        expect(moved.data?.reminders?.[0]?.minutes).toBe(15);
+        expect(moved.rrule?.split(';').sort()).toEqual(['BYDAY=WE', 'COUNT=3', 'FREQ=WEEKLY']);
+        expect(moved.data?.attendees?.map((a) => a.email)).toEqual(['guest@example.com']);
+        expect(moved.data?.reminders).toEqual([{ type: 'notification', minutes: 15 }]);
 
-        const targetEvents = await assertJson<CalendarEventOccurrence[]>(
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                rangeUrl(targetCalId, '2026-09-01T00:00:00Z', '2026-09-30T23:59:59Z'),
-            ),
-        );
-        expect(targetEvents.some((e) => e.id === created.id)).toBe(true);
-        const sourceEvents = await assertJson<CalendarEventOccurrence[]>(
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                rangeUrl(sourceCalId, '2026-09-01T00:00:00Z', '2026-09-30T23:59:59Z'),
-            ),
-        );
-        expect(sourceEvents.some((e) => e.id === created.id)).toBe(false);
+        expect(await drawn(targetCalId, created.uid)).toEqual(['Movable Rich', 'Movable Rich', 'Movable Rich']);
+        expect(await drawn(sourceCalId, created.uid)).toEqual([]);
     });
 
     test('brings recurrence-exception children along and leaves no orphan rows in the source', async () => {
-        const createRes = await authedRequest(ctx.alice.user.sessionToken, eventsUrl(sourceCalId), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Movable Series',
-                startTime: '2026-10-05T09:00:00Z',
-                endTime: '2026-10-05T10:00:00Z',
-                allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=4',
-            }),
+        const parent = await newEvent(alice, sourceCalId, { title: 'Movable Series', rrule: 'FREQ=WEEKLY;COUNT=3' });
+        const exception = await newEvent(alice, sourceCalId, {
+            title: 'Movable Series (modified)',
+            parentEventId: parent.id,
+            recurrenceDate: '2025-03-12',
         });
-        const parent = await assertJson<CalendarEvent>(createRes);
+        expect(await drawn(sourceCalId, parent.uid)).toHaveLength(3);
 
-        const beforeRange = await assertJson<CalendarEventOccurrence[]>(
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                rangeUrl(sourceCalId, '2026-10-01T00:00:00Z', '2026-10-31T23:59:59Z'),
-            ),
+        await moveToTarget(sourceCalId, parent.id);
+
+        const { calendar } = await getHome(alice.id);
+        const rowsIn = (calId: string) => storedEvents(calendar, calId).filter((e) => e.uid === parent.uid);
+        expect(rowsIn(sourceCalId)).toEqual([]);
+        expect(new Map(rowsIn(targetCalId).map((e) => [e.id, e.parentEventId]))).toEqual(
+            new Map([
+                [parent.id, null],
+                [exception.id, parent.id],
+            ]),
         );
-        const occ = findOrFail(beforeRange, (e) => e.title === 'Movable Series');
 
-        const excRes = await authedRequest(ctx.alice.user.sessionToken, eventsUrl(sourceCalId), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Movable Series (modified)',
-                startTime: new Date(new Date(occ.startTime).getTime() + 3600_000),
-                endTime: new Date(new Date(occ.endTime).getTime() + 3600_000),
-                allDay: false,
-                parentEventId: parent.id,
-                recurrenceDate: occ.occurrenceDate,
-            }),
-        });
-        const exception = await assertJson<CalendarEvent>(excRes);
-
-        const moveRes = await authedRequest(ctx.alice.user.sessionToken, moveUrl(sourceCalId, parent.id), {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ targetCalendarId: targetCalId }),
-        });
-        expect(moveRes.status).toBe(200);
-
-        const home = await getHome(ctx.alice.user.id);
-        const sourceRows = storedEvents(home.calendar, sourceCalId).filter((e) => e.uid === parent.uid);
-        expect(sourceRows.length).toBe(0);
-        const targetRows = storedEvents(home.calendar, targetCalId).filter((e) => e.uid === parent.uid);
-        expect(targetRows.length).toBe(2); // master + its exception child
-        expect(targetRows.some((e) => e.id === exception.id && e.parentEventId === parent.id)).toBe(true);
-
-        const targetRange = await assertJson<CalendarEventOccurrence[]>(
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                rangeUrl(targetCalId, '2026-10-01T00:00:00Z', '2026-10-31T23:59:59Z'),
-            ),
-        );
-        expect(targetRange.some((e) => e.title === 'Movable Series (modified)')).toBe(true);
-        const sourceRange = await assertJson<CalendarEventOccurrence[]>(
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                rangeUrl(sourceCalId, '2026-10-01T00:00:00Z', '2026-10-31T23:59:59Z'),
-            ),
-        );
-        expect(sourceRange.some((e) => e.title.startsWith('Movable Series'))).toBe(false);
+        expect((await drawn(targetCalId, parent.uid)).sort()).toEqual([
+            'Movable Series',
+            'Movable Series',
+            'Movable Series (modified)',
+        ]);
+        expect(await drawn(sourceCalId, parent.uid)).toEqual([]);
     });
 
     test('moving a linked (invited) event does not send an iMIP decline', async () => {
         // A copy that came by mail answers by mail, so the decline path would be a sendMail.
-        const { calendar } = await getHome(ctx.alice.user.id);
-        const homeCalId = findOrFail(await calendar.getCalendars(), (c) => c.isDefault).id;
-        const seedLinked = async (title: string, organizer: string, uid: string) => {
+        const { calendar } = await getHome(alice.id);
+        const seedLinked = async (title: string, organizer: string) => {
+            const uid = `${crypto.randomUUID()}@external.com`;
             const body = vcal([
                 'BEGIN:VEVENT',
                 `UID:${uid}`,
@@ -2310,496 +1129,197 @@ describe('Event move across calendars', () => {
                 'DTEND:20261102T100000Z',
                 `SUMMARY:${title}`,
                 `ORGANIZER;CN=Org:mailto:${organizer}`,
-                `ATTENDEE;PARTSTAT=ACCEPTED:mailto:${ctx.alice.user.email}`,
+                `ATTENDEE;PARTSTAT=ACCEPTED:mailto:${alice.email}`,
                 'END:VEVENT',
             ]);
             await receiveMailed(calendar, parseIcs(body).events[0], organizer);
-            return findOrFail(await calendar.getEventsByUid(uid), () => true);
+            return present((await calendar.getEventsByUid(uid))[0], `the copy of ${title}`);
         };
-        const linked = await seedLinked('Invited Movable', 'org@example.com', 'ext-move-1');
+        const linked = await seedLinked('Invited Movable', 'org@example.com');
         // Deleting a linked copy DOES decline, so it is the control the move's silence is measured against.
-        const control = await seedLinked('Invited Control', 'control@example.com', 'ext-move-control');
+        const control = await seedLinked('Invited Control', 'control@example.com');
 
-        const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear();
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        sent.mockClear();
+        try {
+            const moved = await moveToTarget(linked.calendarId, linked.id);
+            expect(moved.calendarId).toBe(targetCalId);
+            expect(moved.data?.organizer?.email).toBe('org@example.com');
 
-        const moveRes = await authedRequest(ctx.alice.user.sessionToken, moveUrl(homeCalId, linked.id), {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ targetCalendarId: targetCalId }),
-        });
-        const moved = await assertJson<CalendarEvent>(moveRes);
-
-        const removed = await authedRequest(ctx.alice.user.sessionToken, `${eventsUrl(homeCalId)}/${control.id}`, {
-            method: 'DELETE',
-        });
-        expect(removed.status).toBe(200);
-        const mailsTo = (address: string) => spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === address));
-        await eventually(
-            async () => mailsTo('control@example.com').length || undefined,
-            "the control delete's decline",
-        );
-
-        expect(mailsTo('org@example.com')).toHaveLength(0);
-        spy.mockRestore();
-
-        expect(moved.calendarId).toBe(targetCalId);
-        expect(moved.data?.organizer?.email).toBe('org@example.com'); // link preserved across the move
+            const removed = await call(alice, 'DELETE', `${eventsUrl(alice, control.calendarId)}/${control.id}`);
+            expect(removed.status).toBe(200);
+            const mailsTo = (address: string) =>
+                sent.mock.calls.filter(([mail]) => mail.to.some((to) => to.address === address));
+            await eventually(
+                async () => mailsTo('control@example.com').length || undefined,
+                "the control delete's decline",
+            );
+            expect(mailsTo('org@example.com')).toEqual([]);
+        } finally {
+            sent.mockRestore();
+        }
     });
 
     test('move A→B→A clears the source tombstone: a pre-move sync lists the uri once as 200, never as 404', async () => {
-        const createRes = await authedRequest(ctx.alice.user.sessionToken, eventsUrl(sourceCalId), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Round Trip',
-                startTime: '2027-01-05T09:00:00Z',
-                endTime: '2027-01-05T10:00:00Z',
-                allDay: false,
-            }),
-        });
-        const created = await assertJson<CalendarEvent>(createRes);
-        const uri = created.uri;
+        const { id, uri } = await newEvent(alice, sourceCalId, { title: 'Round Trip' });
+        const { calendar } = await getHome(alice.id);
+        // The client's sync token on the source, captured before the event ever leaves.
+        const { ctag } = present(await calendar.getCalendarById(sourceCalId), 'the source calendar');
 
-        const home = await getHome(ctx.alice.user.id);
-        // The client's sync token on the source, captured before it ever leaves.
-        const preCtag = (await home.calendar.getCalendarById(sourceCalId))!.ctag;
+        await calendar.moveEvent(sourceCalId, id, targetCalId);
+        expect((await calendar.getDeletedResourcesSince(sourceCalId, ctag)).map((d) => d.uri)).toEqual([uri]);
+        await calendar.moveEvent(targetCalId, id, sourceCalId);
 
-        await home.calendar.moveEvent(sourceCalId, created.id, targetCalId); // A → B (tombstones the uri in A)
-        await home.calendar.moveEvent(targetCalId, created.id, sourceCalId); // B → A (must clear that tombstone)
-
-        const changed = (await home.calendar.getChangedResourcesSince(sourceCalId, preCtag)).filter(
-            (r) => r.uri === uri,
-        );
-        const deleted = (await home.calendar.getDeletedResourcesSince(sourceCalId, preCtag)).filter(
-            (d) => d.uri === uri,
-        );
-        expect(changed).toHaveLength(1); // the re-homed event, once, as a 200
-        expect(deleted).toHaveLength(0); // and never as a stale 404
+        expect((await calendar.getChangedResourcesSince(sourceCalId, ctag)).map((r) => r.uri)).toEqual([uri]);
+        expect(await calendar.getDeletedResourcesSince(sourceCalId, ctag)).toEqual([]);
     });
 
-    test('rejects an event that does not live in the given source calendar (404 IDOR)', async () => {
-        const createRes = await authedRequest(ctx.alice.user.sessionToken, eventsUrl(targetCalId), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Lives In Target',
-                startTime: '2026-12-01T09:00:00Z',
-                endTime: '2026-12-01T10:00:00Z',
-                allDay: false,
-            }),
-        });
-        const created = await assertJson<CalendarEvent>(createRes);
-
-        const res = await authedRequest(ctx.alice.user.sessionToken, moveUrl(sourceCalId, created.id), {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ targetCalendarId: targetCalId }),
-        });
+    test('rejects an event that does not live in the given source calendar', async () => {
+        const created = await newEvent(alice, targetCalId, { title: 'Lives In Target' });
+        const res = await call(alice, 'PUT', moveUrl(sourceCalId, created.id), { targetCalendarId: targetCalId });
         expect(res.status).toBe(404);
     });
 
-    test('rejects a move to a non-existent target calendar (404)', async () => {
-        const createRes = await authedRequest(ctx.alice.user.sessionToken, eventsUrl(sourceCalId), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'For Bad Target',
-                startTime: '2026-12-05T09:00:00Z',
-                endTime: '2026-12-05T10:00:00Z',
-                allDay: false,
-            }),
-        });
-        const created = await assertJson<CalendarEvent>(createRes);
-
-        const res = await authedRequest(ctx.alice.user.sessionToken, moveUrl(sourceCalId, created.id), {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ targetCalendarId: 'no-such-calendar' }),
+    test('rejects a move to a non-existent target calendar', async () => {
+        const created = await newEvent(alice, sourceCalId, { title: 'For Bad Target' });
+        const res = await call(alice, 'PUT', moveUrl(sourceCalId, created.id), {
+            targetCalendarId: 'no-such-calendar',
         });
         expect(res.status).toBe(404);
+        expect(await drawn(sourceCalId, created.uid)).toEqual(['For Bad Target']);
     });
 
     test('refuses a sharee who may write the source but only read the target', async () => {
-        const asAlice = (url: string, init?: RequestInit) => authedRequest(ctx.alice.user.sessionToken, url, init);
-        const sharedWith = async (name: string, permission: 'read' | 'write') => {
-            const created = await assertJson<CalendarItem>(
-                await asAlice(`/calendar/${ctx.alice.user.id}/calendars`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, color: '#4285f4' }),
-                }),
-            );
-            const shared = await asAlice(`/calendar/${ctx.alice.user.id}/calendars/${created.id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ shares: [{ targetId: ctx.bob.user.email, permission }] }),
-            });
-            expect(shared.status).toBe(200);
-            return created.id;
-        };
-        const writable = await sharedWith('Bob Writes', 'write');
-        const readable = await sharedWith('Bob Reads', 'read');
-        const event = await assertJson<CalendarEvent>(
-            await asAlice(eventsUrl(writable), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title: 'Stays Put',
-                    startTime: '2026-12-10T09:00:00Z',
-                    endTime: '2026-12-10T10:00:00Z',
-                    allDay: false,
-                }),
-            }),
-        );
+        const writable = (await newCalendar(alice, 'Bob Writes')).id;
+        await shareWith(alice, writable, [{ targetId: bob.email, permission: 'write' }]);
+        const readable = (await newCalendar(alice, 'Bob Reads')).id;
+        await shareWith(alice, readable, [{ targetId: bob.email, permission: 'read' }]);
+        const event = await newEvent(alice, writable, { title: 'Stays Put' });
 
-        const res = await authedRequest(ctx.bob.user.sessionToken, moveUrl(writable, event.id), {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ targetCalendarId: readable }),
-        });
+        const res = await call(bob, 'PUT', moveUrl(writable, event.id), { targetCalendarId: readable });
         expect({ status: res.status, message: await res.text() }).toEqual({
             status: 403,
             message: 'Write permission required',
         });
 
-        const idsIn = async (calId: string) =>
-            (
-                await assertJson<CalendarEventOccurrence[]>(
-                    await asAlice(rangeUrl(calId, '2026-12-10T00:00:00Z', '2026-12-11T00:00:00Z')),
-                )
-            ).map((e) => e.id);
-        expect(await idsIn(writable)).toEqual([event.id]);
-        expect(await idsIn(readable)).toEqual([]);
+        expect((await occurrencesIn(alice, writable, 1)).map((e) => e.id)).toEqual([event.id]);
+        expect(await occurrencesIn(alice, readable, 1)).toEqual([]);
     });
 });
 
-// Finding #2: intervals were never validated on any write path — an all-day event with reversed dates
-// (the only UI-reachable case) or a reversed API payload persisted. Enforced once in the domain
-// (createEvent/updateEvent) so REST + CalDAV + iMIP all share it. Zero-duration stays legal (RFC 5545).
-describe('Calendar interval validation (finding #2)', () => {
-    let ctx: TestContext;
+describe('The times of an event', () => {
     let calId: string;
 
     beforeAll(async () => {
-        ctx = await getTestContext();
-        calId = findOrFail(
-            await assertJson<CalendarItem[]>(
-                await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`),
-            ),
-            (c) => c.isDefault,
-        ).id;
+        calId = (await newCalendar(alice, 'Intervals')).id;
     });
 
-    const url = () => `/calendar/${ctx.alice.user.id}/calendars/${calId}/events`;
-
-    test('create with endTime before startTime returns 400', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, url(), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Reversed',
-                startTime: '2026-09-01T10:00:00Z',
-                endTime: '2026-09-01T09:00:00Z',
-                allDay: false,
-            }),
+    test.each([
+        ['a timed event', '2026-09-01T10:00:00Z', '2026-09-01T09:00:00Z', false],
+        ['an all-day event', '2026-09-16T00:00:00Z', '2026-09-15T00:00:00Z', true],
+    ])('a create of %s that ends before it starts is refused', async (_what, startTime, endTime, allDay) => {
+        const res = await call(alice, 'POST', eventsUrl(alice, calId), {
+            title: 'Reversed',
+            startTime,
+            endTime,
+            allDay,
         });
         expect(res.status).toBe(400);
     });
 
-    test('create all-day event with reversed dates returns 400', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, url(), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Reversed All-Day',
-                startTime: '2026-09-16T00:00:00Z',
-                endTime: '2026-09-15T00:00:00Z',
-                allDay: true,
-            }),
-        });
-        expect(res.status).toBe(400);
+    test('an update that drags the end before the start is refused', async () => {
+        const created = await newEvent(alice, calId, { title: 'Draggable' });
+        const url = `${eventsUrl(alice, calId)}/${created.id}`;
+        expect((await call(alice, 'PUT', url, { endTime: later(ONE_HOUR.startTime, -3600_000) })).status).toBe(400);
+        const stored = await assertJson<CalendarEvent>(await call(alice, 'GET', url));
+        expect(stored.endTime).toEqual(ONE_HOUR.endTime);
     });
 
-    test('update dragging endTime before startTime returns 400', async () => {
-        const createRes = await authedRequest(ctx.alice.user.sessionToken, url(), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Draggable',
-                startTime: '2026-09-01T09:00:00Z',
-                endTime: '2026-09-01T10:00:00Z',
-                allDay: false,
-            }),
-        });
-        const created = await assertJson<CalendarEvent>(createRes);
-
-        const res = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/calendar/${ctx.alice.user.id}/calendars/${calId}/events/${created.id}`,
-            {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ endTime: '2026-09-01T08:00:00Z' }),
-            },
-        );
-        expect(res.status).toBe(400);
-    });
-
-    test('zero-duration event is accepted (RFC 5545 legal)', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, url(), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Instant',
-                startTime: '2026-09-01T09:00:00Z',
-                endTime: '2026-09-01T09:00:00Z',
-                allDay: false,
-            }),
-        });
-        const ev = await assertJson<CalendarEvent>(res);
-        expect(new Date(ev.endTime).getTime()).toBe(new Date(ev.startTime).getTime());
-    });
-
-    test('valid all-day event (exclusive end = start + 1 day) still creates', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, url(), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Valid All-Day',
-                startTime: '2026-09-20T00:00:00Z',
-                endTime: '2026-09-21T00:00:00Z',
-                allDay: true,
-            }),
-        });
-        expect(res.status).toBe(200);
+    // RFC 5545 § 3.6.1 allows it, and clients write it.
+    test('an event that ends as it starts is taken', async () => {
+        const event = await newEvent(alice, calId, { title: 'Instant', endTime: ONE_HOUR.startTime });
+        expect([event.startTime, event.endTime]).toEqual([ONE_HOUR.startTime, ONE_HOUR.startTime]);
     });
 });
 
 // RFC 4791 § 9.9: a time range names the instances of the recurrence set with its overrides applied, so an
 // occurrence someone moved answers in the window it landed in and not in the one it left.
 describe('Occurrence moved to another window', () => {
-    let ctx: TestContext;
     let calId: string;
 
-    async function range(fromIso: string, toIso: string) {
-        const from = Math.floor(new Date(fromIso).getTime() / 1000);
-        const to = Math.floor(new Date(toIso).getTime() / 1000);
-        const res = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/calendar/${ctx.alice.user.id}/calendars/${calId}/event-range/${from}/${to}`,
-        );
-        return assertJson<CalendarEventOccurrence[]>(res);
-    }
-
     beforeAll(async () => {
-        ctx = await getTestContext();
-        calId = findOrFail(
-            await assertJson<CalendarItem[]>(
-                await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`),
-            ),
-            (c) => c.isDefault,
-        ).id;
-
-        const url = `/calendar/${ctx.alice.user.id}/calendars/${calId}/events`;
-        const series = await assertJson<CalendarEvent>(
-            await authedRequest(ctx.alice.user.sessionToken, url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title: 'Relocating Series',
-                    startTime: '2026-06-01T09:00:00Z',
-                    endTime: '2026-06-01T10:00:00Z',
-                    allDay: false,
-                    rrule: 'FREQ=WEEKLY;COUNT=4',
-                }),
-            }),
-        );
-
-        await authedRequest(ctx.alice.user.sessionToken, url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Relocated Occurrence',
-                startTime: '2026-07-10T09:00:00Z',
-                endTime: '2026-07-10T10:00:00Z',
-                allDay: false,
-                parentEventId: series.id,
-                recurrenceDate: '2026-06-08',
-            }),
+        calId = (await newCalendar(alice, 'Relocated')).id;
+        const series = await newEvent(alice, calId, {
+            title: 'Relocating Series',
+            startTime: '2026-06-01T09:00:00Z',
+            endTime: '2026-06-01T10:00:00Z',
+            rrule: 'FREQ=WEEKLY;COUNT=4',
+        });
+        await newEvent(alice, calId, {
+            title: 'Relocated Occurrence',
+            startTime: '2026-07-10T09:00:00Z',
+            endTime: '2026-07-10T10:00:00Z',
+            parentEventId: series.id,
+            recurrenceDate: '2026-06-08',
         });
     });
 
+    // Title, start and occurrence date of what one day draws.
+    async function day(date: string) {
+        const from = Date.parse(`${date}T00:00:00Z`) / 1000;
+        const res = await call(alice, 'GET', `${calendarsUrl(alice)}/${calId}/event-range/${from}/${from + 86400}`);
+        const events = await assertJson<CalendarEventOccurrence[]>(res);
+        return events.map((e) => [e.title, e.startTime.toISOString(), e.occurrenceDate]);
+    }
+
     test('the window it left draws neither the moved occurrence nor the original', async () => {
-        const titles = (await range('2026-06-08T00:00:00Z', '2026-06-09T00:00:00Z')).map((e) => e.title);
-        expect(titles).not.toContain('Relocated Occurrence');
-        expect(titles).not.toContain('Relocating Series');
+        expect(await day('2026-06-08')).toEqual([]);
     });
 
     test('the window it moved into draws it, keyed by the occurrence it replaces', async () => {
-        const events = await range('2026-07-10T00:00:00Z', '2026-07-11T00:00:00Z');
-        const moved = findOrFail(events, (e) => e.title === 'Relocated Occurrence');
-        expect(new Date(moved.startTime).toISOString()).toBe('2026-07-10T09:00:00.000Z');
-        expect(moved.occurrenceDate).toBe('2026-06-08');
+        expect(await day('2026-07-10')).toEqual([['Relocated Occurrence', '2026-07-10T09:00:00.000Z', '2026-06-08']]);
     });
 
     test('the untouched occurrences of the series still answer', async () => {
-        const titles = (await range('2026-06-01T00:00:00Z', '2026-06-02T00:00:00Z')).map((e) => e.title);
-        expect(titles).toContain('Relocating Series');
+        expect(await day('2026-06-01')).toEqual([['Relocating Series', '2026-06-01T09:00:00.000Z', '2026-06-01']]);
     });
 });
 
 // What the calendar app's edit dialog sends when the user says "all events in series" from an occurrence it
 // already overrode: a PUT to the master carrying the override's own fields, `rrule: null` among them.
-describe('A series-wide edit sent from an already-overridden occurrence', () => {
-    let ctx: TestContext;
-    let calId: string;
-    let seriesId: string;
+test('a series-wide edit with a null rrule leaves the series recurring, and reaches every occurrence', async () => {
+    const calId = (await newCalendar(alice, 'Null rule')).id;
+    const series = await newEvent(alice, calId, { title: 'Weekly Sync', rrule: 'FREQ=WEEKLY;COUNT=4' });
+    const moved = { title: 'Moved Sync', startTime: '2025-03-19T12:00:00Z', endTime: '2025-03-19T13:00:00Z' };
+    await newEvent(alice, calId, { ...moved, rrule: null, parentEventId: series.id, recurrenceDate: '2025-03-19' });
 
-    beforeAll(async () => {
-        ctx = await getTestContext();
-        calId = findOrFail(
-            await assertJson<CalendarItem[]>(
-                await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`),
-            ),
-            (c) => c.isDefault,
-        ).id;
-        const series = await assertJson<CalendarEvent>(
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${calId}/events`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Weekly Sync',
-                        startTime: '2027-02-01T09:00:00Z',
-                        endTime: '2027-02-01T10:00:00Z',
-                        allDay: false,
-                        rrule: 'FREQ=WEEKLY;COUNT=4',
-                    }),
-                },
-            ),
-        );
-        seriesId = series.id;
-        await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars/${calId}/events`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Moved Sync',
-                startTime: '2027-02-08T11:00:00Z',
-                endTime: '2027-02-08T12:00:00Z',
-                allDay: false,
-                rrule: null,
-                parentEventId: seriesId,
-                recurrenceDate: '2027-02-08',
-            }),
-        });
-    });
+    const updated = await assertJson<CalendarEvent>(
+        await call(alice, 'PUT', `${eventsUrl(alice, calId)}/${series.id}`, { ...moved, allDay: false, rrule: null }),
+    );
+    expect(updated.rrule).toBe('FREQ=WEEKLY;COUNT=4');
 
-    test('a null rrule leaves the series recurring, and the edit reaches every occurrence', async () => {
-        const res = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/calendar/${ctx.alice.user.id}/calendars/${calId}/events/${seriesId}`,
-            {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title: 'Moved Sync',
-                    startTime: '2027-02-08T11:00:00Z',
-                    endTime: '2027-02-08T12:00:00Z',
-                    allDay: false,
-                    rrule: null,
-                }),
-            },
-        );
-        const updated = await assertJson<CalendarEvent>(res);
-        expect(updated.rrule).toBe('FREQ=WEEKLY;COUNT=4');
-
-        const from = Math.floor(Date.parse('2027-02-01T00:00:00Z') / 1000);
-        const to = Math.floor(Date.parse('2027-04-01T00:00:00Z') / 1000);
-        const occurrences = (
-            await assertJson<CalendarEventOccurrence[]>(
-                await authedRequest(
-                    ctx.alice.user.sessionToken,
-                    `/calendar/${ctx.alice.user.id}/event-range/${from}/${to}`,
-                ),
-            )
-        ).filter((e) => e.uid === updated.uid);
-        expect(occurrences.length).toBeGreaterThan(1);
-        expect(occurrences.every((e) => e.title === 'Moved Sync')).toBe(true);
-    });
+    const occurrences = await occurrencesIn(alice, calId, 60);
+    expect(occurrences.map((e) => [e.title, e.startTime.toISOString()])).toEqual([
+        ['Moved Sync', '2025-03-19T12:00:00.000Z'],
+        ['Moved Sync', '2025-03-26T12:00:00.000Z'],
+        ['Moved Sync', '2025-04-02T12:00:00.000Z'],
+        ['Moved Sync', '2025-04-09T12:00:00.000Z'],
+    ]);
 });
 
 // The edit dialog opens on the occurrence the user clicked, so "all events in series" has to apply what changed
 // in it relative to the series: the master shifts by the dialog's own delta and keeps the date it started on.
 describe('A series-wide edit from a later occurrence', () => {
-    let ctx: TestContext;
-    let calId: string;
+    const DATES = ['2025-03-12', '2025-03-19', '2025-03-26', '2025-04-02', '2025-04-09'];
 
-    beforeAll(async () => {
-        ctx = await getTestContext();
-        calId = findOrFail(
-            await assertJson<CalendarItem[]>(
-                await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`),
-            ),
-            (c) => c.isDefault,
-        ).id;
-    });
-
-    function eventsUrl() {
-        return `/calendar/${ctx.alice.user.id}/calendars/${calId}/events`;
+    async function createSeries(title: string) {
+        const calId = (await newCalendar(alice, 'Series edits')).id;
+        const series = await newEvent(alice, calId, { title, rrule: 'FREQ=WEEKLY;COUNT=5', timezone: 'UTC' });
+        return { calId, series, seriesUrl: `${eventsUrl(alice, calId)}/${series.id}` };
     }
 
-    async function createSeries(title: string): Promise<CalendarEvent> {
-        return assertJson<CalendarEvent>(
-            await authedRequest(ctx.alice.user.sessionToken, eventsUrl(), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title,
-                    startTime: '2027-03-01T09:00:00Z',
-                    endTime: '2027-03-01T10:00:00Z',
-                    allDay: false,
-                    rrule: 'FREQ=WEEKLY;COUNT=5',
-                    timezone: 'UTC',
-                }),
-            }),
-        );
-    }
-
-    async function occurrencesOf(uid: string): Promise<CalendarEventOccurrence[]> {
-        const from = Math.floor(Date.parse('2027-02-01T00:00:00Z') / 1000);
-        const to = Math.floor(Date.parse('2027-05-01T00:00:00Z') / 1000);
-        const all = await assertJson<CalendarEventOccurrence[]>(
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/event-range/${from}/${to}`,
-            ),
-        );
-        return all.filter((e) => e.uid === uid);
-    }
-
-    async function saveSeries(id: string, body: object): Promise<CalendarEvent> {
-        return assertJson<CalendarEvent>(
-            await authedRequest(ctx.alice.user.sessionToken, `${eventsUrl()}/${id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body),
-            }),
-        );
-    }
-
-    // The master the dialog reads before it saves, and the fields it opens on the clicked occurrence with.
+    // The fields the dialog opens on the clicked occurrence with.
     type SeriesEdit = Parameters<typeof seriesEditFromOccurrence>[0];
-
-    async function readMaster(id: string): Promise<Pick<SeriesEdit, 'startTime' | 'endTime'>> {
-        const master = await assertJson<CalendarEvent>(
-            await authedRequest(ctx.alice.user.sessionToken, `${eventsUrl()}/${id}`),
-        );
-        return { startTime: new Date(master.startTime), endTime: new Date(master.endTime) };
-    }
 
     function opened(occurrence: CalendarEventOccurrence): SeriesEdit {
         return {
@@ -2807,72 +1327,61 @@ describe('A series-wide edit from a later occurrence', () => {
             description: occurrence.description,
             location: occurrence.location,
             allDay: occurrence.allDay,
-            startTime: new Date(occurrence.startTime),
-            endTime: new Date(occurrence.endTime),
+            startTime: occurrence.startTime,
+            endTime: occurrence.endTime,
         };
     }
 
+    // What the dialog saves when the user drags the clicked occurrence one hour later: it reads the master first.
+    async function saveAnHourLater(seriesUrl: string, clicked: CalendarEventOccurrence, fields: object) {
+        const { startTime, endTime } = await assertJson<CalendarEvent>(await call(alice, 'GET', seriesUrl));
+        const patch = seriesEditFromOccurrence(
+            opened(clicked),
+            { startTime, endTime },
+            {
+                ...opened(clicked),
+                startTime: later(clicked.startTime, 3600_000),
+                endTime: later(clicked.endTime, 3600_000),
+            },
+        );
+        return assertJson<CalendarEvent>(await call(alice, 'PUT', seriesUrl, { ...fields, timezone: 'UTC', ...patch }));
+    }
+
     test('a new time of day on a plain occurrence moves every occurrence, the first one included', async () => {
-        const series = await createSeries('Team Weekly');
-        const clicked = findOrFail(await occurrencesOf(series.uid), (e) => e.occurrenceDate === '2027-03-15');
+        const { calId, seriesUrl } = await createSeries('Team Weekly');
+        const clicked = findOrFail(await occurrencesIn(alice, calId, 60), (e) => e.occurrenceDate === '2025-03-26');
 
-        const patch = seriesEditFromOccurrence(opened(clicked), await readMaster(series.id), {
-            ...opened(clicked),
-            startTime: new Date('2027-03-15T11:00:00Z'),
-            endTime: new Date('2027-03-15T12:00:00Z'),
-        });
-        const updated = await saveSeries(series.id, { rrule: clicked.rrule, timezone: 'UTC', ...patch });
+        const updated = await saveAnHourLater(seriesUrl, clicked, { rrule: clicked.rrule });
 
-        expect(new Date(updated.startTime).toISOString()).toBe('2027-03-01T11:00:00.000Z');
-        const after = await occurrencesOf(series.uid);
-        expect(after.map((e) => e.occurrenceDate)).toEqual([
-            '2027-03-01',
-            '2027-03-08',
-            '2027-03-15',
-            '2027-03-22',
-            '2027-03-29',
-        ]);
-        expect(after.every((e) => new Date(e.startTime).getUTCHours() === 11)).toBe(true);
+        expect(updated.startTime.toISOString()).toBe('2025-03-12T11:00:00.000Z');
+        const after = await occurrencesIn(alice, calId, 60);
+        expect(after.map((e) => e.startTime.toISOString())).toEqual(DATES.map((date) => `${date}T11:00:00.000Z`));
     });
 
     test('an overridden occurrence pushes its new time, and not its own title, onto the series', async () => {
-        const series = await createSeries('Weekly Standup');
-        await authedRequest(ctx.alice.user.sessionToken, eventsUrl(), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Solo Edited',
-                startTime: '2027-03-15T09:00:00Z',
-                endTime: '2027-03-15T10:00:00Z',
-                allDay: false,
-                parentEventId: series.id,
-                recurrenceDate: '2027-03-15',
-            }),
+        const { calId, series, seriesUrl } = await createSeries('Weekly Standup');
+        await newEvent(alice, calId, {
+            title: 'Solo Edited',
+            startTime: '2025-03-26T10:00:00Z',
+            endTime: '2025-03-26T11:00:00Z',
+            parentEventId: series.id,
+            recurrenceDate: '2025-03-26',
         });
-        const clicked = findOrFail(await occurrencesOf(series.uid), (e) => e.title === 'Solo Edited');
+        const clicked = findOrFail(await occurrencesIn(alice, calId, 60), (e) => e.title === 'Solo Edited');
 
         // An override carries no rule of its own, so the dialog sends none back.
-        const patch = seriesEditFromOccurrence(opened(clicked), await readMaster(series.id), {
-            ...opened(clicked),
-            startTime: new Date('2027-03-15T11:00:00Z'),
-            endTime: new Date('2027-03-15T12:00:00Z'),
-        });
-        const updated = await saveSeries(series.id, { timezone: 'UTC', ...patch });
+        const updated = await saveAnHourLater(seriesUrl, clicked, {});
 
-        expect(new Date(updated.startTime).toISOString()).toBe('2027-03-01T11:00:00.000Z');
+        expect(updated.startTime.toISOString()).toBe('2025-03-12T11:00:00.000Z');
         expect(updated.title).toBe('Weekly Standup');
-
-        const after = await occurrencesOf(series.uid);
-        expect(after.map((e) => e.occurrenceDate)).toEqual([
-            '2027-03-01',
-            '2027-03-08',
-            '2027-03-15',
-            '2027-03-22',
-            '2027-03-29',
-        ]);
-        const override = findOrFail(after, (e) => e.occurrenceDate === '2027-03-15');
-        expect(override.title).toBe('Solo Edited');
-        expect(new Date(override.startTime).toISOString()).toBe('2027-03-15T09:00:00.000Z');
+        const after = await occurrencesIn(alice, calId, 60);
+        expect(after.map((e) => [e.occurrenceDate, e.title, e.startTime.toISOString()]).sort()).toEqual(
+            DATES.map((date) =>
+                date === '2025-03-26'
+                    ? [date, 'Solo Edited', `${date}T10:00:00.000Z`]
+                    : [date, 'Weekly Standup', `${date}T11:00:00.000Z`],
+            ),
+        );
     });
 });
 
@@ -2906,6 +1415,7 @@ describe('the calendar byte counter', () => {
         expect(stored.data?.attendees?.map((a) => a.status).sort()).toEqual(['accepted', 'declined']);
         expect(await harness.instance.size()).toBe(storedBytes(harness.instance));
     });
+
     test('the byte counter follows the blobs through a write, a replace and a delete', async () => {
         const harness = await makeCalendar();
         const calendarId = await defaultCalendarId(harness);
@@ -2924,6 +1434,7 @@ describe('the calendar byte counter', () => {
         await harness.instance.deleteResource(calendarId, 'counted.ics', { ifMatch: null });
         expect(await harness.instance.size()).toBe(0);
     });
+
     test('a reopened Home seeds its counter from the blobs it holds', async () => {
         const harness = await makeCalendar();
         const calendarId = await defaultCalendarId(harness);
@@ -2943,17 +1454,16 @@ describe('the calendar byte counter', () => {
         const harness = await makeCalendar();
         const calendar = harness.instance;
         const scratch = (await calendar.createCalendar({ name: 'Scratch', color: '#2563eb' })).id;
-        const before = await calendar.size();
         await putResource(calendar, scratch, 'a.ics', vcal(vevent('cal-delete-a@eigen', 'A')));
         await putResource(calendar, scratch, 'b.ics', vcal(vevent('cal-delete-b@eigen', 'B')));
-        const added = (await calendar.size()) - before;
-        expect(added).toBeGreaterThan(0);
+        expect(await calendar.listResources(scratch)).toHaveLength(2);
+        expect(await calendar.size()).toBe(storedBytes(calendar));
         await calendar.deleteResource(scratch, 'b.ics', { ifMatch: null });
 
         await calendar.deleteCalendar(scratch);
 
-        expect(await calendar.size()).toBe(before);
-        expect(await calendar.size()).toBe(storedBytes(calendar));
+        expect(await calendar.size()).toBe(0);
+        expect(storedBytes(calendar)).toBe(0);
         // The resources and their event rows went with the row, by cascade.
         expect(calendar.db.select().from(schema.events).all()).toEqual([]);
         // No cascade reaches a tombstone, so a calendar recreated at this id would inherit its 404s.
@@ -2963,170 +1473,121 @@ describe('the calendar byte counter', () => {
 
 // The etag names the whole resource, so a stale one refuses any write to it, and a caller who sends none writes as before.
 describe('A stale etag on a delete, a move or a new override', () => {
-    let ctx: TestContext;
     let calId: string;
     let otherCalId: string;
 
-    const ownerUrl = () => `/calendar/${ctx.alice.user.id}`;
-    const json = (method: string, body: object): RequestInit => ({
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
-    const asAlice = (url: string, init?: RequestInit) => authedRequest(ctx.alice.user.sessionToken, url, init);
-    const eventUrl = (id: string) => `${ownerUrl()}/calendars/${calId}/events/${id}`;
-    const newCalendar = async (name: string) =>
-        (await assertJson<CalendarItem>(await asAlice(`${ownerUrl()}/calendars`, json('POST', { name })))).id;
-    const newEvent = async (fields: object = {}) =>
-        assertJson<CalendarEvent>(
-            await asAlice(
-                `${ownerUrl()}/calendars/${calId}/events`,
-                json('POST', {
-                    title: 'Original',
-                    startTime: '2026-09-01T09:00:00Z',
-                    endTime: '2026-09-01T10:00:00Z',
-                    allDay: false,
-                    ...fields,
-                }),
-            ),
-        );
-    // Another client's edit: the etag the first one loaded no longer holds.
-    const editElsewhere = (id: string) => asAlice(eventUrl(id), json('PUT', { title: 'Edited elsewhere' }));
-    const stored = async (id: string) => assertJson<CalendarEvent>(await asAlice(eventUrl(id)));
-    const overrideBody = (parentEventId: string, etag?: string) => ({
-        title: 'One occurrence',
-        startTime: '2026-09-08T11:00:00Z',
-        endTime: '2026-09-08T12:00:00Z',
-        allDay: false,
-        parentEventId,
-        recurrenceDate: '2026-09-08',
-        etag,
-    });
-
     beforeAll(async () => {
-        ctx = await getTestContext();
-        calId = await newCalendar('Etag source');
-        otherCalId = await newCalendar('Etag target');
+        calId = (await newCalendar(alice, 'Etag source')).id;
+        otherCalId = (await newCalendar(alice, 'Etag target')).id;
         for (const id of [calId, otherCalId]) {
-            await asAlice(
-                `${ownerUrl()}/calendars/${id}`,
-                json('PUT', { shares: [{ targetId: ctx.bob.user.email, permission: 'write' }] }),
-            );
+            await shareWith(alice, id, [{ targetId: bob.email, permission: 'write' }]);
         }
     });
 
+    const eventUrl = (id: string) => `${eventsUrl(alice, calId)}/${id}`;
+    const newSeries = () => newEvent(alice, calId, { title: 'Original', rrule: 'FREQ=WEEKLY;COUNT=4' });
+    const stored = async (id: string) => assertJson<CalendarEvent>(await call(alice, 'GET', eventUrl(id)));
+    const move = (who: TestUser, id: string, etag: string) =>
+        call(who, 'PUT', `${eventUrl(id)}/move`, { targetCalendarId: otherCalId, etag });
+    // Another client's edit: the etag the first one loaded no longer holds.
+    const editElsewhere = async (id: string) =>
+        expect((await call(alice, 'PUT', eventUrl(id), { title: 'Edited elsewhere' })).status).toBe(200);
+    const addOverride = (parentEventId: string, etag?: string) =>
+        call(alice, 'POST', eventsUrl(alice, calId), {
+            title: 'One occurrence',
+            startTime: '2025-03-19T12:00:00Z',
+            endTime: '2025-03-19T13:00:00Z',
+            allDay: false,
+            parentEventId,
+            recurrenceDate: '2025-03-19',
+            etag,
+        });
+
     test('a delete with a stale etag is refused and leaves the event, a current one deletes it', async () => {
-        const loaded = await newEvent();
+        const loaded = await newEvent(alice, calId, { title: 'Original' });
         await editElsewhere(loaded.id);
 
-        const refused = await asAlice(`${eventUrl(loaded.id)}?etag=${loaded.etag}`, { method: 'DELETE' });
+        const refused = await call(alice, 'DELETE', `${eventUrl(loaded.id)}?etag=${loaded.etag}`);
         expect(refused.status).toBe(412);
         const current = await stored(loaded.id);
         expect(current.title).toBe('Edited elsewhere');
 
-        const deleted = await asAlice(`${eventUrl(loaded.id)}?etag=${current.etag}`, { method: 'DELETE' });
+        const deleted = await call(alice, 'DELETE', `${eventUrl(loaded.id)}?etag=${current.etag}`);
         expect(deleted.status).toBe(200);
-        expect((await asAlice(eventUrl(loaded.id))).status).toBe(404);
+        expect((await call(alice, 'GET', eventUrl(loaded.id))).status).toBe(404);
     });
 
     test('a delete with no etag still deletes, for a caller that loaded none', async () => {
-        const loaded = await newEvent();
+        const loaded = await newEvent(alice, calId, { title: 'Original' });
         await editElsewhere(loaded.id);
-        expect((await asAlice(eventUrl(loaded.id), { method: 'DELETE' })).status).toBe(200);
-        expect((await asAlice(eventUrl(loaded.id))).status).toBe(404);
+        expect((await call(alice, 'DELETE', eventUrl(loaded.id))).status).toBe(200);
+        expect((await call(alice, 'GET', eventUrl(loaded.id))).status).toBe(404);
     });
 
     test("a delete of an occurrence's override is judged against the resource it lives in", async () => {
-        const series = await newEvent({ rrule: 'FREQ=WEEKLY;COUNT=4' });
-        const override = await assertJson<CalendarEvent>(
-            await asAlice(`${ownerUrl()}/calendars/${calId}/events`, json('POST', overrideBody(series.id))),
-        );
+        const series = await newSeries();
+        const override = await assertJson<CalendarEvent>(await addOverride(series.id));
         await editElsewhere(series.id);
 
-        const refused = await asAlice(`${eventUrl(override.id)}?etag=${override.etag}`, { method: 'DELETE' });
+        const refused = await call(alice, 'DELETE', `${eventUrl(override.id)}?etag=${override.etag}`);
         expect(refused.status).toBe(412);
         expect((await stored(override.id)).status).toBe('confirmed');
     });
 
     test('a move with a stale etag is refused and leaves the event, a current one moves it', async () => {
-        const loaded = await newEvent();
+        const loaded = await newEvent(alice, calId, { title: 'Original' });
         await editElsewhere(loaded.id);
 
-        const refused = await asAlice(
-            `${eventUrl(loaded.id)}/move`,
-            json('PUT', { targetCalendarId: otherCalId, etag: loaded.etag }),
-        );
-        expect(refused.status).toBe(412);
+        expect((await move(alice, loaded.id, loaded.etag)).status).toBe(412);
         const current = await stored(loaded.id);
         expect(current.calendarId).toBe(calId);
 
-        const moved = await assertJson<CalendarEvent>(
-            await asAlice(
-                `${eventUrl(loaded.id)}/move`,
-                json('PUT', { targetCalendarId: otherCalId, etag: current.etag }),
-            ),
-        );
+        const moved = await assertJson<CalendarEvent>(await move(alice, loaded.id, current.etag));
         expect(moved.calendarId).toBe(otherCalId);
     });
 
     test('the etag an update answers with passes the move that follows it', async () => {
-        const loaded = await newEvent();
+        const loaded = await newEvent(alice, calId, { title: 'Original' });
         const updated = await assertJson<CalendarEvent>(
-            await asAlice(eventUrl(loaded.id), json('PUT', { title: 'Saved first', etag: loaded.etag })),
+            await call(alice, 'PUT', eventUrl(loaded.id), { title: 'Saved first', etag: loaded.etag }),
         );
-        const moved = await assertJson<CalendarEvent>(
-            await asAlice(
-                `${eventUrl(loaded.id)}/move`,
-                json('PUT', { targetCalendarId: otherCalId, etag: updated.etag }),
-            ),
-        );
+        const moved = await assertJson<CalendarEvent>(await move(alice, loaded.id, updated.etag));
         expect(moved.calendarId).toBe(otherCalId);
     });
 
     test('a new override is judged against its master, and it stales the etag it was written with', async () => {
-        const series = await newEvent({ rrule: 'FREQ=WEEKLY;COUNT=4' });
-        const url = `${ownerUrl()}/calendars/${calId}/events`;
+        const series = await newSeries();
         await editElsewhere(series.id);
+        const overrides = async () =>
+            (await occurrencesIn(alice, calId, 28)).filter((o) => o.parentEventId === series.id).map((o) => o.id);
 
-        const refused = await asAlice(url, json('POST', overrideBody(series.id, series.etag)));
-        expect(refused.status).toBe(412);
-        const range = `${ownerUrl()}/calendars/${calId}/event-range/1788825600/1788998400`;
-        const occurrences = await assertJson<CalendarEventOccurrence[]>(await asAlice(range));
-        expect(occurrences.filter((o) => o.parentEventId === series.id)).toEqual([]);
+        expect((await addOverride(series.id, series.etag)).status).toBe(412);
+        expect(await overrides()).toEqual([]);
 
         const current = await stored(series.id);
-        const override = await assertJson<CalendarEvent>(
-            await asAlice(url, json('POST', overrideBody(series.id, current.etag))),
-        );
+        const override = await assertJson<CalendarEvent>(await addOverride(series.id, current.etag));
         expect(override.parentEventId).toBe(series.id);
+        expect(await overrides()).toEqual([override.id]);
 
-        const again = await asAlice(url, json('POST', overrideBody(series.id, current.etag)));
-        expect(again.status).toBe(412);
+        expect((await addOverride(series.id, current.etag)).status).toBe(412);
     });
 
     test('a new override with no etag still writes, for a caller that loaded none', async () => {
-        const series = await newEvent({ rrule: 'FREQ=WEEKLY;COUNT=4' });
+        const series = await newSeries();
         await editElsewhere(series.id);
-        const override = await assertJson<CalendarEvent>(
-            await asAlice(`${ownerUrl()}/calendars/${calId}/events`, json('POST', overrideBody(series.id))),
-        );
+        const override = await assertJson<CalendarEvent>(await addOverride(series.id));
         expect(override.parentEventId).toBe(series.id);
     });
 
     test("a share's writer crossing into the owner's home is judged the same way", async () => {
-        const asBob = (url: string, init?: RequestInit) => authedRequest(ctx.bob.user.sessionToken, url, init);
-        const loaded = await newEvent();
+        const loaded = await newEvent(alice, calId, { title: 'Original' });
         await editElsewhere(loaded.id);
 
-        const staleDelete = await asBob(`${eventUrl(loaded.id)}?etag=${loaded.etag}`, { method: 'DELETE' });
+        const staleDelete = await call(bob, 'DELETE', `${eventUrl(loaded.id)}?etag=${loaded.etag}`);
         expect(staleDelete.status).toBe(412);
-        const staleMove = await asBob(
-            `${eventUrl(loaded.id)}/move`,
-            json('PUT', { targetCalendarId: otherCalId, etag: loaded.etag }),
-        );
-        expect(staleMove.status).toBe(412);
+        expect((await move(bob, loaded.id, loaded.etag)).status).toBe(412);
 
         const current = await stored(loaded.id);
-        expect((await asBob(`${eventUrl(loaded.id)}?etag=${current.etag}`, { method: 'DELETE' })).status).toBe(200);
+        expect((await call(bob, 'DELETE', `${eventUrl(loaded.id)}?etag=${current.etag}`)).status).toBe(200);
     });
 });

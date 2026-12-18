@@ -2,16 +2,21 @@ import { describe, expect, test } from 'bun:test';
 import { xmlAttr, xmlChild, xmlElements } from '../../lib/core/xml';
 import type { DrawingTheme } from '../../lib/ooxml/drawingml';
 import {
+    anchoredBox,
+    blipEmbeds,
+    blipXml,
+    clampTextSize,
     colorXml,
     drawingColor,
     drawingLines,
     IDENTITY_COLOR_MAP,
+    lineWidthEmu,
     readColorMap,
     readColorScheme,
     SCHEME_SLOTS,
     themeXml,
 } from '../../lib/ooxml/drawingml';
-import { A_NS, parseOoxml } from '../../lib/ooxml/ooxml';
+import { A_NS, parseOoxml, R_NS } from '../../lib/ooxml/ooxml';
 
 const STRICT_A = 'http://purl.oclc.org/ooxml/drawingml/main';
 
@@ -221,5 +226,57 @@ describe('the plain text of a text body', () => {
             '<a:bodyPr/><a:p><a:r><a:t>Sales</a:t></a:r><a:r><a:t> 2024</a:t></a:r></a:p><a:p><a:fld type="x"><a:t>Q1</a:t></a:fld><a:br/><a:r><a:t>line\nend</a:t></a:r></a:p><a:p/>',
         );
         expect(drawingLines(body)).toEqual(['Sales 2024', 'Q1', 'line end', '']);
+    });
+});
+
+describe('a number the schema bounds', () => {
+    test.each([
+        ['0', 0],
+        ['20116800', 20_116_800],
+        ['20116801', undefined],
+        ['-1', undefined],
+        ['1e300', undefined],
+        [undefined, undefined],
+    ])('a line width of %p reads as %p', (value, width) => {
+        expect(lineWidthEmu(value)).toBe(width);
+    });
+
+    test.each([
+        [1, 100],
+        [1050.4, 1050],
+        [500_000, 400_000],
+    ])('a text size of %p is written as %p', (hundredths, written) => {
+        expect(clampTextSize(hundredths)).toBe(written);
+    });
+});
+
+describe("a picture's blip", () => {
+    const blipOf = (xml: string) => read(xml.replace('<a:blip', `<a:blip xmlns:r="${R_NS}"`));
+
+    test.each([
+        ['an SVG beside its raster', 'rId2', ['rId2', 'rId1']],
+        ['a raster alone', undefined, [undefined, 'rId1']],
+    ] as const)('%s reads back as the parts it names, the SVG first', (_, svg, parts) => {
+        expect(blipEmbeds(xmlChild(blipOf(blipXml('rId1', svg)), A_NS, 'blip'))).toEqual([...parts]);
+    });
+});
+
+// Excel anchors a picture turned past 45° by its box turned a quarter about its center.
+describe('the cells a turned picture is anchored over', () => {
+    const box = { x: 100, y: 300, width: 480, height: 240 };
+    const turned = { x: 220, y: 180, width: 240, height: 480 };
+
+    test.each([
+        [0, box],
+        [44.9, box],
+        [45, turned],
+        [134.9, turned],
+        [135, box],
+        [225, turned],
+        [315, box],
+        [-90, turned],
+    ])('at %p degrees, and the same step takes the box back', (degrees, anchor) => {
+        expect(anchoredBox(box, degrees)).toEqual(anchor);
+        expect(anchoredBox(anchor, degrees)).toEqual(box);
     });
 });

@@ -211,7 +211,9 @@ describe('guides', () => {
     test('too many guides leave the shape undrawn', () => {
         const guides = '<a:gd name="g" fmla="val 1"/>'.repeat(MAX_GUIDES + 1);
         expect(geometry(path(SQUARE), guides)).toBeUndefined();
-        expect(geometry(path(SQUARE), '<a:gd name="g" fmla="val 1"/>'.repeat(MAX_GUIDES))).toBeDefined();
+        expect(geometry(path(SQUARE), '<a:gd name="g" fmla="val 1"/>'.repeat(MAX_GUIDES))).toEqual(
+            geometry(path(SQUARE)),
+        );
     });
 
     test('a cyclic, self-naming or dividing-by-zero guide places its point at 0', () => {
@@ -393,7 +395,7 @@ describe('fill and stroke', () => {
 
     test('a filled path of more subpaths than can fit is undrawn before their nesting is worked out', () => {
         const triangles = (count: number) => path((moveTo(0, 0) + lnTo(1, 0) + lnTo(0, 1) + CLOSE).repeat(count));
-        expect(geometry(triangles(MAX_PATH_COMMANDS / 4))).toBeDefined();
+        expect(geometry(triangles(MAX_PATH_COMMANDS / 4))).toHaveLength(1);
         const many = MAX_PATH_COMMANDS / 2 + 1;
         withWorkBudget(100_000, () => {
             expect(geometry(triangles(many))).toBeUndefined();

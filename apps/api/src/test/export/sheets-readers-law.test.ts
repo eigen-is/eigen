@@ -14,6 +14,7 @@ import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
 import { renderEigensheetsPreviewBody } from '../../lib/preview/eigensheets-render';
 import { extractCollabText } from '../../lib/search/extract-render';
 import { excelLooks, writtenSheet } from '../fixtures/xlsx';
+import { runSlow } from '../test-env';
 
 // A random book, or a text no book loads from, its log of random batches and the entries no tab writes: one the book
 // refuses, a number, a text.
@@ -43,45 +44,49 @@ describe('every server reader of a random workbook', () => {
     for (const [seed, unreadable] of [
         [1, false],
         [2, false],
-        [13, false],
+        [6, false],
+        [12, false],
         [1, true],
     ] as const) {
-        test(`seed ${seed}${unreadable ? ', unreadable' : ''}: read or refused together, the xlsx in the book's looks`, async () => {
-            const doc = randomDoc(seed, unreadable);
-            const workbook = readBook(doc);
-            expect(typeof workbook === 'string').toBe(unreadable);
-            const outputs = await Promise.all((['html', 'pdf-html', 'xlsx'] as const).map((f) => exported(doc, f)));
-            const preview = renderEigensheetsPreviewBody(doc, new Map()).body;
-            const search = (await extractCollabText('eigensheets', doc)).text;
-            if (typeof workbook === 'string') {
-                expect({ outputs, preview, search }).toEqual({
-                    outputs: ['refused', 'refused', 'refused'],
-                    preview: '',
-                    search: '',
-                });
-                return;
-            }
-            const xlsx = outputs[2];
-            if (xlsx === 'refused') throw new Error('a book that loads is refused');
-            for (const [index, sheet] of engineBook(workbook).sheets().entries()) {
-                const xml = writtenSheet(xlsx, index + 1);
-                const looks = excelLooks(xml);
-                for (const { c0, c1, r0, r1, look } of sheet.lookSpans(WHOLE_GRID)) {
-                    for (const [r, c] of [
-                        [r0, c0],
-                        [r1, c1],
-                    ]) {
-                        expect({ r, c, styled: looks.xfAt(r, c) !== 0 }).toEqual({
-                            r,
-                            c,
-                            styled: Object.keys(look).length > 0,
-                        });
-                    }
+        // Seed 2 holds cells in the grid's last column, so two exports and the preview walk the whole cell cap.
+        test.skipIf(seed === 2 && !runSlow)(
+            `seed ${seed}${unreadable ? ', unreadable' : ''}: read or refused together, the xlsx in the book's looks`,
+            async () => {
+                const doc = randomDoc(seed, unreadable);
+                const workbook = readBook(doc);
+                expect(typeof workbook === 'string').toBe(unreadable);
+                const outputs = await Promise.all((['html', 'pdf-html', 'xlsx'] as const).map((f) => exported(doc, f)));
+                const preview = renderEigensheetsPreviewBody(doc, new Map()).body;
+                const search = (await extractCollabText('eigensheets', doc)).text;
+                if (typeof workbook === 'string') {
+                    expect({ outputs, preview, search }).toEqual({
+                        outputs: ['refused', 'refused', 'refused'],
+                        preview: '',
+                        search: '',
+                    });
+                    return;
                 }
-                for (const { r, c } of sheet.values()) expect(xml).toContain(` r="${columnIndexToLabel(c)}${r + 1}"`);
-            }
-            // Seed 13 holds cells in the grid's last column, so two exports and the preview walk the whole cell cap: 5 s
-            // idle, 42 s at a load of 66.
-        }, 120_000);
+                const xlsx = outputs[2];
+                if (xlsx === 'refused') throw new Error('a book that loads is refused');
+                for (const [index, sheet] of engineBook(workbook).sheets().entries()) {
+                    const xml = writtenSheet(xlsx, index + 1);
+                    const looks = excelLooks(xml);
+                    for (const { c0, c1, r0, r1, look } of sheet.lookSpans(WHOLE_GRID)) {
+                        for (const [r, c] of [
+                            [r0, c0],
+                            [r1, c1],
+                        ]) {
+                            expect({ r, c, styled: looks.xfAt(r, c) !== 0 }).toEqual({
+                                r,
+                                c,
+                                styled: Object.keys(look).length > 0,
+                            });
+                        }
+                    }
+                    for (const { r, c } of sheet.values())
+                        expect(xml).toContain(` r="${columnIndexToLabel(c)}${r + 1}"`);
+                }
+            },
+        );
     }
 });

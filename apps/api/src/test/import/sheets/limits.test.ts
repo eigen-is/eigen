@@ -211,16 +211,12 @@ describe('a range a file declares costs what it emits', () => {
             { cells: [1] },
         ],
         ['a names block that never closes', { names: `<definedNames>${definedName('S!$A$1:$XFD$1048576')}` }, INVALID],
-    ])(
-        '%s',
-        (_name, sheet, expected) => {
-            const result = measuredImport(xlsx(sheet));
-            expect(result).toMatchObject(expected);
-            expect(result.rssGrowth).toBeLessThan(64 * MB);
-            expect(result.cpuMs).toBeLessThan(2_000);
-        },
-        30_000,
-    );
+    ])('%s', (_name, sheet, expected) => {
+        const result = measuredImport(xlsx(sheet));
+        expect(result).toMatchObject(expected);
+        expect(result.rssGrowth).toBeLessThan(64 * MB);
+        expect(result.cpuMs).toBeLessThan(2_000);
+    });
 });
 
 describe('each cap', () => {
@@ -228,11 +224,11 @@ describe('each cap', () => {
         const result = measuredImport(xlsx({ after: merges(`A1:D${MAX_CELLS / 4 + 1}`) }));
         expect(result).toMatchObject(TOO_MANY_CELLS);
         expect(result.rssGrowth).toBeLessThan(64 * MB);
-    }, 30_000);
+    });
 
     test('a column range may reach the last column of the grid', () => {
         expect(measuredImport(xlsx({ before: columns(1, REFERENCE_COLUMN_COUNT) }))).toMatchObject({ cells: [1] });
-    }, 30_000);
+    });
 
     test('a row may be the last row of the grid, and one past it is too many cells', () => {
         expect(measuredImport(xlsx({ data: `<row r="${REFERENCE_ROW_COUNT}" hidden="1"/>` }))).toMatchObject({
@@ -241,7 +237,7 @@ describe('each cap', () => {
         expect(measuredImport(xlsx({ data: `<row r="${REFERENCE_ROW_COUNT + 1}" hidden="1"/>` }))).toMatchObject(
             TOO_MANY_CELLS,
         );
-    }, 30_000);
+    });
 
     // A row without its number is the one after the last: a run of empty rows reaches past the grid.
     test('a run of empty rows past the grid is too many cells', () => {
@@ -249,7 +245,7 @@ describe('each cap', () => {
         expect(result).toMatchObject(TOO_MANY_CELLS);
         expect(result.rssGrowth).toBeLessThan(512 * MB);
         expect(result.cpuMs).toBeLessThan(2_000);
-    }, 30_000);
+    });
 
     // Only what a row emits is read, never the row numbers before it: walking them took 103 s through 500
     // sheets that each hid their last row.
@@ -259,7 +255,7 @@ describe('each cap', () => {
         expect(result.cells).toHaveLength(500);
         expect(result.rssGrowth).toBeLessThan(64 * MB);
         expect(result.cpuMs).toBeLessThan(2_000);
-    }, 30_000);
+    });
 
     // Counting a row's last column walked every slot before it: 50,000 rows ending at XFD took 14.5 s.
     test('rows reaching the last column cost what the same rows at A do', () => {
@@ -268,7 +264,7 @@ describe('each cap', () => {
         expect(result).toMatchObject({ cells: [50_000] });
         // Against the same rows at A, so a machine's speed cancels out.
         expect(result.cpuMs / measuredImport(rows('A')).cpuMs).toBeLessThan(3);
-    }, 30_000);
+    });
 
     // One shared string is copied into every cell that names it: 2,000 cells of a 1 MB rich string reached 9.7 GB.
     test("value text past the workbook's bound is refused at no cost", () => {
@@ -283,7 +279,7 @@ describe('each cap', () => {
         expect(result).toMatchObject(TOO_MUCH_TEXT);
         expect(result.rssGrowth).toBeLessThan(256 * MB);
         expect(result.cpuMs).toBeLessThan(2_000);
-    }, 30_000);
+    });
 
     // A rich string's runs are a copy per cell: 300,000 runs in 20 cells would be 6 million objects.
     test("a rich string's runs count as cells", () => {
@@ -295,7 +291,7 @@ describe('each cap', () => {
         expect(result).toMatchObject(TOO_MANY_CELLS);
         expect(result.rssGrowth).toBeLessThan(1024 * MB);
         expect(result.cpuMs).toBeLessThan(5_000);
-    }, 30_000);
+    });
 
     // A file the reader let through opened as a book only up to the book's own bound: 67 to 250 million characters
     // imported, and then never opened.
@@ -322,7 +318,7 @@ describe('each cap', () => {
         const content = { g: 0, now: 0, seed: 0, computed: false, formulas, sheets };
         expect(typeof loadBook(encodeBook(content), [])).toBe('object');
         expect(measuredImport(file(MOST_TEXT - full * longest.length + 1))).toMatchObject(TOO_MUCH_TEXT);
-    }, 60_000);
+    });
 
     // The workbook does not weigh a formula's text, so the reader's own cap bounds it: one shared formula of 8,000
     // characters down 32,000 rows spells 256 million characters into the snapshot from a file of a few kilobytes.
@@ -341,7 +337,7 @@ describe('each cap', () => {
         expect(result).toMatchObject(TOO_LARGE);
         expect(result.rssGrowth).toBeLessThan(256 * MB);
         expect(result.cpuMs).toBeLessThan(2_000);
-    }, 30_000);
+    });
 
     // A formula was inlined and parsed before anything weighed it: one 9 MB <f> in a 41 KB file peaked at 1.87 GB, and
     // with a defined name in it ran out of memory.
@@ -356,7 +352,7 @@ describe('each cap', () => {
             expect(result.rssGrowth).toBeLessThan(256 * MB);
             expect(result.cpuMs).toBeLessThan(2_000);
         }
-    }, 60_000);
+    });
 
     // Each validation counted the rules kept before it: 100,000 past the sheet's cap took eight times what as many
     // "Any value" ones do, which keep nothing.
@@ -368,7 +364,7 @@ describe('each cap', () => {
         const capped = measuredImport(validations('whole'));
         expect(capped).toMatchObject({ cells: [1] });
         expect(capped.cpuMs / measuredImport(validations('none')).cpuMs).toBeLessThan(4);
-    }, 30_000);
+    });
 
     // A validation is stored once over its ranges, so a 1 MB prompt over the whole grid costs its 1 MB once.
     test("a validation's prompt counts once, however many cells its range covers", () => {
@@ -376,7 +372,7 @@ describe('each cap', () => {
         const result = measuredImport(xlsx({ after: prompt }));
         expect(result).toMatchObject({ cells: [1] });
         expect(result.rssGrowth).toBeLessThan(64 * MB);
-    }, 30_000);
+    });
 });
 
 // A scan that backtracks per start position is quadratic in a run of one character: a million of them in a 1 KB file.
@@ -386,14 +382,18 @@ describe('text the import reads', () => {
         const result = measuredImport(xlsx({ after: merge }));
         expect(result).toMatchObject({ cells: [1], merges: [1] });
         expect(result.cpuMs).toBeLessThan(2_000);
-    }, 30_000);
+    });
 
-    test('a conditional format reads a million digits before no number in linear time', () => {
-        const rule = `<conditionalFormatting sqref="A1"><cfRule type="cellIs" priority="1" operator="equal"><formula>${'1'.repeat(1_000_000)}x</formula></cfRule></conditionalFormatting>`;
-        const result = measuredImport(xlsx({ after: rule }));
+    test('a conditional format reads a million digits before no number, a million spaces between ranges and a million characters of an open SEARCH in linear time', () => {
+        const rules = [
+            `<cfRule type="cellIs" priority="1" operator="equal"><formula>${'1'.repeat(1_000_000)}x</formula></cfRule>`,
+            `<cfRule type="containsText" priority="2"><formula>NOT(ISERROR(SEARCH("${'a'.repeat(1_000_000)}</formula></cfRule>`,
+        ];
+        const format = `<conditionalFormatting sqref="A1${' '.repeat(1_000_000)}B1">${rules.join('')}</conditionalFormatting>`;
+        const result = measuredImport(xlsx({ after: format }));
         expect(result).toMatchObject({ cells: [1] });
         expect(result.cpuMs).toBeLessThan(2_000);
-    }, 30_000);
+    });
 
     // The sheets' names were repaired before any sheet was weighed: 9,990 sheets of one name took 8.3 s and 324 MB.
     test('more sheets than a workbook holds are too large before any is read', () => {
@@ -402,7 +402,7 @@ describe('text the import reads', () => {
         expect(result).toMatchObject(TOO_LARGE);
         expect(result.rssGrowth).toBeLessThan(64 * MB);
         expect(result.cpuMs).toBeLessThan(500);
-    }, 30_000);
+    });
 
     // Each sheet entry read its part's hyperlinks again: 1,000 entries naming one 190 MB part took 140 s.
     test('sheets naming one part read it once', () => {
@@ -410,7 +410,7 @@ describe('text the import reads', () => {
         const result = measuredImport(xlsx({ entries: entries.join(''), after: `<!--${'x'.repeat(30_000_000)}-->` }));
         expect(result.cells).toEqual([1]);
         expect(result.cpuMs).toBeLessThan(5_000);
-    }, 30_000);
+    });
 });
 
 // Each a file of about 1 MB that the reader parsed for 10 to 120 s, or into gigabytes, emitting little or nothing: what
@@ -421,7 +421,7 @@ describe('what a file holds costs its parse', () => {
         expect(result).toMatchObject(TOO_LARGE);
         expect(result.rssGrowth).toBeLessThan(512 * MB);
         expect(result.cpuMs).toBeLessThan(2_000);
-    }, 30_000);
+    });
 
     test('a row or a shared string longer than a batch may be is too large', () => {
         const runs = '<r><t>a</t></r>'.repeat(1_000_000);
@@ -433,7 +433,7 @@ describe('what a file holds costs its parse', () => {
             expect(result).toMatchObject(TOO_LARGE);
             expect(result.rssGrowth).toBeLessThan(512 * MB);
         }
-    }, 30_000);
+    });
 
     test('a part past its grid of more bytes or tags than a whole parse may hold is too large before it is parsed', () => {
         for (const after of [
@@ -445,7 +445,7 @@ describe('what a file holds costs its parse', () => {
             expect(result.rssGrowth).toBeLessThan(256 * MB);
             expect(result.cpuMs).toBeLessThan(2_000);
         }
-    }, 30_000);
+    });
 
     // A column's style and a row's are bands, never a look per cell they cover.
     test('a style over every column and one over the last row cost what the file holds', () => {
@@ -461,7 +461,7 @@ describe('what a file holds costs its parse', () => {
         expect(result).toMatchObject({ cells: [1], bands: [6] });
         expect(result.rssGrowth).toBeLessThan(64 * MB);
         expect(result.cpuMs).toBeLessThan(2_000);
-    }, 30_000);
+    });
 
     // Each column a cell cuts holds every row style's run: 2,000 columns under 4,000 alternating rows would be 8 million.
     test("the row styles' runs across the columns the cells cut count as cells", () => {
@@ -474,7 +474,7 @@ describe('what a file holds costs its parse', () => {
         expect(result).toMatchObject(TOO_MANY_CELLS);
         expect(result.rssGrowth).toBeLessThan(256 * MB);
         expect(result.cpuMs).toBeLessThan(2_000);
-    }, 30_000);
+    });
 
     // Unjoined, 20,000 rows of one style across 300 cut columns would be charged 6 million runs.
     test('neighbouring rows of one style are one run however many columns cross them', () => {
@@ -483,7 +483,7 @@ describe('what a file holds costs its parse', () => {
         const result = measuredImport(xlsx({ data: `<row r="1">${cells}</row>${rows}` }, [FILLS]));
         expect(result).toMatchObject({ cells: [300], bands: [6] });
         expect(result.cpuMs).toBeLessThan(2_000);
-    }, 30_000);
+    });
 
     // A wrapped cell's row is fitted to its width, which a scan of the column spans found: 20,000 wrapped cells at XFD
     // under 16,384 spans took 2 s, and ten merges across the grid's width each more.
@@ -508,7 +508,7 @@ describe('what a file holds costs its parse', () => {
         const merged = measuredImport(wrapped('A', 10, across));
         expect(merged).toMatchObject({ cells: [10], merges: [10] });
         expect(merged.cpuMs).toBeLessThan(2_000);
-    }, 60_000);
+    });
 
     test('a 1 MB number format on 1,000 cells shows them as General', () => {
         const styles = {
@@ -520,5 +520,5 @@ describe('what a file holds costs its parse', () => {
         );
         expect(result).toMatchObject({ cells: [1_000] });
         expect(result.cpuMs).toBeLessThan(2_000);
-    }, 30_000);
+    });
 });

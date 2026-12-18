@@ -3,12 +3,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
+import type { VectorElement } from '@workspace/lib/vector';
 import * as Y from 'yjs';
 import { parseXml } from '../../lib/core/xml';
 import { toTransferableText } from '../../lib/document/transform/protocol';
 import { renderEigenslidesHtml } from '../../lib/export/canvas/transform';
 import { renderEigendocExport } from '../../lib/export/doc/transform';
 import { drawnCodePoints, slicesFaceCss } from '../../lib/export/fonts';
+import { exportHtmlDocument } from '../../lib/export/html-document';
 import { sanitizeExportHtml, sanitizeExportMedia, sanitizeSceneHtml } from '../../lib/export/sanitize';
 import { htmlToPdf } from '../../lib/export/weasyprint';
 import { buildGoldenDeckScene, seedDeckDoc, seedEigendoc } from '../fixtures/golden-documents';
@@ -63,28 +66,12 @@ describe('export sanitize — SSRF surface', () => {
         const out = sanitizeExportHtml(
             '<div style="background-image:url(http://169.254.169.254/latest/meta-data/)">x</div>',
         );
-        expect(out).not.toMatch(/url\(\s*['"]?https?:/i);
-    });
-
-    test('a split-declaration url() injection is neutralized', () => {
-        const out = sanitizeExportHtml('<div style="color:red;background-image:url(http://evil.test/ssrf)">x</div>');
-        expect(out).not.toMatch(/url\(\s*['"]?https?:/i);
+        expect(out).toBe('<div>x</div>');
     });
 
     test('an injected remote <img src> is dropped', () => {
         const out = sanitizeExportHtml('<img src="http://evil.test/pixel.png">');
-        expect(out).not.toMatch(/src\s*=\s*["']?https?:/i);
-    });
-
-    test('legit data: url() and data: image are kept', () => {
-        const out = sanitizeExportHtml(`<div style="background-image:url(${DATA_PNG})">x</div><img src="${DATA_PNG}">`);
-        expect(out).toContain('data:image/png;base64');
-        expect(out).not.toMatch(/url\(\s*['"]?https?:/i);
-    });
-
-    test('legit http(s) hyperlinks are preserved (link targets are not fetched during render)', () => {
-        const out = sanitizeExportHtml('<a href="https://example.com/report">r</a>', { ADD_ATTR: ['target'] });
-        expect(out).toContain('href="https://example.com/report"');
+        expect(out).toBe('<img>');
     });
 
     test("a shape's text reaches the deck's PDF body without the remote <img> a peer wrote in it", async () => {
@@ -104,12 +91,24 @@ describe('export sanitize — SSRF surface', () => {
 
     test("a shape's text is filtered to the text box's tags, and an element with no text skips the filter", () => {
         const scene = buildGoldenDeckScene();
-        const [first, second] = scene.elements.filter((el) => el.type === 'rectangle' && el.autoFit);
+        const [first, second] = scene.elements.flatMap((el) => (el.type === 'rectangle' && el.autoFit ? [el] : []));
         const shape = { ...first, autoFit: false, html: '<p>Shape</p><table><tr><td>x</td></tr></table>' };
+        const shapes: VectorElement[] = [
+            shape,
+            { ...shape, type: 'ellipse' },
+            { ...shape, type: 'diamond' },
+            { ...shape, type: 'pie', startAngle: 0, sweepAngle: 90 },
+            { ...shape, type: 'path', path: 'M 0 0 L 1 0 L 1 1 Z', closed: true },
+        ];
         const empty = { ...second, html: '' };
-        const [kept, skipped] = sanitizeSceneHtml({ ...scene, elements: [shape, empty] }).elements;
-        expect(kept).toMatchObject({ type: 'rectangle', html: '<p>Shape</p>x' });
-        expect(skipped).toBe(empty);
+        const kept = sanitizeSceneHtml({ ...scene, elements: [...shapes, empty] }).elements;
+        expect(kept.slice(0, -1)).toEqual(shapes.map((el) => ({ ...el, html: '<p>Shape</p>x' })));
+        expect(kept.at(-1)).toBe(empty);
+    });
+
+    test("a document's name can't close the <title> it stands in", () => {
+        const html = exportHtmlDocument({ title: '</title><h1>x</h1>', css: '', body: '', cssFamilies: [] });
+        expect(html).toContain('<title>&lt;/title&gt;&lt;h1&gt;x&lt;/h1&gt;</title>');
     });
 });
 
@@ -128,8 +127,7 @@ describe('export sanitize — style elements', () => {
 
     test('a remote url() inside a style element is neutralized', () => {
         const out = sanitizeExportHtml('<style>.s0{background:url(http://169.254.169.254/latest/meta-data/)}</style>');
-        expect(out).not.toMatch(/url\(\s*['"]?https?:/i);
-        expect(out).toContain('<style>');
+        expect(out).toBe('<style></style>');
     });
 
     test('@import is neutralized in both string and url form', () => {
@@ -139,12 +137,6 @@ describe('export sanitize — style elements', () => {
         expect(out).not.toMatch(/@import/i);
         expect(out).not.toMatch(/url\(\s*['"]?https?:/i);
         expect(out).toContain('.s0{color:red}');
-    });
-
-    test('a data: url() inside a style element is kept', () => {
-        const out = sanitizeExportHtml(`<style>.s0{background:url(${DATA_PNG})}</style>`);
-        expect(out).toContain('data:image/png;base64');
-        expect(out).not.toMatch(/url\(\s*['"]?https?:/i);
     });
 
     // A CSS escape spells a token invisibly to a regex: `@\69 mport` and `\75 rl(` are
@@ -279,22 +271,27 @@ describe('export sanitize — url() is refused on its token', () => {
 });
 
 // A collaborator's string sizes the scan, so every token pattern runs in one pass. A whitespace run after `url(` cost
-// its square in the allowed-ref read (3.8 s for 100 KB) and a run of backslashes the escape check's (2.1 s); 256 KB of
-// either takes milliseconds now, so the bound is far from both, whatever the machine's load.
+// its square in the allowed-ref read (3.8 s for 100 KB) and a run of backslashes the escape check's (2.1 s).
 describe('export sanitize — a long crafted value costs one pass', () => {
-    const LONG = 256 * 1024;
+    const LONG = 4 * 1024;
     test.each([
-        ['spaces after url( in a style attribute', `<p style="url(${' '.repeat(LONG)}x">a</p>`],
-        ['spaces after url( in a style element', `<style>.a{b:url(${' '.repeat(LONG)}x}</style>`],
-        ['spaces after url( in a presentation attribute', `<svg><rect fill="url(${' '.repeat(LONG)}x"></rect></svg>`],
-        ['backslashes in a presentation attribute', `<svg><rect fill="${'\\'.repeat(LONG)}"></rect></svg>`],
-        ['an unclosed quoted data: URI', `<style>.a{b:url('data:${'a'.repeat(LONG)}}</style>`],
-        ['quoted data: url( openings', `<style>.a{b:${"url('data:".repeat(LONG / 10)}}</style>`],
-        ['unquoted data: url( openings', `<svg><rect fill="${'url(data:'.repeat(LONG / 9)}"></rect></svg>`],
-    ])('%s', (_, html) => {
-        const start = performance.now();
-        sanitizeExportHtml(html);
-        expect(performance.now() - start).toBeLessThan(1000);
+        ['spaces after url( in a style attribute', (n: number) => `<p style="url(${' '.repeat(n)}x">a</p>`],
+        ['spaces after url( in a style element', (n: number) => `<style>.a{b:url(${' '.repeat(n)}x}</style>`],
+        [
+            'spaces after url( in a presentation attribute',
+            (n: number) => `<svg><rect fill="url(${' '.repeat(n)}x"></rect></svg>`,
+        ],
+        ['backslashes in a presentation attribute', (n: number) => `<svg><rect fill="${'\\'.repeat(n)}"></rect></svg>`],
+        ['an unclosed quoted data: URI', (n: number) => `<style>.a{b:url('data:${'a'.repeat(n)}}</style>`],
+        ['quoted data: url( openings', (n: number) => `<style>.a{b:${"url('data:".repeat(n / 10)}}</style>`],
+        ['unquoted data: url( openings', (n: number) => `<svg><rect fill="${'url(data:'.repeat(n / 9)}"></rect></svg>`],
+    ])('%s', async (_, html) => {
+        const rounds = (value: string, count: number) => () => {
+            for (let i = 0; i < count; i++) sanitizeExportHtml(value);
+        };
+        // The same characters in values sixteen times as long: about 1, and 16 where the cost of a value is its square.
+        const ratio = await costRatio({ run: rounds(html(LONG * 16), 16) }, { run: rounds(html(LONG), 256) });
+        expect(ratio).toBeLessThan(4);
     });
 });
 
@@ -304,32 +301,32 @@ describe('export sanitize — a long crafted value costs one pass', () => {
 describe('export sanitize — media reference attributes', () => {
     test('a remote srcset on an img is dropped', () => {
         const out = sanitizeExportHtml('<img srcset="http://evil.test/pixel.png 1x">');
-        expect(out).not.toContain('evil.test');
+        expect(out).toBe('<img>');
     });
 
     test('a remote src and poster on a video are dropped', () => {
         const out = sanitizeExportHtml('<video src="http://evil.test/v.mp4" poster="http://evil.test/p.png"></video>');
-        expect(out).not.toContain('evil.test');
+        expect(out).toBe('<video></video>');
     });
 
     test('a remote src on an audio element is dropped', () => {
         const out = sanitizeExportHtml('<audio src="http://evil.test/a.mp3"></audio>');
-        expect(out).not.toContain('evil.test');
+        expect(out).toBe('<audio></audio>');
     });
 
     test('a remote srcset on a picture source is dropped', () => {
         const out = sanitizeExportHtml('<picture><source srcset="http://evil.test/s.png"><img alt=""></picture>');
-        expect(out).not.toContain('evil.test');
+        expect(out).toBe('<picture><source><img alt=""></picture>');
     });
 
     test('a remote src on an image input is dropped', () => {
         const out = sanitizeExportHtml('<input type="image" src="http://evil.test/i.png">');
-        expect(out).not.toContain('evil.test');
+        expect(out).toBe('<input type="image">');
     });
 
     test('a remote background attribute is dropped', () => {
         const out = sanitizeExportHtml('<table background="http://evil.test/bg.png"><tr><td>x</td></tr></table>');
-        expect(out).not.toContain('evil.test');
+        expect(out).toBe('<table><tbody><tr><td>x</td></tr></tbody></table>');
     });
 });
 
@@ -367,17 +364,12 @@ describe('export sanitize — allowed refs', () => {
 describe('export sanitize — SVG references', () => {
     test('a remote href on an SVG image is dropped', () => {
         const out = sanitizeExportHtml('<svg><image href="http://evil.test/pixel.png"></image></svg>');
-        expect(out).not.toMatch(/href\s*=\s*["']?https?:/i);
+        expect(out).toBe('<svg><image></image></svg>');
     });
 
     test('a remote xlink:href on an SVG image is dropped', () => {
         const out = sanitizeExportHtml('<svg><image xlink:href="http://evil.test/pixel.png"></image></svg>');
-        expect(out).not.toMatch(/href\s*=\s*["']?https?:/i);
-    });
-
-    test('http(s) anchors still keep their href', () => {
-        const out = sanitizeExportHtml('<a href="https://example.com/report">r</a>');
-        expect(out).toContain('href="https://example.com/report"');
+        expect(out).toBe('<svg><image></image></svg>');
     });
 
     test('an SVG link keeps its href like an HTML one', () => {
@@ -589,6 +581,11 @@ describe('export sanitize — SVG media <use> depth', () => {
             '<defs><path id="p" d="M0 0"/><use id="u" href="#p"/></defs><use href="#u"/>',
             ['<use id="u" href="#p"/>'],
         ],
+        [
+            'a <use> of a group that holds one two levels down',
+            '<defs><path id="p" d="M0 0"/><g id="g"><g><use href="#p"/></g></g></defs><use href="#g"/>',
+            ['<use href="#p"/>'],
+        ],
         ['a <use> with a missing target', '<use href="#nowhere"/>', []],
         [
             'a <use> whose second spelling targets a nested one',
@@ -705,27 +702,38 @@ const suite = weasyPrintPython ? describe : describe.skip;
 
 const page = (body: string) => `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`;
 
+const FENCE = 'the render is over';
+
 // Renders the HTML to PDF against a local listener, and counts the connections WeasyPrint opened to it.
 async function renderAgainstListener(
     html: (u: (name: string) => string) => string | Promise<string>,
 ): Promise<{ connections: number; pdf: Buffer }> {
     let connections = 0;
+    const fenced = Promise.withResolvers<void>();
     const server = Bun.listen({
         hostname: '127.0.0.1',
         port: 0,
         socket: {
-            open(socket) {
+            open() {
                 connections++;
+            },
+            data(socket, data) {
+                if (data.toString() === FENCE) fenced.resolve();
                 socket.end();
             },
-            data() {},
             close() {},
         },
     });
     try {
         const pdf = await htmlToPdf(await html((name) => `http://127.0.0.1:${server.port}/${name}`));
-        await Bun.sleep(250); // let any async fetch land before asserting
-        return { connections, pdf };
+        // The listener takes connections in the order they were made, so any of the render's is counted before this one.
+        await Bun.connect({
+            hostname: '127.0.0.1',
+            port: server.port,
+            socket: { open: (socket) => void socket.write(FENCE), data() {} },
+        });
+        await fenced.promise;
+        return { connections: connections - 1, pdf };
     } finally {
         server.stop(true);
     }
