@@ -259,7 +259,7 @@ Typing a space or Enter after a URL links it, as TipTap's autolink does, but thr
 
 Text typed at the end of a link, a pasted URL included, is plain, and only text typed inside a link joins it. TipTap makes the mark inclusive only with its own autolink on, which `EigenLink` has off. The light editor (`LightEditor`) and Drive's Markdown editor use the same `EigenLink`, so a link behaves alike in all of them. Two things follow. `setLink` with nothing selected inserts the address as the link's text, as TipTap's would link only the next character. And a caret at a link's end is outside it for `isActive('link')` and `getAttributes('link')`, so the link dialog reads the link from the doc (`linkAt`).
 
-Accepted: text typed over a selection that reaches a link's end is plain, so retyping a link's whole text drops the link. ProseMirror does this for any mark that is not inclusive.
+Accepted: text typed over a selection that reaches a link's end is plain, so retyping a link's whole text drops the link, as in Google Docs. ProseMirror does this for any mark that is not inclusive.
 
 ## The link dialog and a link's right-click menu work from where the link is
 
