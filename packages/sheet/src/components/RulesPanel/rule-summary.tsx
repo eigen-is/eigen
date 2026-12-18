@@ -23,10 +23,10 @@ export const CONDITION_LABELS: Readonly<Record<ConditionalFormatConditionName, s
     textContains: 'Text contains',
     occurrenceDate: 'Date is',
     duplicateValue: 'Duplicate value',
-    top10: 'Top 10',
-    top10_percent: 'Top 10%',
-    last10: 'Last 10',
-    last10_percent: 'Last 10%',
+    top10: 'Top',
+    top10_percent: 'Top percent',
+    last10: 'Bottom',
+    last10_percent: 'Bottom percent',
     aboveAverage: 'Above average',
     belowAverage: 'Below average',
     formula: 'Formula',
@@ -67,14 +67,10 @@ function describeDefaultRule(rule: Readonly<DefaultRuleRecord>, ctx: Pick<Contex
         case 'between':
         case 'notBetween':
             return second === undefined ? label : `${label} ${first} and ${second}`;
-        case 'top10':
-            return `Top ${first}`;
         case 'top10_percent':
             return `Top ${first}%`;
-        case 'last10':
-            return `Last ${first}`;
         case 'last10_percent':
-            return `Last ${first}%`;
+            return `Bottom ${first}%`;
         case 'duplicateValue':
             return first === '1' ? UNIQUE_VALUE_LABEL : label;
         case 'aboveAverage':

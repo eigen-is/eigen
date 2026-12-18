@@ -61,20 +61,21 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
     { label: 'Red text', textColor: eigenColor('red', 600), cellColor: null },
 ];
 
-// The Eigen colors closest to Excel's presets. A label names the stops as they are stored, the highest value's first.
+// The Eigen colors closest to Excel's presets. A label names the lowest value's color first, as
+// its swatch does, though the stops are stored from the highest.
 export const SCALE_PRESETS: readonly ColorsPreset[] = [
-    { label: 'Red-yellow-green color gradation', colors: [RED, YELLOW, GREEN] },
-    { label: 'Green-yellow-red color gradation', colors: [GREEN, YELLOW, RED] },
-    { label: 'Red-white-green color gradation', colors: [RED, WHITE, GREEN] },
-    { label: 'Green-white-red color gradation', colors: [GREEN, WHITE, RED] },
-    { label: 'Red-white-blue color gradation', colors: [RED, WHITE, BLUE] },
-    { label: 'Blue-white-red color gradation', colors: [BLUE, WHITE, RED] },
-    { label: 'Red-white color gradation', colors: [RED, WHITE] },
-    { label: 'White-red color gradation', colors: [WHITE, RED] },
-    { label: 'White-green color gradation', colors: [WHITE, GREEN] },
-    { label: 'Green-white color gradation', colors: [GREEN, WHITE] },
-    { label: 'Yellow-green color gradation', colors: [YELLOW, GREEN] },
-    { label: 'Green-yellow color gradation', colors: [GREEN, YELLOW] },
+    { label: 'Green to yellow to red', colors: [RED, YELLOW, GREEN] },
+    { label: 'Red to yellow to green', colors: [GREEN, YELLOW, RED] },
+    { label: 'Green to white to red', colors: [RED, WHITE, GREEN] },
+    { label: 'Red to white to green', colors: [GREEN, WHITE, RED] },
+    { label: 'Blue to white to red', colors: [RED, WHITE, BLUE] },
+    { label: 'Red to white to blue', colors: [BLUE, WHITE, RED] },
+    { label: 'White to red', colors: [RED, WHITE] },
+    { label: 'Red to white', colors: [WHITE, RED] },
+    { label: 'Green to white', colors: [WHITE, GREEN] },
+    { label: 'White to green', colors: [GREEN, WHITE] },
+    { label: 'Green to yellow', colors: [YELLOW, GREEN] },
+    { label: 'Yellow to green', colors: [GREEN, YELLOW] },
 ];
 
 // A negative value's bar is red whatever the color.

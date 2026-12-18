@@ -251,6 +251,19 @@ describe('a new draft', () => {
         expect(bar).toMatchObject({ type: 'dataBar', format: [eigenColor('blue', 400)] });
     });
 
+    test('names a ready scale by its colors, the lowest first', () => {
+        const names: Record<string, string> = {
+            [eigenColor('red', 400)]: 'red',
+            [eigenColor('yellow', 200)]: 'yellow',
+            [eigenColor('emerald', 400)]: 'green',
+            [eigenColor('blue', 400)]: 'blue',
+            '#ffffff': 'white',
+        };
+        for (const { label, colors } of SCALE_PRESETS) {
+            expect(label.toLowerCase().split(' to ')).toEqual(colors.map((color) => names[color]).toReversed());
+        }
+    });
+
     test('has each preset under a name of its own', () => {
         for (const [presets, count] of [
             [STYLE_PRESETS, 6],

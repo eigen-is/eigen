@@ -411,10 +411,10 @@ test('top and bottom start at 10 and keep another count', async () => {
     await panel.click('Top and bottom');
     expect(panel.value('Number of cells')).toBe('10');
     await type('Number of cells', '5');
-    await panel.choose('Last 10%');
+    await panel.choose('Bottom percent');
     expect(panel.value('Percent of cells')).toBe('5');
     await panel.choose('Above average');
-    await panel.choose('Last 10');
+    await panel.choose('Bottom');
     expect(panel.value('Number of cells')).toBe('10');
     await type('Number of cells', '1001');
     await panel.click('Done');
@@ -452,8 +452,9 @@ test('a scale names its stops from the lowest, reverses them and takes a ready o
     await panel.click('Done');
     expect(panel.rule('scale')).toEqual({ ...SCALE, format: ['#333333', '#000000', '#111111'] });
     await panel.open('Color scale');
-    await panel.click('White-red color gradation');
+    await panel.click('Red to white');
     expect(() => panel.button('Middle')).toThrow();
+    expect(panel.button('Highest').style.backgroundColor).toBe('#ffffff');
     await panel.click('Data bar');
     await panel.click('Green data bar');
     await panel.click('Done');
