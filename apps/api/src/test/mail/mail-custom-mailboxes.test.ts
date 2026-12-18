@@ -1,3 +1,7 @@
+// The folders an IMAP client makes, nests, renames or deletes on disk beside the standard six, as the mailbox
+// list and the folder routes see them. A standard folder is kept in step by a file watcher, any other one by
+// the reconcile a listing or an opening starts, so these tests write Maildir files directly and wait on a route.
+
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,8 +48,8 @@ function listMailboxes(token: string, userId: string): Promise<MaildirMailbox[]>
     return authedRequest(token, `/mail/${userId}/mailboxes`).then((res) => assertJson<MaildirMailbox[]>(res));
 }
 
-// A listing never indexes, so a folder reports its counts only once the background reconcile it
-// kicks has landed.
+// A listing never indexes: it kicks a background reconcile of a folder without a watcher, so such a folder
+// reports its counts only once that has landed.
 function mailboxWhenCounting(token: string, userId: string, path: string, total: number): Promise<MaildirMailbox> {
     return eventually(
         async () => {
@@ -431,7 +435,13 @@ describe('A folder an IMAP client deletes or renames', () => {
             seedMaildirFolder(userId, mailbox);
             seedMaildirFile(userId, mailbox, crypto.randomUUID(), makeEml(`Zanzibarquote in ${mailbox}`));
         }
-        for (const mailbox of mailboxes) await mailboxWhenCounting(token, userId, mailbox, 1);
+        // A listing skips a watched folder such as Archive, whose watch event may come late or not at all on macOS;
+        // opening a folder with no rows waits for a sync that reads it.
+        for (const mailbox of mailboxes) {
+            expect((await authedRequest(token, `/mail/${userId}/mailbox/${encodeURIComponent(mailbox)}`)).status).toBe(
+                200,
+            );
+        }
         // A new home has synced no folder yet, so its first listing syncs them all.
         await evictHome(userId);
     }
