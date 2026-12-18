@@ -38,6 +38,7 @@ import {
     chartCost,
     chartPart,
     droppedChart,
+    hasColumnsOnBothAxes,
     readChart,
     readChartPartLook,
 } from '../../ooxml/ooxml-chart';
@@ -52,9 +53,10 @@ import type { RunContext } from './runs';
 import { loneTextBox, paintsBox, readTextBox, readVmlTextBox, textBoxScope, textBoxWidth } from './text-boxes';
 
 // A chart part as the doc holds it: the parts of the spec the node stores, with the part its look is read from at each
-// drawing's size, or the lines a chart left out leaves in its place; and its title, which a band or a note keeps.
+// drawing's size, and whether it draws simpler than the file, or the lines a chart left out leaves in its place; and its
+// title, which a band or a note keeps.
 export type DocxChart = { title: string } & (
-    | { parts: Record<ChartSpecPartKey, string>; root: XmlElement }
+    | { parts: Record<ChartSpecPartKey, string>; root: XmlElement; simplified: boolean }
     | { dropped: string[] }
 );
 
@@ -103,9 +105,10 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
             if (anchored && inBand) reader.lost('band-images-unanchored');
         }
         for (const { element: reference, ext, scale } of charts) {
-            const chart = readDocxChart(reader, reference, context.scope);
+            const { emuPerPx, ...size } = chartSize(drawnExtent(ext, scale), room);
+            const chart = readDocxChart(reader, reference, context.scope, emuPerPx);
             if (inBody && 'parts' in chart) {
-                const { emuPerPx, ...size } = chartSize(drawnExtent(ext, scale), room);
+                if (chart.simplified) reader.lost('charts-simplified');
                 const look = readChartPartLook(chart.root, { theme: reader.colors, emuPerPx, host: 'docx' });
                 figures.push({ type: 'chart', attrs: { ...chart.parts, ...look, ...size, ...layout } });
                 continue;
@@ -328,17 +331,24 @@ function drawnExtent(ext: XmlElement | undefined, scale: Scale): { cx: number; c
 }
 
 // The chart a c:chart names, read once per part: its spec, or the words for a chart the reader can't draw, a part
-// missing, damaged or of another type, or one past the chart allowance, as Slides leaves a box for each.
-function readDocxChart(reader: Reader, reference: XmlElement, scope: Scope): DocxChart {
+// missing, damaged or of another type, or one past the chart allowance, as Slides leaves a box for each. The widths of its
+// own lines are in the px of the first drawing that names it.
+function readDocxChart(reader: Reader, reference: XmlElement, scope: Scope, emuPerPx: number): DocxChart {
     const root = chartPart(reader.pkg, scope.part.rels, xmlAttr(reference, R_NS, 'id'), 'word/charts/');
     if (!root) return NOT_IMPORTED;
     const known = reader.charts.get(root);
     if (known) return known;
-    const read = reader.pkg.charts.spend(chartCost(root)) && readChart(root, { theme: reader.colors, data: 'cache' });
+    const read =
+        reader.pkg.charts.spend(chartCost(root)) && readChart(root, { theme: reader.colors, data: 'cache', emuPerPx });
     const chart: DocxChart = !read
         ? NOT_IMPORTED
         : 'spec' in read
-          ? { title: read.spec.title.text, parts: newChartSpecParts(read.spec), root }
+          ? {
+                title: read.spec.title.text,
+                parts: newChartSpecParts(read.spec),
+                root,
+                simplified: hasColumnsOnBothAxes(read.spec),
+            }
           : { title: read.unsupported.title, dropped: droppedChart(read.unsupported) };
     reader.charts.set(root, chart);
     return chart;

@@ -99,7 +99,7 @@ import { readChart, readChartPartLook } from './ooxml-chart';
 
 const root = parseOoxml(await Bun.file('/tmp/chart1.xml').text());
 if (!root) throw new Error('empty part');
-const read = readChart(root, { theme: NO_DRAWING_THEME, data: 'cache' });
+const read = readChart(root, { theme: NO_DRAWING_THEME, data: 'cache', emuPerPx: 9525 });
 if ('spec' in read) console.log(read.spec.chart.type, JSON.stringify(read.spec.data));
 console.log(readChartPartLook(root, { theme: NO_DRAWING_THEME, emuPerPx: 9525, host: 'xlsx' }));
 
@@ -108,7 +108,7 @@ const scatter = parseOoxml(
         '<c:scatterStyle val="lineMarker"/><c:ser><c:idx val="0"/></c:ser>' +
         '</c:scatterChart></c:plotArea></c:chart></c:chartSpace>',
 );
-if (scatter) console.log(readChart(scatter, { theme: NO_DRAWING_THEME, data: 'cache' }));
+if (scatter) console.log(readChart(scatter, { theme: NO_DRAWING_THEME, data: 'cache', emuPerPx: 9525 }));
 ```
 
 ```
@@ -185,8 +185,9 @@ Signatures are as the code declares them. Types the signatures name but the modu
 
 - `chartPart(pkg, rels, id, folder): XmlElement | undefined`: the chart part an r:id names, or nothing.
 - `chartCost(root: XmlElement): number`: what to charge before `readChart`.
-- `readChart(root, { theme, data }): ChartRead`: `data` is `'cache'` or `{ ranges: (sheetName) => sheetId | undefined }`. The result is `{ spec }` or `{ unsupported: { title, name } }`.
+- `readChart(root, { theme, data, emuPerPx }): ChartRead`: `data` is `'cache'` or `{ ranges: (sheetName) => sheetId | undefined }`, and `emuPerPx` is the EMU per px of the chart's box, which its lines' own widths are read at. The result is `{ spec }` or `{ unsupported: { title, name } }`.
 - `readChartPartLook(root, { theme, emuPerPx, host }): Omit<ChartLook, 'seed'>`: the whole look but its seed, with Office's automatic look per host where the part states none. The sketch and dashes read flat.
+- `hasColumnsOnBothAxes(spec): boolean`: whether the chart has columns on both value axes, which Office draws over each other and Eigen side by side.
 - `droppedChart({ title, name }): string[]`, `CHART_NOT_IMPORTED`, `KIND_NOT_IMPORTED`: what a format shows in place of an unsupported chart. A chart past the spec's caps names no kind.
 - `CHART_CONTENT_TYPE`, `STACKING_BY_GROUPING`, `LEGEND_BY_POSITION`, `ChartHost`.
 
@@ -243,7 +244,7 @@ Past all of these, the transform process's memory limit is the backstop. Inflati
 - It doesn't validate parts against the schemas. A reader takes what it understands and leaves the rest.
 - It finds a part's entry in the zip by its exact name. Only content types compare part names as OPC does, decoded and case-insensitively.
 - DrawingML color transforms beyond alpha, lumMod, lumOff, satMod, tint and shade are ignored.
-- A chart is read only when the spec draws it as the file does: a column, bar, line, area or pie chart with one group, at most one category and one value axis, and no stacked line, log scale or reversed value axis. Excel 2016's chartEx parts are not read.
+- A chart is read only when the spec draws it as the file does: a column, bar, line, area or pie chart, or a combo of columns, lines and areas on one or two value axes, with no stacked line, log scale or reversed value axis. Excel 2016's chartEx parts are not read.
 - It renders nothing.
 
 ## Tests

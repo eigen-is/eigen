@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2722 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2737 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -767,7 +767,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (530)
+## Types (532)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1096,6 +1096,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ServerArchiveUpload` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `CellRangeRef` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartAxis` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `ChartBlanks` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartBox` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartData` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartDataError` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
@@ -1106,7 +1107,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ChartPlacement` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartPlots` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartPoint` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
-| `ChartPreset` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `ChartPresetName` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartSeriesStyle` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartShape` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartSpec` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
@@ -1118,6 +1119,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ChartSpecTexts` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartStacking` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartType` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `ChartValueAxisId` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `InlineChartData` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `InlineChartSeries` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `LegendPosition` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
@@ -1302,7 +1304,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1456)
+## Utilities & constants (1469)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1548,28 +1550,39 @@ rather than inlining `queryClient.invalidateQueries`.
 | `writableShares` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `applyChartSpecChange` | `@workspace/lib/charts` | packages/lib/src/charts/change.ts |
 | `BAR_GROUP_WIDTH` | `@workspace/lib/charts` | packages/lib/src/charts/scales.ts |
+| `canonicalChartTypes` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
 | `CHART_DEFAULT_SIZE` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `CHART_MAX_SIDE` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
 | `CHART_MESSAGES` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
 | `CHART_TITLE_SCALE` | `@workspace/lib/charts` | packages/lib/src/charts/context.ts |
 | `chartColor` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartFontSize` | `@workspace/lib/charts` | packages/lib/src/charts/context.ts |
+| `chartGridlines` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartLabel` | `@workspace/lib/charts` | packages/lib/src/charts/resolve.ts |
 | `chartLegendPosition` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartMarkers` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartPlacement` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartPointColor` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartPointIndex` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
+| `chartPresetChange` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
+| `chartPresetOf` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
 | `chartReversed` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartSearchText` | `@workspace/lib/charts` | packages/lib/src/charts/resolve.ts |
+| `chartSeriesAxis` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `chartSeriesAxisChange` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
+| `chartSeriesGroups` | `@workspace/lib/charts` | packages/lib/src/charts/layers.ts |
 | `chartSeriesStyle` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `chartSeriesType` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `chartSeriesTypeChange` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
 | `chartSpecChange` | `@workspace/lib/charts` | packages/lib/src/charts/change.ts |
 | `chartSpecTexts` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
 | `chartSpecWrites` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
 | `chartStacking` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `chartStackingChange` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
 | `DEFAULT_CHART_FONT` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `DEFAULT_CHART_SERIES_STYLE` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `defaultChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `drawnChartSeries` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `exceedsChartSpecBytes` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
 | `exceedsChartSpecDepth` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
 | `exceedsInlineGridLimits` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
@@ -1585,6 +1598,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isChartSeriesId` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
 | `isHorizontalChart` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `isInlineSketchCapped` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
+| `isPercentAxis` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `isSketchCapped` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
 | `isStackingChartType` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `layoutChart` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
@@ -1599,7 +1613,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `parseChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
 | `readChartLook` | `@workspace/lib/charts` | packages/lib/src/charts/look.ts |
 | `readChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
-| `sampleChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `sampleChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
 | `appendNewMessages` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/keys.ts |
 | `builtInEmote` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
 | `commandNeedsSpace` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
@@ -2268,16 +2282,17 @@ rather than inlining `queryClient.invalidateQueries`.
 | `BACKUP_LEVELS` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `BACKUP_REASONS` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `BACKUP_VERIFY_STATUSES` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
-| `CHART_AXIS_KINDS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_BLANKS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_LOOK_FIELDS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_ORIENTATIONS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_PLACEMENTS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `CHART_PRESETS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_SPEC_PART_KEY` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_SPEC_PART_KEYS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_SPEC_PARTS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_STACKINGS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_TYPES` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `CHART_VALUE_AXIS_IDS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `isChartSpecPartKey` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `LEGEND_POSITIONS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `commentMapName` | `@workspace/lib/types/comments` | packages/lib/src/types/comments.ts |

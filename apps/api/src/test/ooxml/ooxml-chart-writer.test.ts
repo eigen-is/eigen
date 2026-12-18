@@ -131,7 +131,7 @@ function root(xml: string): XmlElement {
 }
 
 function read(xml: string, data: Parameters<typeof readChart>[1]['data']): ChartSpec {
-    const result = readChart(root(xml), { theme, data });
+    const result = readChart(root(xml), { theme, data, emuPerPx: EMU_PER_PX });
     if (!('spec' in result)) throw new Error(`unsupported: ${JSON.stringify(result.unsupported)}`);
     return seriesIdsByPlace(result.spec);
 }

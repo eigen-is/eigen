@@ -22,6 +22,7 @@ export {
     isPercentAxis,
     isStackingChartType,
 } from './defaults';
+export { chartSeriesGroups } from './layers';
 export {
     CHART_MESSAGES,
     isInlineSketchCapped,

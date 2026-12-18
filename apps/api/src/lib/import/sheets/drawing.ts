@@ -30,7 +30,7 @@ import {
     SML_NS,
     XDR_NS,
 } from '../../ooxml/ooxml';
-import { chartCost, chartPart, readChart, readChartPartLook } from '../../ooxml/ooxml-chart';
+import { chartCost, chartPart, hasColumnsOnBothAxes, readChart, readChartPartLook } from '../../ooxml/ooxml-chart';
 import type { OoxmlPackage, Relationship } from '../../ooxml/opc';
 import { optional, relTarget } from '../../ooxml/opc';
 import type { MediaPart } from '../image-types';
@@ -130,7 +130,7 @@ export function placeDrawings(drawings: readonly Drawing[], context: DrawingCont
                     ? floatingBox({ x: 0, y: 0, ...(sizeOf(anchor) ?? CHART_SHEET_SIZE) })
                     : anchorBox(anchor, from, to, sheet));
             const parts = spec && newChartSpecParts(spec);
-            if (!root || !parts || !box || exceedsChartSpecBytes(parts)) {
+            if (!root || !spec || !parts || !box || exceedsChartSpecBytes(parts)) {
                 context.lost('charts-dropped');
                 continue;
             }
@@ -138,6 +138,7 @@ export function placeDrawings(drawings: readonly Drawing[], context: DrawingCont
                 0,
                 Object.values(parts).reduce((sum, text) => sum + text.length, 0),
             );
+            if (hasColumnsOnBothAxes(spec)) context.lost('charts-simplified');
             const look = readChartPartLook(root, { theme: context.theme, emuPerPx: EMU_PER_PX, host: 'xlsx' });
             const chart: ChartRecord = { index: paint(), ...box, ...look, ...parts };
             (sheet.records.chart ??= {})[`${sheet.id}/chart-${placed++}`] = chart;
@@ -148,7 +149,11 @@ export function placeDrawings(drawings: readonly Drawing[], context: DrawingCont
     // By the cells it names, else by its caches.
     function specOf(root: XmlElement): ChartSpec | undefined {
         if (specs.has(root)) return specs.get(root);
-        const read = readChart(root, { theme: context.theme, data: { ranges: context.sheetId } });
+        const read = readChart(root, {
+            theme: context.theme,
+            data: { ranges: context.sheetId },
+            emuPerPx: EMU_PER_PX,
+        });
         const spec = 'spec' in read ? read.spec : undefined;
         specs.set(root, spec);
         return spec;

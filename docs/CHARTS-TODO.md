@@ -2,7 +2,7 @@
 
 This is the backlog for chart kinds and chart features: what Office files hold that Eigen can't draw yet, in the order to add it, and where Eigen draws a chart it does read unlike Office or Google. [CHARTS.md](CHARTS.md) describes how charts work today. Data-loss bugs and work shared across apps are in [ROADMAP.md](ROADMAP.md).
 
-Eigen draws five kinds: column, bar, line, area and pie, with column, bar and area stacked or 100% stacked. A bar chart is a column chart on its side (`chart.orientation`), so bar options live once, on `plots.column`. `readChart` (`apps/api/src/lib/ooxml/ooxml-chart.ts`) reads 3-D bar, line, area and pie flat, and brings every other chart in as "<Name> chart not imported" with its title. That includes a combo, a second value axis, a log or reversed value axis and a stacked line. A chartex part (`cx:`, Excel 2016's waterfall, treemap and the rest) has no reader at all.
+Eigen draws five kinds: column, bar, line, area and pie, with column, bar and area stacked or 100% stacked. A bar chart is a column chart on its side (`chart.orientation`), so bar options live once, on `plots.column`. `readChart` (`apps/api/src/lib/ooxml/ooxml-chart.ts`) reads 3-D bar, line, area and pie flat, and brings every other chart in as "<Name> chart not imported" with its title. That includes a log or reversed value axis, a stacked line and the combos the spec can't draw as Office does ([CHARTS.md](CHARTS.md#a-combo-reads-its-groups-as-one-chart-and-finds-y2-by-the-side-it-stands-on)). A chartex part (`cx:`, Excel 2016's waterfall, treemap and the rest) has no reader at all.
 
 ## Order to add them
 
