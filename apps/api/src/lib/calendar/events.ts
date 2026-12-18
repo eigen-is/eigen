@@ -6,7 +6,7 @@
 import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, RecurrenceScope, SeriesScope } from '@workspace/lib/types/calendar';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import type ICAL from 'ical.js';
 import { ApiError } from '../core';
 import { askHome } from '../home/home-relay';
@@ -127,7 +127,6 @@ export async function updateEvent(
     return written.saved;
 }
 
-// A guest's delete declines what it removed of what listed them: one date, or the series.
 export async function deleteEvent(
     calendar: Calendar,
     calendarId: string,
@@ -140,18 +139,7 @@ export async function deleteEvent(
     const written = await calendar.writeLock.run(async () =>
         eventById(calendar, id) ? writeSeries(calendar, calendarId, id, at, null, user, expectedEtag) : null,
     );
-    if (!written?.changed) return;
-    const { before, scope, key, recurrenceId } = written;
-    if (user && before.master.invitation) {
-        const me = calendarPersonOf(user);
-        const date = scope === 'this' ? dateOf(before, key) : null;
-        const held = date ? [date] : [before.master, ...before.dates];
-        if (held.some((e) => e.status !== 'cancelled' && e.data?.attendees?.some((a) => isAttendee(a, me)))) {
-            answerOrganizer({ ...(date ?? before.master), recurrenceId }, user, 'declined', date ? key : undefined);
-        }
-    }
-    tellAll(calendar, user, written);
-    calendar.announce(SSEventType.CALENDAR_EVENT_DELETED, calendarId);
+    if (written?.changed) tellDeleted(calendar, calendarId, [written], user);
 }
 
 // Re-home a series inside this Home: the fields typed beside the move are written first, as "all" writes them, then
@@ -167,18 +155,19 @@ export async function moveEvent(
 ): Promise<CalendarEvent> {
     const { occurrence, ...fields } = input;
     const patch = Object.keys(fields).length ? await stamped(calendar, id, fields) : null;
-    const moved = await calendar.writeLock.run(async () => {
+    const moves = targetCalendarId !== calendarId;
+    const written = await calendar.writeLock.run(async () => {
         const resource = movable(calendar, calendarId, id, expectedEtag);
-        if (targetCalendarId === calendarId) return null;
-        if (!calendar.calendarRow(targetCalendarId)) throw new ApiError(404, 'Calendar not found');
+        if (moves && !calendar.calendarRow(targetCalendarId)) throw new ApiError(404, 'Calendar not found');
         // The target holding this UID would throw on its UNIQUE index.
-        if (uidHolder(calendar, targetCalendarId, resource.uid)) {
+        if (moves && uidHolder(calendar, targetCalendarId, resource.uid)) {
             throw new ApiError(409, 'The target calendar already holds this event');
         }
+        const written = patch && (await writeSeries(calendar, calendarId, id, { occurrence }, patch, user));
+        if (!moves) return written;
         // A name the target already holds becomes a fresh one, or the move would collide on (calendarId, uri).
         const taken = !!davStore.getResourceMeta(calendar, targetCalendarId, resource.uri);
         const targetUri = taken ? `${crypto.randomUUID()}.ics` : resource.uri;
-        const written = patch && (await writeSeries(calendar, calendarId, id, { occurrence }, patch, user));
 
         calendar.db.transaction((tx) => {
             const sourceCtag = calendar.bumpCtag(tx, calendarId);
@@ -202,14 +191,12 @@ export async function moveEvent(
                 .where(eq(schema.events.resourceId, resource.id))
                 .run();
         });
-        return { written };
+        return written;
     });
 
-    if (moved) {
-        calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
-        calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, targetCalendarId);
-        if (moved.written?.changed) tellAll(calendar, user, moved.written);
-    }
+    if (moves || written?.changed) calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
+    if (moves) calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, targetCalendarId);
+    if (written?.changed) tellAll(calendar, user, written);
     return requireEvent(calendar, id);
 }
 
@@ -240,14 +227,31 @@ export async function moveToOwner(
         }
         // The Home that stores the copy organizes it, and someone else's invitation goes without its guests.
         const dropped = ['organizer', EIGEN.organizerEvent, EIGEN.organizerUser, ...(invitation ? ['attendee'] : [])];
-        return { ics: serializeResource(copyResource(file, dropped)), etag: resource.etag };
+        // The same move sent twice copies under one UID, so the target's UID check refuses the second unwritten.
+        const uid = Bun.randomUUIDv5(resource.etag, resource.id);
+        return { ics: serializeResource(copyResource(file, uid, dropped)), etag: resource.etag };
     });
     const moved = await askHome(target.ownerId, 'calendar:moved-in', {
         calendarId: target.calendarId,
         ics,
         mover: user,
     });
-    await deleteEvent(calendar, calendarId, id, user, etag);
+    // Each series of the file leaves, as a copy of single dates holds one per date.
+    const deleted = await calendar.writeLock.run(async () => {
+        const resource = resourceOf(calendar, id);
+        // Gone, moved or changed since the copy was read, it stays, and so does the copy.
+        if (resource?.calendarId !== calendarId) throw new ApiError(412, 'Event was changed elsewhere');
+        assertEtag(resource, etag);
+        const leads = calendar.db
+            .select({ id: schema.events.id })
+            .from(schema.events)
+            .where(and(eq(schema.events.resourceId, resource.id), isNull(schema.events.parentEventId)))
+            .all();
+        const written: Written[] = [];
+        for (const lead of leads) written.push(await writeSeries(calendar, calendarId, lead.id, {}, null, user));
+        return written;
+    });
+    tellDeleted(calendar, calendarId, deleted, user);
     return moved;
 }
 
@@ -407,6 +411,30 @@ export async function writeSeries(
     const date = edit.scope === 'this' ? after.dates.find((d) => d.recurrenceDate === edit.key) : undefined;
     const saved = bornSeries?.master ?? date ?? after.master;
     return { ...written, changed, saved, after, born: bornSeries };
+}
+
+// Once a delete commits, its guests hear it. An invitation is the Home owner's whoever deletes it, so its organizer
+// hears the owner decline what went of what listed them: one date, or the series.
+function tellDeleted(calendar: Calendar, calendarId: string, deleted: readonly Written[], user?: User): void {
+    const owner = calendar.home.user;
+    const me = calendarPersonOf(owner);
+    for (const written of deleted) {
+        const { before, scope, key, recurrenceId } = written;
+        if (user && before.master.invitation) {
+            const date = scope === 'this' ? dateOf(before, key) : null;
+            const held = date ? [date] : [before.master, ...before.dates];
+            if (held.some((e) => e.status !== 'cancelled' && e.data?.attendees?.some((a) => isAttendee(a, me)))) {
+                answerOrganizer(
+                    { ...(date ?? before.master), recurrenceId },
+                    owner,
+                    'declined',
+                    date ? key : undefined,
+                );
+            }
+        }
+        tellAll(calendar, user, written);
+    }
+    calendar.announce(SSEventType.CALENDAR_EVENT_DELETED, calendarId);
 }
 
 // Once the organizer's write commits, its guests hear it, and a split's new series invites them as new.

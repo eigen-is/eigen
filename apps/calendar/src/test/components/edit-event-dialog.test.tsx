@@ -3,8 +3,8 @@
 // and closes it once. While the save runs, Cancel and Escape wait, and a save the server refuses keeps the dialog open
 // beside the hook's toast, with no unhandled rejection. A series occurrence asks which events the change applies to,
 // every date offers every scope, and each scope is one update of the series that names the date and sends only what
-// was typed. A save that mails guests asks first, for the guests of the dates it changes, and Cancel at either question
-// sends nothing and brings back the form. A move is one call with what was typed, for the whole series: a move to
+// was typed. A save that mails guests asks first, for the guests of the dates it changes, the saver among them on
+// another person's calendar, and Cancel at either question sends nothing and brings back the form. A move is one call with what was typed, for the whole series: a move to
 // another owner says first what it does, one with edits on a series date says they reach every date, one that mails
 // guests asks first, and each closes Edit event once its save is done. A failed move is retried as one call. Copying an
 // invitation's guests saves nothing. A save hands back what the server stored and where the occurrence starts now. An
@@ -15,6 +15,7 @@ import type {
     CalendarItem,
     MoveEventInput,
     SeriesScope,
+    SharedCalendar,
     UpdateEventInput,
 } from '@workspace/lib/types/calendar';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
@@ -105,7 +106,8 @@ const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', n
 const oneCalendar = { data: [work] };
 const twoCalendars = { data: [work, personal] };
 let calendars = oneCalendar;
-const sharedCalendars = { data: [] };
+const noShares = { data: [] };
+let sharedCalendars: { data: SharedCalendar[] } = noShares;
 const noMaster = { data: undefined };
 let master: { data: CalendarEventOccurrence | undefined } = noMaster;
 const idle = {
@@ -180,6 +182,7 @@ beforeEach(() => {
     onOpenChange.mockClear();
     onSaved.mockClear();
     calendars = oneCalendar;
+    sharedCalendars = noShares;
     master = noMaster;
     suggestions = [];
     unhandled.length = 0;
@@ -533,6 +536,25 @@ test('a save that tells nobody but me saves at once', async () => {
     expect(sentUpdates().map((input) => input.title)).toEqual(['Dentist at nine']);
     expect(dialogTitles()).not.toContain(SEND);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+// On someone else's calendar the server leaves out only its owner, so the saver on the list is told like any guest.
+const OWNER = testRef('owner'.padEnd(32, '0'));
+test.each([
+    ['the saver', { email: session.user.email }, true],
+    ["the calendar's owner", { email: 'owner@test.eigen.is', ref: OWNER }, false],
+])("a save on another person's calendar that lists %s asks first: %p", async (_, who, asks) => {
+    const share = { id: 'sh1', ownerUserId: OWNER, calendarId: 'work', calendarName: 'Work', calendarColor: '#000' };
+    sharedCalendars = {
+        data: [{ ...share, permission: 'write', color: null, visible: true, createdAt: created, updatedAt: created }],
+    };
+    const attendees = [{ ...who, status: 'accepted' as const, role: 'required' as const }];
+    await open({ ...dentist, data: { attendees } }, OWNER);
+    await type(titleField(), 'Dentist at nine');
+    await save();
+    await settle();
+    expect(dialogTitles().includes(SEND)).toBe(asks);
+    expect(updateEvent.mutateAsync).toHaveBeenCalledTimes(asks ? 0 : 1);
 });
 
 // The series' guests hear a change to more than one date, and a date's own guests a change to that date.

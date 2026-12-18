@@ -25,6 +25,8 @@ let mover: TestUser;
 let own: Cal;
 let olivia: TestUser;
 let oliviaCal: Cal;
+// A second calendar of Olivia's she shares with the mover too.
+let oliviaSecond: string;
 let team: Cal;
 
 beforeAll(async () => {
@@ -32,6 +34,12 @@ beforeAll(async () => {
     mover = await freshUser('Mover');
     own = { owner: mover.id, id: await defaultCalendarOf(mover) };
     ({ user: olivia, cal: oliviaCal } = await sharer('Olivia', 'write'));
+    const second = await call(olivia, 'POST', `/calendar/${olivia.id}/calendars`, { name: 'Second' });
+    oliviaSecond = (await assertJson<CalendarItem>(second)).id;
+    const toMover = [{ targetId: mover.email, permission: 'write' }];
+    await assertJson(
+        await call(olivia, 'PUT', `/calendar/${olivia.id}/calendars/${oliviaSecond}`, { shares: toMover }),
+    );
     const teamId = await createTeam(ctx, getPublicConfig().orgId, `Move team ${crypto.randomUUID()}`);
     const owner = teamOwnerId(teamId);
     await assertJson(await call(ctx.alice.user, 'PUT', `/team/${owner}/settings`, { calendar: { enabled: true } }));
@@ -142,8 +150,10 @@ function listen(): (old: CalendarEvent) => Promise<string[]> {
                 const [first] = message.events;
                 return `member REQUEST ${first.recurrenceDate?.slice(5) ?? 'series'} ${which(first.uid)}`;
             }
-            if (message.type === 'calendar:rsvp')
-                return `${[...to].join()} ${message.status} ${which(message.eventId)}`;
+            if (message.type === 'calendar:rsvp') {
+                const date = message.recurrenceDate?.slice(5) ?? 'series';
+                return `${[...to].join()} ${message.attendee} ${message.status} ${date} ${which(message.eventId)}`;
+            }
             if (message.type !== 'calendar:invitation-removal') return message.type;
             return `member CANCEL ${message.occurrence?.recurrenceDate.slice(5) ?? 'series'} ${which(message.orgEventId)}`;
         });
@@ -152,6 +162,22 @@ function listen(): (old: CalendarEvent) => Promise<string[]> {
         told.mockClear();
         return [...mails, ...pushes].toSorted();
     };
+}
+
+// Holds the first `count` moves at their question to the target Home until release(), once their source is read.
+function holdMoves(count: number): { arrived: Promise<void>; release: () => void } {
+    const ask = relay.askHome;
+    const arrived = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    let asked = 0;
+    spyOn(relay, 'askHome').mockImplementation(async (ownerId, kind, question) => {
+        if (kind === 'calendar:moved-in' && ++asked <= count) {
+            if (asked === count) arrived.resolve();
+            await gate.promise;
+        }
+        return ask(ownerId, kind, question);
+    });
+    return { arrived: arrived.promise, release: () => gate.resolve() };
 }
 
 describe('A move to a calendar of another owner', () => {
@@ -369,6 +395,46 @@ describe('A move another owner refuses', () => {
     });
 });
 
+describe('Two moves of one event at once', () => {
+    test('the same move sent twice stores one copy, invites its guests once, and the second is a 409', async () => {
+        const heard = listen();
+        const series = await weekly(mover, own, { data: { attendees: [guest(MAILED)] } });
+        await heard(series);
+        const before = await rowsOf(oliviaCal);
+        const { arrived, release } = holdMoves(2);
+        const body = { targetCalendarId: oliviaCal.id, targetOwnerId: oliviaCal.owner, etag: series.etag };
+        const both = Promise.all([move(mover, own, series.id, body), move(mover, own, series.id, body)]);
+        await arrived;
+        release();
+        expect((await both).map((res) => res.status).toSorted()).toEqual([200, 409]);
+        const copies = (await rowsOf(oliviaCal)).filter((row) => !before.some((known) => known.uid === row.uid));
+        expect(copies).toHaveLength(1);
+        expect(await seriesIn(own, series.uid)).toEqual([]);
+        expect(await heard(series)).toEqual([`${MAILED} CANCEL series old`, `${MAILED} REQUEST series new`]);
+    });
+
+    test.each([
+        ["another owner's calendar", () => team],
+        ["another of the source owner's calendars", () => ({ owner: olivia.id, id: oliviaSecond })],
+    ])('a move that lands while another to %s is held is a 412 for the held one, and leaves both', async (_, to) => {
+        const series = await weekly(mover, oliviaCal);
+        const before = await rowsOf(own);
+        const { arrived, release } = holdMoves(1);
+        const held = move(mover, oliviaCal, series.id, {
+            targetCalendarId: own.id,
+            targetOwnerId: own.owner,
+            etag: series.etag,
+        });
+        await arrived;
+        const other = await move(mover, oliviaCal, series.id, { targetCalendarId: to().id, targetOwnerId: to().owner });
+        expect(other.status).toBe(200);
+        release();
+        expect((await held).status).toBe(412);
+        expect(await seriesIn(oliviaCal, series.uid)).toEqual([]);
+        expect((await movedInto(own, before)).title).toBe('Weekly');
+    });
+});
+
 describe('Who hears a move', () => {
     test('a mailed and a relayed guest each get one CANCEL and one new invitation, a date-only guest too', async () => {
         const member = await freshUser('Member guest');
@@ -426,12 +492,86 @@ describe('Who hears a move', () => {
         const heard = listen();
         const res = await move(mover, own, copy.id, { targetCalendarId: team.id, targetOwnerId: team.owner });
         expect(res.status).toBe(200);
-        expect(await heard(original)).toEqual([`${organizer.id} declined old`]);
+        expect(await heard(original)).toEqual([`${organizer.id} ${mover.id} declined series old`]);
         const moved = await movedInto(team, before);
         expect(moved.invitation).toBe(false);
         expect(moved.data?.attendees ?? []).toEqual([]);
         expect(moved.data?.organizerEventId).toBeUndefined();
         expect((await rowsOf(own)).some((row) => row.uid === copy.uid)).toBe(false);
+    });
+
+    test('an invitation to two single dates moves both, and its organizer gets one decline for each', async () => {
+        const organizer = await freshUser('Dates organizer');
+        const organizerCal = { owner: organizer.id, id: await defaultCalendarOf(organizer) };
+        const original = await weekly(organizer, organizerCal, { title: 'Two dates' });
+        const url = `${eventsUrl(organizerCal)}/${original.id}`;
+        const attendees = [guest(mover.email, mover.id)];
+        for (const occurrence of ['2027-01-11', '2027-01-18']) {
+            await assertJson(await call(organizer, 'PUT', url, { scope: 'this', occurrence, data: { attendees } }));
+        }
+        const dates = await eventually(async () => {
+            const rows = (await rowsOf(own)).filter((row) => row.title === 'Two dates');
+            return rows.length === 2 ? rows : undefined;
+        });
+        const heard = listen();
+        const res = await move(mover, own, dates[0].id, { targetCalendarId: team.id, targetOwnerId: team.owner });
+        expect(res.status).toBe(200);
+        expect(await heard(original)).toEqual([
+            `${organizer.id} ${mover.id} declined 01-11 old`,
+            `${organizer.id} ${mover.id} declined 01-18 old`,
+        ]);
+        const moved = (await rowsOf(team)).filter((row) => row.title === 'Two dates');
+        expect(moved.map((row) => row.recurrenceDate).toSorted()).toEqual(['2027-01-11', '2027-01-18']);
+        expect((await rowsOf(own)).filter((row) => row.uid === dates[0].uid)).toEqual([]);
+    });
+
+    test("a guest who saves on someone else's calendar is told as a guest, with no notice mail, and a move cancels their copy", async () => {
+        const heard = listen();
+        // The listener's own spies, read before it clears them.
+        const mailed = spyOn(mailer, 'sendMail');
+        const told = spyOn(propagation, 'tellGuests');
+        const series = await weekly(mover, oliviaCal, {
+            data: { attendees: [guest(MAILED), guest(mover.email, mover.id)] },
+        });
+        await Promise.all(told.mock.results.map((result) => result.value));
+        expect(mailed.mock.calls.flatMap(([mail]) => mail.to.map((to) => to.address))).toEqual([MAILED]);
+        expect(await heard(series)).toEqual([`${MAILED} REQUEST series old`, 'member REQUEST series old']);
+        const res = await move(mover, oliviaCal, series.id, { targetCalendarId: own.id, targetOwnerId: own.owner });
+        expect(res.status).toBe(200);
+        expect(await heard(series)).toEqual(
+            [`${MAILED} CANCEL series old`, `${MAILED} REQUEST series new`, 'member CANCEL series old'].toSorted(),
+        );
+    });
+
+    test.each([
+        ['deletes', (copy: CalendarEvent) => call(mover, 'DELETE', `${eventsUrl(oliviaCal)}/${copy.id}`)],
+        [
+            'moves',
+            (copy: CalendarEvent) =>
+                move(mover, oliviaCal, copy.id, { targetCalendarId: own.id, targetOwnerId: own.owner }),
+        ],
+    ])("whoever %s the calendar owner's invitation, its organizer sees the owner decline", async (_, write) => {
+        const organizer = await freshUser('Inviter');
+        const organizerCal = { owner: organizer.id, id: await defaultCalendarOf(organizer) };
+        const original = await weekly(organizer, organizerCal, {
+            data: { attendees: [guest(olivia.email, olivia.id)] },
+        });
+        const copy = await eventually(async () =>
+            (await rowsOf(oliviaCal)).find((row) => row.uid === original.uid && row.invitation),
+        );
+        const heard = listen();
+        expect((await write(copy)).status).toBe(200);
+        expect(await heard(original)).toEqual([`${organizer.id} ${olivia.id} declined series old`]);
+    });
+
+    test('a move to the calendar the event is in writes its typed fields, as an update', async () => {
+        const heard = listen();
+        const series = await weekly(mover, own, { data: { attendees: [guest(MAILED)] } });
+        await heard(series);
+        const res = await move(mover, own, series.id, { targetCalendarId: own.id, title: 'Renamed in place' });
+        expect(await assertJson<CalendarEvent>(res)).toMatchObject({ id: series.id, title: 'Renamed in place' });
+        expect(await seriesIn(own, series.uid)).toEqual(['series confirmed Renamed in place 09:00']);
+        expect(await heard(series)).toEqual([`${MAILED} REQUEST series old`]);
     });
 
     test('a move between two calendars of one owner tells nobody, and its typed fields only as an update', async () => {

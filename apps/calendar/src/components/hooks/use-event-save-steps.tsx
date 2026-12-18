@@ -19,7 +19,7 @@ import type {
     EventChanges,
     RecurrenceScope,
 } from '@workspace/lib/types/calendar';
-import { parseOwnerId } from '@workspace/lib/types/owner';
+import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
 import type { HeldEtag } from '@workspace/lib/use-held-etag';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
@@ -54,19 +54,19 @@ export function useEventSaveSteps(event: CalendarEventOccurrence, ownerId: strin
     const { open, value: question, setOpen, openDialog } = useDialogValue<Question>();
     const repeats = isSeriesOccurrence(event);
 
-    // The server tells every guest of the dates the save changes, before and after it, but the organizer and, on a
-    // person's calendar, the saver. The opened date's guests hear every scope, since it changes at each.
+    // The server tells every guest of the dates the save changes, before and after it, but the calendar's owner, or on
+    // a team's calendar the organizer. The opened date's guests hear every scope, since it changes at each.
     const mailsGuests = (changes: EventChanges, scope: RecurrenceScope | null) => {
         // A series not loaded, or failed to, may have guests, so the save asks.
         if (scope !== 'this' && event.parentEventId && !series) return true;
-        const organizer = event.data?.organizer ?? me;
-        const selves = parseOwnerId(ownerId).type === 'team' ? [organizer] : [me, organizer];
+        const owner = ownerId === me.ref ? me : { ref: parseReference(ownerId)?.ref };
+        const self = parseOwnerId(ownerId).type === 'team' ? (event.data?.organizer ?? me) : owner;
         const told = [
             ...(event.data?.attendees ?? []),
             ...(changes.data?.attendees ?? []),
             ...(scope === 'this' ? [] : (series?.data?.attendees ?? [])),
         ];
-        return told.some((guest) => !selves.some((self) => isAttendee(guest, self)));
+        return told.some((guest) => !isAttendee(guest, self));
     };
 
     // The one write, at a scope or, for an event that doesn't repeat, null, or the move to `target`.

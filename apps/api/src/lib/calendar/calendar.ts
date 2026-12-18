@@ -483,7 +483,7 @@ export class Calendar {
         return events.moveToOwner(this, calendarId, id, target, input, user, expectedEtag);
     }
 
-    // The file of a series another owner's Home moved here, stored as a new event of `mover`'s.
+    // The file of a series another owner's Home moved here, stored as a new event this Home organizes.
     public async storeMovedEvent(calendarId: string, ics: string, mover: User): Promise<CalendarEvent> {
         return events.addResource(this, calendarId, parseResource(ics), mover);
     }

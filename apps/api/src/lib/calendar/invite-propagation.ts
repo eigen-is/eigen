@@ -24,15 +24,14 @@ import { composeCancelEmail, composeInviteEmail, composeInviteRequest, composeRs
 import type { InvitationRequest, Series } from './types';
 
 // Once the organizer's own web write commits, each guest it concerns hears it once, the way their line reaches them.
-// The saver, and on a person's calendar its owner, hold the event already.
+// The calendar's Home holds the event, so its owner hears nothing, or on a team's calendar the organizer.
 export async function tellGuests(organizerHome: Home, user: User, before: Series | null, after: Series): Promise<void> {
     // An event that lost its last guests names no organizer any more, so their cancellation names the one they held.
     const events = [after, before].flatMap((series) => (series ? [series.master, ...series.dates] : []));
     const organizer = organizerOf(organizerHome, user, events.find((e) => e.data?.organizer)?.data?.organizer);
-    // On a team's calendar the member who saves is a guest like any other, unless they organize the event.
-    const onTeam = referenceKind(organizer.userId) === 'team';
-    const selves = onTeam ? [organizer] : [user, organizerHome.user].map(calendarPersonOf);
-    const messages = guestMessages(before, after).filter((m) => !selves.some((self) => isAttendee(m.guest, self)));
+    // The member who saves is a guest like any other, with a copy of their own.
+    const self = referenceKind(organizer.userId) === 'team' ? organizer : calendarPersonOf(organizerHome.user);
+    const messages = guestMessages(before, after).filter((m) => !isAttendee(m.guest, self));
     if (messages.length === 0) return;
     const stamps = [organizer.ref, ...messages.map(({ guest }) => guest.ref)];
     const accounts = await resolveReferences(stamps.filter((ref) => ref !== undefined));

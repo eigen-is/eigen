@@ -70,7 +70,7 @@ export function editSeries(
     };
     const gone = new Map(keys.filter((date) => once || !later.has(date)).map((date) => [date, null]));
     // An RDATE's date stays with the earlier half alone, or a client would show it twice.
-    const copy = copyResource(file, once ? ['rdate', 'rrule'] : ['rdate']);
+    const copy = copyResource(file, crypto.randomUUID(), once ? ['rdate', 'rrule'] : ['rdate']);
     const edits = seriesEdits(master, rest, walked, at, patch, ctx, gone);
     return took('this-and-following', cut, { file: copy, edits });
 }
