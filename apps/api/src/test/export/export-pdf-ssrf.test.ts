@@ -289,8 +289,8 @@ describe('export sanitize — a long crafted value costs one pass', () => {
         const rounds = (value: string, count: number) => () => {
             for (let i = 0; i < count; i++) sanitizeExportHtml(value);
         };
-        // The same characters in values eight times as long: about 1, and 8 where the cost of a value is its square.
-        const ratio = await costRatio({ run: rounds(html(LONG * 8), 32) }, { run: rounds(html(LONG), 256) });
+        // The same characters in values sixteen times as long: about 1, and 16 where the cost of a value is its square.
+        const ratio = await costRatio({ run: rounds(html(LONG * 16), 16) }, { run: rounds(html(LONG), 256) });
         expect(ratio).toBeLessThan(4);
     });
 });
