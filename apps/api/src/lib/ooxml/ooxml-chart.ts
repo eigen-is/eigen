@@ -79,17 +79,6 @@ export const KIND_NOT_IMPORTED = 'chart not imported';
 
 // ── Tables the writer shares ────────────────────────────────────────────────────────────────────────────────────
 
-const TYPE_BY_GROUP = new Map<string, ChartType>([
-    ['barChart', 'column'],
-    ['bar3DChart', 'column'],
-    ['lineChart', 'line'],
-    ['line3DChart', 'line'],
-    ['pieChart', 'pie'],
-    ['pie3DChart', 'pie'],
-    ['areaChart', 'area'],
-    ['area3DChart', 'area'],
-]);
-
 export const STACKING_BY_GROUPING: ReadonlyMap<string, ChartStacking> = new Map<string, ChartStacking>([
     ['clustered', 'none'],
     ['standard', 'none'],
@@ -372,6 +361,17 @@ type PlotSeries = { ser: XmlElement; group: PlotGroup };
 function plotGroups(groups: readonly XmlElement[], axes: PlotAxes): PlotGroup[] {
     // An only value axis is every group's, whatever ids they name.
     const ids = axes.y2 && valueAxisIds(axes);
+const TYPE_BY_GROUP = new Map<string, ChartType>([
+    ['barChart', 'column'],
+    ['bar3DChart', 'column'],
+    ['lineChart', 'line'],
+    ['line3DChart', 'line'],
+    ['pieChart', 'pie'],
+    ['pie3DChart', 'pie'],
+    ['areaChart', 'area'],
+    ['area3DChart', 'area'],
+]);
+
     const plot = groups.map((group) => plotGroup(group, ids));
     if (plot.length === 0 || (plot.length > 1 && plot.some(({ type }) => type === 'pie'))) unsupported();
     refuseAxes(axes, plot);
@@ -450,10 +450,7 @@ function seriesStyles(
 ): { opacity: number | undefined; styles: ChartSeriesStyle[] } {
     const own = series.map(({ ser, group }) => seriesColor(ser, group.type, colors));
     const opacity = areaOpacity(series, own);
-    const widths = lineWidths(
-        series.map(({ ser, group }) => ({ ser, type: group.type })),
-        emuPerPx,
-    );
+    const widths = lineWidths(series, emuPerPx);
     const styles = series.map(({ ser, group }, i): ChartSeriesStyle => {
         const marked = group.markers && val(child(child(ser, 'marker'), 'symbol')) !== 'none';
         // A series shows its values as its own c:dLbls says, else as its group's. A point's own c:dLbl is not read.
@@ -480,16 +477,16 @@ function showsValues(labels: XmlElement | undefined): boolean {
 // The look's one series width in px, the first drawn line's, and each line's own where it differs. With every line
 // hidden it is 0, or a combo's first column's or area's outline, undefined when that states none.
 function lineWidths(
-    series: readonly { ser: XmlElement; type: ChartType | undefined }[],
+    series: readonly { ser: XmlElement; group: { type: ChartType | undefined } }[],
     emuPerPx: number,
 ): { look: number | undefined; own: (number | null)[] } {
     const px = (emu: number) => lookPx(emu, emuPerPx);
-    const own = series.map(({ ser, type }) => {
-        if (type !== 'line') return null;
+    const own = series.map(({ ser, group }) => {
+        if (group.type !== 'line') return null;
         const line = lineOf(ser);
         return hidesLine(line) ? 0 : px(emuOf(line) ?? AUTOMATIC_SERIES_WIDTH);
     });
-    const filled = series.find(({ type }) => type !== 'line');
+    const filled = series.find(({ group }) => group.type !== 'line');
     const outline = filled && emuOf(lineOf(filled.ser));
     const hidden = filled || series.length === 0 ? outline && px(outline) : 0;
     const look = own.find((width) => width !== null && width > 0) ?? hidden;
@@ -781,9 +778,8 @@ function pointText(point: XmlElement): string {
     return value ? xmlText(value) : '';
 }
 
-// A ref's c:f as a sheet's A1 cell or area, null for one Excel shows as #REF!, and undefined for one that can't be
-// followed, such as a defined name. It is split at its last '!' rather than by the engine's sheet prefix, because Excel
-// leaves a sheet name of any script's letters unquoted.
+// A ref's cells, null for one Excel shows as #REF!, and undefined for one that can't be followed. Excel leaves a sheet
+// name of any script's letters unquoted, so it is split at its last '!' and not by the engine's sheet prefix.
 function refOfFormula(
     ref: XmlElement,
     sheetId: (sheetName: string) => string | undefined,
@@ -836,7 +832,7 @@ function chartName(groups: readonly XmlElement[]): string {
     const depth = group.local.includes('3D') && '3-D';
     const [first] = children(group, 'ser');
     const symbol = val(child(child(first, 'marker'), 'symbol'));
-    const markers = (auto: boolean) => (symbol ? symbol !== 'none' : auto);
+    const markers = (automatic: boolean) => (symbol ? symbol !== 'none' : automatic);
     const direction = option('barDir') === 'bar' ? 'Bar' : 'Column';
     switch (group.local) {
         case 'barChart':
@@ -936,9 +932,9 @@ export function readChartPartLook(
     const line = gridlines && drawn(axisLine) === TRANSPARENT_COLOR ? lineOf(gridlines) : axisLine;
     const axisWidth = axis ? px(emuOf(line) ?? DEFAULT_LINE_WIDTH_EMU) : FLAT_CHART_LOOK.axisWidth;
     const groups = chartGroups(plotArea).map((element) => ({ element, type: TYPE_BY_GROUP.get(element.local) }));
-    const series = orderedSeries(groups).map(({ ser, group }) => ({ ser, type: group.type }));
+    const series = orderedSeries(groups);
     // A line series is its line, so its shape's fill says nothing about the fill of bars.
-    const filled = series.find(({ type }) => type !== 'line')?.ser;
+    const filled = series.find(({ group }) => group.type !== 'line')?.ser;
     const shape = child(filled, 'spPr');
     const outline = shape && xmlChild(shape, A_NS, 'ln');
     const unfilled = outline && xmlChild(shape, A_NS, 'noFill') && drawn(outline) !== TRANSPARENT_COLOR;
