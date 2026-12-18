@@ -187,8 +187,7 @@ export function boardCardIds(doc: Y.Doc): Set<string> {
     return ids;
 }
 
-// Lists only the columns it could read and the card ids that name a map, as the server's in-use rule does. The board
-// joins those ids with the cards it reads, so a card that read skips drops out there.
+// Lists only the columns it could read and the card ids that name a map, as boardCardIds does.
 export function readBoard(doc: Y.Doc): BoardData {
     const tasksMap = getItemMapRoot(doc, 'tasks');
     const columns: Record<string, ColumnItem> = {};

@@ -97,8 +97,7 @@ export function getTextPreviewMode(mimeType: string, fileName: string): TextPrev
 }
 
 // Which files content search indexes from their own bytes. A .vcf and an .ics have no text preview but hold text worth
-// finding. An Eigen document, such as a doc or a board, is indexed from its Yjs state, and a plain file wearing its
-// mime not at all.
+// finding.
 export function isSearchableTextFile(mimeType: string, fileName: string): boolean {
     if (isVCardFile(mimeType, fileName) || isIcsFile(mimeType, fileName)) return true;
     const mode = getTextPreviewMode(mimeType, fileName);
