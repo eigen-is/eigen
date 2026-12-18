@@ -101,6 +101,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const saving = (typedGuests: readonly Attendee[] | undefined) => {
         const { start, end } = buildEventTimes(times);
         const guests = typedGuests && withReplies(typedGuests);
+        const opened = fieldTimes(event);
         const fields = {
             title: title.trim(),
             description: description.trim() || null,
@@ -110,14 +111,15 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
             allDay,
             startTime: start,
             endTime: end,
-            rrule,
+            // An edited date is read with no rule, so only a rule the user picked is one.
+            ...(rrule !== opened.rrule && { rrule }),
             timezone: allDay ? null : (event.timezone ?? viewerTimeZone()),
         };
         const changes: EventChanges = {
             ...(fields.title !== event.title && { title: fields.title }),
             ...(fields.description !== event.description && { description: fields.description }),
             ...(fields.location !== event.location && { location: fields.location }),
-            ...(timesDiffer(times, fieldTimes(event)) && when),
+            ...(timesDiffer(times, opened) && when),
             ...(guests && { data: { attendees: guests } }),
         };
         return { startTime: start, changes };

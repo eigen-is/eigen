@@ -2,13 +2,14 @@
 // added is saved with the event, and a series shows its form at once. Save or Enter in the title saves a one-off event
 // and closes it once. While the save runs, Cancel and Escape wait, and a save the server refuses keeps the dialog open
 // beside the hook's toast, with no unhandled rejection. A series occurrence asks which events the change applies to,
-// every date offers every scope, and each scope is one update of the series that names the date and sends only what
-// was typed. A save that mails guests asks first, for the guests of the dates it changes, the saver among them on
-// another person's calendar, and Cancel at either question sends nothing and brings back the form. A move is one call with what was typed, for the whole series: a move to
-// another owner says first what it does, one with edits on a series date says they reach every date, one that mails
-// guests asks first, and each closes Edit event once its save is done. A failed move is retried as one call. Copying an
-// invitation's guests saves nothing. A save hands back what the server stored and where the occurrence starts now. An
-// emptied date keeps the form and its old date.
+// every date offers every scope, and each scope is one update of the series that names the date and sends only what was
+// typed, and a rule only when the user picked one. A save that mails guests asks first, for the guests of the dates it
+// changes, the saver among them on another person's calendar, and Cancel at either question sends nothing and brings
+// back the form. A move is one call with what was typed, for the whole series: a move to another owner says first what
+// it does, one with edits on a series date says they reach every date, one that mails guests asks first, and each
+// closes Edit event once its save is done. A failed move is retried as one call. Copying an invitation's guests saves
+// nothing. A save hands back what the server stored and where the occurrence starts now. An emptied date keeps the form
+// and its old date.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
@@ -486,6 +487,27 @@ test('an edited date offers every scope, and saves on its series', async () => {
             title: 'Standup at nine',
         },
     ]);
+});
+
+// The range read gives an edited date no rule, so a rule it sent would end the series there.
+test('a new start on an edited date sends no rule, and "Does not repeat" picked on a date sends one of none', async () => {
+    master = { data: standup };
+    await open(edited);
+    await type('Start date', '2026-10-10');
+    await save();
+    await pickScope('this-and-following');
+    expect(sentUpdates()).toMatchObject([{ scope: 'this-and-following', startTime: new Date(2026, 9, 10, 14, 0) }]);
+    expect(sentUpdates()[0]).not.toHaveProperty('rrule');
+    await unmount();
+
+    await open(standup);
+    await pointAt(field('Repeat'));
+    const none = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Does not repeat');
+    if (!none) throw new Error('the repeat picker has no Does not repeat');
+    await pointAt(none);
+    await save();
+    await pickScope('this-and-following');
+    expect(sentUpdates().at(-1)).toMatchObject({ scope: 'this-and-following', rrule: null });
 });
 
 test('Cancel on the recurring choice sends nothing and brings back the form as it was typed', async () => {
