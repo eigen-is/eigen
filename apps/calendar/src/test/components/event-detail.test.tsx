@@ -1,8 +1,10 @@
 // The event's detail column has its actions in its bar, each named so a screen reader finds them, and another owner's
 // read-only event has none. An event the server calls an invitation offers its replies and locks its details. Edit and
 // Delete open their dialogs, and a save or a reply keeps the column open while a delete closes it. A delete of a series
-// offers every scope on every date and is one delete of the series that names the date, an invitation's too. Its body is the event's title and time with no block, the calendar under them, then the event's
-// sections. A shared calendar's event names its creator, with their address only in the creator's card.
+// offers every scope on every date and is one delete of the series that names the date, an invitation's too. A delete
+// says who hears of it: the event's guests, or an invitation's organizer. Its body is the event's title and time with
+// no block, the calendar under them, then the event's sections. A shared calendar's event names its creator, with their
+// address only in the creator's card.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -239,6 +241,25 @@ test('the button named Delete event asks to delete it, and the delete closes the
         { id: 'e1', calendarId: 'work', etag: '1' },
     ]);
     expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+// A delete says who hears of it, with the save's own rule for who is told.
+const ada = { email: 'ada@example.org', status: 'pending' as const, role: 'required' as const };
+test.each([
+    ['with guests', { ...dentist, data: { attendees: [ada] } }, 'Its guests are told it was cancelled.'],
+    [
+        'of a series with guests',
+        { ...dentist, rrule: 'FREQ=WEEKLY', data: { attendees: [ada] } },
+        'Its guests are told it was cancelled.',
+    ],
+    ['without guests', dentist, null],
+    ['of an invitation', invitedUnder('boss@else.test', true), 'The organizer is told you declined.'],
+])('the question to delete an event %s says who is told', async (_, event, told) => {
+    await open(event);
+    await click('Delete event');
+    const text = document.querySelector('[role="dialog"]')?.textContent ?? '';
+    const sentences = ['Its guests are told it was cancelled.', 'The organizer is told you declined.'];
+    expect(sentences.filter((sentence) => text.includes(sentence))).toEqual(told ? [told] : []);
 });
 
 const SCOPES = ['this', 'this-and-following', 'all'] as const;

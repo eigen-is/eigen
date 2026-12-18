@@ -1,9 +1,8 @@
 // The detail column that opens at the right when you click an event in a calendar view, such as the week grid. It shows
 // the event's time, place, guests and calendar, and a guest of an invitation can reply to it here. Its bar edits,
 // deletes or exports the event, and a delete or a reply on a repeating event first asks which occurrences it applies
-// to; the delete is one call that names the series and the date, an invitation's too. A save or a reply keeps the
-// column open on the event as saved; a delete closes it. The view route mounts it for the event its URL names, and
-// calls its `edit` when that event is clicked again.
+// to. A save or a reply keeps the column open on the event as saved; a delete closes it. The view route mounts it for
+// the event its URL names, and calls its `edit` when that event is clicked again.
 
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import {
@@ -36,6 +35,7 @@ import type { Ref } from 'react';
 import { useImperativeHandle, useMemo, useState } from 'react';
 import { EditEventDialog } from './edit-event-dialog';
 import type { EventSave } from './hooks/use-event-detail-state';
+import { useMailsGuests } from './hooks/use-event-save-steps';
 import { RecurringActionDialog } from './recurring-action-dialog';
 
 // The replies to an invitation, in the order the column shows them.
@@ -71,6 +71,7 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
     // Each opening mounts Edit event anew, so nothing typed in the last one comes back.
     const [editMount, setEditMount] = useState(0);
     const deleteEvent = useDeleteEvent(ownerId);
+    const mailsGuests = useMailsGuests(event, ownerId);
     const rsvp = useRsvp(user?.id || '');
     const { exportCalendar, isExporting } = useExportCalendar();
     const isGuest = useIsGuest();
@@ -89,6 +90,12 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
     const canExport = !isGuest && isTransferableCalendarHome(ownerId, user?.id ?? '');
     const attendees = event.data?.attendees ?? [];
     const myAttendeeStatus = attendees.find((a) => isAttendee(a, me))?.status;
+    // A series' question comes before its scope, so it says what the widest scope tells.
+    const deleteTells = event.invitation
+        ? 'The organizer is told you declined.'
+        : mailsGuests({}, isPartOfSeries ? 'all' : null)
+          ? 'Its guests are told it was cancelled.'
+          : '';
 
     // The column closes only after the delete is done. If it fails, the confirm dialog stays open for a retry.
     const handleDelete = async (scope?: RecurrenceScope) => {
@@ -217,7 +224,7 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
                 title="Delete event"
                 description={
                     <>
-                        Delete <strong>{event.title}</strong>? This cannot be undone.
+                        Delete <strong>{event.title}</strong>? {deleteTells && `${deleteTells} `}This cannot be undone.
                     </>
                 }
                 onConfirm={() => handleDelete()}
@@ -229,6 +236,7 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
                 open={showRecurringDeleteDialog}
                 onOpenChange={setShowRecurringDeleteDialog}
                 title="Delete recurring event"
+                description={deleteTells}
                 onConfirm={handleDelete}
             />
 

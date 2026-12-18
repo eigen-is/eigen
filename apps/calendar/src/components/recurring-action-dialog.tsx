@@ -20,13 +20,14 @@ type RecurringActionDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     title: string;
+    description?: string;
     onConfirm: (scope: RecurrenceScope) => ReturnType<DialogAction>;
     options?: readonly RecurrenceScope[];
 };
 
 export function RecurringActionDialog({ open, onOpenChange, ...form }: RecurringActionDialogProps) {
     return (
-        <FormDialog open={open} onOpenChange={onOpenChange} title={form.title} size="sm">
+        <FormDialog open={open} onOpenChange={onOpenChange} title={form.title} description={form.description} size="sm">
             <RecurringActionForm {...form} />
         </FormDialog>
     );

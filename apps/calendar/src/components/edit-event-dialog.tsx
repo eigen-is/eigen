@@ -56,7 +56,8 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const held = useHeldEtag(event.etag, Object.keys(typed).length > 0, () => saveSteps.cancel());
     const saveSteps = useEventSaveSteps(event, ownerId, held);
 
-    const times = typed.times ?? fieldTimes(event);
+    const opened = fieldTimes(event);
+    const times = typed.times ?? opened;
     const edit = (change: TypedFields) => setTyped((current) => ({ ...current, ...change }));
 
     const currentCal =
@@ -84,7 +85,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         title !== event.title ||
         description !== (event.description ?? '') ||
         location !== (event.location ?? '') ||
-        timesDiffer(times, fieldTimes(event)) ||
+        timesDiffer(times, opened) ||
         attendees.length !== serverAttendees.length ||
         attendees.some((guest, index) => guest !== serverAttendees[index]) ||
         selectedCalKey !== currentCalKey ||
@@ -97,7 +98,6 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         // An invitation's title is the organizer's, so its copy moves whatever the title holds.
         if ((!event.invitation && !title.trim()) || typedGuests === false) return false;
         const { start, end } = buildEventTimes(times);
-        const opened = fieldTimes(event);
         const fields = {
             title: title.trim(),
             description: description.trim() || null,
