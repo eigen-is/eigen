@@ -105,6 +105,21 @@ test('a press fills the active field, which keeps the focus, and ticks no box', 
     expect(grid.batches).toEqual([]);
 });
 
+test('a press on the cell that is already selected fills the active field too', async () => {
+    const grid = await mount();
+    await grid.pressCell(2, 1);
+    await grid.focus(grid.field);
+    expect(grid.field.value).toBe('D4');
+    await grid.pressCell(2, 1);
+    expect(grid.field.value).toBe('B3');
+    await grid.focus(grid.source);
+    await grid.open('s2');
+    expect(grid.source.value).toBe('');
+    // The sheet opens on A1.
+    await grid.pressCell(0, 0);
+    expect(grid.source.value).toBe('Two!A1');
+});
+
 test('a press leaves a field that is not active as it is', async () => {
     const grid = await mount();
     await grid.pressCell(2, 1);

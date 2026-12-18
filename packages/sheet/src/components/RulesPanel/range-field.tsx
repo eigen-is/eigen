@@ -36,7 +36,7 @@ export function RangeField({
     hidden,
 }: RangeFieldProps) {
     const { context } = useContext(WorkbookContext);
-    const { currentSheetId } = context;
+    const { currentSheetId, selectionActive: pressed } = context;
     const { isMobile } = useLayout();
     const [active, setActive] = useState(startsActive);
     const fieldRef = useRef<HTMLDivElement>(null);
@@ -62,14 +62,16 @@ export function RangeField({
 
     // By its text, as a peer's edit can give the same selection a new object.
     const text = selectionText(context, sheetId, several);
-    const seen = useRef({ text, sheet: currentSheetId });
+    const seen = useRef({ text, pressed, sheet: currentSheetId });
     useEffect(() => {
         if (several && currentSheetId !== sheetId) return;
         const before = seen.current;
-        seen.current = { text, sheet: currentSheetId };
+        seen.current = { text, pressed, sheet: currentSheetId };
+        // A press on the cells already selected changes no text, but picks them all the same.
+        const picked = text !== before.text || (pressed && !before.pressed);
         // A sheet that opens brings its old selection along, which is no pick.
-        if (picking && text && text !== before.text && currentSheetId === before.sheet) onChange(text);
-    }, [several, currentSheetId, sheetId, text, picking, onChange]);
+        if (picking && text && picked && currentSheetId === before.sheet) onChange(text);
+    }, [several, currentSheetId, sheetId, text, pressed, picking, onChange]);
 
     return (
         <div ref={fieldRef} onFocus={() => setActive(true)}>
