@@ -330,7 +330,7 @@ describe('the panel for a chart', () => {
         ]);
         expect(rowsOf(container, 'Shape')).toEqual(['Corners']);
         expect(rowsOf(container, 'Axes and gridlines')).toEqual(['Color', 'Width', 'Style']);
-        expect(rowsOf(container, 'Series').slice(0, 2)).toEqual(['Fill', 'Width']);
+        expect(rowsOf(container, 'Series').slice(0, 3)).toEqual(['Series', 'Fill', 'Width']);
         expect(rowsOf(container, 'Labels')).toEqual(['Color']);
         expect(container.textContent).not.toContain(`${MAX_SKETCH_POINTS} points`);
     });

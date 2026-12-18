@@ -548,7 +548,8 @@ function selectedFigurePlugin(name: FigureFrameNode): Plugin<SelectedFigure> {
     });
 }
 
-// A click beside a block figure's content, a drag out of its paragraph and the selected figure, for the figure node named `name`.
+// A click beside a block figure's content, a drag out of its paragraph and the selected figure, for the figure node
+// named `name`.
 export function figureFramePlugins(name: FigureFrameNode): Plugin[] {
     return [
         selectedFigurePlugin(name),

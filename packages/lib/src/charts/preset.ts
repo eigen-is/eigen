@@ -1,7 +1,7 @@
 // The presets a chart is made from and switched to, such as Bar or Combo, and the edits of what its series draw: their
-// types, value axes and stacking, and an axis' gridlines. The panel's rows and Insert → Chart call these, so every chart
-// spells a mix of types one way. Each edit also fixes what the switch would break: the order of the categories when the chart turns, and the
-// bounds of an axis that starts or stops showing shares.
+// types, value axes and stacking, and an axis' gridlines. The panel's rows and Insert → Chart call these, so every
+// chart spells a mix of types one way. Each edit also fixes what the switch would break: the order of the categories
+// when the chart turns, and the bounds of an axis that starts or stops showing shares.
 
 import type {
     ChartPresetName,
