@@ -1,7 +1,6 @@
 // Asks which events of a series an edit, a delete, a drop or a reply applies to: this one, this and the following ones,
 // or all, unless the host offers fewer. The event dialogs open it before they change a recurring event, and OK hands the
-// choice to their onConfirm. A host with a next question, such as a save's guest question, resolves false and closes
-// it by its open flag instead.
+// choice to their onConfirm.
 
 import type { RecurrenceScope } from '@workspace/lib/types/calendar';
 import { RECURRENCE_SCOPES } from '@workspace/lib/types/calendar';
@@ -21,13 +20,14 @@ type RecurringActionDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     title: string;
+    description?: string;
     onConfirm: (scope: RecurrenceScope) => ReturnType<DialogAction>;
     options?: readonly RecurrenceScope[];
 };
 
 export function RecurringActionDialog({ open, onOpenChange, ...form }: RecurringActionDialogProps) {
     return (
-        <FormDialog open={open} onOpenChange={onOpenChange} title={form.title} size="sm">
+        <FormDialog open={open} onOpenChange={onOpenChange} title={form.title} description={form.description} size="sm">
             <RecurringActionForm {...form} />
         </FormDialog>
     );

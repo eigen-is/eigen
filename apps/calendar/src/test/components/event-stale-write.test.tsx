@@ -450,18 +450,14 @@ test('a refusal moves the etag once: a change after it is refused again, with no
     expect(dialogTitles()).toEqual([]);
 });
 
-test('a clean form refused over a change it had not seen still follows the event', async () => {
+test('a clean form writes nothing, so a change it had not seen stays', async () => {
     await openEdit();
     changeElsewhere('First change');
     await click('Save');
-    expect(toasts).toEqual([STALE_TOAST]);
-
-    changeElsewhere('Second change');
-    await refetch();
-    await click('Save');
-    expect(server.writes.map(({ etag }) => etag)).toEqual(['v1', 'v3']);
-    expect(toasts).toEqual([STALE_TOAST]);
-    expect(server.event.title).toBe('Second change');
+    expect(server.writes).toEqual([]);
+    expect(toasts).toEqual([]);
+    expect(dialogTitles()).toEqual([]);
+    expect(server.event.title).toBe('First change');
 });
 
 test('a clean form follows the event, and its Save answers to what it shows', async () => {
@@ -470,6 +466,7 @@ test('a clean form follows the event, and its Save answers to what it shows', as
     await refetch();
     expect(titleField().value).toBe('Dentist, moved by a colleague');
 
+    await typeDescription('Bring the x-rays');
     await click('Save');
     expect(server.writes).toEqual([{ write: 'update', etag: 'v2' }]);
     expect(toasts).toEqual([]);
@@ -632,6 +629,7 @@ test('a refusal behind the recurring choice brings back the form, on the current
     const standup = { ...dentist, rrule: 'FREQ=WEEKLY' };
     server.event = standup;
     await openEdit();
+    await typeDescription('Bring the x-rays');
     await click('Save');
     expect(dialogTitles()).toEqual(['Edit recurring event']);
     changeElsewhere('Standup, renamed');
@@ -760,6 +758,7 @@ test('this and following is one update on the loaded etag, and a failed one retr
     server.event = { ...dentist, rrule: 'FREQ=WEEKLY' };
     server.failNext = { write: 'update', status: 500 };
     await openEdit();
+    await typeDescription('Bring the x-rays');
     await click('Save');
     await pickRecurringAction('this-and-following');
     await click('OK');
@@ -810,6 +809,7 @@ test('reopening Edit event loads the event as it is now, not as the last opening
     await clickTestId('event');
     await click('Edit event');
     expect(titleField().value).toBe('Dentist, moved by a colleague');
+    await typeDescription('Bring the x-rays');
     await click('Save');
     expect(server.writes).toEqual([{ write: 'update', etag: 'v2' }]);
 });

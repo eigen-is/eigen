@@ -1213,9 +1213,10 @@ test('with an event open, a click on a day of the month only closes it', async (
     expect(dialogTitle()).toBeUndefined();
 });
 
-// Edit event's Save on the open event, at a scope when it is a series.
+// Edit event's Save on the open event with a place typed, at a scope when it is a series.
 async function saveOpenEvent(scope?: string) {
     await click(barButton('Edit event'));
+    await type('Location', 'Room 2');
     await click(button('Save'));
     if (scope) {
         await act(async () => document.querySelector<HTMLButtonElement>(`#recurring-${scope}`)?.click());
