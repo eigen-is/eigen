@@ -80,6 +80,9 @@ export async function stampPeople(
     held: ReadonlyMap<string, Reference | undefined>,
 ): Promise<EventData | null | undefined> {
     if (!data) return data;
+    const { attendees, ...rest } = data;
+    // A patch that names no guests must not carry the key, or it would clear the guests of what it is spread over.
+    if (!attendees) return rest;
     const stamp = async ({ ref, ...row }: AttendeeInput): Promise<Attendee> => {
         const email = wireAddress(row.email);
         const address = cleanAddress(row.email);
@@ -90,5 +93,5 @@ export async function stampPeople(
         if (!accepted) throw new ApiError(400, PERSON_REFUSALS.notTheirAddress);
         return { ...row, email, ref: accepted };
     };
-    return { ...data, attendees: data.attendees && (await Promise.all(data.attendees.map(stamp))) };
+    return { ...rest, attendees: await Promise.all(attendees.map(stamp)) };
 }

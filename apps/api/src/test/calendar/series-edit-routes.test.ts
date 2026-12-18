@@ -56,24 +56,21 @@ const FOUR_MONDAYS = [
     '2027-01-25 Weekly true',
 ];
 
-describe('A save that names no field writes nothing', () => {
-    // A weekly series whose organizer invited a member, once the member's copy holds every date.
-    async function invited() {
-        const organizer = await freshUser('Empty save organizer');
-        const guest = await freshUser('Empty save guest');
-        const url = `/calendar/${organizer.id}/calendars/${await defaultCalendarOf(organizer)}/events`;
-        const guestUrl = `/calendar/${guest.id}/calendars/${await defaultCalendarOf(guest)}/events`;
-        const attendees = [{ email: guest.email, status: 'pending', role: 'required' }];
-        const series = await weekly(organizer, url, { data: { attendees } });
-        await eventually(
-            async () => ((await shown(guest, guestUrl)).length === 4 ? true : undefined),
-            "the member's copy",
-        );
-        const read = async (user: TestUser, eventUrl: string) =>
-            assertJson<CalendarEvent>(await call(user, 'GET', eventUrl));
-        return { organizer, guest, url, guestUrl, series, read };
-    }
+// A weekly series whose organizer invited a member, once the member's copy holds every date.
+async function invited() {
+    const organizer = await freshUser('Series organizer');
+    const guest = await freshUser('Series guest');
+    const url = `/calendar/${organizer.id}/calendars/${await defaultCalendarOf(organizer)}/events`;
+    const guestUrl = `/calendar/${guest.id}/calendars/${await defaultCalendarOf(guest)}/events`;
+    const attendees = [{ email: guest.email, status: 'pending', role: 'required' }];
+    const series = await weekly(organizer, url, { data: { attendees } });
+    await eventually(async () => ((await shown(guest, guestUrl)).length === 4 ? true : undefined), "the member's copy");
+    const read = async (user: TestUser, eventUrl: string) =>
+        assertJson<CalendarEvent>(await call(user, 'GET', eventUrl));
+    return { organizer, guest, url, guestUrl, series, read };
+}
 
+describe('A save that names no field writes nothing', () => {
     test.each([
         ['the whole series', {}],
         ['one date', { scope: 'this', occurrence: '2027-01-11' }],
@@ -228,6 +225,18 @@ describe('PUT and DELETE of an event take a scope and a date', () => {
             '2027-01-18 Later false',
             '2027-01-25 Later false',
         ]);
+    });
+
+    test.each([
+        ['a color', { color: '#ff0000' }],
+        ['reminders', { reminders: [] }],
+    ])("%s alone on one date keeps that date's guests", async (_, data) => {
+        const { organizer, guest, url, guestUrl, series } = await invited();
+        const body = { scope: 'this', occurrence: '2027-01-18', data };
+        expect((await call(organizer, 'PUT', `${url}/${series.id}`, body)).status).toBe(200);
+        const date = findOrFail(await dates(organizer, url), (row) => row.occurrenceDate === '2027-01-18');
+        expect(date.data?.attendees?.map((row) => row.email)).toEqual([guest.email]);
+        expect(await shown(guest, guestUrl)).toEqual(FOUR_MONDAYS);
     });
 
     test('a rule a library refuses is a 400 on a create, a split and a series edit, and writes nothing', async () => {
