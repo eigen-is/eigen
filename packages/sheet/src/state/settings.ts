@@ -1,5 +1,5 @@
 // What a host passes the Workbook: the stored document, whether the person may edit, the comment cards the grid marks,
-// and the hooks it calls back on a selection, a comment or a chart.
+// and the hooks it calls back, such as on a selection, a comment or a menu row that opens a panel of the host's.
 
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import type { ChartRecord } from '@workspace/lib/sheets/ops';
@@ -48,6 +48,8 @@ export type Hooks = {
     // The item is one reference per record, so the app's setState bails while nothing changed.
     onActiveObjectChange?: (item: FloatingRecordItem | null) => void;
     onChartPanelChange?: (panel: ChartPanelState | null) => void;
+    // A menu asks for the rules panel, which the host mounts in the right slot. A host without one gets no such row.
+    onOpenRules?: (kind: RulesKind) => void;
 };
 
 export type Settings = {

@@ -209,7 +209,7 @@ test('View, Insert and Data lead each command with its icon, and their submenus 
 });
 
 test('Format leads each command with its icon, and its choices have none', async () => {
-    const { container } = await mountWorkbook();
+    const { container } = await mountWorkbook({ hooks: { onOpenRules: () => {} } });
 
     await openFormat(container);
     expect(iconRows()).toEqual([

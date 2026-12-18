@@ -12,7 +12,6 @@ import { resolveCellRange } from '../../engine/formula-utils';
 import { isRealNum } from '../../engine/validation';
 import type { Context } from '../context';
 import { TOO_LONG } from '../writers/typing';
-import { VALUE_REFUSALS } from './condition-format';
 import { NO_RANGE_MESSAGE, rangesText, ruleRanges } from './rule-ranges';
 
 export type ConditionKind = 'highlight' | 'ranking' | 'scale' | 'bar' | 'formula';
@@ -99,7 +98,7 @@ const KIND_DEFAULTS: Record<ConditionKind, Pick<ConditionDraft, 'condition' | 'v
 
 // The formulas Excel writes for a rule whose value reads a cell, with the rule's top-left cell and its typed values.
 // The engine's comparisons hold literals only, so such a rule is a formula rule, which reads the cell as it paints.
-export const REFERENCE_FORMULAS: Partial<
+const REFERENCE_FORMULAS: Partial<
     Record<ConditionalFormatConditionName, (cell: string, values: readonly string[]) => string>
 > = {
     greaterThan: (cell, [value]) => `${cell}>${value}`,
@@ -112,6 +111,16 @@ export const REFERENCE_FORMULAS: Partial<
     between: (cell, [lower, upper]) => `AND(${cell}>=${lower},${cell}<=${upper})`,
     notBetween: (cell, [lower, upper]) => `OR(${cell}<${lower},${cell}>${upper})`,
 };
+
+// Why a rule's value is refused, as a form shows it under the field.
+const VALUE_REFUSALS = {
+    cell: 'Enter a single cell, such as =A1',
+    number: 'Enter a number, or a cell such as =A1',
+    value: 'Enter a value, or a cell such as =A1',
+    date: 'Select a date',
+    count: 'Enter a whole number from 1 to 1000',
+    formula: 'Enter a formula, such as =$A1>10',
+} as const;
 
 export function newConditionDraft(ranges: string): ConditionDraft {
     const { textColor, cellColor } = FIRST_STYLE;

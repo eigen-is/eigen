@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { sheetFinder, storedText } from '@workspace/formula/text';
 import type { SingleRange } from '@workspace/lib/sheets';
-import type { ConditionRuleType } from '../../../state/modules/condition-format';
-import { conditionalStyles, conditionRuleError } from '../../../state/modules/condition-format';
-import type { ConditionRulesProps } from '../../../state/types';
+import { conditionalStyles } from '../../../state/modules/condition-format';
 import type { SheetsContext } from '../factories/context';
 import { workbookContextFactory } from '../factories/context';
 import { bookOf } from '../factories/old-book';
@@ -174,83 +172,5 @@ describe('state/condition-format — formula rules resolve relative refs per cel
 
     it('paints nothing for a formula that does not parse', () => {
         expect(painted('=A1>', [range(0, 5, 0, 1)])).toEqual([]);
-    });
-});
-
-// A rule the dialog checks, with a value typed for its type.
-function ruleDraft(rulesType: ConditionRuleType, typed: Partial<ConditionRulesProps> = {}): ConditionRulesProps {
-    return {
-        rulesType,
-        rulesValue: '',
-        textColor: { check: false, color: '#009966' },
-        cellColor: { check: true, color: '#d0fae5' },
-        betweenValue: { value1: '', value2: '' },
-        dateValue: '',
-        repeatValue: '0',
-        projectValue: '10',
-        ...typed,
-    };
-}
-
-// A1 holds 5 and B1 holds 7; B2:C3 is selected.
-function ctxForRule(): SheetsContext {
-    const ctx = workbookContextFactory({
-        selections: [{ row: [1, 2], column: [1, 2] }],
-    });
-    ctx.sheets[1].name = 'Sheet2';
-    ctx.sheets[0].data = numberRows([
-        [5, 7, 0, 0],
-        [0, 0, 0, 0],
-        [0, 0, 0, 0],
-        [0, 0, 0, 0],
-    ]);
-    return ctx;
-}
-
-// What conditionRuleError says about a rule. It leaves no notice behind.
-function refusal(draft: ConditionRulesProps): string | undefined {
-    const ctx = ctxForRule();
-    const error = conditionRuleError(ctx, draft);
-    expect(ctx.warning).toBeUndefined();
-    return error;
-}
-
-const NUMBER_OR_CELL = 'Enter a number, or a cell such as =A1';
-
-describe('state/condition-format — conditionRuleError', () => {
-    it('refuses a range, a list of cells or no cell after =', () => {
-        for (const rulesValue of ['=A1:B1', '=A1,B1', '=abc', '=', '=Nowhere!A1']) {
-            expect(refusal(ruleDraft('greaterThan', { rulesValue }))).toBe('Enter a single cell, such as =A1');
-        }
-    });
-
-    it('refuses a Between rule whose second value is empty', () => {
-        expect(refusal(ruleDraft('between', { betweenValue: { value1: '1', value2: '' } }))).toBe(NUMBER_OR_CELL);
-    });
-
-    it('refuses text where a number rule needs a number', () => {
-        const typed: [ConditionRuleType, Partial<ConditionRulesProps>][] = [
-            ['greaterThan', { rulesValue: 'abc' }],
-            ['lessThan', { rulesValue: ' ' }],
-            ['between', { betweenValue: { value1: 'abc', value2: '3' } }],
-            ['between', { betweenValue: { value1: '1', value2: 'abc' } }],
-        ];
-        for (const [rulesType, draft] of typed) {
-            expect(refusal(ruleDraft(rulesType, draft))).toBe(NUMBER_OR_CELL);
-        }
-    });
-
-    it('refuses a missing date and a count outside 1 to 1000', () => {
-        expect(refusal(ruleDraft('occurrenceDate'))).toBe('Select a date');
-        expect(refusal(ruleDraft('occurrenceDate', { dateValue: '2026-11-02' }))).toBeUndefined();
-        for (const projectValue of ['0', '1001', '2.5', '']) {
-            expect(refusal(ruleDraft('top10', { projectValue }))).toBe('Enter a whole number from 1 to 1000');
-        }
-        expect(refusal(ruleDraft('last10_percent', { projectValue: '1000' }))).toBeUndefined();
-    });
-
-    it('takes a rule with no value as it is', () => {
-        expect(refusal(ruleDraft('aboveAverage'))).toBeUndefined();
-        expect(refusal(ruleDraft('duplicateValue', { repeatValue: '1' }))).toBeUndefined();
     });
 });

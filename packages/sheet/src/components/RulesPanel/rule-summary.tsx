@@ -1,6 +1,6 @@
 // A rule in one line and one small picture, as a list of rules shows it: "Greater than 15" beside its colors, or
 // "Drop-down: Open, Done" beside an icon of its type. It also names every condition a conditional format can hold, so
-// the list and the places that pick a condition, such as the Format menu, show the same words.
+// the list and whatever picks a condition show the same words.
 
 import type { ConditionalFormatConditionName, DataValidationRule } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';

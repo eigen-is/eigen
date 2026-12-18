@@ -1,6 +1,6 @@
-// The menu bar's Format menu, such as number formats, text styles, alignment, borders and merging; conditional
-// formatting has its own file. Its items write through the same writers as the format toolbar. A command row leads
-// with its icon, as in Docs' Format menu, and a choice such as a font size or a number format has none.
+// The menu bar's Format menu, such as number formats, text styles, alignment, borders and merging. Its items write
+// through the same writers as the format toolbar, and Conditional formatting asks the host to open its rules panel. A
+// command row leads with its icon, as in Docs' Format menu, and a choice such as a font size or a number format has none.
 
 import { formatForDisplay } from '@tanstack/react-hotkeys';
 import { EIGEN_FONT_NAMES, getFontFamily } from '@workspace/lib/constants/fonts';
@@ -29,6 +29,7 @@ import {
     Hash,
     Highlighter,
     Italic,
+    Palette,
     RemoveFormatting,
     RotateCw,
     Strikethrough,
@@ -51,7 +52,6 @@ import { CustomDateTimeFormats } from '../FormatDialogs/CustomDateTimeFormats';
 import { CustomNumberFormats } from '../FormatDialogs/CustomNumberFormats';
 import { useAnchorCell } from '../FormatDialogs/useAnchorCell';
 import { CustomBorder } from './CustomBorder';
-import { ConditionalFormattingSubmenu } from './conditional-formatting-menu';
 
 const HORIZONTAL_ALIGN_OPTIONS = [
     { value: 'left', label: 'Left', icon: AlignLeft },
@@ -416,7 +416,8 @@ function MergeCellsSubmenu() {
 
 // `caret` is the style at the open cell editor's caret, null while no cell is open.
 export function FormatMenu({ caret }: { caret: RunStyle | null }) {
-    const { setContext } = useContext(WorkbookContext);
+    const { setContext, refs } = useContext(WorkbookContext);
+    const { onOpenRules } = refs.hooks.current;
 
     return (
         <>
@@ -435,7 +436,11 @@ export function FormatMenu({ caret }: { caret: RunStyle | null }) {
 
             <DropdownMenuSeparator />
 
-            <ConditionalFormattingSubmenu />
+            {onOpenRules && (
+                <DropdownMenuItem onClick={() => onOpenRules('conditionalFormat')}>
+                    <Palette className="h-4 w-4" /> Conditional formatting
+                </DropdownMenuItem>
+            )}
 
             <DropdownMenuSeparator />
 

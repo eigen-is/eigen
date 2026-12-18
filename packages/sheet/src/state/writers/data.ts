@@ -1,20 +1,14 @@
-// The writers of a sheet's data tools: a sort of the selection or of a range by its keys, the filter made, cleared and
-// set on a column, and the conditional-format rules the Format menu and its dialog add. A sort orders by computed
-// values, so it hands the worker an intent; every other writer reads what the screen shows and applies one batch, such
-// as the one record of a filter.
+// The writers of a sheet's data tools: a sort of the selection or of a range by its keys, and the filter made, cleared
+// and set on a column. The menus and their dialogs call them. A sort orders by computed values, so it hands the worker
+// an intent; a filter's writer reads what the screen shows and applies one batch, such as the filter's one record.
 
-import { sheetFinder, storedText, toA1 } from '@workspace/formula/text';
-import { nextRuleOrder } from '@workspace/lib/sheets';
 import type { FilterColumnRecord, Rect, Span } from '@workspace/lib/sheets/ops';
 import { intersect } from '@workspace/lib/sheets/rect';
 import type { SortKey } from '../../engine/book/derive';
 import { regionAround } from '../../engine/region';
 import type { Context } from '../context';
-import { REFERENCE_FORMULAS } from '../modules/condition-draft';
 import { normalizeSelection } from '../modules/selection';
 import type { Apply, Derive } from '../session';
-import type { ConditionRulesProps } from '../types';
-import { TOO_LONG } from './typing';
 
 // The menus' Ascending and Descending: the one selected range, by its first column.
 export function sortSelection(ctx: Context, derive: Derive, ascending: boolean): void {
@@ -92,98 +86,4 @@ export function filterColumn(
     const set: FilterColumnRecord = { filter, column, rows, ...(condition && { condition }) };
     const id = held ?? crypto.randomUUID();
     apply([{ kind: 'record', sheet: sheet.id, type: 'filterColumn', id, set, whole: 1 }]);
-}
-
-// Adds the dialog's rule over the selection, last, once `conditionRuleError` has passed it. A formula Excel's rule
-// reads from the top-left of the first range is stored as its key there.
-export function addConditionRule(ctx: Context, apply: Apply, rules: ConditionRulesProps): void {
-    const sheet = ctx.book.sheet(ctx.currentSheetId);
-    const ranges = selectedRects(ctx);
-    if (!sheet || ranges.length === 0) return;
-    const values = ruleValues(rules);
-    const formula = REFERENCE_FORMULAS[rules.rulesType];
-    const [top, left] = ranges[0];
-    let conditionValue = values;
-    if (formula && values.some((value) => value.startsWith('='))) {
-        const operands = values.map((value) => value.replace(/^=/, ''));
-        const names = ctx.book.sheets().map(({ id, fields }) => ({ id, name: fields.name }));
-        const key = storedText(`=${formula(toA1(top, left), operands)}`, top, left, sheetFinder(names));
-        if (typeof key !== 'string') {
-            ctx.warning = TOO_LONG.formula;
-            return;
-        }
-        conditionValue = [key];
-    }
-    apply([
-        {
-            kind: 'record',
-            sheet: sheet.id,
-            type: 'conditionalFormat',
-            id: crypto.randomUUID(),
-            set: {
-                type: 'default',
-                ranges,
-                order: nextRuleOrder(Object.fromEntries(sheet.records('conditionalFormat'))),
-                format: {
-                    textColor: rules.textColor.check ? rules.textColor.color : null,
-                    cellColor: rules.cellColor.check ? rules.cellColor.color : null,
-                },
-                conditionName: conditionValue === values ? rules.rulesType : 'formula',
-                conditionValue,
-            },
-            whole: 1,
-        },
-    ]);
-}
-
-// Adds a color scale or a data bar in the colors of a Format menu preset over the selection, last.
-export function addPresetRule(
-    ctx: Context,
-    apply: Apply,
-    type: 'colorGradation' | 'dataBar',
-    colors: readonly string[],
-): void {
-    const sheet = ctx.book.sheet(ctx.currentSheetId);
-    const ranges = selectedRects(ctx);
-    if (!sheet || ranges.length === 0) return;
-    const order = nextRuleOrder(Object.fromEntries(sheet.records('conditionalFormat')));
-    const id = crypto.randomUUID();
-    apply([
-        {
-            kind: 'record',
-            sheet: sheet.id,
-            type: 'conditionalFormat',
-            id,
-            set: { type, ranges, order, format: [...colors] },
-            whole: 1,
-        },
-    ]);
-}
-
-function selectedRects(ctx: Context): Rect[] {
-    return (ctx.selections ?? []).map(({ row, column }) => [row[0], column[0], row[1], column[1]]);
-}
-
-// The values the dialog's rule compares against, as typed.
-function ruleValues(rules: ConditionRulesProps): string[] {
-    switch (rules.rulesType) {
-        case 'greaterThan':
-        case 'lessThan':
-        case 'equal':
-        case 'textContains':
-            return [rules.rulesValue];
-        case 'between':
-            return [rules.betweenValue.value1, rules.betweenValue.value2];
-        case 'occurrenceDate':
-            return [rules.dateValue];
-        case 'duplicateValue':
-            return [rules.repeatValue];
-        case 'top10':
-        case 'top10_percent':
-        case 'last10':
-        case 'last10_percent':
-            return [rules.projectValue];
-        default:
-            return [];
-    }
 }

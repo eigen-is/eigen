@@ -1,6 +1,6 @@
-// The data writers in the editor's terms: a sort of the selection or of a range by its keys, a filter made, cleared and
-// set on a column, and conditional-format rules added. Each batch is read as the wire reads it and landed on the
-// workbook the context reads; a sort's intent is built over that workbook as the worker builds it.
+// The data writers in the editor's terms: a sort of the selection or of a range by its keys, and a filter made, cleared
+// and set on a column. Each batch is read as the wire reads it and landed on the workbook the context reads; a sort's
+// intent is built over that workbook as the worker builds it.
 
 import { describe, expect, test } from 'bun:test';
 import type { Op, Rect } from '@workspace/lib/sheets/ops';
@@ -11,16 +11,8 @@ import { deriveOps } from '../../../engine/book/derive';
 import type { Sheet } from '../../../engine/book/handle';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { Context } from '../../../state/context';
-import type { ConditionRulesProps, Selection } from '../../../state/types';
-import {
-    addConditionRule,
-    addPresetRule,
-    clearFilter,
-    createFilter,
-    filterColumn,
-    sortRange,
-    sortSelection,
-} from '../../../state/writers/data';
+import type { Selection } from '../../../state/types';
+import { clearFilter, createFilter, filterColumn, sortRange, sortSelection } from '../../../state/writers/data';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
@@ -281,104 +273,5 @@ describe('a filter', () => {
         filterColumn(ctx, apply, 1, [2]);
         clearFilter(ctx, apply);
         expect(batches).toEqual([]);
-    });
-});
-
-describe('a conditional-format rule', () => {
-    const dialog = (change: Partial<ConditionRulesProps>): ConditionRulesProps => ({
-        rulesType: 'greaterThan',
-        rulesValue: '5',
-        textColor: { check: false, color: '#000000' },
-        cellColor: { check: true, color: '#00ff00' },
-        betweenValue: { value1: '', value2: '' },
-        dateValue: '',
-        repeatValue: '0',
-        projectValue: '10',
-        ...change,
-    });
-    const cf = (ctx: Context) => ctx.book.sheet(ctx.currentSheetId)?.rules('conditionalFormat') ?? [];
-
-    test("is added over the selection with the dialog's value and colors, last", () => {
-        const { ctx, apply } = grid({ cells: { A1: 9 } });
-        ctx.selections = [
-            { row: [0, 2], column: [0, 0] },
-            { row: [5, 5], column: [2, 3] },
-        ];
-        addConditionRule(ctx, apply, dialog({}));
-        addConditionRule(ctx, apply, dialog({ rulesType: 'between', betweenValue: { value1: '1', value2: '3' } }));
-        expect(cf(ctx).map(([, rule]) => rule)).toMatchObject([
-            {
-                type: 'default',
-                ranges: [
-                    [0, 0, 2, 0],
-                    [5, 2, 5, 3],
-                ],
-                format: { textColor: null, cellColor: '#00ff00' },
-                conditionName: 'greaterThan',
-                conditionValue: ['5'],
-            },
-            { conditionName: 'between', conditionValue: ['1', '3'] },
-        ]);
-    });
-
-    test('with a value typed with = is a formula rule that reads the cell, as Excel writes it', () => {
-        const { ctx, apply } = grid({ cells: { A1: 4, B2: 5, B3: 3 } });
-        select(ctx, [1, 2], [1, 1]);
-        addConditionRule(ctx, apply, dialog({ rulesValue: '=$A$1' }));
-        expect(cf(ctx).map(([, rule]) => rule)).toMatchObject([
-            { conditionName: 'formula', conditionValue: ['=RC>R1C1'] },
-        ]);
-        addConditionRule(ctx, apply, dialog({ rulesType: 'equal', rulesValue: 'FY2024' }));
-        expect(cf(ctx)[1][1]).toMatchObject({ conditionName: 'equal', conditionValue: ['FY2024'] });
-    });
-
-    test('over several ranges reads a typed reference from the top-left of the first', () => {
-        const { ctx, apply } = grid({ cells: { A1: 4 } });
-        ctx.selections = [
-            { row: [3, 4], column: [2, 2] },
-            { row: [0, 1], column: [1, 1] },
-        ];
-        addConditionRule(ctx, apply, dialog({ rulesValue: '=A1' }));
-        expect(cf(ctx).map(([, rule]) => rule)).toMatchObject([
-            { conditionName: 'formula', conditionValue: ['=RC>R[-3]C[-2]'] },
-        ]);
-    });
-
-    test('goes after the rules the sheet has, whatever order its validation rules hold', () => {
-        const { ctx, apply } = grid({
-            records: {
-                conditionalFormat: {
-                    old: {
-                        type: 'colorGradation',
-                        ranges: [[0, 0, 0, 0]],
-                        order: 'a5',
-                        format: ['#ffffff', '#000000'],
-                    },
-                },
-                validation: {
-                    v: {
-                        ranges: [[9, 9, 9, 9]],
-                        order: 'a0',
-                        rule: { type: 'number', type2: 'between', value1: '1', value2: '9' },
-                    },
-                },
-            },
-        });
-        select(ctx, [0, 4], [0, 0]);
-        addPresetRule(ctx, apply, 'dataBar', ['#60a5fa']);
-        addConditionRule(ctx, apply, dialog({}));
-        expect(cf(ctx).map(([id, { type }]) => (id === 'old' ? id : type))).toEqual(['old', 'dataBar', 'default']);
-    });
-
-    test('a preset adds a color scale or a data bar over the selection', () => {
-        const { ctx, apply, batches } = grid({});
-        select(ctx, [0, 4], [0, 0]);
-        addPresetRule(ctx, apply, 'colorGradation', ['#ff6467', '#ffffff']);
-        addPresetRule(ctx, apply, 'dataBar', ['#60a5fa']);
-        expect(cf(ctx).map(([, rule]) => rule)).toMatchObject([
-            { type: 'colorGradation', ranges: [[0, 0, 4, 0]], format: ['#ff6467', '#ffffff'] },
-            { type: 'dataBar', ranges: [[0, 0, 4, 0]], format: ['#60a5fa'] },
-        ]);
-        expect(batches).toHaveLength(2);
     });
 });

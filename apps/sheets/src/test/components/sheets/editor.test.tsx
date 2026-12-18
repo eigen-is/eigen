@@ -1,9 +1,10 @@
 // The sheet editor's side of a comment. The grid's hover report drives the hover card, and a card opened from it or
 // from a cell opens its thread where the pointer already is. Comments open in one column in the workbook's right slot:
 // the list at ?panel= and a wider thread at ?chat=, which a list row opens after a jump to its first
-// cell. The column takes the image and chart panel's place while it is open; on a phone it covers the workbook, which
-// never remounts. The find bar keeps clear of the slot. The grid and the find bar's provider render as probes that keep
-// their props, since they are tested where they live; the column and its lifecycle are the real ones.
+// cell. The column takes the place of the rules panel and of the image and chart panel while it is open; on a phone it
+// covers the workbook, which never remounts. The find bar keeps clear of the slot. The grid, the rules panel and the find
+// bar's provider render as probes that keep their props, since they are tested where they live; the column and its
+// lifecycle are the real ones.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
@@ -11,6 +12,7 @@ import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { DocCommentSearch } from '@workspace/lib/types/doc-search';
+import type { RulesKind } from '@workspace/sheet';
 import type { Book } from '@workspace/sheet/engine';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -23,7 +25,7 @@ import { documentOf } from '../../../../../../packages/sheet/src/test/document';
 installHappyDom();
 
 const Y = await import('yjs');
-const { act, createElement, useEffect } = await import('react');
+const { act, createElement, useEffect, useState } = await import('react');
 const router = await import('@tanstack/react-router');
 const { QueryClientProvider } = await import('@tanstack/react-query');
 
@@ -42,8 +44,10 @@ type GridProps = {
         getCommentInfo: (row: number, column: number) => { card: unknown } | null;
         onPasteImageFile?: (file: File) => Promise<void>;
         onPasteEigenImages?: (items: EigenClipboardImageItem[]) => void;
+        onOpenRules?: (kind: RulesKind) => void;
     };
 };
+type RulesPanelProps = { kind: RulesKind; onKindChange: (kind: RulesKind | null) => void; hidden: boolean };
 type HoverCardProps = { onOpenCard: (cardId: string) => void } & Record<string, unknown>;
 type SearchProps = { commentSearch?: DocCommentSearch; rightSlot?: 'panel' | 'detail'; children?: ReactNode };
 
@@ -57,6 +61,7 @@ const seen: {
     toggleComments?: () => void;
     toggleActivity?: () => void;
     search?: SearchProps;
+    rules?: RulesPanelProps;
 } = {};
 // The grid's mounts, so a remount shows, and the cell jumps and focus calls it took.
 let mounts = 0;
@@ -161,7 +166,14 @@ function Grid(props: GridProps) {
         createElement('div', { 'data-testid': 'slot' }, props.rightSlot),
     );
 }
-mock.module('@workspace/sheet', () => ({ ...realSheet, Workbook: Grid }));
+// Its number is the mount's, so a panel that remounted, and lost its draft, shows another.
+let panelMounts = 0;
+function RulesProbe(props: RulesPanelProps) {
+    const [mount] = useState(() => ++panelMounts);
+    seen.rules = props;
+    return createElement('div', { 'data-testid': 'rules', hidden: props.hidden }, `${props.kind} ${mount}`);
+}
+mock.module('@workspace/sheet', () => ({ ...realSheet, Workbook: Grid, RulesPanel: RulesProbe }));
 mock.module('@workspace/ui/components/layout/app', () => ({
     ...realLayout,
     CollabDocumentGate: Children,
@@ -289,6 +301,7 @@ beforeEach(() => {
     uploadSignal = undefined;
     landing = true;
     mounts = 0;
+    panelMounts = 0;
     hover.report.mockClear();
     doc = new Y.Doc();
     sheet.docRef.current = doc;
@@ -302,6 +315,8 @@ beforeEach(() => {
 let history = router.createMemoryHistory();
 const search = () => new URLSearchParams(history.location.search);
 const historyIndex = () => history.location.state.__TSR_index;
+// Gives the person write access, or takes it away, as a changed share does.
+let setCanWrite: (canWrite: boolean) => void = () => {};
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 
 // The editor under a route that reads the editor search, as the sheet route does. Rows null leave the comment index
@@ -323,9 +338,11 @@ async function renderEditor(
         drivePath({ id: 'chat-a', ownerId: 'owner-1', mountId: 'm1', name: 'chat-1.eigenchat', mimeType: 'x' }),
     ]);
     function Page() {
+        const [writes, setWrites] = useState(canWrite);
+        setCanWrite = setWrites;
         return createElement(SheetEditor, {
             path,
-            canWrite,
+            canWrite: writes,
             mediaFolderId,
             chatFolderId: 'chats',
             onAccessDialogOpen: () => {},
@@ -397,6 +414,8 @@ const listRow = () =>
 const threadShown = () => document.querySelector('[data-testid="thread"]')?.textContent;
 const propertiesTitle = () =>
     [...document.querySelectorAll('.eigen-toolbar-title')].find((title) => title.textContent === 'Image');
+const rulesPanel = () => document.querySelector<HTMLElement>('[data-testid="rules"]') ?? undefined;
+const openRules = () => run(() => seen.grid?.hooks.onOpenRules?.('conditionalFormat'));
 const inSlot = (element: Element | undefined) => element?.closest('[data-testid="slot"]') != null;
 const gridHidden = () => document.querySelector('[data-testid="grid"]')?.closest('.hidden') != null;
 const click = async (element: HTMLElement | null | undefined) => {
@@ -566,12 +585,69 @@ test('a phone shows no image panel', async () => {
     expect(propertiesTitle()).toBeUndefined();
 });
 
+test.each([
+    ['a desktop', false],
+    ['a phone', true],
+])('on %s the menu opens the rules panel in the slot, and the panel closes itself', async (_, isMobile) => {
+    await renderEditor(['/'], { isMobile });
+    expect(rulesPanel()).toBeUndefined();
+    await openRules();
+    expect(rulesPanel()?.textContent).toBe('conditionalFormat 1');
+    expect(rulesPanel()?.hidden).toBe(false);
+    expect(inSlot(rulesPanel())).toBe(true);
+    await run(() => seen.rules?.onKindChange(null));
+    expect(rulesPanel()).toBeUndefined();
+});
+
+test('the rules panel stays mounted but hidden under the comments, and shows again once they close', async () => {
+    await renderEditor();
+    await openRules();
+    await run(seen.toggleComments);
+    expect(columnRole()).toBe('app-panel');
+    expect(rulesPanel()?.hidden).toBe(true);
+    await click(button('Close'));
+    expect(rulesPanel()?.hidden).toBe(false);
+    expect(rulesPanel()?.textContent).toBe('conditionalFormat 1');
+});
+
+test('the menu closes open comments, so the rules panel it opens is seen', async () => {
+    await renderEditor(['/', '/?panel=comments']);
+    await openRules();
+    expect(columnRole()).toBeUndefined();
+    expect(search().get('panel')).toBeNull();
+    expect(rulesPanel()?.hidden).toBe(false);
+});
+
+test('the rules panel comes before a selected image, whose panel shows once it closes', async () => {
+    const grid = await renderEditor();
+    await run(() => grid.hooks.onActiveObjectChange(image));
+    await openRules();
+    expect(propertiesTitle()).toBeUndefined();
+    await run(() => seen.rules?.onKindChange(null));
+    expect(propertiesTitle()).toBeDefined();
+});
+
+test('a person who loses write access loses the rules panel, and it stays closed when the access is back', async () => {
+    await renderEditor();
+    await openRules();
+    await run(() => setCanWrite(false));
+    expect(rulesPanel()).toBeUndefined();
+    expect(seen.grid?.hooks).not.toHaveProperty('onOpenRules');
+    await run(() => setCanWrite(true));
+    expect(rulesPanel()).toBeUndefined();
+    expect(seen.grid?.hooks).toHaveProperty('onOpenRules');
+});
+
 test("the find bar's inset follows the slot: none empty, the panel's or the list's width, a tablet's thread's", async () => {
     const grid = await renderEditor(['/'], { isTablet: true });
     expect(seen.search?.rightSlot).toBeUndefined();
     await run(() => grid.hooks.onActiveObjectChange(image));
     expect(seen.search?.rightSlot).toBe('panel');
     await run(() => grid.hooks.onActiveObjectChange(null));
+    await openRules();
+    expect(seen.search?.rightSlot).toBe('panel');
+    await run(() => seen.rules?.onKindChange(null));
+    expect(seen.search?.rightSlot).toBeUndefined();
     await run(seen.toggleComments);
     expect(seen.search?.rightSlot).toBe('panel');
     await click(listRow());
@@ -582,6 +658,8 @@ test("the find bar's inset follows the slot: none empty, the panel's or the list
 
 test('on a phone the find bar spans the screen', async () => {
     await renderEditor(['/'], { isMobile: true });
+    await openRules();
+    expect(seen.search?.rightSlot).toBeUndefined();
     await run(seen.toggleComments);
     expect(seen.search?.rightSlot).toBeUndefined();
 });
