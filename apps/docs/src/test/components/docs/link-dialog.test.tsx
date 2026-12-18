@@ -181,6 +181,18 @@ test('on a link the dialog edits that link whole, and its formatting stays', asy
     expect(editor.getJSON().content?.[0]?.content?.[1]?.marks).toContainEqual({ type: 'bold' });
 });
 
+test.each([
+    ['start', 5],
+    ['end', 13],
+])("with the caret at a link's %s the dialog edits that link, its address filled in", async (_edge, at) => {
+    editor.commands.setContent(LINKED);
+    editor.commands.setTextSelection(at);
+    await openDialog();
+    expect(title()).toBe('Edit link');
+    expect(field('Display text')).toHaveProperty('value', 'the docs');
+    expect(field('Link address')).toHaveProperty('value', 'https://eigen.is');
+});
+
 test.each(['Apply', 'Cancel'])('the dialog closed with %s gives focus back to the editor', async (label) => {
     editor.commands.setTextSelection({ from: 1, to: 4 });
     await openDialog();

@@ -52,7 +52,7 @@ function detectLineEnding(content: string): string {
     return content.includes('\r\n') ? '\r\n' : '\n';
 }
 
-function useMarkdownExtensions(content: string) {
+function markdownExtensions(content: string) {
     const bulletMarker = detectBulletMarker(content);
     return [
         StarterKit.configure({
@@ -115,7 +115,7 @@ export function MarkdownEditor({
     const lineEndingRef = useRef(detectLineEnding(content));
 
     const editor = useEditor({
-        extensions: useMarkdownExtensions(content),
+        extensions: markdownExtensions(content),
         content,
         // It mounts when Edit is pressed, so typing goes into the text at once.
         autofocus: true,
@@ -134,11 +134,10 @@ export function MarkdownEditor({
 
     const getContent = useCallback((): string => {
         if (sourceMode) return sourceContent;
-        if (!editor) return content;
         const md = editor.storage.markdown.getMarkdown();
         if (lineEndingRef.current === '\r\n') return md.replace(/\n/g, '\r\n');
         return md;
-    }, [sourceMode, sourceContent, editor, content]);
+    }, [sourceMode, sourceContent, editor]);
 
     const getFrontmatter = useCallback(() => frontmatter ?? undefined, [frontmatter]);
 
@@ -155,10 +154,10 @@ export function MarkdownEditor({
 
     const handleToggleSource = useCallback(() => {
         if (sourceMode) {
-            editor?.commands.setContent(sourceContent);
+            editor.commands.setContent(sourceContent);
             setSourceMode(false);
         } else {
-            const md = editor?.storage.markdown.getMarkdown() ?? '';
+            const md = editor.storage.markdown.getMarkdown();
             setSourceContent(md);
             setSourceMode(true);
         }
@@ -184,8 +183,8 @@ export function MarkdownEditor({
     return (
         <DocSearchProvider
             controller={searchController}
-            onUndo={() => (sourceMode ? sourceView && undo(sourceView) : editor?.commands.undo())}
-            onRedo={() => (sourceMode ? sourceView && redo(sourceView) : editor?.commands.redo())}
+            onUndo={() => (sourceMode ? sourceView && undo(sourceView) : editor.commands.undo())}
+            onRedo={() => (sourceMode ? sourceView && redo(sourceView) : editor.commands.redo())}
         >
             <Column id="list" width="flex" toolbar={toolbar}>
                 <div className="h-full overflow-auto">

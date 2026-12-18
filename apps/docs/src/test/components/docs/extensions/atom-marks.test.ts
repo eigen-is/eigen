@@ -121,6 +121,22 @@ test('a link ends at an equation as at the end of plain text, and the bold aroun
     plain.destroy();
 });
 
+test('text typed after an equation inside a link joins the link', () => {
+    const link = (href: string) => [{ type: 'link', attrs: { href } }];
+    const around = (after: string) =>
+        editorWith([
+            { type: 'text', text: 'a', marks: link('https://e.com') },
+            equation,
+            { type: 'text', text: 'b', marks: link(after) },
+        ]);
+    const inside = around('https://e.com');
+    const between = around('https://other.com');
+    expect(typeAt(inside, 3, 'c')).toEqual(['link']);
+    expect(typeAt(between, 3, 'c')).toEqual([]);
+    inside.destroy();
+    between.destroy();
+});
+
 test('bold turned off right after the equation stays off', () => {
     const editor = editorWith([{ type: 'text', text: 'a', marks: [{ type: 'bold' }] }, equation]);
     editor.commands.setTextSelection(3);

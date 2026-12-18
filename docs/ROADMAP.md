@@ -18,6 +18,7 @@ The first readers of the public repository are self-hosters trying an install. N
 - **The version saved before a replacing import can be gone the same day** (S, maybe a stored mark): `selectSnapshotsToPrune` (`apps/api/src/lib/versioning/retention.ts`) keeps one version per hour, so the way back from an import, a restore or a save by hand can be deleted by the next automatic version. Needs the owner's choice: keep such a version for a set time, or keep every version of the last day.
 - **E2E multi-user collab test suite** ([proposal](proposals/PROPOSAL_E2E_COLLAB_TESTING.md)) (M): Playwright with several clients at once, in CI. Phase 1 is four Docs tests.
 - **Edits of a reader who gets write stay unsaved** (S): Someone edits offline, loses write, reconnects as a reader and gets write back on that socket: the server dropped the offline edits, so Yjs holds back all they type until a reconnect, with no warning. `useCollabDoc` could reconnect when the info's `canWrite` turns true, and the handshake sends everything again.
+- **A saved `.md` file keeps its links and images** (S): Saving in Drive's Markdown editor breaks a bare web address with a `~` or `_(` in it, as `tiptap-markdown` escapes the text inside `<…>`. It also drops the link around an image, as in a README badge, and glues the next paragraph to an image, since `Image` is a block there (`markdownExtensions`). Likely fixes are a link serializer of our own and `Image.configure({ inline: true })`, checked in a browser.
 
 ### The server stays up
 

@@ -100,7 +100,7 @@ Verified, bounded, cheap to fix on the next touch.
 
 - **Add link sometimes inserts the URL as text on a keyboard selection** (S): Headless, after a Shift+Arrow selection, Add link inserted the URL as new text in 5 of 11 runs: `LinkForm`'s submit (`apps/docs/src/components/docs/link-dialog.tsx`) inserts text when the selection is collapsed, so the selection was lost by then. Needs a headed repro before a fix.
 
-- **A list pasted at the end of a paragraph merges its first item into it** (S): Pasting `<ol><li>one</li><li>two</li></ol>` at the end of a paragraph joins "one" onto it, autolinked across the join, and leaves a one-item list. ProseMirror fits the open slice into the paragraph; Tiptap's autolink reads the join as a domain. Compare with Google Docs before changing it.
+- **A list pasted at the end of a paragraph merges its first item into it** (S): Pasting `<ol><li>one</li><li>two</li></ol>` at the end of a paragraph joins "one" onto it, autolinked across the join, and leaves a one-item list. ProseMirror fits the open slice into the paragraph; `EigenLink`'s autolink reads the join as a domain. Compare with Google Docs before changing it.
 
 - **The doc docx runs a table of many columns off the page** (XS): `gridWidths` (`export/doc/docx/tables.ts`) floors columns at `MIN_TABLE_COLUMN_PX` (25 px), so a table of more than 25 columns on A4 writes a grid wider than the page. The PDF fits at a 1 px floor ([EXPORT.md](EXPORT.md#a-table-wider-than-the-text-column-prints-fitted-to-it)); the docx could take the same.
 

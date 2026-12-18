@@ -23,13 +23,15 @@ function textFrom(parent: Node, index: number, step: 1 | -1): Node | undefined {
 }
 
 // The marks of the run a caret beside an atom sits in: the text before the atom, else after it. A mark that ends with
-// its text, a link, stays behind, as at the end of plain text.
+// its text, a link, stays behind unless it goes on after the atom.
 function runMarks($cursor: ResolvedPos): readonly Mark[] {
     const { parent, nodeBefore, nodeAfter } = $cursor;
     if (!isMarklessAtom(nodeBefore) && !(!nodeBefore && isMarklessAtom(nodeAfter))) return [];
     const index = $cursor.index();
-    const text = textFrom(parent, index - 1, -1) ?? textFrom(parent, index, 1);
-    return text?.marks.filter((mark) => mark.type.spec.inclusive !== false) ?? [];
+    const before = textFrom(parent, index - 1, -1);
+    const after = textFrom(parent, index, 1);
+    const goesOn = (mark: Mark) => mark.type.spec.inclusive !== false || (before && after && mark.isInSet(after.marks));
+    return (before ?? after)?.marks.filter(goesOn) ?? [];
 }
 
 export const AtomMarks = Extension.create({

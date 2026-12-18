@@ -1,23 +1,19 @@
 // The doc's link autolinks the word a space or Enter ends, as TipTap's does, read through a text walk where a footnote's
 // note is one space, so a URL typed after a reference links itself alone.
-import { afterAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { Editor } from '@tiptap/core';
-import { JSDOM } from 'jsdom';
 import { getDocExtensions } from '../../../../docs/eigendoc';
+import { costRatio } from '../../../cost-ratio';
+import { installHappyDom } from '../../../happy-dom';
 
-const { window } = new JSDOM();
-const previous = { window: globalThis.window, document: globalThis.document };
-Object.assign(globalThis, { window, document: window.document });
-afterAll(() => {
-    Object.assign(globalThis, previous);
-});
+installHappyDom();
 
 function typed(content: JSONContent[], at: (editor: Editor) => number, keys: (string | { paste: string })[]): string[] {
     const editor = new Editor({ extensions: getDocExtensions(), content: { type: 'doc', content } });
     editor.commands.setTextSelection(at(editor));
     for (const key of keys) {
-        if (typeof key !== 'string') editor.view.pasteText(key.paste, new window.Event('paste') as ClipboardEvent);
+        if (typeof key !== 'string') editor.view.pasteText(key.paste, new ClipboardEvent('paste'));
         else if (key === 'Enter') editor.commands.splitBlock();
         else for (const char of key) editor.view.dispatch(editor.state.tr.insertText(char));
     }
@@ -71,4 +67,16 @@ test('a link set with nothing selected inserts its address, and a refused addres
     expect([link?.text, link?.marks[0]?.attrs['href']]).toEqual(['https://eigen.is', 'https://eigen.is']);
     expect([after?.text, after?.marks]).toEqual(['.', []]);
     editor.destroy();
+});
+
+test('a space after a long unbroken run costs about what it does in prose of that length', async () => {
+    const spaces = (content: string) => ({
+        setup: () => new Editor({ extensions: getDocExtensions(), content: `<p>${content}</p>` }),
+        run: (editor: Editor) => {
+            editor.commands.setTextSelection(end(editor));
+            for (let i = 0; i < 400; i++) editor.view.dispatch(editor.state.tr.insertText('a '));
+            editor.destroy();
+        },
+    });
+    expect(await costRatio(spaces(`${'x'.repeat(4000)} a`), spaces('word '.repeat(800)))).toBeLessThan(5);
 });
