@@ -400,7 +400,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (361)
+## Hooks (360)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -490,7 +490,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useImportToCalendar` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-transfer.ts |
 | `useMoveEvent` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
 | `useMyCalendarPerson` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-my-calendar-person.ts |
-| `useRefuseStaleEvent` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
 | `useRsvp` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
 | `useSharedCalendarLabel` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
 | `useSharedCalendars` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
@@ -766,7 +765,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (529)
+## Types (530)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -990,6 +989,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MountSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `MountSettingsView` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `MountStorageType` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
+| `MoveEventInput` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `MyTeam` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `MyTeamMember` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `NewDraft` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |

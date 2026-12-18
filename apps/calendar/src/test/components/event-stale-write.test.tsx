@@ -3,8 +3,8 @@
 // still open. A save keeps the detail column open on the saved event, and a delete closes it. Edit event keeps what was
 // typed and follows the rest: a refetch moves only the fields nobody touched, and typed edits can't overwrite a change
 // unseen. So a guest's reply costs a form nothing, and a second Save doesn't revert it. A refusal behind a question,
-// which scope or whether to mail the guests, brings back the form. A save of two writes sends the second with the etag
-// the first answered, and a cross-home redo copies all of the form.
+// which scope or whether to mail the guests, brings back the form. A move is one write with what was typed, so a refused
+// one keeps the typed text and the redo moves all of the form.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type {
     Attendee,
@@ -141,9 +141,21 @@ const calendarApi = () => ({
                     delete: async (_body: unknown, { query }: { query: { etag: string } & SeriesScope }) =>
                         writeEvent('delete', query, () => answered(undefined)),
                     move: {
-                        put: async ({ targetCalendarId, etag }: { targetCalendarId: string; etag: string }) =>
+                        put: async ({
+                            targetCalendarId,
+                            targetOwnerId,
+                            etag,
+                            occurrence,
+                            ...fields
+                        }: Partial<CalendarEvent> &
+                            SeriesScope & { targetCalendarId: string; targetOwnerId: string }) =>
                             writeEvent('move', { etag }, () => {
-                                server.event = { ...server.event, calendarId: targetCalendarId };
+                                server.event = {
+                                    ...server.event,
+                                    ...fields,
+                                    calendarId: targetCalendarId,
+                                    etag: nextRevision(),
+                                };
                                 return answered(server.event);
                             }),
                     },
@@ -598,7 +610,7 @@ test('a series occurrence follows a refetch: a refused delete goes through on th
     expect(dialogTitles()).toEqual([]);
 });
 
-test("a series occurrence's cross-home move over a change the form has seen writes nothing", async () => {
+test("a series occurrence's cross-home move over a change the form has seen is refused, and moves nothing", async () => {
     server.shared = [teamCalendar];
     server.event = { ...dentist, rrule: 'FREQ=WEEKLY' };
     await openEdit();
@@ -609,9 +621,11 @@ test("a series occurrence's cross-home move over a change the form has seen writ
 
     await click('Save');
     await click('Move');
-    expect(server.writes).toEqual([]);
+    expect(server.writes).toEqual([{ write: 'move', etag: 'v1' }]);
+    expect(server.event.calendarId).toBe('work');
     expect(toasts).toEqual([STALE_TOAST]);
     expect(dialogTitles()).toEqual(['Edit event']);
+    expect(titleField().value).toBe('Standup at noon');
 });
 
 test('a refusal behind the recurring choice brings back the form, on the current event', async () => {
@@ -629,7 +643,7 @@ test('a refusal behind the recurring choice brings back the form, on the current
     expect(titleField().value).toBe('Standup, renamed');
 });
 
-test('a cross-home move refused at its delete leaves both, and the redo copies everything', async () => {
+test('a cross-home move refused on a change elsewhere keeps what was typed, and the redo moves all of it', async () => {
     server.shared = [teamCalendar];
     server.event = { ...dentist, data: invited(['ada@example.org', 'pending']) };
     await openEdit();
@@ -640,11 +654,8 @@ test('a cross-home move refused at its delete leaves both, and the redo copies e
     changeFieldsElsewhere({ location: 'New practice' });
 
     await click('Move');
-    expect(server.writes).toEqual([
-        { write: 'create', etag: 'v2' },
-        { write: 'delete', etag: 'v1' },
-    ]);
-    expect(server.created).toMatchObject({ title: 'Dentist at noon', location: null });
+    expect(server.writes).toEqual([{ write: 'move', etag: 'v1' }]);
+    expect(server.event.calendarId).toBe('work');
     expect(toasts).toEqual([STALE_TOAST]);
     expect(dialogTitles()).toEqual(['Edit event']);
     expect(titleField().value).toBe('Dentist at noon');
@@ -653,12 +664,11 @@ test('a cross-home move refused at its delete leaves both, and the redo copies e
     await click('Save');
     await click('Move');
     expect(server.writes).toEqual([
-        { write: 'create', etag: 'v2' },
-        { write: 'delete', etag: 'v1' },
-        { write: 'create', etag: 'v2' },
-        { write: 'delete', etag: 'v2' },
+        { write: 'move', etag: 'v1' },
+        { write: 'move', etag: 'v2' },
     ]);
-    expect(server.created).toMatchObject({
+    expect(server.event).toMatchObject({
+        calendarId: 'team',
         title: 'Dentist at noon',
         location: 'New practice',
         description: 'Bring the x-rays',
@@ -666,7 +676,7 @@ test('a cross-home move refused at its delete leaves both, and the redo copies e
     expect(dialogTitles()).toEqual([]);
 });
 
-test('a cross-home move over a change the form has seen is refused like a 412, and writes nothing', async () => {
+test('a cross-home move over a change the form has seen is refused, and the next Save moves it', async () => {
     server.shared = [teamCalendar];
     await openEdit();
     await typeTitle('Dentist at noon');
@@ -675,22 +685,22 @@ test('a cross-home move over a change the form has seen is refused like a 412, a
     await refetch();
 
     await click('Save');
-    expect(server.writes).toEqual([]);
+    expect(server.writes).toEqual([{ write: 'move', etag: 'v1' }]);
     expect(toasts).toEqual([STALE_TOAST]);
     expect(dialogTitles()).toEqual(['Edit event']);
     expect(titleField().value).toBe('Dentist at noon');
 
     await click('Save');
     expect(server.writes).toEqual([
-        { write: 'create', etag: 'v2' },
-        { write: 'delete', etag: 'v2' },
+        { write: 'move', etag: 'v1' },
+        { write: 'move', etag: 'v2' },
     ]);
-    expect(server.created).toMatchObject({ title: 'Dentist at noon', location: 'New practice' });
+    expect(server.event).toMatchObject({ calendarId: 'team', title: 'Dentist at noon', location: 'New practice' });
     expect(toasts).toEqual([STALE_TOAST]);
     expect(dialogTitles()).toEqual([]);
 });
 
-test('a refusal behind the move warning writes nothing and brings back the form', async () => {
+test('a refusal behind the move warning moves nothing and brings back the form', async () => {
     server.shared = [teamCalendar];
     server.event = { ...dentist, data: invited(['ada@example.org', 'pending']) };
     await openEdit();
@@ -701,24 +711,22 @@ test('a refusal behind the move warning writes nothing and brings back the form'
     await refetch();
 
     await click('Move');
-    expect(server.writes).toEqual([]);
+    expect(server.writes).toEqual([{ write: 'move', etag: 'v1' }]);
+    expect(server.event.calendarId).toBe('work');
     expect(toasts).toEqual([STALE_TOAST]);
     expect(dialogTitles()).toEqual(['Edit event']);
 });
 
-test('a move to another of your calendars sends the etag the update before it answered', async () => {
+test('a move to another of your calendars is one write on the loaded etag', async () => {
     await openEdit();
     await pickCalendar('Work', 'Personal');
     await click('Save');
-    expect(server.writes).toEqual([
-        { write: 'update', etag: 'v1' },
-        { write: 'move', etag: 'v2' },
-    ]);
+    expect(server.writes).toEqual([{ write: 'move', etag: 'v1' }]);
     expect(server.event.calendarId).toBe('personal');
     expect(toasts).toEqual([]);
 });
 
-test("a retry after a move failed keeps the edits and isn't refused over the save's own update", async () => {
+test('a retry after a move failed keeps the edits and moves them in one write', async () => {
     server.failNext = { write: 'move', status: 409 };
     await openEdit();
     await typeTitle('Dentist at noon');
@@ -729,23 +737,21 @@ test("a retry after a move failed keeps the edits and isn't refused over the sav
 
     await click('Save');
     expect(server.writes).toEqual([
-        { write: 'update', etag: 'v1' },
-        { write: 'move', etag: 'v2' },
-        { write: 'update', etag: 'v2' },
-        { write: 'move', etag: 'v3' },
+        { write: 'move', etag: 'v1' },
+        { write: 'move', etag: 'v1' },
     ]);
     expect(toasts.filter((toast) => toast === STALE_TOAST)).toEqual([]);
-    expect(server.event.calendarId).toBe('personal');
+    expect(server.event).toMatchObject({ calendarId: 'personal', title: 'Dentist at noon' });
 });
 
-test('a move over a change elsewhere is refused at its update, and nothing moves', async () => {
+test('a move over a change elsewhere is refused, and nothing moves', async () => {
     await openEdit();
     await pickCalendar('Work', 'Personal');
     changeElsewhere('Dentist, moved by a colleague');
     await refetch();
 
     await click('Save');
-    expect(server.writes).toEqual([{ write: 'update', etag: 'v1' }]);
+    expect(server.writes).toEqual([{ write: 'move', etag: 'v1' }]);
     expect(server.event.calendarId).toBe('work');
     expect(toasts).toEqual([STALE_TOAST]);
 });

@@ -168,6 +168,13 @@ export type UpdateEventInput = {
 // What a save changes on the date the user opened, which the server measures against that date.
 export type EventChanges = Omit<UpdateEventInput, 'calendarId' | 'id' | 'etag'>;
 
+// A move of the whole series to a calendar of `targetOwnerId`, by default the event's own owner, with what changed.
+export type MoveEventInput = UpdateEventInput & {
+    occurrence?: string;
+    targetCalendarId: string;
+    targetOwnerId?: string;
+};
+
 export type UpdateCalendarInput = {
     id: string;
     name?: string;

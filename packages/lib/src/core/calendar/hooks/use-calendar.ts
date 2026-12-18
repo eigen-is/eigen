@@ -14,6 +14,7 @@ import type {
     CalendarItem,
     CalendarOption,
     CreateEventInput,
+    MoveEventInput,
     RecurrenceScope,
     RsvpStatus,
     SeriesScope,
@@ -24,7 +25,6 @@ import type {
 } from '@workspace/lib/types/calendar';
 import { parseReference } from '@workspace/lib/types/owner';
 import { useCallback, useMemo } from 'react';
-import { toast } from 'sonner';
 import { AppError, onEtagWriteError, onMutationError } from '../../api-error';
 import { usePeople } from '../../public';
 import { formatFreeBusyTitle, occurrenceDateToString, writableShares } from '../calendar-utils';
@@ -180,41 +180,24 @@ export function useDeleteEvent(ownerId: string) {
     });
 }
 
+// A move takes the whole series to another calendar, of this owner or another, with the fields changed beside it.
 export function useMoveEvent(ownerId: string) {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: async ({
-            calendarId,
-            id,
-            targetCalendarId,
-            etag,
-        }: {
-            calendarId: string;
-            id: string;
-            targetCalendarId: string;
-            etag: string;
-        }): Promise<CalendarEvent> => {
+        mutationFn: async ({ calendarId, id, ...body }: MoveEventInput) => {
             const response = await calendarApi({ ownerId })
                 .calendars({ calId: calendarId })
                 .events({ id })
-                .move.put({ targetCalendarId, etag });
+                .move.put(body);
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onSuccess: () => invalidateEventList(queryClient, ownerId),
+        // The lists of both owners show it, and a save settles once they refetched.
+        onSuccess: (_, { targetOwnerId = ownerId }) =>
+            Promise.all([...new Set([ownerId, targetOwnerId])].map((owner) => invalidateEventList(queryClient, owner))),
         onError: onEventWriteError(queryClient, ownerId),
     });
-}
-
-// A form that can see it is behind before it writes anything gets the same answer as the server's 412.
-export function useRefuseStaleEvent(ownerId: string): () => void {
-    const queryClient = useQueryClient();
-
-    return () => {
-        invalidateEventList(queryClient, ownerId);
-        toast.error(STALE_WRITE_TOAST);
-    };
 }
 
 export function useCalendarAccess(ownerId: string, calendarId: string, enabled = true) {

@@ -1,8 +1,8 @@
 // The Edit event dialog: every field of an existing event and its guests. Its save asks what a save of an event asks,
-// such as which dates of a repeating event it changes, and sends what the user changed; a move to another owner's
-// calendar that loses something warns first, and an invitation from someone else only lets you pick its calendar. The
-// event's detail column mounts it anew for each opening and hands it the event a save stored. A field shows what the
-// user changed, else the event as it is now, so a refetch or a refused Save moves only what nobody touched.
+// such as which dates of a repeating event it changes, and sends what the user changed; a move to another calendar is
+// one call for the whole series, and says first what that means when it reaches past the series' own guests. An
+// invitation from someone else only lets you pick its calendar. The event's detail column mounts it anew for each
+// opening. A field shows what the user changed, else the event as it is now, so a refetch moves only what nobody touched.
 
 import { useAuth } from '@workspace/lib/auth';
 import {
@@ -11,20 +11,10 @@ import {
     toLocalDateString,
     useCalendarOptions,
     useCalendars,
-    useCreateEvent,
-    useDeleteEvent,
-    useMoveEvent,
-    useRefuseStaleEvent,
     useSharedCalendars,
     viewerTimeZone,
 } from '@workspace/lib/calendar';
-import type {
-    Attendee,
-    CalendarEvent,
-    CalendarEventOccurrence,
-    CalendarOption,
-    EventChanges,
-} from '@workspace/lib/types/calendar';
+import type { Attendee, CalendarEventOccurrence, EventChanges } from '@workspace/lib/types/calendar';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { AttendeeList } from '@workspace/ui/components/calendar';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
@@ -69,7 +59,6 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         setShowMoveConfirm(false);
         saveSteps.cancel();
     });
-    const { heldEtag, holdEtag, refuse, saveHeld } = held;
     const saveSteps = useEventSaveSteps(event, ownerId, held);
 
     const times = typed.times ?? fieldTimes(event);
@@ -82,11 +71,6 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const selectedCal = calendarOptions.find((c) => calendarKey(c) === selectedCalKey);
     const calendarChanged = selectedCal?.id !== event.calendarId || selectedCal?.ownerId !== ownerId;
 
-    const createEvent = useCreateEvent(selectedCal?.ownerId || ownerId);
-    const deleteEventOnSource = useDeleteEvent(ownerId);
-    const moveEvent = useMoveEvent(ownerId);
-    const refuseStaleEvent = useRefuseStaleEvent(ownerId);
-
     const title = typed.title ?? event.title;
     const description = typed.description ?? event.description ?? '';
     const location = typed.location ?? event.location ?? '';
@@ -98,18 +82,9 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         typedGuests.map((guest) => serverAttendees.find((line) => isAttendee(guest, line)) ?? guest);
     const attendees = typed.attendees ? withReplies(typed.attendees) : serverAttendees;
     const guestInput = useGuestInput({ attendees, onChange: (value) => edit({ attendees: value }) });
-    const isRecurring = !!event.rrule;
     const isPartOfSeries = isSeriesOccurrence(event);
     // An invitation from someone else is read-only except for which calendar holds the copy.
     const canSave = !event.invitation || calendarChanged;
-
-    // A cross-Home move fires deleteEvent's iMIP side effects and leaves the exception children behind, so warn first.
-    const crossHomeMove = calendarChanged && !!selectedCal && selectedCal.ownerId !== ownerId;
-    const moveLossReasons: string[] = [];
-    if (event.invitation)
-        moveLossReasons.push('the invitation link will be removed (the organizer will see a decline)');
-    else if (attendees.length) moveLossReasons.push('guests will be notified it was canceled and re-invited');
-    if (isRecurring) moveLossReasons.push("modified occurrences of the series won't move");
 
     const changed =
         title !== event.title ||
@@ -149,43 +124,27 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         return { edited, changes };
     };
 
-    // A move to another calendar saves the edits on the whole series, then moves it. A cross-home copy made by a form
-    // already behind the event would only stand beside the original.
-    const move = async (
-        target: CalendarOption,
-        typedGuests: readonly Attendee[] | undefined,
-    ): Promise<false | undefined> => {
-        if (target.ownerId !== ownerId && heldEtag !== event.etag) {
-            refuseStaleEvent();
-            refuse();
-            return false;
-        }
+    // A move takes the whole series, and to another owner it is a new event there, so the user hears first what that
+    // does beyond the move itself.
+    const crossHomeMove = calendarChanged && !!selectedCal && selectedCal.ownerId !== ownerId;
+    const moveNotes = (typedGuests: readonly Attendee[] | undefined) => [
+        ...(crossHomeMove && event.invitation
+            ? ['It becomes your own event there: the invitation loses its link, and the organizer sees a decline.']
+            : []),
+        ...(crossHomeMove && !event.invitation && attendees.length
+            ? ['It becomes a new event there: its guests are told it was cancelled and get a new invitation.']
+            : []),
+        ...(isPartOfSeries && Object.keys(saving(typedGuests).changes).length > 0
+            ? ['Your changes apply to every date of the series.']
+            : []),
+    ];
+
+    const submit = async (typedGuests: readonly Attendee[] | undefined): Promise<false | undefined> => {
         const { edited, changes } = saving(typedGuests);
-        const targetId = event.parentEventId || event.id;
-        await saveHeld(async () => {
-            let saved: CalendarEvent;
-            if (target.ownerId === ownerId) {
-                // The server-owned move carries the exception children and the organizer link, and fires no decline.
-                const updated = await saveSteps.write(changes, isPartOfSeries ? 'all' : null);
-                holdEtag(updated.etag);
-                saved = await moveEvent.mutateAsync({
-                    calendarId: event.calendarId,
-                    id: targetId,
-                    targetCalendarId: target.id,
-                    etag: updated.etag,
-                });
-            } else {
-                // Two Homes have no atomic move. The event is recreated, then deleted, and the organizer link and the
-                // overrides stay behind. An override is copied as one event, without a rule.
-                saved = await createEvent.mutateAsync({
-                    calendarId: target.id,
-                    ...edited,
-                    rrule: event.parentEventId ? undefined : rrule,
-                });
-                await deleteEventOnSource.mutateAsync({ id: targetId, calendarId: event.calendarId, etag: heldEtag });
-            }
-            onSaved({ occurrence: event, saved, startTime: edited.startTime });
-        });
+        const saved =
+            calendarChanged && selectedCal ? await saveSteps.move(changes, selectedCal) : await saveSteps.save(changes);
+        if (saved === false) return false;
+        onSaved({ occurrence: event, saved, startTime: edited.startTime });
     };
 
     return (
@@ -203,15 +162,11 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                         const guests = guestInput.commitGuests() ?? typed.attendees;
                         // An invitation's title is the organizer's, so its copy moves whatever the title holds.
                         if ((!event.invitation && !title.trim()) || guests === false) return false;
-                        if (crossHomeMove && moveLossReasons.length > 0) {
+                        if (calendarChanged && moveNotes(guests).length > 0) {
                             setShowMoveConfirm(true);
                             return false;
                         }
-                        if (calendarChanged && selectedCal) return move(selectedCal, guests);
-                        const { edited, changes } = saving(guests);
-                        const saved = await saveSteps.save(changes);
-                        if (saved === false) return false;
-                        onSaved({ occurrence: event, saved, startTime: edited.startTime });
+                        return submit(guests);
                     }}
                 >
                     {event.invitation && (
@@ -248,14 +203,14 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
             {saveSteps.dialogs}
 
             <ConfirmDialog
-                open={showMoveConfirm}
+                open={showMoveConfirm && !saveSteps.asking}
                 onOpenChange={setShowMoveConfirm}
-                title="Move to another calendar owner?"
-                description={`Moving this event to a calendar owned by someone else recreates it there, so ${moveLossReasons.join(', and ')}.`}
+                title={crossHomeMove ? 'Move to another calendar owner?' : 'Move to another calendar?'}
+                description={moveNotes(typed.attendees).join(' ')}
                 confirmText="Move"
                 onConfirm={async () => {
                     // Edit event is hidden behind the warning, so the move's save closes it too.
-                    if (selectedCal && (await move(selectedCal, typed.attendees)) !== false) onOpenChange(false);
+                    if ((await submit(typed.attendees)) !== false) onOpenChange(false);
                 }}
             />
         </>

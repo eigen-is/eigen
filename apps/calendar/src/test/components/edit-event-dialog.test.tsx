@@ -4,13 +4,16 @@
 // beside the hook's toast, with no unhandled rejection. A series occurrence asks which events the change applies to,
 // every date offers every scope, and each scope is one update of the series that names the date and sends only what
 // was typed. A save that mails guests asks first, for the guests of the dates it changes, and Cancel at either question
-// sends nothing and brings back the form. A move to another owner asks first, and each closes Edit event once its save
-// is done. A move retried after a failed delete copies again. Copying an invitation's guests saves nothing. A save
-// hands back what the server stored and where the occurrence starts now. An emptied date keeps the form and its old date.
+// sends nothing and brings back the form. A move is one call with what was typed, for the whole series: a move to
+// another owner says first what it does, one with edits on a series date says they reach every date, one that mails
+// guests asks first, and each closes Edit event once its save is done. A failed move is retried as one call. Copying an
+// invitation's guests saves nothing. A save hands back what the server stored and where the occurrence starts now. An
+// emptied date keeps the form and its old date.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
     CalendarItem,
+    MoveEventInput,
     SeriesScope,
     UpdateEventInput,
 } from '@workspace/lib/types/calendar';
@@ -118,6 +121,10 @@ const updateEvent = {
     isPending: false,
 };
 const deleteEvent = { mutateAsync: mock(async (_input: unknown) => {}), isPending: false };
+const moveEvent = {
+    mutateAsync: mock(async (_input: MoveEventInput) => ({ etag: '2' })),
+    isPending: false,
+};
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
@@ -130,7 +137,7 @@ mock.module('@workspace/lib/calendar', () => ({
     useUpdateEvent: () => updateEvent,
     useCreateEvent: () => idle,
     useDeleteEvent: () => deleteEvent,
-    useMoveEvent: () => idle,
+    useMoveEvent: () => moveEvent,
     useEvent: () => master,
 }));
 let suggestions: ContactSuggestion[] = [];
@@ -168,6 +175,8 @@ beforeEach(() => {
     idle.mutateAsync.mockImplementation(async () => {});
     deleteEvent.mutateAsync.mockReset();
     deleteEvent.mutateAsync.mockImplementation(async () => {});
+    moveEvent.mutateAsync.mockReset();
+    moveEvent.mutateAsync.mockImplementation(async () => ({ etag: '2' }));
     onOpenChange.mockClear();
     onSaved.mockClear();
     calendars = oneCalendar;
@@ -617,40 +626,25 @@ test("removing a one-off event's last guest saves an empty list", async () => {
     expect(savedForSeries()?.data?.attendees).toEqual([]);
 });
 
-test("a move to another owner's calendar asks first, and Move saves and closes it once", async () => {
+test("a move to another owner's calendar asks first, and Move saves it in one call and closes once", async () => {
     await open({ ...dentist, data: guests }, 'u2');
     await save();
+    expect(moveEvent.mutateAsync).not.toHaveBeenCalled();
+    expect(dialogText().some((text) => text?.includes('get a new invitation'))).toBe(true);
+
+    await click('Move');
+    await settle();
+    expect(moveEvent.mutateAsync.mock.calls.map(([input]) => input)).toEqual([
+        { calendarId: 'work', id: 'e1', etag: '1', targetCalendarId: 'work', targetOwnerId: session.user.id },
+    ]);
     expect(idle.mutateAsync).not.toHaveBeenCalled();
-    expect(dialogText().some((text) => text?.includes('Move to another calendar owner?'))).toBe(true);
-
-    await click('Move');
-    await settle();
-    // The copy is created in the picked calendar, then the original is deleted.
-    expect(idle.mutateAsync).toHaveBeenCalledTimes(1);
-    expect(deleteEvent.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(deleteEvent.mutateAsync).not.toHaveBeenCalled();
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
-test('a move retried after the original failed to delete copies the form again', async () => {
-    deleteEvent.mutateAsync.mockImplementationOnce(async () => {
-        const failure = new Error('Network error');
-        onMutationError(failure);
-        throw failure;
-    });
-    await open({ ...dentist, data: guests }, 'u2');
-    await save();
-    await click('Move');
-    await settle();
-    await click('Move');
-    await settle();
-    expect(idle.mutateAsync).toHaveBeenCalledTimes(2);
-    expect(deleteEvent.mutateAsync).toHaveBeenCalledTimes(2);
-    expect(onOpenChange.mock.calls).toEqual([[false]]);
-});
-
-test('a move retried into another calendar, after the original failed to delete, creates the copy there too', async () => {
+test('a move that failed is retried as one call, into the calendar picked since', async () => {
     calendars = twoCalendars;
-    deleteEvent.mutateAsync.mockImplementationOnce(async () => {
+    moveEvent.mutateAsync.mockImplementationOnce(async () => {
         const failure = new Error('Network error');
         onMutationError(failure);
         throw failure;
@@ -664,11 +658,74 @@ test('a move retried into another calendar, after the original failed to delete,
     await save();
     await click('Move');
     await settle();
-    expect(idle.mutateAsync.mock.calls.map(([input]) => input)).toMatchObject([
-        { calendarId: 'work' },
-        { calendarId: 'personal' },
+    expect(moveEvent.mutateAsync.mock.calls.map(([input]) => input)).toMatchObject([
+        { targetCalendarId: 'work' },
+        { targetCalendarId: 'personal' },
     ]);
-    expect(deleteEvent.mutateAsync).toHaveBeenCalledTimes(2);
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+test('a move with edits is one call that carries what was typed, and no update', async () => {
+    calendars = twoCalendars;
+    await open();
+    await type(titleField(), 'Dentist at nine');
+    await pick('Work', 'Personal');
+    await save();
+    await settle();
+    expect(moveEvent.mutateAsync.mock.calls.map(([input]) => input)).toEqual([
+        {
+            calendarId: 'work',
+            id: 'e1',
+            etag: '1',
+            targetCalendarId: 'personal',
+            targetOwnerId: session.user.id,
+            title: 'Dentist at nine',
+        },
+    ]);
+    expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+    expect(onSaved).toHaveBeenCalledTimes(1);
+});
+
+test('a move whose edits mail guests asks first, and Cancel writes nothing and keeps what was typed', async () => {
+    calendars = twoCalendars;
+    await open({ ...dentist, data: guests });
+    await type(titleField(), 'Dentist at nine');
+    await pick('Work', 'Personal');
+    await save();
+    expect(dialogText().some((text) => text?.includes(SEND))).toBe(true);
+    await click('Cancel');
+    await settle();
+    expect(moveEvent.mutateAsync).not.toHaveBeenCalled();
+    expect(titleField().value).toBe('Dentist at nine');
+
+    await save();
+    await send();
+    expect(moveEvent.mutateAsync.mock.calls.map(([input]) => input)).toMatchObject([
+        { targetCalendarId: 'personal', title: 'Dentist at nine' },
+    ]);
+});
+
+test('a move of a series date with edits says they reach every date, and asks no scope', async () => {
+    calendars = twoCalendars;
+    await open(standup);
+    await type(titleField(), 'Standup at nine');
+    await pick('Work', 'Personal');
+    await save();
+    expect(dialogText().some((text) => text?.includes('Your changes apply to every date of the series.'))).toBe(true);
+    await click('Move');
+    await settle();
+    expect(dialogText().some((text) => text?.includes('Edit recurring event'))).toBe(false);
+    expect(moveEvent.mutateAsync.mock.calls.map(([input]) => input)).toEqual([
+        {
+            calendarId: 'work',
+            id: 's1',
+            etag: '1',
+            occurrence: '2026-10-09',
+            targetCalendarId: 'personal',
+            targetOwnerId: session.user.id,
+            title: 'Standup at nine',
+        },
+    ]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
