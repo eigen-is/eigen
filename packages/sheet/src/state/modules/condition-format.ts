@@ -36,8 +36,7 @@ export function conditionalStyles(
             const stylers = counts.get(rule) ?? rangeStylers(sheet, rule);
             counts.set(rule, stylers);
             for (const range of ranges) {
-                const at = rule.ranges.indexOf(range);
-                const styler = stylers[at];
+                const styler = stylers[rule.ranges.indexOf(range)];
                 const part = intersect(range, rect);
                 if (!styler || !part) continue;
                 if (!styler.everyCell) {
@@ -49,14 +48,8 @@ export function conditionalStyles(
                 styler.style(sheet, part[0], part[1], null, (key) => {
                     formula = key;
                 });
-                for (const { bytes, top, left, width, cells } of ctx.rules.blocks(
-                    sheet.id,
-                    rule,
-                    at,
-                    part,
-                    formula,
-                    read,
-                )) {
+                const blocks = ctx.rules.blocks(sheet.id, range, part, formula, read);
+                for (const { bytes, top, left, width, cells } of blocks) {
                     styleRange(map, sheet, styler, cells, (_key, r, c) => bytes[(r - top) * width + c - left] !== 0);
                 }
             }

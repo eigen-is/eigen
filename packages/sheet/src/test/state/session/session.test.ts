@@ -1229,6 +1229,36 @@ describe('a formula rule', () => {
         }
     });
 
+    test('keeps its colors from a draft of it to the edit that stores it and the post that takes that edit', () => {
+        const session = Session.load(blankView(), documentOf(text).stored);
+        const stop = session.run(kept);
+        frames.run();
+        allow(session);
+        styled(session);
+        frames.run();
+        const recolored = { ...rule, format: { textColor: null, cellColor: '#00ff00' } };
+        workers.keep(true);
+        try {
+            const draft = { sheetId: 'S', id: 'rule', rule: recolored };
+            const previewed = conditionalStyles(session.context(), [[0, 0, 9, 3]], undefined, draft);
+            expect(Object.keys(previewed).sort()).toEqual(['2_0', '3_0', '4_0']);
+            session.step((_, apply) =>
+                apply([
+                    { kind: 'record', sheet: 'S', type: 'conditionalFormat', id: 'rule', set: recolored, whole: 1 },
+                ]),
+            );
+            expect(conditionalStyles(session.context(), [[0, 0, 9, 3]])).toEqual(previewed);
+            // The edit's post, with the answer asked anew still on its way.
+            workers.deliver(1);
+            frames.run();
+            expect(conditionalStyles(session.context(), [[0, 0, 9, 3]])).toEqual(previewed);
+        } finally {
+            workers.keep(false);
+            workers.deliver();
+            stop();
+        }
+    });
+
     test('keeps every answer it holds through a batch of values, and through a format, until the new ones land', () => {
         const document = documentOf(text);
         const session = Session.load(blankView(), document.stored);

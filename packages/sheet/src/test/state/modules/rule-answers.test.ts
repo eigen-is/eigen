@@ -211,7 +211,62 @@ describe('a version that may have moved cells shows no answer of the last one', 
     });
 });
 
+describe('an answer belongs to the formula over its range, not to the rule that asked it', () => {
+    test('a draft in another color, and the rule Done stores, show at once and ask nothing', () => {
+        const { ctx, asks, answer } = waiting({});
+        const inColor = (cellColor: string) => {
+            const rule = formulaRule('=RC1>5', highlight().ranges, { format: { textColor: null, cellColor } });
+            return { sheetId: 's1', id: 'new', rule };
+        };
+        conditionalStyles(ctx, [SCREEN], undefined, inColor(RED));
+        answer(asks[0], (r) => r % 2 === 1);
+        const read = { late: false };
+        const recolored = conditionalStyles(ctx, [SCREEN], read, inColor(GREEN));
+        expect(colored(recolored)).toEqual(truth(ctx));
+        expect(recolored['1_0']?.cellColor).toBe(GREEN);
+        ctx.book = bookContext(book({ new: inColor(GREEN).rule })).book;
+        expect(conditionalStyles(ctx, [SCREEN], read)).toEqual(recolored);
+        expect(read.late).toBe(false);
+        expect(asks).toHaveLength(1);
+    });
+
+    test('another formula, another range and another sheet each ask for their own', () => {
+        const { ctx, asks, answer } = waiting();
+        conditionalStyles(ctx, [SCREEN]);
+        answer(asks[0], () => true);
+        const draft = (rule: ConditionalFormatRecord) => ({ sheetId: 's1', id: 'row', rule });
+        const formula = draft(formulaRule('=RC1>6', highlight().ranges));
+        const range = draft(formulaRule('=RC1>5', [[1, 0, 9, 2]]));
+        expect(conditionalStyles(ctx, [SCREEN], undefined, formula)).toEqual({});
+        expect(conditionalStyles(ctx, [SCREEN], undefined, range)).toEqual({});
+        const other = workbookOf({ id: 's2', records: { conditionalFormat: { row: highlight() } } });
+        ctx.book = bookContext(other).book;
+        ctx.currentSheetId = 's2';
+        expect(conditionalStyles(ctx, [SCREEN])).toEqual({});
+        expect(asks.map(({ sheet, formula, rect }) => [sheet, formula, rect[0]])).toEqual([
+            ['s1', '=RC1>5', 0],
+            ['s1', '=RC1>6', 0],
+            ['s1', '=RC1>5', 1],
+            ['s2', '=RC1>5', 0],
+        ]);
+    });
+});
+
 describe('the answers of every rule together stay under a cap', () => {
+    test('the formulas typed one after another count too, however small their ranges', () => {
+        const { ctx, asks, answer } = waiting({}, 4);
+        const typed = (at: number) => {
+            const rule = formulaRule(`=LEN("${'x'.repeat(1_000_000)}")>${at}`, [[0, 0, 0, 0]]);
+            return conditionalStyles(ctx, [SCREEN], undefined, { sheetId: 's1', id: 'new', rule });
+        };
+        typed(0);
+        answer(asks[0], () => true);
+        expect(colored(typed(0))).toEqual(['0_0']);
+        // Each holds one cell, and a text of 2 MB.
+        for (let at = 1; at <= 34; at += 1) typed(at);
+        expect(typed(0)).toEqual({});
+    });
+
     test('past 64 MB of blocks every answer goes, and a paint asks again', () => {
         const all = formulaRule('=TRUE', [[0, 0, 1048575, 16383]]);
         const { ctx, asks, answer } = waiting({ all }, 4);

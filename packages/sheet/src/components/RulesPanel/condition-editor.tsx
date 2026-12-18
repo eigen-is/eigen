@@ -95,7 +95,7 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
     const valueProblem = problem?.field === 'value' ? problem.message : undefined;
 
     // As text, which stays the same while nobody changes the rule, where each render makes new objects. The grid keeps a
-    // rule's counts and answers by its record, so the record must stay the same too.
+    // rule's counts by its record, so the record must stay the same too.
     const draftText = useDebouncedValue(JSON.stringify({ fields, order: orderIn(context) }), PREVIEW_DELAY_MS);
     useEffect(() => {
         if (hidden) return;
