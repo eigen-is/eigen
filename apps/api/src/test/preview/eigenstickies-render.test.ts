@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { EIGEN_STICKIES_COLORS, surfaceColors } from '@workspace/lib/constants/colors';
+import { COLOR_SURFACE_CLASS, EIGEN_STICKIES_COLORS, surfaceColors } from '@workspace/lib/constants/colors';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import { JSDOM } from 'jsdom';
 import * as Y from 'yjs';
@@ -12,6 +12,17 @@ const covers = new Map([
     ['photo.png', COVER_URL],
     ['second.png', SECOND_URL],
 ]);
+
+// The utilities that tell the parts of a board apart.
+const BOARD = '.flex-1';
+const COLUMN = '.flex-col';
+const HEADER = '.sticky.top-0';
+const CARDS = '.space-y-2';
+const CARD = '.eigen-block';
+const TITLE = '.line-clamp-2';
+const DESCRIPTION = '.max-h-24';
+const PROGRESS = '.gap-2.opacity-60';
+const ATTACHMENTS = '.opacity-50';
 
 type Fields = Record<string, unknown>;
 
@@ -58,9 +69,9 @@ describe('renderEigenstickiesPreviewBody', () => {
             columns.set('c3', column('Unlisted', []));
             doc.getArray<string>('columnOrder').push(['c2', 'c1']);
         });
-        const drawn = [...document.querySelectorAll('.board-column')].map((el) => [
-            el.querySelector('.board-header')?.textContent,
-            ...[...el.querySelectorAll('.board-title')].map((title) => title.textContent),
+        const drawn = [...document.querySelectorAll(COLUMN)].map((el) => [
+            el.querySelector(HEADER)?.textContent,
+            ...[...el.querySelectorAll(TITLE)].map((title) => title.textContent),
         ]);
         expect(drawn).toEqual([
             ['To Do', 'Card c', 'Card b'],
@@ -78,31 +89,34 @@ describe('renderEigenstickiesPreviewBody', () => {
             });
         expect(board(10).body).not.toContain('Preview truncated');
         const cut = board(11);
-        expect(cut.texts('.board-header')).toEqual(Array.from({ length: 10 }, (_, i) => `c${i}`));
-        expect(cut.body).toContain('Preview truncated');
+        expect(cut.texts(HEADER)).toEqual(Array.from({ length: 10 }, (_, i) => `c${i}`));
+        // The marker's color survives the sanitizer, so the line reads in the dark theme too.
+        const marker = cut.document.querySelector('.sticky.left-0 > div');
+        expect(marker?.textContent).toContain('Preview truncated');
+        expect(marker?.getAttribute('style')).toContain('color:var(--muted-foreground,#6b7280)');
     });
 
     test('draws thirty cards of a column and says the rest is cut, counting only what the board shows', () => {
         const cards = (count: number) =>
             Object.fromEntries(Array.from({ length: count }, (_, i) => [`t${i}`, card({ title: `Card ${i}` })]));
         const whole = renderCards({ hidden: card({ chatName: undefined }), ...cards(30) });
-        expect(whole.texts('.board-title')).toHaveLength(30);
+        expect(whole.texts(TITLE)).toHaveLength(30);
         expect(whole.body).not.toContain('Preview truncated');
         const cut = renderCards(cards(31));
-        expect(cut.texts('.board-title')).toEqual(Array.from({ length: 30 }, (_, i) => `Card ${i}`));
+        expect(cut.texts(TITLE)).toEqual(Array.from({ length: 30 }, (_, i) => `Card ${i}`));
         expect(cut.body).toContain('Preview truncated');
     });
 
     test('an empty board shows its empty columns', () => {
         const { texts } = renderCards({});
-        expect(texts('.board-header')).toEqual(['To Do']);
-        expect(texts('.board-card')).toEqual([]);
+        expect(texts(HEADER)).toEqual(['To Do']);
+        expect(texts(CARD)).toEqual([]);
     });
 
     // An empty body answers as no preview at all.
     test('a board without columns is a blank board, not an empty body', () => {
         const { document, warnings } = render(() => {});
-        expect(document.querySelectorAll('.board')).toHaveLength(1);
+        expect(document.querySelectorAll(BOARD)).toHaveLength(1);
         expect(document.body.textContent).toBe('');
         expect(warnings).toEqual([]);
     });
@@ -120,9 +134,9 @@ describe('renderEigenstickiesPreviewBody', () => {
             columns.set('c3', new Y.Map<unknown>([['taskIds', 'not-a-list']]));
             doc.getArray<string>('columnOrder').push(['c1', 'c2', 'constructor', 'c3']);
         });
-        expect(texts('.board-header')).toEqual(['', '']);
-        expect(texts('.board-title')).toEqual(['', 'Fine']);
-        expect(texts('.board-attachments')).toEqual(['1']);
+        expect(texts(HEADER)).toEqual(['', '']);
+        expect(texts(TITLE)).toEqual(['', 'Fine']);
+        expect(texts(ATTACHMENTS)).toEqual(['1']);
     });
 
     test('is deterministic run to run', () => {
@@ -141,17 +155,20 @@ describe('renderEigenstickiesPreviewBody', () => {
 describe('a card in the preview', () => {
     test('a colored card takes the fill, text and stripe of its color', () => {
         const color = EIGEN_STICKIES_COLORS[0][0].value;
-        const { fill, text, stripe } = surfaceColors(color, 'panel');
-        const style = renderCard({ color }).document.querySelector('.board-card-colored')?.getAttribute('style');
-        expect(style).toBe(`--surface-bg:${fill};--surface-fg:${text};--surface-indicator:${stripe}`);
+        const { fill, text, indicator } = surfaceColors(color, 'panel');
+        const drawn = renderCard({ color }).document.querySelector(CARD);
+        expect(drawn?.className).toContain(COLOR_SURFACE_CLASS);
+        expect(drawn?.getAttribute('style')).toBe(
+            `--surface-bg:${fill};--surface-fg:${text};--surface-indicator:${indicator}`,
+        );
     });
 
     test.each([undefined, 'red', '#fff', '#ffedd4;background:url(https://evil.example/x)', '"><script>'])(
         'a color that is no #rrggbb leaves the card uncolored: %p',
         (color) => {
             const { document, body } = renderCard({ color });
-            const drawn = document.querySelector('.board-card');
-            expect(drawn?.classList.contains('board-card-colored')).toBe(false);
+            const drawn = document.querySelector(CARD);
+            expect(drawn?.classList.contains('bg-card')).toBe(true);
             expect(drawn?.hasAttribute('style')).toBe(false);
             expect(body).not.toContain('evil.example');
         },
@@ -164,39 +181,44 @@ describe('a card in the preview', () => {
             doc.getMap<unknown>('columns').set('c1', column(title, ['t1']));
             doc.getArray<string>('columnOrder').push(['c1']);
         });
-        expect(texts('.board-header')).toEqual([title]);
-        expect(texts('.board-title')).toEqual([title]);
+        expect(texts(HEADER)).toEqual([title]);
+        expect(texts(TITLE)).toEqual([title]);
         expect(document.querySelectorAll('img, b')).toHaveLength(0);
     });
 
-    // Inert, so nothing in a preview takes a click or the focus and Space still closes it.
-    test('a description is inert and keeps the tags a card form writes', () => {
+    // Nothing in a preview takes a click or the focus, so Space still closes it, and a screen reader reads the text.
+    test('a description keeps the tags a card form writes, and a link only its text', () => {
         const { document } = renderCard({
-            description: '<p><strong>Bold</strong> <a href="https://eigen.is">link</a></p><ol><li><p>One</p></li></ol>',
+            description:
+                '<p><strong>Bold</strong> <a target="_blank" rel="noopener" href="https://eigen.is">link</a></p><ol><li><p>One</p></li></ol>',
         });
-        const description = document.querySelector('.board-description');
-        expect(description?.hasAttribute('inert')).toBe(true);
-        expect(description?.innerHTML).toBe(
-            '<p><strong>Bold</strong> <a href="https://eigen.is">link</a></p><ol><li><p>One</p></li></ol>',
-        );
+        const description = document.querySelector(DESCRIPTION);
+        expect(description?.hasAttribute('inert')).toBe(false);
+        expect(description?.innerHTML).toBe('<p><strong>Bold</strong> <a>link</a></p><ol><li><p>One</p></li></ol>');
     });
 
-    test('a card without a description draws none', () => {
-        expect(renderCard({ description: '<script>alert(1)</script>' }).texts('.board-description')).toEqual([]);
-        expect(renderCard({}).texts('.board-description')).toEqual([]);
+    test('a bare card draws its title and nothing else', () => {
+        const { document } = renderCard({ description: '<script>alert(1)</script>', attachments: [] });
+        expect(document.querySelector(CARD)?.innerHTML).toBe('<div class="line-clamp-2">Card</div>');
+        // A description without a checklist shows no progress.
+        expect(renderCard({ description: '<p>text</p>' }).texts(PROGRESS)).toEqual([]);
     });
 
     test('a hostile description keeps its text and loses everything that runs, fetches or restyles', () => {
         const { document, body } = renderCard({
             description:
-                '<p style="position:fixed" class="board-card" id="x" onclick="alert(1)">kept</p>' +
+                '<p style="position:fixed" class="eigen-block" id="x" onclick="alert(1)" data-search-anchor="x" aria-hidden="true">kept</p>' +
                 '<script>alert(1)</script><style>body{display:none}</style>' +
                 '<img src="https://evil.example/x.png"><svg><image href="https://evil.example/y.svg"/></svg>' +
                 '<a href="javascript:alert(1)">link</a><iframe src="https://evil.example"></iframe>',
         });
-        const description = document.querySelector('.board-description');
+        const description = document.querySelector(DESCRIPTION);
         expect(description?.textContent).toBe('keptlink');
-        expect(description?.querySelectorAll('[style], [class], [id], [onclick], [href], img, svg')).toHaveLength(0);
+        expect(
+            description?.querySelectorAll(
+                '[style], [class], [id], [onclick], [data-search-anchor], [aria-hidden], [href], img, svg',
+            ),
+        ).toHaveLength(0);
         expect(body).not.toMatch(/evil\.example|javascript:|alert|display:none/);
     });
 
@@ -207,9 +229,12 @@ describe('a card in the preview', () => {
             t1: card({ description: breakout.repeat(5) }),
             t2: card({ title: 'Next' }),
         });
-        expect(document.querySelectorAll('.board-cards > .board-card')).toHaveLength(2);
-        expect(document.querySelectorAll('[inert] a')).toHaveLength(5);
-        expect(document.querySelectorAll('a:not([inert] *), input:not([inert] *)')).toHaveLength(0);
+        expect(document.querySelectorAll(`${CARDS} > ${CARD}`)).toHaveLength(2);
+        expect(document.querySelectorAll('a')).toHaveLength(5);
+        expect(document.querySelectorAll('a[href], input:not([inert])')).toHaveLength(0);
+        const kept = renderCard({ description: '<li>a</li><ul><li>b</li></ul><li>c</li>' });
+        expect(kept.texts('li')).toEqual(['b']);
+        expect(kept.texts(DESCRIPTION)).toEqual(['abc']);
     });
 
     test('a checklist keeps its boxes and shows how far it is done', () => {
@@ -219,18 +244,16 @@ describe('a card in the preview', () => {
             description: `<ul data-type="taskList">${item(true, 'A')}${item(false, 'B')}${item(false, 'C')}</ul>`,
         });
         const boxes = [...document.querySelectorAll('ul[data-type="taskList"] > li[data-checked] > label > input')];
-        expect(boxes.map((box) => [box.getAttribute('type'), box.hasAttribute('checked')])).toEqual([
-            ['checkbox', true],
-            ['checkbox', false],
-            ['checkbox', false],
+        expect(
+            boxes.map((box) => [box.getAttribute('type'), box.hasAttribute('checked'), box.hasAttribute('inert')]),
+        ).toEqual([
+            ['checkbox', true, true],
+            ['checkbox', false, true],
+            ['checkbox', false, true],
         ]);
         expect(texts('li > div > p')).toEqual(['A', 'B', 'C']);
-        expect(texts('.board-progress')).toEqual(['1/3']);
-        expect(document.querySelector('.board-progress-bar > div')?.getAttribute('style')).toBe('width:33%');
-    });
-
-    test('a description without a checklist shows no progress', () => {
-        expect(renderCard({ description: '<p>text</p>' }).texts('.board-progress')).toEqual([]);
+        expect(texts(PROGRESS)).toEqual(['1/3']);
+        expect(document.querySelector(`${PROGRESS} .h-full`)?.getAttribute('style')).toBe('width:33%');
     });
 
     test.each([
@@ -238,10 +261,10 @@ describe('a card in the preview', () => {
         'type="submit" value="Sign in"',
         'type="image" src="https://evil.example/i.png"',
         '',
-    ])('an input is always a checkbox: %p', (attributes) => {
+    ])('an input is always an inert checkbox: %p', (attributes) => {
         const { document, body } = renderCard({ description: `<p>x</p><input ${attributes} name="q" autofocus>` });
         const inputs = [...document.querySelectorAll('input')].map((input) => input.outerHTML);
-        expect(inputs).toEqual(['<input type="checkbox">']);
+        expect(inputs).toEqual(['<input type="checkbox" inert="">']);
         expect(body).not.toContain('evil.example');
     });
 
@@ -260,16 +283,12 @@ describe('a card in the preview', () => {
         expect(
             images.map((img) => [img.getAttribute('src'), img.getAttribute('alt'), img.getAttribute('loading')]),
         ).toEqual([[COVER_URL, '', 'lazy']]);
-        expect(texts('.board-attachments')).toEqual(['4']);
+        expect(texts(ATTACHMENTS)).toEqual(['4']);
     });
 
     test('a card whose files have no thumbnail shows only their count', () => {
         const { document, texts } = renderCard({ attachments: ['plan.pdf', 'constructor'] });
         expect(document.querySelectorAll('img')).toHaveLength(0);
-        expect(texts('.board-attachments')).toEqual(['2']);
-    });
-
-    test('a card without attachments shows no count', () => {
-        expect(renderCard({ attachments: [] }).texts('.board-attachments')).toEqual([]);
+        expect(texts(ATTACHMENTS)).toEqual(['2']);
     });
 });

@@ -1,17 +1,16 @@
+// What a preview shows for content it left out. Each document renderer, such as a deck's or a board's, adds the marker
+// when its own budget cut something, and passes its finished body through the byte guard, the last limit before the
+// preview cache stores it.
+
 import type { TransformWarning } from '../document/transform/protocol';
 
-// Appended to compact quick-look previews when content was dropped to keep the
-// cached body small. Inline-styled because preview HTML is embedded without the
-// document <head>, so external CSS isn't available. Muted color (#6b7280) matches
-// the resolved --color-muted-foreground used elsewhere in the export pipeline.
+// Inline styles, because a preview's wrapper can bring styles of its own, such as a doc's prose.
 export function renderPreviewTruncatedMarker(): string {
-    return '<div style="margin:1rem 0;text-align:center;color:#6b7280;font-size:13px">Preview truncated — open to see everything</div>';
+    return '<div style="margin:1rem 0;text-align:center;color:var(--muted-foreground,#6b7280);font-size:13px">Preview truncated — open to see everything</div>';
 }
 
-// Final defense in depth after each type's own budget: a body past this size is
-// replaced by a small valid truncated notice, never a partially sliced string. The
-// per-type budgets count blocks, slides or cells — one enormous block sails through
-// all of them.
+// The renderers' budgets count blocks, slides or cells, so one enormous block passes them all. The whole body is
+// replaced, because one cut at a byte would break its markup.
 const MAX_PREVIEW_BODY_BYTES = 8_000_000;
 
 export function applyPreviewByteGuard(body: string, warnings: TransformWarning[]): string {

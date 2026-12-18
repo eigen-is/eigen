@@ -262,7 +262,8 @@ const WRAPPER_CLASS: Record<TextPreviewMode, string> = {
     eigenslides: '',
     eigensheets: 'eigensheets-preview',
     eigenvector: '',
-    eigenstickies: 'eigenstickies-preview',
+    // The top padding keeps the format badge off the first column's title.
+    eigenstickies: 'flex min-h-(--preview-h) flex-col bg-muted pt-20',
     markdown: 'eigen-prose',
     plaintext: 'eigen-prose',
     code: 'drive-preview-code',
