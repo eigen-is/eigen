@@ -2,7 +2,7 @@
 // the document's media beside the Mount, then the transform process renders the preview body.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { buildPreviewUrlMap } from '../document/media';
+import { buildCoverUrlMap, buildPreviewUrlMap } from '../document/media';
 import type { CollabPreviewJob, PreviewResult } from '../document/transform/protocol';
 import { runTransformToPreview } from '../document/transform/run-transform';
 import type { TransformPriority } from '../document/transform/runner';
@@ -19,7 +19,8 @@ export async function generateDocumentPreview(
 ): Promise<PreviewResult> {
     // Media resolves here, as the transform process never sees a Mount.
     const prepStart = performance.now();
-    const mediaUrls = await buildPreviewUrlMap(mount, drivePath);
+    const buildUrlMap = documentType === 'eigenstickies' ? buildCoverUrlMap : buildPreviewUrlMap;
+    const mediaUrls = await buildUrlMap(mount, drivePath);
     const job = { kind: 'preview', documentType, mediaUrls } as const;
     return runTransformToPreview(mount, drivePath, job, { priority, prepMs: performance.now() - prepStart });
 }

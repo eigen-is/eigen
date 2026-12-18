@@ -217,6 +217,28 @@ const LIGHT_EDITOR_ONLY: SanitizeConfig = {
     ADD_URI_SAFE_ATTR: ['target', 'rel'],
 };
 
+// A card's description holds the LightEditor's tags and a checklist, the set the board sanitizes it to in the browser.
+// `type` and `checked` are no URLs, as `target` is none.
+const CARD_ONLY: SanitizeConfig = {
+    ...LIGHT_EDITOR_ONLY,
+    ALLOWED_TAGS: [...LIGHT_EDITOR_TAGS, 'label', 'input', 'div'],
+    ALLOWED_ATTR: [...LIGHT_EDITOR_ATTRS, 'type', 'checked'],
+    ADD_URI_SAFE_ATTR: ['target', 'rel', 'type', 'checked'],
+};
+
+// A comment card's description, for a preview that draws it. An input is a checklist's box and nothing else, so one a
+// peer wrote as a password field or a button comes out as a box too.
+export function sanitizeCardHtml(html: string): string {
+    DOMPurify.addHook('uponSanitizeElement', (node, { tagName }) => {
+        if (tagName === 'input' && isElement(node)) node.setAttribute('type', 'checkbox');
+    });
+    try {
+        return sanitizeExportHtml(html, CARD_ONLY);
+    } finally {
+        DOMPurify.removeHook('uponSanitizeElement');
+    }
+}
+
 // A canvas scene with each element's `html` body filtered to the LightEditor's tags and to data: refs, so nothing
 // a collaborator wrote in it can fetch anything. Every renderer of an untrusted scene, such as a preview or an
 // export, reads the scene through here first and then sanitizes its own assembled output.
