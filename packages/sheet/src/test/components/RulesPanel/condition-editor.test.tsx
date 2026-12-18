@@ -82,7 +82,7 @@ function Host({ asked, host, versions }: HostProps) {
     if (context.loading || !mounted) return null;
     const onKindChange = (next: RulesKind | null) => {
         asked.push(next);
-        if (next) set({ kind: next });
+        set(next ? { kind: next } : { mounted: false });
     };
     const panel = createElement(RulesPanel, { kind, hidden, onKindChange });
     return createElement(LayoutContext.Provider, { value: { ...layout, isMobile } }, panel);
@@ -313,16 +313,50 @@ test.each([
     await leave();
     await panel.click('Discard');
     expect(panel.asked).toEqual(asked);
-    // The host unmounts the panel it is told to close, and this one only notes it.
-    expect(panel.editing()).toBe(control === 'Close');
+    expect(panel.editing()).toBe(false);
     expect(panel.batches).toEqual([]);
 });
 
-test('Cancel drops what was typed without asking', async () => {
+test.each<[string, (panel: Panel) => Promise<void>]>([
+    ['the X of the list', (panel) => panel.click('Close')],
+    [
+        'Esc on the list',
+        async (panel) => {
+            panel.button('Add rule').focus();
+            await panel.escape();
+        },
+    ],
+    [
+        'the X of the editor',
+        async (panel) => {
+            await panel.click('Add rule');
+            await panel.click('Close');
+        },
+    ],
+    [
+        'Discard after the X',
+        async (panel) => {
+            await panel.click('Add rule');
+            await type('Value', '3');
+            await panel.click('Close');
+            await panel.click('Discard');
+            // The question gives the focus back in a timer of its own, which runs before this later one.
+            await act(async () => new Promise((resolve) => setTimeout(resolve)));
+        },
+    ],
+])('%s closes the panel and hands the grid the focus, so a typed key lands in the cell', async (_how, close) => {
     const panel = await mount({ scale: SCALE });
-    await panel.click('Add rule');
+    await close(panel);
+    expect(panel.asked).toEqual([null]);
+    expect(document.activeElement === panel.context().getRefs().cellInput.current).toBe(true);
+});
+
+test('Cancel drops what was typed without asking, and the focus stays in the list', async () => {
+    const panel = await mount({ old: IMPORTED, scale: SCALE });
+    await panel.open('equal to 5');
     await type('Value', '3');
     await panel.click('Cancel');
+    expect(panel.focused()).toContain('equal to 5');
     expect(panel.asking()).toBe(false);
     expect(panel.editing()).toBe(false);
     expect(panel.batches).toEqual([]);

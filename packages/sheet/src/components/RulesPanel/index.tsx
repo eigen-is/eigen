@@ -1,15 +1,16 @@
 // The panel beside the grid for a sheet's conditional formats or its data-validation rules: their list, or the editor
 // of one in its place. The host mounts it in the Workbook's right slot and says which kind it shows. Opened with no rule
 // on the selected cells it starts on a new one, and an editor whose rule or sheet somebody deleted gives way to the
-// list. While hidden, as under a panel that covers it, it stays mounted and draws nothing, so a draft lives on. On a
-// phone it covers the workbook.
+// list. While hidden, as under a panel that covers it, it stays mounted and draws nothing, so a draft lives on. As
+// it closes the grid takes the focus. On a phone it covers the workbook.
 
 import { DetailColumn, useLayout } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { cn } from '@workspace/ui/lib/utils';
 import { Plus } from 'lucide-react';
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { WorkbookContext } from '../../context';
+import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import type { Context, RulesKind } from '../../state';
 import { selectedRanges } from '../../state';
 import { ConditionEditor } from './condition-editor';
@@ -41,6 +42,10 @@ export function RulesPanel({ kind, onKindChange, hidden }: RulesPanelProps) {
     const [view, setView] = useState(() => firstView(context, kind));
     const { opened, focusId } = view;
     const title = TITLES[view.kind];
+
+    // As the panel leaves the page, since until then its X or the discard question holds the focus.
+    const refocusGrid = useCellEditorRefocus();
+    useEffect(() => () => refocusGrid(), [refocusGrid]);
 
     const sheet = opened && context.book.sheet(opened.sheetId);
     const gone = opened && !(opened.isNew ? sheet : sheet?.records(view.kind).has(opened.id));
