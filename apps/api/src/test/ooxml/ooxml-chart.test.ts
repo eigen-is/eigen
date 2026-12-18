@@ -733,7 +733,7 @@ describe('a combo', () => {
         const cents = { values: [1, 2, 3], name: 'Cents' };
         const second = one(1, cents).replace('<c:formatCode>General', '<c:formatCode>0.00');
         const first = `<c:scaling><c:max val="9"/><c:min val="-1"/></c:scaling><c:majorGridlines/>${title('Left')}${format('#,##0', 0)}`;
-        const last = `<c:scaling><c:max val="1"/></c:scaling><c:delete val="1"/>${title('Right')}${format('0%', 1)}`;
+        const last = `<c:scaling><c:max val="1"/></c:scaling>${title('Right')}${format('0%', 1)}<c:tickLblPos val="none"/>`;
         const { axes } = spec(
             space(
                 columns([one(0)]) +
@@ -769,6 +769,25 @@ describe('a combo', () => {
         );
         const { y, y2 } = spec(lined).axes;
         expect([y.gridlines.visible, y2.gridlines.visible]).toEqual([false, true]);
+    });
+
+    test('the series of a deleted second value axis read on the first, as Excel draws them', () => {
+        const plot = columns([one(0)]) + lines([one(1)], { axis: 4 });
+        const gone = (inner: string) => `<c:delete val="1"/>${inner}`;
+        const axes = (first: string, second: string) =>
+            category(1) + value(2, { inner: first }) + category(3) + value(4, { ...MAX, inner: second });
+        const sides = (first: string, second: string, series = plot) => {
+            const read = spec(space(series + axes(first, second)));
+            const { y, y2 } = read.axes;
+            return [Object.values(axesOf(read)).join(), y.title.text, y.visible, y2.title.text, y2.visible];
+        };
+        const [left, right] = [title('Left'), title('Right')];
+        expect(sides(left, gone(right))).toEqual(['y,y', 'Left', true, '', true]);
+        expect(sides(gone(left), right)).toEqual(['y,y2', 'Left', false, 'Right', true]);
+        expect(sides(gone(left), gone(right))).toEqual(['y,y', 'Left', false, '', true]);
+        const log = '<c:scaling><c:logBase val="10"/></c:scaling>';
+        expect(sides(left, gone(log))).toEqual(['y,y', 'Left', true, '', true]);
+        refused(columns([one(0)]) + columns([one(1)], { axis: 4, grouping: 'stacked' }) + axes('', gone('')));
     });
 
     test("a 1904 chart shifts the dates of the axis whose format is a date's", () => {

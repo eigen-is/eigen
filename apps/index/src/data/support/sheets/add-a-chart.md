@@ -35,7 +35,7 @@ Click a cell to deselect the chart and close the panel.
 
 A combo chart shows some series as columns and others as lines or areas, such as sales as columns with the target as a line.
 
-1. Click the chart, and in the **Chart** section set **Type** to **Combo**. The first half of the series become columns, and the rest lines.
+1. Click the chart, and in the **Chart** section set **Type** to **Combo**. The first half of the series become columns, and the rest lines. **Combo** is gray until the chart has two series.
 2. To change one of them, go to the **Series** section and pick it in the **Series** list.
 3. Set its **Type** to **Column**, **Line**, or **Area**.
 
@@ -43,10 +43,14 @@ A combo chart shows some series as columns and others as lines or areas, such as
 
 Give a series an axis of its own when its numbers are on another scale, such as a percentage beside an amount.
 
-1. Click the chart, and in the **Series** section pick the series in the **Series** list.
+1. Click the chart and go to the **Series** section. If the chart has more than one series, pick one in the **Series** list.
 2. Set **Axis** to **Right axis**.
 
 The new axis appears at the right of the chart. You set its title, **Min**, **Max**, and gridlines under **Right vertical axis**. To go back to one axis, set the series to **Left axis**.
+
+In a bar chart, set the chart's **Type** to **Column** first, and each series gets a **Type** and an **Axis**.
+
+When the cells hold percentages, type **Min** and **Max** as fractions, such as `0.5` for 50%, unless **Stacking** is **100%**.
 
 ## Move, resize, and remove a chart
 

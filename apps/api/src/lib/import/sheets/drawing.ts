@@ -11,7 +11,6 @@ import {
     sheetFloatingBox,
 } from '@workspace/lib/sheets';
 import type { ChartRecord, ImageRecord, SheetContent } from '@workspace/lib/sheets/ops';
-import type { ChartSpecPartKey } from '@workspace/lib/types/chart';
 import { generateKeyBetween, normalizeAngle } from '@workspace/lib/vector';
 import type { XmlElement } from '../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlTrimmedText } from '../../core/xml';
@@ -30,6 +29,7 @@ import {
     SML_NS,
     XDR_NS,
 } from '../../ooxml/ooxml';
+import type { ChartPartRead } from '../../ooxml/ooxml-chart';
 import { chartCost, chartPart, readChart, readChartPartLook } from '../../ooxml/ooxml-chart';
 import type { OoxmlPackage, Relationship } from '../../ooxml/opc';
 import { optional, relTarget } from '../../ooxml/opc';
@@ -86,14 +86,11 @@ type DrawingContext = {
     lost: Lost;
 };
 
-// A chart part as its sheet's records hold it, and whether it draws simpler than the file.
-type SheetChartPart = { parts: Record<ChartSpecPartKey, string>; simplified: boolean };
-
 // Each drawing's charts and pictures onto its sheet, in file order. One the reader can't place or draw is left out
 // and counted, and a chart part is read once however many anchors name it.
 export function placeDrawings(drawings: readonly Drawing[], context: DrawingContext): void {
     const costs = new Map<XmlElement, number>();
-    const charts = new Map<XmlElement, SheetChartPart | undefined>();
+    const charts = new Map<XmlElement, ChartPartRead | undefined>();
     let placed = 0;
     for (const { sheet, chartSheet, anchors, rels } of drawings) {
         for (const rel of rels.values()) if (rel.type.endsWith('/chartEx')) context.lost('charts-dropped');
@@ -149,7 +146,7 @@ export function placeDrawings(drawings: readonly Drawing[], context: DrawingCont
     }
 
     // By the cells it names, else by its caches; none when the reader can't draw it or it is too large to store.
-    function chartOf(root: XmlElement): SheetChartPart | undefined {
+    function chartOf(root: XmlElement): ChartPartRead | undefined {
         if (charts.has(root)) return charts.get(root);
         const read = readChart(root, {
             theme: context.theme,

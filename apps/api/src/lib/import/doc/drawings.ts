@@ -13,7 +13,6 @@ import {
     pageTwips,
     readFrameSide,
 } from '@workspace/lib/docs/eigendoc';
-import type { ChartSpecPartKey } from '@workspace/lib/types/chart';
 import type { XmlElement } from '../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlChildren, xmlElements, xmlText } from '../../core/xml';
 import { blipEmbeds, diagramDrawingId, diagramTextBodies, IMAGE_MIME_BY_EXTENSION } from '../../ooxml/drawingml';
@@ -33,6 +32,7 @@ import {
     WP_NS,
     WPG_NS,
 } from '../../ooxml/ooxml';
+import type { ChartPartRead } from '../../ooxml/ooxml-chart';
 import {
     CHART_NOT_IMPORTED,
     chartCost,
@@ -51,13 +51,9 @@ import { readBlocks } from './paragraphs';
 import type { RunContext } from './runs';
 import { loneTextBox, paintsBox, readTextBox, readVmlTextBox, textBoxScope, textBoxWidth } from './text-boxes';
 
-// A chart part as the doc holds it: the parts of the spec the node stores, with the part its look is read from at each
-// drawing's size, and whether it draws simpler than the file, or the lines a chart left out leaves in its place; and its
-// title, which a band or a note keeps.
-export type DocxChart = { title: string } & (
-    | { parts: Record<ChartSpecPartKey, string>; root: XmlElement; simplified: boolean }
-    | { dropped: string[] }
-);
+// A chart with the part its look is read from at each drawing's size, or the lines one left out leaves in its place.
+// A band or a note keeps its title alone.
+export type DocxChart = { title: string } & ((ChartPartRead & { root: XmlElement }) | { dropped: string[] });
 
 export function readDrawing(reader: Reader, drawing: XmlElement, context: RunContext): void {
     for (const frame of xmlElements(drawing)) {
@@ -139,9 +135,8 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
             tail.every(isCaptionLike) &&
             !(shape && paintsBox(reader, shape))
         ) {
-            // An unpainted box around a picture or a chart is that node: its place and width are the box's, and the
-            // node keeps its shape, its sides in whole px as pictureSize rounds them. A picture of no known size takes
-            // its own height once it loads.
+            // An unpainted box around a picture or a chart is that node, at the box's place and width and in its own
+            // shape. A picture of no known size takes its height once it loads.
             if (shape) reader.lost('text-simplified');
             const caption =
                 tail.map((para) => inlineText(para.inlines)).join('\n') || boxedFigure.attrs?.['caption'] || null;
@@ -225,9 +220,8 @@ export function readVml(reader: Reader, element: XmlElement, context: RunContext
     }
 }
 
-// One media file per image part, named in encounter order. A part that is missing or of no image type, whose bytes
-// don't read, or that is past the pictures' caps has none. A part the package gives no type takes its extension's, as
-// Word reads one; only a type of the allowlist is stored.
+// One media file per image part, named in encounter order; none for a part that doesn't read or is past the caps. A
+// part the package gives no type takes its extension's, as in Word.
 function pictureName(reader: Reader, path: string | undefined): string | undefined {
     if (!path) return undefined;
     const type = reader.pkg.contentTypeOf(path)
@@ -259,9 +253,8 @@ function partPath(id: string | undefined, scope: Scope): string | undefined {
     return rel && !rel.external ? rel.target : undefined;
 }
 
-// A picture's size in px off the extent Word drew it at, stretched or not: the width capped at `columnPx`, and the
-// height scaled with it. Each side goes through readFrameSide, as the figure reads it, so no side past the largest
-// paper is stored. One with no extent takes its own size once it loads.
+// A picture's size in px off the extent Word drew it at, stretched or not, its width capped at `columnPx` and its
+// height scaled with it.
 function pictureSize(width: number, height: number | null, columnPx: number): Pick<FigureAttrs, 'width' | 'height'> {
     const scale = Math.min(1, columnPx / width);
     return {
@@ -280,10 +273,8 @@ type Scale = { x: number; y: number };
 // A picture or a chart a drawing shows, with the a:ext it is laid out at and the scale its groups draw that at.
 type Graphic = { element: XmlElement; ext: XmlElement | undefined; scale: Scale };
 
-// The pictures and the charts a drawing shows, in document order. A graphic alone in its drawing is drawn at the
-// drawing's extent. One in a group or a canvas has its own a:ext: a picture's is in its spPr, because the blip's extLst
-// holds an a:ext too, and a chart's is in its graphicFrame. A text box's content is its own paragraphs', read with them,
-// and of an mc:AlternateContent only the branch Word reads counts.
+// The pictures and the charts a drawing shows, in document order, without those in a text box's paragraphs. One alone in
+// its drawing is drawn at the drawing's extent, and one in a group or a canvas at its own.
 function graphicsIn(frame: XmlElement, extent: XmlElement | undefined): { pictures: Graphic[]; charts: Graphic[] } {
     const lone = loneGraphic(frame);
     const pictures: Graphic[] = [];
@@ -308,9 +299,8 @@ function graphicsIn(frame: XmlElement, extent: XmlElement | undefined): { pictur
     return { pictures, charts };
 }
 
-// A group lays out what it holds in its a:chExt and draws that at its a:ext, so each axis scales by ext over chExt, as
-// Word draws a resized group. A group inside another multiplies its scale by the outer one's. A group that gives no
-// size on an axis scales nothing on it. A canvas is no group: it places what it holds in plain EMU.
+// A group lays out what it holds in its a:chExt and draws that at its a:ext, so each axis scales by ext over chExt,
+// times the outer group's scale. A canvas is no group: it places what it holds in plain EMU.
 function groupScale(element: XmlElement, outer: Scale): Scale {
     const spPr = xmlChild(element, WPG_NS, 'grpSpPr');
     const xfrm = spPr && xmlChild(spPr, A_NS, 'xfrm');
@@ -329,9 +319,8 @@ function drawnExtent(ext: XmlElement | undefined, scale: Scale): { cx: number; c
     return { cx: side(cx, scale.x), cy: side(cy, scale.y) };
 }
 
-// The chart a c:chart names, read once per part: its spec, or the words for a chart the reader can't draw, a part
-// missing, damaged or of another type, or one past the chart allowance, as Slides leaves a box for each. Its lines' own
-// widths are in the px of the first drawing that names it.
+// The chart a c:chart names, read once per part, or the words for one left out: one the reader can't draw, a missing or
+// damaged part, or one past the chart allowance.
 function readDocxChart(reader: Reader, reference: XmlElement, scope: Scope, emuPerPx: number): DocxChart {
     const root = chartPart(reader.pkg, scope.part.rels, xmlAttr(reference, R_NS, 'id'), 'word/charts/');
     if (!root) return NOT_IMPORTED;
@@ -406,10 +395,8 @@ function onShapeFill(scope: Scope): Scope {
     return { ...scope, onFill: true, inShape: true };
 }
 
-// Where Word places an anchor, as the doc holds it, `room` being the px its drawing may take. Wrapped beside the text,
-// it sits on the side its alignment or its offset puts it. In front of or behind the text, as `over` says, it is at its
-// offsets from the text column and from the paragraph's first line, which placeAnchors counts from the paragraph's box.
-// Any other is a block, aligned if Word aligns it.
+// Where Word places an anchor, as the doc holds it, `room` being the px its drawing may take: `over` the text at its
+// offsets, beside it on the side Word puts it, or else a block.
 function anchorPlacement(
     anchor: XmlElement,
     reader: Reader,
@@ -449,9 +436,8 @@ function paperPx(reader: Reader): number {
     return Math.floor(mmToPx(reader.page.width));
 }
 
-// Whether an anchor is in front of or behind the text: over or under it, alone in its anchor, and in the body outside a
-// table. One anchor has one place, so only a lone picture, chart or text box can take it. A group's or a canvas's
-// pictures would stack there, and its text boxes and shapes would draw elsewhere.
+// Whether an anchor is in front of or behind the text, in the body outside a table. One anchor has one place, where a
+// group's pictures would stack, so only a lone picture, chart or text box can take it.
 function overText(anchor: XmlElement, context: RunContext): boolean {
     const { story, tables, box } = context.scope;
     const only = loneGraphic(anchor);
@@ -461,9 +447,8 @@ function overText(anchor: XmlElement, context: RunContext): boolean {
     return !!xmlChild(anchor, WP_NS, 'wrapNone') && lone && story === 'body' && tables === 0 && !box;
 }
 
-// The width in EMU an anchor's drawing is stored at, given `room` px. Each kind's width comes from the function that
-// sizes its node, so the anchor is aligned and kept on the paper by the width it draws at. A picture with no extent
-// takes its own size once it loads, so its width is unknown here.
+// The width in EMU an anchor's drawing is stored at, given `room` px, from the function that sizes its node. A picture
+// with no extent takes its own size once it loads, so its width is unknown here.
 function drawnWidth(anchor: XmlElement, room: number): number | undefined {
     const extent = xmlChild(anchor, WP_NS, 'extent');
     const only = loneGraphic(anchor);
@@ -474,9 +459,8 @@ function drawnWidth(anchor: XmlElement, room: number): number | undefined {
     return width ? width * EMU_PER_PX : undefined;
 }
 
-// The area relativeFrom names, in EMU from the text column's left edge: the page and the left or inside margin start at
-// the paper's edge, the right or outside margin at the column's end, and the margin, the column and a character at the
-// column, a character's place in its line being unknown.
+// The area relativeFrom names, in EMU from the text column's left edge. A character's place in its line is unknown, so
+// one counts as the column.
 function areaOf(reader: Reader, relativeFrom: string | undefined): { start: number; width: number } {
     const { width, margin } = pageTwips(reader.page);
     const column = reader.columnTwips * EMU_PER_TWIP;
@@ -497,9 +481,8 @@ function alignedIn(align: string, area: number, cx: number | undefined): number 
     return align === 'right' || align === 'outside' ? area - cx : 0;
 }
 
-// The vertical offset from the paragraph's first line, in px. Word counts one from the paragraph from the top of the
-// space before it. One from another area, an aligned one or a simple position has none, so the picture goes to its
-// paragraph's top.
+// The vertical offset from the paragraph's first line, in px; none for one Word counts from another area. Word counts
+// one from the paragraph from the top of the space before it.
 function lineOffset(anchor: XmlElement, context: RunContext): number | null {
     const positionV = xmlChild(anchor, WP_NS, 'positionV');
     const offset = positionV && xmlChild(positionV, WP_NS, 'posOffset');

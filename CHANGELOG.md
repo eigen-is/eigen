@@ -6,7 +6,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Added
 
-- **Combo charts** — a chart in Docs, Sheets, Slides and Vector can mix columns, lines and areas: pick **Combo** as its type. A series can also have an axis of its own on the right, such as a percentage beside an amount. Excel, Word and PowerPoint files keep them, coming in and going out
+- **Combo charts** — in Docs, Sheets, Slides and Vector, pick **Combo** as a chart's type to mix columns, lines and areas. A series can have its own axis on the right. Excel, Word and PowerPoint charts of this kind come in and go out
 
 ### Fixed
 
