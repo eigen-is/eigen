@@ -37,6 +37,7 @@ import type {
 import { ApiError, newSyncGen, payloadTooLarge } from '../core';
 import type { Home } from '../home';
 import { atHome } from '../home';
+import { parseResource } from '../ical';
 import type { Revision } from '../ical/ical-component';
 import type { ParsedEvent } from '../ical/ical-parse';
 import type { User } from '../user';
@@ -465,8 +466,26 @@ export class Calendar {
         id: string,
         targetCalendarId: string,
         expectedEtag?: string,
+        input?: EventPatchRequest,
+        user?: User,
     ): Promise<CalendarEvent> {
-        return events.moveEvent(this, calendarId, id, targetCalendarId, expectedEtag);
+        return events.moveEvent(this, calendarId, id, targetCalendarId, expectedEtag, input, user);
+    }
+
+    public async moveToOwner(
+        calendarId: string,
+        id: string,
+        target: { ownerId: string; calendarId: string },
+        input: EventPatchRequest,
+        user: User,
+        expectedEtag?: string,
+    ): Promise<CalendarEvent> {
+        return events.moveToOwner(this, calendarId, id, target, input, user, expectedEtag);
+    }
+
+    // The file of a series another owner's Home moved here, stored as a new event of `mover`'s.
+    public async storeMovedEvent(calendarId: string, ics: string, mover: User): Promise<CalendarEvent> {
+        return events.addResource(this, calendarId, parseResource(ics), mover);
     }
 
     // A whole `.ics` into one calendar of this Home, each series written through the store a device sync takes.

@@ -275,17 +275,17 @@ export function cutGuestCopy(resource: ICAL.Component, fromKey: string): void {
     if (master) setProperty(master, rawProperty(EIGEN.guestCut, fromKey));
 }
 
-// A split's later half: the file under a fresh UID and fresh ids. An RDATE's date stays with the earlier half alone, or
-// a client would show it twice.
-export function copyResource(resource: ICAL.Component): ICAL.Component {
+// The file under a fresh UID and fresh ids, without the properties `dropped` names: a split's later half, or a series
+// moved to another owner.
+export function copyResource(resource: ICAL.Component, dropped: readonly string[]): ICAL.Component {
     const copy = new ICAL.Component(structuredClone(resource.toJSON()));
     const uid = crypto.randomUUID();
     for (const vevent of copy.getAllSubcomponents('vevent')) {
+        keepProperties(vevent, (prop) => !dropped.includes(prop.name));
         setProperty(vevent, textProperty('uid', uid));
         setProperty(vevent, rawProperty(EIGEN.eventId, crypto.randomUUID()));
         for (const stamp of vevent.getAllProperties(EIGEN.exdate))
             stamp.setParameter(EIGEN.eventId, crypto.randomUUID());
-        vevent.removeAllProperties('rdate');
     }
     return copy;
 }

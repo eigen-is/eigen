@@ -69,8 +69,8 @@ export function editSeries(
         dates: series.dates.filter((date) => !once && later.has(date.recurrenceDate ?? '')),
     };
     const gone = new Map(keys.filter((date) => once || !later.has(date)).map((date) => [date, null]));
-    const copy = copyResource(file);
-    if (once) for (const vevent of copy.getAllSubcomponents('vevent')) vevent.removeAllProperties('rrule');
+    // An RDATE's date stays with the earlier half alone, or a client would show it twice.
+    const copy = copyResource(file, once ? ['rdate', 'rrule'] : ['rdate']);
     const edits = seriesEdits(master, rest, walked, at, patch, ctx, gone);
     return took('this-and-following', cut, { file: copy, edits });
 }

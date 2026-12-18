@@ -109,7 +109,8 @@ const CreateEventSchema = t.Object({
     etag: LoadedEtag,
 });
 
-const UpdateEventSchema = t.Object({
+// What an update may change, and a move to another calendar too.
+const EventFieldsSchema = {
     title: t.Optional(t.String(FREE_TEXT)),
     startTime: t.Optional(t.Date()),
     endTime: t.Optional(t.Date()),
@@ -121,12 +122,16 @@ const UpdateEventSchema = t.Object({
     status: t.Optional(EventStatusSchema),
     data: t.Optional(t.Nullable(EventDataSchema)),
     etag: LoadedEtag,
-    ...SeriesScopeSchema,
-});
+};
 
+const UpdateEventSchema = t.Object({ ...EventFieldsSchema, ...SeriesScopeSchema });
+
+// A move takes the whole series, with the fields typed beside it measured from the date the user opened.
 const MoveEventSchema = t.Object({
+    ...EventFieldsSchema,
+    occurrence: SeriesScopeSchema.occurrence,
     targetCalendarId: t.String(TEXT),
-    etag: LoadedEtag,
+    targetOwnerId: t.Optional(t.String(TEXT)),
 });
 
 const UpdateSharedCalendarSchema = t.Object({
@@ -276,17 +281,22 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
         { query: t.Object({ etag: LoadedEtag, ...SeriesScopeSchema }), auth: true },
     )
 
-    // The server moves the event, so the move keeps the organizer link, the timezone and the data a client cannot
-    // send again, and it declines nothing.
+    // Within one Home the rows move, so the move keeps the organizer link and the data a client cannot send again, and
+    // declines nothing. To another owner the series is copied there and then deleted here.
     .put(
         '/calendar/:ownerId/calendars/:calId/events/:id/move',
         async ({ params, body, user }): Promise<CalendarEvent> => {
             requireNonGuest(user);
+            const { targetCalendarId, targetOwnerId = params.ownerId, etag, ...input } = body;
             const { calendar, permission } = await checkCalendarAccess(user, params.ownerId, params.calId);
             if (permission !== 'write') throw new ApiError(403, 'Write permission required');
-            const target = await checkCalendarAccess(user, params.ownerId, body.targetCalendarId);
+            const target = await checkCalendarAccess(user, targetOwnerId, targetCalendarId);
             if (target.permission !== 'write') throw new ApiError(403, 'Write permission required');
-            return calendar.moveEvent(params.calId, params.id, body.targetCalendarId, body.etag);
+            if (targetOwnerId === params.ownerId) {
+                return calendar.moveEvent(params.calId, params.id, targetCalendarId, etag, input, user);
+            }
+            const to = { ownerId: targetOwnerId, calendarId: targetCalendarId };
+            return calendar.moveToOwner(params.calId, params.id, to, input, user, etag);
         },
         { body: MoveEventSchema, auth: true },
     )

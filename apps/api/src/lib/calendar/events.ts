@@ -1,6 +1,7 @@
-// Creating, editing and deleting events for a Calendar. An edit changes the stored iCalendar file and then tells the
-// other side: guests hear about an invitation or a cancellation, and the organizer hears about an answer. Calendar
-// hands its event changes to it, so the routes and the invitation code share one path.
+// Creating, editing, moving and deleting events for a Calendar. An edit changes the stored iCalendar file and then
+// tells the other side: guests hear about an invitation or a cancellation, and the organizer hears about an answer. A
+// move to another owner's calendar hands a copy to that owner's Home through the home relay. Calendar hands its event
+// changes to it, so the routes and the invitation code share one path.
 
 import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, RecurrenceScope, SeriesScope } from '@workspace/lib/types/calendar';
@@ -8,20 +9,24 @@ import { SSEventType } from '@workspace/lib/types/sse';
 import { and, eq } from 'drizzle-orm';
 import type ICAL from 'ical.js';
 import { ApiError } from '../core';
+import { askHome } from '../home/home-relay';
 import {
     applyEdits,
     buildResource,
+    copyResource,
     cutGuestCopy,
     keepOrganizers,
     parseResource,
     raisedSequence,
     revisionAfter,
+    serializeResource,
     storedRecurrenceIds,
     storedRevisions,
     userStampsOf,
 } from '../ical';
 import type { EventPatch, Revision, WriteContext } from '../ical/ical-component';
 import type { RecurrenceId } from '../ical/ical-parse';
+import { EIGEN } from '../ical/ical-parse';
 import { parseRecurrenceKey } from '../ical/wall-clock';
 import type { User } from '../user';
 import { calendarPersonOf } from '../user/references';
@@ -68,29 +73,38 @@ export async function createEvent(
     if (input.recurrenceDate && !recurrenceDate) throw new ApiError(400, 'Invalid occurrence date');
     // Looked up before the lock, so no other write waits on the users database.
     const args = { ...input, recurrenceDate, data: await stampPeople(input.data, new Map()) };
+    validateEventInput(args);
+    const uid = args.uid || crypto.randomUUID();
+    const event = eventForResource({ id: crypto.randomUUID(), calendarId, uid, input: args, now: new Date() });
+    return addResource(calendar, calendarId, buildResource([event]), user);
+}
 
+// A new file in one calendar of this Home, such as an event made here or a series moved here from another owner. The
+// Home organizes what has guests, and they hear of it as new.
+export async function addResource(
+    calendar: Calendar,
+    calendarId: string,
+    resource: ICAL.Component,
+    user?: User,
+): Promise<CalendarEvent> {
     // The checks that decide which resource is written run inside the lock.
-    const { created, before, after } = await calendar.writeLock.run(async () => {
+    const after = await calendar.writeLock.run(async () => {
         // A resource under a calendar nobody owns any more would dangle on its foreign key.
         if (!calendar.calendarRow(calendarId)) throw new ApiError(404, 'Calendar not found');
-        validateEventInput(args);
-        // Eigen mints every name it writes: a UID is its author's string and may carry `/`, `..` or quotes.
-        const uri = `${crypto.randomUUID()}.ics`;
-        const uid = args.uid || crypto.randomUUID();
-        if (uidHolder(calendar, calendarId, uid)) throw new ApiError(409, 'An event with this UID already exists');
-        const ctx = writeContext(true);
-        const event = eventForResource({ id: crypto.randomUUID(), calendarId, uid, input: args, now: ctx.now });
-        const resource = buildResource([event]);
-        keepOrganizers(resource, organizerOf(calendar.home, user), ctx);
+        keepOrganizers(resource, organizerOf(calendar.home, user), writeContext(true));
         const prepared = prepareResource(calendarId, resource, null);
-        await calendar.writeResource({ calendarId, uri, prepared, creditBytes: 0 });
-        const created = requireEvent(calendar, event.id);
-        return { created, before: null, after: { master: created, dates: [] } };
+        if (uidHolder(calendar, calendarId, prepared.uid)) {
+            throw new ApiError(409, 'An event with this UID already exists');
+        }
+        // Eigen mints every name it writes: a UID is its author's string and may carry `/`, `..` or quotes.
+        await calendar.writeResource({ calendarId, uri: `${crypto.randomUUID()}.ics`, prepared, creditBytes: 0 });
+        const [lead] = prepared.rows.filter((row) => !row.parentEventId);
+        return seriesOf(calendar, requireEvent(calendar, lead.id));
     });
 
     calendar.announce(SSEventType.CALENDAR_EVENT_CREATED, calendarId);
-    if (user && !created.invitation) tellGuests(calendar.home, user, before, after).catch(console.error);
-    return created;
+    if (user && !after.master.invitation) tellGuests(calendar.home, user, null, after).catch(console.error);
+    return after.master;
 }
 
 export async function updateEvent(
@@ -102,11 +116,9 @@ export async function updateEvent(
     expectedEtag?: string,
 ): Promise<CalendarEvent> {
     const { scope, occurrence, ...fields } = input;
-    // Every address the stored series lists, on any of its dates, keeps the person stamp it carries there.
-    const resource = resourceOf(calendar, id);
-    const data = await stampPeople(fields.data, userStampsOf(resource && storedComponent(calendar, resource)));
+    const patch = await stamped(calendar, id, fields);
     const written = await calendar.writeLock.run(() =>
-        writeSeries(calendar, calendarId, id, { scope, occurrence }, { ...fields, data }, user, expectedEtag),
+        writeSeries(calendar, calendarId, id, { scope, occurrence }, patch, user, expectedEtag),
     );
     if (written.changed) {
         calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
@@ -142,24 +154,23 @@ export async function deleteEvent(
     calendar.announce(SSEventType.CALENDAR_EVENT_DELETED, calendarId);
 }
 
-// Re-home a resource inside this Home: one transaction, so the rows keep their identity and no window shows
-// the event in both calendars.
+// Re-home a series inside this Home: the fields typed beside the move are written first, as "all" writes them, then
+// one transaction moves the rows, so they keep their identity and no window shows the event in both calendars.
 export async function moveEvent(
     calendar: Calendar,
     calendarId: string,
     id: string,
     targetCalendarId: string,
     expectedEtag?: string,
+    input: EventPatchRequest = {},
+    user?: User,
 ): Promise<CalendarEvent> {
+    const { occurrence, ...fields } = input;
+    const patch = Object.keys(fields).length ? await stamped(calendar, id, fields) : null;
     const moved = await calendar.writeLock.run(async () => {
-        const existing = eventById(calendar, id);
-        if (!existing || existing.calendarId !== calendarId) throw new ApiError(404, 'Event not found');
-        if (existing.parentEventId) throw new ApiError(400, 'Cannot move a single recurrence occurrence');
-        if (targetCalendarId === calendarId) return false;
+        const resource = movable(calendar, calendarId, id, expectedEtag);
+        if (targetCalendarId === calendarId) return null;
         if (!calendar.calendarRow(targetCalendarId)) throw new ApiError(404, 'Calendar not found');
-        const resource = resourceOf(calendar, id);
-        if (!resource) throw new ApiError(404, 'Event not found');
-        assertEtag(resource, expectedEtag);
         // The target holding this UID would throw on its UNIQUE index.
         if (uidHolder(calendar, targetCalendarId, resource.uid)) {
             throw new ApiError(409, 'The target calendar already holds this event');
@@ -167,6 +178,7 @@ export async function moveEvent(
         // A name the target already holds becomes a fresh one, or the move would collide on (calendarId, uri).
         const taken = !!davStore.getResourceMeta(calendar, targetCalendarId, resource.uri);
         const targetUri = taken ? `${crypto.randomUUID()}.ics` : resource.uri;
+        const written = patch && (await writeSeries(calendar, calendarId, id, { occurrence }, patch, user));
 
         calendar.db.transaction((tx) => {
             const sourceCtag = calendar.bumpCtag(tx, calendarId);
@@ -190,14 +202,74 @@ export async function moveEvent(
                 .where(eq(schema.events.resourceId, resource.id))
                 .run();
         });
-        return true;
+        return { written };
     });
 
     if (moved) {
         calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
         calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, targetCalendarId);
+        if (moved.written?.changed) tellAll(calendar, user, moved.written);
     }
     return requireEvent(calendar, id);
+}
+
+// A series moved to another owner's calendar: its file with the typed fields applied as "all" applies them, under a
+// new UID and ids, stored by the target Home, then deleted here with the etag it was read at. The Homes are locked one
+// after the other, never both at once, so two opposite moves can't wait on each other.
+export async function moveToOwner(
+    calendar: Calendar,
+    calendarId: string,
+    id: string,
+    target: { ownerId: string; calendarId: string },
+    input: EventPatchRequest,
+    user: User,
+    expectedEtag?: string,
+): Promise<CalendarEvent> {
+    const { occurrence, ...fields } = input;
+    const patch = Object.keys(fields).length ? await stamped(calendar, id, fields) : null;
+    const key = occurrence === undefined ? null : parseRecurrenceKey(occurrence);
+    if (occurrence !== undefined && !key) throw new ApiError(400, 'Invalid occurrence date');
+    const { ics, etag } = await calendar.writeLock.run(async () => {
+        const resource = movable(calendar, calendarId, id, expectedEtag);
+        const series = seriesOf(calendar, requireEvent(calendar, id));
+        const file = storedComponent(calendar, resource);
+        const { invitation } = series.master;
+        if (patch && !invitation) {
+            const { edits } = editSeries(file, series, 'all', key, patch, writeContext(true));
+            if (edits) applyEdits(file, edits);
+        }
+        // The Home that stores the copy organizes it, and someone else's invitation goes without its guests.
+        const dropped = ['organizer', EIGEN.organizerEvent, EIGEN.organizerUser, ...(invitation ? ['attendee'] : [])];
+        return { ics: serializeResource(copyResource(file, dropped)), etag: resource.etag };
+    });
+    const moved = await askHome(target.ownerId, 'calendar:moved-in', {
+        calendarId: target.calendarId,
+        ics,
+        mover: user,
+    });
+    await deleteEvent(calendar, calendarId, id, user, etag);
+    return moved;
+}
+
+// Caller holds the write lock: the stored file of a series a move may take, judged against the etag the client loaded.
+function movable(calendar: Calendar, calendarId: string, id: string, expectedEtag?: string): StoredResource {
+    const existing = eventById(calendar, id);
+    if (!existing || existing.calendarId !== calendarId) throw new ApiError(404, 'Event not found');
+    if (existing.parentEventId) throw new ApiError(400, 'Cannot move a single recurrence occurrence');
+    const resource = resourceOf(calendar, id);
+    if (!resource) throw new ApiError(404, 'Event not found');
+    assertEtag(resource, expectedEtag);
+    return resource;
+}
+
+// Every address the stored series lists, on any of its dates, keeps the person stamp it carries there. Looked up
+// before the lock, so no other write waits on the users database.
+async function stamped(calendar: Calendar, id: string, fields: EventPatchRequest): Promise<EventPatch> {
+    const resource = resourceOf(calendar, id);
+    return {
+        ...fields,
+        data: await stampPeople(fields.data, userStampsOf(resource && storedComponent(calendar, resource))),
+    };
 }
 
 // The stored component of a resource: the bytes are the truth, so every path that parses them reads them itself.
