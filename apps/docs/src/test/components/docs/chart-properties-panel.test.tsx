@@ -308,6 +308,34 @@ test("the sample's colors are Automatic, and a picked color and a Stacking pick 
     expect(spec()?.plots.column.stacking).toBe('none');
 });
 
+// A node has no id, and both charts start from the sample, so their series share their ids.
+test("the picked series stays through an edit around its chart and a peer's, and another chart starts at All series", async () => {
+    const { doc, editor, spec } = await mount();
+    await choose('Series', 'Hot star');
+    await choose('Axis', 'Right axis');
+    expect(spec()?.series['s-3'].yAxis).toBe('y2');
+    expect(row('Series').textContent).toBe('Hot star');
+    await act(async () => {
+        editor.view.dispatch(editor.state.tr.insert(0, editor.schema.nodes['paragraph'].create()));
+    });
+    expect(row('Series').textContent).toBe('Hot star');
+
+    const peerDoc = new Y.Doc();
+    Y.applyUpdate(peerDoc, Y.encodeStateAsUpdate(doc));
+    peerDoc.getXmlFragment('default').insert(0, [new Y.XmlElement('paragraph')]);
+    const before = editor.state.selection.from;
+    await act(async () => Y.applyUpdate(doc, Y.encodeStateAsUpdate(peerDoc), 'remote'));
+    expect(editor.state.selection.from).toBe(before + 2);
+    expect(row('Series').textContent).toBe('Hot star');
+
+    await act(async () => {
+        editor.commands.setTextSelection(1);
+        editor.commands.insertChart('column');
+    });
+    expect(editor.state.selection.from).toBe(1);
+    expect(row('Series').textContent).toBe('All series');
+});
+
 test('Edit data saves the grid as one undo step', async () => {
     const { undoManager, spec } = await mount();
     await click(button(document.body, 'Edit data'));
