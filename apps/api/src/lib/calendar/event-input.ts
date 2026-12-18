@@ -6,6 +6,7 @@ import { normalizeTimezone } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, EventData } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { cleanAddress, PERSON_REFUSALS, wireAddress } from '@workspace/lib/validation';
+import ICAL from 'ical.js';
 import { RRule } from 'rrule';
 import { ApiError } from '../core';
 import type { EventToBuild } from '../ical/ical-component';
@@ -18,8 +19,10 @@ import type { AttendeeInput, CreateEventArgs, EventDataInput } from './types';
 export function validateEventInput(input: { rrule?: string | null; startTime: Date; endTime: Date }): void {
     const rruleStr = input.rrule ?? null;
     if (rruleStr) {
+        // The file is written through ical.js, which refuses values rrule reads, such as a 40th day of the month.
         try {
             RRule.parseString(rruleStr);
+            ICAL.Recur.fromString(rruleStr);
         } catch {
             throw new ApiError(400, 'Invalid RRULE');
         }
