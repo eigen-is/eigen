@@ -6,67 +6,67 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ## [0.5.2] - 2026-12-18
 
-Teams can share a mailbox: give a team its own address, such as `support@`, and its members read and answer the mail together. When you're away yourself, Mail can reply for you. Admins can lock out someone who leaves and keep their files and mail, and look back at who signed in. Large mailboxes, drives and documents are faster, and several security issues are fixed, so update soon. After the update, everyone signs in once more.
+A team can have its own email address, such as `support@`, and a mailbox its members share: they answer as the team, and everyone sees what was already answered. Mail can also reply for you while you're away. Admins can lock a person out without deleting their files and mail, and see who signed in. This release also fixes several security issues, so update soon. After the update, everyone signs in once more.
 
 ### Added
 
-- **Team mail addresses** — under **Team mail** in a team's settings, an admin picks **Copy to every member** or **Team mailbox**, one shared mailbox where members read, write and answer as the team, in Mail or in a mail app. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Email aliases for a team** — give a team up to 30 more addresses in Admin. Their mail arrives like the team's other mail, and a team mailbox can write from them. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Outside guests on a team's event** — a team with a mailbox invites them from its own address, and their answers show on the event. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Away reply** — in Space's **Mail** settings, write a message and pick the days, and each person who writes to your own address gets it once. It needs the spam filter. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Team mail addresses** — under **Team mail** in a team's settings, an admin gives the team its own address. Its mail goes to every member, or into one **Team mailbox** that the members read and answer together, in Mail or in a mail app. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Email aliases for a team** — in Admin, give a team up to 30 more addresses. Mail to them arrives like the team's other mail, and a team mailbox can write from them too. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Outside guests on a team's event** — a team with a mailbox invites guests outside Eigen from its own address. Their answers show on the event. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Away reply** — write a message in Space's **Mail** settings and pick the days you're away. Each person who writes to your own address gets it once. It needs the spam filter to be on. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Download a whole mailbox** — in Space's **Mail** settings, download your own mailbox or a team's as a zip of `.eml` files. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Mark as unread in Mail** — right-click a message or a selection, or open a message's **⋮** menu
-- **Zip files in Drive** — right-click a folder or a selection and choose **Download** for one zip, or **Compress** to keep the zip in Drive. Documents, boards and chats stay out
-- **Area charts** — plain, stacked or 100%, in Docs, Sheets, Slides and Vector, and in Word, Excel and PowerPoint files you import or download
-- **Security log** — sign-ins, password and 2FA changes and admin actions, a day at a time under **Security log** in Admin. The owner keeps it 30 to 365 days. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Deactivate a user in Admin** — locks a person out everywhere at once and keeps their files and mail, until you **Reactivate** them. New mail to their address is refused. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Sign out everywhere and Remove 2FA in Admin** — end a person's sessions and app passwords, or turn off 2FA for a member who lost their authenticator. A locked-out admin or owner uses `./eigen reset-2fa`. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Signed-in browsers in Space** — see each browser signed in to your account, with its IP address and the day it was last used, and sign out one or all the others. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Zip files in Drive** — right-click a folder or a selection and choose **Download** for one zip, or **Compress** to keep the zip in Drive. Eigen's own documents, boards and chats are left out
+- **Area charts** — a chart in Docs, Sheets, Slides and Vector can be an area chart: plain, stacked or 100%. Word, Excel and PowerPoint files keep them, coming in and going out
+- **Security log in Admin** — shows sign-ins, password and 2FA changes and admin actions, a day at a time. The owner keeps it for 30 to 365 days. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Deactivate a user in Admin** — locks a person out everywhere at once and keeps their files and mail. New mail to their address is refused until you **Reactivate** them. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Sign out everywhere and Remove 2FA in Admin** — end a person's browser sessions and app passwords, or turn 2FA off for a member who lost their authenticator. A locked-out admin or owner uses `./eigen reset-2fa`. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Signed-in browsers in Space** — see every browser signed in to your account, with its IP address and the day it was last used. Sign out one, or all the others. Thanks to [Tobias Sattler](https://github.com/seitsu)
 
 ### Changed
 
-- **Signing in again** — everyone signs in once more after this update, with their 2FA code also in a browser they trusted
-- **App passwords** — mail, calendar, contacts and file apps sign in with an app password only, also without 2FA. Make one under **Integrations** in Space
-- **Large mailboxes, drives, calendars and documents** — lists, search and sorting are faster, and moving, deleting or importing a lot at once no longer holds up the server for everyone
-- **The server after the update** — with Mail on it uses about 120 MB more memory, and each account builds new indexes once, which can take a few seconds
-- **Reading mail** — links open in a new tab, quoted text stands out, and plain-text mail keeps its blank lines and indents. A very heavy mail shows as plain text
-- **Replying in Mail** — the cursor is in your reply as it opens, and Enter in the quoted text lets you answer right there
-- **Mail to an unknown address** — another server that writes to an address nobody holds on your mail domain is refused at once, instead of the mail bouncing later. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **The From address in mail apps** — a mail app, printer or script can only send from the address it signs in with, or from an alias of the team mailbox it signs in to
-- **International addresses** — guests, contacts and invitations work with an address such as `zoe@münchen.de`. A share made to its `xn--` form no longer reaches that guest, so share it again
-- **Editing events in Calendar** — click an open event again to edit it. **Edit event** asks before it emails guests, and **Delete event** says who is told
-- **Changes in Drive** — rename, move, trash, restore and delete show in the list at once, and a link to a folder opens faster
-- **Vertical alignment in Sheets** — a cell without its own alignment sits at the bottom, as in Excel and Google Sheets. Such cells in existing spreadsheets move down
+- **Signing in again** — everyone signs in once more after this update. A browser you trusted asks for your 2FA code again too
+- **App passwords** — mail, calendar, contacts and file apps sign in with an app password only, also when your account has no 2FA. Make one under **Integrations** in Space
+- **Large mailboxes, drives, calendars and documents** — lists, search and sorting are faster, and typing in a very large document no longer stalls. Moving, deleting or importing a lot at once no longer holds up the server for everyone else
+- **The server after the update** — with Mail on, the server uses about 120 MB more memory. Each account can take a few seconds to open the first time after the update
+- **Reading mail** — a link in a mail opens in a new tab, and quoted text is grey with a line at its left. Plain-text mail keeps its blank lines and indents
+- **Replying in Mail** — a reply opens with the cursor in it, so you can type at once. Press Enter inside the quoted text to answer between the lines
+- **Mail to an unknown address** — when another server sends mail to an address that nobody has on your mail domain, it is refused at once instead of bouncing later. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **The From address in mail apps** — a mail app, printer or script can only send from the address it signs in with. One that signs in to a team mailbox can also send from the team's aliases
+- **International addresses** — an address such as `zoe@münchen.de` works for a guest's sign-in, on a contact and in an invitation. A share made with its `xn--` spelling, `zoe@xn--mnchen-3ya.de`, no longer reaches that guest, so share it again
+- **Editing events in Calendar** — click an open event again to edit it. **Edit event** asks before it emails your guests, and **Delete event** says who will be told
+- **Changes in Drive** — a rename, move, trash, restore or delete shows in the list at once. A link to a folder opens faster
+- **Vertical alignment in Sheets** — text sits at the bottom of a cell unless you set its vertical alignment, as in Excel and Google Sheets. In existing spreadsheets such text moves down
 - **Bar charts** — a bar chart saved before this update shows "This chart can't be shown" and must be made again
-- **Settings in Space and Admin** — each setting is one row, in clear groups. Admin's sidebar is grouped too, and **Backups** and **Landing page** have pages of their own
+- **Settings in Space and Admin** — each setting has a row of its own, in clear groups. Admin's sidebar is grouped too, and **Backups** and **Landing page** have their own pages
 
 ### Fixed
 
-- **Repeating events in Calendar** — moving a series, also to someone else's calendar, or changing **This and following events** keeps the occurrences you changed, and **Does not repeat** ends the series. Guests of a single occurrence hear about changes
-- **Dates in Calendar** — an event over several days keeps its length when you change its start, dates before 1970 show their events, and today moves along at midnight
-- **Invitations in Mail** — an invitation that doesn't list you, such as one sent to a mailing list, stays an email and no longer lands on your calendar
-- **Drafts in Mail** — a draft opens with what was saved last, also after a reload, and one you delete stays in Trash
-- **Sending and opening mail** — **Send** waits until every attachment is in, Mail names the recipients the mail server turned down, and a mail that doesn't open says why. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Mail folders** — Sent, Drafts and the other standard folders come back when a mail app deleted them, and mail in a folder deleted there no longer shows in search or counts toward your storage. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Edits that stopped saving** — after the server fails on an edit, the tab reconnects and sends it again, where that edit and every later one was lost
-- **Damaged documents** — a document with part of its data unreadable offers its versions, where it opened without that part and the next save deleted it
-- **Crashes and restarts** — a file you were moving, trashing or restoring when the server crashed is back where it was, and a restart first gives running work up to 10 seconds to finish
-- **Sharing** — a new role on a folder takes effect at once in files people have open, and team files shared with you by name show in **Shared with me**. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Excel files in Sheets** — a workbook opens on its first sheet, one from Google Sheets keeps its column widths, and formulas read dates written as text
-- **Large spreadsheets** — a find where most cells match no longer crashes, and the tab's memory no longer keeps growing while you edit
-- **Older messages in Chat** — scrolling up keeps loading them and keeps your place, where it stopped after one batch
-- **Errors in forms** — most fields stop at their limit, a wrong password or taken username shows under its field, and settings that fail to load say so. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Guests who sign out** — are deleted only after the days set in **Guest access**, where Eigen could delete them the next day
-- **After a password reset** — connected mail apps are disconnected, and trusted browsers ask for the 2FA code again. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Repeating events in Calendar** — moving a series, or changing **This and following events**, keeps the occurrences you changed or deleted. **Does not repeat** stops a series from repeating. Someone invited to a single occurrence hears when it changes or is canceled
+- **Dates in Calendar** — an event over several days keeps its length when you change its start date. Days before 1970 show their events, and a calendar left open overnight marks the new day as today
+- **Invitations in Mail** — an invitation that doesn't name you as a guest, such as one sent to a mailing list, stays an email. It no longer lands on your calendar
+- **Drafts in Mail** — a draft opens with what was saved last, also after a reload. A deleted draft stays in Trash instead of coming back
+- **Sending and opening mail** — **Send** waits until every attachment has uploaded. Mail names the recipients that the mail server turned down, and a mail that doesn't open says why. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Mail folders** — Sent, Drafts and the other standard folders come back after a mail app deleted them. Mail from a folder you deleted in a mail app no longer shows in search or counts toward your storage. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Edits that stopped saving** — after the server fails on an edit, the tab reconnects and sends it again. Before, that edit and every later one from the tab went unsaved
+- **Damaged documents** — a document with part of its saved data unreadable offers its saved versions. It used to open without that part, and the next save deleted it
+- **Crashes and restarts** — after a server crash, a file you were moving, trashing or restoring is back where it was. A restart first gives work in progress up to 10 seconds to finish
+- **Sharing** — when you change someone's role on a shared folder, it takes effect at once in the files they have open. A team's file that someone shares with you by name shows in **Shared with me**. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Excel files in Sheets** — an imported workbook opens on its first sheet, and one downloaded from Google Sheets keeps its column widths. Formulas read a date written as text, such as "January 1 2026"
+- **Large spreadsheets** — a find that matches most cells of a big sheet no longer crashes. The tab's memory no longer keeps growing while you edit a large sheet
+- **Older messages in Chat** — scrolling up keeps loading older messages and keeps your place. It used to stop after the first batch
+- **Errors in forms** — most text fields stop at the length the server accepts, instead of failing after you click the button. A settings page that fails to load says so. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Guests who sign out** — a guest who signs out keeps their account for the days set in **Guest access**. Before, Eigen could delete it the next day
+- **After a password reset** — mail apps that were still connected are cut off, and a browser you trusted asks for the 2FA code again. Thanks to [Tobias Sattler](https://github.com/seitsu)
 
 ### Security
 
-- **S3 secrets** — a saved secret is never shown again, and team members can no longer read a team mount's, which the fix in 0.3.3 missed. Only the owner backs up or downloads a team
-- **Teams and roles** — a member can no longer read every team's name and every member's address and role through the API
-- **Signed-in browsers** — a website on a sibling subdomain of your server can no longer act as the person signed in
-- **Guests and removed editors** — a guest can't take another person's name, and an editor can no longer keep access to a document's inner files after you remove them
-- **Chats** — someone who can only read a chat can no longer download its saved versions, which hold whispers and deleted messages, and nobody can delete a file you posted by naming it in their own message
-- **Crafted mails and requests** — a mail whose text, links, pictures or formatting are written to overload the server no longer holds it up for everyone, and refused requests no longer raise a client's rate limit
+- **S3 secrets** — a saved S3 secret is never shown again. Members of a team can no longer read the secret of the team's S3 storage, which the fix in 0.3.3 missed
+- **Backups of a team** — only the owner makes or downloads a team's backup, because it holds the secret of the team's S3 storage
+- **Websites on your domain** — a website on another subdomain of your domain, such as a login system's, can no longer act as the person signed in to Eigen
+- **Guests and removed editors** — a guest can no longer give themselves another name, such as a colleague's. An editor who may not share a document could share the file it is stored in, and read on after you removed them. That no longer works
+- **Chats** — someone who reads a chat only because it is open to everyone, and can't write in it, can no longer download its saved versions, which hold whispers and deleted messages. Deleting a message no longer deletes a file another message still shows
+- **Crafted mails and requests** — a mail whose text, links, pictures or formatting are written to overload the server no longer holds it up for everyone. A client can no longer raise its own rate limit with requests the server refuses
 - **Images over WebDAV** — a cache in front of your server, such as a CDN, is no longer told to keep private images for a year. If you run one, empty it once after updating
 
 ## [0.5.1] - 2026-12-09
