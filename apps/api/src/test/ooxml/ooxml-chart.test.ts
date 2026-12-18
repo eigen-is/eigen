@@ -25,7 +25,6 @@ import {
     chartCost,
     chartPart,
     droppedChart,
-    hasColumnsOnBothAxes,
     readChart,
     readChartPartLook,
 } from '../../lib/ooxml/ooxml-chart';
@@ -834,11 +833,32 @@ describe('a combo', () => {
         expect(spec(space(areas([one(0)]) + lines([one(1)]) + AXES)).chart.blanks).toBe('gap');
     });
 
-    test('columns on both value axes are told apart from columns on one, which Office does not overlap', () => {
-        const both = spec(space(columns([one(0)]) + columns([one(1)], { axis: 4 }) + TWO_AXES));
-        const mixed = spec(space(columns([one(0)]) + lines([one(1)], { axis: 4 }) + TWO_AXES));
-        expect([hasColumnsOnBothAxes(both), hasColumnsOnBothAxes(mixed)]).toEqual([true, false]);
+    const GONE_SECOND = category(1) + value(2) + category(3) + value(4, { ...MAX, inner: '<c:delete val="1"/>' });
+
+    test('columns in two groups count as simplified, since Office draws one group over the other', () => {
+        const simplified = (plot: string) => {
+            const result = read(space(plot));
+            return 'spec' in result && result.simplified;
+        };
+        const both = columns([one(0)]) + columns([one(1)], { axis: 4 });
+        expect(simplified(both + TWO_AXES)).toBe(true);
+        expect(simplified(both + GONE_SECOND)).toBe(true);
+        expect(simplified(columns([one(0)]) + lines([one(1)], { axis: 4 }) + TWO_AXES)).toBe(false);
+        expect(simplified(columns([one(0)]) + columns([], { axis: 4 }) + lines([one(1)], { axis: 4 }) + TWO_AXES)).toBe(
+            false,
+        );
     });
+
+    test.each(['stacked', 'percentStacked'])(
+        'two %s groups of one type read on two axes but not on one',
+        (grouping) => {
+            for (const of of [columns, areas]) {
+                const both = of([one(0)], { grouping }) + of([one(1)], { axis: 4, grouping });
+                expect(axesOf(spec(space(both + TWO_AXES)))).toEqual({ 'x-0': 'y', 'x-1': 'y2' });
+                refused(both + GONE_SECOND);
+            }
+        },
+    );
 
     const MIX = columns([one(0)]) + lines([one(1)], { axis: 4 });
     const BAR = { dir: 'bar' };

@@ -47,12 +47,7 @@ import type { Book } from '@workspace/sheet/engine';
 import { BLANK_SHEET_ID, engineBook, loadBook } from '@workspace/sheet/engine';
 import { clampTextSize, DEGREE, solidFillXml } from './drawingml';
 import { A_NS, C_NS, EMU_PER_POINT, R_NS } from './ooxml';
-import {
-    hasColumnsOnBothAxes,
-    LEGEND_BY_POSITION,
-    PLACEMENT_BY_CROSS_BETWEEN,
-    STACKING_BY_GROUPING,
-} from './ooxml-chart';
+import { LEGEND_BY_POSITION, PLACEMENT_BY_CROSS_BETWEEN, STACKING_BY_GROUPING } from './ooxml-chart';
 
 // The chart's own box in px, which Eigen lays it out in, and how many EMU one of those px is in the file. Text sizes
 // and line widths scale by it, so a chart drawn smaller or larger than its box keeps Eigen's proportions.
@@ -116,7 +111,8 @@ export function chartLookSimplified(look: ChartLook, layer?: { angle: number; op
 // Whether Office draws the chart's values differently, or the reader reads them back so: columns on both value axes,
 // which Office draws over each other, or every series on the second one, which comes back on the first.
 export function chartAxesSimplified(spec: ChartSpec): boolean {
-    return hasColumnsOnBothAxes(spec) || writtenAxes(spec)[0] === 'y2';
+    const columns = chartSeriesGroups(spec).filter(({ type }) => type === 'column');
+    return columns.length > 1 || writtenAxes(spec)[0] === 'y2';
 }
 
 export function writeChart(
