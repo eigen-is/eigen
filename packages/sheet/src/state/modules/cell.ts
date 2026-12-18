@@ -179,7 +179,7 @@ export function selectionName(context: Context): string {
 
 // The cells a reference in the grid's UI covers, such as a link, a list's source or a highlighted range, on the book's
 // sheets: a whole column or row stops at the end of the grid its sheet shows. null when it names no sheet.
-export function referenceRange(ctx: Context, text: string): FormulaDependency | null {
+export function referenceRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, text: string): FormulaDependency | null {
     const named = sheetNames(ctx.book);
     const range = resolveCellRange((name) => findSheetByName(named, name), text, ctx.currentSheetId);
     const sheet = range && ctx.book.sheet(range.sheetId);

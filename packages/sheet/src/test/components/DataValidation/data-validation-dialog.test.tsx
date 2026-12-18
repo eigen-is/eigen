@@ -126,7 +126,7 @@ test('a refused value keeps the dialog open, says why, and keeps what was typed 
     await dialog.type('Value 2', '0');
     await dialog.click('Apply');
     expect(dialog.dialogs()).toHaveLength(1);
-    expect(problemOf(dialog.field('Value 2'))).toBe('The value 2 cannot be less than the value 1');
+    expect(problemOf(dialog.field('Value 2'))).toBe('The second value must be at least the first');
     expect(dialog.field('Value 2').value).toBe('0');
     expect(rules(dialog)).toEqual({ v: { ranges: [{ row: [0, 9], column: [1, 1] }], order: 'a0', rule: NUMBER } });
     expect(dialog.context().warning).toBeUndefined();

@@ -110,6 +110,7 @@ test('the rule that wins is first, with what it says and its ranges', async () =
         ['Greater than 2', 'B1:B4, B7'],
         ['Greater than 1', 'A1:A4'],
     ]);
+    expect(panel.find('p').textContent).toBe('The top rule wins. Marked rules are on the selected cells.');
 });
 
 test('a validation rule says its type and its condition, and has no order to change', async () => {
@@ -137,6 +138,7 @@ test('a validation rule says its type and its condition, and has no order to cha
         'Drop-down: Open, Done',
     ]);
     expect(() => panel.button('Move up', 0)).toThrow();
+    expect(panel.find('p').textContent).toBe('Marked rules are on the selected cells.');
 });
 
 test('only the rows on the selection are marked, and a new selection scrolls the first into view', async () => {

@@ -29,6 +29,19 @@ export type ValidationDraft = {
     hintValue: string;
 };
 
+export const COMMA_MESSAGE = "An option can't contain a comma";
+
+// Why the values of a condition are refused.
+const VALUE_REFUSALS = {
+    both: 'Enter both values',
+    number: 'Enter a number',
+    length: 'Enter a whole number, 0 or more',
+    text: 'Enter some text',
+    date: 'Select a date',
+    order: 'The second value must be at least the first',
+    dateOrder: 'The second date must not be before the first',
+} as const;
+
 const MAX_OPTIONS = 50;
 const MAX_MISFITS = 1000;
 // What one look over a rule's cells reads, as a rule may cover a column of a million.
@@ -111,7 +124,7 @@ export function validationRule(
 
 // The cells that hold a value the rule refuses, and whether there may be more than it gives.
 export function misfits(
-    ctx: Context,
+    ctx: Pick<Context, 'book' | 'currentSheetId'>,
     ranges: readonly Rect[],
     rule: DataValidationRule,
 ): { cells: readonly { r: number; c: number }[]; more: boolean } {
@@ -145,7 +158,7 @@ function typedRule(
         const named = new Set(options.map((option) => option.trim()).filter((option) => option !== ''));
         if (named.size === 0) return 'Add at least one option';
         const list = [...named].join(',');
-        if (options.some((option) => option.includes(','))) return "An option can't contain a comma";
+        if (options.some((option) => option.includes(','))) return COMMA_MESSAGE;
         return iscelldata(list) ? "An option can't be a cell, such as A1" : listOf(list, several);
     }
     const rule = { type, type2, value1, value2 };
@@ -159,36 +172,29 @@ function listOf(value1: string, several: boolean): DataValidationRule {
 // What is wrong with the values a rule compares against, such as a text to include that is empty or a range that ends
 // below its start, or undefined when the rule can be saved.
 export function validationValueProblem({ type, type2, value1, value2 }: DataValidationRule): string | undefined {
-    const v1 = !Number.isNaN(parseFloat(value1));
-    const v2 = !Number.isNaN(parseFloat(value2));
-    if (type === 'dropdown') {
-        if (!value1) return 'The drop-down list option cannot be empty';
-    } else if (type === 'checkbox') {
-        if (!value1 || !value2) return 'Checkbox content cannot be empty';
-    } else if (type === 'number' || type === 'number_integer' || type === 'number_decimal') {
-        if (!v1) return 'The value entered is not a numeric type';
-        if (type2 === 'between' || type2 === 'notBetween') {
-            if (!v2) return 'The value entered is not a numeric type';
-            if (Number(value2) < Number(value1)) return 'The value 2 cannot be less than the value 1';
-        }
-    } else if (type === 'text_content') {
-        if (!value1) return 'The text content cannot be empty';
-    } else if (type === 'text_length') {
-        if (!v1) return 'The value entered is not a numeric type';
-        if (!Number.isInteger(Number(value1)) || Number(value1) < 0)
-            return 'Text length must be an integer greater than or equal to 0';
-        if (type2 === 'between' || type2 === 'notBetween') {
-            if (!v2) return 'The value entered is not a numeric type';
-            if (!Number.isInteger(Number(value2)) || Number(value2) < 0)
-                return 'Text length must be an integer greater than or equal to 0';
-            if (Number(value2) < Number(value1)) return 'The value 2 cannot be less than the value 1';
-        }
-    } else if (type === 'date') {
-        if (!isdatetime(value1)) return 'The value entered is not a date type';
-        if (type2 === 'between' || type2 === 'notBetween') {
-            if (!isdatetime(value2)) return 'The value entered is not a date type';
-            if (dayjs(value1).diff(dayjs(value2)) > 0) return 'Date 2 cannot be less than date 1';
-        }
+    const { both, number, length, text, date, order, dateOrder } = VALUE_REFUSALS;
+    const values = type2 === 'between' || type2 === 'notBetween' ? [value1, value2] : [value1];
+    switch (type) {
+        case 'dropdown':
+            return value1 ? undefined : 'The drop-down list option cannot be empty';
+        case 'checkbox':
+            return value1 && value2 ? undefined : both;
+        case 'text_content':
+            return value1 ? undefined : text;
+        case 'number':
+        case 'number_integer':
+        case 'number_decimal':
+            if (!values.every(startsWithNumber)) return number;
+            break;
+        case 'text_length':
+            if (!values.every(isLength)) return length;
+            break;
+        case 'date':
+            if (!values.every((value) => isdatetime(value))) return date;
+            return values.length === 2 && dayjs(value1).isAfter(value2) ? dateOrder : undefined;
     }
-    return undefined;
+    return values.length === 2 && Number(value2) < Number(value1) ? order : undefined;
 }
+
+const startsWithNumber = (value: string) => !Number.isNaN(parseFloat(value));
+const isLength = (value: string) => startsWithNumber(value) && Number.isInteger(Number(value)) && Number(value) >= 0;

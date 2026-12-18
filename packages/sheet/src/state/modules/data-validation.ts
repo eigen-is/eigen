@@ -21,7 +21,10 @@ type CellValueForValidation = string | number | boolean | null | undefined;
 // paints. The rule keeps its object from version to version while nobody changes it.
 const lists = new WeakMap<DataValidationRule, { book: Book; items: ReadonlySet<string> }>();
 
-export function dropdownItems(ctx: Context, rule: DataValidationRule): ReadonlySet<string> {
+export function dropdownItems(
+    ctx: Pick<Context, 'book' | 'currentSheetId'>,
+    rule: DataValidationRule,
+): ReadonlySet<string> {
     const kept = lists.get(rule);
     if (kept?.book === ctx.book) return kept.items;
     const items = new Set<string>();
@@ -47,7 +50,12 @@ export function dropdownItems(ctx: Context, rule: DataValidationRule): ReadonlyS
 
 // A cell's value against its rule, held or typed: a list rule checks `display`, the text the cell shows, any other rule
 // the value.
-export function cellPassesRule(ctx: Context, rule: DataValidationRule, value: CellValueForValidation, display: string) {
+export function cellPassesRule(
+    ctx: Pick<Context, 'book' | 'currentSheetId'>,
+    rule: DataValidationRule,
+    value: CellValueForValidation,
+    display: string,
+) {
     const { type, type2, value1, value2 } = rule;
     if (type === 'dropdown') {
         const list = dropdownItems(ctx, rule);
