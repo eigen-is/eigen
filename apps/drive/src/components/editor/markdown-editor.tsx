@@ -11,7 +11,7 @@ import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table
 import Typography from '@tiptap/extension-typography';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { mathAsText } from '@workspace/lib/docs/eigendoc';
+import { EigenLink, mathAsText } from '@workspace/lib/docs/eigendoc';
 import { downloadBlob } from '@workspace/lib/download';
 import { Column, LeaveGuard } from '@workspace/ui/components/layout/app';
 import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-provider';
@@ -57,8 +57,9 @@ function useMarkdownExtensions(content: string) {
     return [
         StarterKit.configure({
             codeBlock: false,
-            link: { openOnClick: false },
+            link: false,
         }),
+        EigenLink.configure({ openOnClick: false }),
         Markdown.configure({
             html: true,
             tightLists: true,

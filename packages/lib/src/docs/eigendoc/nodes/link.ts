@@ -1,6 +1,6 @@
-// The Docs link mark, part of the schema the editor and the server's export share. In the editor it links a URL once a
-// space or Enter ends it, reading past a footnote's note, and it ends with its text, so what is typed after a link is
-// plain.
+// The link mark of every rich-text editor, such as Docs, where the server's export shares it, the light editor and
+// Drive's Markdown editor. It links a URL once a space or Enter ends it, reading past a footnote's note, and it ends
+// with its text, so what is typed after a link is plain.
 
 import { combineTransactionSteps, getChangedRanges } from '@tiptap/core';
 import type { LinkOptions } from '@tiptap/extension-link';
@@ -101,7 +101,20 @@ type EigenLinkOptions = LinkOptions & { remote: (tr: Transaction) => boolean };
 export const EigenLink = Link.extend<EigenLinkOptions>({
     clearable: false,
     addOptions() {
-        return { ...Link.options, remote: () => false };
+        return { ...Link.options, autolink: false, remote: () => false };
+    },
+    // With nothing selected, TipTap's only marks what is typed next, which a link that ends with its text would stop
+    // after one character. So the address goes in as the link's text.
+    addCommands() {
+        const commands = this.parent?.();
+        return {
+            ...commands,
+            setLink: (attributes) => (props) => {
+                if (!commands?.setLink?.(attributes)(props)) return false;
+                if (props.dispatch && props.tr.selection.empty) props.tr.insertText(attributes.href);
+                return true;
+            },
+        };
     },
     addProseMirrorPlugins() {
         return [autolink(this.type, this.options), ...(this.parent?.() ?? [])];

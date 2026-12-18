@@ -59,3 +59,16 @@ test.each([
     const url = 'https://eigen.is/docs';
     expect(typed([paragraph(text('See '))], end, [{ paste: url }, after])).toEqual([`${url} ${url}`]);
 });
+
+test('a link set with nothing selected inserts its address, and a refused address inserts nothing', () => {
+    const editor = new Editor({ extensions: getDocExtensions(), content: '<p>See</p>' });
+    editor.commands.setTextSelection(4);
+    expect(editor.commands.setLink({ href: 'javascript:alert(1)' })).toBe(false);
+    expect(editor.state.doc.textContent).toBe('See');
+    editor.commands.setLink({ href: 'https://eigen.is' });
+    editor.view.dispatch(editor.state.tr.insertText('.'));
+    const [, link, after] = editor.state.doc.firstChild?.children ?? [];
+    expect([link?.text, link?.marks[0]?.attrs['href']]).toEqual(['https://eigen.is', 'https://eigen.is']);
+    expect([after?.text, after?.marks]).toEqual(['.', []]);
+    editor.destroy();
+});

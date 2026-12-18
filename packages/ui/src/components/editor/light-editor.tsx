@@ -9,7 +9,7 @@ import type { Editor } from '@tiptap/react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
-import { mathAsText } from '@workspace/lib/docs/eigendoc';
+import { EigenLink, mathAsText } from '@workspace/lib/docs/eigendoc';
 import { useEffect, useRef } from 'react';
 import { isFilesOnlyClipboard } from '../../hooks/use-file-paste-target';
 import { cn } from '../../lib/utils';
@@ -67,12 +67,9 @@ export function LightEditor({
                 codeBlock: false,
                 code: false,
                 horizontalRule: false,
-                link: {
-                    autolink: true,
-                    openOnClick: true,
-                    HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' },
-                },
+                link: false,
             }),
+            EigenLink.configure({ HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' } }),
             ...(taskList ? [TaskList, TaskItem.configure({ nested: true })] : []),
             ...(leaveQuoteOnEnter ? [LeaveQuoteOnEnter] : []),
         ],

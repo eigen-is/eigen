@@ -1,6 +1,7 @@
 // Edit on a text file swaps in its editor with the focus in the text, so typing goes there at once: the code editor
 // for a .txt or source file, the rich editor for a .md. A later read that fails leaves the open file where it is.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import type { Editor } from '@tiptap/react';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -100,4 +101,18 @@ test('a file that is open keeps its editor when a later read fails', async () =>
     fileContent.error = new Error('offline');
     await editFile('notes.txt');
     expect(document.querySelector('.cm-content')?.textContent).toContain('first draft');
+});
+
+test('in a Markdown file, text typed after a pasted URL is no part of the link', async () => {
+    content = { content: 'first draft', etag: '"opened"', editMode: 'markdown' };
+    await editFile('notes.md');
+    const editable: (HTMLElement & { editor?: Editor }) | null = document.querySelector('.ProseMirror');
+    await act(async () => {
+        editable?.editor?.commands.selectAll();
+        editable?.editor?.commands.deleteSelection();
+        editable?.editor?.view.pasteText('https://eigen.is', new ClipboardEvent('paste'));
+        for (const char of '. More') editable?.editor?.view.dispatch(editable.editor.state.tr.insertText(char));
+    });
+    expect(editable?.querySelector('a')?.textContent).toBe('https://eigen.is');
+    expect(editable?.textContent).toBe('https://eigen.is. More');
 });

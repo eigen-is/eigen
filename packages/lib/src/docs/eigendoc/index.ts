@@ -52,6 +52,7 @@ export {
     footnotesInOrder,
     insertFootnote,
 } from './nodes/footnote';
+export { EigenLink } from './nodes/link';
 export { listTypeOfStyle } from './nodes/ordered-list';
 export { PAGE_BREAK_CLASS } from './nodes/page-break';
 export type { PageNumberKind } from './nodes/page-number';

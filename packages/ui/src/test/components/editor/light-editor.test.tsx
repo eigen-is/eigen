@@ -140,3 +140,14 @@ test('the plain text of a deeply nested quote stays in proportion to the mail', 
     const { text } = await open(`${'<blockquote>'.repeat(100)}<p>a</p>${'</blockquote>'.repeat(100)}`);
     expect(text?.length).toBeLessThan(50);
 });
+
+test('text typed after a pasted URL is no part of the link', async () => {
+    const { placeCaret, html } = await open('<p>See |</p>');
+    await placeCaret();
+    const editable: (HTMLElement & { editor?: Editor }) | null = document.querySelector('.ProseMirror');
+    await act(async () => {
+        editable?.editor?.view.pasteText('https://eigen.is', new ClipboardEvent('paste'));
+        for (const char of '. More') editable?.editor?.view.dispatch(editable.editor.state.tr.insertText(char));
+    });
+    expect(html()).toEndWith('href="https://eigen.is">https://eigen.is</a>. More</p>');
+});

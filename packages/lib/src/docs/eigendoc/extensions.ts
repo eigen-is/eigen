@@ -52,7 +52,6 @@ export function getDocExtensions(options?: {
         }),
         EigenLink.configure({
             ...(options?.remote && { remote: options.remote }),
-            autolink: false,
             HTMLAttributes: {
                 target: '_blank',
                 rel: 'noopener noreferrer',
