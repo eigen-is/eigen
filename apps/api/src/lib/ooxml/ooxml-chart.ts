@@ -34,6 +34,7 @@ import type {
     ChartPoint,
     ChartSeriesStyle,
     ChartSpec,
+    ChartSpecPartKey,
     ChartStacking,
     ChartType,
     ChartValueAxisId,
@@ -67,6 +68,9 @@ type ChartSource = 'cache' | { ranges: (sheetName: string) => string | undefined
 // `simplified` says Eigen draws the chart simpler than the file. `name` is PowerPoint's name for the chart's type, as
 // Insert Chart lists it, such as Clustered Column, Pie of Pie or Combo, empty for a kind PowerPoint has no name for.
 export type ChartRead = { spec: ChartSpec; simplified: boolean } | { unsupported: { title: string; name: string } };
+
+// A chart part as each importer stores it: its spec's parts, and whether it draws simpler than the file.
+export type ChartPartRead = { parts: Record<ChartSpecPartKey, string>; simplified: boolean };
 
 // The package a chart part sits in, whose application draws whatever the part doesn't state.
 export type ChartHost = 'docx' | 'xlsx' | 'pptx';
@@ -357,10 +361,6 @@ type PlotGroup = {
 
 type PlotSeries = { ser: XmlElement; group: PlotGroup };
 
-// The groups, or a refusal where the spec can't draw them together as the file does.
-function plotGroups(groups: readonly XmlElement[], axes: PlotAxes): PlotGroup[] {
-    // An only value axis is every group's, whatever ids they name.
-    const ids = axes.y2 && valueAxisIds(axes);
 const TYPE_BY_GROUP = new Map<string, ChartType>([
     ['barChart', 'column'],
     ['bar3DChart', 'column'],
@@ -372,6 +372,10 @@ const TYPE_BY_GROUP = new Map<string, ChartType>([
     ['area3DChart', 'area'],
 ]);
 
+// The groups, or a refusal where the spec can't draw them together as the file does.
+function plotGroups(groups: readonly XmlElement[], axes: PlotAxes): PlotGroup[] {
+    // An only value axis is every group's, whatever ids they name.
+    const ids = axes.y2 && valueAxisIds(axes);
     const plot = groups.map((group) => plotGroup(group, ids));
     if (plot.length === 0 || (plot.length > 1 && plot.some(({ type }) => type === 'pie'))) unsupported();
     refuseAxes(axes, plot);
