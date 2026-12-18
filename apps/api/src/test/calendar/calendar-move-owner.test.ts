@@ -3,6 +3,7 @@ import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
 import * as propagation from '../../lib/calendar/invite-propagation';
 import { EVENT_MAX_BYTES } from '../../lib/calendar/resource-store';
+import { homeFolderExists } from '../../lib/config/paths';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home/get-home';
@@ -253,38 +254,86 @@ describe('A move to a calendar of another owner', () => {
 });
 
 describe('Who may move an event to another owner', () => {
-    test('no write on the source, or none on the target, is a 403 and moves nothing', async () => {
+    test('no write on the source is a 403 and moves nothing', async () => {
         const reader = await sharer('Reader', 'read');
         const theirs = await weekly(reader.user, reader.cal);
-        const mine = await weekly(mover, own);
         const ownBefore = await rowsOf(own);
-        const readerBefore = await rowsOf(reader.cal);
-
-        const fromRead = await move(mover, reader.cal, theirs.id, {
-            targetCalendarId: own.id,
-            targetOwnerId: own.owner,
-        });
-        expect(fromRead.status).toBe(403);
-        const toRead = await move(mover, own, mine.id, {
-            targetCalendarId: reader.cal.id,
-            targetOwnerId: reader.cal.owner,
-        });
-        expect(toRead.status).toBe(403);
+        const res = await move(mover, reader.cal, theirs.id, { targetCalendarId: own.id, targetOwnerId: own.owner });
+        expect(res.status).toBe(403);
         expect(await rowsOf(own)).toEqual(ownBefore);
-        expect(await rowsOf(reader.cal)).toEqual(readerBefore);
+        expect(await seriesIn(reader.cal, theirs.uid)).toEqual(['series confirmed Weekly 09:00']);
     });
 
-    test('a target calendar of a third owner, or of an owner who shares nothing, is a 403', async () => {
-        const stranger = await freshUser('Stranger');
-        const strangers = await defaultCalendarOf(stranger);
+    const sharedToRead = async () => (await sharer('Target', 'read')).cal;
+    // A team with a calendar the mover has a write share on, so only what the case leaves out refuses them.
+    const otherTeam = async ({ calendar, member }: { calendar: boolean; member: boolean }): Promise<Cal> => {
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, `Other team ${crypto.randomUUID()}`);
+        const owner = teamOwnerId(teamId);
+        const settings = (enabled: boolean) =>
+            call(ctx.alice.user, 'PUT', `/team/${owner}/settings`, { calendar: { enabled } });
+        await assertJson(await settings(true));
+        const id = await defaultCalendarOf(ctx.alice.user, owner);
+        const shares = [{ targetId: mover.id, permission: 'write' }];
+        await assertJson(await call(ctx.alice.user, 'PUT', `/calendar/${owner}/calendars/${id}`, { shares }));
+        if (member) await addMember(ctx, teamId, mover.id);
+        if (!calendar) await assertJson(await settings(false));
+        return { owner, id };
+    };
+    // The target the move names, and the calendar that id is really of when the two differ.
+    test.each<[string, () => Promise<{ target: Cal; holder?: Cal }>]>([
+        ['a calendar shared with them to read', async () => ({ target: await sharedToRead() })],
+        [
+            "a third owner's calendar, named under an owner who shares another",
+            async () => {
+                const holder = await sharedToRead();
+                return { target: { owner: oliviaCal.owner, id: holder.id }, holder };
+            },
+        ],
+        [
+            'a calendar of an owner who shares nothing',
+            async () => {
+                const stranger = await freshUser('Stranger');
+                return { target: { owner: stranger.id, id: await defaultCalendarOf(stranger) } };
+            },
+        ],
+        [
+            "a team's calendar shared with them, as no member",
+            async () => ({ target: await otherTeam({ calendar: true, member: false }) }),
+        ],
+        [
+            'a team whose calendar is off',
+            async () => {
+                const target = await otherTeam({ calendar: false, member: true });
+                return { target, holder: oliviaCal };
+            },
+        ],
+        [
+            'an owner id that is an address',
+            async () => ({ target: { owner: olivia.email, id: oliviaCal.id }, holder: oliviaCal }),
+        ],
+        [
+            'an owner id that is a path',
+            async () => ({ target: { owner: `../${olivia.id}`, id: oliviaCal.id }, holder: oliviaCal }),
+        ],
+        [
+            'an owner who does not exist',
+            async () => {
+                const owner = crypto.randomUUID().replaceAll('-', '');
+                return { target: { owner, id: oliviaCal.id }, holder: oliviaCal };
+            },
+        ],
+    ])('a move to %s is the one 403, writes nothing and makes no home', async (_, build) => {
+        const { target, holder = target } = await build();
         const mine = await weekly(mover, own);
         const before = await rowsOf(own);
-        const named = await move(mover, own, mine.id, { targetCalendarId: strangers, targetOwnerId: oliviaCal.owner });
-        expect(named.status).toBe(403);
-        const unshared = await move(mover, own, mine.id, { targetCalendarId: strangers, targetOwnerId: stranger.id });
-        expect(unshared.status).toBe(403);
+        const held = await rowsOf(holder);
+        const hadHome = homeFolderExists(target.owner);
+        const res = await move(mover, own, mine.id, { targetCalendarId: target.id, targetOwnerId: target.owner });
+        expect(res.status).toBe(403);
+        expect(await res.text()).toContain('No write access to the target calendar');
         expect(await rowsOf(own)).toEqual(before);
-        expect(await rowsOf({ owner: stranger.id, id: strangers })).toEqual([]);
+        expect(await rowsOf(holder)).toEqual(held);
+        expect(homeFolderExists(target.owner)).toBe(hadHome);
     });
 });
 
@@ -359,26 +408,28 @@ describe('A move another owner refuses', () => {
         expect(await seriesIn(oliviaCal, series.uid)).toEqual(['series confirmed Weekly 09:00']);
     });
 
-    test('a change between the copy and the delete leaves both and is a 412', async () => {
-        const series = await weekly(mover, oliviaCal);
+    test('a change to the source while the target stores the copy goes with the source, and no retry doubles it', async () => {
+        const heard = listen();
+        const series = await weekly(mover, oliviaCal, { data: { attendees: [guest(MAILED)] } });
+        await heard(series);
         const before = await rowsOf(own);
-        const ask = relay.askHome;
-        // Every question to a Home passes here, so only the move's own is followed by the change.
-        spyOn(relay, 'askHome').mockImplementation(async (ownerId, kind, question) => {
-            const answer = await ask(ownerId, kind, question);
-            if (kind === 'calendar:moved-in') {
-                await (await getHome(olivia.id)).calendar.updateEvent(oliviaCal.id, series.id, { title: 'Meanwhile' });
-            }
-            return answer;
-        });
-        const res = await move(mover, oliviaCal, series.id, {
-            targetCalendarId: own.id,
-            targetOwnerId: own.owner,
-            etag: series.etag,
-        });
-        expect(res.status).toBe(412);
-        expect(await seriesIn(oliviaCal, series.uid)).toEqual(['series confirmed Meanwhile 09:00']);
-        expect((await movedInto(own, before)).title).toBe('Weekly');
+        const { arrived, release } = holdMoves(1);
+        const to = { targetCalendarId: own.id, targetOwnerId: own.owner };
+        const held = move(mover, oliviaCal, series.id, { ...to, etag: series.etag });
+        await arrived;
+        const url = `${eventsUrl(oliviaCal)}/${series.id}`;
+        const changed = await assertJson<CalendarEvent>(await call(olivia, 'PUT', url, { title: 'Meanwhile' }));
+        release();
+        expect((await held).status).toBe(200);
+        expect((await move(mover, oliviaCal, series.id, { ...to, etag: changed.etag })).status).toBe(404);
+        expect(await seriesIn(oliviaCal, series.uid)).toEqual([]);
+        const copies = (await rowsOf(own)).filter((row) => !before.some((known) => known.uid === row.uid));
+        expect(copies.map((row) => row.title)).toEqual(['Weekly']);
+        expect(await heard(series)).toEqual([
+            `${MAILED} CANCEL series old`,
+            `${MAILED} REQUEST series new`,
+            `${MAILED} REQUEST series old`,
+        ]);
     });
 
     test('two opposite moves at once both finish', async () => {

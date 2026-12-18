@@ -309,7 +309,7 @@ Some reads take another owner's id before any permission exists: the share check
 
 ## Calendar shares the home data budget
 
-Calendar counts against the home data quota with mail and contacts ([QUOTA.md](QUOTA.md)). `Calendar.size()` answers from the in-memory `eventsBytes`, so a device sync costs no query per resource. Each commit reads its delta inside its transaction and applies it after, so a rolled-back write moves nothing. A rewrite is credited the bytes it replaces, so a shrinking edit is never refused. A move and a delete are not metered. An inbound invitation over budget is dropped while its mail still lands, because a fire-and-forget receiver has nobody to answer a 507 to.
+Calendar counts against the home data quota with mail and contacts ([QUOTA.md](QUOTA.md)). `Calendar.size()` answers from the in-memory `eventsBytes`, so a device sync costs no query per resource. Each commit reads its delta inside its transaction and applies it after, so a rolled-back write moves nothing. A rewrite is credited the bytes it replaces, so a shrinking edit is never refused. A delete and a move within one Home are not metered. A move to another owner stores a new copy in the target Home, which counts against that Home's budget and can refuse the move with a 507. An inbound invitation over budget is dropped while its mail still lands, because a fire-and-forget receiver has nobody to answer a 507 to.
 
 ## Every write is announced to every Home that sees the calendar
 
@@ -438,19 +438,29 @@ A message over `EVENT_MAX_BYTES` or the storage budget is logged and dropped, be
 
 ## A move within one Home re-homes the rows
 
-A move is one call, `PUT …/events/:id/move`, for the whole series, with `targetCalendarId`, `targetOwnerId` (by default the URL's owner) and the fields the user changed, which apply as `all` applies them from the date in `occurrence`, so guests get one message and no separate update. The route checks write access on both calendars with `checkCalendarAccess`. A lone date can't be moved.
+A move is one call, `PUT …/events/:id/move`, for the whole series, with `targetCalendarId`, `targetOwnerId` (by default the URL's owner) and the fields the user changed, which apply as `all` applies them from the date in `occurrence`, so guests get one message and no separate update. The route checks write access on the source calendar and, for a target in the same Home, on the target (`checkCalendarAccess`); a target in another owner's Home is that Home's to check. A lone date can't be moved.
 
 Within one Home, `moveEvent` writes the fields, then re-homes the resource in one transaction, so the rows keep their ids, the invitation link stays, and no window shows the event in both calendars. A plain move tells nobody, a UID the target calendar holds is a 409, and a uri it holds becomes a fresh name.
 
 ## A move to another owner is a copy, then a delete
 
-To another owner, `moveToOwner` (`events.ts`) reads the series and judges the etag under this Home's lock, applies the fields, and copies the file under new ids without its `ORGANIZER` and invitation link (`copyResource`), so the Home that takes it organizes it. Someone else's invitation goes without its guests too, so the mover never invites them again. `askHome` hands the text to the target Home, which stores it as a new event (`addResource`, as a create does) and lets a 413, 507 or 404 through. Then the source deletes every series of the file with the same etag, each date of a copy of single dates included. No lock is held across Homes, so two opposite moves can't wait on each other.
+To another owner there is no transaction over the two Homes, and no lock is held across both, since two opposite moves would wait on each other. So the move is three steps, and the second decides it:
 
-The copy's UID is derived from the source file's id and the etag it was read at, so it names one move of one version. A target calendar that already holds a copy under that UID takes it as stored and tells nobody, and the move goes on to delete its source. So a move that stored its copy and then failed, by a crash or a timeout, finishes on a retry with one copy and one invitation, and the same move sent twice at once stores one copy, while the second call finds the source gone and answers 412.
+1. Under the source's lock, `moveToOwner` (`events.ts`) judges the etag the client loaded, applies the fields, and copies the file under new ids without its `ORGANIZER` and invitation link (`copyResource`), so the Home that takes it organizes it. Someone else's invitation goes without its guests too, so the mover never invites them again.
+2. `askHome` hands the copy to the target Home (`'calendar:moved-in'`), which stores it as a create does and invites its guests (`storeMoved`). A refusal leaves the source alone and tells nobody: a 413, a 507 from the target's storage budget, or a 404 for a calendar of the mover's own that is gone.
+3. Under the source's lock again, the source deletes every series of the file, each date of a copy of single dates included, and tells its guests: a CANCEL, and an invitation's organizer sees the calendar's owner decline each date it held.
 
-Each side tells its own guests: a CANCEL from the source and a new invitation from the target, and an invitation's organizer sees the calendar's owner decline each date it held. A refusal by the target leaves the source alone and tells nobody.
+Once the target has stored the copy the move has happened, so step 3 checks no etag: a write that reached the source while the target stored the copy goes with the source. Refusing there would leave both events with their guests invited to both, and the retry would store a third.
 
-Accepted: a source that changed between the copy and the delete stays, and so does the copy, and the move answers 412. No date is lost, but guests may hold both, and a retry reads the new version, so it copies under a new UID and stores a second copy at the target. Holding both Homes' locks at once could deadlock two opposite moves. Reopen if users report doubled events after a move.
+**The target Home judges the mover.** The route opens only the Home its URL names, so the mover travels in the question with their teams, and `storeMoved` checks them under the target's lock (`mayWrite`): the Home's owner, or a write share that names them, on a team's calendar only as a member. Every refusal is the one 403, "No write access to the target calendar", whether the calendar is shared to read, is someone else's, doesn't exist, or its owner has no calendar or no home, so it tells nothing of a calendar the mover may not see. `moveToOwner` asks no owner without a home folder, and no id that is not a user's or a team's ([§ Asking about another owner's calendar never opens a home it would create](#asking-about-another-owners-calendar-never-opens-a-home-it-would-create)).
+
+The copy's UID is derived from the source file's id and the etag it was read at, so it names one move of one version. A target calendar that already holds a copy under that UID takes it as stored and tells nobody. So a move that stored its copy and then failed, by a crash or a timeout, finishes on a retry with one copy and one invitation, and the same move sent twice at once stores one copy, while the second call finds the source gone and answers 412.
+
+Accepted: a write that lands on the source in the moment the target stores the copy, such as a guest's answer or a phone's save, is deleted with the source and is not in the copy. The moment is milliseconds, or up to four seconds when the target Home has to open, and carrying the write over would take a second message and an update of a copy others may have changed already. Reopen if users report an edit lost around a move.
+
+Accepted: a source that was deleted or moved to another calendar in that same moment is left as it is, the copy stays, and the move answers 412, so two moves of one event at once to two calendars leave it in both. Reopen if users report doubled events after a move.
+
+Accepted: a move that failed after its copy was stored, followed by a change to the source and then a retry, stores a second copy, since a new version copies under a new UID. Taking the first copy would silently drop the change. Both copies show in the target calendar, and deleting one cancels it for its guests. Reopen if users report doubled events after a move.
 
 ## iMIP mail carries the projected event, never the stored bytes
 

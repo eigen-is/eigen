@@ -282,7 +282,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
     )
 
     // Within one Home the rows move, so the move keeps the organizer link and the data a client cannot send again, and
-    // declines nothing. To another owner the series is copied there and then deleted here.
+    // declines nothing. To another owner the series is copied there, and that owner's Home judges the mover's access.
     .put(
         '/calendar/:ownerId/calendars/:calId/events/:id/move',
         async ({ params, body, user }): Promise<CalendarEvent> => {
@@ -290,13 +290,13 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             const { targetCalendarId, targetOwnerId = params.ownerId, etag, ...input } = body;
             const { calendar, permission } = await checkCalendarAccess(user, params.ownerId, params.calId);
             if (permission !== 'write') throw new ApiError(403, 'Write permission required');
-            const target = await checkCalendarAccess(user, targetOwnerId, targetCalendarId);
-            if (target.permission !== 'write') throw new ApiError(403, 'Write permission required');
-            if (targetOwnerId === params.ownerId) {
-                return calendar.moveEvent(params.calId, params.id, targetCalendarId, etag, input, user);
+            if (targetOwnerId !== params.ownerId) {
+                const to = { ownerId: targetOwnerId, calendarId: targetCalendarId };
+                return calendar.moveToOwner(params.calId, params.id, to, input, user, etag);
             }
-            const to = { ownerId: targetOwnerId, calendarId: targetCalendarId };
-            return calendar.moveToOwner(params.calId, params.id, to, input, user, etag);
+            const target = await checkCalendarAccess(user, params.ownerId, targetCalendarId);
+            if (target.permission !== 'write') throw new ApiError(403, 'Write permission required');
+            return calendar.moveEvent(params.calId, params.id, targetCalendarId, etag, input, user);
         },
         { body: MoveEventSchema, auth: true },
     )

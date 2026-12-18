@@ -7,6 +7,9 @@ import type { Caller } from '@workspace/lib/types/drive-access';
 import type { Answerers } from '../home/home-relay';
 import type { User } from '../user';
 
+// A series another home moves here, as its file, to store as new. `caller` is `mover` with their teams.
+export type MovedIn = { calendarId: string; ics: string; mover: User; caller: Caller };
+
 export type CalendarQueries = {
     // Null when the home has no calendar, such as a guest's, or a team's while it is off.
     'calendar:calendars': { ask: null; answer: CalendarItem[] | null };
@@ -14,8 +17,8 @@ export type CalendarQueries = {
         ask: Caller;
         answer: SharedWithMeCalendar[];
     };
-    // A series another home moves here, as its file, stored as new. The route checked `mover` may write `calendarId`.
-    'calendar:moved-in': { ask: { calendarId: string; ics: string; mover: User }; answer: CalendarEvent };
+    // Null when the home has no calendar the mover may write: it judges that itself, as only it holds its shares.
+    'calendar:moved-in': { ask: MovedIn; answer: CalendarEvent | null };
 };
 
 // The share kinds answer only what the home's own share rows give the asker. The calendars kind lists every calendar
@@ -23,6 +26,5 @@ export type CalendarQueries = {
 export const answerCalendar: Answerers<CalendarQueries> = {
     'calendar:calendars': async (home) => (home.hasCalendar ? home.calendar.getCalendars() : null),
     'calendar:shared-with': async (home, ask) => (home.hasCalendar ? home.calendar.getSharedWith(ask) : []),
-    'calendar:moved-in': async (home, { calendarId, ics, mover }) =>
-        home.calendar.storeMovedEvent(calendarId, ics, mover),
+    'calendar:moved-in': async (home, moved) => (home.hasCalendar ? home.calendar.storeMovedEvent(moved) : null),
 };
