@@ -6,7 +6,7 @@ A preview is what a user sees of a file without opening it in its app: a tile in
 
 The same file shows up in many places: a Drive listing, the mail reader, a chat message, a stickies card. Each place offers the same actions on it, such as Quick preview, Download, Save to Drive, the converts and the imports. So a file is passed around as a file subject (`FileSubject`), which holds what identifies it: a Drive path, or a mail message and the index of one of its parts, with that part's name, type and size. The surface that holds the file adds two flags: `attachment` for a file a message or document carries, and `readOnly` where the viewer cannot write beside it. Everything else is derived from that. One registry, `FILE_ACTIONS`, lists the actions, and each one decides from the subject alone whether it applies. The file-action runner performs one, and the host, the surface that draws the menu, mounts the dialogs a row opens.
 
-Two more terms come back. A format tag names the shape of a renderer's output and is part of the cache key. A slice is the part of an Eigen document a preview renders: its first blocks, slides or rows.
+Two more terms come back. A format tag names the shape of a renderer's output and is part of the cache key. A slice is the part of an Eigen document a preview renders: its first blocks, slides, rows or columns of cards.
 
 The sections run from the server to the screen: what each kind of file previews as, the cache and how a browser revalidates it, text and Eigen-document bodies, the headers a stored file is served with, images, mail parts, the `.vcf`, `.eml` and `.ics` quick looks and how the client draws a body. Then file subjects, the action registry and its runner, Save to Drive, and the overlay, the lightbox it shares with the public site, and its keys. Five things in them surprise people:
 
@@ -68,7 +68,7 @@ One ceiling bounds every loose-bytes preview, Drive and mail alike: `TEXT_PREVIE
 
 ## An Eigen document previews a slice, off the event loop
 
-The four collab types render in the one-shot document-transform process. The main thread checks access, captures the compressed Yjs state and builds the media URL map (`generateDocumentPreview`, `preview-document.ts`). The transform renders the body in `preview/eigen{doc,slides,sheets,vector}-render.ts`. Admission, the 30 s deadline, the 503 on overload and the rule that there is never a main-thread fallback are in [DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md).
+The five collab types render in the one-shot document-transform process. The main thread checks access, captures the compressed Yjs state and builds the media URL map (`generateDocumentPreview`, `preview-document.ts`). The transform renders the body in `preview/eigen{doc,slides,sheets,vector,stickies}-render.ts`. Admission, the 30 s deadline, the 503 on overload and the rule that there is never a main-thread fallback are in [DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md).
 
 A preview is a glance, so each type stops at its natural unit and leaves the export renderers whole:
 
@@ -78,14 +78,25 @@ A preview is a glance, so each type stops at its natural unit and leaves the exp
 | eigenslides | first 8 slides, 500 elements |
 | eigenvector | 500 elements in reading order, one page |
 | eigensheets | first sheet, 200 rows × 50 columns, 10,000 cells, 200 images and charts |
+| eigenstickies | first 10 columns, 30 cards in each |
 
 A sheets preview renders the values `readBook` computed in its 10 s ([SHEETS.md § A server read computes only what nobody computed](SHEETS.md#a-server-read-computes-only-what-nobody-computed)). The sheet window also bounds declared spans: one merge or conditional-format range can name millions of cells, so both clip to the window, through the export's `windowedSheet` ([EXPORT.md](EXPORT.md#a-sheet-export-recalcs-and-xlsx-carries-cells-charts-and-pictures)). So an aggregate rule (data bars, color scales, top-N, duplicates) takes its extremes over the window, not over the range it declares. The preview also draws a font size held to Excel's 1 to 409 points and a color that is no string as none, as the export does: both are safer in a body embedded in a page.
 
 The caps count units, and one enormous block passes all of them. So `applyPreviewByteGuard` replaces any body over 8 MB with the truncation marker, never with a sliced string. The marker is inline-styled because a preview body is embedded without a `<head>`.
 
+## A board previews what its own document holds
+
+A board's preview reads the columns and cards with the readers the Stickies app uses, `readBoard` and `readCard` ([STICKIES.md](STICKIES.md#roots-are-read-through-typed-accessors)), so a card the board hides is hidden in the preview too. The caps come before a card is read, so a board of a thousand cards does not sanitize a thousand descriptions. A board without columns gives a blank board, because an empty body would answer as no preview. The browser does not load the board and draw it itself: reading its stored state counts as an open, so every glance would land on Recent.
+
+A card's cover is its first attached image that has a thumbnail, as on the board. The other documents get a map of large preview URLs for every media file, with no file type in it, so a PDF could end up in an `<img>`. A board gets a map of its own (`buildCoverUrlMap`, `document/media.ts`), which lists only images with a thumbnail, by the thumbnail's URL, so a cover never costs a full-size preview.
+
+Accepted: a board's preview leaves out replies, the resolved check and the assignee, so a resolved card looks like an open one. They live in `comments.db`, not in the board's document, and a reply makes no new version of the board, so a cached body would show old ones. Reopen if people look for a card's status in the preview.
+
 ## No preview body may fetch a URL the file chose
 
 A body renders as live DOM in the viewer's browser. A collaborator's `<img src=https://…>` or `url(https://…)` would tell a third party who opened the folder. So every Eigen-document body and every markdown body passes `sanitizeExportHtml`, which keeps only `data:` URIs with no fragment and the media URLs the main thread prepared (`allowedRefs`). A code or plain-text body is HTML-escaped instead (`text-preview.ts`), so it holds no tag of the file's own. A canvas body is filtered twice: the text of each text box and shape through `sanitizeSceneHtml` before the compositor (the server renderer that turns a scene into HTML, [EXPORT.md](EXPORT.md)) runs, then the assembled page, so the compositor's own media hrefs and gradient refs survive.
+
+A board is filtered twice as well. Each card's description goes through `sanitizeCardHtml` first, which keeps the card editor's tags and the checklist, so it carries no `style`, `class` or image of its own. An `<input>` in it always comes out as a checkbox, since a collaborator could write a password field there. The assembled board then goes through `sanitizeExportHtml` with the cover URLs allowed.
 
 An SVG is served as its own bytes under the sandbox CSP, not rasterised ([§ A stored file goes out inline without a sandbox only when its type is inert](#a-stored-file-goes-out-inline-without-a-sandbox-only-when-its-type-is-inert)). An SVG shown in an `<img>` never fetches a reference, so the preview builds in what it draws ([§ An SVG builds in only the images beside it in a document's media](#an-svg-builds-in-only-the-images-beside-it-in-a-documents-media)). For the same reason it gets the slices its text draws with, in the bundled families it names, as `data:` `@font-face` rules (`injectFontFaces`), picked as an export picks them, except that an export also adds the text fallback families (emoji and CJK) and an SVG gets only the families it names ([EXPORT.md](EXPORT.md#an-export-embeds-only-the-font-slices-its-text-draws)). An SVG that names only Inter gets no emoji or CJK slice, and one that declares its own `@font-face` gets none.
 
@@ -163,7 +174,9 @@ The overlay and the drive hero render a body with `dangerouslySetInnerHTML`, wit
 
 A doc sits on the page it stores, in quick look and in the drive hero: its preview carries the page beside the body (`TextPreviewResult.page`, stored with the body in the cache), and the box comes from `pageBoxStyle` ([DOCS.md](DOCS.md#a-doc-stores-its-page-in-a-page-map-beside-its-content)). Its text draws in the doc's Normal the same way: `TextPreviewResult.style`, set on the page as `normalStyleProperties` ([DOCS.md](DOCS.md#a-doc-stores-its-normal-text-in-a-style-map-beside-its-page)). The hero puts markdown, plain text and code on the default docs page, so every text thumbnail is a miniature of a printed page, margins included. A mail part's text preview never has a page. A doc's page carries `.eigen-paper` (`packages/ui/src/styles/globals.css`), which pins the light palette as it does on the editor's page, so in dark mode a doc previews on the light paper it is edited on. The dark prose rules in `eigen-prose.css` skip anything inside it. Markdown and plain text are not paper and follow the theme.
 
-Two bodies bring their own box. A deck and a drawing are compositor pages composed at `CANVAS_PREVIEW_WIDTH`, so the hero scales them from a known width with no wrapper class. A sheet is a bare grid whose floating images sit at declared pixels, so `.eigensheets-preview` in `globals.css` undoes the two app rules that would move the grid under them.
+The other documents bring their own box. A deck and a drawing are compositor pages composed at `CANVAS_PREVIEW_WIDTH`, so the hero scales them from a known width with no wrapper class. A sheet is a bare grid whose floating images sit at declared pixels, so `.eigensheets-preview` in `globals.css` undoes the two app rules that would move the grid under them.
+
+A board arrives as plain class names, because Tailwind never scans the API's source, and `.eigenstickies-preview` in `globals.css` draws them as `CardTile` draws a card. A card's colors come from `surfaceColors` (`packages/lib/src/constants/colors.ts`), which `colorSurface` uses on the board. The overlay scrolls sideways over a wide board, and the hero, at `CANVAS_PREVIEW_WIDTH`, shows its first columns. A description is `inert`, so no link or checkbox in it takes the focus and Space still closes the overlay.
 
 Drive's inline editor shows the same body read-only and loads Tiptap or CodeMirror only on Edit (`apps/drive/src/components/editor/native-file-editor.tsx`).
 

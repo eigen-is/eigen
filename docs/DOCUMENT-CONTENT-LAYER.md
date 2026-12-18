@@ -6,7 +6,7 @@ Most of the time the server does not look inside a document. A collab document i
 
 A reader turns a stored document into plain data: a doc into ProseMirror JSON (the editor's document tree), a sheet into its cells, a slide deck or drawing into a scene of elements. A writer goes the other way, for docs, sheets and slide decks.
 
-A collab document is stored as compressed Yjs blobs in the `data.db` of its container, the Drive folder that holds the document. Materializing it means applying those blobs to a fresh `Y.Doc` in memory, and that costs CPU in proportion to the document's size. So the heavy work runs in a transform process, a separate Bun process that keeps it off the event loop every other request shares ([DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md)). The main thread copies the blobs out, and the transform builds the `Y.Doc` and runs the reader. A transform has no Mount, the object through which Drive reaches a mount's files and databases ([STORAGE.md](STORAGE.md#a-mount-is-a-paths-table-over-one-of-three-backends)). That is why a reader takes a `Y.Doc` and never a Mount. A stickies board is small and a chat is not Yjs at all, so those two readers run on the main thread, and only search uses them.
+A collab document is stored as compressed Yjs blobs in the `data.db` of its container, the Drive folder that holds the document. Materializing it means applying those blobs to a fresh `Y.Doc` in memory, and that costs CPU in proportion to the document's size. So the heavy work runs in a transform process, a separate Bun process that keeps it off the event loop every other request shares ([DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md)). The main thread copies the blobs out, and the transform builds the `Y.Doc` and runs the reader. A transform has no Mount, the object through which Drive reaches a mount's files and databases ([STORAGE.md](STORAGE.md#a-mount-is-a-paths-table-over-one-of-three-backends)). That is why a reader takes a `Y.Doc` and never a Mount. Search is the exception for two types: a stickies board is small and a chat is not Yjs at all, so it reads both on the main thread. A board's preview renders in the transform process, as every document's does.
 
 Two details surprise people: every sheets read computes what nobody computed, for at most 10 s ([§ The sheets reader](#the-sheets-reader-lands-the-log-and-computes-what-nobody-computed)), and a replace into an open document drops what its editors had pending ([§ A replace doesn't merge](#a-replace-doesnt-merge-an-insert-arrives-as-a-peers-edit)).
 
@@ -18,10 +18,11 @@ Two details surprise people: every sheets read computes what nobody computed, fo
 | `.eigensheets` | `readBook` (`sheets.ts`) | the `Workbook`, or the `RefusalKey` of why none loads | `writeBookSnapshot`, an insert's `insertXlsxBatch` |
 | `.eigenslides` | `readVectorFromDoc` (`packages/lib/src/vector/read-vector.ts`) | `VectorScene` | `replaceSlidesInYjs`, `insertSlidesIntoYjs` (`slides.ts`), for the pptx import |
 | `.eigenvector` | `readVectorFromDoc` | `VectorScene` | none |
-| `.eigenstickies` | `readStickiesContent` (`stickies.ts`, main thread) | card and column text | none |
+| `.eigenstickies` | `readBoard` (`packages/lib/src/core/collab/yjs-utils.ts`) and `readCard` (`packages/lib/src/core/comments/read-card.ts`), for the preview | the columns in order with their card ids, and one `CommentCard` | none |
+| | `readStickiesContent` (`stickies.ts`, main thread), for search | card and column text | none |
 | `.eigenchat` | `readChatContent` (`chat.ts`, main thread) | the newest messages as text | none |
 
-The caller captures the blobs with `captureCollabSource`, and the transform hands the `*FromDoc` reader the `Y.Doc` it built ([DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md)). No transform reads a persisted collab document on the main thread. Tests read through the same pipeline with the `readPersistedDoc` fixture. `COLLAB_DOCUMENT_TYPES` (`collab-types.ts`) maps a drive mime to the transform's document type, and preview and search both dispatch off it.
+The caller captures the blobs with `captureCollabSource`, and the transform hands the `*FromDoc` reader the `Y.Doc` it built ([DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md)). No transform reads a persisted collab document on the main thread. Tests read through the same pipeline with the `readPersistedDoc` fixture. `COLLAB_DOCUMENT_TYPES` (`collab-types.ts`) maps a drive mime to the transform's document type, and preview and search both dispatch off it. A board is in the map for its preview, so `extractText` picks out a board before it sends a document to the transform.
 
 ## The canvas reader lives in packages/lib
 
@@ -35,9 +36,9 @@ Capture reads the container's `data.db` inside `mount.withDatabase`, and so do t
 
 The layer takes a resolved Mount and `DrivePath` and assumes the caller already checked access. Routes do that through `getSharedDrive(ownerId, user)`.
 
-## Stickies and chat read on the main thread
+## Search reads a board and a chat on the main thread
 
-These two serve only the search extract, and both are cheap. `readStickiesContent` materializes the board's small Y.Doc directly. Chat's `data.db` is relational, not a Yjs log, so `readChatContent` walks the newest messages a page at a time on the same `createdAt` index `getMessages` uses, and stops when the text reaches `capBytes`. Each line starts with its author's name and email, so a Drive search finds a chat by either. The cap is a parameter because the extract indexes about 100 KB per file ([SEARCH.md](SEARCH.md#documents-are-extracted-by-the-readers-export-and-preview-use)).
+`readStickiesContent` and `readChatContent` serve only the search extract, and both are cheap. `readStickiesContent` materializes the board's small Y.Doc directly. Chat's `data.db` is relational, not a Yjs log, so `readChatContent` walks the newest messages a page at a time on the same `createdAt` index `getMessages` uses, and stops when the text reaches `capBytes`. Each line starts with its author's name and email, so a Drive search finds a chat by either. The cap is a parameter because the extract indexes about 100 KB per file ([SEARCH.md](SEARCH.md#documents-are-extracted-by-the-readers-export-and-preview-use)).
 
 ## The sheets reader lands the log and computes what nobody computed
 
