@@ -335,16 +335,11 @@ type Marks = { width: number; style: ChartLook['seriesFillStyle'] };
 function groupsXml(spec: ChartSpec, series: readonly string[]): string {
     const groups = chartSeriesGroups(spec);
     if (groups.length === 0) return groupXml(spec, spec.chart.type, [], 'y');
-    const places = new Map(spec.data.series.map(({ id }, i) => [id, i]));
     return groups
-        .map(({ type, axis, ids }) =>
-            groupXml(
-                spec,
-                type,
-                ids.map((id) => series[places.get(id) ?? 0]),
-                axis,
-            ),
-        )
+        .map(({ type, axis, ids }) => {
+            const members = spec.data.series.flatMap(({ id }, i) => (ids.includes(id) ? series[i] : []));
+            return groupXml(spec, type, members, axis);
+        })
         .join('');
 }
 
