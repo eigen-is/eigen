@@ -150,7 +150,7 @@ A range read (`occurrences.ts`) asks each calendar of the Home in turn, because 
 
 ## The server does a recurring edit in one write
 
-`PUT` and `DELETE …/events/:id` take `scope` (`this`, `this-and-following`, or `all`, the default) and `occurrence`, the key of the date the user opened, and `:id` names the series. `editSeries` (`series-edit.ts`) turns the write into edits for `applyEdits` inside the write lock, against the etag of the file the user opened, and `writeSeries` (`events.ts`) commits them and returns the series before and after for the fan-out. The browser computes no rule: it sends only the fields the user changed on the opened date, because `all` gives the series the text it is sent, so an edited date's own title sent back would rename the series. A date the series neither holds nor yields is a 404.
+`PUT` and `DELETE …/events/:id` take `scope` (`this`, `this-and-following`, or `all`, the default) and `occurrence`, the key of the date the user opened, and `:id` names the series: an edited date's own id answers 400, for a save, a delete and a move alike. `editSeries` (`series-edit.ts`) turns the write into edits for `applyEdits` inside the write lock, against the etag of the file the user opened, and `writeSeries` (`events.ts`) commits them and returns the series before and after for the fan-out. The browser computes no rule: it sends only the fields the user changed on the opened date, because `all` gives the series the text it is sent, so an edited date's own title sent back would rename the series. A date the series neither holds nor yields is a 404.
 
 | Scope | What the write does |
 |---|---|
@@ -163,8 +163,6 @@ A range read (`occurrences.ts`) asks each calendar of the Home in turn, because 
 "Does not repeat", a `null` `rrule`, at `this-and-following` makes the later half one event at the opened date's slot, without the series' later edited and cancelled dates, whose guests hear them cancelled. At `all` it changes nothing ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#calendar)).
 
 On an invitation a guest sets reminders and color alone, at `this` or `all`, and a split is a 400 ([§ An attendee may re-alarm a copy](#an-attendee-may-re-alarm-a-copy-and-nothing-more)). One walk of the old rule answers whether it yields the date, how many dates come before it and which edited dates it held, and a move walks the new rule once more, because one walk of the worst rule the expansion accepts costs over 100 ms.
-
-Three older shapes still work until the old tests move to the new one. A `POST` with `parentEventId` saves that date as `this` on its series. An edited date's own id without a scope stands for that date with `this`, and with a scope it is a 400. And `rsvp` with `remove` is a `DELETE` at its scope.
 
 Accepted: an API save that sends a new zone and no times, from a date with its own time, gives the series that date's clock. Edit event always sends the times beside the zone. Reopen if a client sends a zone alone.
 

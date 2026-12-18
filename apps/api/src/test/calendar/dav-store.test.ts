@@ -334,12 +334,12 @@ describe('putResource', () => {
     });
 });
 
-// L37: parentEventId selects WHICH resource is written, so it is checked inside the lock against the
-// calendar the caller named.
-describe('an override names its parent', () => {
+// The series a write to one date names selects WHICH resource is written, so it is checked inside the lock against
+// the calendar the caller named.
+describe('a write to one date names its series', () => {
     const recurring = (uid: string) => vcal(event(uid, 'Weekly', ['RRULE:FREQ=WEEKLY;COUNT=5']));
 
-    test("a parent in another calendar of the home is not this calendar's to override", async () => {
+    test("a series in another calendar of the home is not this calendar's to write", async () => {
         const harness = await makeCalendar();
         const source = await defaultCalendarId(harness);
         const other = (await harness.instance.createCalendar({ name: 'Other', color: '#2563eb' })).id;
@@ -349,13 +349,12 @@ describe('an override names its parent', () => {
         expect(
             (
                 await rejectionOf(
-                    harness.instance.createEvent(other, {
+                    harness.instance.updateEvent(other, parent.id, {
                         title: 'Moved occurrence',
                         startTime: new Date('2026-04-08T12:00:00Z'),
                         endTime: new Date('2026-04-08T13:00:00Z'),
-                        allDay: false,
-                        parentEventId: parent.id,
-                        recurrenceDate: '2026-04-08',
+                        scope: 'this',
+                        occurrence: '2026-04-08',
                     }),
                 )
             ).message,
@@ -363,19 +362,18 @@ describe('an override names its parent', () => {
         expect(await harness.instance.listResources(other)).toHaveLength(0);
     });
 
-    test('a second override of one occurrence replaces the first', async () => {
+    test('a second save of one date replaces the first', async () => {
         const harness = await makeCalendar();
         const calendarId = await defaultCalendarId(harness);
         await put(harness.instance, calendarId, 'series.ics', recurring('override-twice@eigen'));
         const parent = storedEvents(harness.instance, calendarId)[0];
         const override = (title: string) =>
-            harness.instance.createEvent(calendarId, {
+            harness.instance.updateEvent(calendarId, parent.id, {
                 title,
                 startTime: new Date('2026-04-08T12:00:00Z'),
                 endTime: new Date('2026-04-08T13:00:00Z'),
-                allDay: false,
-                parentEventId: parent.id,
-                recurrenceDate: '2026-04-08',
+                scope: 'this',
+                occurrence: '2026-04-08',
             });
 
         await override('First take');

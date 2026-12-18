@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { rmSync } from 'node:fs';
-import { seriesEditFromOccurrence } from '@workspace/lib/calendar/calendar-utils';
 import type {
     CalendarEvent,
     CalendarEventOccurrence,
@@ -72,6 +71,16 @@ const newCalendar = async (owner: TestUser, name: string) =>
 
 const newEvent = async (owner: TestUser, calendarId: string, fields: object) =>
     assertJson<CalendarEvent>(await call(owner, 'POST', eventsUrl(owner, calendarId), { ...ONE_HOUR, ...fields }));
+
+// One date of a series saved at `this`, as "This event" sends it.
+const saveDate = async (owner: TestUser, calendarId: string, seriesId: string, occurrence: string, fields: object) =>
+    assertJson<CalendarEvent>(
+        await call(owner, 'PUT', `${eventsUrl(owner, calendarId)}/${seriesId}`, {
+            ...fields,
+            scope: 'this',
+            occurrence,
+        }),
+    );
 
 const shareWith = async (owner: TestUser, calendarId: string, shares: object[]) =>
     assertJson<CalendarItem>(await call(owner, 'PUT', `${calendarsUrl(owner)}/${calendarId}`, { shares }));
@@ -324,26 +333,17 @@ describe('Calendar', () => {
 
         test('cancel a single occurrence', async () => {
             const { calendarId, series, occurrences } = await weeklySeries();
-            await newEvent(alice, calendarId, {
-                title: 'Weekly Sync',
-                startTime: occurrences[1].startTime,
-                endTime: occurrences[1].endTime,
-                parentEventId: series.id,
-                recurrenceDate: '2025-03-19',
-                status: 'cancelled',
-            });
+            await saveDate(alice, calendarId, series.id, occurrences[1].occurrenceDate, { status: 'cancelled' });
             const after = await occurrencesIn(alice, calendarId, 28);
             expect(after.map((e) => e.occurrenceDate)).toEqual(['2025-03-12', '2025-03-26', '2025-04-02']);
         });
 
         test('modify a single occurrence', async () => {
             const { calendarId, series, occurrences } = await weeklySeries();
-            await newEvent(alice, calendarId, {
+            await saveDate(alice, calendarId, series.id, '2025-03-12', {
                 title: 'Weekly Sync (moved)',
                 startTime: later(occurrences[0].startTime, 3600_000),
                 endTime: later(occurrences[0].endTime, 3600_000),
-                parentEventId: series.id,
-                recurrenceDate: '2025-03-12',
             });
             const after = await occurrencesIn(alice, calendarId, 28);
             expect(after.map((e) => [e.title, e.startTime.toISOString()]).sort()).toEqual([
@@ -356,18 +356,12 @@ describe('Calendar', () => {
 
         test('cancelling a modified exception hides it instead of resurfacing original', async () => {
             const { calendarId, series, occurrences } = await weeklySeries();
-            const exception = await newEvent(alice, calendarId, {
+            await saveDate(alice, calendarId, series.id, '2025-03-12', {
                 title: 'Weekly Sync (modified)',
                 startTime: later(occurrences[0].startTime, 1800_000),
                 endTime: later(occurrences[0].endTime, 1800_000),
-                parentEventId: series.id,
-                recurrenceDate: '2025-03-12',
             });
-            // What "delete this event" sends for an occurrence that was modified before.
-            const res = await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${exception.id}`, {
-                status: 'cancelled',
-            });
-            expect(res.status).toBe(200);
+            await saveDate(alice, calendarId, series.id, '2025-03-12', { status: 'cancelled' });
             const after = await occurrencesIn(alice, calendarId, 28);
             expect(after.map((e) => e.occurrenceDate)).toEqual(['2025-03-19', '2025-03-26', '2025-04-02']);
         });
@@ -602,7 +596,10 @@ describe('Calendar', () => {
 
         test('free-busy permission hides a cancelled event and refuses to open any', async () => {
             const { calendarId, eventUrl } = await sharedCalendar(grant(charlie, 'free-busy'));
-            await newEvent(alice, calendarId, { title: 'Called off', status: 'cancelled' });
+            const calledOff = await newEvent(alice, calendarId, { title: 'Called off' });
+            await assertJson(
+                await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${calledOff.id}`, { status: 'cancelled' }),
+            );
             const own = await assertJson<CalendarEventOccurrence[]>(await readRange(alice, calendarId));
             expect(own.map((e) => e.status).sort()).toEqual(['cancelled', 'confirmed']);
             const blocks = await assertJson<FreeBusyBlock[]>(await readRange(charlie, calendarId));
@@ -896,22 +893,22 @@ describe('Calendar', () => {
         expect((await newEvent(alice, calendarId, { title: 'Kept', rrule })).rrule).toBeNull();
     });
 
-    describe('The occurrence date of an override', () => {
+    describe('The date a scoped write names', () => {
         // `Date.parse` reads the last three as 2 March, 1 March and 1 January, so each would write a second
         // RECURRENCE-ID for that day.
         test.each(['garbage', '2026-03-19T04:00:00.000Z', '2026-02-30', '2026-03', '2026'])(
-            'create exception on %s returns 400',
-            async (recurrenceDate) => {
+            'a save of the date %s is a 400',
+            async (occurrence) => {
                 const calendarId = (await newCalendar(alice, 'Keyed')).id;
                 const series = await newEvent(alice, calendarId, { title: 'Series', rrule: 'FREQ=WEEKLY' });
-                const res = await call(alice, 'POST', eventsUrl(alice, calendarId), {
-                    ...ONE_HOUR,
+                const res = await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${series.id}`, {
                     title: 'Exception key format',
-                    parentEventId: series.id,
-                    recurrenceDate,
+                    scope: 'this',
+                    occurrence,
                 });
                 expect(res.status).toBe(400);
                 expect(await res.text()).toBe('Invalid occurrence date');
+                expect((await occurrencesIn(alice, calendarId, 7)).map((e) => e.title)).toEqual(['Series']);
             },
         );
     });
@@ -1021,9 +1018,15 @@ describe("An answer to part of a series keeps the series' timezone", () => {
             "the series to reach Bob's calendar",
         );
         expect(linked.timezone).toBe(NY);
-        const answer = async (body: object) =>
-            assertJson(await call(bob, 'PUT', `${eventsUrl(bob, linked.calendarId)}/${linked.id}/rsvp`, body));
-        return { answer, stored: () => storedEvents(calendar, linked.calendarId).filter((e) => e.uid === uid) };
+        const copyUrl = `${eventsUrl(bob, linked.calendarId)}/${linked.id}`;
+        const answer = async (body: object) => assertJson(await call(bob, 'PUT', `${copyUrl}/rsvp`, body));
+        const removeFrom = async (at: Record<string, string>) =>
+            expect((await call(bob, 'DELETE', `${copyUrl}?${new URLSearchParams(at)}`)).status).toBe(200);
+        return {
+            answer,
+            removeFrom,
+            stored: () => storedEvents(calendar, linked.calendarId).filter((e) => e.uid === uid),
+        };
     }
 
     test('an RSVP for one occurrence, and one that changes it', async () => {
@@ -1038,8 +1041,8 @@ describe("An answer to part of a series keeps the series' timezone", () => {
     });
 
     test('a decline of this and the following ones', async () => {
-        const { answer, stored } = await bobsCopy();
-        await answer({ status: 'declined', scope: 'this-and-following', remove: true, recurrenceDate: '2026-03-04' });
+        const { removeFrom, stored } = await bobsCopy();
+        await removeFrom({ scope: 'this-and-following', occurrence: '2026-03-04' });
         const [series] = stored();
         expect(series.timezone).toBe(NY);
         expect(series.rrule).toContain('UNTIL=');
@@ -1090,10 +1093,8 @@ describe('Event move across calendars', () => {
 
     test('brings recurrence-exception children along and leaves no orphan rows in the source', async () => {
         const parent = await newEvent(alice, sourceCalId, { title: 'Movable Series', rrule: 'FREQ=WEEKLY;COUNT=3' });
-        const exception = await newEvent(alice, sourceCalId, {
+        const exception = await saveDate(alice, sourceCalId, parent.id, '2025-03-12', {
             title: 'Movable Series (modified)',
-            parentEventId: parent.id,
-            recurrenceDate: '2025-03-12',
         });
         expect(await drawn(sourceCalId, parent.uid)).toHaveLength(3);
 
@@ -1255,12 +1256,10 @@ describe('Occurrence moved to another window', () => {
             endTime: '2026-06-01T10:00:00Z',
             rrule: 'FREQ=WEEKLY;COUNT=4',
         });
-        await newEvent(alice, calId, {
+        await saveDate(alice, calId, series.id, '2026-06-08', {
             title: 'Relocated Occurrence',
             startTime: '2026-07-10T09:00:00Z',
             endTime: '2026-07-10T10:00:00Z',
-            parentEventId: series.id,
-            recurrenceDate: '2026-06-08',
         });
     });
 
@@ -1291,7 +1290,7 @@ test('a series-wide edit with a null rrule leaves the series recurring, and reac
     const calId = (await newCalendar(alice, 'Null rule')).id;
     const series = await newEvent(alice, calId, { title: 'Weekly Sync', rrule: 'FREQ=WEEKLY;COUNT=4' });
     const moved = { title: 'Moved Sync', startTime: '2025-03-19T12:00:00Z', endTime: '2025-03-19T13:00:00Z' };
-    await newEvent(alice, calId, { ...moved, rrule: null, parentEventId: series.id, recurrenceDate: '2025-03-19' });
+    await saveDate(alice, calId, series.id, '2025-03-19', moved);
 
     const updated = await assertJson<CalendarEvent>(
         await call(alice, 'PUT', `${eventsUrl(alice, calId)}/${series.id}`, { ...moved, allDay: false, rrule: null }),
@@ -1307,82 +1306,30 @@ test('a series-wide edit with a null rrule leaves the series recurring, and reac
     ]);
 });
 
-// The edit dialog opens on the occurrence the user clicked, so "all events in series" has to apply what changed
-// in it relative to the series: the master shifts by the dialog's own delta and keeps the date it started on.
-describe('A series-wide edit from a later occurrence', () => {
+// "All events in series" opened on a later date sends what changed there with that date's key, so the series moves by
+// the same hour and keeps the date it started on.
+test('a series-wide edit from a later occurrence moves every occurrence, the first one included', async () => {
     const DATES = ['2025-03-12', '2025-03-19', '2025-03-26', '2025-04-02', '2025-04-09'];
-
-    async function createSeries(title: string) {
-        const calId = (await newCalendar(alice, 'Series edits')).id;
-        const series = await newEvent(alice, calId, { title, rrule: 'FREQ=WEEKLY;COUNT=5', timezone: 'UTC' });
-        return { calId, series, seriesUrl: `${eventsUrl(alice, calId)}/${series.id}` };
-    }
-
-    // The fields the dialog opens on the clicked occurrence with.
-    type SeriesEdit = Parameters<typeof seriesEditFromOccurrence>[0];
-
-    function opened(occurrence: CalendarEventOccurrence): SeriesEdit {
-        return {
-            title: occurrence.title,
-            description: occurrence.description,
-            location: occurrence.location,
-            allDay: occurrence.allDay,
-            startTime: occurrence.startTime,
-            endTime: occurrence.endTime,
-        };
-    }
-
-    // What the dialog saves when the user drags the clicked occurrence one hour later: it reads the master first.
-    async function saveAnHourLater(seriesUrl: string, clicked: CalendarEventOccurrence, fields: object) {
-        const { startTime, endTime } = await assertJson<CalendarEvent>(await call(alice, 'GET', seriesUrl));
-        const patch = seriesEditFromOccurrence(
-            opened(clicked),
-            { startTime, endTime },
-            {
-                ...opened(clicked),
-                startTime: later(clicked.startTime, 3600_000),
-                endTime: later(clicked.endTime, 3600_000),
-            },
-        );
-        return assertJson<CalendarEvent>(await call(alice, 'PUT', seriesUrl, { ...fields, timezone: 'UTC', ...patch }));
-    }
-
-    test('a new time of day on a plain occurrence moves every occurrence, the first one included', async () => {
-        const { calId, seriesUrl } = await createSeries('Team Weekly');
-        const clicked = findOrFail(await occurrencesIn(alice, calId, 60), (e) => e.occurrenceDate === '2025-03-26');
-
-        const updated = await saveAnHourLater(seriesUrl, clicked, { rrule: clicked.rrule });
-
-        expect(updated.startTime.toISOString()).toBe('2025-03-12T11:00:00.000Z');
-        const after = await occurrencesIn(alice, calId, 60);
-        expect(after.map((e) => e.startTime.toISOString())).toEqual(DATES.map((date) => `${date}T11:00:00.000Z`));
+    const calId = (await newCalendar(alice, 'Series edits')).id;
+    const series = await newEvent(alice, calId, {
+        title: 'Team Weekly',
+        rrule: 'FREQ=WEEKLY;COUNT=5',
+        timezone: 'UTC',
     });
+    const clicked = findOrFail(await occurrencesIn(alice, calId, 60), (e) => e.occurrenceDate === '2025-03-26');
 
-    test('an overridden occurrence pushes its new time, and not its own title, onto the series', async () => {
-        const { calId, series, seriesUrl } = await createSeries('Weekly Standup');
-        await newEvent(alice, calId, {
-            title: 'Solo Edited',
-            startTime: '2025-03-26T10:00:00Z',
-            endTime: '2025-03-26T11:00:00Z',
-            parentEventId: series.id,
-            recurrenceDate: '2025-03-26',
-        });
-        const clicked = findOrFail(await occurrencesIn(alice, calId, 60), (e) => e.title === 'Solo Edited');
+    const updated = await assertJson<CalendarEvent>(
+        await call(alice, 'PUT', `${eventsUrl(alice, calId)}/${series.id}`, {
+            scope: 'all',
+            occurrence: clicked.occurrenceDate,
+            startTime: later(clicked.startTime, 3600_000),
+            endTime: later(clicked.endTime, 3600_000),
+        }),
+    );
 
-        // An override carries no rule of its own, so the dialog sends none back.
-        const updated = await saveAnHourLater(seriesUrl, clicked, {});
-
-        expect(updated.startTime.toISOString()).toBe('2025-03-12T11:00:00.000Z');
-        expect(updated.title).toBe('Weekly Standup');
-        const after = await occurrencesIn(alice, calId, 60);
-        expect(after.map((e) => [e.occurrenceDate, e.title, e.startTime.toISOString()]).sort()).toEqual(
-            DATES.map((date) =>
-                date === '2025-03-26'
-                    ? [date, 'Solo Edited', `${date}T11:00:00.000Z`]
-                    : [date, 'Weekly Standup', `${date}T11:00:00.000Z`],
-            ),
-        );
-    });
+    expect(updated.startTime.toISOString()).toBe('2025-03-12T11:00:00.000Z');
+    const after = await occurrencesIn(alice, calId, 60);
+    expect(after.map((e) => e.startTime.toISOString())).toEqual(DATES.map((date) => `${date}T11:00:00.000Z`));
 });
 
 describe('the calendar byte counter', () => {
@@ -1472,7 +1419,7 @@ describe('the calendar byte counter', () => {
 });
 
 // The etag names the whole resource, so a stale one refuses any write to it, and a caller who sends none writes as before.
-describe('A stale etag on a delete, a move or a new override', () => {
+describe('A stale etag on a delete, a move or a save of one date', () => {
     let calId: string;
     let otherCalId: string;
 
@@ -1492,14 +1439,13 @@ describe('A stale etag on a delete, a move or a new override', () => {
     // Another client's edit: the etag the first one loaded no longer holds.
     const editElsewhere = async (id: string) =>
         expect((await call(alice, 'PUT', eventUrl(id), { title: 'Edited elsewhere' })).status).toBe(200);
-    const addOverride = (parentEventId: string, etag?: string) =>
-        call(alice, 'POST', eventsUrl(alice, calId), {
+    const saveOneDate = (seriesId: string, etag?: string) =>
+        call(alice, 'PUT', eventUrl(seriesId), {
             title: 'One occurrence',
             startTime: '2025-03-19T12:00:00Z',
             endTime: '2025-03-19T13:00:00Z',
-            allDay: false,
-            parentEventId,
-            recurrenceDate: '2025-03-19',
+            scope: 'this',
+            occurrence: '2025-03-19',
             etag,
         });
 
@@ -1524,12 +1470,16 @@ describe('A stale etag on a delete, a move or a new override', () => {
         expect((await call(alice, 'GET', eventUrl(loaded.id))).status).toBe(404);
     });
 
-    test("a delete of an occurrence's override is judged against the resource it lives in", async () => {
+    test('a delete of one edited date is judged against the etag of its series', async () => {
         const series = await newSeries();
-        const override = await assertJson<CalendarEvent>(await addOverride(series.id));
+        const override = await assertJson<CalendarEvent>(await saveOneDate(series.id));
         await editElsewhere(series.id);
 
-        const refused = await call(alice, 'DELETE', `${eventUrl(override.id)}?etag=${override.etag}`);
+        const refused = await call(
+            alice,
+            'DELETE',
+            `${eventUrl(series.id)}?etag=${override.etag}&scope=this&occurrence=2025-03-19`,
+        );
         expect(refused.status).toBe(412);
         expect((await stored(override.id)).status).toBe('confirmed');
     });
@@ -1555,27 +1505,27 @@ describe('A stale etag on a delete, a move or a new override', () => {
         expect(moved.calendarId).toBe(otherCalId);
     });
 
-    test('a new override is judged against its master, and it stales the etag it was written with', async () => {
+    test('a save of one date is judged against its series, and it stales the etag it was written with', async () => {
         const series = await newSeries();
         await editElsewhere(series.id);
         const overrides = async () =>
             (await occurrencesIn(alice, calId, 28)).filter((o) => o.parentEventId === series.id).map((o) => o.id);
 
-        expect((await addOverride(series.id, series.etag)).status).toBe(412);
+        expect((await saveOneDate(series.id, series.etag)).status).toBe(412);
         expect(await overrides()).toEqual([]);
 
         const current = await stored(series.id);
-        const override = await assertJson<CalendarEvent>(await addOverride(series.id, current.etag));
+        const override = await assertJson<CalendarEvent>(await saveOneDate(series.id, current.etag));
         expect(override.parentEventId).toBe(series.id);
         expect(await overrides()).toEqual([override.id]);
 
-        expect((await addOverride(series.id, current.etag)).status).toBe(412);
+        expect((await saveOneDate(series.id, current.etag)).status).toBe(412);
     });
 
-    test('a new override with no etag still writes, for a caller that loaded none', async () => {
+    test('a save of one date with no etag still writes, for a caller that loaded none', async () => {
         const series = await newSeries();
         await editElsewhere(series.id);
-        const override = await assertJson<CalendarEvent>(await addOverride(series.id));
+        const override = await assertJson<CalendarEvent>(await saveOneDate(series.id));
         expect(override.parentEventId).toBe(series.id);
     });
 

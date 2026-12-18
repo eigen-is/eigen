@@ -101,12 +101,7 @@ const CreateEventSchema = t.Object({
     location: t.Optional(t.Nullable(t.String(FREE_TEXT))),
     rrule: t.Optional(t.Nullable(t.String(FREE_TEXT))),
     timezone: t.Optional(t.Nullable(t.String(TEXT))),
-    parentEventId: t.Optional(t.Nullable(t.String(TEXT))),
-    recurrenceDate: t.Optional(t.Nullable(t.String(TEXT))),
-    status: t.Optional(EventStatusSchema),
     data: t.Optional(t.Nullable(EventDataSchema)),
-    // Judged only for an override, which writes into its master's resource.
-    etag: LoadedEtag,
 });
 
 // What an update may change, and a move to another calendar too.
@@ -316,7 +311,6 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
                 status: t.Union([t.Literal('accepted'), t.Literal('declined'), t.Literal('tentative')]),
                 scope: optionalEnum(RECURRENCE_SCOPES),
                 recurrenceDate: t.Optional(t.String(TEXT)),
-                remove: t.Optional(t.Boolean()),
             }),
             auth: true,
         },

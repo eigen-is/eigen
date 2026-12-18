@@ -73,6 +73,8 @@ const mailsTo = (sent: () => OutboundMail[], address: string) =>
 // Bob's answer to the copy he holds.
 const answerAsBob = (copyId: string, body: object) =>
     call(bob, 'PUT', `${eventsUrl(bob, bobCalendarId)}/${copyId}/rsvp`, body);
+const deleteAsBob = (copyId: string, scope: string, occurrence: string) =>
+    call(bob, 'DELETE', `${eventsUrl(bob, bobCalendarId)}/${copyId}?scope=${scope}&occurrence=${occurrence}`);
 
 describe('An invitation between two Homes', () => {
     // An event of one hour in Alice's calendar, with these guests.
@@ -450,8 +452,8 @@ describe('An invitation between two Homes', () => {
             return { event, uid: event.uid, copyId };
         }
 
-        const declineFrom = (copyId: string, recurrenceDate: string) =>
-            answerAsBob(copyId, { status: 'declined', scope: 'this-and-following', recurrenceDate, remove: true });
+        const declineFrom = (copyId: string, occurrence: string) =>
+            deleteAsBob(copyId, 'this-and-following', encodeURIComponent(occurrence));
 
         test('RSVP scope=this accepts a single occurrence', async () => {
             const { uid, copyId } = await inviteToSeries();
@@ -473,16 +475,22 @@ describe('An invitation between two Homes', () => {
             expect(await answersOf(alice, uid)).toEqual(DATES.map(() => 'accepted'));
         });
 
+        // A guest removes dates with DELETE, so an answer that also asks for a removal only answers.
+        test('an RSVP that asks to remove its date answers for it and keeps it', async () => {
+            const { uid, copyId } = await inviteToSeries();
+
+            const body = { status: 'declined', scope: 'this', recurrenceDate: DATES[1], remove: true };
+            expect((await answerAsBob(copyId, body)).status).toBe(200);
+
+            await untilDrawn(alice, uid, (e) => e.data?.attendees?.[0].status === 'declined');
+            expect(await answersOf(alice, uid)).toEqual(['pending', 'declined', 'pending', 'pending', 'pending']);
+            expect(await datesOf(bob, uid)).toEqual(DATES);
+        });
+
         test('delete scope=this removes one occurrence from attendee, declines on organizer', async () => {
             const { uid, copyId } = await inviteToSeries();
 
-            const res = await answerAsBob(copyId, {
-                status: 'declined',
-                scope: 'this',
-                recurrenceDate: DATES[1],
-                remove: true,
-            });
-            expect(res.status).toBe(200);
+            expect((await deleteAsBob(copyId, 'this', DATES[1])).status).toBe(200);
             expect(await datesOf(bob, uid)).toEqual([DATES[0], ...DATES.slice(2)]);
 
             await untilDrawn(
@@ -1113,17 +1121,15 @@ describe('The organizer a team event names', () => {
                 await eventually(() => copyOf(charlie, 'Standup renamed'), "Charlie's renamed copy");
                 expect((await bobsCopy('Standup renamed'))?.title).toBe('Standup renamed');
 
-                const date = await assertJson<CalendarEvent>(
-                    await send(bob, team.events, {
-                        title: 'Standup once',
-                        startTime: new Date(now + 3600_000),
-                        endTime: new Date(now + 7200_000),
-                        allDay: false,
-                        parentEventId: series.id,
-                        recurrenceDate: new Date(now + 3600_000).toISOString().slice(0, 10),
-                        data: series.data,
-                    }),
-                );
+                const date = await team.save(bob, series, {
+                    title: 'Standup once',
+                    startTime: new Date(now + 3600_000),
+                    endTime: new Date(now + 7200_000),
+                    allDay: false,
+                    data: series.data,
+                    scope: 'this',
+                    occurrence: new Date(now + 3600_000).toISOString().slice(0, 10),
+                });
                 expect(date.parentEventId).toBe(series.id);
                 await eventually(() => copyOf(charlie, 'Standup once'), "Charlie's changed date");
                 expect((await bobsCopy('Standup once'))?.occurrenceDate).toBe(date.recurrenceDate ?? 'no date');

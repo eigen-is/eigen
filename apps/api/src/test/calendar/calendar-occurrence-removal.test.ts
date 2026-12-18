@@ -48,8 +48,19 @@ describe('Removing one occurrence of a series', () => {
         return all.filter((e) => e.uid === uid);
     }
 
-    async function deleteEvent(id: string): Promise<void> {
-        const res = await authedRequest(ctx.alice.user.sessionToken, `${eventsUrl()}/${id}`, { method: 'DELETE' });
+    // The series' date `occurrence` written at `this`: saved with `fields`, or deleted.
+    const atDate = (seriesId: string, occurrence: string) =>
+        `${eventsUrl()}/${seriesId}?scope=this&occurrence=${occurrence}`;
+    const saveDate = (seriesId: string, occurrence: string, fields: Record<string, unknown>) =>
+        authedRequest(ctx.alice.user.sessionToken, `${eventsUrl()}/${seriesId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...fields, scope: 'this', occurrence }),
+        });
+    async function deleteDate(seriesId: string, occurrence: string): Promise<void> {
+        const res = await authedRequest(ctx.alice.user.sessionToken, atDate(seriesId, occurrence), {
+            method: 'DELETE',
+        });
         expect(res.status).toBe(200);
     }
 
@@ -64,40 +75,30 @@ describe('Removing one occurrence of a series', () => {
         });
     }
 
-    async function moveTarget(parent: CalendarEvent, title: string): Promise<CalendarEvent> {
-        return post({
-            title,
-            startTime: `${TARGET}T11:00:00Z`,
-            endTime: `${TARGET}T12:00:00Z`,
-            allDay: false,
-            parentEventId: parent.id,
-            recurrenceDate: TARGET,
-        });
+    async function moveTarget(parent: CalendarEvent, title: string): Promise<void> {
+        const moved = { title, startTime: `${TARGET}T11:00:00Z`, endTime: `${TARGET}T12:00:00Z` };
+        await assertJson<CalendarEvent>(await saveDate(parent.id, TARGET, moved));
     }
 
     test('deleting a moved occurrence drops that instance', async () => {
         const parent = await series('Occurrence Delete Live');
-        const override = await moveTarget(parent, 'Occurrence Delete Live (moved)');
+        await moveTarget(parent, 'Occurrence Delete Live (moved)');
         expect(await occurrencesOf(parent.uid)).toHaveLength(4);
 
-        await deleteEvent(override.id);
+        await deleteDate(parent.id, TARGET);
 
         const remaining = await occurrencesOf(parent.uid);
         expect(remaining).toHaveLength(3);
         expect(remaining.find((e) => e.occurrenceDate === TARGET)).toBeUndefined();
     });
 
-    // The web app's "Delete this" on a moved occurrence is an update to `cancelled`. Stored as a STATUS:CANCELLED
-    // override, Thunderbird would drop that VEVENT from its next PUT and bring the occurrence back.
+    // Stored as a STATUS:CANCELLED override, Thunderbird would drop that VEVENT from its next PUT and bring the
+    // occurrence back.
     test('cancelling a moved occurrence stores an EXDATE, not a cancelled override', async () => {
         const parent = await series('Occurrence Cancel Moved');
-        const override = await moveTarget(parent, 'Occurrence Cancel Moved (moved)');
+        await moveTarget(parent, 'Occurrence Cancel Moved (moved)');
 
-        const res = await authedRequest(ctx.alice.user.sessionToken, `${eventsUrl()}/${override.id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ status: 'cancelled' }),
-        });
+        const res = await saveDate(parent.id, TARGET, { status: 'cancelled' });
         expect((await assertJson<CalendarEvent>(res)).status).toBe('cancelled');
 
         const remaining = await occurrencesOf(parent.uid);
@@ -114,21 +115,13 @@ describe('Removing one occurrence of a series', () => {
         expect(ics).not.toContain('STATUS:CANCELLED');
     });
 
-    // A cancelled row is the date already gone. No UI shows it, and a DELETE of it changes nothing, like one of a row
-    // deleted before, whether an EXDATE or a client's STATUS:CANCELLED override stands for it.
+    // A cancelled date is already gone. No UI shows it, and a DELETE of it changes nothing, like one of a date deleted
+    // before, whether an EXDATE or a client's STATUS:CANCELLED override stands for it.
     test('deleting the cancelled row of a dropped occurrence changes nothing', async () => {
         const parent = await series('Occurrence Delete Cancelled', {
             attendees: [{ email: 'carol.restore@example.org', name: 'Carol', status: 'pending', role: 'required' }],
         });
-        await post({
-            title: 'Occurrence Delete Cancelled',
-            startTime: `${TARGET}T09:00:00Z`,
-            endTime: `${TARGET}T10:00:00Z`,
-            allDay: false,
-            parentEventId: parent.id,
-            recurrenceDate: TARGET,
-            status: 'cancelled',
-        });
+        await assertJson<CalendarEvent>(await saveDate(parent.id, TARGET, { status: 'cancelled' }));
         const uid = 'client-cancelled-override@device';
         const put = await davRequest('PUT', `/dav/calendars/${ctx.alice.user.id}/${calendarId}/cancelled.ics`, {
             email: ctx.alice.user.email,
@@ -164,11 +157,8 @@ describe('Removing one occurrence of a series', () => {
         spy.mockClear();
         for (const held of [parent.uid, uid]) {
             const before = findOrFail(await home.calendar.listResources(calendarId), (r) => r.uid === held);
-            const cancelled = findOrFail(
-                await home.calendar.getEventsByUid(held),
-                (e) => e.status === 'cancelled' && e.recurrenceDate === TARGET,
-            );
-            await deleteEvent(cancelled.id);
+            const series = findOrFail(await home.calendar.getEventsByUid(held), (e) => !e.parentEventId);
+            await deleteDate(series.id, TARGET);
             expect(await occurrencesOf(held)).toHaveLength(3);
             const after = findOrFail(await home.calendar.listResources(calendarId), (r) => r.uid === held);
             expect(after.etag).toBe(before.etag);

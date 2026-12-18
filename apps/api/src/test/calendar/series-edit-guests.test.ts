@@ -291,11 +291,12 @@ describe("A guest's scoped write of an invitation", () => {
             },
             alice.user,
         );
-        const moved = await eventually(
+        await eventually(
             async () => (await bob.calendar.getEventsByUid(copy.uid)).find((e) => e.recurrenceDate === '2027-01-18'),
             'the moved date to reach Bob',
         );
-        await bob.calendar.deleteEvent(copy.calendarId, moved.id, bob.user);
+        const at = { scope: 'this' as const, occurrence: '2027-01-18' };
+        await bob.calendar.deleteEvent(copy.calendarId, copy.id, bob.user, undefined, at);
         await eventually(async () => (await answers())['2027-01-18'] === 'declined' || undefined, 'the decline');
         expect((await answers())['series']).toBe('pending');
     });

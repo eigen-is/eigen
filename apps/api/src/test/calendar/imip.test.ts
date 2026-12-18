@@ -1212,17 +1212,16 @@ describe('A REPLY for one occurrence of a series', () => {
             data: { attendees: [guest(REGULAR)] },
         });
         if (exception) {
-            await calendar.createEvent(calendarId, {
+            await calendar.updateEvent(calendarId, event.id, {
                 title: 'Own Weekly',
                 startTime: new Date('2026-04-08T14:00:00.000Z'),
                 endTime: new Date('2026-04-08T15:00:00.000Z'),
                 allDay: false,
                 timezone: 'America/New_York',
-                parentEventId: event.id,
-                recurrenceDate: '2026-04-08',
-                uid: event.uid,
                 status: exception.status,
                 data: exception.guests && { attendees: exception.guests.map(guest) },
+                scope: 'this',
+                occurrence: '2026-04-08',
             });
         }
         return event.uid;

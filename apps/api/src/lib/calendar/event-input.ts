@@ -59,7 +59,7 @@ export function eventForResource(args: {
         allDay: input.allDay,
         rrule: input.rrule ?? null,
         timezone: normalizeTimezone(input.timezone),
-        parentEventId: input.parentEventId ?? null,
+        parentEventId: null,
         recurrenceDate: input.recurrenceDate ?? null,
         recurrenceId: input.recurrenceId,
         status: input.status ?? 'confirmed',

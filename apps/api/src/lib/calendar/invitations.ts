@@ -181,12 +181,7 @@ export async function rsvp(
     calendar: Calendar,
     eventId: string,
     user: User,
-    input: {
-        status: Attendee['status'];
-        scope?: RecurrenceScope;
-        recurrenceDate?: string;
-        remove?: boolean;
-    },
+    input: { status: Attendee['status']; scope?: RecurrenceScope; recurrenceDate?: string },
 ): Promise<void> {
     const event = events.eventById(calendar, eventId);
     if (!event) throw new ApiError(404, 'Event not found');
@@ -209,10 +204,7 @@ export async function rsvp(
         return { ...date, recurrenceId: stored };
     };
 
-    if (input.remove) {
-        const at = input.recurrenceDate ? { scope, occurrence: input.recurrenceDate } : {};
-        await events.deleteEvent(calendar, event.calendarId, eventId, user, undefined, at);
-    } else if (scope === 'this' && input.recurrenceDate) {
+    if (scope === 'this' && input.recurrenceDate) {
         const recurrenceDate = parseRecurrenceKey(input.recurrenceDate);
         if (!recurrenceDate) throw new ApiError(400, 'Invalid recurrenceDate');
         const date = answered(dateOf(seriesOf(calendar, event), recurrenceDate));

@@ -1527,15 +1527,7 @@ describe('Calendar transfer routes', () => {
                     data: { color: '#ff8800' },
                 }),
             );
-            const cancelled = await call(alice, 'POST', events, {
-                title: 'Stamped series',
-                startTime: '2027-03-02T09:00:00.000Z',
-                endTime: '2027-03-02T10:00:00.000Z',
-                allDay: false,
-                status: 'cancelled',
-                parentEventId: created.id,
-                recurrenceDate: '2027-03-02',
-            });
+            const cancelled = await call(alice, 'DELETE', `${events}/${created.id}?scope=this&occurrence=2027-03-02`);
             expect(cancelled.status).toBe(200);
             expect(await davGet(`/dav/calendars/${alice.id}/${target}/${created.uri}`)).toContain('X-EIGEN-EXDATE');
         };

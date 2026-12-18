@@ -70,17 +70,8 @@ export async function createEvent(
     input: CreateEventRequest,
     user?: User,
 ): Promise<CalendarEvent> {
-    // A date posted with its series' id is saved as that date of the series.
-    if (input.parentEventId) {
-        const { title, description, location, startTime, endTime, allDay, timezone, status, data } = input;
-        const fields = { title, description, location, startTime, endTime, allDay, timezone, status, data };
-        const at = { scope: 'this' as const, occurrence: input.recurrenceDate ?? undefined };
-        return updateEvent(calendar, calendarId, input.parentEventId, { ...fields, ...at }, user, input.etag);
-    }
-    const recurrenceDate = input.recurrenceDate ? parseRecurrenceKey(input.recurrenceDate) : null;
-    if (input.recurrenceDate && !recurrenceDate) throw new ApiError(400, 'Invalid occurrence date');
     // Looked up before the lock, so no other write waits on the users database.
-    const args = { ...input, recurrenceDate, data: await stampPeople(input.data, new Map()) };
+    const args = { ...input, data: await stampPeople(input.data, new Map()) };
     validateEventInput(args);
     const uid = args.uid || crypto.randomUUID();
     const event = eventForResource({ id: crypto.randomUUID(), calendarId, uid, input: args, now: new Date() });
@@ -379,8 +370,8 @@ export async function writeSeries(
     const target = eventById(calendar, id);
     // 404 (not 403) on calendar mismatch so a share on one calendar can't oracle event ids in another.
     if (!target || target.calendarId !== calendarId) throw new ApiError(404, 'Event not found');
-    // An edited date's own id names that date of its series, so it takes no scope of its own.
-    if (target.parentEventId && (at.scope || at.occurrence)) throw new ApiError(400, 'Name the series of this date');
+    // A write names a date by its series and its key, never by the date's own row.
+    if (target.parentEventId) throw new ApiError(400, 'Name the series of this date');
     const occurrence = target.recurrenceDate ?? at.occurrence;
     const key = occurrence === undefined ? null : parseRecurrenceKey(occurrence);
     if (occurrence !== undefined && !key) throw new ApiError(400, 'Invalid occurrence date');
@@ -397,7 +388,7 @@ export async function writeSeries(
         organizer || !patch
             ? patch
             : { data: { ...(reminders && { reminders }), ...(color !== undefined && { color }) } };
-    const edit = editSeries(component, before, target.parentEventId ? 'this' : (at.scope ?? 'all'), key, own, ctx);
+    const edit = editSeries(component, before, at.scope ?? 'all', key, own, ctx);
     if (!organizer && edit.split) throw new ApiError(400, 'Only the organizer splits a series');
     const recurrenceId = storedRecurrenceIds(component).get(edit.key) ?? null;
     const written = { ...edit, before, recurrenceId, born: null };

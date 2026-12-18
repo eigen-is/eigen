@@ -38,12 +38,10 @@ export type GuestMessage = {
 
 // The wire shape minus the positional calendarId, plus the fields only the server sets, which the web app never sends.
 export type CreateEventArgs = Omit<CreateEventInput, 'calendarId'> & {
-    // A date of a series, kept for the old web create of one date: its series, its key and the etag that series
-    // answers to. A cancelled one is an exclusion.
-    parentEventId?: string | null;
+    // A date of a series, which a series edit or an inbound message adds as its own VEVENT. A cancelled one is an
+    // exclusion.
     recurrenceDate?: string | null;
     status?: CalendarEvent['status'];
-    etag?: string;
     sequence?: number;
     // Set only by an invitation receiver. The organizer's stamp replaces the local clock, so the next message can be
     // ordered against it, and a copy of one date keeps the organizer's RECURRENCE-ID.
@@ -57,6 +55,9 @@ export type CreateEventArgs = Omit<CreateEventInput, 'calendarId'> & {
 export type AttendeeInput = Omit<Attendee, 'ref'> & { ref?: string };
 export type EventDataInput = Omit<EventData, 'attendees'> & { attendees?: AttendeeInput[] };
 
-// A create and a patch as they reach the store, before their people are stamped.
-export type CreateEventRequest = Omit<CreateEventArgs, 'data'> & { data?: EventDataInput | null };
+// A create and a patch as they reach the store, before their people are stamped. A create is an event of its own,
+// never one date of a series.
+export type CreateEventRequest = Omit<CreateEventArgs, 'data' | 'recurrenceDate' | 'status'> & {
+    data?: EventDataInput | null;
+};
 export type EventPatchRequest = Omit<EventPatch, 'data'> & { data?: EventDataInput | null } & SeriesScope;
