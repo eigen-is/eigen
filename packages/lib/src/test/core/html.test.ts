@@ -20,6 +20,18 @@ describe('countTaskItems', () => {
     test('text that only mentions data-checked counts nothing', () => {
         expect(countTaskItems('<p>Just text with data-checked="true" in it</p>')).toEqual({ checked: 0, total: 0 });
         expect(countTaskItems('')).toEqual({ checked: 0, total: 0 });
+        expect(countTaskItems('<p data-x="<li data-checked=">text</p>')).toEqual({ checked: 0, total: 0 });
+    });
+
+    test('an item counts whatever the order of its attributes', () => {
+        const html =
+            '<li data-type="taskItem" data-checked="true">A</li><li data-checked="false" data-type="taskItem">B</li>';
+        expect(countTaskItems(html)).toEqual({ checked: 1, total: 2 });
+    });
+
+    // A peer writes the description, and a scan that restarts at every `<li` takes a minute over this one.
+    test('a long attribute value full of item tags counts nothing', () => {
+        expect(countTaskItems(`<p data-x="${'<li'.repeat(100_000)}">text</p>`)).toEqual({ checked: 0, total: 0 });
     });
 });
 

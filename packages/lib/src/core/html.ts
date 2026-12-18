@@ -79,7 +79,8 @@ function dropUnshown(html: string): string {
 }
 
 // The canvas sanitizer in ./html-dom and the API's exports filter to this one list; two lists would print a `<table>`
-// or data: `<img>` a peer wrote that is invisible live. Comment cards add taskList on top (sanitizeCommentCardHtml).
+// or data: `<img>` a peer wrote that is invisible live. A card's description adds the checklist on top, in
+// sanitizeCommentCardHtml in the browser and sanitizeCardHtml in the API.
 export const LIGHT_EDITOR_BLOCK_TAGS = ['p', 'blockquote', 'ul', 'ol', 'li'] as const;
 export const LIGHT_EDITOR_MARK_TAGS = ['strong', 'em', 'u', 's'] as const;
 export const LIGHT_EDITOR_TAGS: string[] = [...LIGHT_EDITOR_BLOCK_TAGS, ...LIGHT_EDITOR_MARK_TAGS, 'a', 'br'];
@@ -89,9 +90,9 @@ export const LIGHT_EDITOR_ATTRS = ['href', 'target', 'rel'];
 export const LIGHT_EDITOR_HREF = /^(https?:|mailto:)/i;
 
 // TipTap's TaskItem writes `data-checked="true|false"` on every task-list <li>, nested lists included.
-// Anchoring on `<li` keeps a data-checked attribute anywhere else, or the words in text, out of the count.
-const TASK_ITEM = /<li[^>]*\bdata-checked=/g;
-const CHECKED_TASK_ITEM = /<li[^>]*\bdata-checked="true"/g;
+// `[^<>]`, not `[^>]`: a run of `<li` in an attribute's value would rescan the rest of the input from every one.
+const TASK_ITEM = /<li[^<>]*\bdata-checked="(?:true|false)"/g;
+const CHECKED_TASK_ITEM = /<li[^<>]*\bdata-checked="true"/g;
 
 // How far a task list is done, such as a card's checklist: its progress bar and the moment it completes.
 export function countTaskItems(html: string): { checked: number; total: number } {
