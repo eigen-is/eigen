@@ -163,7 +163,7 @@ suite('sheets PDF — a rotated chart', () => {
                 chart: {
                     c1: {
                         ...chart,
-                        ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
+                        ...newChartSpecParts(sampleChartSpec('column')),
                     },
                 },
             },

@@ -1274,7 +1274,7 @@ describe('what a pass computed reaches the kept counts and drawings', () => {
         width: 400,
         height: 300,
         ...newChartSpecParts({
-            ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+            ...sampleChartSpec('column'),
             series: { one: { ...DEFAULT_CHART_SERIES_STYLE, color: '#2a78d6' } },
             data: {
                 source: 'range',

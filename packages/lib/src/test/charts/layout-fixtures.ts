@@ -5,11 +5,10 @@ import type {
     ChartLabel,
     ChartLayout,
     ChartLook,
-    ChartPreset,
+    ChartPresetName,
     ChartSeriesStyle,
     ChartSpec,
     ChartStacking,
-    ChartType,
     InlineChartSeries,
 } from '../../types/chart';
 import { solidFill } from '../../vector/fill';
@@ -57,16 +56,6 @@ export function plots(stacking: ChartStacking, fillOpacity = 30): ChartSpec['plo
     return { column: { stacking }, line: {}, area: { stacking, fillOpacity }, pie: {} };
 }
 
-// A bar chart: a column chart on its side, as the Type switch's Bar writes it.
-export const BAR: ChartPreset = { type: 'column', orientation: 'horizontal' };
-
-// A type upright, or a preset as it is.
-export type Drawn = ChartType | ChartPreset;
-
-export function preset(chart: Drawn): ChartPreset {
-    return typeof chart === 'string' ? { type: chart, orientation: 'vertical' } : chart;
-}
-
 const DEFAULT_AXES = defaultChartSpec('column', { source: 'inline', categories: [], series: [] }).axes;
 
 export type AxisPatch = { [K in keyof ChartAxis]?: ChartAxis[K] extends object ? Partial<ChartAxis[K]> : ChartAxis[K] };
@@ -97,13 +86,13 @@ type Options = {
     sourceFormat?: string;
 };
 
-export function sampleData(chart: Drawn): ChartData {
-    const { data } = sampleChartSpec(preset(chart));
+export function sampleData(chart: ChartPresetName): ChartData {
+    const { data } = sampleChartSpec(chart);
     return data.source === 'inline' ? data : { categories: [], series: [] };
 }
 
-export function layout(drawn: Drawn, patch: SpecPatch = {}, options: Options = {}): ChartLayout {
-    const sample = sampleChartSpec(preset(drawn));
+export function layout(drawn: ChartPresetName, patch: SpecPatch = {}, options: Options = {}): ChartLayout {
+    const sample = sampleChartSpec(drawn);
     const data = options.data ?? sampleData(drawn);
     const { chart, axes, ...rest } = patch;
     const axis = (id: keyof ChartSpec['axes']) => {

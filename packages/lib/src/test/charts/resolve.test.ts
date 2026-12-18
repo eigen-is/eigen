@@ -24,7 +24,7 @@ import { chart, inlineData, rangeData, stored } from './spec-fixtures';
 
 describe('chartSearchText', () => {
     test("a chart's titles, series names and categories, a line each; none for a spec that doesn't parse", () => {
-        expect(chartSearchText(sampleChartSpec({ type: 'line', orientation: 'vertical' })).split('\n')).toEqual([
+        expect(chartSearchText(sampleChartSpec('line')).split('\n')).toEqual([
             "Where a star's light goes",
             'Wavelength (nm)',
             'Share of light, 300–1000 nm (%)',

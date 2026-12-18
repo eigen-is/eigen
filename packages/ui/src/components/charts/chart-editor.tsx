@@ -7,16 +7,19 @@ import {
     chartColor,
     chartGridlines,
     chartPointColor,
+    chartPresetChange,
+    chartPresetOf,
     chartReversed,
     chartSeriesStyle,
     chartStacking,
+    chartStackingChange,
     isHorizontalChart,
+    isPercentAxis,
     isStackingChartType,
     MAX_CHART_LABEL_LENGTH,
 } from '@workspace/lib/charts';
 import type {
     ChartAxis,
-    ChartPreset,
     ChartSpec,
     ChartSpecChange,
     ChartSpecOp,
@@ -41,7 +44,7 @@ import { Table } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { ChartDataDialog } from './chart-data-dialog';
-import { CHART_TYPE_OPTIONS, CHART_TYPE_ROWS, chartTypeName } from './chart-types';
+import { CHART_TYPE_OPTIONS } from './chart-types';
 import { fromPercent, toPercent } from './percent';
 
 const LEGEND_LABELS: Record<LegendPosition, string> = {
@@ -96,7 +99,6 @@ export function ChartEditor({
     const { data } = spec;
     const { type } = spec.chart;
     const { x, y } = spec.axes;
-    const stacking = chartStacking(spec, type);
     const pie = type === 'pie';
     // A bar chart lies on its side, so its value axis is the horizontal one.
     const valueHorizontal = isHorizontalChart(spec);
@@ -112,11 +114,9 @@ export function ChartEditor({
     ).map((category, i) => category || `Slice ${i + 1}`);
 
     // A 100% stack's min and max are fractions of the whole, Excel's c:min and c:max, shown and typed as percents.
-    const percent = stacking === 'percent';
+    const percent = isPercentAxis(spec, 'y');
     const shownBound = (bound: number | null) => (bound === null ? undefined : percent ? toPercent(bound) : bound);
     const storedBound = (typed: number) => (percent ? fromPercent(typed) : typed);
-    // Shares and raw values don't carry over: a raw max of 100 would be 10,000%.
-    const unbounded = [set(['axes', 'y', 'scale', 'min'], null), set(['axes', 'y', 'scale', 'max'], null)];
 
     const setBounds = (bounds: Partial<ChartAxis['scale']>) => {
         const next = { ...y.scale, ...bounds };
@@ -205,51 +205,21 @@ export function ChartEditor({
         </>
     );
 
-    // Column and area share their stacking; a 100% switch resets min and max, as the Stacking row does. A turn on or
-    // off the chart's side rewrites the stored direction, Excel's, so the categories keep the order the user sees.
-    const setPreset = (next: ChartPreset) => {
-        const carried = isStackingChartType(type) && isStackingChartType(next.type);
-        const nextStacking = carried ? stacking : chartStacking(spec, next.type);
-        onChange([
-            ...(next.type === type ? [] : [set(['chart', 'type'], next.type)]),
-            ...(next.orientation === spec.chart.orientation
-                ? []
-                : [
-                      set(['chart', 'orientation'], next.orientation),
-                      set(
-                          ['axes', 'x', 'scale', 'reversed'],
-                          chartReversed(spec)
-                              ? !isHorizontalChart({ ...spec, chart: { ...spec.chart, ...next } })
-                              : null,
-                      ),
-                  ]),
-            ...(carried && chartStacking(spec, next.type) !== stacking
-                ? [set(['plots', next.type, 'stacking'], stacking)]
-                : []),
-            ...((nextStacking === 'percent') === percent ? [] : unbounded),
-        ]);
-    };
-
     return (
         <>
             <PropertySection title="Chart">
                 <MergedSelect
                     label="Type"
-                    value={chartTypeName(spec)}
+                    value={chartPresetOf(spec)}
                     options={CHART_TYPE_OPTIONS}
-                    onChange={(name) => setPreset(CHART_TYPE_ROWS[name].preset)}
+                    onChange={(preset) => onChange(chartPresetChange(spec, preset))}
                 />
                 {isStackingChartType(type) && (
                     <MergedSelect
                         label="Stacking"
-                        value={stacking}
+                        value={chartStacking(spec, type)}
                         options={STACKING_OPTIONS}
-                        onChange={(next) =>
-                            onChange([
-                                set(['plots', type, 'stacking'], next),
-                                ...((next === 'percent') === percent ? [] : unbounded),
-                            ])
-                        }
+                        onChange={(stacking) => onChange(chartStackingChange(spec, stacking))}
                     />
                 )}
                 <PropertyRow label="Title">

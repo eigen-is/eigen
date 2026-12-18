@@ -42,7 +42,7 @@ const range = (row: [number, number], column: [number, number]) => ({ sheetId: '
 
 // Sales by region in My Data: names down A2:A4, numbers in B2:B4 under B1.
 const RANGE_SPEC = newChartSpecParts({
-    ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+    ...sampleChartSpec('column'),
     title: { text: 'Sales' },
     data: {
         source: 'range',
@@ -59,7 +59,7 @@ const INLINE: SheetChart = {
     y: 0,
     width: 300,
     height: 200,
-    ...newChartSpecParts(sampleChartSpec({ type: 'line', orientation: 'vertical' })),
+    ...newChartSpecParts(sampleChartSpec('line')),
 };
 
 const DATA_XML =
@@ -380,7 +380,7 @@ describe('drawingOf', () => {
         ['one point too many', range([0, MAX_CHART_POINTS], [1, 1]), 0],
     ])('a pie over %s writes a slice per point its cells resolve to', (_, values, slices) => {
         const spec = newChartSpecParts({
-            ...sampleChartSpec({ type: 'pie', orientation: 'vertical' }),
+            ...sampleChartSpec('pie'),
             data: {
                 source: 'range',
                 categories: null,

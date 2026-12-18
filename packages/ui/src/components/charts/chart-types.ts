@@ -1,27 +1,19 @@
-// The chart types as the menus list them, with a name and an icon each: the editor's Type switch and every app's
-// Insert → Chart. A row is a preset of a type and its orientation, so Bar and Column are two rows of one type.
+// The chart presets as the menus list them, with a name and an icon each: the editor's Type switch and every app's
+// Insert → Chart.
 
-import { isHorizontalChart } from '@workspace/lib/charts';
-import type { ChartPreset, ChartSpec } from '@workspace/lib/types/chart';
+import type { ChartPresetName } from '@workspace/lib/types/chart';
+import { CHART_PRESETS } from '@workspace/lib/types/chart';
 import type { LucideIcon } from 'lucide-react';
-import { ChartArea, ChartBar, ChartColumn, ChartLine, ChartPie } from 'lucide-react';
-
-// Google's names in its Insert → Chart order, an area after the line it fills as Sheets lists it.
-const CHART_TYPE_NAMES = ['bar', 'column', 'line', 'area', 'pie'] as const;
-type ChartTypeName = (typeof CHART_TYPE_NAMES)[number];
+import { ChartArea, ChartBar, ChartColumn, ChartLine, ChartNoAxesCombined, ChartPie } from 'lucide-react';
 
 // A bar chart's bars are horizontal, a column chart's vertical.
-export const CHART_TYPE_ROWS: Record<ChartTypeName, { label: string; icon: LucideIcon; preset: ChartPreset }> = {
-    bar: { label: 'Bar', icon: ChartBar, preset: { type: 'column', orientation: 'horizontal' } },
-    column: { label: 'Column', icon: ChartColumn, preset: { type: 'column', orientation: 'vertical' } },
-    line: { label: 'Line', icon: ChartLine, preset: { type: 'line', orientation: 'vertical' } },
-    area: { label: 'Area', icon: ChartArea, preset: { type: 'area', orientation: 'vertical' } },
-    pie: { label: 'Pie', icon: ChartPie, preset: { type: 'pie', orientation: 'vertical' } },
+const CHART_TYPE_ROWS: Record<ChartPresetName, { label: string; icon: LucideIcon }> = {
+    bar: { label: 'Bar', icon: ChartBar },
+    column: { label: 'Column', icon: ChartColumn },
+    line: { label: 'Line', icon: ChartLine },
+    area: { label: 'Area', icon: ChartArea },
+    combo: { label: 'Combo', icon: ChartNoAxesCombined },
+    pie: { label: 'Pie', icon: ChartPie },
 };
 
-export const CHART_TYPE_OPTIONS = CHART_TYPE_NAMES.map((value) => ({ value, ...CHART_TYPE_ROWS[value] }));
-
-// The row a chart reads as: Bar for a column chart on its side, else its type's.
-export function chartTypeName(spec: ChartSpec): ChartTypeName {
-    return isHorizontalChart(spec) ? 'bar' : spec.chart.type;
-}
+export const CHART_TYPE_OPTIONS = CHART_PRESETS.map((value) => ({ value, ...CHART_TYPE_ROWS[value] }));

@@ -21,7 +21,6 @@ export {
     isHorizontalChart,
     isPercentAxis,
     isStackingChartType,
-    sampleChartSpec,
 } from './defaults';
 export {
     CHART_MESSAGES,
@@ -49,6 +48,15 @@ export {
     newChartSeriesId,
 } from './limits';
 export { FLAT_CHART_LOOK, readChartLook } from './look';
+export {
+    canonicalChartTypes,
+    chartPresetChange,
+    chartPresetOf,
+    chartSeriesAxisChange,
+    chartSeriesTypeChange,
+    chartStackingChange,
+    sampleChartSpec,
+} from './preset';
 export { chartLabel, chartSearchText, holdsUnknownChartData, isCellRangeShape } from './resolve';
 export { BAR_GROUP_WIDTH } from './scales';
 export {

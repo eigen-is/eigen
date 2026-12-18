@@ -15,7 +15,6 @@ import { EIGEN_FONT_NAMES } from '@workspace/lib/constants/fonts';
 import type {
     ChartAxis,
     ChartLook,
-    ChartPreset,
     ChartSpec,
     ChartSpecChange,
     ChartStacking,
@@ -219,12 +218,13 @@ async function mount(
 
 // A row of the Type menu: a type upright, or Bar, a column chart on its side.
 type Row = ChartType | 'bar';
-const preset = (row: Row): ChartPreset =>
-    row === 'bar' ? { type: 'column', orientation: 'horizontal' } : { type: row, orientation: 'vertical' };
-const sample = (row: Row) => sampleChartSpec(preset(row));
+const sample = (row: Row) => sampleChartSpec(row);
 
 // The spec as the editor reads it back after a Type switch.
-const ofType = (spec: ChartSpec, row: Row): ChartSpec => ({ ...spec, chart: { ...spec.chart, ...preset(row) } });
+const ofType = (spec: ChartSpec, row: Row): ChartSpec => {
+    const { type, orientation } = sample(row).chart;
+    return { ...spec, chart: { ...spec.chart, type, orientation } };
+};
 
 function withAxis(spec: ChartSpec, id: 'x' | 'y', patch: Partial<ChartAxis>): ChartSpec {
     return { ...spec, axes: { ...spec.axes, [id]: { ...spec.axes[id], ...patch } } };
@@ -249,11 +249,14 @@ function bounded(row: Row, scale: Partial<ChartAxis['scale']>, stacking: ChartSt
 describe('ChartEditor', () => {
     test("offers Google's types in its Insert order, the area after the line, and writes the one chosen", async () => {
         const editor = await mount(sample('column'));
-        expect(await editor.options('Type')).toEqual(['Bar', 'Column', 'Line', 'Area', 'Pie']);
+        expect(await editor.options('Type')).toEqual(['Bar', 'Column', 'Line', 'Area', 'Combo', 'Pie']);
         expect(editor.row('Type').querySelector('svg.lucide-chart-column')).not.toBeNull();
         await editor.choose('Type', 'Area');
         expect(editor.last().chart.type).toBe('area');
         expect(editor.row('Type').querySelector('svg.lucide-chart-area')).not.toBeNull();
+        await editor.choose('Type', 'Combo');
+        expect(editor.row('Type').textContent).toBe('Combo');
+        expect(Object.values(editor.last().series).map(({ type }) => type)).toEqual([null, null, 'line']);
     });
 
     test('a switch to pie leaves its slices on the palette', async () => {
@@ -325,13 +328,13 @@ describe('ChartEditor', () => {
     });
 
     test("the Font row shows the spec's font, offers the Eigen fonts and writes the one picked, once", async () => {
-        const editor = await mount(sampleChartSpec({ type: 'line', orientation: 'vertical' }, 'Excalifont'));
+        const editor = await mount(sampleChartSpec('line', 'Excalifont'));
         expect(editor.row('Font').textContent).toBe('Excalifont');
         const items = await editor.fonts();
         expect(items.map((item) => item.textContent)).toEqual([...EIGEN_FONT_NAMES]);
         const mono = items.find((item) => item.textContent === 'JetBrains Mono');
         await act(async () => mono?.click());
-        expect(editor.changes).toEqual([sampleChartSpec({ type: 'line', orientation: 'vertical' }, 'JetBrains Mono')]);
+        expect(editor.changes).toEqual([sampleChartSpec('line', 'JetBrains Mono')]);
     });
 
     test('the chart title writes the title', async () => {

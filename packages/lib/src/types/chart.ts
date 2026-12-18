@@ -23,7 +23,12 @@ export const CHART_STACKINGS = ['none', 'stacked', 'percent'] as const;
 // points reach the plot's ends.
 export const CHART_PLACEMENTS = ['between', 'onTicks'] as const;
 
+// What the Type switch and Insert → Chart offer, in Google's order. Bar is a column chart on its side, and Combo a mix of
+// types, which no chart stores: a chart is a combo when its series draw more than one.
+export const CHART_PRESETS = ['bar', 'column', 'line', 'area', 'combo', 'pie'] as const;
+
 export type ChartType = (typeof CHART_TYPES)[number];
+export type ChartPresetName = (typeof CHART_PRESETS)[number];
 type ChartOrientation = (typeof CHART_ORIENTATIONS)[number];
 export type LegendPosition = (typeof LEGEND_POSITIONS)[number];
 type ChartBlanks = (typeof CHART_BLANKS)[number];
@@ -112,8 +117,6 @@ export const CHART_SPEC_PARTS = [
 
 export type ChartSpecPart = (typeof CHART_SPEC_PARTS)[number];
 
-// A type and its orientation, which the Type switch and Insert → Chart pick together: Bar is a column on its side.
-export type ChartPreset = Pick<ChartSpec['chart'], 'type' | 'orientation'>;
 // A part's key on the record a host stores, an element, a node's attributes or a sheet's chart: specChart … specData.
 export type ChartSpecPartKey<P extends ChartSpecPart = ChartSpecPart> = `spec${Capitalize<P>}`;
 

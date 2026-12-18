@@ -23,7 +23,7 @@ const MAX_CHART_SPEC_DEPTH = 32;
 installHappyDom();
 
 const extensions = getDocExtensions();
-const PARTS = newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' }));
+const PARTS = newChartSpecParts(sampleChartSpec('column'));
 const UNSET_PARTS = Object.fromEntries(CHART_SPEC_PART_KEYS.map((key) => [key, null]));
 const LOOK: ChartLook = {
     fill: serializeFill({ type: 'gradient', from: '#ffeeaa', to: 'transparent', angle: 90, style: 'hachure' }),
@@ -129,12 +129,9 @@ describe('chart HTML', () => {
 
     // Charts stored as one spec attribute were dropped, not converted: the schema has no such attribute.
     test('a chart that stores its spec as one attribute draws the placeholder, never throwing', () => {
-        const html = generateHTML(
-            chartDoc({ spec: JSON.stringify(sampleChartSpec({ type: 'column', orientation: 'vertical' })) }),
-            extensions,
-        );
+        const html = generateHTML(chartDoc({ spec: JSON.stringify(sampleChartSpec('column')) }), extensions);
         expect(imageOf(html)).toContain('This chart can&apos;t be shown');
-        const pasted = `<p><span class="chart" data-chart='${JSON.stringify(sampleChartSpec({ type: 'column', orientation: 'vertical' }))}'></span></p>`;
+        const pasted = `<p><span class="chart" data-chart='${JSON.stringify(sampleChartSpec('column'))}'></span></p>`;
         expect(chartsIn(pasted)).toMatchObject([UNSET_PARTS]);
     });
 
@@ -295,7 +292,7 @@ describe('chartBox', () => {
 });
 
 describe('chartSvg', () => {
-    const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
+    const spec = sampleChartSpec('column');
     const size = { width: 600, height: 371 };
 
     test('draws the stored look', () => {
@@ -325,14 +322,14 @@ describe('insertChart', () => {
     test('inserts the sample at the caret at the default size, and selects it', () => {
         const editor = editorWith('ab');
         editor.commands.setTextSelection(2);
-        expect(editor.commands.insertChart({ type: 'column', orientation: 'horizontal' })).toBe(true);
+        expect(editor.commands.insertChart('bar')).toBe(true);
         const { selection } = editor.state;
         expect(selection).toBeInstanceOf(NodeSelection);
         expect(selection.from).toBe(2);
         const chart = editor.state.doc.nodeAt(2);
         expect(chart?.type.name).toBe('chart');
         expect(chart?.attrs).toMatchObject({
-            ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'horizontal' })),
+            ...newChartSpecParts(sampleChartSpec('bar')),
             ...CHART_DEFAULT_SIZE,
         });
         expect(editor.getText()).toBe('ab');
@@ -342,9 +339,9 @@ describe('insertChart', () => {
     // Flat, as Google's is, with a seed of its own, so a sketch picked later draws the same jitter everywhere.
     test('a new chart is flat with a random seed', () => {
         const editor = editorWith('ab');
-        editor.commands.insertChart({ type: 'column', orientation: 'vertical' });
+        editor.commands.insertChart('column');
         editor.commands.setTextSelection(1);
-        editor.commands.insertChart({ type: 'column', orientation: 'vertical' });
+        editor.commands.insertChart('column');
         const charts: Record<string, unknown>[] = [];
         editor.state.doc.descendants((node) => {
             if (node.type.name === 'chart') charts.push(node.attrs);
@@ -359,19 +356,19 @@ describe('insertChart', () => {
 
     test('a column narrower than the default shrinks the chart to it, keeping its shape', () => {
         const editor = editorWith('ab');
-        editor.commands.insertChart({ type: 'pie', orientation: 'vertical' }, 300);
+        editor.commands.insertChart('pie', 300);
         expect(editor.state.doc.nodeAt(1)?.attrs).toMatchObject({ width: 300, height: 186 });
         editor.destroy();
     });
 
     test('updateChart writes the selected chart and keeps it selected', () => {
         const editor = editorWith('ab');
-        editor.commands.insertChart({ type: 'line', orientation: 'vertical' });
-        const parts = newChartSpecParts(sampleChartSpec({ type: 'pie', orientation: 'vertical' }));
+        editor.commands.insertChart('line');
+        const parts = newChartSpecParts(sampleChartSpec('pie'));
         expect(editor.commands.updateChart({ specChart: parts.specChart, width: 320 })).toBe(true);
         expect(editor.state.selection).toBeInstanceOf(NodeSelection);
         expect(editor.state.doc.nodeAt(1)?.attrs).toMatchObject({
-            ...newChartSpecParts(sampleChartSpec({ type: 'line', orientation: 'vertical' })),
+            ...newChartSpecParts(sampleChartSpec('line')),
             specChart: parts.specChart,
             width: 320,
             height: 371,

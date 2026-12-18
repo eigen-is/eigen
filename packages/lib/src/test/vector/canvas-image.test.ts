@@ -47,7 +47,7 @@ describe('canvasImageScene', () => {
 
     test('a chart another app copies draws as the one chart element a paste makes of it, at the origin', () => {
         const item = buildChartClipboardItem({
-            chart: newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
+            chart: newChartSpecParts(sampleChartSpec('column')),
             box: { width: 480, height: 300 },
             look: { ...FLAT_CHART_LOOK, fill: solidFill('#ff0000'), strokeColor: '#00ff00', roughness: 2, seed: 7 },
         });
@@ -67,7 +67,7 @@ describe('canvasImageScene', () => {
             roughness: 2,
             seed: 7,
         });
-        expect(readChartSpec(el).spec).toEqual(sampleChartSpec({ type: 'column', orientation: 'vertical' }));
+        expect(readChartSpec(el).spec).toEqual(sampleChartSpec('column'));
     });
 
     test('a selection draws on nothing, whatever the drawing is on', () => {
@@ -79,7 +79,7 @@ describe('canvasImageScene', () => {
     test('a single chart draws on white, as a chart in a doc or a sheet does', () => {
         expect(canvasImageScene([chart({ id: 'c' })]).meta.background).toBe('#ffffff');
         const item = buildChartClipboardItem({
-            chart: newChartSpecParts(sampleChartSpec({ type: 'pie', orientation: 'vertical' })),
+            chart: newChartSpecParts(sampleChartSpec('pie')),
             box: { width: 9, height: 9 },
             look: FLAT_CHART_LOOK,
         });
@@ -96,18 +96,14 @@ describe('canvasImageScene', () => {
 });
 
 describe('canvasImageName', () => {
-    const titled = (title: string) =>
-        chart(
-            { id: 'c' },
-            { ...sampleChartSpec({ type: 'column', orientation: 'horizontal' }), title: { text: title } },
-        );
+    const titled = (title: string) => chart({ id: 'c' }, { ...sampleChartSpec('bar'), title: { text: title } });
 
     test("a chart is named for its title, without the characters a file name can't hold", () => {
         expect(canvasImageName([titled('Q3: sales / costs?')], 'Plan')).toBe('Q3 sales costs');
         expect(
             chartImageName(
                 newChartSpecParts({
-                    ...sampleChartSpec({ type: 'column', orientation: 'horizontal' }),
+                    ...sampleChartSpec('bar'),
                     title: { text: 'Light' },
                 }),
             ),
@@ -118,7 +114,7 @@ describe('canvasImageName', () => {
         expect(canvasImageName([titled('  ')], 'Plan')).toBe('Chart');
         expect(
             chartImageName({
-                ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'horizontal' })),
+                ...newChartSpecParts(sampleChartSpec('bar')),
                 specData: '{',
             }),
         ).toBe('Chart');

@@ -28,7 +28,7 @@ async function mount() {
     const workbook = createRef<WorkbookInstance>();
     const chart = { index: 'a0', x: 300, y: 10, width: 200, height: 100 };
     const charts = {
-        c1: { ...chart, ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })) },
+        c1: { ...chart, ...newChartSpecParts(sampleChartSpec('column')) },
     };
     const data = stored({ id: 's1', name: 'One', cells: { A1: 'x' }, records: { chart: charts } });
     const pane = createElement(

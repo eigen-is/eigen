@@ -20,7 +20,7 @@ const image: SheetImage = { id: 'i1', index: 'a0', mediaName: 'cat.png', ...BOX 
 const chart: SheetChart = {
     id: 'c1',
     index: 'a1',
-    ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
+    ...newChartSpecParts(sampleChartSpec('column')),
     ...BOX,
 };
 

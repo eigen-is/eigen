@@ -10,7 +10,6 @@ import type {
     ChartAxis,
     ChartPlacement,
     ChartPlots,
-    ChartPreset,
     ChartSeriesStyle,
     ChartSpec,
     ChartStacking,
@@ -74,35 +73,6 @@ export function defaultChartSpec(type: ChartType, data: ChartSpec['data']): Char
         series: Object.fromEntries(data.series.map(({ id }) => [id, DEFAULT_CHART_SERIES_STYLE])),
         points: {},
         data,
-    };
-}
-
-// Insert → Chart's sample, one dataset for every type since the Type switch keeps the data: the share of a source's
-// light per 100 nm bin from 300 to 1000 nm, Planck's law at 5772 K (Sun), 2700 K (bulb) and 10000 K (hot star), each
-// source summing to 100, so the bars compare and the peak moves with temperature. A pie draws the Sun. Its labels draw in
-// the host's font.
-export function sampleChartSpec({ type, orientation }: ChartPreset, fontFamily = DEFAULT_CHART_FONT): ChartSpec {
-    const categories = ['300–400', '400–500', '500–600', '600–700', '700–800', '800–900', '900–1000'];
-    const sources = [
-        { name: 'Sun', values: [13.1, 18.3, 18.6, 16.5, 13.7, 11.0, 8.8] },
-        { name: 'Bulb (incandescent)', values: [0.3, 2.5, 7.5, 14.3, 20.9, 25.8, 28.7] },
-        { name: 'Hot star', values: [32.4, 23.8, 16.2, 11.0, 7.5, 5.3, 3.8] },
-    ];
-    const defaults = defaultChartSpec(type, {
-        source: 'inline',
-        categories,
-        series: (type === 'pie' ? sources.slice(0, 1) : sources).map((source, i) => ({ ...source, id: `s-${i + 1}` })),
-    });
-    const { x, y, y2 } = defaults.axes;
-    return {
-        ...defaults,
-        chart: { ...defaults.chart, orientation, fontFamily },
-        title: { text: "Where a star's light goes" },
-        axes: {
-            x: { ...x, title: { text: 'Wavelength (nm)' } },
-            y: { ...y, title: { text: 'Share of light, 300–1000 nm (%)' } },
-            y2,
-        },
     };
 }
 
