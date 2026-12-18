@@ -239,6 +239,23 @@ describe('PUT and DELETE of an event take a scope and a date', () => {
         expect(await shown(guest, guestUrl)).toEqual(FOUR_MONDAYS);
     });
 
+    test('one date that would end before it starts is a 400 and writes nothing', async () => {
+        const user = await freshUser('Scoped bad end');
+        const url = `/calendar/${user.id}/calendars/${await defaultCalendarOf(user)}/events`;
+        const series = await weekly(user, url);
+        const renamed = { scope: 'this', occurrence: '2027-01-11', title: 'One' };
+        expect((await call(user, 'PUT', `${url}/${series.id}`, renamed)).status).toBe(200);
+        const statuses = [];
+        for (const occurrence of ['2027-01-11', '2027-01-18']) {
+            const body = { scope: 'this', occurrence, endTime: new Date(`${occurrence}T08:00:00Z`) };
+            statuses.push((await call(user, 'PUT', `${url}/${series.id}`, body)).status);
+        }
+        expect(statuses).toEqual([400, 400]);
+        expect((await dates(user, url)).map((row) => new Date(row.endTime).toISOString())).toEqual(
+            ['04', '11', '18', '25'].map((day) => `2027-01-${day}T10:00:00.000Z`),
+        );
+    });
+
     test('a rule a library refuses is a 400 on a create, a split and a series edit, and writes nothing', async () => {
         const user = await freshUser('Scoped bad rule');
         const url = `/calendar/${user.id}/calendars/${await defaultCalendarOf(user)}/events`;
