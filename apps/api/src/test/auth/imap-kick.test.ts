@@ -246,7 +246,6 @@ describe('ending access kicks IMAP after the change', () => {
         const appPassword = await appPasswordOf(mo);
         atKick = async () => ({
             session: await hasSession(mo.sessionToken),
-            password: await opensImap(mo.email, PASSWORD),
             appPassword: await opensImap(mo.email, appPassword.key),
         });
         const setActive = (active: boolean) =>
@@ -257,7 +256,7 @@ describe('ending access kicks IMAP after the change', () => {
             });
 
         expect((await setActive(false)).status).toBe(200);
-        expect(kicks.map((kick) => kick.seen)).toEqual([{ session: false, password: false, appPassword: false }]);
+        expect(kicks.map((kick) => kick.seen)).toEqual([{ session: false, appPassword: false }]);
         expect(kicks[0]?.body).toEqual([['kick', { mask: mo.email }, 'kick']]);
         kicks = [];
         expect((await setActive(true)).status).toBe(200);
@@ -284,26 +283,6 @@ describe('ending access kicks IMAP after the change', () => {
         expect(kicks).toEqual([]);
         const disabled = await post(kim, '/auth/api-key/update', { keyId: appPassword.id, enabled: false });
         expect(disabled.status).toBe(200);
-        expect(kicks.map((kick) => kick.seen)).toEqual([false]);
-    });
-
-    test('changing the password, once the old one stops working', async () => {
-        const finn = await member('kick-change');
-        atKick = () => opensImap(finn.email, PASSWORD);
-
-        const res = await post(finn, '/auth/change-password', {
-            currentPassword: PASSWORD,
-            newPassword: 'a-new-password-1',
-        });
-        expect(res.status).toBe(200);
-        expect(kicks.map((kick) => kick.seen)).toEqual([false]);
-    });
-
-    test('turning 2FA on, once the account password no longer opens IMAP', async () => {
-        const gina = await member('kick-2fa');
-        atKick = () => opensImap(gina.email, PASSWORD);
-
-        await setUpTotp(signedInBrowser(gina));
         expect(kicks.map((kick) => kick.seen)).toEqual([false]);
     });
 
@@ -334,7 +313,11 @@ describe('ending access kicks IMAP after the change', () => {
         const browser = signedInBrowser(hugo);
         const secret = await setUpTotp(browser);
         const ivy = await member('kick-nothing-ivy');
-        kicks = [];
+        const changed = await post(ivy, '/auth/change-password', {
+            currentPassword: PASSWORD,
+            newPassword: 'a-new-password-1',
+        });
+        expect(changed.status).toBe(200);
 
         // better-auth takes a signed-in code check with 2FA already on.
         await auth.api.verifyTOTP({ body: { code: await createOTP(secret).totp() }, headers: cookiesOf(browser) });

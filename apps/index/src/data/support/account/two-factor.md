@@ -5,7 +5,7 @@ type: how-to
 tags: [account, security, two-factor, authenticator, recovery codes]
 related: [account/change-password, account/signed-in-browsers]
 order: 30
-updated: 2026-12-14
+updated: 2026-12-18
 ---
 
 Two-factor authentication (2FA) adds a second check at sign-in. After you enter your password, Eigen asks for a six-digit code from an authenticator app on your phone. If someone gets hold of your password, they still need that code to sign in.
@@ -51,4 +51,4 @@ If you are an admin or the owner, ask whoever runs the server to remove it with 
 
 ## App passwords for other apps
 
-With two-factor authentication on, apps such as Thunderbird or Finder sign in with an app password instead of your main password. Turning 2FA on signs out the mail apps that are connected, and those on your main password need an app password to get back in. See [Create and manage app passwords](/support/connect/app-passwords).
+Apps such as Thunderbird or Finder can't ask for a code, so they sign in with an app password instead. Those you already connected stay connected when you turn 2FA on. See [Create and manage app passwords](/support/connect/app-passwords).

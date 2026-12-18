@@ -50,7 +50,7 @@ import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE
 import { getLogins, hasPassword } from '../user/member';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
-import { endsAppPassword, securityLogHooks, turnsOnTwoFactor } from './security-log-hooks';
+import { endsAppPassword, securityLogHooks } from './security-log-hooks';
 import { NO_PROVIDER_TOKENS, validateSsoLogin } from './sso';
 
 // One connection, shared with better-auth, whose adapter holds no transaction across an await on SQLite. FULL because
@@ -285,12 +285,10 @@ export const auth = betterAuth({
                 throw APIError.from('FORBIDDEN', BASE_ERROR_CODES.SESSION_NOT_FRESH);
             }
         }),
-        // Dovecot checks a password only at login, so these end the IMAP sessions a retired password opened: the old
-        // one, an app password, or the account password once 2FA is on. A verify-totp also passes with 2FA already on.
+        // Dovecot checks a password only at login, so this ends the IMAP sessions a retired app password opened.
         after: createAuthMiddleware(async (ctx) => {
             const signedIn = ctx.context.session?.user;
-            if (!signedIn || isAPIError(ctx.context.returned)) return;
-            if (!turnsOnTwoFactor(ctx) && !endsAppPassword(ctx) && ctx.path !== '/change-password') return;
+            if (!signedIn || isAPIError(ctx.context.returned) || !endsAppPassword(ctx)) return;
             const user = await getUserById(signedIn.id);
             if (user) await kickImap(user);
         }),

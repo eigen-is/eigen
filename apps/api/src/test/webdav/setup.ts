@@ -1,9 +1,7 @@
 import { expect, spyOn } from 'bun:test';
 import type { Drive } from '../../lib/drive/drive';
-import { basicAuth, davRequest } from '../dav-test-helpers';
+import { davRequest } from '../dav-test-helpers';
 import { authedRequest } from '../setup';
-
-export { basicAuth };
 
 export function webdavRequest(
     email: string,

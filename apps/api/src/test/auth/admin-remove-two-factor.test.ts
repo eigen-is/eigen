@@ -52,7 +52,6 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
         });
         turnOnTwoFactor(dana.id);
         expect(await signsInWithoutCode(dana.email)).toBe(false);
-        expect(await statusOf(verifyProtocolAuth(dana.email, PASSWORD, 'mail'))).toBe(401);
 
         const res = await removeAs(admin.sessionToken, dana.id);
         expect(res.status).toBe(200);
@@ -62,7 +61,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
         expect(await hasSession(dana.sessionToken)).toBe(true);
         expect((await verifyProtocolAuth(dana.email, appPassword.key, 'mail')).id).toBe(dana.id);
         expect(await signsInWithoutCode(dana.email)).toBe(true);
-        expect((await verifyProtocolAuth(dana.email, PASSWORD, 'mail')).id).toBe(dana.id);
+        expect(await statusOf(verifyProtocolAuth(dana.email, PASSWORD, 'mail'))).toBe(401);
     });
 
     test('a browser the person trusted asks for the code once they set 2FA up again', async () => {
@@ -118,7 +117,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
         expect(mail?.to).toEqual([{ name: 'Fay', address: fay.email }]);
         expect(mail?.from).toBeUndefined();
         expect(mail?.subject).toBe('2FA was removed from your account');
-        expect(mail?.text).toContain('apps accept your account password. To turn');
+        expect(mail?.text).toContain('You now sign in with your password alone. To turn');
         const year = String(new Date().getUTCFullYear());
         for (const part of [mail?.text ?? '', mail?.html ?? '']) {
             expect(part).toContain(`${admin.email} removed`);

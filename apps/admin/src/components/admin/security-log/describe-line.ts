@@ -23,9 +23,8 @@ const CHANNELS: Record<'mail' | 'dav', string> = { mail: 'Mail', dav: 'Calendar,
 const REFUSALS: Record<ProtocolRefusal, string> = {
     'no-account': 'no account',
     deactivated: 'the account is deactivated',
-    'wrong-password': 'wrong password',
     'wrong-app-password': 'wrong app password',
-    'app-password-needed': 'needs an app password (2FA is on)',
+    'app-password-needed': 'needs an app password',
 };
 
 // A web sign-in's counter is web-<method>-<outcome>, such as web-totp-failed.

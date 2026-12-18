@@ -7,10 +7,10 @@ tags: [app passwords, integrations, two-factor, imap, caldav, webdav, security]
 related: [connect/mount-drive-on-your-computer, account/sign-in-with-sso, account/signed-in-browsers]
 crossSections: [account]
 order: 20
-updated: 2026-12-15
+updated: 2026-12-18
 ---
 
-An app password is a separate password you give to another app, such as Thunderbird, Apple Mail, or Finder, instead of your main Eigen password. With two-factor authentication on, an app password is required. Make one for each app, and revoke any of them without affecting the others.
+An app password is a separate password you give to another app, such as Thunderbird, Apple Mail, or Finder. Apps can't sign in with your main Eigen password. Make one for each app, and revoke any of them without affecting the others.
 
 ## Create an app password
 

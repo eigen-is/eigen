@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
+import { beforeAll, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { eq } from 'drizzle-orm';
@@ -68,16 +68,6 @@ describe('Signing a mail app in to a team mailbox', () => {
         return `2001:db8::${crypto.randomUUID().slice(0, 4)}:${crypto.randomUUID().slice(0, 4)}`;
     }
 
-    // A flood is about the counts, not the hash each refusal spends, which takes seconds over tens of guesses.
-    async function withoutHashing(run: () => Promise<void>): Promise<void> {
-        const hash = spyOn((await auth.$context).password, 'hash').mockResolvedValue('not-a-hash');
-        try {
-            await run();
-        } finally {
-            hash.mockRestore();
-        }
-    }
-
     restoreEnvAfterEach(['MAIL_ENABLED', 'MAIL_DOMAIN']);
 
     beforeAll(async () => {
@@ -106,33 +96,13 @@ describe('Signing a mail app in to a team mailbox', () => {
     });
 
     test("a person's own login answers with the folder of their home", async () => {
-        for (const password of [PASSWORD, appPassword]) {
-            const res = await verify(member.email, password);
-            expect(res.status).toBe(200);
-            expect(await res.json()).toEqual({ email: member.email, home: `home/${member.id}` });
-        }
+        const res = await verify(member.email, appPassword);
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ email: member.email, home: `home/${member.id}` });
     });
 
-    test('no account password opens it, and none is tried', async () => {
-        const { password } = await auth.$context;
-        const tried = spyOn(password, 'verify');
-        try {
-            expect(await statusOf(PASSWORD)).toBe(401);
-            expect(tried).not.toHaveBeenCalled();
-        } finally {
-            tried.mockRestore();
-        }
-    });
-
-    test('a refusal spends one password hash, as any other refused login does', async () => {
-        const { password } = await auth.$context;
-        const spent = spyOn(password, 'hash');
-        try {
-            expect(await statusOf('x'.repeat(APP_PASSWORD_LENGTH))).toBe(401);
-            expect(spent).toHaveBeenCalledTimes(1);
-        } finally {
-            spent.mockRestore();
-        }
+    test('no account password opens it', async () => {
+        expect(await statusOf(PASSWORD)).toBe(401);
     });
 
     test('a member with 2FA signs in with their app password', async () => {
@@ -251,21 +221,19 @@ describe('Signing a mail app in to a team mailbox', () => {
     });
 
     test("a former member's stale phone fills the team's count, and locks out neither the team nor the office", async () => {
-        await withoutHashing(async () => {
-            const office = freshIp();
-            const stale = 'x'.repeat(APP_PASSWORD_LENGTH);
-            const answers: number[] = [];
-            // A colleague signs in between its retries, from the same office.
-            for (let i = 0; i < 60; i++) {
-                answers.push((await verify(address, stale, office)).status);
-                if (i % 6 === 5) expect((await verify(address, appPassword, office)).status).toBe(200);
-            }
-            expect(answers).toEqual([...Array(10).fill(401), ...Array(50).fill(429)]);
+        const office = freshIp();
+        const stale = 'x'.repeat(APP_PASSWORD_LENGTH);
+        const answers: number[] = [];
+        // A colleague signs in between its retries, from the same office.
+        for (let i = 0; i < 60; i++) {
+            answers.push((await verify(address, stale, office)).status);
+            if (i % 6 === 5) expect((await verify(address, appPassword, office)).status).toBe(200);
+        }
+        expect(answers).toEqual([...Array(10).fill(401), ...Array(50).fill(429)]);
 
-            expect((await verify(member.email, PASSWORD, office)).status).toBe(200);
-            // Full for a guess from anywhere, and still open to a valid app password.
-            expect((await verify(address, 'wrongpassword', freshIp())).status).toBe(429);
-        });
+        expect((await verify(member.email, appPassword, office)).status).toBe(200);
+        // Full for a guess from anywhere, and still open to a valid app password.
+        expect((await verify(address, 'wrongpassword', freshIp())).status).toBe(429);
     });
 
     test('every spelling of the address shares one count of failures', async () => {
@@ -277,14 +245,12 @@ describe('Signing a mail app in to a team mailbox', () => {
 
     test('a guess at a team from a full IP is refused, and a valid app password from there is not', async () => {
         const ip = freshIp();
-        await withoutHashing(async () => {
-            const guesses = Array.from({ length: 50 }, (_, i) =>
-                verify(`spray-${i}-${crypto.randomUUID()}@test.eigen.is`, 'wrongpassword', ip),
-            );
-            expect((await Promise.all(guesses)).map((res) => res.status)).toEqual(Array(50).fill(401));
-            expect((await verify(address, 'wrongpassword', ip)).status).toBe(429);
-            expect((await verify(address, appPassword, ip)).status).toBe(200);
-        });
+        const guesses = Array.from({ length: 50 }, (_, i) =>
+            verify(`spray-${i}-${crypto.randomUUID()}@test.eigen.is`, 'wrongpassword', ip),
+        );
+        expect((await Promise.all(guesses)).map((res) => res.status)).toEqual(Array(50).fill(401));
+        expect((await verify(address, 'wrongpassword', ip)).status).toBe(429);
+        expect((await verify(address, appPassword, ip)).status).toBe(200);
     });
 
     test("a refusal is logged on the team's name and a success is not", async () => {
@@ -308,7 +274,7 @@ describe('Signing a mail app in to a team mailbox', () => {
             ip,
         };
         expect(securityLogLinesSince(before, { ip })).toEqual([
-            { ...line, reason: 'wrong-password' },
+            { ...line, reason: 'app-password-needed' },
             { ...line, reason: 'wrong-app-password' },
         ]);
     });

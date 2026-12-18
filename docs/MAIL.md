@@ -202,8 +202,6 @@ Password guessing meets three layers:
 - Postfix allows 20 sign-in attempts and 60 messages a minute per client IP on the submission ports, and hangs up after 5 errors. A 61st message gets a 450, so a burst is delayed, not lost. The limits count per client IP, not per login, so a stolen login used from many addresses gets 60 a minute from each.
 - fail2ban (`docker/fail2ban/`, optional) bans in Docker's `DOCKER-USER` chain, because traffic to published ports never passes `INPUT`.
 
-Accepted: a flood of wrong passwords at an account whose apps use the account password locks those apps out until the 15 minutes pass. An app password avoids it. Reopen if someone is locked out on purpose.
-
 The mail ports listen on IPv4 only (`docker-compose.yml`). The `eigen` network has no IPv6, so Docker would forward every IPv6 client from one address, and one attacker could use up the shared sign-in budget and lock every IPv6 user out. A sending server or mail app falls back to IPv4.
 
 `docker/postfix/queue-monitor.sh` tells the org owner when the outgoing queue grows, with a notification, since an email would wait in that same queue. `docker/test-mail-hardening.sh` tests all of this.

@@ -1,6 +1,6 @@
 // Asks before an admin turns off a user's 2FA, for someone who lost their authenticator and recovery codes. A user's
-// detail opens it from its Two-factor row. It says what the removal leaves open: a sign-in with the password alone, and
-// the account password in the person's mail, calendar and file apps until they set 2FA up again.
+// detail opens it from its Two-factor row. It says what the removal leaves open: a sign-in with the password alone until
+// they set 2FA up again.
 
 import { useRemoveTwoFactor } from '@workspace/lib/admin';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
@@ -22,8 +22,8 @@ export function RemoveTwoFactorDialog({ open, onOpenChange, user }: RemoveTwoFac
             title={`Remove 2FA for ${user.name}`}
             description={
                 <>
-                    <strong>{user.name}</strong> signs in with their password alone until they set up 2FA again, and
-                    their mail, calendar and file apps accept that password too. We email them that it was removed.
+                    <strong>{user.name}</strong> signs in with their password alone until they set up 2FA again. We
+                    email them that it was removed.
                 </>
             }
             onConfirm={() => removeTwoFactor.mutateAsync(user.id)}

@@ -58,12 +58,11 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
         expect(await hasSession(admin.sessionToken)).toBe(true);
     });
 
-    // What the confirm warns of: the account password still signs in, in a browser and in a mail app.
-    test('the password still signs in and still opens mail', async () => {
+    test('the password still signs in to a browser and opens no mail', async () => {
         const erin = await freshUser('Erin');
         expect((await signOutAs(admin.sessionToken, erin.id)).status).toBe(200);
         expect(await signsIn(erin.email, PASSWORD)).toBe(true);
-        expect((await verifyProtocolAuth(erin.email, PASSWORD, 'mail')).id).toBe(erin.id);
+        expect((await rejectionOf(verifyProtocolAuth(erin.email, PASSWORD, 'mail'))).message).toBe('Unauthorized');
     });
 
     test('keeps the SSO login and the mark, unlike a reset', async () => {

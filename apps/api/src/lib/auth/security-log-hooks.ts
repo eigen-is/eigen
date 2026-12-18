@@ -77,7 +77,7 @@ export const securityLogHooks = {
 } satisfies BetterAuthPlugin;
 
 // A signed-in person's first right code turns 2FA on; a verify-totp also passes with 2FA already on.
-export function turnsOnTwoFactor(ctx: HookContext): boolean {
+function turnsOnTwoFactor(ctx: HookContext): boolean {
     const signedIn = ctx.context.session?.user;
     return ctx.path === '/two-factor/verify-totp' && signedIn !== undefined && signedIn['twoFactorEnabled'] !== true;
 }

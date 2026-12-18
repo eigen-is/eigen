@@ -15,7 +15,7 @@ import { parseResource } from '../../lib/ical';
 import * as icalParse from '../../lib/ical/ical-parse';
 import type { OutboundMail } from '../../lib/mailer/mailer';
 import { storedEvents } from '../calendar-test-helpers';
-import { basicAuth } from '../dav-test-helpers';
+import { davAuth } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import type { TestUser } from '../setup';
 import {
@@ -99,11 +99,11 @@ describe('Calendar transfer routes', () => {
     const epoch = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
 
     // The other writer of the same file: a device PUT, which the import is measured against.
-    const putIcs = (calId: string, uri: string, body: string): Promise<Response> =>
+    const putIcs = async (calId: string, uri: string, body: string): Promise<Response> =>
         app.handle(
             new Request(`http://localhost/dav/calendars/${alice.id}/${calId}/${uri}`, {
                 method: 'PUT',
-                headers: { Authorization: basicAuth(alice.email), 'Content-Type': ICS_MIME },
+                headers: { Authorization: await davAuth(alice.email), 'Content-Type': ICS_MIME },
                 body,
             }),
         );
@@ -140,7 +140,7 @@ describe('Calendar transfer routes', () => {
     // The stored bytes, the way a device reads them back.
     const davGet = async (path: string): Promise<string> => {
         const res = await app.handle(
-            new Request(`http://localhost${path}`, { headers: { Authorization: basicAuth(alice.email) } }),
+            new Request(`http://localhost${path}`, { headers: { Authorization: await davAuth(alice.email) } }),
         );
         expect(res.status).toBe(200);
         return res.text();
@@ -832,7 +832,7 @@ describe('Calendar transfer routes', () => {
         const put = await app.handle(
             new Request(`http://localhost/dav/calendars/${alice.id}/${secondCalendarId}/${crypto.randomUUID()}.ics`, {
                 method: 'PUT',
-                headers: { Authorization: basicAuth(alice.email), 'Content-Type': ICS_MIME },
+                headers: { Authorization: await davAuth(alice.email), 'Content-Type': ICS_MIME },
                 body: file,
             }),
         );
@@ -865,7 +865,7 @@ describe('Calendar transfer routes', () => {
             new Request(`http://localhost/dav/calendars/${alice.id}/${calendarId}/`, {
                 method: 'PROPFIND',
                 headers: {
-                    Authorization: basicAuth(alice.email),
+                    Authorization: await davAuth(alice.email),
                     'Content-Type': 'application/xml',
                     Depth: '1',
                 },
@@ -1028,12 +1028,12 @@ describe('Calendar transfer routes', () => {
   <D:sync-token>${token ?? ''}</D:sync-token>
   <D:prop><D:getetag/></D:prop>
 </D:sync-collection>`;
-        const report = (body: string) =>
+        const report = async (body: string) =>
             app.handle(
                 new Request(`http://localhost/dav/calendars/${alice.id}/${calendarId}/`, {
                     method: 'REPORT',
                     headers: {
-                        Authorization: basicAuth(alice.email),
+                        Authorization: await davAuth(alice.email),
                         'Content-Type': 'application/xml',
                     },
                     body,
@@ -1079,7 +1079,7 @@ describe('Calendar transfer routes', () => {
         // The uri is the CalDAV resource name, so a client has to be able to fetch it back.
         const res = await app.handle(
             new Request(`http://localhost/dav/calendars/${alice.id}/${calendarId}/${imported.uri}`, {
-                headers: { Authorization: basicAuth(alice.email) },
+                headers: { Authorization: await davAuth(alice.email) },
             }),
         );
         expect(res.status).toBe(200);

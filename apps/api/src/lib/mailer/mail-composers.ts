@@ -187,7 +187,7 @@ export function composeTwoFactorRemovedEmail(
     const when = `${formatDayMonth(at, { year: true, timeZone: 'UTC' })} at ${formatTime(at, 'UTC')} UTC`;
     const paragraphs = [
         `${who} removed two-factor authentication (2FA) from your ${orgName} account on ${when}.`,
-        'You now sign in with your password alone, and your mail, calendar and file apps accept your account password. To turn 2FA back on, open Two-factor authentication in Space.',
+        'You now sign in with your password alone. To turn 2FA back on, open Two-factor authentication in Space.',
         "If you didn't expect this, tell an admin.",
     ];
     const html = renderEigenEmail({

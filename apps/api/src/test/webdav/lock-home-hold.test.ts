@@ -2,7 +2,6 @@ import { afterEach, beforeAll, describe, expect, jest, test } from 'bun:test';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import { LOCK_DEFAULT_TTL_MS } from '../../lib/drive/lock-manager';
 import { getHome } from '../../lib/home';
-import { DAV_PASSWORD } from '../dav-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, createTestUser, driveTrash, getTestContext } from '../setup';
 import { getDefaultMountId, webdavRequest } from './setup';
@@ -39,7 +38,7 @@ describe('a WebDAV lock holds its Home', () => {
     }
 
     test('past the idle time the lock still holds, and after UNLOCK the Home idles', async () => {
-        const user = await createTestUser(`dav-lock-hold-${crypto.randomUUID()}@test.eigen.is`, DAV_PASSWORD, 'L');
+        const user = await createTestUser(`dav-lock-hold-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'L');
         const home = await getHome(user.id);
         jest.useFakeTimers();
         const { url, token } = await lockedFile(user, 'Second-3600');
@@ -62,7 +61,11 @@ describe('a WebDAV lock holds its Home', () => {
 
     // The last request, the LOCK, is long ago when the lock expires, so its release closes the Home at once.
     test('a lock left to expire holds the Home until its expiry, and no longer', async () => {
-        const user = await createTestUser(`dav-lock-expire-${crypto.randomUUID()}@test.eigen.is`, DAV_PASSWORD, 'E');
+        const user = await createTestUser(
+            `dav-lock-expire-${crypto.randomUUID()}@test.eigen.is`,
+            'testpassword123',
+            'E',
+        );
         const home = await getHome(user.id);
         jest.useFakeTimers();
         await lockedFile(user, 'Second-3600');
@@ -122,7 +125,11 @@ describe('a WebDAV lock holds its Home', () => {
     ];
     for (const [removal, remove] of removals) {
         test(`${removal} releases the lock on a file inside it, and the Home idles`, async () => {
-            const user = await createTestUser(`dav-lock-gone-${crypto.randomUUID()}@test.eigen.is`, DAV_PASSWORD, 'G');
+            const user = await createTestUser(
+                `dav-lock-gone-${crypto.randomUUID()}@test.eigen.is`,
+                'testpassword123',
+                'G',
+            );
             const home = await getHome(user.id);
             jest.useFakeTimers();
             const folder = await lockedFileInFolder(user);
@@ -136,7 +143,11 @@ describe('a WebDAV lock holds its Home', () => {
     }
 
     test('a LOCK on a closing Home is refused with its 503', async () => {
-        const user = await createTestUser(`dav-lock-closing-${crypto.randomUUID()}@test.eigen.is`, DAV_PASSWORD, 'C');
+        const user = await createTestUser(
+            `dav-lock-closing-${crypto.randomUUID()}@test.eigen.is`,
+            'testpassword123',
+            'C',
+        );
         const home = await getHome(user.id);
         const closing = home.close();
         expect(() =>

@@ -84,8 +84,8 @@ export type Caller = {
     socket: (path: string) => Promise<WebSocket>;
 };
 
-// The password signs in over IMAP too.
-export type Client = Caller & { id: string; email: string; password: string };
+// The app password signs in over IMAP.
+export type Client = Caller & { id: string; email: string; appPassword: string };
 
 const TIMEOUT_MS = 5 * 60_000;
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
@@ -169,7 +169,7 @@ export async function authPost(client: Caller, path: string, body: object): Prom
     return response;
 }
 
-// Signs in from the client's own address and answers the same client with its session.
+// Signs in from the client's own address and answers the same client with its session and a new app password.
 export async function signIn(spec: ClientSpec, email: string, password: string): Promise<Client> {
     const response = await authPost(makeClient(spec), 'sign-in/email', { email, password });
     const body: { user: { id: string } } = await response.json();
@@ -177,7 +177,9 @@ export async function signIn(spec: ClientSpec, email: string, password: string):
         .getSetCookie()
         .map((line) => line.split(';')[0])
         .join('; ');
-    return { ...makeClient(spec, cookie), id: body.user.id, email, password };
+    const client = makeClient(spec, cookie);
+    const made: { key: string } = await (await authPost(client, 'api-key/create', { name: 'soak' })).json();
+    return { ...client, id: body.user.id, email, appPassword: made.key };
 }
 
 // An answer as Eden hands it on: data on a 2xx, else an error.

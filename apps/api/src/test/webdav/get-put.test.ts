@@ -2,7 +2,6 @@ import { afterEach, beforeAll, describe, expect, jest, spyOn, test } from 'bun:t
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { getHome } from '../../lib/home';
 import { DEFAULT_MOUNT_ID } from '../../lib/mount/helpers';
-import { DAV_PASSWORD } from '../dav-test-helpers';
 import type { TestContext } from '../setup';
 import {
     authedRequest,
@@ -559,7 +558,7 @@ describe('WebDAV PUT holds its Home', () => {
     afterEach(() => jest.useRealTimers());
 
     test('a PUT whose body arrives after the idle timeout lands, and the Home idles after it', async () => {
-        const user = await createTestUser(`dav-hold-${crypto.randomUUID()}@test.eigen.is`, DAV_PASSWORD, 'Holder');
+        const user = await createTestUser(`dav-hold-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Holder');
         const home = await getHome(user.id);
         // The rest of the body arrives only once the write waits for it, which is when the clock jumps.
         const writeStarted = Promise.withResolvers<void>();
@@ -612,7 +611,7 @@ describe('Drive upload holds its Home', () => {
     afterEach(() => jest.useRealTimers());
 
     test('an upload whose body arrives after the idle timeout lands, and the Home idles after it', async () => {
-        const user = await createTestUser(`up-hold-${crypto.randomUUID()}@test.eigen.is`, DAV_PASSWORD, 'Holder');
+        const user = await createTestUser(`up-hold-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Holder');
         const home = await getHome(user.id);
         const root = await driveGet(user.sessionToken, user.id, DEFAULT_MOUNT_ID, 'root');
         const writeStarted = Promise.withResolvers<void>();
