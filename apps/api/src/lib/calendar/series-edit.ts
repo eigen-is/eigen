@@ -16,7 +16,7 @@ import { ApiError } from '../core';
 import { copyResource } from '../ical';
 import type { EventPatch, VEventEdit, WriteContext } from '../ical/ical-component';
 import type { RuleWalk } from '../ical/wall-clock';
-import { computeOccurrenceTimes, fromWallClock, ruleYields, wallClockDate } from '../ical/wall-clock';
+import { computeOccurrenceTimes, DAY_MS, fromWallClock, ruleYields, wallClockDate } from '../ical/wall-clock';
 import { eventForResource, validateEventInput } from './event-input';
 import { seriesMoves } from './recurrence';
 import { dateOf } from './series';
@@ -109,8 +109,8 @@ function dateEdits(series: Series, key: string, patch: EventPatch | null, ctx: W
     return new Map([[key, exceptionEdit(series.master, own, ctx)]]);
 }
 
-// The whole series from the date the user opened, or from the series itself when `key` is null: its times move by the
-// wall-clock time the user moved that date, a kept rule moves with them, and its guests change by whom the user added to
+// The whole series from the date the user opened, or from the series itself when `key` is null: its times take what the
+// user changed on that date, a kept rule moves with them, and its guests change by whom the user added to
 // that date or dropped from it. The opened date takes what was typed too, or its own title and time would win. `stored`
 // is the master as the file holds it, and `dropped` the dates a split's later half leaves out.
 function seriesEdits(
@@ -124,18 +124,32 @@ function seriesEdits(
 ): Edits {
     const { master } = series;
     const date = key ? dateOf(series, key) : master;
-    const allDay = typed.allDay ?? master.allDay;
-    const timezone = allDay ? null : (typed.timezone ?? master.timezone);
-    const to = { startTime: typed.startTime ?? date.startTime, allDay, timezone };
-    // Measured in wall-clock time, so a clock change between the opened date and the series' first moves no clock. A
-    // bound the save doesn't state keeps its instant, as a new zone alone is the same time spelled another way.
-    const zone = (at: Pick<CalendarEvent, 'allDay' | 'timezone'>) => (at.allDay || !at.timezone ? 'UTC' : at.timezone);
-    const wall = (instant: Date, at: Pick<CalendarEvent, 'allDay' | 'timezone'>) =>
-        wallClockDate(instant, zone(at)).getTime();
-    const by = (typedAt: Date | undefined, from: Date, base: Date) =>
-        typedAt ? fromWallClock(new Date(wall(base, master) + wall(typedAt, to) - wall(from, date)), zone(to)) : base;
-    const startTime = by(typed.startTime, date.startTime, master.startTime);
-    const endTime = by(typed.endTime, date.endTime, master.endTime);
+    // What the user changed on the opened date, the series takes, each in the wall clock of its own zone: as many days
+    // on as they moved the date, and the clock time, the zone, all-day and the length only where they changed that
+    // date's. So a date at its own time or in its own zone gives the series neither.
+    const to = {
+        startTime: typed.startTime ?? date.startTime,
+        allDay: typed.allDay ?? date.allDay,
+        timezone: typed.timezone ?? date.timezone,
+    };
+    const allDay = to.allDay === date.allDay ? master.allDay : to.allDay;
+    const timezone = allDay ? null : to.timezone === date.timezone ? master.timezone : to.timezone;
+    type Slot = Pick<CalendarEvent, 'startTime' | 'allDay' | 'timezone'>;
+    const zone = (at: Pick<Slot, 'allDay' | 'timezone'>) => (at.allDay || !at.timezone ? 'UTC' : at.timezone);
+    const wall = (at: Slot) => wallClockDate(at.startTime, zone(at)).getTime();
+    const [was, now, held] = [wall(date), wall(to), wall(master)];
+    const clocks = (now - was) % DAY_MS !== 0 || to.allDay !== date.allDay;
+    const days = now - (now % DAY_MS) - (was - (was % DAY_MS));
+    const shift = days + (clocks ? (now % DAY_MS) - (held % DAY_MS) : 0);
+    // A series nothing moved keeps its instant, which a wall clock can't always name twice.
+    const startTime =
+        shift || zone({ allDay, timezone }) !== zone(master)
+            ? fromWallClock(new Date(held + shift), zone({ allDay, timezone }))
+            : master.startTime;
+    const lengthOf = (event: Pick<CalendarEvent, 'startTime' | 'endTime'>) =>
+        event.endTime.getTime() - event.startTime.getTime();
+    const typedLength = typed.endTime ? typed.endTime.getTime() - to.startTime.getTime() : lengthOf(date);
+    const endTime = new Date(startTime.getTime() + (typedLength === lengthOf(date) ? lengthOf(master) : typedLength));
     // A rule the user picked names its days already, and the one they kept moves with the start.
     const kept = !typed.rrule || typed.rrule === stored.rrule;
     const rrule = kept && master.rrule ? shiftRRuleDays(master.rrule, date, to) : typed.rrule || master.rrule;
@@ -152,7 +166,7 @@ function seriesEdits(
         : { moves: new Map<string, string | null>(), patches: new Map<string, EventPatch>() };
     const attendees = typed.data?.attendees;
     const patch = {
-        ...moved({ ...typed, startTime, endTime, allDay }, stored),
+        ...moved({ ...typed, startTime, endTime, allDay, timezone: timezone ?? typed.timezone }, stored),
         rrule: rrule && rrule !== stored.rrule ? rrule : undefined,
         data: typed.data && { ...typed.data, attendees: attendees && seriesGuests(master, date, attendees) },
     };

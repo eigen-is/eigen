@@ -245,8 +245,8 @@ describe('Editing a whole series from one of its dates', () => {
         ]);
     });
 
-    // The series moves by the wall-clock time the user moved the opened date, so a clock change between them moves
-    // nothing.
+    // The series takes the clock time the user typed, as many days on, so a clock change between the opened date and
+    // the series' first moves nothing.
     test.each([
         [
             'a Saturday moved into summer time lands on Mondays at 10:00 all year',
@@ -291,7 +291,7 @@ describe('Editing a whole series from one of its dates', () => {
         expect(await clocks(o)).toEqual([...expected]);
     });
 
-    test('a date at its own time moved an hour moves the series an hour', async () => {
+    test('from a date at its own time, the series takes the time that was typed', async () => {
         const o = await organizer();
         const { id } = await editedSeries(o);
         await update(o, id, {
@@ -300,9 +300,36 @@ describe('Editing a whole series from one of its dates', () => {
             startTime: new Date('2027-02-01T15:00:00Z'),
             endTime: new Date('2027-02-01T16:00:00Z'),
         });
-        expect(await shown(o)).toEqual(
-            EDITED.map((line) => line.replace('T09:00', 'T10:00').replace('T14:00', 'T15:00')),
-        );
+        expect(await shown(o)).toEqual(EDITED.map((line) => line.replace(/T(09|14):00/, 'T15:00')));
+    });
+
+    test('from a date in its own zone, a new title moves no date', async () => {
+        const o = await organizer();
+        const { id } = await series(o);
+        const own = {
+            startTime: new Date('2027-01-18T15:00:00Z'),
+            endTime: new Date('2027-01-18T16:00:00Z'),
+            timezone: 'America/New_York',
+        };
+        await update(o, id, { scope: 'this', occurrence: '2027-01-18', ...own });
+        const before = await shown(o);
+        await update(o, id, { scope: 'all', occurrence: '2027-01-18', title: 'Renamed', allDay: false, ...own });
+        expect(await shown(o)).toEqual(before.map((line) => line.replace('Weekly', 'Renamed')));
+        expect((await master(o)).timezone).toBe(TZ);
+    });
+
+    test('made all-day from a date at its own time, the series keeps its day', async () => {
+        const o = await organizer();
+        const { id } = await editedSeries(o);
+        await update(o, id, {
+            scope: 'all',
+            occurrence: '2027-02-01',
+            startTime: new Date('2027-02-01T00:00:00Z'),
+            endTime: new Date('2027-02-02T00:00:00Z'),
+            allDay: true,
+        });
+        expect(await clocks(o)).toEqual(['Mon all day']);
+        expect((await files(o, 'DTSTART')).flat()).toContain('DTSTART;VALUE=DATE:20270104');
     });
 });
 
