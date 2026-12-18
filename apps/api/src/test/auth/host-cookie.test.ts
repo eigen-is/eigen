@@ -18,15 +18,19 @@ describe.skipIf(!runSlow)('the login cookie on https', () => {
             API_URL: 'https://test.eigen.is',
         });
         await completeSetup(api);
+        signedIn = await signIn();
+    });
+
+    afterAll(killSpawnedApis);
+
+    async function signIn(): Promise<string[]> {
         const res = await fetch(`${api.base}/auth/sign-in/email`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email: ADMIN_EMAIL, password: PASSWORD }),
         });
-        signedIn = res.headers.getSetCookie();
-    });
-
-    afterAll(killSpawnedApis);
+        return res.headers.getSetCookie();
+    }
 
     async function sessionOf(cookie: string): Promise<unknown> {
         const res = await fetch(`${api.base}/auth/get-session`, { headers: { cookie } });
@@ -68,10 +72,12 @@ describe.skipIf(!runSlow)('the login cookie on https', () => {
         expect(await sessionOf(`theme=dark; ${own}`)).toMatchObject({ user: { email: ADMIN_EMAIL } });
     });
 
+    // Its own session, as the other tests go on using the one beforeAll signed in.
     test('a sign-out clears it', async () => {
+        const [own] = await signIn();
         const res = await fetch(`${api.base}/auth/sign-out`, {
             method: 'POST',
-            headers: { cookie: signedIn[0].split(';')[0], Origin: 'https://test.eigen.is' },
+            headers: { cookie: own.split(';')[0], Origin: 'https://test.eigen.is' },
         });
         expect(res.status).toBe(200);
         const cleared = res.headers.getSetCookie();

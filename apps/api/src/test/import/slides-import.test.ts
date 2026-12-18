@@ -193,7 +193,7 @@ describe('Convert to Slides', () => {
         const [image] = on(second?.id);
         if (image?.type !== 'image') throw new Error('picture missing');
         expect(await mediaNames(result.id)).toEqual([image.mediaName]);
-    }, 60_000);
+    });
 
     test('a 4:3 .pptx makes a 4:3 deck, its slides filling the frame', async () => {
         const uploaded = await upload(STANDARD_PPTX, 'standard.pptx');
@@ -202,7 +202,7 @@ describe('Convert to Slides', () => {
         expect(deck.meta.slideSize).toBe('4:3');
         expect(deck.frames.map((frame) => [frame.width, frame.height])).toEqual([[1920, 1440]]);
         expect(deck.elements[0]).toMatchObject({ x: 0, y: 0, width: 1920, height: 1440 });
-    }, 60_000);
+    });
 
     test('a .pptx with no slides makes a deck with no slides, which the editor seeds as it does a new one', async () => {
         const uploaded = await upload(EMPTY_PPTX, 'empty.pptx');
@@ -210,7 +210,7 @@ describe('Convert to Slides', () => {
         const deck = await readDeck(result.id);
         expect(deck.frames).toEqual([]);
         expect(deck.elements).toEqual([]);
-    }, 60_000);
+    });
 
     test('a .pptm is refused on its name before anything is created', async () => {
         const parent = await folder('convert-pptm');
@@ -219,7 +219,7 @@ describe('Convert to Slides', () => {
         expect(res.status).toBe(400);
         expect(await res.text()).toBe('Only .pptx files can be converted to Slides');
         expect(await listing(parent.id)).toEqual(['macros.pptm']);
-    }, 60_000);
+    });
 
     test('a folder the caller only reads refuses the convert before the file is transformed', async () => {
         const parent = await folder('convert-read-only');
@@ -240,7 +240,7 @@ describe('Convert to Slides', () => {
             runSpy.mockRestore();
         }
         expect(await listing(parent.id)).toEqual(['shared.pptx']);
-    }, 60_000);
+    });
 
     test('a picture that fails to save trashes the new deck and answers the failure', async () => {
         const parent = await folder('convert-media-fails');
@@ -259,7 +259,7 @@ describe('Convert to Slides', () => {
             createSpy.mockRestore();
         }
         expect(await listing(parent.id)).toEqual(['pictures.pptx']);
-    }, 60_000);
+    });
 
     test("a source larger than its row's size claim is read no further than the upload limit and refused", async () => {
         const parent = await folder('convert-understated');
@@ -286,7 +286,7 @@ describe('Convert to Slides', () => {
             readSpy.mockRestore();
         }
         expect(await listing(parent.id)).toEqual(['understated.pptx']);
-    }, 60_000);
+    });
 
     test('a source past the byte cap under a smaller size claim is refused before the transform', async () => {
         const parent = await folder('convert-past-cap');
@@ -312,7 +312,7 @@ describe('Convert to Slides', () => {
             readSpy.mockRestore();
             runSpy.mockRestore();
         }
-    }, 60_000);
+    });
 
     test('a .pptx that is no zip is refused before anything is created', async () => {
         const parent = await folder('convert-garbage');
@@ -321,7 +321,7 @@ describe('Convert to Slides', () => {
         expect(res.status).toBe(400);
         expect(await res.text()).toBe('Not a valid pptx file');
         expect(await listing(parent.id)).toEqual(['garbage.pptx']);
-    }, 60_000);
+    });
 });
 
 describe('Import… into a deck', () => {
@@ -339,7 +339,7 @@ describe('Import… into a deck', () => {
         const { doc } = await home.drive.getCollabDocument(mountId, deck.id);
         expect(doc.getMap('meta').toJSON()).toEqual({ own: 'kept' });
         expect(await mediaNames(deck.id)).toHaveLength(1);
-    }, 60_000);
+    });
 
     test("a 4:3 file is letterboxed into a 16:9 deck's frame, the deck's meta left alone", async () => {
         const deck = await seededDeck('import-standard');
@@ -355,7 +355,7 @@ describe('Import… into a deck', () => {
         const home = await getHome(ctx.alice.user.id);
         const { doc } = await home.drive.getCollabDocument(mountId, deck.id);
         expect(doc.getMap('meta').toJSON()).toEqual({ own: 'kept' });
-    }, 60_000);
+    });
 
     test("a 16:9 file is letterboxed into a 4:3 deck's frame, the deck staying 4:3", async () => {
         const deck = await seededDeck('import-into-standard', { slideSize: '4:3' });
@@ -368,7 +368,7 @@ describe('Import… into a deck', () => {
             width: 1920,
             height: 1080,
         });
-    }, 60_000);
+    });
 
     test('a second import of the same file appends again, its pictures under names of their own', async () => {
         const deck = await seededDeck('import-twice');
@@ -376,7 +376,7 @@ describe('Import… into a deck', () => {
         await assertJson<ImportResult>(await importRequest(deck.id, PPTX));
         expect((await readDeck(deck.id)).frames).toHaveLength(5);
         expect(new Set(await mediaNames(deck.id)).size).toBe(2);
-    }, 60_000);
+    });
 
     test('inserts after the slide the request names, before the slides that follow it', async () => {
         const deck = await seededDeck('import-after-current');
@@ -387,7 +387,7 @@ describe('Import… into a deck', () => {
         const scene = await readDeck(deck.id);
         expect(scene.frames.map((frame) => frame.name)).toEqual(['Own slide', 'Welcome', '', 'Last slide']);
         expect(await versionNames(deck.id)).toEqual([]);
-    }, 60_000);
+    });
 
     test('a Drive pick inserts after the slide its body names, as an upload does', async () => {
         const deck = await seededDeck('import-from-drive-after-current');
@@ -413,7 +413,7 @@ describe('Import… into a deck', () => {
         await assertJson<ImportResult>(res);
         const scene = await readDeck(deck.id);
         expect(scene.frames.map((frame) => frame.name)).toEqual(['Own slide', 'Welcome', '', 'Last slide']);
-    }, 60_000);
+    });
 
     test("a replace swaps the deck's slides and size for the file's, after saving a version that restores them", async () => {
         const deck = await seededDeck('import-replace', { slideSize: '16:9' });
@@ -427,14 +427,14 @@ describe('Import… into a deck', () => {
         expect(scene.elements).toHaveLength(1);
         expect(scene.elements[0]).toMatchObject({ x: 0, y: 0, width: 1920, height: 1440 });
 
-        const [version] = await versionNames(deck.id);
-        expect(version).toBeDefined();
-        await restoreVersion(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, deck.id, version);
+        const versions = await versionNames(deck.id);
+        expect(versions).toHaveLength(1);
+        await restoreVersion(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, deck.id, versions[0]);
         const restored = await readDeck(deck.id);
         expect(restored.frames.map((frame) => frame.id)).toEqual(['fr-own']);
         expect(restored.elements.map((el) => el.id)).toEqual(['el-own']);
         expect(restored.meta.slideSize).toBe('16:9');
-    }, 60_000);
+    });
 
     test('a replace with a .pptx with no slides says so, leaves the deck untouched and saves no version', async () => {
         const deck = await seededDeck('import-replace-empty');
@@ -443,13 +443,13 @@ describe('Import… into a deck', () => {
         expect(result).toEqual({ success: true, summary: 'This presentation has no slides' });
         expect(await readDeck(deck.id)).toEqual(before);
         expect(await versionNames(deck.id)).toEqual([]);
-    }, 60_000);
+    });
 
     test('a mode the route does not know is refused', async () => {
         const deck = await seededDeck('import-unknown-mode');
         expect((await importRequest(deck.id, PPTX, 'mode=merge')).status).toBe(422);
         expect((await importRequest(deck.id, PPTX, '')).status).toBe(422);
-    }, 60_000);
+    });
 
     test('a .pptx with no slides says so and leaves the deck untouched', async () => {
         const deck = await seededDeck('import-empty');
@@ -457,7 +457,7 @@ describe('Import… into a deck', () => {
         const result = await assertJson<ImportResult>(await importRequest(deck.id, EMPTY_PPTX));
         expect(result).toEqual({ success: true, summary: 'This presentation has no slides' });
         expect(await readDeck(deck.id)).toEqual(before);
-    }, 60_000);
+    });
 
     test('a body that is no zip is a 400 and leaves the deck untouched', async () => {
         const deck = await seededDeck('import-garbage');
@@ -466,7 +466,7 @@ describe('Import… into a deck', () => {
         expect(res.status).toBe(400);
         expect(await res.text()).toBe('Not a valid pptx file');
         expect(await readDeck(deck.id)).toEqual(before);
-    }, 60_000);
+    });
 
     test('a deck closed while the file is transformed still gets its slides, saved', async () => {
         const deck = await seededDeck('import-closed-meanwhile');
@@ -492,7 +492,7 @@ describe('Import… into a deck', () => {
         }
         await home.drive.closeCollabDocument(mountId, deck.id);
         expect((await readDeck(deck.id)).frames.map((frame) => frame.name)).toEqual(['Own slide', 'Welcome', '']);
-    }, 60_000);
+    });
 
     test('write revoked while the pictures are saved blocks the slides', async () => {
         const deck = await seededDeck('import-acl-race-media');
@@ -524,7 +524,7 @@ describe('Import… into a deck', () => {
             createSpy.mockRestore();
         }
         expect(await readDeck(deck.id)).toEqual(before);
-    }, 60_000);
+    });
 
     test('write revoked during the deck lookup blocks the commit', async () => {
         const deck = await seededDeck('import-acl-race');
@@ -555,5 +555,5 @@ describe('Import… into a deck', () => {
             getSpy.mockRestore();
         }
         expect(await readDeck(deck.id)).toEqual(before);
-    }, 60_000);
+    });
 });

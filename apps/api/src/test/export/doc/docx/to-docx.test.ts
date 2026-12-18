@@ -347,7 +347,7 @@ describe('docx writer — package', () => {
             expect(ids.size).toBe(relationships.length);
             for (const rel of relationships) {
                 if (xmlAttr(rel, '', 'TargetMode') === 'External') continue;
-                expect(zip.entry(posix.normalize(`${folder}${xmlAttr(rel, '', 'Target')}`))).toBeDefined();
+                expect(zip.names()).toContain(posix.normalize(`${folder}${xmlAttr(rel, '', 'Target')}`));
             }
             if (!source) continue;
             for (const id of relationshipRefs(await part(zip, source))) expect(ids).toContain(id);
@@ -951,8 +951,8 @@ describe('docx writer — paragraphs and headings', () => {
                 'Normal',
             ]);
             const pPr = child(heading, 'pPr');
-            expect(child(pPr, 'keepNext')).toBeDefined();
-            expect(child(pPr, 'keepLines')).toBeDefined();
+            expect(child(pPr, 'keepNext')?.local).toBe('keepNext');
+            expect(child(pPr, 'keepLines')?.local).toBe('keepLines');
             expect(w(child(pPr, 'outlineLvl'), 'val')).toBe(String(level - 1));
             expect(child(child(heading, 'rPr'), 'b')).toBeUndefined();
         }
@@ -1376,9 +1376,8 @@ describe('docx writer — links', () => {
     });
 
     test('an encoded href encodes no further', async () => {
-        const once = await targetOf('https://example.com/a b');
-        expect(once).toBeDefined();
-        expect(await targetOf(once ?? '')).toBe(once);
+        expect(await targetOf('https://example.com/a b')).toBe('https://example.com/a%20b');
+        expect(await targetOf('https://example.com/a%20b')).toBe('https://example.com/a%20b');
     });
 });
 
@@ -1856,7 +1855,7 @@ describe('docx writer — tables', () => {
             `<w:tr><w:tc><w:tcPr><w:tcW w:w="1500" w:type="dxa"/><w:vMerge/>${first}</w:tcPr><w:p/></w:tc>${cell(1500, run('c'), solidLeft)}</w:tr>`,
         ]);
         expect(descendants(plain ?? own, W, 'tcBorders')).toEqual([]);
-        expect(child(child(plain, 'tblPr'), 'tblBorders')).toBeDefined();
+        expect(child(child(plain, 'tblPr'), 'tblBorders')?.local).toBe('tblBorders');
     });
 
     test('a short row is filled with empty cells', async () => {
@@ -3850,7 +3849,7 @@ describe('docx writer — headers and footers', () => {
             ['footerReference', 'default', 'rId7'],
             ['footerReference', 'first', 'rId8'],
         ]);
-        expect(child(sectPr, 'titlePg')).toBeDefined();
+        expect(child(sectPr, 'titlePg')?.local).toBe('titlePg');
         expect(
             (await relationships(zip, 'word/_rels/document.xml.rels')).slice(4).map(([, , target]) => target),
         ).toEqual(['header1.xml', 'header2.xml', 'footer1.xml', 'footer2.xml']);

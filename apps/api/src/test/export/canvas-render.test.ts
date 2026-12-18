@@ -40,11 +40,7 @@ describe('drawingPage', () => {
     test('sizes the page to the content bounds plus the serializer padding', () => {
         // v-rect is 100x60 at (0,0); sceneToSvg pads a drawing by 10 on every side.
         const page = drawingPage(sceneOf('v-rect'), noMedia);
-        expect(page).not.toBeNull();
-        expect(page?.width).toBe(120);
-        expect(page?.height).toBe(80);
-        expect(page?.originX).toBe(-10);
-        expect(page?.originY).toBe(-10);
+        expect(page).toMatchObject({ width: 120, height: 80, originX: -10, originY: -10 });
     });
 
     test('an empty drawing has no page', () => {
@@ -189,7 +185,6 @@ describe('renderCanvasPage', () => {
         expect(page?.layers).toHaveLength(1);
         const svg = page?.layers[0].content;
         expect(svg && !('html' in svg) && svg.svg).not.toContain('<image');
-        expect(GOLDEN_MEDIA_NAME).toBe('pixel.png');
     });
 
     test('a page background paints on the page box', () => {

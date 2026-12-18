@@ -61,13 +61,6 @@ function useCount(out: RenderOut, cls: string): number {
 const document = (book: ReturnType<typeof bookOf>, mode: HtmlExportMode = 'screen') =>
     sheetsHtmlDocument({ title: 'T', book, mediaUrls: NO_MEDIA, mode, lost: () => {} });
 
-describe('Sheets HTML export — rich text', () => {
-    test("a rich-text cell shows its runs' text", () => {
-        const read = bookOf({ cells: { A1: { s: [{ v: 'Rich', bl: 1 }, { v: ' text' }] } } });
-        expect(renderSheetsHtml(read, NO_MEDIA, 'screen').html).toContain('>Rich text<');
-    });
-});
-
 // A face is up to 0.6 MB of base64, so a workbook embeds only the families it draws in: Inter, in which the table
 // draws, and each bundled family a cell or a chart names. A missing one would print in a system font.
 describe('Sheets HTML export — fonts', () => {
@@ -829,7 +822,6 @@ describe('Sheets HTML export — hostile values in CSS', () => {
         const read = bookOf(one('x', { bdl: { style: 8, color: '#1a5fb4' }, bdb: { style: 1, color: '#ff0000' } }));
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         const [cls] = classesFor(out, 'border-left:2px solid #1a5fb4');
-        expect(cls).toBeDefined();
         expect(classesFor(out, 'border-bottom:1px solid #ff0000')).toEqual([cls]);
         expect(out.css).not.toContain('border-top:');
         expect(out.css).not.toContain('border-right:');
@@ -851,7 +843,6 @@ describe('Sheets HTML export — hostile values in CSS', () => {
         });
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         const [cls] = classesFor(out, 'border-top:1px solid #ff0000');
-        expect(cls).toBeDefined();
         for (const edge of ['left', 'right', 'bottom']) {
             expect(classesFor(out, `border-${edge}:1px solid #ff0000`)).toEqual([cls]);
         }

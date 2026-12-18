@@ -5,6 +5,7 @@ import { RRule } from 'rrule';
 import { constrainRRule, expandRecurrence, truncateRRule } from '../../lib/calendar/recurrence';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { computeOccurrenceTimes } from '../../lib/ical/wall-clock';
+import { cpuClock } from '../cpu-time';
 
 // Each zone's 2026 transition days, and the wall times its spring-forward day skips. A skipped wall
 // time resolves with the pre-transition offset, so the clock reads one gap later (RFC 5545 §3.3.5).
@@ -275,9 +276,9 @@ describe('constrainRRule', () => {
             ...organizer('FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30'),
             startTime: new Date('1900-01-02T14:00:00Z'),
         };
-        const startedAt = performance.now();
+        const cpuMs = cpuClock();
 
         expect(constrainRRule(never, CUT)).toBe('FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30;UNTIL=20260310T035959Z');
-        expect(performance.now() - startedAt).toBeLessThan(100);
+        expect(cpuMs()).toBeLessThan(100);
     });
 });

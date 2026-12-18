@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import { inflateSync } from 'node:zlib';
 import type { SlideSize, VectorScene } from '@workspace/lib/vector';
 import * as Y from 'yjs';
@@ -181,6 +181,11 @@ const weasyprint = weasyPrintPython ? describe : describe.skip;
 // The editor shows an empty paragraph one line tall because ProseMirror gives it a trailing <br>; the
 // stored html has none, so the print must lay out `<p></p>` as the editor lays out `<p><br></p>`.
 weasyprint('renderEigenslidesHtml — an empty paragraph prints a line (WeasyPrint)', () => {
+    // The first render looks for WeasyPrint, which imports it once more.
+    beforeAll(async () => {
+        await htmlToPdf('<p>x</p>');
+    });
+
     const printed = async (html: string) => textOrigins(await htmlToPdf(await deckExportHtml('pdf-html', html)));
 
     test.each([
@@ -190,13 +195,9 @@ weasyprint('renderEigenslidesHtml — an empty paragraph prints a line (WeasyPri
             '<ul><li><p>a</p></li><li><p></p></li><li><p>b</p></li></ul>',
             '<ul><li><p>a</p></li><li><p><br></p></li><li><p>b</p></li></ul>',
         ],
-    ])(
-        '%s',
-        async (_, stored, editor) => {
-            const [origins, expected] = await Promise.all([printed(stored), printed(editor)]);
-            expect(expected.length).toBeGreaterThan(0);
-            expect(origins).toEqual(expected);
-        },
-        60_000,
-    );
+    ])('%s', async (_, stored, editor) => {
+        const [origins, expected] = await Promise.all([printed(stored), printed(editor)]);
+        expect(expected.length).toBeGreaterThan(0);
+        expect(origins).toEqual(expected);
+    });
 });

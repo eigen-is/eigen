@@ -65,5 +65,5 @@ describe('Eigendoc docx import into an S3 mount', () => {
         expect(
             sse.events.some((event) => event.type === SSEventType.DRIVE_FILE_UPLOADED && event.path.id === image.id),
         ).toBe(true);
-    }, 120_000);
+    });
 });

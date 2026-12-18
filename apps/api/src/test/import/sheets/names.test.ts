@@ -162,5 +162,5 @@ describe('the walk over a formula', () => {
         const using = `${plain}+${names[19_999].name}`;
         expect(inline(using, 'Data')).toBe(`${plain}+0.2`);
         expect(walked()).toBe(using.length + '0.2'.length);
-    }, 10_000);
+    });
 });

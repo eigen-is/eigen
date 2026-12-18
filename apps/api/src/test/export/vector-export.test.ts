@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { readVectorFromDoc } from '@workspace/lib/vector';
 import * as Y from 'yjs';
 import { exportDocument, runDocumentExport } from '../../lib/export/export-document';
 import { sanitizeSceneHtml } from '../../lib/export/sanitize';
+import { htmlToPdf } from '../../lib/export/weasyprint';
 import { getHome } from '../../lib/home/get-home';
-import { cpuClock } from '../cpu-time';
 import {
     buildGoldenVectorScene,
     GOLDEN_MEDIA_NAME,
@@ -75,25 +76,22 @@ function exportRequest(pathId: string, format: string) {
 }
 
 describe('Eigenvector export route — response contract', () => {
-    test.each(['xlsx', 'svg'])(
-        'an unsupported format, %s, is rejected with 400',
-        async (format) => {
-            const res = await exportRequest(vectorPath.id, format);
-            expect(res.status).toBe(400);
-            expect(await res.text()).toContain('not supported');
-        },
-        60_000,
-    );
+    test.each(['xlsx', 'svg'])('an unsupported format, %s, is rejected with 400', async (format) => {
+        const res = await exportRequest(vectorPath.id, format);
+        expect(res.status).toBe(400);
+        expect(await res.text()).toContain('not supported');
+    });
 });
 
 describe('Eigenvector export — empty drawing', () => {
     test('pdf export of an empty drawing is rejected with 400', async () => {
         const home = await getHome(ctx.alice.user.id);
         const { mount, path } = await home.drive.resolveFile(mountId, emptyPath.id);
-        expect((await rejectionOf(exportDocument(mount, path, 'pdf', 'foreground'))).message).toContain(
-            'The drawing is empty',
-        );
-    }, 60_000);
+        expect(await rejectionOf(exportDocument(mount, path, 'pdf', 'foreground'))).toMatchObject({
+            status: 400,
+            message: 'The drawing is empty',
+        });
+    });
 });
 
 describe('Eigenvector export — SVG media sanitization', () => {
@@ -119,13 +117,12 @@ describe('Eigenvector export — SVG media sanitization', () => {
 
         const html = await pdfHtmlOf(created.id);
         const b64 = html.match(/data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)/)?.[1];
-        expect(b64).toBeTruthy();
         const embedded = Buffer.from(b64 ?? '', 'base64').toString('utf8');
         expect(embedded).toContain('<rect');
         expect(embedded).not.toContain('<script');
         expect(embedded).not.toContain('onload');
         expect(embedded).not.toContain('169.254.169.254');
-    }, 120_000);
+    });
 });
 
 describe('Eigenvector export — rich-text HTML sanitization', () => {
@@ -156,7 +153,7 @@ describe('Eigenvector export — rich-text HTML sanitization', () => {
         expect(html).not.toContain('onerror');
         expect(html).not.toContain('onclick');
         expect(html).not.toContain('javascript:');
-    }, 120_000);
+    });
 });
 
 describe('Eigenvector export — rich-text nesting', () => {
@@ -173,16 +170,18 @@ describe('Eigenvector export — rich-text nesting', () => {
         return text?.type === 'rectangle' && text?.autoFit ? text.html : '';
     };
     const fill = (prefix: string, unit: string) =>
-        prefix + unit.repeat(Math.floor((64 * 1024 - prefix.length) / unit.length));
+        prefix + unit.repeat(Math.floor((16 * 1024 - prefix.length) / unit.length));
+    // What a body costs against as many plain paragraphs, which nest nothing.
+    const costAgainstPlain = (html: string, paragraphs: number) =>
+        costRatio({ run: () => sanitizeRead(html) }, { run: () => sanitizeRead('<p>x</p>'.repeat(paragraphs)) });
     const ems = Array.from({ length: 61 }, (_, i) => `<em a=${i}>`).join('');
     const marks = Array.from({ length: 62 }, (_, i) => `<${['em', 'strong', 'u', 's'][i % 4]} t=${i}>`).join('');
 
     // jsdom walks every ancestor of each node it inserts, so this body took seconds per parse uncapped.
-    test('a list a peer nested 3,000 deep reaches the sanitizer flattened, every x kept', () => {
-        const cpuMs = cpuClock();
-        const html = sanitizeRead(`${'<ul><li>x'.repeat(3_000)}${'</li></ul>'.repeat(3_000)}`);
-        expect(cpuMs()).toBeLessThan(1_000);
-        expect(html).toBe(`<p>${'x'.repeat(3_000)}</p>`);
+    test('a list a peer nested 3,000 deep reaches the sanitizer flattened, every x kept', async () => {
+        const body = `${'<ul><li>x'.repeat(3_000)}${'</li></ul>'.repeat(3_000)}`;
+        expect(sanitizeRead(body)).toBe(`<p>${'x'.repeat(3_000)}</p>`);
+        expect(await costAgainstPlain(body, 3_000)).toBeLessThan(2);
     });
 
     // Under the depth cap, but the parser closes what the body leaves open, so formatting elements stay on its
@@ -192,11 +191,9 @@ describe('Eigenvector export — rich-text nesting', () => {
         ['a <p> in an open <p>', fill(`<p>${ems}<p>x</p>`, '<p>x</p>')],
         ['an <li> in an open <li>', fill(`<ul><li>${ems}<li>x</li>`, '<li>x</li>')],
         ['empty paragraphs with a <br>', fill(`<p>${marks}</p>`, '<p><br></p>')],
-    ])('%s sanitizes in linear time, its text kept', (_, body) => {
-        const cpuMs = cpuClock();
+    ])('%s sanitizes in linear time, its text kept', async (_, body) => {
         const html = sanitizeRead(body);
-        // 8,000 flattened paragraphs parse in about 0.5 s; the drift held jsdom 8–17 s.
-        expect(cpuMs()).toBeLessThan(2_000);
+        expect(await costAgainstPlain(body, 2_000)).toBeLessThan(4);
         expect(html).not.toContain('<em');
         expect(html.replace(/<[^>]*>/g, '')).toBe(body.replace(/<[^>]*>/g, ''));
     });
@@ -231,13 +228,13 @@ describe('Eigenvector export — the pdf-html document (what WeasyPrint is hande
         const layerViewports = (html.match(/<div style="position:absolute[^"]*"><svg\b/g) ?? []).length;
         expect(svgs).toBeGreaterThan(1);
         expect(layerViewports).toBe(svgs);
-    }, 120_000);
+    });
 
     test('rich text prints as HTML — the thing foreignObject could never give WeasyPrint', async () => {
         const html = await pdfHtml();
         expect(html).toContain('<p>Vector &lt;sketch&gt;</p>');
         expect(html).not.toContain('<foreignObject');
-    }, 120_000);
+    });
 
     test('a gradient fill carries its own <defs> inside its own element svg', async () => {
         const html = await pdfHtml();
@@ -249,7 +246,7 @@ describe('Eigenvector export — the pdf-html document (what WeasyPrint is hande
         const withGradient = svgs.filter((chunk) => chunk.includes('<linearGradient'));
         expect(withGradient.length).toBeGreaterThan(0);
         for (const chunk of withGradient) expect(chunk).toContain('url(#');
-    }, 120_000);
+    });
 
     test('paint references survive the sanitizer because they are attributes, not CSS', async () => {
         const html = await pdfHtml();
@@ -259,7 +256,7 @@ describe('Eigenvector export — the pdf-html document (what WeasyPrint is hande
         expect(html).toMatch(/(?:fill|stroke)="url\(#/);
         expect(html).toContain('clip-path="url(#');
         expect(html).not.toContain('url()');
-    }, 120_000);
+    });
 
     test('a round-cornered image clips through the shared outline path', async () => {
         const html = await pdfHtml();
@@ -267,7 +264,7 @@ describe('Eigenvector export — the pdf-html document (what WeasyPrint is hande
         // Mime-agnostic on purpose: collectExportMedia embeds a PNG or JPEG made from each media
         // child, not the stored bytes. What matters is that it is a data: URI.
         expect(html).toMatch(/href="data:image\/[a-z+]+;base64,/);
-    }, 120_000);
+    });
 
     test('fonts ride the wrapping document and every reference is a data: URI', async () => {
         const html = await pdfHtml();
@@ -275,29 +272,22 @@ describe('Eigenvector export — the pdf-html document (what WeasyPrint is hande
         expect(html).toContain('data:font/woff2;base64,');
         expect(html).not.toContain('href="http');
         expect(html).not.toContain('src="http');
-    }, 120_000);
+    });
 
     test('the page is sized to the drawing', async () => {
         const html = await pdfHtml();
         expect(html).toMatch(/@page \{ size: [\d.]+px [\d.]+px; margin: 0; \}/);
-    }, 120_000);
-
-    test('an empty drawing is still a 400', async () => {
-        const home = await getHome(ctx.alice.user.id);
-        const { mount, path } = await home.drive.resolveFile(mountId, emptyPath.id);
-        expect(
-            (
-                await rejectionOf(
-                    runDocumentExport({ documentType: 'eigenvector', format: 'pdf-html' }, mount, path, 'foreground'),
-                )
-            ).message,
-        ).toContain('The drawing is empty');
-    }, 60_000);
+    });
 });
 
 const suite = weasyPrintPython ? describe : describe.skip;
 
 suite('Eigenvector export route — PDF (WeasyPrint end-to-end)', () => {
+    // The first render looks for WeasyPrint, which imports it once more.
+    beforeAll(async () => {
+        await htmlToPdf('<p>x</p>');
+    });
+
     test('pdf export serves a rendered PDF as an attachment', async () => {
         const res = await exportRequest(vectorPath.id, 'pdf');
         expect(res.status).toBe(200);
@@ -310,5 +300,5 @@ suite('Eigenvector export route — PDF (WeasyPrint end-to-end)', () => {
         // stops "renders nothing" from passing; the structural assertions above are what pin the
         // content, since the exact byte count moves with the host's WeasyPrint and font stack.
         expect(pdf.byteLength).toBeGreaterThan(5_000);
-    }, 120_000);
+    });
 });

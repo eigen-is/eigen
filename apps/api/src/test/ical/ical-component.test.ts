@@ -1,8 +1,3 @@
-// The ical.js component seam: build a VCALENDAR from rows, patch one VEVENT in place, re-stamp an
-// untrusted body against the stored resource, strip Eigen's own lines. Fidelity is judged as jCal
-// equality per property — ical.js rewrites `X-ADDRESS="a\nb"` to `a^nb`, drops a default `VALUE=URI`,
-// reorders parameters and escapes a bare `;`, so a byte assert fails on the first run and a
-// name-present assert passes on a mangled parameter.
 import { describe, expect, spyOn, test } from 'bun:test';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
@@ -26,6 +21,7 @@ import type { VEventEdit, WriteContext } from '../../lib/ical/ical-component';
 import * as icalParse from '../../lib/ical/ical-parse';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
+import { findOrFail, present } from '../setup';
 
 // Stamps as Eigen writes them: a member's id, and one a client forged.
 const ALICE = testRef('alice0123456789abcdefghijklmnopq');
@@ -52,9 +48,13 @@ const exclude = (resource: ICAL.Component, exclusion: CalendarEvent, ctx: WriteC
     applyEdits(resource, new Map([[exclusion.recurrenceDate, { kind: 'exclusion', id: exclusion.id, ctx }]]));
 
 const masterOf = (resource: ICAL.Component): ICAL.Component =>
-    resource.getAllSubcomponents('vevent').find((v) => !v.getFirstProperty('recurrence-id'))!;
+    findOrFail(resource.getAllSubcomponents('vevent'), (v) => !v.getFirstProperty('recurrence-id'));
 const overridesOf = (resource: ICAL.Component): ICAL.Component[] =>
     resource.getAllSubcomponents('vevent').filter((v) => v.getFirstProperty('recurrence-id'));
+const overrideOf = (resource: ICAL.Component, eventId: string): ICAL.Component =>
+    findOrFail(overridesOf(resource), (v) => v.getFirstPropertyValue('x-eigen-event-id') === eventId);
+const propertyOf = (component: ICAL.Component, name: string): ICAL.Property =>
+    present(component.getFirstProperty(name), `the ${name} line`);
 const tzidsOf = (resource: ICAL.Component): string[] =>
     resource.getAllSubcomponents('vtimezone').map((v) => String(v.getFirstPropertyValue('tzid')));
 
@@ -387,15 +387,14 @@ describe('SEQUENCE', () => {
     test("an organizer's new date that reschedules, and a cancelled one, outrank every revision the file holds", () => {
         const added = highWater();
         putOverride(added, { ...OVERRIDE, id: 'evt-new', recurrenceDate: '2026-05-06', sequence: 0 });
-        expect(
-            sequenceOf(overridesOf(added).find((v) => v.getFirstPropertyValue('x-eigen-event-id') === 'evt-new')!),
-        ).toBe(7);
+        expect(sequenceOf(overrideOf(added, 'evt-new'))).toBe(7);
 
         const cancelled = highWater();
         exclude(cancelled, { ...EXCLUSION, id: 'evt-gone', recurrenceDate: '2026-05-06' });
-        const stamp = masterOf(cancelled)
-            .getAllProperties('x-eigen-exdate')
-            .find((prop) => prop.getFirstValue() === '2026-05-06')!;
+        const stamp = findOrFail(
+            masterOf(cancelled).getAllProperties('x-eigen-exdate'),
+            (prop) => prop.getFirstValue() === '2026-05-06',
+        );
         expect(stamp.getFirstParameter('x-eigen-seq')).toBe('7');
         expect(stamp.getFirstParameter('x-eigen-dtstamp')).toBe('20260601T100000Z');
         expect(sequenceOf(masterOf(cancelled))).toBe(7);
@@ -407,10 +406,8 @@ describe('SEQUENCE', () => {
         const resource = highWater();
         putOverride(resource, { ...OVERRIDE, id: 'evt-own', recurrenceDate: '2026-04-29' }, guest);
         putOverride(resource, { ...OVERRIDE, id: 'evt-fresh', recurrenceDate: '2026-05-06' }, guest);
-        const byId = (id: string) =>
-            overridesOf(resource).find((v) => v.getFirstPropertyValue('x-eigen-event-id') === id)!;
-        expect(sequenceOf(byId('evt-own'))).toBe(5);
-        expect(sequenceOf(byId('evt-fresh'))).toBe(3);
+        expect(sequenceOf(overrideOf(resource, 'evt-own'))).toBe(5);
+        expect(sequenceOf(overrideOf(resource, 'evt-fresh'))).toBe(3);
 
         patchEvent(resource, null, timesPatch, guest);
         expect(sequenceOf(masterOf(resource))).toBe(3);
@@ -496,7 +493,7 @@ describe('clearing a field', () => {
         expect(patchEvent(resource, null, { startTime }, CTX)).toBe(true);
 
         expect(masterOf(resource).getFirstProperty('duration')).toBeNull();
-        expect(masterOf(resource).getFirstProperty('last-modified')).not.toBeNull();
+        expect(String(masterOf(resource).getFirstPropertyValue('last-modified'))).toBe('2026-06-01T10:00:00Z');
     });
 
     test('clearing what is already absent, or restating a value, changes nothing', () => {
@@ -510,6 +507,28 @@ describe('clearing a field', () => {
         const restated = { description: 'Agenda', location: 'Room 9' };
         expect(patchEvent(filled, null, restated, { ...CTX, sequence: 3 })).toBe(false);
         expect(masterOf(filled).getFirstProperty('last-modified')).toBeNull();
+    });
+});
+
+// ical.js writes these values as they are, so a line break in one would start a line of its own.
+describe('a line break in a value written raw', () => {
+    const url = 'https://example.com/a\r\nATTENDEE:mailto:mallory@evil.example\nDTSTART:20300101T000000Z';
+
+    test.each([
+        ['a new event', () => buildResource([{ ...MASTER, data: { ...MASTER.data, url } }])],
+        [
+            'an edit',
+            () => {
+                const resource = buildResource([MASTER]);
+                patchEvent(resource, null, { data: { url } }, CTX);
+                return resource;
+            },
+        ],
+    ])('%s adds no line to the file', (_what, build) => {
+        const written = masterOf(parseResource(serializeResource(build())));
+        expect(written.getAllProperties('url')).toHaveLength(1);
+        expect(written.getAllProperties('attendee').map((a) => a.getFirstValue())).toEqual(['mailto:bob@x.com']);
+        expect(written.getAllProperties('dtstart')).toHaveLength(1);
     });
 });
 
@@ -808,13 +827,10 @@ describe('stamp trust', () => {
         );
         restampResource(incoming, stored(), {}, new Map());
 
-        const byKey = new Map(
-            masterOf(incoming)
-                .getAllProperties('x-eigen-exdate')
-                .map((s) => [String(s.getFirstValue()), s]),
-        );
-        expect(byKey.get('2026-04-29')!.getFirstParameter('x-eigen-event-id')).toBe('evt-exclusion');
-        const minted = byKey.get('2026-05-13')!;
+        const stampOf = (key: string) =>
+            findOrFail(masterOf(incoming).getAllProperties('x-eigen-exdate'), (s) => s.getFirstValue() === key);
+        expect(stampOf('2026-04-29').getFirstParameter('x-eigen-event-id')).toBe('evt-exclusion');
+        const minted = stampOf('2026-05-13');
         expect(minted.getFirstParameter('x-eigen-event-id')).toMatch(/^[0-9a-f-]{36}$/);
         expect(minted.getFirstParameter('x-eigen-seq')).toBe('3');
     });
@@ -835,12 +851,7 @@ describe('stamp trust', () => {
         };
         const allDayExclusion: CalendarEvent = { ...EXCLUSION, allDay: true, timezone: null };
         const storedAllDay = parseResource(serializeResource(buildResource([allDayMaster, allDayExclusion])));
-        expect(masterOf(storedAllDay).getFirstProperty('exdate')!.toJSON()).toEqual([
-            'exdate',
-            {},
-            'date',
-            '2026-04-29',
-        ]);
+        expect(propertyOf(masterOf(storedAllDay), 'exdate').toJSON()).toEqual(['exdate', {}, 'date', '2026-04-29']);
 
         const client = [
             'BEGIN:VEVENT',
@@ -938,7 +949,7 @@ describe('round trip build → serialize → project', () => {
             const ics = serializeResource(buildResource([master, override, exclusion]));
             const { events } = projectResource(parseResource(ics));
 
-            const back = events.find((e) => !e.recurrenceDate)!;
+            const back = findOrFail(events, (e) => !e.recurrenceDate);
             expect(back.eventId).toBe('evt-master');
             expect(back.createByUserId).toBe(ALICE);
             expect(back.data?.organizer?.userId).toBe(ALICE);
@@ -948,11 +959,11 @@ describe('round trip build → serialize → project', () => {
             expect(back.updatedAt?.toISOString()).toBe('2026-02-03T04:05:06.000Z');
             expect(back.sequence).toBe(3);
 
-            const overrideBack = events.find((e) => e.recurrenceDate === '2026-04-22')!;
+            const overrideBack = findOrFail(events, (e) => e.recurrenceDate === '2026-04-22');
             expect(overrideBack.eventId).toBe('evt-override');
             expect(overrideBack.status).toBe('confirmed');
 
-            const exclusionBack = events.find((e) => e.recurrenceDate === '2026-04-29')!;
+            const exclusionBack = findOrFail(events, (e) => e.recurrenceDate === '2026-04-29');
             expect(exclusionBack.eventId).toBe('evt-exclusion');
             expect(exclusionBack.sequence).toBe(5);
             expect(exclusionBack.status).toBe('cancelled');
@@ -995,7 +1006,7 @@ describe('round trip build → serialize → project', () => {
 
             expect(ics).toContain('RECURRENCE-ID;TZID=Europe/Amsterdam:20261005T003000');
             expect(ics).toContain('DTSTART;VALUE=DATE:20261005');
-            const back = parseIcs(ics).events.find((e) => e.recurrenceDate)!;
+            const back = findOrFail(parseIcs(ics).events, (e) => e.recurrenceDate !== null);
             expect(back.recurrenceDate).toBe('2026-10-05');
             expect(back.allDay).toBe(true);
         });
@@ -1013,7 +1024,7 @@ describe('round trip build → serialize → project', () => {
 
             expect(ics).toContain('RECURRENCE-ID;VALUE=DATE:20261005');
             expect(ics).toContain('DTSTART;TZID=Europe/Amsterdam:20261005T100000');
-            const back = parseIcs(ics).events.find((e) => e.recurrenceDate)!;
+            const back = findOrFail(parseIcs(ics).events, (e) => e.recurrenceDate !== null);
             expect(back.recurrenceDate).toBe('2026-10-05');
             expect(back.allDay).toBe(false);
             expect(back.startTime.toISOString()).toBe('2026-10-05T08:00:00.000Z');
@@ -1032,7 +1043,7 @@ describe('round trip build → serialize → project', () => {
         ];
         const incoming = parseResource(vcal(floating));
         restampResource(incoming, null, {}, new Map());
-        expect(masterOf(incoming).getFirstProperty('dtstart')!.toJSON()).toEqual([
+        expect(propertyOf(masterOf(incoming), 'dtstart').toJSON()).toEqual([
             'dtstart',
             {},
             'date-time',
@@ -1238,9 +1249,10 @@ describe('timezone fidelity', () => {
         patchEvent(resource, '2026-04-22', { timezone: 'America/New_York' }, CTX);
 
         expect(tzidsOf(resource).sort()).toEqual(['America/New_York', 'Europe/Amsterdam']);
-        const kept = resource
-            .getAllSubcomponents('vtimezone')
-            .find((v) => String(v.getFirstPropertyValue('tzid')) === 'Europe/Amsterdam')!;
+        const kept = findOrFail(
+            resource.getAllSubcomponents('vtimezone'),
+            (v) => v.getFirstPropertyValue('tzid') === 'Europe/Amsterdam',
+        );
         expect(kept.toJSON()).toEqual(before);
     });
 
@@ -1260,9 +1272,10 @@ describe('timezone fidelity', () => {
         putOverride(resource, { ...OVERRIDE, timezone: 'America/New_York' });
 
         expect(tzidsOf(resource).sort()).toEqual(['America/New_York', 'Europe/Amsterdam']);
-        const kept = resource
-            .getAllSubcomponents('vtimezone')
-            .find((v) => String(v.getFirstPropertyValue('tzid')) === 'Europe/Amsterdam')!;
+        const kept = findOrFail(
+            resource.getAllSubcomponents('vtimezone'),
+            (v) => v.getFirstPropertyValue('tzid') === 'Europe/Amsterdam',
+        );
         expect(kept.toJSON()).toEqual(before);
     });
 
@@ -1296,14 +1309,16 @@ describe('the outbound iMIP body', () => {
 
     test('a REQUEST asks the guests to reply and rides the organizer along as accepted', () => {
         const vevent = parseResource(serializeEventForImip(MASTER, 'REQUEST')).getAllSubcomponents('vevent')[0];
-        const byAddress = new Map(
-            vevent.getAllProperties('attendee').map((a) => [String(a.getFirstValue()).toLowerCase(), a]),
-        );
+        const lineOf = (address: string) =>
+            findOrFail(
+                vevent.getAllProperties('attendee'),
+                (a) => String(a.getFirstValue()).toLowerCase() === `mailto:${address}`,
+            );
 
-        expect(byAddress.get('mailto:bob@x.com')!.getFirstParameter('rsvp')).toBe('TRUE');
-        expect(byAddress.get('mailto:bob@x.com')!.getFirstParameter('partstat')).toBe('NEEDS-ACTION');
-        expect(byAddress.get('mailto:alice@eigen.example')!.getFirstParameter('partstat')).toBe('ACCEPTED');
-        expect(byAddress.get('mailto:alice@eigen.example')!.getFirstParameter('rsvp')).toBeUndefined();
+        expect(lineOf('bob@x.com').getFirstParameter('rsvp')).toBe('TRUE');
+        expect(lineOf('bob@x.com').getFirstParameter('partstat')).toBe('NEEDS-ACTION');
+        expect(lineOf('alice@eigen.example').getFirstParameter('partstat')).toBe('ACCEPTED');
+        expect(lineOf('alice@eigen.example').getFirstParameter('rsvp')).toBeUndefined();
         expect(vevent.getFirstPropertyValue('url')).toBe('https://example.com/meeting');
     });
 
@@ -1312,7 +1327,7 @@ describe('the outbound iMIP body', () => {
     test('an occurrence body defines the zone its RECURRENCE-ID names', () => {
         const resource = parseResource(serializeEventForImip({ ...OVERRIDE, timezone: null }, 'REQUEST', MASTER));
 
-        const recurrenceId = overridesOf(resource)[0].getFirstProperty('recurrence-id')!;
+        const recurrenceId = propertyOf(overridesOf(resource)[0], 'recurrence-id');
         expect(recurrenceId.getFirstParameter('tzid')).toBe('Europe/Amsterdam');
         expect(tzidsOf(resource)).toContain('Europe/Amsterdam');
     });

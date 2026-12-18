@@ -13,6 +13,7 @@ import {
     textBoxDefaults,
 } from '@workspace/lib/vector';
 import { exportDocument } from '../../lib/export/export-document';
+import { htmlToPdf } from '../../lib/export/weasyprint';
 import { getHome } from '../../lib/home/get-home';
 import { seedVectorDoc } from '../fixtures/golden-documents';
 import type { Raster, Rgb } from '../pdf-test-helpers';
@@ -124,6 +125,8 @@ suite('canvas PDF — text, opaque and translucent elements print wherever they 
     let rootId: string;
 
     beforeAll(async () => {
+        // The first render looks for WeasyPrint, which imports it once more.
+        await htmlToPdf('<p>x</p>');
         ctx = await getTestContext();
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, 'default', 'root');
         rootId = root.id;
@@ -188,7 +191,6 @@ suite('canvas PDF — text, opaque and translucent elements print wherever they 
             expect([page.width, page.height]).toEqual([slideWidth, pageHeight]);
             expectPrinted(page, placed, height, 0, slideWidth / width);
         },
-        120_000,
     );
 
     // A slide is the page whatever overhangs it: a text box from 600 above the slide runs 30 lines,
@@ -211,7 +213,7 @@ suite('canvas PDF — text, opaque and translucent elements print wherever they 
         });
         // Within a line and a half of the bottom edge, at a new deck's 0.5 pt per scene pixel.
         expect(lowestBlueRow(page)).toBeGreaterThan(page.height - 1.5 * 57.6 * 0.5);
-    }, 120_000);
+    });
 
     // A drawing's page starts at its content, wherever that is: far from the scene origin, far above and
     // left of it, and across it. It prints at 1 px = 0.75 pt.
@@ -219,24 +221,20 @@ suite('canvas PDF — text, opaque and translucent elements print wherever they 
         ['far from the origin', 2000, 3000, 1080, 825],
         ['above and left of the origin', -4000, -3000, 1080, 825],
         ['across the origin', -960, -500, 1000, 765],
-    ] as const)(
-        'a drawing %s prints all of its lower half',
-        async (_where, x, y, height, pageHeight) => {
-            const width = 1920;
-            const placed = area('', x, y, height);
-            // Two corner marks make the page the area plus the 10 px margin.
-            const corners = [
-                rect('8', '', '#000000', 100, { x, y, width: 20, height: 20 }),
-                rect('9', '', '#000000', 100, { x: x + width - 20, y: y + height - 20, width: 20, height: 20 }),
-            ];
-            const page = await exportPdf('vector', `drawing-${x}-${y}`, {
-                elements: [...placed.elements, ...corners],
-                frames: [],
-                meta: DEFAULT_SCENE_META,
-            });
-            expect([page.width, page.height]).toEqual([1455, pageHeight]);
-            expectPrinted(page, placed, height, 10, 0.75);
-        },
-        120_000,
-    );
+    ] as const)('a drawing %s prints all of its lower half', async (_where, x, y, height, pageHeight) => {
+        const width = 1920;
+        const placed = area('', x, y, height);
+        // Two corner marks make the page the area plus the 10 px margin.
+        const corners = [
+            rect('8', '', '#000000', 100, { x, y, width: 20, height: 20 }),
+            rect('9', '', '#000000', 100, { x: x + width - 20, y: y + height - 20, width: 20, height: 20 }),
+        ];
+        const page = await exportPdf('vector', `drawing-${x}-${y}`, {
+            elements: [...placed.elements, ...corners],
+            frames: [],
+            meta: DEFAULT_SCENE_META,
+        });
+        expect([page.width, page.height]).toEqual([1455, pageHeight]);
+        expectPrinted(page, placed, height, 10, 0.75);
+    });
 });

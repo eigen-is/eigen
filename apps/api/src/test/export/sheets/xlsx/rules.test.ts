@@ -475,7 +475,7 @@ describe('a data validation', () => {
                 Array.from({ length: 64 }, (_, k) => `A${height * k + 1}:A${height * k + height}`),
             );
         }
-    }, 30_000);
+    });
 
     test('many rules of many ranges, each in a band a higher rule touches once, are cut in a moment', async () => {
         const dataValidations = numbered([
@@ -497,7 +497,7 @@ describe('a data validation', () => {
         ]) {
             expect(ruleAt(kept.dataValidations, r, c)).toEqual(ruleAt(dataValidations, r, c));
         }
-    }, 30_000);
+    });
 
     // Whole rows, each rule's a row in every band of 64, so each range covers too many square tiles to keep in them.
     // A lookup that checks every such range against every other takes most of a minute.
@@ -515,7 +515,7 @@ describe('a data validation', () => {
         const { xml, lost } = await roundTrip({ dataValidations }, 30_000_000);
         expect(lost).toEqual([]);
         expect(sqrefs(xml).map((ranges) => ranges.length)).toEqual(Array(64).fill(2048));
-    }, 30_000);
+    });
 
     // A whole column sits in the index's grid of tall bands, while single cells sit in its square tiles and a whole row
     // in its wide bands. A lookup must find the overlaps across grids both ways: a column under higher cells and rows,

@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { MountConfig } from '@workspace/lib/types/mount';
@@ -3100,8 +3100,9 @@ describe('content reindex failure handling', () => {
     let mount: Mount;
     let rootId: string;
 
-    beforeAll(async () => {
-        const config = createTestMountConfig('test-reindex-retry', 'local-key');
+    // A path one test leaves dirty would be drained by the next test's queue, so each test has its own mount.
+    beforeEach(async () => {
+        const config = createTestMountConfig(`test-reindex-${crypto.randomUUID()}`, 'local-key');
         mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         rootId = (await mount.getRootFolder()).id;

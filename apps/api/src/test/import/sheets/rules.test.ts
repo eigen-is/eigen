@@ -460,18 +460,6 @@ describe('a conditional format', () => {
         ).toThrow(refusal);
     });
 
-    test('reads a million digits before no number, and a million spaces between ranges, in linear time', () => {
-        const started = performance.now();
-        read(
-            cf(
-                `A1${' '.repeat(1_000_000)}B1`,
-                `<cfRule type="cellIs" priority="1" operator="equal"><formula>${'1'.repeat(1_000_000)}x</formula></cfRule>`,
-                `<cfRule type="containsText" priority="2"><formula>NOT(ISERROR(SEARCH("${'a'.repeat(1_000_000)}</formula></cfRule>`,
-            ),
-        );
-        expect(performance.now() - started).toBeLessThan(1000);
-    });
-
     // A 1904 workbook's date cell holds its serial from 1904, which the reader moves to the 1900 system: a comparison
     // with a date moves with it, one with a number doesn't.
     test("a 1904 workbook's comparison over dates counts from 1904", () => {

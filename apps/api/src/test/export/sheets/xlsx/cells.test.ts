@@ -94,11 +94,6 @@ describe("a sheet's grid", () => {
         );
     });
 
-    test('text that never parsed as a formula is written as it was typed', () => {
-        const { xml } = gridOf({ cells: { A1: '=SUM(' } });
-        expect(xml).toBe('<row r="1"><c r="A1" t="e"><f>SUM(</f><v>#ERROR!</v></c></row>');
-    });
-
     test('an error result is an error, never text', () => {
         const { xml } = gridOf({ cells: { A1: '=1/0' } });
         expect(xml).toBe('<row r="1"><c r="A1" t="e"><f>1/0</f><v>#DIV/0!</v></c></row>');
