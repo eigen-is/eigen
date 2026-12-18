@@ -167,6 +167,20 @@ describe('Editing one date of a series', () => {
         await update(o, id, { scope: 'this', occurrence: '2027-02-08', title: 'Back', status: 'confirmed' });
         expect(await shown(o)).toEqual([...EDITED, '02-08T09:00 Back'].toSorted());
     });
+    test('a cancelled date brought back keeps the description and location of the series', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { description: 'Agenda', location: 'Room 1' });
+        await remove(o, id, 'this', '2027-01-11');
+        await update(o, id, { scope: 'this', occurrence: '2027-01-11', title: 'Back', status: 'confirmed' });
+        const rows = await o.calendar.getEventsInRange(
+            new Date('2027-01-11T00:00:00Z'),
+            new Date('2027-01-12T00:00:00Z'),
+            o.calendarId,
+        );
+        expect(rows.map(({ title, description, location }) => [title, description, location])).toEqual([
+            ['Back', 'Agenda', 'Room 1'],
+        ]);
+    });
 });
 
 describe('Editing a whole series from one of its dates', () => {
@@ -542,6 +556,31 @@ describe('Splitting a series at a date', () => {
             '02-03T14:00 Moved',
             '02-17T09:00 Weekly',
             '02-24T09:00 Weekly',
+        ]);
+    });
+
+    test('with "Does not repeat" the new series is one date, and the later edited and cancelled dates go', async () => {
+        const o = await organizer();
+        const old = await editedSeries(o);
+        const created = await update(o, old.id, {
+            scope: 'this-and-following',
+            occurrence: '2027-01-25',
+            title: 'Once',
+            startTime: new Date('2027-01-25T09:00:00Z'),
+            endTime: new Date('2027-01-25T10:00:00Z'),
+            rrule: null,
+        });
+        expect(await shown(o)).toEqual([
+            '01-04T09:00 Weekly',
+            '01-11T09:00 Weekly',
+            '01-18T09:00 Renamed',
+            '01-25T09:00 Once',
+        ]);
+        expect(created.uid).not.toBe(old.uid);
+        expect(created.rrule).toBeNull();
+        expect(await files(o, 'RRULE:FREQ=WEEKLY', 'RECURRENCE-ID', 'EXDATE')).toEqual([
+            [],
+            ['RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20270124T225959Z', `RECURRENCE-ID;TZID=${TZ}:20270118T100000`],
         ]);
     });
 

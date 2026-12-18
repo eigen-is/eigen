@@ -198,6 +198,20 @@ describe('Who hears a scoped write of a series', () => {
         );
     });
 
+    test('this and following with "Does not repeat": the guest of a later date hears it cancelled', async () => {
+        const { old, update } = await invited();
+        await update({ scope: 'this-and-following', occurrence: '2027-01-25', title: 'Once', rrule: null });
+        expect(await heard(old)).toEqual(
+            [
+                `${DATE_GUEST} CANCEL 02-01 old`,
+                `${SERIES_GUEST} REQUEST series new`,
+                `${SERIES_GUEST} REQUEST series old`,
+                'member REQUEST series new',
+                'member REQUEST series old',
+            ].toSorted(),
+        );
+    });
+
     test.each([
         ['this', [`${DATE_GUEST} CANCEL 02-01 old`, `${SERIES_GUEST} CANCEL 02-01 old`, 'member CANCEL 02-01 old']],
         [

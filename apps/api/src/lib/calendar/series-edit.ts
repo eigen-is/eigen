@@ -62,13 +62,17 @@ export function editSeries(
     if (!patch) return took('this-and-following', cut);
     // The later half starts at the date's own slot, and a COUNT keeps what the earlier half didn't spend.
     const left = master.rrule.replace(/COUNT=(\d+)/i, (_, count) => `COUNT=${Number(count) - walked.before(at)}`);
+    // "Does not repeat" makes the later half one date, which keeps none of the series' edited or cancelled dates.
+    const once = patch.rrule === null;
     const rest = {
-        master: { ...master, ...computeOccurrenceTimes(master, at), rrule: left },
-        dates: series.dates.filter((date) => later.has(date.recurrenceDate ?? '')),
+        master: { ...master, ...computeOccurrenceTimes(master, at), rrule: once ? null : left },
+        dates: series.dates.filter((date) => !once && later.has(date.recurrenceDate ?? '')),
     };
-    const earlier = new Map(keys.filter((date) => !later.has(date)).map((date) => [date, null]));
-    const edits = seriesEdits(master, rest, walked, at, patch, ctx, earlier);
-    return took('this-and-following', cut, { file: copyResource(file), edits });
+    const gone = new Map(keys.filter((date) => once || !later.has(date)).map((date) => [date, null]));
+    const copy = copyResource(file);
+    if (once) for (const vevent of copy.getAllSubcomponents('vevent')) vevent.removeAllProperties('rrule');
+    const edits = seriesEdits(master, rest, walked, at, patch, ctx, gone);
+    return took('this-and-following', cut, { file: copy, edits });
 }
 
 // A new date of a series is one VEVENT inside its master's file, and a cancelled one rides as an EXDATE.
@@ -98,7 +102,8 @@ function dateEdits(series: Series, key: string, patch: EventPatch | null, ctx: W
     if (held && !excluded) {
         return new Map([[key, { kind: 'patch', patch: { ...moved(fields, held), rrule: undefined }, ctx }]]);
     }
-    const date = dateOf(series, key);
+    // A cancelled date's row holds no description or location, so the date starts as its series yields it.
+    const date = dateOf({ master: series.master, dates: [] }, key);
     const own = { ...date, ...fields, recurrenceDate: key, data: { ...date.data, ...fields.data } };
     return new Map([[key, exceptionEdit(series.master, own, ctx)]]);
 }

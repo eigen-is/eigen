@@ -46,6 +46,8 @@ export function useEventSaveSteps(event: CalendarEventOccurrence, ownerId: strin
     // The server tells every guest of the dates the save changes, before and after it, but the organizer and, on a
     // person's calendar, the saver. The opened date's guests hear every scope, since it changes at each.
     const mailsGuests = (changes: EventChanges, scope: RecurrenceScope | null) => {
+        // A series not loaded, or failed to, may have guests, so the save asks.
+        if (scope !== 'this' && event.parentEventId && !series) return true;
         const organizer = event.data?.organizer ?? me;
         const selves = parseOwnerId(ownerId).type === 'team' ? [organizer] : [me, organizer];
         const told = [

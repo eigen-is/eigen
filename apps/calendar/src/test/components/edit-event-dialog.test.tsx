@@ -458,6 +458,7 @@ test.each(['this', 'this-and-following', 'all'] as const)(
 );
 
 test('an edited date offers every scope, and saves on its series', async () => {
+    master = { data: standup };
     await open(edited);
     await type(titleField(), 'Standup at nine');
     await save();
@@ -542,6 +543,20 @@ test.each([
         expect(updateEvent.mutateAsync).toHaveBeenCalledTimes(asks ? 0 : 1);
     },
 );
+
+// Until the series has loaded, or when it failed to, its guests are unknown, so a save of more than one date asks.
+test.each([
+    ['this', false],
+    ['this-and-following', true],
+    ['all', true],
+] as const)('on a date whose series has not loaded, %s asks before it saves: %p', async (scope, asks) => {
+    await open(edited);
+    await type(titleField(), 'Standup at nine');
+    await save();
+    await pickScope(scope);
+    expect(dialogTitles().includes(SEND)).toBe(asks);
+    expect(updateEvent.mutateAsync).toHaveBeenCalledTimes(asks ? 0 : 1);
+});
 
 test('This event on a date whose guests the user left alone sends no guests', async () => {
     await open({ ...standup, data: { attendees: [ada, bea] } });
