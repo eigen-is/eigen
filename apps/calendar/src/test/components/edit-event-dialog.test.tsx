@@ -568,6 +568,20 @@ test('a new start on an edited date sends no rule, and "Does not repeat" picked 
     expect(sentUpdates().at(-1)).toMatchObject({ scope: 'this-and-following', rrule: null });
 });
 
+// A date holds no rule of its own, so "This event" would change nothing of it.
+test('a save that changes the rule asks between this and following and all, and not this event', async () => {
+    await open(standup);
+    await pointAt(field('Repeat'));
+    const none = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Does not repeat');
+    if (!none) throw new Error('the repeat picker has no Does not repeat');
+    await pointAt(none);
+    await save();
+    expect(scopeOptions()).toEqual(['This and following events', 'All events in series']);
+    await click('OK');
+    await settle();
+    expect(sentUpdates()).toMatchObject([{ scope: 'this-and-following', rrule: null }]);
+});
+
 test('Cancel on the recurring choice sends nothing and brings back the form as it was typed', async () => {
     await open(standup);
     await type(titleField(), 'Standup at nine');

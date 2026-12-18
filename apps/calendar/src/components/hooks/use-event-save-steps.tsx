@@ -19,12 +19,15 @@ import type {
     EventChanges,
     RecurrenceScope,
 } from '@workspace/lib/types/calendar';
+import { RECURRENCE_SCOPES } from '@workspace/lib/types/calendar';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
 import type { HeldEtag } from '@workspace/lib/use-held-etag';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import type { ReactNode } from 'react';
 import { RecurringActionDialog } from '../recurring-action-dialog';
+
+const SERIES_SCOPES = RECURRENCE_SCOPES.filter((scope) => scope !== 'this');
 
 // `scope` is null until the user picks one, and stays null for an event that doesn't repeat. A move names its target,
 // and `notes` say what it does beyond the move.
@@ -163,6 +166,8 @@ export function useEventSaveSteps(event: CalendarEventOccurrence, ownerId: strin
                     onOpenChange={closed}
                     title="Edit recurring event"
                     onConfirm={(scope) => next({ ...question, scope })}
+                    // A date holds no rule of its own, so a new rule is for this and the following dates, or all.
+                    options={'rrule' in question.changes ? SERIES_SCOPES : undefined}
                 />
                 <ConfirmDialog
                     open={open && question.step === 'send'}
