@@ -1,4 +1,8 @@
-import type { EditorState } from '@tiptap/pm/state';
+// Find and replace over a TipTap editor, such as a doc's or Drive's Markdown editor: the controller that the find bar
+// and the command palette drive. It finds and paints the matches, flashes one, and replaces text in the editor itself,
+// so a replace is one undo step and reaches a collaborator as any edit does.
+
+import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { TextSelection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/react';
 import { applyPreserveCase } from '@workspace/lib/doc-search';
@@ -29,7 +33,14 @@ function findRanges(state: EditorState, sq: SearchQuery): { from: number; to: nu
     return out;
 }
 
-export function useProseMirrorSearchController(editor: Editor | null, canWrite: boolean): DocSearchController {
+// A literal insert, with no $1 or $& expansion. It takes the marks of the text it replaces, as insertText alone drops a
+// link that ends with the match.
+function replaceRange(tr: Transaction, from: number, to: number, replacement: string, preserveCase?: boolean) {
+    const text = preserveCase ? applyPreserveCase(tr.doc.textBetween(from, to), replacement) : replacement;
+    tr.setStoredMarks(tr.doc.nodeAt(from)?.marks ?? []).insertText(text, from, to);
+}
+
+export function useProseMirrorSearchController(editor: Editor, canWrite: boolean): DocSearchController {
     // The query built by the LAST search()/replace()/replaceAll(). Read ONLY by highlightAll, which
     // is safe (contract rule 3): paint always follows the immediately-preceding search-shaped call
     // on this controller. reveal parses its id and replace receives the query explicitly, so
@@ -43,7 +54,6 @@ export function useProseMirrorSearchController(editor: Editor | null, canWrite: 
     // paint keeps moving. Tick at a fixed cadence while dirty; settle one tick after edits stop.
     const [docVersion, setDocVersion] = useState(0);
     useEffect(() => {
-        if (!editor) return;
         let timer: ReturnType<typeof setTimeout> | undefined;
         let dirty = false;
         const tick = () => {
@@ -91,7 +101,7 @@ export function useProseMirrorSearchController(editor: Editor | null, canWrite: 
 
         return {
             search(query, opts) {
-                if (!editor || query === '') {
+                if (query === '') {
                     queryRef.current = null;
                     return [];
                 }
@@ -105,14 +115,12 @@ export function useProseMirrorSearchController(editor: Editor | null, canWrite: 
             },
 
             highlightAll(matches) {
-                if (!editor) return;
                 const { view } = editor;
                 const query = matches.length > 0 ? (queryRef.current ?? EMPTY_QUERY) : EMPTY_QUERY;
                 view.dispatch(setSearchState(view.state.tr, query));
             },
 
             reveal(matchId) {
-                if (!editor) return;
                 const { view } = editor;
                 const [from, to] = matchId.split(':').map(Number);
                 // Contract rule 2: ids go stale under collab edits, and an out-of-range position
@@ -152,7 +160,7 @@ export function useProseMirrorSearchController(editor: Editor | null, canWrite: 
             // since the bar's last search. Stale-verify first: an id whose range is no longer a live
             // match no-ops and returns the current fresh list (collab shifts positions).
             replace(matchId, query, replacement, opts, preserveCase) {
-                if (!editor || query === '') return [];
+                if (query === '') return [];
                 const sq = buildDocSearchQuery(query, opts);
                 if (!sq.valid) return [];
                 queryRef.current = sq; // resync the paint query — highlightAll follows this call
@@ -162,22 +170,16 @@ export function useProseMirrorSearchController(editor: Editor | null, canWrite: 
                 const [from, to] = matchId.split(':').map(Number);
                 if (!Number.isInteger(from) || !Number.isInteger(to)) return fresh();
                 if (!findRanges(view.state, sq).some((r) => r.from === from && r.to === to)) return fresh();
-                const matched = view.state.doc.textBetween(from, to);
-                // Literal insert (no $1/$& expansion); preserve-case per the matched run.
-                view.dispatch(
-                    view.state.tr.insertText(
-                        preserveCase ? applyPreserveCase(matched, replacement) : replacement,
-                        from,
-                        to,
-                    ),
-                );
+                const { tr } = view.state;
+                replaceRange(tr, from, to, replacement, preserveCase);
+                view.dispatch(tr);
                 return fresh();
             },
 
             // Every match in ONE transaction (one Yjs undo). Iterate high-to-low so an edit never
             // shifts a not-yet-processed lower range. Literal insert + per-run preserve-case.
             replaceAll(query, replacement, opts, preserveCase) {
-                if (!editor || query === '') return { replaced: 0, matches: [] };
+                if (query === '') return { replaced: 0, matches: [] };
                 const sq = buildDocSearchQuery(query, opts);
                 queryRef.current = sq.valid ? sq : null;
                 const { view } = editor;
@@ -187,8 +189,7 @@ export function useProseMirrorSearchController(editor: Editor | null, canWrite: 
                 const tr = view.state.tr;
                 for (let i = ranges.length - 1; i >= 0; i -= 1) {
                     const { from, to } = ranges[i];
-                    const matched = view.state.doc.textBetween(from, to);
-                    tr.insertText(preserveCase ? applyPreserveCase(matched, replacement) : replacement, from, to);
+                    replaceRange(tr, from, to, replacement, preserveCase);
                 }
                 view.dispatch(tr);
                 return { replaced: ranges.length, matches: toMatches(view.state, sq) };
