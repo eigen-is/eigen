@@ -7,6 +7,7 @@ import { escapeHtml, stripTagsServer } from '@workspace/lib/html';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_STICKIES, stripEigenExtension } from '@workspace/lib/types/drive';
 import { toAttachmentReference } from '@workspace/lib/types/drive-reference';
+import type { User } from '../user';
 import {
     buildAttachmentUrl,
     EMAIL_BORDER,
@@ -17,16 +18,7 @@ import {
 } from './mail-template';
 import type { OutboundMail } from './mailer';
 
-// Takes HTML, so the caller escapes what a person wrote.
-function quoteBlock(html: string): string {
-    return `<div style="margin-top:12px;padding:12px;border-left:3px solid ${EMAIL_BORDER};color:${EMAIL_TEXT};font-size:14px;line-height:1.5">${html}</div>`;
-}
-
-export function composeShareEmail(
-    path: DrivePath,
-    recipientEmail: string,
-    actor: { name: string; email: string },
-): OutboundMail {
+export function composeShareEmail(path: DrivePath, recipientEmail: string, actor: User): OutboundMail {
     const displayName = stripEigenExtension(path.name);
     const actorDisplay = actor.name || actor.email;
     const subject = `${actorDisplay} shared "${displayName}" with you`;
@@ -46,20 +38,15 @@ export function composeShareEmail(
     };
 }
 
-// What an assignment is called: a card on a Stickies board, and a task in every other document.
-function assignedNoun(path: DrivePath): string {
-    return path.type === DRIVE_TYPE_STICKIES ? 'card' : 'task';
-}
-
 // The assignment mail's subject, and the title of the notification the assignee gets with it.
-export function assignedTitle(path: DrivePath, actor: { name: string; email: string }): string {
+export function assignedTitle(path: DrivePath, actor: User): string {
     return `${actor.name || actor.email} assigned you a ${assignedNoun(path)} on "${stripEigenExtension(path.name)}"`;
 }
 
 export function composeAssignedEmail(
     path: DrivePath,
     recipientEmail: string,
-    actor: { name: string; email: string },
+    actor: User,
     chatName: string,
     card: string | undefined,
 ): OutboundMail {
@@ -88,8 +75,8 @@ export function composeAssignedEmail(
 
 export function composeAccessRequestEmail(
     path: DrivePath,
-    owner: { name: string; email: string },
-    requester: { name: string; email: string },
+    owner: User,
+    requester: User,
     message: string | null,
 ): OutboundMail {
     const displayName = stripEigenExtension(path.name);
@@ -119,7 +106,7 @@ export function composeCollaboratorsEmail(
     path: DrivePath,
     subject: string | null,
     htmlMessage: string,
-    sender: { name: string; email: string },
+    sender: User,
     recipientEmail: string,
 ): OutboundMail {
     const displayName = stripEigenExtension(path.name);
@@ -176,11 +163,7 @@ export function composeOtpEmail(
 
 // No link, so a phishing mail dressed as this one stands out: the admin is named by address, since their name could
 // hold one.
-export function composeTwoFactorRemovedEmail(
-    recipient: { name: string; email: string },
-    admin: { email: string } | null,
-    orgName: string,
-): OutboundMail {
+export function composeTwoFactorRemovedEmail(recipient: User, admin: User | null, orgName: string): OutboundMail {
     const subject = '2FA was removed from your account';
     const who = admin?.email ?? 'Whoever runs this server, from its command line,';
     const at = new Date();
@@ -221,4 +204,14 @@ export function composeInviteEmail(
         text: stripTagsServer(bodyHtml),
         html,
     };
+}
+
+// What an assignment is called: a card on a Stickies board, and a task in every other document.
+function assignedNoun(path: DrivePath): string {
+    return path.type === DRIVE_TYPE_STICKIES ? 'card' : 'task';
+}
+
+// Takes HTML, so the caller escapes what a person wrote.
+function quoteBlock(html: string): string {
+    return `<div style="margin-top:12px;padding:12px;border-left:3px solid ${EMAIL_BORDER};color:${EMAIL_TEXT};font-size:14px;line-height:1.5">${html}</div>`;
 }

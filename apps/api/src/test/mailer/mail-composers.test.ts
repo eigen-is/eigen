@@ -7,13 +7,17 @@ import {
     composeOtpEmail,
     composeShareEmail,
 } from '../../lib/mailer/mail-composers';
+import type { User } from '../../lib/user';
 import { restoreEnvAfterEach } from '../env-test-helpers';
+import { TEST_ACTOR } from '../mount-test-helpers';
 
 // Links for a recipient depend on which addresses are local, so every test pins the mail domain.
 restoreEnvAfterEach(['MAIL_DOMAIN']);
 beforeEach(() => {
     process.env['MAIL_DOMAIN'] = 'test.eigen.is';
 });
+
+const person = (name: string, email: string): User => ({ ...TEST_ACTOR, name, email });
 
 const PATH: DrivePath = {
     id: 'p1',
@@ -37,7 +41,7 @@ const PATH: DrivePath = {
 
 describe('composeShareEmail', () => {
     test('subject and HTML mention the actor and stripped file name', () => {
-        const mail = composeShareEmail(PATH, 'bob@test.eigen.is', { name: 'Alice', email: 'alice@test.eigen.is' });
+        const mail = composeShareEmail(PATH, 'bob@test.eigen.is', person('Alice', 'alice@test.eigen.is'));
         expect(mail.to[0].address).toBe('bob@test.eigen.is');
         expect(mail.subject).toContain('Alice');
         expect(mail.subject).toContain('Quarterly Plan');
@@ -52,8 +56,8 @@ describe('composeAccessRequestEmail', () => {
     test('subject mentions requester and path; body includes optional message', () => {
         const mail = composeAccessRequestEmail(
             PATH,
-            { name: 'Owner', email: 'owner@test.eigen.is' },
-            { name: 'Bob', email: 'bob@test.eigen.is' },
+            person('Owner', 'owner@test.eigen.is'),
+            person('Bob', 'bob@test.eigen.is'),
             'I need this for the report',
         );
         expect(mail.to[0].address).toBe('owner@test.eigen.is');
@@ -66,8 +70,8 @@ describe('composeAccessRequestEmail', () => {
     test('omits message block when message is null', () => {
         const mail = composeAccessRequestEmail(
             PATH,
-            { name: 'Owner', email: 'owner@test.eigen.is' },
-            { name: 'Bob', email: 'bob@test.eigen.is' },
+            person('Owner', 'owner@test.eigen.is'),
+            person('Bob', 'bob@test.eigen.is'),
             null,
         );
         expect(mail.html).not.toContain('I need');
@@ -77,8 +81,8 @@ describe('composeAccessRequestEmail', () => {
     test('a requester without a name is sent from their address', () => {
         const mail = composeAccessRequestEmail(
             PATH,
-            { name: 'Owner', email: 'owner@test.eigen.is' },
-            { name: '', email: 'bob@test.eigen.is' },
+            person('Owner', 'owner@test.eigen.is'),
+            person('', 'bob@test.eigen.is'),
             null,
         );
         expect(mail.from?.name).toBe('bob@test.eigen.is');
@@ -91,7 +95,7 @@ describe('composeCollaboratorsEmail', () => {
             PATH,
             null,
             '<p>Hi team</p>',
-            { name: 'Alice', email: 'alice@test.eigen.is' },
+            person('Alice', 'alice@test.eigen.is'),
             'bob@test.eigen.is',
         );
         expect(mail.to[0].address).toBe('bob@test.eigen.is');
@@ -109,7 +113,7 @@ describe('composeCollaboratorsEmail', () => {
             PATH,
             'Quick review needed',
             '<p>Hi team</p>',
-            { name: 'Alice', email: 'alice@test.eigen.is' },
+            person('Alice', 'alice@test.eigen.is'),
             'bob@test.eigen.is',
         );
         expect(mail.subject).toBe('Quick review needed');
@@ -121,7 +125,7 @@ describe('composeCollaboratorsEmail', () => {
             PATH,
             '   ',
             '<p>Hi team</p>',
-            { name: 'Alice', email: 'alice@test.eigen.is' },
+            person('Alice', 'alice@test.eigen.is'),
             'bob@test.eigen.is',
         );
         expect(mail.subject).toBe('Quarterly Plan');

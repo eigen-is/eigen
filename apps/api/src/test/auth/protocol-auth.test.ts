@@ -10,6 +10,7 @@ import { securityLogLines, securityLogLinesSince, securityLogText } from '../sec
 import type { TestUser } from '../setup';
 import { app, assertJson, authedRequest, createTestGuest, createTestUser, freshUser, getTestContext } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
+import { PASSWORD, turnOnTwoFactor } from '../two-factor-test-helpers';
 
 describe('Protocol Auth', () => {
     let verifyProtocolAuth: typeof import('../../lib/auth/protocol-auth').verifyProtocolAuth;
@@ -80,6 +81,14 @@ describe('Protocol Auth', () => {
                 expect(await statusOf(verifyProtocolAuth(member.email, key, 'mail'))).toBe(401);
             });
         }
+
+        test('works for a member with 2FA on, whose account password does not', async () => {
+            const member = await freshMember();
+            const { key } = await appPasswordOf(member);
+            turnOnTwoFactor(member.id);
+            expect((await verifyProtocolAuth(member.email, key, 'mail')).id).toBe(member.id);
+            expect(await statusOf(verifyProtocolAuth(member.email, PASSWORD, 'mail'))).toBe(401);
+        });
 
         test('is refused for another user', async () => {
             const { key } = await appPasswordOf(await freshMember());
@@ -308,7 +317,7 @@ describe('Protocol Auth', () => {
             }
         });
 
-        test('a full count never refuses a good app password, which then clears it', async () => {
+        test('a full count never refuses a good app password, which leaves the count full', async () => {
             const member = await freshMember();
             const { key } = await appPasswordOf(member);
             for (let i = 0; i < 10; i++) {
@@ -316,12 +325,12 @@ describe('Protocol Auth', () => {
             }
             expect(await statusOf(verifyProtocolAuth(member.email, guess, 'mail'))).toBe(429);
             expect((await verifyProtocolAuth(member.email, key, 'mail')).id).toBe(member.id);
-            expect(await statusOf(verifyProtocolAuth(member.email, guess, 'mail'))).toBe(401);
+            expect(await statusOf(verifyProtocolAuth(member.email, guess, 'mail'))).toBe(429);
         });
 
         // Or one valid account could reset the count between rounds of guesses at many others. The mail server check
         // brings the client's address as `ip`; that the login script sends it is probe 11 of test-mail-hardening.sh.
-        test("a good app password leaves its IP's count, which the mail server check fills", async () => {
+        test("a good app password leaves its IP's count, which the mail server check fills, and gets in past a full one", async () => {
             const member = await freshMember();
             const { key } = await appPasswordOf(member);
             const ip = freshIp();
@@ -342,6 +351,7 @@ describe('Protocol Auth', () => {
             expect(await verify(member.email, key, ip)).toBe(200);
             expect(await spray(49)).toBe(401);
             expect(await spray(50)).toBe(429);
+            expect(await verify(member.email, key, ip)).toBe(200);
             expect(await spray(51, freshIp())).toBe(401);
         });
     });

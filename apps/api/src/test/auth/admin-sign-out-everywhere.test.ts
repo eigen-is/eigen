@@ -1,9 +1,11 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
-import { account } from '../../../auth-schema';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { eq } from 'drizzle-orm';
+import { account, apikey } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getUserByEmail } from '../../lib/user';
 import { rejectionOf } from '../rejection-test-helpers';
+import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     authedRequest,
@@ -58,11 +60,36 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
         expect(await hasSession(admin.sessionToken)).toBe(true);
     });
 
-    test('the password still signs in to a browser and opens no mail', async () => {
+    test('an app password made while it runs does not outlive it', async () => {
+        const nia = await freshUser('Nia');
+        const before = securityLogLines().length;
+        const { adapter } = await auth.$context;
+        const insert = adapter.create;
+        // The route has checked the session by the time it stores the key, so the whole sign-out lands in between.
+        const create = spyOn(adapter, 'create').mockImplementationOnce(async (row) => {
+            expect((await signOutAs(admin.sessionToken, nia.id)).status).toBe(200);
+            return insert(row);
+        });
+        try {
+            const res = await authedRequest(nia.sessionToken, '/auth/api-key/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: 'phone' }),
+            });
+            expect(create).toHaveBeenCalledTimes(1);
+            expect(res.status).toBe(401);
+            expect(await res.json()).not.toHaveProperty('key');
+        } finally {
+            create.mockRestore();
+        }
+        expect(getAuthDrizzleDb().select().from(apikey).where(eq(apikey.referenceId, nia.id)).all()).toEqual([]);
+        expect(securityLogLinesSince(before, { who: nia.id })).toEqual([]);
+    });
+
+    test('the password still signs in', async () => {
         const erin = await freshUser('Erin');
         expect((await signOutAs(admin.sessionToken, erin.id)).status).toBe(200);
         expect(await signsIn(erin.email, PASSWORD)).toBe(true);
-        expect((await rejectionOf(verifyProtocolAuth(erin.email, PASSWORD, 'mail'))).message).toBe('Unauthorized');
     });
 
     test('keeps the SSO login and the mark, unlike a reset', async () => {

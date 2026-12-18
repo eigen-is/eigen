@@ -14,6 +14,7 @@ import {
     CREDENTIAL_PROVIDER_ID,
     MEMBER_NAME_MAX_LENGTH,
 } from '@workspace/lib/constants/auth';
+import { isRecord } from '@workspace/lib/guards';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
 import {
@@ -285,11 +286,22 @@ export const auth = betterAuth({
                 throw APIError.from('FORBIDDEN', BASE_ERROR_CODES.SESSION_NOT_FRESH);
             }
         }),
-        // Dovecot checks a password only at login, so this ends the IMAP sessions a retired app password opened.
         after: createAuthMiddleware(async (ctx) => {
-            const signedIn = ctx.context.session?.user;
-            if (!signedIn || isAPIError(ctx.context.returned) || !endsAppPassword(ctx)) return;
-            const user = await getUserById(signedIn.id);
+            const { session: signedIn, returned } = ctx.context;
+            if (!signedIn || isAPIError(returned)) return;
+            if (ctx.path === '/api-key/create' && isRecord(returned)) {
+                const { apikey, session } = authSchema;
+                const db = getAuthDrizzleDb();
+                // deleteSignIns ends the sessions before the app passwords, so a key it missed has no session left.
+                if (db.select().from(session).where(eq(session.id, signedIn.session.id)).get()) return;
+                db.delete(apikey)
+                    .where(eq(apikey.id, String(returned['id'])))
+                    .run();
+                throw APIError.from('UNAUTHORIZED', BASE_ERROR_CODES.SESSION_EXPIRED);
+            }
+            if (!endsAppPassword(ctx)) return;
+            // Dovecot checks a password only at login, so this ends the IMAP sessions the app password opened.
+            const user = await getUserById(signedIn.user.id);
             if (user) await kickImap(user);
         }),
     },
@@ -478,8 +490,9 @@ export function deleteExpiredSessions(): void {
     if (deleted.length > 0) console.log(`[session-cleanup] deleted=${deleted.length}`);
 }
 
-// Signs the user out of every browser and app: the sessions, the app passwords and the trusted browsers go. An open
-// IMAP session outlives them, so each caller kicks it once its own steps are done.
+// Signs the user out of every browser and app: the sessions, the app passwords and the trusted browsers go. The
+// sessions go first, which hooks.after relies on. An open IMAP session outlives them, so each caller kicks it once its
+// own steps are done.
 export async function deleteSignIns(userId: string): Promise<void> {
     await (await auth.$context).internalAdapter.deleteUserSessions(userId);
     getAuthDrizzleDb().delete(authSchema.apikey).where(eq(authSchema.apikey.referenceId, userId)).run();
