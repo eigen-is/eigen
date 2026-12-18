@@ -268,7 +268,7 @@ Office holds a combo as several groups in one plot area, such as a `c:barChart` 
 
 An only `c:valAx` is `y` for every group, whatever ids they name and wherever it crosses. Of two, each group finds its own by its `c:axId`, and `y2` is the one at the far end: the one whose `c:crosses` is `max`, or the one whose `c:crosses` isn't when the category axis it crosses runs `maxMin`, since that axis starts at the far end. When both stand at the same end, the first listed is `y`. Each value axis reads its own title, format, bounds, visibility and gridlines, and a 1904 chart's dates shift by the format of their own axis. `x` is the category axis the file shows, or the one `y` crosses when it shows none.
 
-The category names are the first `c:cat`, in the series' order, whose cache holds a label, since a file can leave one series' names empty and state them on another's. An area's gap reads zero only when every series is an area, since beside another type it stays a gap.
+The category names are the first `c:cat`, in the series' order, whose cache holds a label, since a file can leave one series' names empty and state them on another's. A sheet chart takes only names it can follow to their cells, and the first of those when none is labelled; it reads the whole chart from its caches when it can follow none. An area's gap reads zero only when every series is an area, since beside another type it stays a gap.
 
 The spec can't draw every mix as Office does, so the reader refuses these, and each comes in as "Combo chart not imported" or its kind's own name:
 
@@ -279,13 +279,13 @@ The spec can't draw every mix as Office does, so the reader refuses these, and e
 - two value axes where one stands at a value (`c:crossesAt`);
 - a second category axis that shows, or that runs the other way.
 
-Excel draws the columns of two value axes over each other, and Eigen draws them side by side, so such a chart counts as `charts-simplified` on import (`hasColumnsOnBothAxes`).
+Excel draws the columns of two value axes over each other, and Eigen draws them side by side, so such a chart counts as `charts-simplified` on import (`simplified` beside `readChart`'s spec).
 
 The writer writes a group per entry of `chartSeriesGroups`, the grouping the layout draws by: areas, columns, then lines, each on `y` before `y2`. A bar group's gap counts its own columns. `y2` is `c:axId` 4 and crosses a second, hidden category axis of its own, 3, as Office pairs them; both category axes run the same way, and each value axis' `c:crosses` puts it on the side Eigen draws it, by the rule the reader reads. Each series' cache, labels and embedded cells carry the format of its own axis.
 
 A chart counts as simplified on export when it has columns on both value axes, or every series on `y2` (`chartAxesSimplified`): the file then holds one value axis, on the right, which reads back as `y`. A bar chart draws every series on `y`, so its series' stored `yAxis` is not written, and a pie's isn't either; neither shows, so neither counts.
 
-A line is written at its own width, and a hidden one keeps its color in its marker's `c:spPr`, where the reader finds it. The look's width reads back from the first drawn line, so when that line had a width of its own, the look takes that and the other lines store theirs: every line still draws as wide as it did. Accepted: marker outlines, and the outlines of columns and areas, are drawn at the look's width, so those can change with it. Reopen if users see outlines change after a trip through Office.
+A line is written at its own width, and a hidden one keeps its color in its marker's `c:spPr`, where the reader finds it. The look's width reads back from the first drawn line, so when that line had a width of its own, the look takes that and the other lines store theirs: every line still draws as wide as it did. Accepted: marker outlines, and the outlines of columns and areas, are drawn at the look's width, so beside a first line of its own width they come back at that line's width. Reopen if users see outlines change after a trip through Office. Accepted: the format stored on an axis of shares, and everything set on a `y2` no series draws on, are not written and not counted, since neither shows. Reopen if users miss them after a trip through Office.
 
 ## A docx or pptx chart carries its numbers in a workbook of its own
 
@@ -320,7 +320,7 @@ Eigen sizes a chart's text by its box (`chartFontSize` in `charts/context.ts`, t
 ## What we could add next
 
 - A chart in Docs, Slides and Vector could keep its numbers in a sheet of its own, so they can be formulas and edited with Sheets' grid ([ROADMAP.md](ROADMAP.md#p2-finish-whats-already-started)).
-- Combo charts with a second value axis, scatter and doughnut, the kinds an Office file holds most that an import drops today ([CHARTS-TODO.md](CHARTS-TODO.md#order-to-add-them)).
+- Scatter and doughnut charts, kinds Office files hold that an import drops today ([CHARTS-TODO.md](CHARTS-TODO.md#order-to-add-them)).
 - A chart pasted from Sheets could remember its source and offer Update when the cells change ([CHARTS-TODO.md](CHARTS-TODO.md#linking-and-annotating)).
 
 ## See also
