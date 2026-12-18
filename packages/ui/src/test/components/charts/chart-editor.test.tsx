@@ -866,7 +866,10 @@ describe('a combo in the chart editor', () => {
     });
 
     test('one series and a pie have no Series select; a bar chart has one, without Type or Axis', async () => {
-        expect((await mount(only(sampleChartSpec('column'), 1))).rowsIn('Series')).toEqual(['Fill', 'Width', 'Sun']);
+        const one = await mount(only(sampleChartSpec('column'), 1));
+        expect(one.rowsIn('Series')).toEqual(['Type', 'Axis', 'Fill', 'Width', 'Sun']);
+        const lone = await mount(only(sampleChartSpec('bar'), 1));
+        expect(lone.rowsIn('Series')).toEqual(['Fill', 'Width', 'Sun']);
         const pie = await mount({
             ...sampleChartSpec('column'),
             chart: { ...sampleChartSpec('column').chart, type: 'pie' },
@@ -1000,6 +1003,63 @@ describe('a combo in the chart editor', () => {
         // One left: no select, and the rows of all.
         await editor.choose('Series', 'Sun');
         await editor.show(only(sampleChartSpec('combo'), 1));
-        expect(editor.rowsIn('Series')).toEqual(['Fill', 'Width', 'Sun']);
+        expect(editor.rowsIn('Series')).toEqual(['Type', 'Axis', 'Fill', 'Width', 'Sun']);
+    });
+
+    test('a lone series on the right axis can go back, and its Type writes the chart', async () => {
+        const spec = only(sampleChartSpec('column'), 1);
+        const editor = await mount(styled(spec, { 's-1': { yAxis: 'y2' } }));
+        expect(editor.row('Axis').textContent).toBe('Right axis');
+        await editor.choose('Axis', 'Left axis');
+        expect(editor.changes).toEqual([spec]);
+        await editor.choose('Type', 'Line', 'Series');
+        expect(editor.last().chart.type).toBe('line');
+        expect(editor.row('Type', 'Chart').textContent).toBe('Line');
+    });
+
+    test('Width under All series is mixed when a line has its own, and an edit sets every line', async () => {
+        const looks: Partial<ChartLook>[] = [];
+        const onLookChange = (patch: Partial<ChartLook>) => looks.push(patch);
+        const line = { smooth: false, widthPx: 6 };
+        const own = styled(sampleChartSpec('combo'), { 's-3': { line } });
+        const editor = await mount(own, undefined, { onLookChange });
+        const width = () => {
+            const input = editor.row('Width').querySelector('input');
+            if (!input) throw new Error('no Width field');
+            return input;
+        };
+        expect([width().value, width().placeholder]).toEqual(['', '—']);
+        await act(async () => width().focus());
+        await type(width(), '4');
+        expect(looks).toEqual([{ seriesStrokeWidth: 4 }]);
+        expect(editor.changes).toEqual([sampleChartSpec('combo')]);
+        await type(width(), '5');
+        expect(looks).toEqual([{ seriesStrokeWidth: 4 }, { seriesStrokeWidth: 5 }]);
+        expect(editor.changes).toHaveLength(1);
+
+        // The width a column kept from when it was a line draws nothing.
+        const column = await mount(styled(sampleChartSpec('column'), { 's-3': { line } }));
+        expect(column.row('Width').querySelector('input')?.value).toBe('2');
+        const lone = await mount(styled(only(sampleChartSpec('line'), 1), { 's-1': { line } }));
+        expect(lone.rowsIn('Series')).toEqual(['Type', 'Axis', 'Fill', 'Width', 'Sun']);
+        expect(lone.row('Width').querySelector('input')?.value).toBe('6');
+    });
+
+    test('every row two sections or series share has a name of its own', async () => {
+        const editor = await mount(styled(sampleChartSpec('combo'), { 's-3': { yAxis: 'y2' } }));
+        const nameOf = (label: string, section: string) =>
+            editor.row(label, section).querySelector('[aria-label]')?.getAttribute('aria-label');
+        expect(nameOf('Min', 'Vertical axis')).toBe('Vertical axis: Min');
+        expect(nameOf('Max', 'Right vertical axis')).toBe('Right vertical axis: Max');
+        expect(nameOf('Width', 'Series')).toBe('Series width');
+        expect(nameOf(HOT_STAR, 'Series')).toBe(`${HOT_STAR}: Color`);
+        // The name hides the button's text, so the color itself is the description.
+        expect(editor.row(HOT_STAR).querySelector('button')?.getAttribute('aria-description')).toBe('Automatic');
+        await editor.choose('Series', HOT_STAR);
+        expect([nameOf('Type', 'Chart'), nameOf('Type', 'Series')]).toEqual(['Type', 'Series type']);
+        expect(nameOf('Width', 'Series')).toBe(`${HOT_STAR}: Width`);
+        expect(nameOf('Color', 'Series')).toBe(`${HOT_STAR}: Color`);
+        const pie = await mount(sampleChartSpec('pie'));
+        expect(pie.row('300–400').querySelector('button')?.getAttribute('aria-label')).toBe('300–400: Color');
     });
 });

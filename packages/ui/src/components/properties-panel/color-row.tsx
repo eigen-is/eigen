@@ -1,3 +1,7 @@
+// A properties panel's row with a color, such as a shape's stroke or a chart's series: a select-shaped trigger, a swatch
+// with its hex, or None or a dash, that opens the shared color picker. The row's label also names the trigger for a
+// screen reader, which hears the color as its description.
+
 import { isTransparentColor, TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import { ColorPicker } from '@workspace/ui/components/media/color-picker';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
@@ -18,16 +22,23 @@ type ColorButtonProps = {
     // A color whose default follows a palette (a chart series'): value is the color it draws in, the trigger
     // says Automatic while it is the default, and an Automatic row puts a picked one back.
     automatic?: { active: boolean; onReset: () => void };
+    'aria-label': string;
 };
 
-// The one color control every panel row uses: a select-shaped trigger (swatch + hex, or None / —)
-// opening the shared picker, with the None swatch inside the same popover.
-function ColorButton({ value, onChange, allowNone, noneLabel = 'None', automatic }: ColorButtonProps) {
+function ColorButton({
+    value,
+    onChange,
+    allowNone,
+    noneLabel = 'None',
+    automatic,
+    'aria-label': ariaLabel,
+}: ColorButtonProps) {
     const [open, setOpen] = useState(false);
     const mixed = isMixed(value);
     // Unset and transparent are the same answer to "what paint?" — both read as the None swatch.
     const none = !mixed && (!value || isTransparentColor(value));
     const displayColor = mixed || none ? undefined : value;
+    const shown = mixed ? '—' : none ? noneLabel : automatic?.active ? 'Automatic' : value;
     // The picker's reset row picks ''.
     const pick = (color: string) => {
         if (color === '' && automatic) automatic.onReset();
@@ -40,15 +51,15 @@ function ColorButton({ value, onChange, allowNone, noneLabel = 'None', automatic
             <PopoverTrigger asChild>
                 <button
                     type="button"
+                    aria-label={ariaLabel}
+                    aria-description={shown}
                     className="flex h-7 w-full items-center gap-2 rounded-md border border-input bg-transparent px-2 text-xs shadow-xs hover:bg-accent"
                 >
                     <div
                         className="h-4 w-4 shrink-0 rounded-sm border border-border"
                         style={displayColor ? { backgroundColor: displayColor } : none ? CHECKERBOARD_STYLE : undefined}
                     />
-                    <span className="truncate text-muted-foreground">
-                        {mixed ? '—' : none ? noneLabel : automatic?.active ? 'Automatic' : value}
-                    </span>
+                    <span className="truncate text-muted-foreground">{shown}</span>
                 </button>
             </PopoverTrigger>
             <PopoverContent side="left" align="start" className="w-auto">
@@ -82,12 +93,16 @@ function ColorButton({ value, onChange, allowNone, noneLabel = 'None', automatic
     );
 }
 
-type ColorRowProps = ColorButtonProps & { label: string };
+type ColorRowProps = Omit<ColorButtonProps, 'aria-label'> & {
+    label: string;
+    // For a label that reads only beside its neighbors, e.g. "Margin: Color".
+    'aria-label'?: string;
+};
 
-export function ColorRow({ label, ...button }: ColorRowProps) {
+export function ColorRow({ label, 'aria-label': ariaLabel = label, ...button }: ColorRowProps) {
     return (
         <PropertyRow label={label}>
-            <ColorButton {...button} />
+            <ColorButton {...button} aria-label={ariaLabel} />
         </PropertyRow>
     );
 }

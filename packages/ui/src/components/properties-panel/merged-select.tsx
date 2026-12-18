@@ -11,14 +11,22 @@ import { PropertyRow } from './properties-panel';
 type MergedSelectProps<T extends string | number> = {
     label: string;
     value: MergedValue<T>;
+    // For a label two rows of a panel share, e.g. "Series type".
+    'aria-label'?: string;
 } & Pick<ComponentProps<typeof OptionSelect<T>>, 'onChange' | 'options'>;
 
-export function MergedSelect<T extends string | number>({ label, value, onChange, options }: MergedSelectProps<T>) {
+export function MergedSelect<T extends string | number>({
+    label,
+    value,
+    onChange,
+    options,
+    'aria-label': ariaLabel = label,
+}: MergedSelectProps<T>) {
     const mixed = isMixed(value);
     return (
         <PropertyRow label={label}>
             <OptionSelect
-                aria-label={label}
+                aria-label={ariaLabel}
                 size="xs"
                 className="w-full"
                 value={mixed ? undefined : value}

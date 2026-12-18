@@ -70,6 +70,7 @@ export function SeriesLookRows({ charts, onChange }: ChartLookProps) {
             />
             <WidthRow
                 label="Width"
+                aria-label="Series width"
                 value={getMergedValue(charts, (chart) => chart.seriesStrokeWidth)}
                 onChange={(seriesStrokeWidth) => onChange({ seriesStrokeWidth })}
             />

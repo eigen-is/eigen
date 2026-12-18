@@ -167,12 +167,15 @@ type WidthRowProps = {
     // Any px, as a pptx's 1 pt line stores 2.67 on a 10 in deck: shown to the hundredth, stored as typed.
     value: MergedValue<number>;
     onChange: (width: number) => void;
+    // For a label two rows of a panel share, e.g. "Margin: Width".
+    'aria-label'?: string;
 };
 
-export function WidthRow({ label, value, onChange }: WidthRowProps) {
+export function WidthRow({ label, value, onChange, 'aria-label': ariaLabel = label }: WidthRowProps) {
     return (
         <PropertyRow label={label}>
             <MergedNumberInput
+                aria-label={ariaLabel}
                 value={typeof value === 'number' ? round(value) : value}
                 onChange={onChange}
                 step={1}

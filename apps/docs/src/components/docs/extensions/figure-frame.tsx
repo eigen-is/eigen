@@ -1,8 +1,8 @@
 // The box a Docs figure draws in inside the editor, such as an image's or a chart's: the node view's wrapper that the
 // page's figure rules lay out, its selection ring, its grips and its comment mark. A figure in front of or behind the
-// text is that wrapper placed at its offsets, with its grips in a sibling above every layer, where a press drags it. Its
-// plugins handle a click beside the box and a drag out of its paragraph, and track the selected figure: its Keep aspect
-// ratio, and the turn of its selection, which keys its panel's rows. Each node view draws inside.
+// text is that wrapper placed at its offsets, with its grips in a sibling above every layer, where a press drags it.
+// Its plugins handle a click beside the box and a drag out of its paragraph, and track the selected figure: its Keep
+// aspect ratio, and the turn of its selection, which keys its panel's rows. Each node view draws inside.
 
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';

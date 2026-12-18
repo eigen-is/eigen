@@ -498,6 +498,30 @@ describe('two peers on one chart, through the panel and the canvas writer', () =
         }
     });
 
+    test('Width under All series and the line widths it clears are one undo step', async () => {
+        const { a, panelA, specIn, undo } = await peers();
+        const stored = a.getMap('elements').get('c1');
+        if (!(stored instanceof Y.Map)) throw new Error('no chart');
+        const combo = sampleChartSpec('combo');
+        const line = { smooth: false, widthPx: 6 };
+        const own = { ...combo, series: { ...combo.series, 's-3': { ...combo.series['s-3'], line } } };
+        // A peer's write, so it is no step of this canvas.
+        await act(async () =>
+            a.transact(() => {
+                for (const [key, value] of Object.entries(newChartSpecParts(own))) stored.set(key, value);
+            }, REMOTE),
+        );
+        const widths = () => [stored.get('seriesStrokeWidth'), specIn(a)?.series['s-3'].line.widthPx];
+        const before = widths();
+        expect(before[1]).toBe(6);
+        const input = panelA.querySelector<HTMLInputElement>('input[aria-label="Series width"]');
+        for (const typed of ['1', '12']) await focusAndType(input, typed);
+        await act(async () => input?.dispatchEvent(new Event('focusout', { bubbles: true })));
+        expect(widths()).toEqual([12, null]);
+        await undo('a');
+        expect(widths()).toEqual(before);
+    });
+
     test("a key a newer build nested in a part stays through an edit of that part, and a ninth part isn't read", async () => {
         const { a, panelA } = await peers();
         const stored = a.getMap('elements').get('c1');
