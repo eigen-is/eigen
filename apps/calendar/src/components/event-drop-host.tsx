@@ -9,8 +9,8 @@ import type { EventTimes } from '@workspace/lib/calendar';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { useEffect, useEffectEvent } from 'react';
-import { useEventSaveSteps } from './event-save-steps';
 import type { EventSave } from './hooks/use-event-detail-state';
+import { useEventSaveSteps } from './hooks/use-event-save-steps';
 
 export type EventDropHostProps = {
     // As the list has it now, so a retry answers to the reloaded etag.

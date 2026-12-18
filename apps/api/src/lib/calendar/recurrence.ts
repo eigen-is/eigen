@@ -37,8 +37,8 @@ export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEn
     const tz = event.timezone;
     // A zoned rule iterates in wall-clock space, so the window is padded a day each way for the offset and filtered
     // back after.
-    const from = tz ? wallClockDate(new Date(rangeStart.getTime() - 86400_000), tz) : rangeStart;
-    const to = tz ? wallClockDate(new Date(rangeEnd.getTime() + 86400_000), tz) : rangeEnd;
+    const from = tz ? wallClockDate(new Date(rangeStart.getTime() - DAY_MS), tz) : rangeStart;
+    const to = tz ? wallClockDate(new Date(rangeEnd.getTime() + DAY_MS), tz) : rangeEnd;
 
     const results: CalendarEventOccurrence[] = [];
     for (const { startTime, occurrenceDate } of expandWallClock(event.rrule, event.startTime, tz, from, to)) {
@@ -53,12 +53,8 @@ export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEn
     return results;
 }
 
-// Where the organizer's move of a series takes each edited and cancelled date, by key: its own day while the new rule
-// yields it, else as many days on as the series' first date moved, else, in a monthly or yearly rule, the yielded date
-// nearest that one, at most two weeks off. A date with none goes (null), and of two on one key the one that stayed, else
-// the one nearest its own target, wins. A date the old rule doesn't yield, such as an RDATE's, stays as it is, unnamed.
-// An edited date at its old slot takes the new slot and another keeps its clock time, and one as long as the series
-// stays as long as it is. `walked` is the old rule's walk over the dates' keys.
+// Where the organizer's move of a series takes each edited and cancelled date by key, null for one that goes, and each
+// edited date's new times. `walked` is the old rule's walk over the dates' keys.
 export function seriesMoves(
     before: Series,
     walked: RuleWalk,
@@ -112,7 +108,7 @@ export function constrainRRule(incoming: ParsedEvent, cut: string | null): strin
 }
 
 // A timed series' UNTIL is an instant every client reads alike: the last second before the cut day starts in its zone,
-// else in UTC. Beside an all-day DTSTART, RFC 5545 §3.3.10 makes it the day before the cut as a DATE.
+// else in UTC.
 export function truncateRRule(
     rrule: string,
     cutDate: string,
@@ -129,9 +125,8 @@ export function truncateRRule(
 
 type SeriesStart = Pick<CalendarEvent, 'startTime' | 'allDay' | 'timezone'>;
 
-// A rule names its days in the wall clock it expands in, and RRule skips a start the rule does not name. So a part
-// naming one day of the start moves with it; a set of weekdays, such as Monday to Friday, stands on its own. An UNTIL
-// moves as many days in that wall clock, so the series keeps its last date.
+// RRule skips a start its rule doesn't name, so a part naming the start's one day moves with it, and an UNTIL moves as
+// many days in the rule's wall clock so the series keeps its last date.
 export function shiftRRuleDays(rrule: string, from: SeriesStart, to: SeriesStart): string {
     const fromDay = seriesDay(from);
     const toDay = seriesDay(to);

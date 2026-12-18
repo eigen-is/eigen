@@ -15,7 +15,7 @@ import type { HeldEtag } from '@workspace/lib/use-held-etag';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import type { ReactNode } from 'react';
-import { RecurringActionDialog } from './recurring-action-dialog';
+import { RecurringActionDialog } from '../recurring-action-dialog';
 
 // `scope` is null until the user picks one, and stays null for an event that doesn't repeat.
 type Question = {

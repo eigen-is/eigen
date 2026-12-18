@@ -16,11 +16,11 @@ import { seriesMoves, shiftRRuleDays, truncateRRule } from './recurrence';
 import { dateOf } from './series';
 import type { CreateEventArgs, Series } from './types';
 
-export type Edits = Map<string | null, VEventEdit>;
+type Edits = Map<string | null, VEventEdit>;
 
 // `scope` and `key` are what the write took: a split from the first date is the whole series. `edits` null means the
 // whole series goes.
-export type SeriesEdit = {
+type SeriesEdit = {
     scope: RecurrenceScope;
     key: string;
     edits: Edits | null;
@@ -108,10 +108,8 @@ function dateEdits(series: Series, key: string, patch: EventPatch | null, ctx: W
     return new Map([[key, exceptionEdit(series.master, own, ctx)]]);
 }
 
-// The whole series from the date the user opened, or from the series itself when `key` is null: its times take what the
-// user changed on that date, a kept rule moves with them, and its guests change by whom the user added to
-// that date or dropped from it. The opened date takes what was typed too, or its own title and time would win. `stored`
-// is the master as the file holds it, and `dropped` the dates a split's later half leaves out.
+// The whole series from the date the user opened, or from the series itself when `key` is null. `stored` is the master
+// as the file holds it, and `dropped` the dates a split's later half leaves out.
 function seriesEdits(
     stored: CalendarEvent,
     series: Series,
@@ -123,9 +121,8 @@ function seriesEdits(
 ): Edits {
     const { master } = series;
     const date = key ? dateOf(series, key) : master;
-    // What the user changed on the opened date, the series takes: as many days on as they moved the date, and the clock
-    // time, the zone, all-day and the length only where they changed that date's. Every clock is read in the series' own
-    // zone, where its rule steps, so a date at its own time or in its own zone gives the series neither.
+    // Every clock is read in the series' own zone, where its rule steps, so a date at its own time or in its own zone
+    // gives the series neither.
     const to = {
         startTime: typed.startTime ?? date.startTime,
         allDay: typed.allDay ?? date.allDay,

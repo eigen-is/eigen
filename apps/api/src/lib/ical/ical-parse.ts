@@ -11,7 +11,7 @@ import { parseReference } from '@workspace/lib/types/owner';
 import ICAL from 'ical.js';
 import { isExpandableRrule, isOutOfRangeRecurrenceStart, isSubDailyRrule } from './recurrence-limits';
 import { vtimezoneOffset } from './vtimezone';
-import { recurrenceKey, recurrenceKeyIn, wallClockDate } from './wall-clock';
+import { DAY_MS, recurrenceKey, recurrenceKeyIn, wallClockDate } from './wall-clock';
 
 // Lowercase, because ical.js lowercases every name it reads.
 export const EIGEN = {
@@ -451,7 +451,7 @@ function readResource(resource: ICAL.Component, triesRule: boolean): ReadResult 
                     startTime.getTime() + (allDay ? Math.trunc(seconds / 86400) * 86400 : seconds) * 1000,
                 );
             } else {
-                endTime = new Date(startTime.getTime() + (allDay ? 86400_000 : 3600_000));
+                endTime = new Date(startTime.getTime() + (allDay ? DAY_MS : 3600_000));
             }
             // Negated so an Invalid Date also counts: a row with an end no DTEND could spell breaks at its next write.
             if (!(endTime.getUTCFullYear() <= 9999)) throw new Error('Event end out of range');

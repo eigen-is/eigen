@@ -66,10 +66,8 @@ export function expandWallClock(
         }));
 }
 
-// Which keys a rule yields, up to the last of `keys`, and how many it yields before one of them. The walk from DTSTART
-// stops after as many dates as an expansion yields, at its last year, or a century on, since a rule that rarely fires
-// steps by the day. A key past where such a stop cut the walk short counts as yielded, a key past a rule's own end does
-// not, and a rule the expansion refuses, such as one with no dates, yields nothing unwalked.
+// Which keys a rule yields, up to the last of `keys`, and how many it yields before one of them. A rule that rarely fires
+// steps by the day, so the walk stops where an expansion would, or a century on.
 export type RuleWalk = { yields: (key: string) => boolean; before: (key: string) => number };
 
 export function ruleYields(rrule: string | null, dtstart: Date, tz: string | null, keys: readonly string[]): RuleWalk {

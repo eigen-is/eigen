@@ -34,8 +34,8 @@ import { AttendeeEditor, useGuestInput } from './attendee-editor';
 import { calendarKey } from './calendar-utils';
 import type { EventFieldDetails, EventFieldTimes } from './event-form-fields';
 import { buildEventTimes, EventFormFields, timesDiffer } from './event-form-fields';
-import { useEventSaveSteps } from './event-save-steps';
 import type { EventSave } from './hooks/use-event-detail-state';
+import { useEventSaveSteps } from './hooks/use-event-save-steps';
 import { toTimeString } from './time-select';
 
 type EditEventDialogProps = {

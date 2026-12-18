@@ -8,9 +8,6 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Calendar
 
-- **This and following on a series with a count gives too many occurrences** (S): The new series keeps the old `COUNT`, so a series of 10 split at the 4th becomes 3 plus 10 (`useSaveOccurrence` in `packages/lib/src/core/calendar/hooks/use-save-occurrence.ts`). It should take the count minus the occurrences before the split.
-- **A guest invited to one date hears nothing when a split drops that date** (S): `propagateWrite` (`apps/api/src/lib/calendar/events.ts`) tells only the series' own guests, so the guest keeps a meeting that no longer exists. Read the dropped dates' guests before the write and send them a CANCEL, as `deleteEvent` does.
-- **Updates to a series don't reach guests on one date only** (M): The same cause for a series-wide edit, or a cancelled series that is restored. Send to everyone `heldGuests` finds, each only their dates.
 - **"Does not repeat" on all events of a series changes nothing** (S, product): The series keeps its rule, since `editSeries` (`apps/api/src/lib/calendar/series-edit.ts`) never removes one at `all`, nor at this and following from the first date. Which date should stay is the owner's choice.
 - **A move to another owner's calendar is two steps the client runs** (M, route): When the delete of the original fails both events stay, and a retry invites the guests again. The owner chose a move on the server, through `home-relay.ts`, over a stopgap in the client.
 - **A team calendar's changes reach only the people it is shared with by name** (M): The team's other members see a change only after a refetch ([SSE.md](SSE.md#a-drive-event-reaches-everyone-who-can-read-the-path)). Broadcast to the members, as `Drive.emit` does.

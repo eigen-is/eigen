@@ -155,9 +155,8 @@ export function serializeEventForImip(
     return serializeResource(vcalendar);
 }
 
-// What applyEdits does to one occurrence key: patch the VEVENT there, put a new override in its place, or exclude it.
-// An exclusion names the id its cancelled row keeps. A master's patch that moves the series says in `moves` where each
-// edited and cancelled date goes, by its old key: a new key, or null for one that goes. One it doesn't name stays as it is.
+// What applyEdits does to one occurrence key. A master's `moves` gives each edited and cancelled date's new key by its old
+// one, null for a date that goes.
 export type VEventEdit =
     | { kind: 'patch'; patch: EventPatch; ctx: WriteContext; moves?: ReadonlyMap<string, string | null> }
     | { kind: 'override'; event: EventToBuild; ctx: WriteContext }
@@ -276,9 +275,8 @@ export function cutGuestCopy(resource: ICAL.Component, fromKey: string): void {
     if (master) setProperty(master, rawProperty(EIGEN.guestCut, fromKey));
 }
 
-// The series of a file under a fresh UID, each of its rows and cancelled dates with an id of its own, so a split's later
-// half is a series of its own from the lines the earlier half held. An RDATE's date stays in the earlier half alone, or a
-// client would show it twice.
+// A split's later half: the file under a fresh UID and fresh ids. An RDATE's date stays with the earlier half alone, or
+// a client would show it twice.
 export function copyResource(resource: ICAL.Component): ICAL.Component {
     const copy = new ICAL.Component(structuredClone(resource.toJSON()));
     const uid = crypto.randomUUID();
