@@ -173,27 +173,15 @@ export const EditorToolbar = ({
     // A phone has no room for more than four menus beside the offline badge, so Tools folds into the kebab.
     const isMobile = useIsMobile();
 
-    // Document-level: a viewer's editor is not editable, so an editor keymap would never see the key.
-    useHotkey(WORD_COUNT_HOTKEY, (e) => {
-        e.preventDefault();
-        setWordCountOpen(true);
-    });
-
     const openWordCount = () => setWordCountOpen(true);
+    // Document-level: a viewer's editor is not editable, so an editor keymap would never see the key.
+    useHotkey(WORD_COUNT_HOTKEY, openWordCount);
 
     const { printPdf } = usePrintPdf(printDocument);
     const print = () => printPdf(path.ownerId, path.mountId, path.id, !offline && !unsyncedEdits);
 
-    // On <html>, whose hotkeys run before the document's. This one stops the event, so EigenApp's ⌘P, which is
-    // browser print for every other app, never sees it.
-    useHotkey(
-        PRINT_HOTKEY,
-        (e) => {
-            e.preventDefault();
-            print();
-        },
-        { target: document.documentElement },
-    );
+    // The library runs an element's hotkeys before the document's, so this one, on <html>, stops EigenApp's ⌘P.
+    useHotkey(PRINT_HOTKEY, print, { target: document.documentElement });
 
     const keepActiveEditorFocus = keepEditorFocus(editor);
 

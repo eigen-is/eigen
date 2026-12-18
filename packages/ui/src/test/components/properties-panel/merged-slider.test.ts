@@ -9,9 +9,8 @@ installHappyDom();
 
 const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
-const { holdCapture } = await import('../../../components/properties-panel/property-gesture');
+const { holdCapture, PropertyGestureContext } = await import('../../../components/properties-panel/property-gesture');
 const { MergedSlider } = await import('../../../components/properties-panel/merged-slider');
-const { PropertyGestureContext } = await import('../../../components/properties-panel/property-gesture');
 
 // A slider under a host that counts the gestures it opens over an undo stack.
 function renderSlider(value: number) {

@@ -13,9 +13,6 @@ import type { RefObject } from 'react';
 import type { OneClickMove } from './use-mail-actions';
 import { canMoveOneClick } from './use-mail-actions';
 
-// The pause a sequence such as `g i` allows between its two keys.
-const SEQUENCE_TIMEOUT_MS = 1000;
-
 type UseMailShortcutsOptions = {
     orderedEmails: readonly EmailSummary[];
     cursorIndex: number;
@@ -117,13 +114,7 @@ export function useMailShortcuts({
         },
         { enabled },
     );
-    useHotkey(
-        'U',
-        () => {
-            closeDetail();
-        },
-        { enabled },
-    );
+    useHotkey('U', () => closeDetail(), { enabled });
     useHotkey(
         'X',
         () => {
@@ -228,20 +219,8 @@ export function useMailShortcuts({
         const id = open && openEmailId ? openEmailId : cursorId;
         if (id) handler(id);
     };
-    useHotkey(
-        'R',
-        () => {
-            reply(onReply);
-        },
-        { enabled },
-    );
-    useHotkey(
-        'A',
-        () => {
-            reply(onReplyAll);
-        },
-        { enabled },
-    );
+    useHotkey('R', () => reply(onReply), { enabled });
+    useHotkey('A', () => reply(onReplyAll), { enabled });
     useHotkey('F', () => reply(onForward), { enabled });
 
     // The second key of a sequence is the sequence's alone: after `*`, `a` selects all and replies to nobody.
@@ -259,6 +238,6 @@ export function useMailShortcuts({
             { hotkey: ['*', 'S'], callback: () => selectWhere((e) => e.isFlagged) },
             { hotkey: ['*', 'T'], callback: () => selectWhere((e) => !e.isFlagged) },
         ],
-        { enabled, timeout: SEQUENCE_TIMEOUT_MS },
+        { enabled },
     );
 }

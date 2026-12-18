@@ -64,7 +64,7 @@ import { SheetTab } from '../SheetTab';
 import { generateAPIs } from './api';
 import { ComputingChip } from './computing-chip';
 
-// A hotkey in words, such as Cmd+Shift+Z, for the shortcut list a screen reader reads out.
+// A hotkey in words, such as Shift+Cmd+Z, for the shortcut list a screen reader reads out.
 const spokenKeys = (hotkey: HotkeyChord) => formatForDisplay(hotkey, { useSymbols: false });
 
 export type WorkbookInstance = ReturnType<typeof generateAPIs>;

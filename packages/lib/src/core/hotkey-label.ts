@@ -1,5 +1,5 @@
-// A hotkey as the interface shows it, such as ⇧⌘Z on a Mac and Ctrl+Shift+Z elsewhere. Every menu row, tooltip and
-// toast that names a key goes through it, so one key reads the same everywhere.
+// A hotkey as the interface shows it, such as ⇧⌘Z on a Mac and Ctrl+Shift+Z elsewhere. Text that names a
+// key, such as a menu row or a tooltip, takes it from here, so the key reads the same in each.
 
 import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import { detectPlatform, formatForDisplay } from '@tanstack/react-hotkeys';
