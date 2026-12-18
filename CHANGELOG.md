@@ -8,19 +8,19 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 - **Security log** — Eigen logs sign-ins with their IP and browser, refused mail, calendar and file app sign-ins, password and 2FA changes, and admin actions. Admins read it a day at a time under **Security log** in Admin, and the owner keeps it 30 to 365 days in **Settings**. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Team mail addresses** — under **Team mail** in a team's settings, an admin picks **Copy to every member**, for a copy in each member's own inbox, or **Team mailbox**. **Internal only** keeps mail from other servers out of the copies. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Team mailboxes in Mail** — members read a team's mail in one shared mailbox and answer from the team's address. Switch between your own mail and your teams' at the top of the sidebar
+- **Linked documents in mail to a team** — a document you link and share with **Share & send** opens for every member. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Team mailboxes in Mail** — members read a team's mail in one shared mailbox, read marks and drafts included, and answer from the team's address. Switch mailboxes at the top of the sidebar, where a dot shows unread mail in another one. New team mail gives no notification
 - **Team mailboxes in mail apps** — add one to Thunderbird, Apple Mail or a phone with the team's address and an app password of your own. A member who leaves the team is signed out of it
 - **Email aliases for a team** — in Admin, give a team up to 30 more addresses under **Email aliases**. Their mail arrives like the team's other mail, and a renamed address stays an alias. A team mailbox also writes from them: pick one under **From**. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Download a whole mailbox** — in Space's **Mail** settings, download your own mailbox or a team's as a zip of `.eml` files, one folder per mail folder. Read and starred marks are not kept. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Away reply** — in Space's **Mail** settings, write a message and pick the days, and everyone who mails you hears once that you're away. It needs the spam filter. Mail shows a line while it is on. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Away reply** — in Space's **Mail** settings, write a message and pick the days, and each person who writes to your own address gets it once. Newsletters and mail to a team get none. It needs the spam filter. Mail shows a line while it is on. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Mark as unread in Mail** — right-click a message or a selection, or open a message's **⋮** menu, for **Mark as unread** or **Mark as read**
-- **Links in events, invitations and contacts** — a web address in an event's description or location, an invitation's location or a contact's notes opens with a click. In an event or invitation a long one is cut to one line, and copying it gives the whole address
-- **Linked documents in mail to a team** — a document you link and share with **Share & send** opens for every member. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Outside guests on a team's event** — a team with a mailbox invites them from its own address, and their answers show on the event. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Links in events, invitations and contacts** — an address starting with `http` or `https` in an event's description or location, an invitation's location or a contact's notes opens with a click. A long one is cut to one line, and copying it gives the whole address
+- **Outside guests on a team's event** — a team with a mailbox invites them from its own address, and their answers show on the event. An event that already had guests keeps the member who invited them. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Remove 2FA in Admin** — a 2FA column in Users shows who has it on, and **Remove 2FA** turns it off for a member who lost their authenticator and codes, never an admin or the owner, and emails them. A locked-out admin or owner uses `./eigen reset-2fa`. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Sign out everywhere in Admin** — ends a person's browser sessions and app passwords, makes trusted browsers ask for the 2FA code again, and closes their open mail connections, without a new password. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Deactivate a user in Admin** — locks a person out of the browser, SSO and their mail, calendar and file apps at once, and keeps their files and mail. New mail to their address on your server is refused and its sender gets an error, while a team's mail still reaches them. **Reactivate** lets them back in as before. A rollback to an older version lets them in again, so deactivate them again after updating. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Signed-in browsers in Space** — see each browser signed in to your account, where and on which day it signed in, and the day it was last used. Sign out one or all the others. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Deactivate a user in Admin** — locks a person out of the browser, SSO and their mail, calendar and file apps at once, and keeps their files and mail. New mail to their address on your server is refused and its sender gets an error. **Reactivate** lets them back in as before. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Signed-in browsers in Space** — see each browser signed in to your account, its IP address, the day it signed in and the day it was last used. Sign out one or all the others. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Download a folder or a selection in Drive** — right-click a folder, or several items you selected, and choose **Download** for one zip, also in a public folder. Documents, boards and chats stay out, and a note in the zip names them
 - **Compress in Drive** — right-click a file, a folder or a selection and choose **Compress** for a zip beside it, `Photos.zip` for one item and `Archive.zip` for more. It counts toward your storage, and documents, boards and chats stay out
 - **Area charts** — pick **Area** as a chart's **Type** in Docs, Sheets, Slides and Vector, plain, stacked or 100%. Area charts in Excel, Word and PowerPoint files come in, and export, as area charts
@@ -29,39 +29,40 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Changed
 
 - **Signing in again** — everyone signs in once more after this update, and enters their 2FA code again in a browser they trusted. Apps on an app password stay connected
+- **App passwords** — mail, calendar, contacts and file apps sign in with an app password only, also without 2FA. An app that still uses your main password needs an app password from **Integrations** in Space
 - **Admin's sidebar** — pages are grouped under People, Security and Server, and **Backups** and **Landing page** have pages of their own under Server instead of sections in **Settings**. A new page opens at its top
-- **A user's and a team's page in Admin** — a user's details read as plain text, and **Edit** changes the role, removes 2FA, allows SSO or reactivates. **Reset password** and **Sign out everywhere** are buttons under Sign-in, and **Deactivate**, **Delete user** and **Delete team** sit in a Danger zone at the bottom, where the toolbar had small icons. The groups look like those in **Settings**
-- **Backups in Admin** — the backups of the server, a user and a team look and work the same: make one at the top, with every backup below it. **Restore** is a button on each, where you had to hover for a small icon, and for the server it shows the commands with that backup's name in them
+- **A user's and a team's page in Admin** — details read as plain text, and **Edit** changes them. **Reset password** and **Sign out everywhere** are buttons under Sign-in, and **Delete team** sits in a Danger zone at the bottom, where the toolbar had small icons
+- **Backups in Admin** — the server's, a user's and a team's look and work the same, with every backup in one list. **Restore** is a button beside each one that can be restored, and for the server it shows the commands with that backup's name in them
 - **Large mailboxes** — marking mail read, moving, deleting and receiving it no longer hold up the server for everyone. A mail app marking 10,000 messages read is done at once, where it took about 4 seconds
 - **Links in Mail** — a link in a mail opens in a new tab, where it took the place of Mail, and a web address written as plain text in a formatted mail can be clicked too
 - **Quotes in Mail** — quoted text in a mail you read or sent has a line at its left and grey italic text, as when you write a reply, where it was only indented. A quote the sender styled keeps its own look
-- **Answering between the lines in Mail** — press Enter in the quoted text of a reply to answer right there, where it took three Enters, and more in some mails. Shift+Enter adds a line to the quote
+- **Answering between the lines in Mail** — press Enter in the quoted text of a reply to answer right there, where it took three Enters and never worked in a plain-text mail. Shift+Enter adds a line to the quote
 - **Replying in Mail** — the cursor is in your reply as it opens, so you can type at once
 - **Messages you replied to in Mail** — the reply arrow sits at the left of the message in the list, below the unread dot, where it was beside the date
 - **Plain-text mail** — it shows with the blank lines, indents and spaces its sender typed
 - **Very heavy mails** — a mail with over 2 MB of formatting, or one that takes over 5 seconds to prepare, shows as plain text, with **Download original** above it. A draft that heavy is not opened, so its formatting is never lost
 - **Memory for Mail** — with Mail on, the server keeps a process ready that prepares mail for reading, which takes about 120 MB
 - **Mail to an unknown address** — another server sending to an address on your mail domain that nobody holds is refused at once, instead of the mail bouncing later. While Eigen restarts or updates, other servers are told to try again later. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Writing as a colleague from a mail app** — a mail app, printer or script that signs in with one address and puts another person's address of your mail domain in **From** is refused, also when it redirects a colleague's mail. Forwarding works
+- **The From address in mail apps** — a mail app, printer or script can only put the address it signs in with in **From**, or an alias of the team mailbox it signs in to. Another address of your mail domain is refused, also when it redirects a colleague's mail. Forwarding works
 - **Connected mail apps** — the mail server takes up to 100 connections to one mailbox from one internet address, where it took 10, and more than 100 in all
 - **The row under the pointer** — in every list it turns grey, and at once, where it looked the same as the open row. In Drive's grid a hovered file gets a fainter border than the open one
 - **Delete questions** — they read the same in every app: what is deleted, what else goes with it, and that it cannot be undone when that is so
 - **Edit an event with a second click** — with an event open at the right, click it again in the calendar and **Edit event** opens
+- **Update emails to guests** — **Edit event** asks **Send update emails to guests?** before it tells them, as a drag does, and **Delete event** says when guests or the organizer are told
 - **Today in Calendar** — the day has a light grey background in the month, week and 3-day views, and the weekend no longer has one
 - **Colors of a conditional format in Sheets** — the color grid closes once you pick one
 - **Cards, comments and events** — in light mode each has a soft stripe of its color at the left, as it had in dark mode
 - **People and teams without a photo** — their picture is in one of Eigen's accent colors, a person's a little lighter at the top, and a member's has the color of their cursor in a shared document. Contacts outside Eigen each have a color, where all had the same red circle
 - **The column at the right** — an open event, mail or file no longer has a line at its left
 - **The top of every app** — the button that makes something new has the same plus everywhere and lines up with the bar beside it, and the title in that bar is a little bigger
-- **Settings in Space** — each setting is one row, its name and a hint at the left and its control at the right, on every page. A thick line starts each group. **Personal info** says who sees your name and picture. On a phone the control sits under its name
+- **Settings in Space** — each setting is one row, its name and a hint at the left and its control at the right, and a thick line starts each group. On a phone the control sits under its name
 - **Pages with a form** — a page in Space's and Admin's settings, and a contact's, has its title above the form and the width of a help article. **Personal info** has the same top as a contact: your picture, then your first and last name side by side
-- **Titles** — the same kind of title has the same size in every app, in dialogs and on the website
+- **Titles** — page titles, group titles and dialog titles each have one size across the apps, where it differed per page
 - **Integrations in Space** — your username and app passwords come first, once for every app, and the server addresses for calendar, contacts, mail and files follow, each on one line with more room
 - **Settings in Admin** — a thick line and a clear title above each group, each setting on one row as in Space, every switch at the right and plain sentences instead of colored boxes, also in a contact's edit form. **Reset** and **Save** are always there. **Guest access** and **Onboarding** have fewer groups, and the web address and mail domain are under **Server**
 - **Recovery codes** — the sign-in page calls them that too, where it said backup codes
-- **App passwords** — mail, calendar, contacts and file apps sign in with an app password only, also without 2FA. An app that still uses your main password needs an app password from **Integrations** in Space
 - **Large drives** — lists such as All docs or All images, search, sorting a big folder by name and moving or trashing a big folder are several times faster on a drive with many files
-- **Deleting on S3 storage** — deleting a big folder for good removes its files a thousand at a time, instead of one request per file
+- **Deleting on S3 storage** — Empty trash and Delete forever remove files a thousand at a time. Emptying 2,500 files takes 3 storage requests, not 2,500
 - **Team drives in large organizations** — a change in a team drive no longer reads the whole team. Uploading 1,000 files to a team of 10,000 people no longer takes over a minute
 - **Large documents** — typing in a very large document in Docs, Sheets, Slides, Stickies or Vector no longer stalls now and then, and an open tab no longer makes the server go through the whole document every 5 seconds
 - **Large calendars** — the month view of all calendars, and a calendar app syncing a month, answer faster. Importing a calendar file of thousands of events no longer holds up the server for everyone else
@@ -74,18 +75,17 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Changes in Drive** — rename, move, trash, restore and delete forever update the list you are looking at before the server answers. A moved or restored item shows in its new place a moment later, and a new folder as soon as the server answers
 - **Opening Drive** — a link to a folder starts loading its files at once, without first waiting for your own drive
 - **Trash in Drive** — the sidebar no longer shows how many items the Trash holds, so opening Drive no longer downloads the whole trash
-- **Emptying the trash on S3 storage** — Empty trash and Delete forever remove files a thousand at a time. Emptying 2,500 files takes 3 storage requests, not 2,500
 - **Inspecting a person in Chat** — `/inspect` takes someone picked from the room, as a whisper does, and shows their name and address, where it only repeated the address you typed
 - **New chat messages** — a new message loads only that message, not every page of the chat you scrolled through
 - **Avatars and the command palette** — a page that shows only the avatars of members and teams, and the closed command palette, no longer download your whole address book
 - **Deleting a folder for good in Drive** — a file you trashed from inside it earlier stays in the Trash, and its restore puts it at the top of the drive
 - **Vertical alignment in Sheets** — a cell without its own vertical alignment sits at the bottom, as in Excel and Google Sheets, on screen, in downloads and for tick boxes. Such cells in existing spreadsheets move down
 - **Presenting in Slides** — the images of the next slide load ahead, so it shows at once
-- **Shares with an `xn--` address** — a share made to `zoe@xn--mnchen-3ya.de` no longer reaches that guest, because Eigen now keeps the address as `zoe@münchen.de`. Share again
+- **Guests with an `xn--` address** — an address counts as one guest however its domain is written, so `zoe@xn--mnchen-3ya.de` and `zoe@münchen.de` share one account. A share made to the `xn--` form no longer reaches that guest, so share it again
 - **Addresses on a contact** — a contact's page shows email addresses in small letters, and an international domain as people read it. The contact keeps what you typed
 - **Bar charts** — a bar chart saved before this update in Docs, Sheets, Slides or Vector shows "This chart can't be shown" and must be made again
 - **Chart legend** — a pie chart made after this update shows its legend again when switched to another type, and Legend has an Auto choice that puts it back where the type has it
-- **Side panels on large screens** — the properties panel, comments and activity in Docs, Sheets, Slides and Vector, and the activity in Stickies, are wider on a desktop, and wider again on a window of 2048 pixels or more
+- **Side panels on large screens** — the properties panel, the comments list and activity in Docs, Sheets, Slides and Vector, and the activity in Stickies, are wider on a desktop, and wider again from 2048 pixels. An open comment has the width of the list, so nothing moves
 
 ### Fixed
 
@@ -93,7 +93,6 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Edit on a team's page in Admin** — it waits until the team's settings have loaded. A quick click could save over its quota overrides and turn its calendar back on
 - **A month left open overnight** — Calendar marks the new day as today, where it kept yesterday until you did something
 - **Guests with an international address** — someone with an address such as `zoe@münchen.de`, or `zoë@example.com` with an accent before the @, can sign in as a guest, where sign-in failed after the right code
-- **One guest per mailbox** — an address counts as one person however its domain is written, so `zoe@münchen.de` and `zoe@xn--mnchen-3ya.de` share one guest account, where they were two guests with separate shares
 - **Calendar mail from international domains** — an invitation, a cancellation or an answer from an address such as `zoe@münchen.de` reaches your calendar, where it stayed only an email
 - **Back to a page you left without saving** — in Space, Admin and Contacts the text you chose to drop was still there after Back from another app, as if it had been saved
 - **Odd spellings of a member's address** — sharing with `jan@acme.com.`, with a dot at the end, reaches Jan, where it made a guest beside them. Thanks to [Tobias Sattler](https://github.com/seitsu)
@@ -108,35 +107,34 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Text files in Drive** — an open editor keeps your unsaved text when the connection drops or your access ends, where it made way for an error
 - **Your name in Personal info** — a first name of only spaces is refused, where without a last name it left your account nameless
 - **Folders deleted in a mail app** — once you open Mail, the messages of a folder you deleted in another mail app no longer show in search, where they failed to open, or count toward your storage. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Missing folders in Mail** — Sent, Drafts and the other standard folders come back when a mail app deleted them or was the first to use the mailbox. Without a Sent folder, a mail you sent stayed in Drafts
 - **Refused recipients in Mail** — when the mail server turns down some of a message's recipients, or all of them for good, Mail names them, instead of counting the message as sent to everyone or saying only that sending failed. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Blank lines in Mail** — a blank line in a reply or its quote is one line high, where it was two, and the blank lines you type reach the people you write to
 - **Mail read as plain text** — the plain-text version of a mail you send marks quoted lines with `>` and list items with a dash or number
 - **Share & send in Mail** — the button you pressed shows a spinner while the mail goes out, where all buttons only turned grey
-- **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again
-- **Mails that don't open** — Mail says why and offers **Try again**, where it said "Email not found"
+- **Unread mark on an open message** — the open message you mark unread shows unread in the list, and Shift+I marks it read again
+- **Mails that don't open** — Mail says why, and offers **Try again** when that can help, where it always said "Email not found". Reply and Forward on such a mail say so too, where nothing happened
 - **Search in Mail** — a new mail with only formatted text and an attachment turns up in search and shows its first words in the list
 - **Pictures in mail** — pictures inside a mail that stayed empty because of how the mail names them show
 - **Email addresses in plain-text mail** — an address such as `sean.o'brien@example.com` links whole, where a click wrote to `brien@example.com`, and a name such as `@John` is no longer a dead link
 - **Sending while a file uploads** — **Send** in Mail waits until every attachment is in, where a quick send went out without the file
 - **Reloading while you write an email** — Mail opens the saved draft with its text and attachments, where it opened an empty email and typing on made a second draft
-- **Drafts someone else changed** — a draft opens with what a colleague or your other tab saved last, where it could open on an older copy and your next edit wrote that over theirs
+- **Reopening a draft in Mail** — it opens with what was saved last, also from another tab and with a file you attached just before closing, where it could open on an older copy and your next edit saved that
 - **Deleting a draft you just typed in** — it stays in Trash, with your last edit, where it came back in Drafts
-- **A file attached just before you close a draft** — it is still there when you reopen the draft right away, where it was missing and the next edit removed it
 - **Opening another email while one is being sent** — it stays open, where it closed as soon as the send was done
 - **Dropping an email on the folder it is in** — it stays in the list, where it was gone until the list loaded again
-- **Moving a repeating event in Calendar** — occurrences you changed or deleted on their own move along with the series, for you and your guests, where they stayed on the old day
-- **This and following events in Calendar** — the new series keeps the right number of occurrences and the ones you changed after that date, and **Does not repeat** on a later occurrence makes it one event
-- **Does not repeat for all events in Calendar** — the occurrence you opened stays as a single event and the others are deleted
-- **Guests of one occurrence** — they hear when that occurrence changes or is canceled, also when you change the whole series, and their answer names the occurrence as they saw it
-- **Saving a repeating event in Calendar** — every choice is offered on an occurrence you changed before, and **Edit event** asks **Send update emails to guests?** before it tells them, as a drag does, and **Delete event** says when guests or the organizer are told
-- **Moving an event to someone else's calendar** — the whole event moves in one step, every occurrence included, and a move that failed halfway finishes when you try again, where it could leave occurrences behind
+- **Moving a repeating event in Calendar** — the occurrences you changed or deleted move along with the series, also in your guests' calendars, where they stayed on the old day. A series moved before this update keeps the old ones until you delete them
+- **This and following events in Calendar** — the new series keeps the right number of occurrences and the later ones you changed or deleted, where it started counting again and lost them
+- **Does not repeat in Calendar** — pick it and then **All events in series**, and the occurrence you opened stays as a single event, where the series kept repeating. It can't be picked on an occurrence you changed on its own
+- **Guests of one occurrence** — someone invited to a single occurrence hears when a change to the whole series changes or cancels it, where they heard nothing. Their answer for a moved occurrence names its new time
+- **An occurrence you changed before** — editing or deleting it offers **This and following events** too
+- **Moving an event to someone else's calendar** — every occurrence comes along, the ones you changed or deleted included, where those changes were lost. A move that failed halfway finishes when you try again
 - **Your own copy of a team's event** — when you change a team's event you are a guest of, the event in your own calendar changes too
-- **Invitations in Mail** — an invitation that doesn't list you, such as a forwarded one, stays an email and no longer lands on your calendar. A cancellation that names only other guests leaves your event in place.
+- **Invitations in Mail** — an invitation that doesn't list you, such as one sent to a mailing list or a team's address, stays an email and no longer lands on your calendar. A cancellation that names only other guests leaves your event in place
 - **Invitations from a sender Eigen can't verify** — Mail says that the event is not in your calendar, where **View in Calendar** opened on nothing
 - **Dates of an event in Calendar** — clearing the start date no longer replaces the page with an error and loses what you typed. A new start date moves the end along, so an event past midnight or over several days keeps its length
 - **End time of an event in Calendar** — clicking into the end time of an event over several days and out again no longer ends it on its first day
 - **Calendar before 1970** — a day, week or month before 1970 shows its events, where Calendar showed none
-- **Documents on a relative data folder** — with `EIGEN_DATA_ROOT` set to a relative path, a document no longer hangs at "Storage is responding slowly" when it opens
 - **Damaged documents** — a document in Docs, Sheets, Slides, Stickies or Vector with part of its saved data unreadable no longer opens without that part, which its next save deleted. It offers its versions instead, and a restore keeps the damaged state as a version
 - **Edits that stopped saving** — when the server fails to handle an edit, the tab reconnects and sends it again, where that edit and every later one from the tab went unsaved. An edit the server failed to store is kept when the document closes
 - **Losing edit access to an open document** — the first edit the server refuses reloads the tab, which then shows what was saved, where the tab kept showing edits that were never saved
@@ -146,10 +144,9 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Server memory** — a tab that stops reading its live updates, such as a sleeping laptop's, is dropped after 30,000 waiting updates and catches up when it reconnects, where the server kept queueing them
 - **Restarting or updating the server** — what someone is doing at that moment, such as moving mail or uploading a file, finishes first if it takes under 10 seconds, where it could fail with an error
 - **Guest sign-in codes** — the limits on asking for a code no longer keep every email address and internet address in server memory for good
-- **Setting 2FA up again** — every browser you once ticked **Trust this device** in asks for the code at its next sign-in. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Mail apps after a sign-out** — a password reset, a deleted app password, and Admin's **Sign out everywhere** and **Deactivate** disconnect connected mail apps, so one that lost its way in can't keep reading. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Trusted browsers after a password reset** — every browser ticked **Trust this device** asks for the 2FA code again. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Connected mail apps on a restore** — restoring an account from a backup disconnects its mail apps, so they reconnect to the restored mailbox
+- **Guests who sign out** — a guest who signed out is deleted only after the days set in **Guest access**, where Eigen could count from their invitation and delete them the next day
+- **Mail apps after a sign-out** — a password reset, a deleted app password, Admin's **Sign out everywhere** and **Deactivate**, and restoring an account from a backup disconnect connected mail apps, so none keeps reading on an old sign-in. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Trusted browsers** — a password reset, or setting 2FA up again, makes every browser you once ticked **Trust this device** in ask for the 2FA code at its next sign-in. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Paste from a menu** — in Docs, Slides and Vector it says to press ⌘V or Ctrl+V when the browser blocks it, where nothing happened. In Slides and Vector it also pastes a copied picture
 - **Numbers in a side panel** — after Enter or Esc a field in Slides, Vector or a chart's panel shows the value that is stored, where a 0 typed as a width stayed 0
 - **Font size in Docs** — after Esc in the toolbar's size box, or Enter with the same size, you type on in the text, where the keys went nowhere until you clicked
@@ -158,16 +155,19 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Find in Sheets** — a find on a big sheet where most cells match no longer crashes, and matches past the first 200, the current one included, are highlighted too
 - **Memory in Sheets** — the tab's memory no longer grows without end while you edit a large sheet full of text formulas
 - **Google Sheets files in Sheets** — an Excel file downloaded from Google Sheets opens with its columns as wide as Google shows them, where they came in about an eighth narrower
+- **Excel files with several sheets** — an imported workbook opens on its first sheet, where it opened on its second
+- **Charts from Word, Excel and PowerPoint** — a pie chart keeps all its series, so switching it to another type shows them, where only the first came in. Dates in a chart that counts from 1904 no longer show four years early
 - **Dates written as text in Sheets** — a formula reads a date written the way Google Sheets accepts it, such as "2026JANUARY1" or "January 1 2026", so a calendar made in Google Sheets no longer shows errors
 - **New chat** — **Next** adds a person you typed, where it stayed grey until you added them yourself. Cmd+Enter or Ctrl+Enter in the first step no longer creates the chat before you named it, and a large group's suggested name is short enough to save
 - **Labels in Contacts** — the pencil beside a label opens only its settings, where it also opened the label's page
 - **Start chat and Send email in Contacts** — they no longer show for a contact whose email field holds no address, where they could only fail
-- **Older messages in Chat** — scrolling to the top of a chat keeps loading older messages, where it stopped after one batch
+- **Older messages in Chat** — scrolling up keeps loading older messages and keeps your place, where it stopped after one batch
 - **Links in Chat** — a web address with brackets in it, such as many on Wikipedia, links whole
 - **Reply counts on comments** — deleting a reply that another open tab already deleted no longer lowers the comment's reply count a second time
 - **Quick preview** — the next file opens at its top, where it opened as far down as you had scrolled the one before
 - **Drive links ending in /root** — the link opens the drive of the owner and mount the address names, where it always opened your own
 - **Default storage in Admin** — S3 details you typed under **Server settings** › **Defaults** stay when you switch the storage type away and back
+- **Default storage and the backup bucket** — a new default storage that is also the backup bucket is refused, where it was saved and every backup upload then failed
 - **Landing page buttons in Admin** — a button with only a title or only an address says what is missing, where Save dropped it without a word
 - **Limits in Admin** — you can empty a storage limit or the number of backups to keep and type a new one, where the old number came back or the new one jumped
 - **Settings that fail to load** — Admin's settings pages and Space's **Mail** and **Preferences** say so, where Admin kept loading and Space showed the defaults as your choices
@@ -184,8 +184,9 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Security
 
 - **Team mounts** — team members can no longer read a team mount's S3 secret in the team's settings, which the fix in 0.3.3 missed. Only the owner backs up or downloads a team, whose backup holds that secret
-- **S3 secrets** — a saved S3 secret is never shown again, in **Settings** or in a team's **Edit mount**. Leave the field empty to keep it while the bucket and prefix stay the same. A new team mount asks for its secret
-- **Crafted mails** — a mail written to overload the server can no longer hold it up for everyone, when it arrives or when someone opens it
+- **Teams and roles** — a member can no longer read every team's name and every member's address and role through the API. Only admins and the owner can
+- **S3 secrets** — a saved S3 secret is never shown again, in **Settings** or in a team's **Edit mount**. Leave the field empty to keep it, and type it again when you change the endpoint, bucket, prefix or access key ID. A new team mount asks for its secret
+- **Crafted mails** — a mail whose text, links, pictures or formatting are written to overload the server no longer holds it up for everyone, when it arrives or when someone opens it
 - **Signed-in browsers** — a website on a sibling subdomain of your server, such as a login system's, can no longer act as the person signed in, such as to add an admin, empty a trash or edit an open document. Nor can it sign a visitor in to an account of its own
 - **Removed editors** — an editor you keep from sharing a document can no longer open up one of its inner files and go on reading it after you remove them
 - **Guest names** — a guest can no longer give themselves another name, such as a colleague's
