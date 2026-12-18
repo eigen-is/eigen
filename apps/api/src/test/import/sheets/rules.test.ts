@@ -558,6 +558,8 @@ describe('a data validation', () => {
                 '<dataValidation type="whole" operator="greaterThan" sqref="A6"><formula1>$B$1</formula1></dataValidation>',
                 '<dataValidation type="whole" sqref="A7"><formula1>1</formula1></dataValidation>',
                 '<dataValidation type="whole" operator="sideways" sqref="A8"><formula1>1</formula1></dataValidation>',
+                '<dataValidation type="decimal" sqref="A9"><formula1>1E-7</formula1><formula2>-.5</formula2></dataValidation>',
+                '<dataValidation type="whole" operator="lessThan" sqref="A10"><formula1>1E+3</formula1></dataValidation>',
             ),
         );
         expect(rules).toMatchObject({
@@ -567,8 +569,27 @@ describe('a data validation', () => {
             '2_0': { type: 'text_length', type2: 'lessThanOrEqualTo', value1: '5' },
             '3_0': { type: 'date', type2: 'between', value1: '2024-01-01', value2: '2024-12-31' },
             '4_0': { type: 'date', type2: 'laterThan', value1: '2024-06-15', value2: '' },
+            '8_0': { type: 'number', value1: '1e-7', value2: '-0.5' },
+            '9_0': { type: 'number_integer', value1: '1000' },
         });
-        expect(Object.keys(rules)).toHaveLength(5);
+        expect(Object.keys(rules)).toHaveLength(7);
+    });
+
+    test.each([
+        ['whole', '100-B2'],
+        ['decimal', '5%'],
+        ['textLength', '5+LEN(B1)'],
+        ['date', '45292+D1'],
+        ['date', '45292-1'],
+    ])('a %s limit the file calculates, such as %s, loses its rule and is counted', (type, formula) => {
+        const bounds = (first: string, second: string) =>
+            `<dataValidation type="${type}" sqref="A1"><formula1>${first}</formula1><formula2>${second}</formula2></dataValidation>`;
+        const lost: CountedWarningCode[] = [];
+        const { rules } = readByCell(dv(bounds(formula, '50000'), bounds('1', formula)), {
+            lost: (code) => lost.push(code),
+        });
+        expect(rules).toEqual({});
+        expect(lost).toEqual(['validations-dropped', 'validations-dropped']);
     });
 
     test("a 1904 workbook's date serial counts from 1904", () => {

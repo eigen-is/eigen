@@ -359,6 +359,9 @@ function extractSearchText(formula: string | undefined): string | null {
     return match ? match[1].replace(/""/g, '"') : null;
 }
 
+// A validation's bound as Excel writes a number, such as 1E-7. Anything beside the number makes it a calculation.
+const DV_LITERAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/;
+
 function mapDataValidation(
     validation: XmlElement,
     formula1: string | undefined,
@@ -395,16 +398,17 @@ function mapDataValidation(
     if (!type2) return undefined;
     rule.type2 = type2;
     // A literal: a whole number or length to its integer, a date serial to the YYYY-MM-DD the editor's check reads.
-    // A reference has no literal to validate against, so the rule goes.
+    // A reference or a calculation has no literal to validate against, so the rule goes.
     const operand = (text: string | undefined): string | null => {
-        if (text === undefined) return null;
+        const literal = text?.trim() ?? '';
+        if (!DV_LITERAL.test(literal)) return null;
+        const value = Number(literal);
         if (type === 'date') {
-            const serial = Number.parseFloat(text) + (date1904 ? DAYS_1904 : 0);
+            const serial = value + (date1904 ? DAYS_1904 : 0);
             const date = new Date(Math.round(serial * DAY_MS + EXCEL_EPOCH_MS));
             return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
         }
-        const value = type === 'number' ? Number.parseFloat(text) : Number.parseInt(text, 10);
-        return Number.isNaN(value) ? null : String(value);
+        return String(type === 'number' ? value : Math.trunc(value));
     };
     const value1 = operand(formula1);
     if (value1 === null) return undefined;
