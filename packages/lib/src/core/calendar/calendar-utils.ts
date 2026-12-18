@@ -1,6 +1,5 @@
 // Pure calendar helpers the Calendar app, its cards and the API share: local days, time zones and an instant's wall
-// time in one, how an event's time and recurrence read, invitations, and a monthly rule's weekday prefix. It also
-// turns an edit of one occurrence into the change a series takes, as the API's older tests still write it.
+// time in one, how an event's time and recurrence read, invitations, and a monthly rule's weekday prefix.
 
 import { RRule } from 'rrule';
 import { DEFAULT_CALENDAR_COLOR } from '../../constants/calendar';
@@ -224,39 +223,6 @@ export function rruleToText(rrule: string | null | undefined, timezone: string |
     } catch {
         return rrule;
     }
-}
-
-type SeriesEdit = {
-    title: string;
-    description: string | null;
-    location: string | null;
-    allDay: boolean;
-    startTime: Date;
-    endTime: Date;
-};
-
-type SeriesEditPatch = Partial<SeriesEdit>;
-
-// "All events in series" is edited from one occurrence but saved on the master, so what the user changed travels
-// as a delta: taking the dialog's own times would drop every occurrence before the one they opened.
-export function seriesEditFromOccurrence(
-    occurrence: SeriesEdit,
-    master: Pick<SeriesEdit, 'startTime' | 'endTime'>,
-    edited: SeriesEdit,
-): SeriesEditPatch {
-    const patch: SeriesEditPatch = {};
-    if (edited.title !== occurrence.title) patch.title = edited.title;
-    if (edited.description !== occurrence.description) patch.description = edited.description;
-    if (edited.location !== occurrence.location) patch.location = edited.location;
-
-    const startDelta = edited.startTime.getTime() - occurrence.startTime.getTime();
-    const endDelta = edited.endTime.getTime() - occurrence.endTime.getTime();
-    // A timed series turning all-day restates both bounds: midnight-UTC bounds mean nothing beside the old ones.
-    const allDayChanged = edited.allDay !== occurrence.allDay;
-    if (allDayChanged) patch.allDay = edited.allDay;
-    if (startDelta !== 0 || allDayChanged) patch.startTime = new Date(master.startTime.getTime() + startDelta);
-    if (endDelta !== 0 || allDayChanged) patch.endTime = new Date(master.endTime.getTime() + endDelta);
-    return patch;
 }
 
 // Which of its month's weekdays a day of the month is, as a monthly rule's prefix. A fifth repeats as the last, since
