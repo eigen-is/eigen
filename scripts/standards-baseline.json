@@ -88,5 +88,9 @@
   "test-timeout-arg": {
     "apps/api/src/test/auth/sso-proxy-path.test.ts": 1,
     "apps/api/src/test/server/seed-demo.test.ts": 1
+  },
+  "test-weak-asserts": {
+    "apps/api/src/test/core/xml.test.ts": 1,
+    "apps/api/src/test/document/document-transform-runner.test.ts": 1
   }
 }

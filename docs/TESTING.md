@@ -38,7 +38,7 @@ The checklist never costs a test: one that matters but cannot meet a point stays
 6. **Looks like its siblings.** Shared helpers, no casts or `!`, one `describe` per contract, plain-English names. A suite that sets `process.env` calls `restoreEnvAfterEach`, and assertions count only the test's own data.
 7. **Cheap.** It boots its file's server, lazily, only when it needs routes, and seeds only what it asserts on. A cost is bounded by a count, never milliseconds ([§ A cost is bounded](#a-cost-is-bounded-by-its-output-a-count-or-a-ratio-never-by-milliseconds)).
 
-Two ratchets enforce points 1 and 2: a file's sleeps and timeout arguments may only go down ([CODE-EXAMPLES.md § Standards Gates](CODE-EXAMPLES.md#standards-gates)). A file run by hand keeps bun's 5 s, so a slow test is caught where it is written; CI and `bun run check` pass `--timeout 30000` because their cores are busy.
+Gates enforce points 1 to 3: a file's sleeps, timeout arguments, `toBeDefined()` and `toBeTruthy()` may only go down, and no file may use `.rejects` ([CODE-EXAMPLES.md § Standards Gates](CODE-EXAMPLES.md#standards-gates)). A file run by hand keeps bun's 5 s, so a slow test is caught where it is written; CI and `bun run check` pass `--timeout 30000` because their cores are busy.
 
 ## `bun test` runs in UTC
 
