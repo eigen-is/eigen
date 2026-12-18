@@ -1,10 +1,8 @@
 // The data writers in the editor's terms: a sort of the selection or of a range by its keys, a filter made, cleared and
-// set on a column, a validation rule put on cells or taken off, a tick box, and conditional-format rules added and
-// deleted. Each batch is read as the wire reads it and landed on the workbook the context reads; a sort's intent is
-// built over that workbook as the worker builds it.
+// set on a column, and conditional-format rules added. Each batch is read as the wire reads it and landed on the
+// workbook the context reads; a sort's intent is built over that workbook as the worker builds it.
 
 import { describe, expect, test } from 'bun:test';
-import { MAX_RULE_RANGES } from '@workspace/lib/sheets';
 import type { Op, Rect } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { applyOps } from '../../../engine/book/apply-ops';
@@ -19,11 +17,7 @@ import {
     addPresetRule,
     clearFilter,
     createFilter,
-    deleteRules,
     filterColumn,
-    insertTickBox,
-    removeValidation,
-    setValidation,
     sortRange,
     sortSelection,
 } from '../../../state/writers/data';
@@ -290,113 +284,6 @@ describe('a filter', () => {
     });
 });
 
-const valuesDown = (sheet: Sheet, c: number, rows: number) => Array.from({ length: rows }, (_, r) => sheet.value(r, c));
-
-describe('a validation rule', () => {
-    const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
-    const number = { type: 'number', type2: 'between', value1: '1', value2: '9' };
-    const tick = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
-    const rules = (ctx: Context) =>
-        ctx.book
-            .sheet(ctx.currentSheetId)
-            ?.rules('validation')
-            .map(([, { ranges, rule }]) => [rule.type, ranges]);
-
-    test('is stored once over its range, whatever its size, and goes last', () => {
-        const { ctx, apply, batches } = grid({});
-        setValidation(ctx, apply, [0, 1, 1_048_575, 1], list);
-        setValidation(ctx, apply, [0, 3, 0, 3], number);
-        expect(rules(ctx)).toEqual([
-            ['dropdown', [[0, 1, 1_048_575, 1]]],
-            ['number', [[0, 3, 0, 3]]],
-        ]);
-        expect(batches).toHaveLength(2);
-    });
-
-    test('takes its cells out of the rules they had, and drops a rule left with none', () => {
-        const { ctx, apply } = grid({});
-        setValidation(ctx, apply, [0, 0, 9, 0], list);
-        setValidation(ctx, apply, [3, 0, 3, 0], number);
-        expect(rules(ctx)).toEqual([
-            [
-                'dropdown',
-                [
-                    [0, 0, 2, 0],
-                    [4, 0, 9, 0],
-                ],
-            ],
-            ['number', [[3, 0, 3, 0]]],
-        ]);
-        setValidation(ctx, apply, [0, 0, 9, 0], number);
-        expect(rules(ctx)).toEqual([['number', [[0, 0, 9, 0]]]]);
-    });
-
-    test('a cut may split a rule up to the ranges a rule may hold, and one past them is refused with a notice', () => {
-        const split = (count: number) => {
-            const ranges: Rect[] = Array.from({ length: count }, (_, at) => [2 * at, 0, 2 * at, 2]);
-            const made = grid({ records: { validation: { v: { ranges, order: 'a0', rule: list } } } });
-            removeValidation(made.ctx, made.apply, [0, 1, 2 * count, 1]);
-            setValidation(made.ctx, made.apply, [0, 1, 2 * count, 1], number);
-            return made;
-        };
-        const fits = split(MAX_RULE_RANGES / 2);
-        expect(rules(fits.ctx)?.map(([type, ranges]) => [type, ranges.length])).toEqual([
-            ['dropdown', MAX_RULE_RANGES],
-            ['number', 1],
-        ]);
-        expect(fits.ctx.warning).toBeUndefined();
-        const past = split(MAX_RULE_RANGES / 2 + 1);
-        expect(rules(past.ctx)?.map(([type, ranges]) => [type, ranges.length])).toEqual([
-            ['dropdown', MAX_RULE_RANGES / 2 + 1],
-        ]);
-        expect(past.batches).toEqual([]);
-        expect(past.ctx.warning).toBe('This would split a validation rule into too many ranges.');
-    });
-
-    test('is taken off its cells, and a removal over no rule writes nothing', () => {
-        const { ctx, apply, batches } = grid({});
-        setValidation(ctx, apply, [0, 0, 4, 1], number);
-        removeValidation(ctx, apply, [0, 1, 4, 1]);
-        expect(rules(ctx)).toEqual([['number', [[0, 0, 4, 0]]]]);
-        removeValidation(ctx, apply, [0, 5, 4, 5]);
-        expect(batches).toHaveLength(2);
-    });
-
-    test('a tick box seeds its unchecked value into the empty cells the sheet uses only, keeping what cells hold', () => {
-        const { ctx, apply, sheet } = grid({ cells: { A1: true, A3: 'note', B4: 1 } });
-        setValidation(ctx, apply, [0, 0, 1_048_575, 2], tick);
-        expect(valuesDown(sheet(), 0, 5)).toEqual([true, false, 'note', false, null]);
-        expect(valuesDown(sheet(), 1, 5)).toEqual([false, false, false, 1, null]);
-        expect(valuesDown(sheet(), 2, 1)).toEqual([null]);
-    });
-
-    test('a tick box seeds no cell a merge covers, only its top-left', () => {
-        const { ctx, apply, sheet } = grid({ cells: { B1: 1, C6: 2 }, merges: ['B2:C4'] });
-        setValidation(ctx, apply, [0, 1, 5, 2], tick);
-        expect(valuesDown(sheet(), 1, 6)).toEqual([1, false, null, null, false, false]);
-        expect(valuesDown(sheet(), 2, 6)).toEqual([false, null, null, null, false, 2]);
-    });
-
-    test('a rule of another type seeds nothing, and neither does a tick box over cells that all hold a value', () => {
-        const { ctx, apply, batches } = grid({ cells: { A1: 1, A2: 2 } });
-        setValidation(ctx, apply, [0, 0, 3, 0], number);
-        setValidation(ctx, apply, [0, 0, 1, 0], tick);
-        expect(batches.map((ops) => ops.map(({ kind }) => kind))).toEqual([['record'], ['record', 'record']]);
-    });
-
-    test('Insert tick box bounds a whole column to the last row that holds data, and a dragged range is as selected', () => {
-        const { ctx, apply } = grid({ cells: { A1: 1, A5: 2 } });
-        select(ctx, [0, 1_048_575], [1, 1], { column_select: true });
-        insertTickBox(ctx, apply);
-        select(ctx, [0, 9], [3, 3]);
-        insertTickBox(ctx, apply);
-        expect(rules(ctx)).toEqual([
-            ['checkbox', [[0, 1, 4, 1]]],
-            ['checkbox', [[0, 3, 9, 3]]],
-        ]);
-    });
-});
-
 describe('a conditional-format rule', () => {
     const dialog = (change: Partial<ConditionRulesProps>): ConditionRulesProps => ({
         rulesType: 'greaterThan',
@@ -494,20 +381,5 @@ describe('a conditional-format rule', () => {
             ['dataBar', [[0, 0, 4, 0]]],
         ]);
         expect(batches).toHaveLength(2);
-    });
-
-    test('rules are deleted by id, one or every rule of the sheet in one batch', () => {
-        const { ctx, apply, batches } = grid({});
-        select(ctx, [0, 4], [0, 0]);
-        for (const preset of ['colorGradation_1', 'colorGradation_2', 'solidColorDataBar_2']) {
-            addPresetRule(ctx, apply, preset);
-        }
-        const [first, ...rest] = cf(ctx).map(([id]) => id);
-        deleteRules(ctx, apply, [first]);
-        expect(cf(ctx).map(([id]) => id)).toEqual(rest);
-        deleteRules(ctx, apply, rest);
-        expect(cf(ctx)).toEqual([]);
-        deleteRules(ctx, apply, []);
-        expect(batches).toHaveLength(5);
     });
 });

@@ -1,26 +1,20 @@
 // The writers of a sheet's data tools: a sort of the selection or of a range by its keys, the filter made, cleared and
-// set on a column, data-validation rules and the tick box, and conditional-format rules added and deleted. A sort
-// orders by computed values, so it hands the worker an intent; every other writer reads what the screen shows and
-// applies one batch, such as the records of a rule with the cells a tick box seeds.
+// set on a column, and the conditional-format rules the Format menu and its dialog add. A sort orders by computed
+// values, so it hands the worker an intent; every other writer reads what the screen shows and applies one batch, such
+// as the one record of a filter.
 
 import { sheetFinder, storedText, toA1 } from '@workspace/formula/text';
-import type { DataValidationRule } from '@workspace/lib/sheets';
-import { MAX_RULE_RANGES, nextRuleOrder } from '@workspace/lib/sheets';
-import type { FilterColumnRecord, InputContent, Op, Rect, Span } from '@workspace/lib/sheets/ops';
-import { intersect, meets, outsideOf } from '@workspace/lib/sheets/rect';
-import { runsOutside } from '../../engine/book/block-ops';
+import { nextRuleOrder } from '@workspace/lib/sheets';
+import type { FilterColumnRecord, Rect, Span } from '@workspace/lib/sheets/ops';
+import { intersect } from '@workspace/lib/sheets/rect';
 import type { SortKey } from '../../engine/book/derive';
-import type { Sheet } from '../../engine/book/handle';
-import { parseCellInput } from '../../engine/format';
 import { regionAround } from '../../engine/region';
 import type { Context } from '../context';
 import type { ConditionRuleType } from '../modules/condition-format';
 import { CF_PRESETS } from '../modules/condition-format';
-import { CHECKBOX_CHECKED_VALUE, CHECKBOX_UNCHECKED_VALUE } from '../modules/data-validation';
 import { normalizeSelection } from '../modules/selection';
 import type { Apply, Derive } from '../session';
 import type { ConditionRulesProps } from '../types';
-import { clipToUsedExtent } from '../utils';
 import { TOO_LONG } from './typing';
 
 // The menus' Ascending and Descending: the one selected range, by its first column.
@@ -101,67 +95,6 @@ export function filterColumn(
     apply([{ kind: 'record', sheet: sheet.id, type: 'filterColumn', id, set, whole: 1 }]);
 }
 
-// Puts one rule on `rect` in place of its cells' rules, last in order, so it wins. A tick box seeds its unchecked
-// value into the empty cells within the used range, so TRUE and FALSE the cells held stay.
-export function setValidation(ctx: Context, apply: Apply, rect: Rect, rule: DataValidationRule): void {
-    const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet) return;
-    const ops = ruleCut(ctx, sheet, rect);
-    if (!ops) return;
-    const order = nextRuleOrder(Object.fromEntries(sheet.records('validation')));
-    const id = crypto.randomUUID();
-    ops.push({
-        kind: 'record',
-        sheet: sheet.id,
-        type: 'validation',
-        id,
-        set: { ranges: [rect], order, rule },
-        whole: 1,
-    });
-    const { lastRow, lastColumn } = sheet.extent();
-    const used = intersect(rect, [0, 0, lastRow, lastColumn]);
-    if (rule.type === 'checkbox' && rule.value2 !== '' && used) {
-        // The unchecked value read as a person typing it, into the empty cells no merge covers but its top-left.
-        const [, , value] = parseCellInput(rule.value2);
-        const content = { v: typeof value === 'string' ? rule.value2 : value };
-        const [top, left, bottom, right] = used;
-        const merges = sheet.mergesIn(used);
-        const runs: [Rect, InputContent][] = [];
-        for (let column = left; column <= right; column += 1) {
-            const held = [...sheet.values([top, column, bottom, column])].map(({ r }): Span => [r, r]);
-            for (const [r1, c1, r2, c2] of merges) {
-                if (column >= c1 && column <= c2) held.push([column === c1 ? r1 + 1 : r1, r2]);
-            }
-            for (const [first, last] of runsOutside(top, bottom, held))
-                runs.push([[first, column, last, column], content]);
-        }
-        if (runs.length > 0) ops.push({ kind: 'input', sheet: sheet.id, runs });
-    }
-    apply(ops);
-}
-
-// Takes `rect` out of every validation rule.
-export function removeValidation(ctx: Context, apply: Apply, rect: Rect): void {
-    const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet) return;
-    const ops = ruleCut(ctx, sheet, rect);
-    if (ops && ops.length > 0) apply(ops);
-}
-
-// Insert › Tick box has no dialog to check the range in, so a whole column or row stops where the sheet's cells stop,
-// as a tick box past them marks nothing. A dragged range keeps its size.
-export function insertTickBox(ctx: Context, apply: Apply): void {
-    const last = ctx.selections?.at(-1);
-    if (!last) return;
-    const [{ row, column }] = clipToUsedExtent(ctx, [last]);
-    setValidation(ctx, apply, [row[0], column[0], row[1], column[1]], {
-        type: 'checkbox',
-        type2: '',
-        value1: CHECKBOX_CHECKED_VALUE,
-        value2: CHECKBOX_UNCHECKED_VALUE,
-    });
-}
-
 // The formulas Excel writes for a rule whose value reads a cell, with the rule's top-left cell and its typed values.
 // The engine's comparisons hold literals only, so such a rule is a formula rule, which reads the cell as it paints.
 const REFERENCE_FORMULAS: Partial<Record<ConditionRuleType, (cell: string, values: string[]) => string>> = {
@@ -233,29 +166,6 @@ export function addPresetRule(ctx: Context, apply: Apply, preset: string): void 
             whole: 1,
         },
     ]);
-}
-
-// Deletes the current sheet's conditional-format rules of these ids, as one step.
-export function deleteRules(ctx: Context, apply: Apply, ids: readonly string[]): void {
-    if (ids.length === 0) return;
-    apply(ids.map((id) => ({ kind: 'record', sheet: ctx.currentSheetId, type: 'conditionalFormat', id })));
-}
-
-// The ops that take `rect` out of every validation rule, a rule left with no cell going whole. A cut that would split
-// a rule past the ranges a rule may hold is refused with a notice, and none come.
-function ruleCut(ctx: Context, sheet: Sheet, rect: Rect): Op[] | undefined {
-    const ops: Op[] = [];
-    for (const [id, { ranges }] of sheet.records('validation')) {
-        if (!ranges.some((range) => meets(range, rect))) continue;
-        const kept = ranges.flatMap((range) => outsideOf(range, rect));
-        if (kept.length > MAX_RULE_RANGES) {
-            ctx.warning = 'This would split a validation rule into too many ranges.';
-            return undefined;
-        }
-        const op = { kind: 'record', sheet: sheet.id, type: 'validation', id } as const;
-        ops.push(kept.length > 0 ? { ...op, set: { ranges: kept } } : op);
-    }
-    return ops;
 }
 
 function selectedRects(ctx: Context): Rect[] {

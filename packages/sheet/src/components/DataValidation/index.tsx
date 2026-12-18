@@ -27,7 +27,7 @@ import {
     validationRange,
     validationValueProblem,
 } from '../../state';
-import { removeValidation, setValidation } from '../../state/writers/data';
+import { removeValidation, setValidation } from '../../state/writers/rules';
 import { CellRangeDialog, NO_RANGE_MESSAGE, PickRangeButton } from '../CellRangeDialog';
 
 const VALIDATION_TYPES = [

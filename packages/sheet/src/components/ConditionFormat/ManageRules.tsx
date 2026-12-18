@@ -13,7 +13,7 @@ import { Trash2 } from 'lucide-react';
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
-import { deleteRules } from '../../state/writers/data';
+import { deleteRules } from '../../state/writers/rules';
 import { RULE_COPY } from './ConditionRules';
 
 // A rule the dialog made lists under the label it was made with. The others come from a file or from a value that reads
@@ -81,7 +81,11 @@ export function ManageRules() {
                     }
                     confirmText="Delete"
                     destructive
-                    onConfirm={() => setContext((ctx, apply) => deleteRules(ctx, apply, [deleting[0]]))}
+                    onConfirm={() =>
+                        setContext((ctx, apply) =>
+                            deleteRules(ctx, apply, ctx.currentSheetId, 'conditionalFormat', [deleting[0]]),
+                        )
+                    }
                 />
             )}
         </FormDialog>

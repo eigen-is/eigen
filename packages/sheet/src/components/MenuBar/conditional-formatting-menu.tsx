@@ -14,7 +14,8 @@ import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import type { ConditionRuleType } from '../../state';
 import { CF_PRESETS } from '../../state';
-import { addPresetRule, deleteRules } from '../../state/writers/data';
+import { addPresetRule } from '../../state/writers/data';
+import { deleteRules } from '../../state/writers/rules';
 import { ConditionRules, RULE_COPY } from '../ConditionFormat/ConditionRules';
 import { ManageRules } from '../ConditionFormat/ManageRules';
 
@@ -143,7 +144,9 @@ export function ConditionalFormattingSubmenu() {
                             onClick={() =>
                                 setContext((ctx, apply) => {
                                     const rules = ctx.book.sheet(ctx.currentSheetId)?.records('conditionalFormat');
-                                    deleteRules(ctx, apply, [...(rules?.keys() ?? [])]);
+                                    deleteRules(ctx, apply, ctx.currentSheetId, 'conditionalFormat', [
+                                        ...(rules?.keys() ?? []),
+                                    ]);
                                 })
                             }
                         >
