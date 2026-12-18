@@ -6,7 +6,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
-- **Typing after a link** — in Docs, Mail, Stickies, Slides, Vector and Drive's Markdown editor, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
+- **Typing after a link** — wherever you format text, such as in Docs, Mail, Stickies and Drive's Markdown editor, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
 
 ## [0.5.2] - 2026-12-18
 
