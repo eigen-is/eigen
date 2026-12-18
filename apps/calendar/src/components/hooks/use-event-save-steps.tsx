@@ -168,7 +168,7 @@ export function useEventSaveSteps(event: CalendarEventOccurrence, ownerId: strin
                     open={open && question.step === 'send'}
                     onOpenChange={closed}
                     title="Send update emails to guests?"
-                    description="Your guests will get the event's new time."
+                    description="Guests get an email about this change. Cancel keeps the event as it was."
                     confirmText="Send"
                     onConfirm={async () => question.answer(await write(question))}
                 />
