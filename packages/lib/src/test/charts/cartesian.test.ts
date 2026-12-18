@@ -285,15 +285,7 @@ describe('column and bar', () => {
     });
 
     test("the caller's source format draws the ticks of an axis without a format of its own", () => {
-        const out = layoutChart({
-            id: 'c1',
-            spec: sampleChartSpec('column'),
-            data: data,
-            width: 640,
-            height: 400,
-            look: LOOK,
-            sourceFormat: '0.0" u"',
-        });
+        const out = layout('column', {}, { data, sourceFormats: { y: '0.0" u"' } });
         expect(out.labels.some((label) => /^-?\d+\.0 u$/.test(label.text))).toBe(true);
     });
 });
@@ -991,7 +983,9 @@ describe('data labels', () => {
         for (const type of ['column', 'bar'] as const) {
             const general = layout(type, patch, { ...big, data: stack });
             expect([has(general, '1234'), has(general, '123400.0%')]).toEqual([true, false]);
-            expect(has(layout(type, patch, { ...big, data: stack, sourceFormat: '#,##0' }), '1,234')).toBe(true);
+            expect(has(layout(type, patch, { ...big, data: stack, sourceFormats: { y: '#,##0' } }), '1,234')).toBe(
+                true,
+            );
         }
     });
 

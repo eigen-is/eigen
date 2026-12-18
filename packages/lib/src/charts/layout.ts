@@ -18,12 +18,12 @@ import { getLineHeightPx } from '../vector/font-metrics';
 import { layoutCartesian } from './cartesian';
 import type { Context, Frame } from './context';
 import { CHART_TITLE_SCALE, chartContext } from './context';
-import { chartColor, chartLegendPosition, chartSeriesStyle } from './defaults';
+import { chartColor, chartLegendPosition, chartMarkers, chartSeriesStyle, chartSeriesType } from './defaults';
 import { fit, label } from './labels';
+import type { PaintedSeries } from './layers';
 import type { LegendItem } from './legend';
 import { placeLegend } from './legend';
 import { inlineRowCount } from './limits';
-import type { PaintedSeries } from './marks';
 import { layoutPie, sliceColor } from './pie';
 import { rectangle } from './shapes';
 
@@ -44,7 +44,7 @@ export const MAX_SKETCH_POINTS = 200;
 // Keeps sums and spans finite whatever a cell holds; nothing plots past it anyway.
 const MAX_VALUE = 1e100;
 
-export function layoutChart({ spec, data, sourceFormat, ...box }: ChartLayoutInput): ChartLayout {
+export function layoutChart({ spec, data, sourceFormats, ...box }: ChartLayoutInput): ChartLayout {
     const ctx = chartContext(box, spec.chart.fontFamily);
     const background = backgroundShapes(ctx);
     const message = (text: string): ChartLayout => ({ shapes: background, labels: messageLabel(ctx, text) });
@@ -63,11 +63,18 @@ export function layoutChart({ spec, data, sourceFormat, ...box }: ChartLayoutInp
     const capped = isSketchCapped(spec, data);
     // An automatic color is the palette's at the series' place in the spec, so a range series after one whose values
     // were deleted keeps the color the editor shows it in.
-    const series = data.series.map((s, i) => {
-        const style = chartSeriesStyle(spec, s.id);
-        const place = spec.data.series.findIndex(({ id }) => id === s.id);
-        const color = style.color ?? chartColor(place === -1 ? i : place);
-        return { ...s, style, color, labeled: style.labels.visible && !capped };
+    const series = data.series.map(({ id, name }, index): PaintedSeries => {
+        const style = chartSeriesStyle(spec, id);
+        return {
+            id,
+            name,
+            index,
+            values: values[index],
+            color: style.color ?? chartColor(spec.data.series.findIndex((s) => s.id === id)),
+            lineWidth: style.line.widthPx ?? ctx.look.seriesStrokeWidth,
+            style,
+            labeled: style.labels.visible && !capped,
+        };
     });
     const type = spec.chart.type;
     // A pie draws its first series, whose points are its slices.
@@ -81,8 +88,13 @@ export function layoutChart({ spec, data, sourceFormat, ...box }: ChartLayoutInp
 
     const items: LegendItem[] =
         type === 'pie'
-            ? categories.map((name, i) => ({ name, color: sliceColor(spec, pieId, i) }))
-            : series.map(({ name, color }) => ({ name, color }));
+            ? categories.map((name, i) => ({ name, color: sliceColor(spec, pieId, i), line: null }))
+            : series.map(({ id, name, color, lineWidth, style }) => ({
+                  name,
+                  color,
+                  line:
+                      chartSeriesType(spec, id) === 'line' ? { width: lineWidth, markers: chartMarkers(style) } : null,
+              }));
     const legend = placeLegend(ctx, chartLegendPosition(spec), items, placeTitle(ctx, spec.title.text));
     const frame = legend.frame;
 
@@ -91,7 +103,7 @@ export function layoutChart({ spec, data, sourceFormat, ...box }: ChartLayoutInp
     const seriesFillStyle = ctx.look.seriesFillStyle === 'none' ? 'none' : 'solid';
     const marks: Context = capped ? { ...ctx, look: { ...ctx.look, roughness: 0, seriesFillStyle } } : ctx;
     const cartesian = (painted: PaintedSeries[]) =>
-        layoutCartesian(ctx, marks, spec, categories, painted, values, frame, sourceFormat);
+        layoutCartesian(ctx, marks, spec, categories, painted, frame, sourceFormats);
     // Data labels are the first thing to give: a plot too small with them is laid out again without.
     const plot =
         type === 'pie'

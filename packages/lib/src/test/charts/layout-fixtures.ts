@@ -4,6 +4,7 @@ import type {
     ChartData,
     ChartLabel,
     ChartLayout,
+    ChartLayoutInput,
     ChartLook,
     ChartPresetName,
     ChartSeriesStyle,
@@ -83,7 +84,7 @@ type Options = {
     width?: number;
     height?: number;
     look?: Partial<ChartLook>;
-    sourceFormat?: string;
+    sourceFormats?: ChartLayoutInput['sourceFormats'];
 };
 
 export function sampleData(chart: ChartPresetName): ChartData {
@@ -112,7 +113,7 @@ export function layout(drawn: ChartPresetName, patch: SpecPatch = {}, options: O
         width: options.width ?? 640,
         height: options.height ?? 400,
         look: { ...LOOK, ...options.look },
-        sourceFormat: options.sourceFormat,
+        sourceFormats: options.sourceFormats,
     });
 }
 

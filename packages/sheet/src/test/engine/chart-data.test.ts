@@ -185,6 +185,55 @@ describe('renderSheetChartSvg', () => {
         expect(count(draw(labelled, shares))).toBe(count(draw(plain, shares)) + 1);
     });
 
+    // Shares in B on the first axis and euros in C on the second, after a deleted series that had the second to itself.
+    const twoAxes = (): { cells: Book; combo: SheetChart } => {
+        const second = { ...DEFAULT_CHART_SERIES_STYLE, yAxis: 'y2' as const };
+        const list = [series(null), series(ref([0, 1], [1, 1])), series(ref([0, 1], [2, 2]))];
+        const spec = {
+            ...sampleChartSpec('column'),
+            series: { 's-0': second, 's-1': DEFAULT_CHART_SERIES_STYLE, 's-2': second },
+            data: data(ref([0, 1], [0, 0]), ...list),
+        };
+        return {
+            cells: bookOf({
+                cells: { A1: 'Ajax', B1: 0.25, C1: 1000, A2: 'PSV', B2: 0.5, C2: 2000 },
+                looks: [
+                    ['B1', { fa: '0%' }],
+                    ['C1', { fa: '#,##0" euro"' }],
+                ],
+            }),
+            combo: { ...chart(null), ...newChartSpecParts(spec) },
+        };
+    };
+
+    test("each value axis ticks in the format of its own first drawn series' cells", () => {
+        const { cells, combo } = twoAxes();
+        const svg = draw(combo, cells);
+        expect(svg).toContain('>50%<');
+        expect(svg).toContain('>2,000 euro<');
+    });
+
+    test('a copy carries the format of each axis it draws', () => {
+        const { cells, combo } = twoAxes();
+        const axes = readChartSpec(inlineChartSpec(combo, cells) ?? {}).spec?.axes;
+        expect([axes?.y.labels.format, axes?.y2.labels.format]).toEqual(['0%', '#,##0" euro"']);
+    });
+
+    test("a 100% stack's labels read the cells' format, not the axis' own, which reads shares", () => {
+        const cells = bookOf({
+            cells: { A1: 'Ajax', B1: 1234, A2: 'PSV', B2: 2345 },
+            looks: [['B1', { fa: '#,##0' }]],
+        });
+        const own = chart('0.0%');
+        const { spec } = readChartSpec(own);
+        if (!spec) throw new Error('the chart reads');
+        const labels = { 's-0': { ...DEFAULT_CHART_SERIES_STYLE, labels: { visible: true } } };
+        const plots = { ...spec.plots, column: { stacking: 'percent' as const } };
+        const svg = draw({ ...own, ...newChartSpecParts({ ...spec, plots, series: labels }) }, cells);
+        expect(svg).toContain('>1,234<');
+        expect(svg).not.toContain('>123400.0%<');
+    });
+
     test('cells without a format tick as General, as the grid shows them', () => {
         const plain = bookOf({ cells: { A1: 'Ajax', B1: 0.25, A2: 'PSV', B2: 0.5 } });
         const svg = draw(chart(null), plain);

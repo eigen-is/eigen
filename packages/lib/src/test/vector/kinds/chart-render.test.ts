@@ -144,10 +144,16 @@ describe('renderChartSpecSvg', () => {
             spec: sampleChartSpec('column'),
             width: 600,
             height: 371,
-            sourceFormat: '0" pts"',
+            sourceFormats: { y: '0" pts"' },
         });
         expect(svg).toContain('>20 pts</text>');
-        const own = renderChartSpecSvg({ id: 'c1', spec: PERCENT_SPEC, width: 600, height: 371, sourceFormat: '0.0' });
+        const own = renderChartSpecSvg({
+            id: 'c1',
+            spec: PERCENT_SPEC,
+            width: 600,
+            height: 371,
+            sourceFormats: { y: '0.0' },
+        });
         expect(own).toContain('>25%</text>');
     });
 
@@ -166,7 +172,13 @@ describe('renderChartSpecSvg', () => {
         expect(svgOf(labelled(PERCENT_SPEC, [0.123, 0.25]))).toContain('>12%</text>');
         const counts = labelled(SHARES_SPEC, [1234, 2345.6]);
         expect(svgOf(counts)).toContain('>2345.6</text>');
-        const source = renderChartSpecSvg({ id: 'c1', spec: counts, width: 600, height: 371, sourceFormat: '#,##0' });
+        const source = renderChartSpecSvg({
+            id: 'c1',
+            spec: counts,
+            width: 600,
+            height: 371,
+            sourceFormats: { y: '#,##0' },
+        });
         expect(source).toContain('>2,346</text>');
         expect(source).toContain('>1,000</text>');
     });

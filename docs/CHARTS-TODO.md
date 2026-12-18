@@ -10,7 +10,7 @@ Ranked by how many corpus files hold one (xlsx, docx and pptx together; files, n
 
 | # | What | Files (xlsx / docx / pptx) | Effort | Notes |
 |---|---|---|---|---|
-| 1 | **Second value axis and combo** (column plus line is the usual pair) | 52 with a second axis (33 / 7 / 12), 34 with a combo (21 / 5 / 8) | L | Not a new renderer: the layout draws each series in its own `type` and on its own `yAxis`, which the spec already holds, within one family (`chartFamily`). Today these charts are dropped whole, so this brings back the most charts. |
+| 1 | **Second value axis and combo** (column plus line is the usual pair) | 17 with a second axis (13 / 3 / 1), 27 with a combo (16 / 3 / 8), scatter and bubble not counted | L | The spec holds both and the layout draws them ([CHARTS.md § A plot draws layers](CHARTS.md#a-plot-draws-layers-each-on-its-own-value-axis)). What is left is the panel's rows and Office's reader and writer: an import still drops these charts whole, so this brings back the most charts. |
 | 2 | **Scatter** | 32 (18 / 4 / 10) | M | A new kind with a numeric x axis; the line renderer and its ticks carry over. |
 | 3 | **Doughnut** | 6 (2 / 1 / 3) | S | A pie with an inner radius. |
 | 4 | **Bubble** | 9 (3 / 0 / 6) | S | Scatter plus a size per point, once scatter is in. |

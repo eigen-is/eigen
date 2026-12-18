@@ -31,7 +31,7 @@ export type ChartType = (typeof CHART_TYPES)[number];
 export type ChartPresetName = (typeof CHART_PRESETS)[number];
 type ChartOrientation = (typeof CHART_ORIENTATIONS)[number];
 export type LegendPosition = (typeof LEGEND_POSITIONS)[number];
-type ChartBlanks = (typeof CHART_BLANKS)[number];
+export type ChartBlanks = (typeof CHART_BLANKS)[number];
 export type ChartStacking = (typeof CHART_STACKINGS)[number];
 export type ChartPlacement = (typeof CHART_PLACEMENTS)[number];
 
@@ -181,8 +181,8 @@ export type ChartLook = Pick<VectorChartElement, (typeof CHART_LOOK_FIELDS)[numb
 // One line of chart text, turned 0, -45 or -90 degrees; Convert to shapes takes its y as a rich-text box's top.
 export type ChartLabel = TextLine;
 
-// A tick and a data label read in the value axis's own format, else in sourceFormat, which a sheet reads from its
-// cells. A 100% stack's data labels skip the axis format, which reads shares.
+// A tick and a data label read in their value axis' own format, else in its source format, which a sheet reads from its
+// cells. The data labels on an axis of shares skip the axis format, which reads shares.
 export type ChartLayoutInput = {
     id: string;
     spec: ChartSpec;
@@ -190,7 +190,7 @@ export type ChartLayoutInput = {
     width: number;
     height: number;
     look: ChartLook;
-    sourceFormat?: string;
+    sourceFormats?: Partial<Record<ChartValueAxisId, string>>;
 };
 
 // The box and look every layout starts from, a message's included.
@@ -205,7 +205,7 @@ export type ChartSpecSvgInput = {
     width: number;
     height: number;
     look?: ChartLook;
-    sourceFormat?: string;
+    sourceFormats?: ChartLayoutInput['sourceFormats'];
 };
 
 // The elements a chart draws with: rectangles, lines, marker ellipses and pie slices.

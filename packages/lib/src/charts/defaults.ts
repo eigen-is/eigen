@@ -1,8 +1,8 @@
 // What a chart reads when it says nothing: Google's defaults for every field, the palette that colors a series or
-// slice with no color of its own, Insert → Chart's sample, and the facts about each type, such as which stack. The
-// reader fills a missing or invalid field from defaultChartSpec. A default that depends on the type or orientation is
-// null there and resolved here when read, such as the legend's position, so a switch brings its own. The layout, the
-// editors and the importers look those up here.
+// slice with no color of its own, and the facts about what its series draw, such as which type, which axis and whether
+// it lies on its side. The reader fills a missing or invalid field from defaultChartSpec. A default that depends on
+// those facts is null there and resolved here when read, such as the legend's position, so a switch brings its own. The
+// layout, the editors and the importers look those up here.
 
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '../constants/colors';
 import { DOCUMENT_FONT } from '../constants/fonts';

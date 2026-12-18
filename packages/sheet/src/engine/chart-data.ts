@@ -5,6 +5,7 @@
 import {
     chartColor,
     chartLabel,
+    chartSeriesAxis,
     chartSeriesStyle,
     chartSpecTexts,
     chartSpecWrites,
@@ -24,9 +25,11 @@ import type {
     ChartSpec,
     ChartSpecChange,
     ChartSpecTexts,
+    ChartValueAxisId,
     RangeChartData,
     RangeChartSeries,
 } from '@workspace/lib/types/chart';
+import { CHART_VALUE_AXIS_IDS } from '@workspace/lib/types/chart';
 import { renderChartSpecSvg } from '@workspace/lib/vector';
 import type { Book, Sheet } from './book/handle';
 
@@ -89,12 +92,12 @@ export function cellLabel(sheet: Sheet | undefined, row: number, column: number)
     return sheet ? chartLabel(sheet.display(row, column)) : '';
 }
 
-// What a chart reads: its spec, once a draw, a range chart's data, and the format its value ticks and data labels take,
-// the axis's own or else the first value cell's, General for a cell without one.
+// What a chart reads: its spec, once a draw, a range chart's data, and each value axis' source format, its cells' own,
+// General for cells without one.
 type SheetChartReads = {
     spec: ChartSpec | null;
     data: ChartData | ChartDataError | undefined;
-    sourceFormat: string;
+    sourceFormats: Record<ChartValueAxisId, string>;
 };
 
 export function readSheetChart(chart: Readonly<ChartRecord>, book: Book): SheetChartReads {
@@ -102,7 +105,10 @@ export function readSheetChart(chart: Readonly<ChartRecord>, book: Book): SheetC
     return {
         spec,
         data: spec?.data.source === 'range' ? resolveRangeChartData(spec.data, book) : undefined,
-        sourceFormat: (spec && valueFormat(spec, book)) ?? 'General',
+        sourceFormats: {
+            y: (spec && cellFormat(spec, 'y', book)) ?? 'General',
+            y2: (spec && cellFormat(spec, 'y2', book)) ?? 'General',
+        },
     };
 }
 
@@ -110,10 +116,10 @@ export function readSheetChart(chart: Readonly<ChartRecord>, book: Book): SheetC
 export function renderSheetChartSvg(
     id: string,
     chart: Readonly<ChartRecord>,
-    { spec, data, sourceFormat }: SheetChartReads,
+    { spec, data, sourceFormats }: SheetChartReads,
 ): string {
     const { width, height } = sheetFloatingBox(chart);
-    return renderChartSpecSvg({ id, spec, data, width, height, look: readChartLook(chart), sourceFormat });
+    return renderChartSpecSvg({ id, spec, data, width, height, look: readChartLook(chart), sourceFormats });
 }
 
 // The chart as a copy carries it to a host with no cells: its parts as text, its ranges read into inline data. Null for
@@ -131,12 +137,16 @@ export function inlineChartSpec(chart: Readonly<ChartRecord>, book: Book): Chart
             ? [{ op: 'set', path: ['series', id, 'color'], value: chartColor(i) }]
             : [],
     );
+    const formats: ChartSpecChange = CHART_VALUE_AXIS_IDS.flatMap((axis) => {
+        const format = spec.axes[axis].labels.format === null ? cellFormat(spec, axis, book) : undefined;
+        return format === undefined ? [] : [{ op: 'set', path: ['axes', axis, 'labels', 'format'], value: format }];
+    });
     const change: ChartSpecChange = [
         { op: 'set', path: ['data'], value: walkRefs(stored['data'], () => undefined) },
         { op: 'set', path: ['data', 'source'], value: 'inline' },
         { op: 'set', path: ['data', 'categories'], value: resolved.categories },
         { op: 'set', path: ['data', 'series'], value: resolved.series },
-        { op: 'set', path: ['axes', 'y', 'labels', 'format'], value: valueFormat(spec, book) ?? null },
+        ...formats,
         ...shifted,
     ];
     const inline = { ...texts, ...chartSpecWrites(stored, change) };
@@ -161,11 +171,10 @@ export function mapChartRefs<C extends Readonly<Record<string, unknown>>>(
     return moved ? { ...chart, ...chartSpecWrites(stored, [{ op: 'set', path: ['data'], value: data }]) } : chart;
 }
 
-// The value axis's own format, or for a range chart the first value cell's.
-function valueFormat(spec: ChartSpec, book: Book): string | undefined {
-    const { format } = spec.axes.y.labels;
-    if (format !== null) return format;
-    const first = spec.data.source === 'range' ? spec.data.series.find((s) => s.values)?.values : null;
+// The format of a range chart's cells on one value axis: the first value cell's of the first series drawn on it.
+function cellFormat(spec: ChartSpec, axis: ChartValueAxisId, book: Book): string | undefined {
+    if (spec.data.source !== 'range') return undefined;
+    const first = spec.data.series.find(({ id, values }) => values && chartSeriesAxis(spec, id) === axis)?.values;
     return first ? book.sheet(first.sheetId)?.look(first.row[0], first.column[0]).fa : undefined;
 }
 
