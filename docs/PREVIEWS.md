@@ -243,7 +243,7 @@ The content fills the screen, so a click on the dark backdrop lands inside the d
 
 Escape is Radix's. All four arrow keys page, and Space closes the way it opened, like Finder's Quick Look. These listen on the document, and they act only when the key's target is inside the overlay. A layer open above the overlay holds the focus, so a key pressed in it is that layer's. A layer dismisses itself on the capture phase of the same keydown the overlay hears on the bubble, so whether a layer is open says nothing about the key in hand: where it was pressed does.
 
-Space yields when focus is on a control inside the overlay, where it presses that control. The overlay registers it with `preventDefault: false`, because the hotkey library prevents the default before the callback runs. A focused film or sound keeps every key: an arrow seeks it and Space plays it. A focused Chrome `<audio controls>` swallows every keydown, so while it has focus the X button is the only way out.
+Space on a focused button inside the overlay presses it: the hotkey library leaves a button its own keys. A focused film or sound keeps every key: an arrow seeks it and Space plays it. The overlay therefore registers its keys with `preventDefault: false` and prevents the default itself, because the library would do that before the callback can tell where the key was pressed. A focused Chrome `<audio controls>` swallows every keydown, so while it has focus the X button is the only way out.
 
 ## One hook wires every attachment chip to the menu
 
