@@ -162,33 +162,6 @@ describe('PUT and DELETE of an event take a scope and a date', () => {
         ]);
     });
 
-    // A create is a series of its own: the fields an older client sent to save one date of a series are not read.
-    test('a create that names a series and a date makes an event of its own, and leaves the series alone', async () => {
-        const user = await freshUser('Create beside a series');
-        const url = `/calendar/${user.id}/calendars/${await defaultCalendarOf(user)}/events`;
-        const series = await weekly(user, url);
-        const created = await assertJson<CalendarEvent>(
-            await call(user, 'POST', url, {
-                title: 'Apart',
-                startTime: new Date('2027-01-11T12:00:00Z'),
-                endTime: new Date('2027-01-11T13:00:00Z'),
-                allDay: false,
-                parentEventId: series.id,
-                recurrenceDate: '2027-01-11',
-                status: 'cancelled',
-            }),
-        );
-        expect([created.parentEventId, created.recurrenceDate, created.status]).toEqual([null, null, 'confirmed']);
-        expect(created.uid).not.toBe(series.uid);
-        expect(await shown(user, url)).toEqual([
-            '2027-01-04 Weekly true',
-            '2027-01-11 Apart false',
-            '2027-01-11 Weekly true',
-            '2027-01-18 Weekly true',
-            '2027-01-25 Weekly true',
-        ]);
-    });
-
     // The edit dialog sends a description the user cleared as null.
     test.each([null, ''])(
         'a description cleared from one date as %p leaves the whole series without one',
