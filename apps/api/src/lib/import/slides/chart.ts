@@ -13,10 +13,10 @@ import type { Part } from '../../ooxml/opc';
 import { affords, cachedBy, charge, childOf, prefixedAttrOf } from './lookup';
 import type { DeckWalk } from './package';
 
-// The spec's parts as the chart kind stores them with its look, or what the reader names a chart it can't draw as the
-// file does.
+// The spec's parts as the chart kind stores them with its look, and whether it draws simpler than the file, or what the
+// reader names a chart it can't draw as the file does.
 export type FrameChart =
-    | { parts: Record<ChartSpecPartKey, string>; look: Omit<ChartLook, 'seed'> }
+    | { parts: Record<ChartSpecPartKey, string>; look: Omit<ChartLook, 'seed'>; simplified: boolean }
     | Extract<ChartRead, { unsupported: unknown }>;
 
 const read = cachedBy<DrawingTheme, FrameChart | undefined>();
@@ -37,10 +37,11 @@ export function frameChart(deck: DeckWalk, from: Part, data: XmlElement, colors:
             const cost = costs(root, null, () => chartCost(root));
             if (!affords(cost)) return undefined;
             charge(cost);
-            const answer = readChart(root, { theme: colors, data: 'cache' });
+            const emuPerPx = 1 / deck.scale;
+            const answer = readChart(root, { theme: colors, data: 'cache', emuPerPx });
             if (!('spec' in answer)) return answer;
-            const look = readChartPartLook(root, { theme: colors, emuPerPx: 1 / deck.scale, host: 'pptx' });
-            return { parts: newChartSpecParts(answer.spec), look };
+            const look = readChartPartLook(root, { theme: colors, emuPerPx, host: 'pptx' });
+            return { parts: newChartSpecParts(answer.spec), look, simplified: answer.simplified };
         })
     );
 }

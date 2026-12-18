@@ -11,7 +11,7 @@ import {
     sheetFloatingBox,
 } from '@workspace/lib/sheets';
 import type { ChartRecord, ImageRecord, SheetContent } from '@workspace/lib/sheets/ops';
-import type { ChartSpec } from '@workspace/lib/types/chart';
+import type { ChartSpecPartKey } from '@workspace/lib/types/chart';
 import { generateKeyBetween, normalizeAngle } from '@workspace/lib/vector';
 import type { XmlElement } from '../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlTrimmedText } from '../../core/xml';
@@ -86,11 +86,14 @@ type DrawingContext = {
     lost: Lost;
 };
 
+// A chart part as its sheet's records hold it, and whether it draws simpler than the file.
+type SheetChartPart = { parts: Record<ChartSpecPartKey, string>; simplified: boolean };
+
 // Each drawing's charts and pictures onto its sheet, in file order. One the reader can't place or draw is left out
 // and counted, and a chart part is read once however many anchors name it.
 export function placeDrawings(drawings: readonly Drawing[], context: DrawingContext): void {
     const costs = new Map<XmlElement, number>();
-    const specs = new Map<XmlElement, ChartSpec | undefined>();
+    const charts = new Map<XmlElement, SheetChartPart | undefined>();
     let placed = 0;
     for (const { sheet, chartSheet, anchors, rels } of drawings) {
         for (const rel of rels.values()) if (rel.type.endsWith('/chartEx')) context.lost('charts-dropped');
@@ -123,35 +126,40 @@ export function placeDrawings(drawings: readonly Drawing[], context: DrawingCont
             const root = chartPart(context.pkg, rels, xmlAttr(reference, R_NS, 'id'), 'xl/charts/');
             if (root && !costs.has(root)) costs.set(root, chartCost(root));
             const cost = root && costs.get(root);
-            const spec = root && cost !== undefined && context.spend(cost + tracks) ? specOf(root) : undefined;
+            const chart = root && cost !== undefined && context.spend(cost + tracks) ? chartOf(root) : undefined;
             const box =
-                spec &&
+                chart &&
                 (chartSheet
                     ? floatingBox({ x: 0, y: 0, ...(sizeOf(anchor) ?? CHART_SHEET_SIZE) })
                     : anchorBox(anchor, from, to, sheet));
-            const parts = spec && newChartSpecParts(spec);
-            if (!root || !parts || !box || exceedsChartSpecBytes(parts)) {
+            if (!root || !chart || !box) {
                 context.lost('charts-dropped');
                 continue;
             }
             context.charge(
                 0,
-                Object.values(parts).reduce((sum, text) => sum + text.length, 0),
+                Object.values(chart.parts).reduce((sum, text) => sum + text.length, 0),
             );
+            if (chart.simplified) context.lost('charts-simplified');
             const look = readChartPartLook(root, { theme: context.theme, emuPerPx: EMU_PER_PX, host: 'xlsx' });
-            const chart: ChartRecord = { index: paint(), ...box, ...look, ...parts };
-            (sheet.records.chart ??= {})[`${sheet.id}/chart-${placed++}`] = chart;
+            const record: ChartRecord = { index: paint(), ...box, ...look, ...chart.parts };
+            (sheet.records.chart ??= {})[`${sheet.id}/chart-${placed++}`] = record;
             if (chartSheet) break;
         }
     }
 
-    // By the cells it names, else by its caches.
-    function specOf(root: XmlElement): ChartSpec | undefined {
-        if (specs.has(root)) return specs.get(root);
-        const read = readChart(root, { theme: context.theme, data: { ranges: context.sheetId } });
-        const spec = 'spec' in read ? read.spec : undefined;
-        specs.set(root, spec);
-        return spec;
+    // By the cells it names, else by its caches; none when the reader can't draw it or it is too large to store.
+    function chartOf(root: XmlElement): SheetChartPart | undefined {
+        if (charts.has(root)) return charts.get(root);
+        const read = readChart(root, {
+            theme: context.theme,
+            data: { ranges: context.sheetId },
+            emuPerPx: EMU_PER_PX,
+        });
+        const known = 'spec' in read && { parts: newChartSpecParts(read.spec), simplified: read.simplified };
+        const chart = known && !exceedsChartSpecBytes(known.parts) ? known : undefined;
+        charts.set(root, chart);
+        return chart;
     }
 }
 

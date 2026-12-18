@@ -25,6 +25,7 @@ export {
     isStackingChartType,
     isValueAxisDrawn,
 } from './defaults';
+export { chartSeriesGroups } from './layers';
 export {
     CHART_MESSAGES,
     isInlineSketchCapped,

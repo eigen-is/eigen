@@ -22,7 +22,7 @@ import { DOCX_FONT_FILES, sfntTables } from '../../../../lib/export/doc/docx/fon
 import { writeDocx } from '../../../../lib/export/doc/docx/to-docx';
 import type { DrawingTheme } from '../../../../lib/ooxml/drawingml';
 import { IDENTITY_COLOR_MAP } from '../../../../lib/ooxml/drawingml';
-import { A_NS, C_NS, parseOoxml } from '../../../../lib/ooxml/ooxml';
+import { A_NS, C_NS, EMU_PER_PX, parseOoxml } from '../../../../lib/ooxml/ooxml';
 import { CHART_CONTENT_TYPE, readChart } from '../../../../lib/ooxml/ooxml-chart';
 import { seriesIdsByPlace } from '../../../../scripts/office-audit';
 import { sampleChartParts } from '../../../fixtures/chart-parts';
@@ -2726,14 +2726,22 @@ describe('docx writer — figures', () => {
                 'ContentType'
             ],
         ).toBe(CHART_CONTENT_TYPE);
-        const read = readChart(await part(zip, 'word/charts/chart1.xml'), { theme: CHART_THEME, data: 'cache' });
+        const read = readChart(await part(zip, 'word/charts/chart1.xml'), {
+            theme: CHART_THEME,
+            data: 'cache',
+            emuPerPx: EMU_PER_PX,
+        });
         expect('spec' in read && seriesIdsByPlace(read.spec)).toEqual(seriesIdsByPlace(sample));
     });
 
     test('an area chart is a Word area chart that reads back as its spec, its gap as zero', async () => {
         const sample = sampleChartSpec('area');
         const zip = await unzip(doc(p(chartNode(sampleChartParts('area')))));
-        const read = readChart(await part(zip, 'word/charts/chart1.xml'), { theme: CHART_THEME, data: 'cache' });
+        const read = readChart(await part(zip, 'word/charts/chart1.xml'), {
+            theme: CHART_THEME,
+            data: 'cache',
+            emuPerPx: EMU_PER_PX,
+        });
         const blanks = { ...sample.chart, blanks: 'zero' } as const;
         expect('spec' in read && seriesIdsByPlace(read.spec)).toEqual(seriesIdsByPlace({ ...sample, chart: blanks }));
     });

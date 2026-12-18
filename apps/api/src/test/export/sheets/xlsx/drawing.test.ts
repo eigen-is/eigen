@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+    DEFAULT_CHART_SERIES_STYLE,
     FLAT_CHART_LOOK,
     MAX_CHART_POINTS,
     newChartSpecParts,
@@ -493,6 +494,27 @@ describe('a picture', () => {
             [50 * EMU_PER_PX, 200 * EMU_PER_PX],
         ]);
         expect(placed(250)).toEqual(placed(90));
+    });
+
+    test('a chart of columns on both value axes, or of series all on the second, is counted as simplified', () => {
+        const sample = sampleChartSpec('column');
+        const lostFor = (...onRight: string[]) => {
+            const series = Object.fromEntries(
+                sample.data.series.map(({ id }) => [
+                    id,
+                    { ...DEFAULT_CHART_SERIES_STYLE, yAxis: onRight.includes(id) ? 'y2' : 'y' } as const,
+                ]),
+            );
+            const lost: CountedWarningCode[] = [];
+            const chart = { ...INLINE, ...newChartSpecParts({ ...sample, series }) };
+            drawingIn([summary({ charts: [chart] })], 1, noPictures(), (code) => lost.push(code));
+            return lost;
+        };
+        expect([lostFor(), lostFor('s-1'), lostFor('s-1', 's-2', 's-3')]).toEqual([
+            [],
+            ['charts-simplified'],
+            ['charts-simplified'],
+        ]);
     });
 
     test('a sheet of pictures only has a drawing, and one whose media is all missing none', () => {

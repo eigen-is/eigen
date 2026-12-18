@@ -17,7 +17,7 @@ import { XmlError } from '../../lib/core/xml';
 import type { DrawingTheme } from '../../lib/ooxml/drawingml';
 import { IDENTITY_COLOR_MAP } from '../../lib/ooxml/drawingml';
 import * as ooxml from '../../lib/ooxml/ooxml';
-import { A_NS, C_NS, MC_NS, parseOoxml } from '../../lib/ooxml/ooxml';
+import { A_NS, C_NS, EMU_PER_PX, MC_NS, parseOoxml } from '../../lib/ooxml/ooxml';
 import type { ChartHost, ChartRead } from '../../lib/ooxml/ooxml-chart';
 import {
     CHART_CONTENT_TYPE,
@@ -25,6 +25,7 @@ import {
     chartCost,
     chartPart,
     droppedChart,
+    hasColumnsOnBothAxes,
     readChart,
     readChartPartLook,
 } from '../../lib/ooxml/ooxml-chart';
@@ -87,7 +88,7 @@ function space(plot: string, { head = '<c:autoTitleDeleted val="0"/>', tail = LE
 function read(xml: string, data: Parameters<typeof readChart>[1]['data'] = 'cache'): ChartRead {
     const root = parseOoxml(xml);
     if (!root) throw new Error('no root');
-    return readChart(root, { theme, data });
+    return readChart(root, { theme, data, emuPerPx: EMU_PER_PX });
 }
 
 function spec(xml: string): ChartSpec {
@@ -479,11 +480,7 @@ describe('a chart with no spec', () => {
         });
     });
 
-    test('two chart groups, secondary axes or a log scale are no spec', () => {
-        const line = `<c:lineChart><c:grouping val="standard"/>${ser({ idx: 2, name: 'L', values: [1] })}</c:lineChart>`;
-        expect(read(space(bar() + line + AXES))).toEqual({ unsupported: { title: '', name: 'Combo' } });
-        const secondary = AXES.replace('</c:valAx>', '</c:valAx><c:valAx><c:axId val="3"/></c:valAx>');
-        expect(read(space(bar() + secondary))).toEqual({ unsupported: { title: '', name: 'Clustered Column' } });
+    test('a log scale is no spec', () => {
         const log = AXES.replace(
             '<c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/>',
             '<c:logBase val="10"/><c:orientation val="minMax"/></c:scaling><c:axPos val="l"/>',
@@ -502,7 +499,7 @@ describe('a chart with no spec', () => {
 });
 
 describe("the name of a chart with no spec, as PowerPoint's Insert Chart lists it", () => {
-    // Two value axes make any chart no spec, so a kind the reader draws can be named too.
+    // A second value axis no group names makes any chart no spec, so a kind the reader draws can be named too.
     const series = (extra = '') => `<c:ser><c:idx val="0"/><c:order val="0"/>${extra}</c:ser>`;
     const group = (local: string, options = '', extra = '', count = 1) =>
         `<c:${local}>${options}${Array.from({ length: count }, () => series(extra)).join('')}</c:${local}>`;
@@ -600,6 +597,351 @@ describe("the name of a chart with no spec, as PowerPoint's Insert Chart lists i
     });
 });
 
+describe('a combo', () => {
+    type GroupOver = { axis?: number; grouping?: string; dir?: string; options?: string };
+    // A chart group of these series on the category axis `axis` - 1 and the value axis `axis`.
+    const group = (local: string, series: string[], { axis = 2, grouping, dir, options = '' }: GroupOver = {}) =>
+        `<c:${local}>${dir ? `<c:barDir val="${dir}"/>` : ''}<c:grouping val="${grouping ?? 'standard'}"/>${series.join('')}${options}<c:axId val="${axis - 1}"/><c:axId val="${axis}"/></c:${local}>`;
+    const columns = (series: string[], over: GroupOver = {}) =>
+        group('barChart', series, { dir: 'col', grouping: 'clustered', ...over });
+    const lines = (series: string[], over?: GroupOver) => group('lineChart', series, over);
+    const areas = (series: string[], over?: GroupOver) => group('areaChart', series, over);
+    const one = (idx: number, over: Partial<Series> = {}) => ser({ idx, name: `S${idx}`, values: [1, 2, 3], ...over });
+
+    type AxisOver = { reversed?: boolean; deleted?: boolean; crosses?: string; inner?: string };
+    const category = (id: number, { reversed, deleted = id !== 1, inner = '' }: AxisOver = {}) =>
+        `<c:catAx><c:axId val="${id}"/><c:scaling><c:orientation val="${reversed ? 'maxMin' : 'minMax'}"/></c:scaling><c:delete val="${deleted ? 1 : 0}"/>${inner}<c:crossAx val="${id + 1}"/></c:catAx>`;
+    const value = (id: number, { crosses = '<c:crosses val="autoZero"/>', inner = '' }: AxisOver = {}) =>
+        `<c:valAx><c:axId val="${id}"/>${inner}<c:crossAx val="${id - 1}"/>${crosses}<c:crossBetween val="between"/></c:valAx>`;
+    const MAX = { crosses: '<c:crosses val="max"/>' };
+    const TWO_AXES = category(1) + value(2) + value(4, MAX) + category(3);
+    const typesOf = ({ chart, data, series }: ChartSpec) => [
+        chart.type,
+        ...data.series.map(({ id }) => series[id].type),
+    ];
+    const axesOf = ({ data, series }: ChartSpec) =>
+        Object.fromEntries(data.series.map(({ id }) => [id, series[id].yAxis]));
+    const refused = (plot: string) => expect('unsupported' in read(space(plot))).toBe(true);
+
+    test('groups on one value axis read as one chart, the series of them all in c:order, a column chart by any column', () => {
+        const read = spec(space(lines([one(1)]) + columns([one(2), one(0)]) + AXES));
+        expect(read.data.series.map(({ name }) => name)).toEqual(['S0', 'S1', 'S2']);
+        expect(typesOf(read)).toEqual(['column', null, 'line', null]);
+        expect(axesOf(read)).toEqual({ 'x-0': 'y', 'x-1': 'y', 'x-2': 'y' });
+        expect(typesOf(spec(space(areas([one(1)]) + lines([one(0)]) + AXES)))).toEqual(['line', null, 'area']);
+    });
+
+    test("each type keeps its own grouping, and each line its own group's markers and labels", () => {
+        const labels = '<c:dLbls><c:showVal val="1"/></c:dLbls>';
+        const read = spec(
+            space(
+                areas([one(0)], { grouping: 'percentStacked' }) +
+                    columns([one(1)], { grouping: 'stacked', options: labels }) +
+                    lines([one(2)], { options: '<c:marker val="1"/>' }) +
+                    lines([one(3)], { axis: 4, options: '<c:marker val="0"/>' }) +
+                    TWO_AXES,
+            ),
+        );
+        expect([read.plots.area.stacking, read.plots.column.stacking]).toEqual(['percent', 'stacked']);
+        const styles = read.data.series.map(({ id }) => read.series[id]);
+        expect(styles.map(({ labels }) => labels.visible)).toEqual([false, true, false, false]);
+        expect(styles.map(({ marker }) => marker.visible)).toEqual([null, null, true, null]);
+    });
+
+    test('a chart of groups without series is of its first group', () => {
+        expect(typesOf(spec(space(areas([]) + columns([]) + AXES)))).toEqual(['area']);
+    });
+
+    test('an only value axis is y for every group, whatever ids they name and wherever it stands', () => {
+        const plot = columns([one(0)], { axis: 12 }) + lines([one(1)], { axis: 22 });
+        for (const crosses of [MAX.crosses, '<c:crossesAt val="3"/>']) {
+            const read = spec(space(plot + category(1) + value(2, { crosses })));
+            expect(axesOf(read)).toEqual({ 'x-0': 'y', 'x-1': 'y' });
+        }
+    });
+
+    test("y2 is the value axis at the far end, which follows its own category axis' direction", () => {
+        const plot = columns([one(0)]) + lines([one(1)], { axis: 4 });
+        const both = (first: AxisOver, second: AxisOver, reversed = false) =>
+            axesOf(
+                spec(
+                    space(
+                        plot +
+                            category(1, { reversed }) +
+                            value(2, first) +
+                            category(3, { reversed }) +
+                            value(4, second),
+                    ),
+                ),
+            );
+        expect(both({}, MAX)).toEqual({ 'x-0': 'y', 'x-1': 'y2' });
+        // The first one listed is the far one.
+        expect(both(MAX, {})).toEqual({ 'x-0': 'y2', 'x-1': 'y' });
+        // A reversed category axis starts at the far end.
+        expect(both(MAX, {}, true)).toEqual({ 'x-0': 'y', 'x-1': 'y2' });
+        expect(both({}, MAX, true)).toEqual({ 'x-0': 'y2', 'x-1': 'y' });
+        // On one side both, the first listed is y.
+        expect(both({}, {})).toEqual({ 'x-0': 'y', 'x-1': 'y2' });
+        expect(both(MAX, MAX)).toEqual({ 'x-0': 'y', 'x-1': 'y2' });
+    });
+
+    const SECOND = '<c:crosses val="min"/>';
+    test.each<[string, string, ('y' | 'y2')[] | null]>([
+        [
+            'an axis crossing at min is the near one',
+            category(1) + value(2, MAX) + category(3) + value(4, { crosses: SECOND }),
+            ['y2', 'y'],
+        ],
+        [
+            'an axis that states no crosses is the near one',
+            category(1) + value(2, MAX) + category(3) + value(4, { crosses: '' }),
+            ['y2', 'y'],
+        ],
+        [
+            'two value axes share one category axis, whose direction both follow',
+            category(1, { reversed: true }) +
+                value(2) +
+                value(4, MAX).replace('<c:crossAx val="3"/>', '<c:crossAx val="1"/>'),
+            ['y2', 'y'],
+        ],
+        ['two value axes of one id are refused', category(1) + value(2) + value(2, MAX), null],
+        [
+            'a value axis without an id is refused',
+            category(1) + value(2) + value(4, MAX).replace('<c:axId val="4"/>', ''),
+            null,
+        ],
+    ])('%s', (_, axes, sides) => {
+        const answer = read(space(columns([one(0)]) + lines([one(1)], { axis: 4 }) + axes));
+        expect('spec' in answer ? Object.values(axesOf(answer.spec)) : null).toEqual(sides);
+    });
+
+    test('the category axis is the one the file shows, and of two hidden ones the one y crosses', () => {
+        const x = (shown: boolean) => {
+            const near = category(1, { deleted: !shown, inner: title('Near') });
+            const plot = columns([one(0)]) + lines([one(1)], { axis: 4 });
+            const read = spec(space(plot + category(3, { inner: title('Far') }) + near + value(2) + value(4, MAX)));
+            return [read.axes.x.title.text, read.axes.x.visible];
+        };
+        expect([x(true), x(false)]).toEqual([
+            ['Near', true],
+            ['Near', false],
+        ]);
+    });
+
+    test('each value axis reads its own title, format, bounds, visibility and gridlines', () => {
+        const format = (code: string, linked: number) => `<c:numFmt formatCode="${code}" sourceLinked="${linked}"/>`;
+        const cents = { values: [1, 2, 3], name: 'Cents' };
+        const second = one(1, cents).replace('<c:formatCode>General', '<c:formatCode>0.00');
+        const first = `<c:scaling><c:max val="9"/><c:min val="-1"/></c:scaling><c:majorGridlines/>${title('Left')}${format('#,##0', 0)}`;
+        const last = `<c:scaling><c:max val="1"/></c:scaling><c:delete val="1"/>${title('Right')}${format('0%', 1)}`;
+        const { axes } = spec(
+            space(
+                columns([one(0)]) +
+                    lines([second], { axis: 4 }) +
+                    category(1) +
+                    value(2, { inner: first }) +
+                    category(3) +
+                    value(4, { ...MAX, inner: last }),
+            ),
+        );
+        const scale = { reversed: null, placement: null };
+        expect(axes.y).toEqual({
+            title: { text: 'Left' },
+            visible: true,
+            gridlines: { visible: null },
+            labels: { format: '#,##0' },
+            scale: { ...scale, min: -1, max: 9 },
+        });
+        expect(axes.y2).toEqual({
+            title: { text: 'Right' },
+            visible: false,
+            gridlines: { visible: null },
+            labels: { format: '0.00' },
+            scale: { ...scale, min: null, max: 1 },
+        });
+        const lined = space(
+            columns([one(0)]) +
+                lines([one(1)], { axis: 4 }) +
+                category(1) +
+                value(2) +
+                category(3) +
+                value(4, { ...MAX, inner: '<c:majorGridlines/>' }),
+        );
+        const { y, y2 } = spec(lined).axes;
+        expect([y.gridlines.visible, y2.gridlines.visible]).toEqual([false, true]);
+    });
+
+    test("a 1904 chart shifts the dates of the axis whose format is a date's", () => {
+        const dated = one(1, { values: [42369] }).replace('<c:formatCode>General', '<c:formatCode>yyyy-mm-dd');
+        const plot = columns([one(0, { values: [5] })]) + lines([dated], { axis: 4 }) + TWO_AXES;
+        const { data } = spec(space(plot, { before: '<c:date1904 val="1"/>' }));
+        expect(data.series).toMatchObject([{ values: [5] }, { values: [42369 + 1462] }]);
+    });
+
+    test("the category names are the first by order that hold a label, else the first series' own", () => {
+        const empty = strRef('Sheet1!$D$2:$D$4', ['', ' ', '']);
+        const named = strRef('Sheet1!$E$2:$E$4', ['a', 'b', 'c']);
+        const plot = (cat: string) => space(lines([one(0, { cat: empty })]) + columns([one(1, { cat })]) + AXES);
+        expect(spec(plot(named)).data).toMatchObject({ categories: ['a', 'b', 'c'] });
+        expect(spec(plot(empty)).data).toMatchObject({ categories: ['', ' ', ''] });
+        const ranged = (cat: string) => {
+            const result = read(plot(cat), { ranges: () => 's1' });
+            return 'spec' in result && result.spec.data.source === 'range' && result.spec.data.categories?.column;
+        };
+        expect(ranged(named)).toEqual([4, 4]);
+        expect(ranged(empty)).toEqual([3, 3]);
+    });
+
+    test('a range chart takes the first labelled names it can follow, else the first it can follow, else its caches', () => {
+        const cells = (column: string, labels: string[] = []) => strRef(`Sheet1!$${column}$2:$${column}$4`, labels);
+        const defined = strRef('Regions', ['a', 'b', 'c']);
+        const named = (...cats: string[]) => {
+            const plot = columns(cats.map((cat, idx) => one(idx, { cat })));
+            const result = read(space(plot + AXES), { ranges: () => 's1' });
+            if (!('spec' in result)) throw new Error('refused');
+            const { data } = result.spec;
+            return data.source === 'range' ? data.categories?.column[0] : 'caches';
+        };
+        expect([
+            named(cells('D'), defined),
+            named(defined, cells('D'), cells('E', ['x', 'y', 'z'])),
+            named(defined),
+        ]).toEqual([3, 4, 'caches']);
+    });
+
+    test("an area's gap reads as zero beside no other type", () => {
+        expect(spec(space(areas([one(0)]) + areas([one(1)], { axis: 4 }) + TWO_AXES)).chart.blanks).toBe('zero');
+        expect(spec(space(areas([one(0)]) + columns([one(1)]) + AXES)).chart.blanks).toBe('gap');
+        expect(spec(space(areas([one(0)]) + lines([one(1)]) + AXES)).chart.blanks).toBe('gap');
+    });
+
+    test('columns on both value axes are told apart from columns on one, which Office does not overlap', () => {
+        const both = spec(space(columns([one(0)]) + columns([one(1)], { axis: 4 }) + TWO_AXES));
+        const mixed = spec(space(columns([one(0)]) + lines([one(1)], { axis: 4 }) + TWO_AXES));
+        expect([hasColumnsOnBothAxes(both), hasColumnsOnBothAxes(mixed)]).toEqual([true, false]);
+    });
+
+    const MIX = columns([one(0)]) + lines([one(1)], { axis: 4 });
+    const BAR = { dir: 'bar' };
+    test.each<[string, string]>([
+        ['a group of another kind', columns([one(0)]) + group('scatterChart', [one(1)]) + AXES],
+        ['a pie beside columns', columns([one(0)]) + group('pieChart', [one(1)]) + AXES],
+        ['two pies', group('pieChart', [one(0)]) + group('pieChart', [one(1)])],
+        [
+            'one type grouped two ways',
+            columns([one(0)]) + columns([one(1)], { axis: 4, grouping: 'stacked' }) + TWO_AXES,
+        ],
+        ['a stacked line', columns([one(0)]) + lines([one(1)], { grouping: 'stacked' }) + AXES],
+        ['a bar chart on its side with a line', columns([one(0)], BAR) + lines([one(1)]) + AXES],
+        ['a bar chart on its side with upright columns', columns([one(0)], BAR) + columns([one(1)]) + AXES],
+        [
+            'a bar chart on its side with a second value axis',
+            columns([one(0)], BAR) + columns([one(1)], { ...BAR, axis: 4 }) + TWO_AXES,
+        ],
+        ['a second value axis no group names', columns([one(0)]) + lines([one(1)]) + TWO_AXES],
+        ['a group that names no value axis', MIX + lines([one(2)], { axis: 8 }) + TWO_AXES],
+        ['a third value axis', MIX + TWO_AXES + value(6)],
+        [
+            'a reversed second value axis',
+            MIX +
+                category(1) +
+                value(2) +
+                category(3) +
+                value(4, { ...MAX, inner: '<c:scaling><c:orientation val="maxMin"/></c:scaling>' }),
+        ],
+        [
+            'a log second value axis',
+            MIX +
+                category(1) +
+                value(2) +
+                category(3) +
+                value(4, { ...MAX, inner: '<c:scaling><c:logBase val="10"/></c:scaling>' }),
+        ],
+        [
+            'one of two value axes placed at a value',
+            MIX + category(1) + value(2, { crosses: '<c:crossesAt val="2"/>' }) + category(3) + value(4, MAX),
+        ],
+        [
+            'category axes that run opposite ways',
+            MIX + category(1) + value(2) + category(3, { reversed: true }) + value(4, MAX),
+        ],
+        [
+            'a second category axis the file shows',
+            MIX + category(1) + value(2) + category(3, { deleted: false }) + value(4, MAX),
+        ],
+    ])('%s is no spec', (_, plot) => refused(plot));
+
+    test('a chart of more series than the limit over its groups is no spec, and names no kind', () => {
+        const half = (from: number) =>
+            Array.from({ length: MAX_CHART_SERIES / 2 + 1 }, (_, i) => one(from + i, { values: [1] }));
+        expect(read(space(columns(half(0)) + lines(half(20)) + AXES))).toEqual({
+            unsupported: { title: '', name: '' },
+        });
+    });
+
+    test('many groups, axes and ids read in one pass over each', async () => {
+        const count = 2000;
+        const many = (text: string) => text.repeat(count);
+        const xml = space(
+            `${many(lines([], { axis: 4 }))}${many(columns([]))}${many(category(5))}${category(1)}${value(2, { inner: many('<c:axPos val="l"/>') })}${value(4, { ...MAX, inner: many('<c:axPos val="r"/>') })}`,
+        );
+        const root = parseOoxml(xml);
+        if (!root) throw new Error('no root');
+        const limit = 100 * count;
+        const walked = await countCalls(
+            limit,
+            (count) => count(spyOn(ooxml, 'ooxmlElements'), (_, found) => found.length),
+            () => expect('spec' in readChart(root, { theme, data: 'cache', emuPerPx: EMU_PER_PX })).toBe(true),
+        );
+        expect(walked).toBeLessThan(limit);
+    });
+
+    describe('the width of its lines', () => {
+        const stroke = (emu: number | null, marker = '') =>
+            `<c:spPr><a:ln${emu === null ? '' : ` w="${emu}"`}><a:solidFill><a:srgbClr val="112233"/></a:solidFill></a:ln></c:spPr>${marker}`;
+        const hidden = '<c:spPr><a:ln w="28575"><a:noFill/></a:ln></c:spPr>';
+        const outlined = '<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr>';
+        const widths = (plot: string) => {
+            const root = parseOoxml(space(plot + AXES));
+            if (!root) throw new Error('no root');
+            const look = readChartPartLook(root, { theme, emuPerPx: EMU_PER_PX, host: 'xlsx' });
+            const { data, series } = spec(space(plot + AXES));
+            return [look.seriesStrokeWidth, ...data.series.map(({ id }) => series[id].line.widthPx)];
+        };
+        const lined = (...extras: string[]) => lines(extras.map((extra, idx) => one(idx, { extra })));
+
+        test("the look has the first drawn line's, and a line of another width or a hidden one its own", () => {
+            expect(widths(lined(stroke(19050), stroke(19050)))).toEqual([2, null, null]);
+            expect(widths(lined(stroke(19050), stroke(38100), stroke(null)))).toEqual([2, null, 4, 3]);
+            expect(widths(lined(hidden, stroke(19050)))).toEqual([2, 0, null]);
+        });
+
+        test('a chart of hidden lines alone has a look of no width', () => {
+            expect(widths(lined(hidden, hidden))).toEqual([0, null, null]);
+        });
+
+        test("a combo takes its line's, or its first column's when every line is hidden", () => {
+            const column = columns([one(0, { extra: outlined })]);
+            expect(widths(column + lines([one(1, { extra: stroke(38100) })]))).toEqual([4, null, null]);
+            expect(widths(column + lines([one(1, { extra: hidden })]))).toEqual([2, null, 0]);
+            // A column that states no outline leaves the width its axes draw at.
+            expect(widths(columns([one(0)]) + lines([one(1, { extra: hidden })]))).toEqual([1, null, 0]);
+        });
+
+        test("the widths are in the px of the chart's box", () => {
+            const root = parseOoxml(space(lined(stroke(19050), stroke(38100)) + AXES));
+            const read = root && readChart(root, { theme, data: 'cache', emuPerPx: EMU_PER_PX / 2 });
+            expect(read && 'spec' in read && read.spec.series['x-1'].line.widthPx).toBe(8);
+        });
+
+        test('a hidden line draws in the color of its markers', () => {
+            const fill = '<a:solidFill><a:srgbClr val="445566"/></a:solidFill>';
+            const marked = `${hidden}<c:marker><c:symbol val="circle"/><c:spPr>${fill}</c:spPr></c:marker>`;
+            expect(colors(spec(space(lined(marked, hidden) + AXES)))).toEqual(['#445566', ACCENTS[1]]);
+        });
+    });
+});
+
 describe('the data from the caches', () => {
     test('a missing point is null, a point past ptCount is dropped and a non-number is null', () => {
         const values = `<c:numCache><c:ptCount val="4"/><c:pt idx="0"><c:v>1</c:v></c:pt><c:pt idx="2"><c:v>x</c:v></c:pt><c:pt idx="3"><c:v>4</c:v></c:pt><c:pt idx="9"><c:v>9</c:v></c:pt></c:numCache>`;
@@ -657,12 +999,12 @@ describe('the data from the caches', () => {
             space(`<c:lineChart><c:grouping val="standard"/>${series.join('')}${filler}</c:lineChart>${AXES}`),
         );
         if (!root) throw new Error('no root');
-        // The read walks the group's 200,000 children five times. Its marker flag looked up again for each of the 32
+        // The read walks the group's 200,000 children six times. Its marker flag looked up again for each of the 32
         // series walked them 37 times.
         const walked = await countCalls(
             2_700_000,
             (count) => count(spyOn(ooxml, 'ooxmlElements'), (_, found) => found.length),
-            () => expect('spec' in readChart(root, { theme, data: 'cache' })).toBe(true),
+            () => expect('spec' in readChart(root, { theme, data: 'cache', emuPerPx: EMU_PER_PX })).toBe(true),
         );
         expect(walked).toBeLessThan(2_700_000);
     });

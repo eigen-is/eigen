@@ -2,7 +2,7 @@
 
 This is the backlog for chart kinds and chart features: what Office files hold that Eigen can't draw yet, in the order to add it, and where Eigen draws a chart it does read unlike Office or Google. [CHARTS.md](CHARTS.md) describes how charts work today. Data-loss bugs and work shared across apps are in [ROADMAP.md](ROADMAP.md).
 
-Eigen draws five kinds: column, bar, line, area and pie, with column, bar and area stacked or 100% stacked, and combos of columns, lines and areas on one or two value axes. A bar chart is a column chart on its side (`chart.orientation`), so bar options live once, on `plots.column`. `readChart` (`apps/api/src/lib/ooxml/ooxml-chart.ts`) reads 3-D bar, line, area and pie flat, and brings every other chart in as "<Name> chart not imported" with its title. That includes a combo, a second value axis, a log or reversed value axis and a stacked line. A chartex part (`cx:`, Excel 2016's waterfall, treemap and the rest) has no reader at all.
+Eigen draws five kinds: column, bar, line, area and pie, with column, bar and area stacked or 100% stacked, and combos of columns, lines and areas on one or two value axes. A bar chart is a column chart on its side (`chart.orientation`), so bar options live once, on `plots.column`. `readChart` (`apps/api/src/lib/ooxml/ooxml-chart.ts`) reads 3-D bar, line, area and pie flat, and brings every other chart in as "<Name> chart not imported" with its title. That includes a log or reversed value axis, a stacked line and the combos the spec can't draw as Office does ([CHARTS.md](CHARTS.md#a-combo-reads-its-groups-as-one-chart-and-finds-y2-by-the-side-it-stands-on)). A chartex part (`cx:`, Excel 2016's waterfall, treemap and the rest) has no reader at all.
 
 ## Order to add them
 
@@ -10,18 +10,17 @@ Ranked by how many corpus files hold one (xlsx, docx and pptx together; files, n
 
 | # | What | Files (xlsx / docx / pptx) | Effort | Notes |
 |---|---|---|---|---|
-| 1 | **Second value axis and combo** (column plus line is the usual pair) | 17 with a second axis (13 / 3 / 1), 27 with a combo (16 / 3 / 8), scatter and bubble not counted | L | Eigen draws both and the chart panel makes them ([CHARTS.md § A plot draws layers](CHARTS.md#a-plot-draws-layers-each-on-its-own-value-axis)). What is left is Office's reader and writer: an import still drops these charts whole, so this brings back the most charts. |
-| 2 | **Scatter** | 32 (18 / 4 / 10) | M | A new kind with a numeric x axis; the line renderer and its ticks carry over. |
-| 3 | **Doughnut** | 6 (2 / 1 / 3) | S | A pie with an inner radius. |
-| 4 | **Bubble** | 9 (3 / 0 / 6) | S | Scatter plus a size per point, once scatter is in. |
-| 5 | **Radar** | 9 (3 / 2 / 4) | M | A new polar layout. |
-| 6 | **Trendline** | 5 (4 / 0 / 1) | S | A linear fit, once scatter is in. Lost without a note today. |
-| 7 | **Stacked and 100% line** | 3 (2 / 0 / 1) | S | The stacking the bars have: a `stacking` on `plots.line`, which has none yet. |
-| 8 | **Pie of pie, bar of pie** | 6 (5 / 1 / 0) | M | |
-| 9 | **Waterfall** (chartex) | 7 (1 / 4 / 2) | M | A stacked column with an invisible base, plus the first `cx:` reader. |
-| 10 | **The other chartex kinds**: box and whisker, funnel, treemap, sunburst, region map | 5, 4, 3, 3, 1 | L each | A new layout each. |
-| 11 | **Stock, surface** | 3 (docx), 4 | M each | |
-| 12 | **Log-scale value axis** | Not counted | S–M | A `c:logBase` brings the chart in as not imported today. |
+| 1 | **Scatter** | 32 (18 / 4 / 10) | M | A new kind with a numeric x axis; the line renderer and its ticks carry over. |
+| 2 | **Doughnut** | 6 (2 / 1 / 3) | S | A pie with an inner radius. |
+| 3 | **Bubble** | 9 (3 / 0 / 6) | S | Scatter plus a size per point, once scatter is in. |
+| 4 | **Radar** | 9 (3 / 2 / 4) | M | A new polar layout. |
+| 5 | **Trendline** | 5 (4 / 0 / 1) | S | A linear fit, once scatter is in. Lost without a note today. |
+| 6 | **Stacked and 100% line** | 3 (2 / 0 / 1) | S | The stacking the bars have: a `stacking` on `plots.line`, which has none yet. |
+| 7 | **Pie of pie, bar of pie** | 6 (5 / 1 / 0) | M | |
+| 8 | **Waterfall** (chartex) | 7 (1 / 4 / 2) | M | A stacked column with an invisible base, plus the first `cx:` reader. |
+| 9 | **The other chartex kinds**: box and whisker, funnel, treemap, sunburst, region map | 5, 4, 3, 3, 1 | L each | A new layout each. |
+| 10 | **Stock, surface** | 3 (docx), 4 | M each | |
+| 11 | **Log-scale value axis** | Not counted | S–M | A `c:logBase` brings the chart in as not imported today. |
 
 A new field nests inside a part the spec already stores, a per-series field in its series and a per-chart one in its axis, and a default that depends on the type is stored as `null` ([CHARTS.md § A stored spec follows six design rules](CHARTS.md#a-stored-spec-follows-six-design-rules)).
 
@@ -62,7 +61,7 @@ Ranked by what a user notices, from a study of how ECharts, Chart.js, Plotly, Ve
 
 - **Edit data: embed the Sheets grid** (M–L (about 4–5 days)): The chart Edit data dialog is its own grid in Sheets' look and keys (`packages/ui/src/components/charts/chart-data-dialog.tsx`, [CHARTS.md](CHARTS.md#edit-data-looks-and-types-like-eigen-sheets)): a second keyboard model with no undo, fill handle, column resize or formulas. A probe that mounted a one-sheet Workbook in the dialog worked. First: the keystroke after a Delete is dropped inside the Radix dialog (likely its focus trap against `cellInput.focus()`; no root cause yet). The sheet's module-global copy state (`state/modules/clipboard.ts`) and `document` listeners let the main grid take the dialog's copy. Escape mid-edit closes the dialog until `WorkbookInstance` answers `isEditing()`. On Save only numbers and labels survive: formulas flatten, and formats, filters, images and comments go. The cell menu needs an allow-list; touch is unverified. [PROPOSAL_CHART_SHEETS.md](proposals/PROPOSAL_CHART_SHEETS.md) builds on this: a sheet of its own per chart, inside the document, so formulas stay.
 
-- **Office charts: Edit Data** ([CHARTS.md](CHARTS.md#a-docx-or-pptx-chart-carries-its-numbers-in-a-workbook-of-its-own)) (S–M): Edit Data on a docx or pptx chart is unverified in desktop Word, PowerPoint and Office for the web. Open an exported doc and deck with every chart kind in desktop Office: each draws, and Edit Data opens and redraws. Hatch, gradient and dash are row 11 of [Drawing as Office and Google do](#drawing-as-office-and-google-do).
+- **Office charts: Edit Data** ([CHARTS.md](CHARTS.md#a-docx-or-pptx-chart-carries-its-numbers-in-a-workbook-of-its-own)) (S–M): Edit Data on a docx or pptx chart is unverified in desktop Word, PowerPoint and Office for the web. Open an exported doc and deck with every chart kind, a combo on two value axes among them, in desktop Office: each draws, and Edit Data opens and redraws. Hatch, gradient and dash are row 11 of [Drawing as Office and Google do](#drawing-as-office-and-google-do).
 
 - **Skip hidden rows and columns (Excel/Google default)** (S–M): `resolveRangeChartData` (`packages/sheet/src/engine/chart-data.ts`) plots hidden rows and columns, so a chart over a filtered table shows the filtered-out rows. Skip what `config.rowhidden` and `colhidden` hide, with a spec field (Excel's `c:plotVisOnly`) carried by the chart panel's Setup and the xlsx writer. The help-center article says hidden cells are included for now.
 
