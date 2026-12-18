@@ -350,3 +350,21 @@ test("the size in an unsized heading is the heading's drawn size, a sized run it
     computed.mockRestore();
     heading.destroy();
 });
+
+// The link dialog edits a link from either end too, so Remove link is there.
+test('a caret at either end of a link is on the link', async () => {
+    const linked = new Editor({
+        extensions: getDocExtensions(),
+        content: '<p>see <a href="https://eigen.is">docs</a> now</p>',
+    });
+    ({ unmount } = await renderInDocument(createElement(Probe, { of: linked })));
+    const at: boolean[] = [];
+    for (const pos of [4, 5, 7, 9, 10]) {
+        await act(async () => linked.commands.setTextSelection(pos));
+        at.push(seen.at(-1)?.link ?? false);
+    }
+    expect(at).toEqual([false, true, true, true, false]);
+    await unmount();
+    unmount = async () => {};
+    linked.destroy();
+});

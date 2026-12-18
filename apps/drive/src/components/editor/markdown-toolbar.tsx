@@ -291,11 +291,13 @@ export function MarkdownToolbarButtons({ editor, sourceMode, onToggleSource }: M
     );
 }
 
-// With the caret inside a link, the whole link gets the new address.
+// With the caret inside a link, the whole link gets the new address, and the caret stays, as the next key would replace
+// a link left selected.
 function promptForLink(editor: Editor) {
     const url = window.prompt('URL');
     if (!url) return;
+    const { to } = editor.state.selection;
     const chain = editor.chain().focus();
-    if (editor.isActive('link')) chain.extendMarkRange('link');
-    chain.setLink({ href: url }).run();
+    if (editor.isActive('link')) chain.extendMarkRange('link').setLink({ href: url }).setTextSelection(to).run();
+    else chain.setLink({ href: url }).run();
 }

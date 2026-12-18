@@ -8,8 +8,8 @@ import { webLinkHref } from '@workspace/lib/validation';
 import type { MenuSectionsProps } from '@workspace/ui/components/context-menu';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { Copy, ExternalLink, Pencil, Unlink } from 'lucide-react';
-import type { DocLink } from './link-dialog';
-import { linkAt } from './link-dialog';
+import type { DocLink } from './link-at';
+import { linkAt } from './link-at';
 
 export function linkAtPointer(editor: Editor, event: MouseEvent): DocLink | null {
     const onLink = event.target instanceof Element && event.target.closest('a') != null;
@@ -17,7 +17,6 @@ export function linkAtPointer(editor: Editor, event: MouseEvent): DocLink | null
     return at ? linkAt(editor, at.pos) : null;
 }
 
-// onEdit opens the link dialog on the link.
 export function linkMenuSections(editor: Editor, link: DocLink, onEdit: () => void): MenuSectionsProps {
     const opens = webLinkHref(link.href);
     return {
