@@ -5,42 +5,50 @@ type: how-to
 tags: [sheets, data-validation, dropdown, rules]
 related: [sheets/enter-and-edit-data, sheets/conditional-formatting]
 order: 50
-updated: 2026-12-13
+updated: 2026-12-18
 ---
 
 Data validation controls what goes into a cell. Add a dropdown so people pick from a fixed set of options, or a rule that checks a number, a date, or a piece of text.
 
+You make and change rules in a panel beside the grid.
+
 ## Add a dropdown list
 
 1. Select the cells.
-2. Open the **Data** menu and click **Data validation**.
-3. Under **Validation condition**, choose **Drop-down list**.
-4. Type the options separated by commas, such as `Yes,No,Maybe`. To use the values in other cells, click the grid icon next to the field and select them.
-5. Tick **Allow multiple selection** if people may pick more than one option.
-6. Click **Apply**.
+2. Open **Data → Data validation**. If the cells already have a rule, the panel shows the list of rules: click **Add rule** (the plus) at the top.
+3. Under **Criteria**, keep **Drop-down**. If the cells already hold values, those are filled in as the options.
+4. Type one option per line. Press **Enter** or click **Add another item** for the next one, or paste a list. To use the values in other cells, choose **Drop-down (from a range)** instead, click in **Options from range**, and select them on the grid.
+5. Tick **Allow multiple selections** if people may pick more than one option.
+6. Click **Done**.
 
 The cell shows a small arrow at its right edge. Click it to open the list.
 
 ## Add a rule
 
 1. Select the cells and open **Data → Data validation**.
-2. Under **Validation condition**, choose what the cells should hold: **Number**, **Whole number**, **Decimal number**, **Text length**, **Text**, or **Date**.
-3. Choose a condition, such as **Between** or **Equal to**, and enter the values to compare with.
-4. Click **Apply**.
+2. Under **Criteria**, choose what the cells should hold: **Number**, **Whole number**, **Decimal number**, **Text**, **Text length**, or **Date**.
+3. Choose a **Condition**, such as **Between** or **Equal to**, and enter the values to compare with.
+4. Click **Done**.
 
-To turn cells into tick boxes, choose **Checkbox**. See [Add tick boxes to cells](/support/sheets/tick-boxes).
+If cells already hold values that break the rule, the panel says how many. Click **Show** to go to the next one.
+
+To turn cells into tick boxes, see [Add tick boxes to cells](/support/sheets/tick-boxes).
 
 ## Choose what happens to a wrong value
 
-Two options at the bottom of the dialog apply to every rule:
+Every rule has these two settings:
 
-- **Prohibit input when input data is invalid** refuses a value that fails the rule. Without it, the value is kept and its cell shows a red triangle in the top-left corner. Select the cell to see what the rule expects.
-- **Show prompt when the cell is selected** shows a hint when someone selects the cell. Write the hint in the field that appears.
+- **If the data is invalid**: **Reject the input** refuses a value that fails the rule. With **Show a warning**, the value is kept and its cell shows a red triangle in the top-left corner. Select the cell to see what the rule expects.
+- **Show help text for a selected cell** shows a hint when someone selects the cell. Write it under **Help text**.
 
-## Remove a rule
+## Change or remove a rule
 
-1. Select the cells.
-2. Open **Data → Data validation**.
-3. Click the trash icon (**Remove validation**) in the bottom-left corner.
+**Data → Data validation** lists every rule on the sheet when the selected cells have one. From a new rule, click the back arrow to get to the list. Rules on the selected cells are marked.
+
+- **Change a rule**: click it, make your changes, and click **Done**.
+- **Remove a rule from some cells**: click it, and change **Apply to range** so it leaves those cells out. Drag on the grid or type the range, with a comma between several ranges, such as `B2:B6, B9:B20`.
+- **Delete a rule**: point at it and click the trash icon (**Delete rule**). **Remove all** deletes every data validation rule on the sheet.
+
+The values in the cells stay. A cell has one rule at a time, so a new rule on the same cells replaces the old one there.
 
 Copied cells take their rules along when you paste them in the same browser tab.

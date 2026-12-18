@@ -5,34 +5,43 @@ type: how-to
 tags: [sheets, formatting, conditional formatting, color]
 related: [sheets/format-cells]
 order: 70
-updated: 2026-12-13
+updated: 2026-12-18
 ---
 
 Conditional formatting colors a cell when its value meets a rule you set. Highlight values above a threshold, pick out duplicates, or shade a range by the spread of its values.
 
+You make and change rules in a panel beside the grid. The cells show a rule while you edit it, and nothing is saved until you click **Done**.
+
 ## Highlight cells that match a rule
 
 1. Select the cells.
-2. Open **Format → Conditional formatting → Highlight cell rules** and choose a condition, such as **Greater than**, **Text contains**, or **Duplicate value**.
-3. Enter the value to compare with. To compare with another cell, start with `=`, such as `=B1`. Write `=$B$1` to compare every selected cell with that same cell.
-4. Tick **Text color** or **Cell color**, and click the swatch next to it to pick a color.
-5. Click **Apply**.
+2. Open **Format → Conditional formatting**. If the cells already have a rule, the panel shows the list of rules: click **Add rule** (the plus) at the top.
+3. Keep **Highlight**, and choose a condition under **Format cells if**, such as **Greater than**, **Text contains**, or **Duplicate value**.
+4. Enter the value to compare with. To compare with another cell, start with `=`, such as `=B1`. Write `=$B$1` to compare every cell with that same cell.
+5. Under **Style**, click a ready style, or pick your own **Text color** and **Fill**.
+6. Click **Done**.
+
+To change which cells the rule covers, click in **Apply to range** and drag on the grid, or type the range. Separate several ranges with a comma, such as `B2:B6, D2:D6`.
 
 ## Highlight the top or bottom values
 
-**Item selection rules**, in the same menu, highlights the **Top 10**, the **Last 10%**, or the cells **Above average** or **Below average**. For a top or bottom rule, change the number in the dialog to highlight more or fewer cells. Then set the colors and click **Apply**.
+Choose **Top and bottom** in the panel. Under **Format cells if**, pick **Top**, **Bottom**, **Top percent**, or **Bottom percent** and enter how many, or pick **Above average** or **Below average**.
 
 ## Shade cells by value
 
-Select a range, open **Format → Conditional formatting**, and pick a preset:
-
-- **Color scale** shades the cells with a gradient: one color for high values, another for low ones.
+- **Color scale** shades the cells with a gradient, from a color for the lowest value to one for the highest. **Reverse** swaps them.
 - **Data bar** draws a bar inside each cell that grows with its value.
 
-The cells change straight away.
+Click a ready set of colors, or pick each color yourself.
 
-## View and delete rules
+## Use a formula
 
-**Format → Conditional formatting → Manage rules** lists every rule on the sheet, with a color preview and the range it applies to. To delete a rule, click the trash icon next to it, then **Delete**.
+Choose **Formula** to color cells by a formula of your own, for example to color a whole row by the value in one of its columns. Write the formula for the first cell of the range. With the range `A1:D20`, `=$A1>10` colors every row whose column A holds more than 10.
 
-To remove all conditional formatting from the sheet, choose **Format → Conditional formatting → Delete rule → Delete sheet rules**.
+## Change, reorder, or delete rules
+
+**Format → Conditional formatting** lists every rule on the sheet when the selected cells have one. From a new rule, click the back arrow to get to the list. Rules on the selected cells are marked, and pointing at a rule outlines its cells on the grid.
+
+- **Change a rule**: click it.
+- **Reorder rules**: point at a rule and click **Move up** or **Move down**. Where two rules clash on a cell, the top one wins.
+- **Delete a rule**: point at it and click the trash icon (**Delete rule**). **Remove all** deletes every conditional formatting rule on the sheet.
