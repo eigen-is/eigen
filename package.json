@@ -1,6 +1,6 @@
 {
   "name": "eigen",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "repository": "https://github.com/eigen-is/eigen",
   "type": "module",

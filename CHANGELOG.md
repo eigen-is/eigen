@@ -4,6 +4,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-18
+
+A team gets its own email address: its mail goes to every member, or into one shared mailbox that the team reads and answers together. Mail can answer people for you while you're away, and Drive downloads a whole folder as one zip. Admins can lock a person out without deleting anything, and read who signed in and what admins changed. Repeating events in Calendar work better, and large mailboxes, drives and documents are faster. This release fixes several security issues, so update soon, and everyone signs in once more afterwards.
+
 ### Added
 
 - **Security log** — Eigen logs sign-ins with their IP and browser, refused mail, calendar and file app sign-ins, password and 2FA changes, and admin actions. Admins read it a day at a time under **Security log** in Admin, and the owner keeps it 30 to 365 days in **Settings**. Thanks to [Tobias Sattler](https://github.com/seitsu)

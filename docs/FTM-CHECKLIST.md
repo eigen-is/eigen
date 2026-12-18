@@ -136,7 +136,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 
 ## Supplier
 
-Eigen is open-source software, MIT licensed, that an organisation hosts itself or has a hosting partner run. Most of these rows ask about a supplier, and the Eigen project is not one: there is no hosted offering, no paid support and no contract. The first commit is from 7 March 2025, the latest release is 0.5.1, and nearly every commit is by one maintainer, who builds it in their spare time. A hosting partner could take on the SLA, support, DPA and certification rows; the project rows 40 to 42 stay as they are.
+Eigen is open-source software, MIT licensed, that an organisation hosts itself or has a hosting partner run. Most of these rows ask about a supplier, and the Eigen project is not one: there is no hosted offering, no paid support and no contract. The first commit is from 7 March 2025, the latest release is 0.5.2, and nearly every commit is by one maintainer, who builds it in their spare time. A hosting partner could take on the SLA, support, DPA and certification rows; the project rows 40 to 42 stay as they are.
 
 | # | Requirement | Eigen | What is there, what is missing | Plan |
 |---|---|---|---|---|
