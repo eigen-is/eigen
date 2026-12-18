@@ -10,10 +10,9 @@ import { FormShell } from '@workspace/ui/components/form-shell';
 import { InputGroupButton } from '@workspace/ui/components/input-group';
 import { TextField } from '@workspace/ui/components/text-field';
 import { Grid3x3 } from 'lucide-react';
-import { useContext, useEffect, useRef, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useState } from 'react';
 import { usePickingRange } from '../../hooks/usePickingRange';
-import { isLinkValid, rangeLabel } from '../../state';
+import { isLinkValid } from '../../state';
 
 type CellRangeDialogProps = {
     value: string;
@@ -22,28 +21,12 @@ type CellRangeDialogProps = {
 };
 
 export function CellRangeDialog({ value, onConfirm, onCancel }: CellRangeDialogProps) {
-    const { context } = useContext(WorkbookContext);
     const [rangeText, setRangeText] = useState(value);
-    usePickingRange(true);
+    // Without a sheet of its own, as a link is followed from any sheet, so its text always names the sheet.
+    usePickingRange({ picking: true, several: false, onPick: setRangeText });
 
     // Only a typed range can be malformed, never one picked on the grid.
     const validity = isLinkValid('cellrange', rangeText);
-
-    // The picker opens on the stored range, such as an existing link's. The sync below skips its mount pass, which
-    // would overwrite that with the grid's selection before the user picks anything.
-    const skipFirstSync = useRef(true);
-
-    // biome-ignore lint/correctness/useExhaustiveDependencies: only re-syncs when the selection changes; rangeLabel reads `context` directly
-    useEffect(() => {
-        if (skipFirstSync.current) {
-            skipFirstSync.current = false;
-            return;
-        }
-        if (!context.selections) return;
-        const range = context.selections[context.selections.length - 1];
-        // A link is followed from any sheet, so its text always names the sheet.
-        setRangeText(rangeLabel(context, context.currentSheetId, range, ''));
-    }, [context.selections]);
 
     return (
         <>
@@ -72,7 +55,7 @@ export function CellRangeDialog({ value, onConfirm, onCancel }: CellRangeDialogP
     );
 }
 
-// The grid button at the end of a range's field, which calls for the picker.
+// The grid button at the end of a range's field, which starts a pick.
 export function PickRangeButton({ label, onPick }: { label: string; onPick: () => void }) {
     return (
         <InputGroupButton size="icon-xs" aria-label={label} onClick={onPick}>

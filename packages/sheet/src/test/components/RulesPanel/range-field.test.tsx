@@ -39,7 +39,7 @@ const SPECS: SheetSpec[] = [
     { id: 's2', name: 'Two' },
 ];
 
-type Options = { several?: boolean; startsActive?: boolean; isMobile?: boolean };
+type Options = { several?: boolean; isMobile?: boolean };
 
 const NEW_LINK = createElement(LinkEditDialog, {
     link: {
@@ -60,7 +60,7 @@ type Host = { hide?: (hidden: boolean) => void; openLink?: () => void };
 // A rule's two range fields in a panel's column with a button after them, and a find bar outside the column.
 function Form({ options, host }: { options: Options; host: Host }) {
     const layout = useContext(LayoutContext);
-    const { isMobile = false, several = true, startsActive } = options;
+    const { isMobile = false, several = true } = options;
     const [text, setText] = useState('D4');
     const [source, setSource] = useState('');
     const [hidden, setHidden] = useState(false);
@@ -77,7 +77,6 @@ function Form({ options, host }: { options: Options; host: Host }) {
             value: text,
             onChange: setText,
             several,
-            startsActive,
         }),
         createElement(RangeField, {
             ...shared,
@@ -159,8 +158,9 @@ test('a press leaves a field that is not active as it is', async () => {
     expect(grid.context().pickingRange).toBeUndefined();
 });
 
-test('a field that starts active follows at once, and a header picks its whole line', async () => {
-    const grid = await mount({ startsActive: true });
+test('a press on a header picks its whole line', async () => {
+    const grid = await mount();
+    await grid.focus(grid.field);
     expect(grid.field.value).toBe('D4');
     await grid.pressColumn(1);
     expect(grid.field.value).toBe('B:B');
@@ -180,7 +180,8 @@ test('a field of one range takes the last, and names another sheet', async () =>
 });
 
 test('a field of several ranges ignores another sheet', async () => {
-    const grid = await mount({ startsActive: true });
+    const grid = await mount();
+    await grid.focus(grid.field);
     await grid.pressCell(2, 1);
     await grid.open('s2');
     await grid.pressCell(4, 4);
@@ -191,7 +192,8 @@ test('a field of several ranges ignores another sheet', async () => {
 });
 
 test('another control of the panel ends the pick, and a second range field takes it over', async () => {
-    const grid = await mount({ startsActive: true });
+    const grid = await mount();
+    await grid.focus(grid.field);
     await grid.focus(grid.source);
     expect(grid.context().pickingRange).toBe(true);
     await grid.pressCell(2, 1);
@@ -254,7 +256,8 @@ test("a link's range picker that closes leaves a field the next focus picks in a
 });
 
 test('the hint and every field stay in their place as the pick ends, or the press that ends it would miss', async () => {
-    const grid = await mount({ startsActive: true });
+    const grid = await mount();
+    await grid.focus(grid.field);
     const column = grid.find('[data-slot="detail-column"]');
     const drawn = () => [...column.querySelectorAll('[data-slot]')].map((part) => part.getAttribute('data-slot'));
     const before = drawn();
@@ -284,7 +287,8 @@ test("a peer's row resize leaves a typed range", async () => {
 });
 
 test('a hidden field picks nothing, and goes on with what it held once it is back', async () => {
-    const grid = await mount({ startsActive: true });
+    const grid = await mount();
+    await grid.focus(grid.field);
     await grid.pressCell(2, 1);
     await grid.hide(true);
     expect(grid.context().pickingRange).toBeUndefined();
@@ -297,7 +301,8 @@ test('a hidden field picks nothing, and goes on with what it held once it is bac
 });
 
 test('a phone field only types', async () => {
-    const grid = await mount({ startsActive: true, isMobile: true });
+    const grid = await mount({ isMobile: true });
+    await grid.focus(grid.field);
     expect(grid.context().pickingRange).toBeUndefined();
     expect(grid.container.querySelector('[aria-label="Select cell range"]')).toBeNull();
     expect(grid.container.querySelector('[data-slot="field-description"]')).toBeNull();

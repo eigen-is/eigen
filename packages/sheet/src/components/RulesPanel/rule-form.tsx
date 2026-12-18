@@ -122,7 +122,6 @@ export function RuleForm({
                                 problem={problem?.field === 'ranges' ? problem.message : undefined}
                                 sheetId={sheetId}
                                 several
-                                startsActive={isNew}
                                 hidden={hidden}
                             />
                             {children}

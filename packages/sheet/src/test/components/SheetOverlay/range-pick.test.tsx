@@ -39,7 +39,7 @@ const SHEET: SheetSpec = {
 };
 
 function Picker({ picking }: { picking: boolean }) {
-    usePickingRange(picking);
+    usePickingRange({ picking, several: false, onPick: () => {} });
     return createElement('input', { 'aria-label': 'Range' });
 }
 
