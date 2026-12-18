@@ -141,11 +141,14 @@ export function conditionDraft(ctx: Context, rule: Readonly<ConditionalFormatRec
 }
 
 // A formula rule's formula, with its =, as it reads at the rule's first cell. Text that never parsed is as it was typed.
-export function ruleFormula(ctx: Context, { ranges, conditionValue }: Readonly<DefaultRuleRecord>): string {
+export function ruleFormula(
+    { book }: Pick<Context, 'book'>,
+    { ranges, conditionValue }: Readonly<DefaultRuleRecord>,
+): string {
     const key = String(conditionValue[0]);
     const tree = parseStored(key);
     const [[row, column]] = ranges;
-    return 'reason' in tree ? key.slice(1) : printA1(tree, row, column, (id) => ctx.book.sheet(id)?.fields.name);
+    return 'reason' in tree ? key.slice(1) : printA1(tree, row, column, (id) => book.sheet(id)?.fields.name);
 }
 
 // The rule a draft makes on the context's sheet, or why it can't be saved. `held` is the rule the draft edits.

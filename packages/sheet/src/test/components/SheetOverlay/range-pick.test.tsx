@@ -42,6 +42,9 @@ function Picker({ picking }: { picking: boolean }) {
     return createElement('input', { 'aria-label': 'Range' });
 }
 
+// Compared here, as a failed toBe on elements prints the whole document.
+const focused = (element: Element | null) => document.activeElement === element;
+
 async function mount(picking = true) {
     const grid = await mountWorkbook([SHEET], () => createElement(Picker, { picking }));
     const field = grid.find('input[aria-label="Range"]');
@@ -76,7 +79,7 @@ test.each([
     await grid.pressCell(4, 4);
     await grid.pressCell(0, column, glyph(grid, column));
     expect(grid.selected()).toBe(cell);
-    expect(document.activeElement).toBe(grid.field);
+    expect(focused(grid.field)).toBe(true);
     expect(grid.batches).toEqual([]);
     expect(grid.context().validationListOpen).toBe(false);
     expect(grid.context().filterContextMenu).toBeUndefined();
@@ -95,7 +98,7 @@ test('a double click opens no editor', async () => {
     await grid.pressCell(2, 0);
     await grid.send('.sheet-cell-table', 'dblclick', grid.at(2, 0));
     expect(grid.context().editingCellPosition).toEqual([]);
-    expect(document.activeElement).toBe(grid.field);
+    expect(focused(grid.field)).toBe(true);
 });
 
 test('a header press selects its line, and the corner the sheet', async () => {
@@ -106,7 +109,7 @@ test('a header press selects its line, and the corner the sheet', async () => {
     expect(grid.selected()).toBe('2:2');
     const corner = await grid.send('.sheet-left-top', 'mousedown', {});
     expect(corner.defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(grid.field);
+    expect(focused(grid.field)).toBe(true);
 });
 
 test('a drag selects a range, and a Cmd-click adds one', async () => {
@@ -115,7 +118,7 @@ test('a drag selects a range, and a Cmd-click adds one', async () => {
     expect(grid.selected()).toBe('B2:C5');
     await grid.pressCell(6, 0, { metaKey: true });
     expect(grid.selected()).toBe('B2:C5, A7');
-    expect(document.activeElement).toBe(grid.field);
+    expect(focused(grid.field)).toBe(true);
 });
 
 test('a right press selects the cell and opens no menu', async () => {

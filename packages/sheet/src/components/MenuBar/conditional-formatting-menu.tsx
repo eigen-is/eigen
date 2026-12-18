@@ -16,11 +16,12 @@ import type { ConditionRuleType } from '../../state';
 import { BAR_PRESETS, SCALE_PRESETS } from '../../state';
 import { addPresetRule } from '../../state/writers/data';
 import { deleteRules } from '../../state/writers/rules';
-import { ConditionRules, RULE_COPY } from '../ConditionFormat/ConditionRules';
+import { ConditionRules } from '../ConditionFormat/ConditionRules';
 import { ManageRules } from '../ConditionFormat/ManageRules';
+import { CONDITION_LABELS } from '../RulesPanel/rule-summary';
 
-// The label is RULE_COPY's, so the menu row and the dialog it opens can't drift. The hint is the short text the row
-// shows after the label.
+// The label is CONDITION_LABELS', so the menu row and the dialog it opens can't drift. The hint is the short text the
+// row shows after the label.
 type ConditionRuleItem = { type: ConditionRuleType; hint: string };
 
 const HIGHLIGHT_CELL_RULES: ConditionRuleItem[] = [
@@ -80,7 +81,7 @@ export function ConditionalFormattingSubmenu() {
                             {rules.map(({ type, hint }) => (
                                 <DropdownMenuItem key={type} onClick={() => showDialog(<ConditionRules type={type} />)}>
                                     <div className="flex items-center justify-between w-full">
-                                        <span>{RULE_COPY[type].label}</span>
+                                        <span>{CONDITION_LABELS[type]}</span>
                                         <span className="text-xs opacity-50 ml-4">{hint}</span>
                                     </div>
                                 </DropdownMenuItem>

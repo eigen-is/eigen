@@ -27,6 +27,9 @@ export type ChartPanelState = {
     sketchCapped: boolean;
 };
 
+// The rules a sheet's panel lists, as the book names them.
+export type RulesKind = 'conditionalFormat' | 'validation';
+
 export type Hooks = {
     afterSelectionChange?: (sheetId: string, selection: Selection) => void;
     onAddComment?: (row: number, column: number) => void;

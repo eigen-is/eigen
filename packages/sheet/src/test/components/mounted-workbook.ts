@@ -3,6 +3,7 @@
 // focus leaves the field for the grid. Import it after installHappyDom.
 
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch } from '@workspace/lib/sheets/ops';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ContextType, ReactNode } from 'react';
@@ -11,7 +12,8 @@ import type { WorkbookInstance } from '../../components/Workbook';
 import { Workbook } from '../../components/Workbook';
 import { WorkbookContext } from '../../context';
 import type { SheetSpec } from '../book';
-import { stored } from '../document';
+import { workbookOf } from '../book';
+import { documentOf } from '../document';
 
 type Held = ContextType<typeof WorkbookContext>;
 
@@ -24,7 +26,8 @@ function Pane({ held, pane }: { held: { current?: Held }; pane: () => ReactNode 
 export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode) {
     const workbook = createRef<WorkbookInstance>();
     const held: { current?: Held } = {};
-    const source = stored(...specs).stored;
+    const document = documentOf(encodeBook(workbookOf(...specs).content()));
+    const source = document.stored;
     // The edits the Workbook wrote into the log, one text for each batch.
     const batches: Batch['ops'][] = [];
     const counted = {
@@ -71,6 +74,7 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode) {
         unmount,
         find,
         batches,
+        peers: (batch: Batch) => act(async () => document.peers(0, batch)),
         book: () => {
             if (!workbook.current) throw new Error('no workbook');
             return workbook.current.book();

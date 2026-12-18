@@ -1,9 +1,11 @@
-// The rectangles drawn over the grid in each pane region, such as the selection, the focus box, formula ranges and
-// peers' rings, plus the selection's move band and fill handle, whose press starts a cell move or a fill drag on a grid
-// that edits, unless a field picks a range. Each pane renders them once in content coordinates, and its overflow clip
-// shows its part; a peer's name shows only in the pane holding its cell. The state layer moves some of them itself,
-// such as the move preview.
+// The rectangles drawn over the grid in each pane region, such as the selection, the focus box, formula ranges, the
+// cells of the rule pointed at and peers' rings, plus the selection's move band and fill handle, whose press starts a
+// cell move or a fill drag on a grid that edits, unless a field picks a range. Each pane renders them once in content
+// coordinates, and its overflow clip shows its part; a peer's name shows only in the pane holding its cell. The state
+// layer moves some of them itself, such as the move preview.
 
+import type { Rect } from '@workspace/lib/sheets/ops';
+import { intersect } from '@workspace/lib/sheets/rect';
 import { PresenceLabel } from '@workspace/ui/components/collab';
 import { cn } from '@workspace/ui/lib/utils';
 import type React from 'react';
@@ -36,6 +38,9 @@ const COPY_EDGES = (
     </>
 );
 
+// An imported rule can hold thousands of ranges, and the first ones show where it is.
+const MAX_OUTLINED_RANGES = 100;
+
 export function OverlayVisuals({ containerRef, pane }: Props) {
     const { context, setContext, refs } = useContext(WorkbookContext);
 
@@ -58,6 +63,10 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
     };
     const focus = context.selections?.at(-1);
     const freeze = freezeOf(context);
+    const { ruleOutline } = context;
+    const outlined = ruleOutline?.sheetId === context.currentSheetId ? ruleOutline.ranges : [];
+    // A whole column runs past the lines laid out, where no box can be placed.
+    const laidOut: Rect = [0, 0, context.visibledatarow.length - 1, context.visibledatacolumn.length - 1];
 
     return (
         <>
@@ -125,6 +134,16 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
                     })}
                 </div>
             )}
+            {outlined.slice(0, MAX_OUTLINED_RANGES).map((range) => {
+                const shown = intersect(range, laidOut);
+                const box = shown && rangeBox(context, shown[0], shown[2], shown[1], shown[3]);
+                if (!box) return null;
+                return (
+                    <div className="sheet-selection-copy" key={range.join('-')} style={box}>
+                        {COPY_EDGES}
+                    </div>
+                );
+            })}
             <div className="sheet-cell-selected-extend" />
             <div className="sheet-cell-selected-move" onMouseDown={(e) => e.preventDefault()} />
             {context.selections && context.selections.length > 0 && (

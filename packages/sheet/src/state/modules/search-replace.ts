@@ -59,9 +59,9 @@ export function setSearchHighlights(ctx: Context, cells: SearchHighlight[]) {
     if (cells.length === 0) ctx.searchActive = null;
 }
 
-// Centers the match so the floating find bar can't cover it. The scroll surface clamps the request, so a stale match
-// out of range scrolls nowhere.
-function centerCellInView(ctx: Context, r: number, c: number) {
+// Centers the cell, such as a match, so the floating find bar can't cover it. The scroll surface clamps the request, so
+// a stale match out of range scrolls nowhere.
+export function centerCellInView(ctx: Context, r: number, c: number) {
     const rowBottom = ctx.visibledatarow[r];
     const colRight = ctx.visibledatacolumn[c];
     if (rowBottom == null || colRight == null) return;
