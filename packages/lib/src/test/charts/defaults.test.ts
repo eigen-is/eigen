@@ -13,7 +13,6 @@ import {
     chartSeriesType,
     chartStacking,
     DEFAULT_CHART_SERIES_STYLE,
-    drawnChartSeries,
     INLINE_GRID_MAX_SERIES,
     isHorizontalChart,
     isPercentAxis,
@@ -24,6 +23,7 @@ import {
     readChartSpec,
     sampleChartSpec,
 } from '../../charts';
+import { drawnChartSeries } from '../../charts/defaults';
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '../../constants/colors';
 import type { CellRangeRef, ChartPlots, ChartSpec, ChartType, ChartValueAxisId } from '../../types/chart';
 import { CHART_SPEC_PARTS, CHART_TYPES } from '../../types/chart';

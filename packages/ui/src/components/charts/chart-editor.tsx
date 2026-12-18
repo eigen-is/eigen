@@ -25,6 +25,7 @@ import {
     isStackingChartType,
     isValueAxisDrawn,
     MAX_CHART_LABEL_LENGTH,
+    storedChartDirection,
 } from '@workspace/lib/charts';
 import type {
     ChartLook,
@@ -151,7 +152,7 @@ export function ChartEditor({
                 aria-label={`${name}: Reverse axis order`}
                 checked={chartReversed(spec)}
                 onCheckedChange={(reversed) =>
-                    onChange([set(['axes', 'x', 'scale', 'reversed'], reversed ? !horizontal : null)])
+                    onChange([set(['axes', 'x', 'scale', 'reversed'], storedChartDirection(spec, reversed))])
                 }
             />
         </AxisRows>

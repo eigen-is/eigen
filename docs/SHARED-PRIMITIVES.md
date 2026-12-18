@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2740 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2742 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1303,7 +1303,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1473)
+## Utilities & constants (1475)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1568,6 +1568,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `chartPresetChange` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
 | `chartPresetOf` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
 | `chartReversed` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `chartRunsMaxMin` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartSearchText` | `@workspace/lib/charts` | packages/lib/src/charts/resolve.ts |
 | `chartSeriesAxis` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartSeriesAxisChange` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
@@ -1580,10 +1581,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `chartSpecWrites` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
 | `chartStacking` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartStackingChange` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
+| `chartValueFormat` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `DEFAULT_CHART_FONT` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `DEFAULT_CHART_SERIES_STYLE` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `defaultChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
-| `drawnChartSeries` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `drawnChartTypes` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `exceedsChartSpecBytes` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
 | `exceedsChartSpecDepth` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
@@ -1617,6 +1618,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `readChartLook` | `@workspace/lib/charts` | packages/lib/src/charts/look.ts |
 | `readChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
 | `sampleChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
+| `storedChartDirection` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `appendNewMessages` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/keys.ts |
 | `builtInEmote` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
 | `commandNeedsSpace` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
