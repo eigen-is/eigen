@@ -134,12 +134,13 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
                     })}
                 </div>
             )}
-            {outlined.slice(0, MAX_OUTLINED_RANGES).map((range) => {
+            {outlined.slice(0, MAX_OUTLINED_RANGES).map((range, at) => {
                 const shown = intersect(range, laidOut);
                 const box = shown && rangeBox(context, shown[0], shown[2], shown[1], shown[3]);
                 if (!box) return null;
                 return (
-                    <div className="sheet-selection-copy" key={range.join('-')} style={box}>
+                    // biome-ignore lint/suspicious/noArrayIndexKey: a rule may name one range twice
+                    <div className="sheet-selection-copy" key={at} style={box}>
                         {COPY_EDGES}
                     </div>
                 );
