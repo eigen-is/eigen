@@ -1,7 +1,3 @@
-// The pure date math under a repeating event: a local time to UTC across clock changes, the occurrences a rule
-// expands to, and how a rule is cut at a date, such as when a series is split or an invitation keeps only its
-// past. These call the functions directly, with no server.
-
 import { describe, expect, test } from 'bun:test';
 import { localToUtc, truncateRRule, utcToLocal } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';

@@ -1,7 +1,3 @@
-// The folders an IMAP client makes, nests, renames or deletes on disk beside the standard six, as the mailbox
-// list and the folder routes see them. A standard folder is kept in step by a file watcher, any other one by
-// the reconcile a listing or an opening starts, so these tests write Maildir files directly and wait on a route.
-
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
