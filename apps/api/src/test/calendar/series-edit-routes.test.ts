@@ -143,6 +143,32 @@ describe('PUT and DELETE of an event take a scope and a date', () => {
         ]);
     });
 
+    test('a rule a library refuses is a 400 on a create, a split and a series edit, and writes nothing', async () => {
+        const user = await freshUser('Scoped bad rule');
+        const url = `/calendar/${user.id}/calendars/${await defaultCalendarOf(user)}/events`;
+        const series = await weekly(user, url);
+        const rrule = 'FREQ=DAILY;BYSETPOS=400';
+        const created = await call(user, 'POST', url, {
+            title: 'Refused',
+            startTime: new Date('2027-01-05T09:00:00Z'),
+            endTime: new Date('2027-01-05T10:00:00Z'),
+            allDay: false,
+            rrule,
+        });
+        const statuses = [created.status];
+        for (const scope of ['this-and-following', 'all']) {
+            const body = { scope, occurrence: '2027-01-18', rrule };
+            statuses.push((await call(user, 'PUT', `${url}/${series.id}`, body)).status);
+        }
+        expect(statuses).toEqual([400, 400, 400]);
+        expect(await shown(user, url)).toEqual([
+            '2027-01-04 Weekly true',
+            '2027-01-11 Weekly true',
+            '2027-01-18 Weekly true',
+            '2027-01-25 Weekly true',
+        ]);
+    });
+
     test('a split the storage budget refuses is a 507 and leaves the old series whole', async () => {
         const user = await freshUser('Scoped quota');
         const url = `/calendar/${user.id}/calendars/${await defaultCalendarOf(user)}/events`;

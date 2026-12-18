@@ -1,12 +1,11 @@
 // Pure calendar helpers the Calendar app, its cards and the API share: local days, time zones and an instant's wall
-// time in one, how an event's time and recurrence read, invitations, and the day a series' rule counts from. It also
+// time in one, how an event's time and recurrence read, invitations, and a monthly rule's weekday prefix. It also
 // turns an edit of one occurrence into the change a series takes, as the API's older tests still write it.
 
 import { RRule } from 'rrule';
 import { DEFAULT_CALENDAR_COLOR } from '../../constants/calendar';
 import type {
     Attendee,
-    CalendarEvent,
     CalendarEventOccurrence,
     CalendarItem,
     CalendarPerson,
@@ -258,22 +257,6 @@ export function seriesEditFromOccurrence(
     if (startDelta !== 0 || allDayChanged) patch.startTime = new Date(master.startTime.getTime() + startDelta);
     if (endDelta !== 0 || allDayChanged) patch.endTime = new Date(master.endTime.getTime() + endDelta);
     return patch;
-}
-
-// The same clock time some days on in a zone, so a clock change between the two leaves the time as it was.
-export function laterInZone(instant: Date, tz: string, days: number): Date {
-    const { year, month, day, hour, minute, second } = utcToLocal(instant, tz);
-    return localToUtc(tz, year, month, day + days, hour, minute, second);
-}
-
-// The day the expander reads the rule in, as a UTC midnight so two of them subtract to whole days.
-export function seriesDay({
-    startTime,
-    allDay,
-    timezone,
-}: Pick<CalendarEvent, 'startTime' | 'allDay' | 'timezone'>): Date {
-    const { year, month, day } = utcToLocal(startTime, allDay || !timezone ? 'UTC' : timezone);
-    return new Date(Date.UTC(year, month - 1, day));
 }
 
 // Which of its month's weekdays a day of the month is, as a monthly rule's prefix. A fifth repeats as the last, since

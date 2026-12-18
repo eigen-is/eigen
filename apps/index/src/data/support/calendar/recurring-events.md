@@ -39,7 +39,7 @@ You get all three choices on every occurrence, also on one you already changed o
 
 To move a repeating event to another day, change the date of one occurrence and choose **This and following events** or **All events in series**. The series then repeats on the new day. Occurrences you changed or deleted on their own move along with it.
 
-To stop a series from a given date, open that occurrence, set the dropdown to **Does not repeat** and choose **This and following events**. That occurrence becomes a single event, and the ones after it are deleted.
+To stop a series from a given date, open an occurrence after the first one, set the dropdown to **Does not repeat** and choose **This and following events**. That occurrence becomes a single event, and the ones after it are deleted.
 
 ## Delete an occurrence or the whole series
 

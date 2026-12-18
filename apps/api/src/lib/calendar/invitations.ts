@@ -41,7 +41,7 @@ import type { Calendar } from './calendar';
 import { eventForResource } from './event-input';
 import * as events from './events';
 import { answerOrganizer } from './invite-propagation';
-import { constrainRRule } from './recurrence';
+import { constrainRRule, isSeriesMove } from './recurrence';
 import { prepareResource } from './resource-store';
 import * as schema from './schema';
 import { dateOf, seriesOf } from './series';
@@ -319,12 +319,7 @@ async function decideInboundRequest(
     const cut = guestCutOf(component);
     const me = calendarPersonOf(calendar.home.user);
     const seriesAnswer = answerOf(series, me);
-    const moving =
-        !!master &&
-        (master.startTime.getTime() !== series.startTime.getTime() ||
-            master.allDay !== series.allDay ||
-            master.timezone !== series.timezone ||
-            constrainRRule(master, cut) !== series.rrule);
+    const moving = !!master && isSeriesMove(series, { ...master, rrule: constrainRRule(master, cut) });
     // An older message, judged by its master, brings back no date the copy doesn't hold (RFC 5546 § 2.1.5).
     const stale = !!master && !isNewerRevision(master, revisions.get(null) ?? null);
     const edits = new Map<string | null, VEventEdit>();

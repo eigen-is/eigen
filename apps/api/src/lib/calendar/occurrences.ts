@@ -13,7 +13,7 @@ import { expandRecurrence } from './recurrence';
 import * as schema from './schema';
 
 // Bounds one series' expansion against a year-9999 span. Cut rather than refused, so a wide read gets data.
-const MAX_EXPANSION_MS = 5 * 366 * 24 * 60 * 60 * 1000;
+const MAX_EXPANSION_MS = 5 * 366 * DAY_MS;
 // Past this a key would spell a five-digit year, which sorts before every real one.
 const LAST_KEY_MS = Date.UTC(9999, 11, 31);
 

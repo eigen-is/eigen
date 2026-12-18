@@ -124,7 +124,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Opening another email while one is being sent** — it stays open, where it closed as soon as the send was done
 - **Dropping an email on the folder it is in** — it stays in the list, where it was gone until the list loaded again
 - **Moving a repeating event in Calendar** — occurrences you changed or deleted on their own move along with the series, for you and your guests, where they stayed on the old day
-- **This and following events in Calendar** — the new series keeps the right number of occurrences and the ones you changed after that date, and **Does not repeat** there makes it one event
+- **This and following events in Calendar** — the new series keeps the right number of occurrences and the ones you changed after that date, and **Does not repeat** on a later occurrence makes it one event
 - **Guests of one occurrence** — they hear when that occurrence changes or is canceled, also when you change the whole series, and their answer names the occurrence as they saw it
 - **Saving a repeating event in Calendar** — every choice is offered on an occurrence you changed before, and **Edit event** asks **Send update emails to guests?** before it tells them, as a drag does
 - **Moving an event to someone else's calendar** — the whole event moves in one step, every occurrence included, and a move that failed halfway finishes when you try again, where it could leave occurrences behind
