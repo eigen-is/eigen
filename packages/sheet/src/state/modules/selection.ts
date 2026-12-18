@@ -70,6 +70,19 @@ export function cellSelection(ctx: Context, r: number, c: number): Selection {
     return selection;
 }
 
+// A selection over other lines. Whole columns stay whole only while the new rows still hold all the old ones, and whole
+// rows while the new columns do.
+export function reshaped(held: Selection, row: number[], column: number[]): Selection {
+    const holds = (next: number[], old: number[]) => next[0] <= old[0] && next[1] >= old[1];
+    return {
+        ...held,
+        row,
+        column,
+        row_select: held.row_select && holds(column, held.column),
+        column_select: held.column_select && holds(row, held.row),
+    };
+}
+
 // The selected ranges, a whole row or column to the grid's end, as Excel formats one.
 export function selectedRanges(ctx: Context): Rect[] {
     return (ctx.selections ?? []).map(({ row, column, row_select, column_select }) => [

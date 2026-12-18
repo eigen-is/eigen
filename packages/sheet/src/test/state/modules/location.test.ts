@@ -19,6 +19,7 @@ import { rangeDrag, rangeDragColumn, rangeDragRow } from '../../../state/modules
 import { getCellRowColumn } from '../../../state/modules/hyperlink';
 import { sheetPoint } from '../../../state/modules/location';
 import { onCellsMove, onCellsMoveStart } from '../../../state/modules/move-cells';
+import { normalizeSelection } from '../../../state/modules/selection';
 import type { SheetsContext } from '../factories/context';
 import { loaded, workbookContextFactory } from '../factories/context';
 import { gridElements } from '../factories/grid-dom';
@@ -392,6 +393,22 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
         expect(selectedCell(ctx)?.column).toEqual([0, 0]);
         expect(selectedCell(ctx)?.row).toEqual([12, 12]);
         expect(ctx.scrollRequest).toBeUndefined();
+    });
+
+    // A drag past the view's end lays out more rows while the button is down.
+    test('a drag from a column header keeps every row as the grid grows, and one over every row can shrink', () => {
+        const drag = (lastRow: number, column_select: boolean) => {
+            const ctx = grid();
+            ctx.editingCellPosition = [];
+            ctx.selections = normalizeSelection(ctx, [{ row: [0, lastRow], column: [0, 0], column_select }]);
+            ctx.selectionActive = true;
+            const { globalCache } = ctx.getRefs();
+            handleOverlayMouseMove(ctx, globalCache, at(COLUMN + 5, ROW + 5), noInput(), cellAreaAt(0), noElements());
+            return ctx.selections?.[0];
+        };
+        // The grid shows 40 rows, and showed 39 as the header was pressed.
+        expect(drag(38, true)).toMatchObject({ row: [0, 39], column: [0, 1] });
+        expect(drag(39, false)).toMatchObject({ row: [0, 1], column: [0, 1] });
     });
 
     test('a press on a cell cut off by the scroll asks to bring it back', () => {

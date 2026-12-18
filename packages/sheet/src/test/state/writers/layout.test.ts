@@ -8,6 +8,7 @@ import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { Context } from '../../../state/context';
+import { selectedRanges } from '../../../state/modules/selection';
 import { settleView } from '../../../state/view';
 import {
     addSheet,
@@ -184,6 +185,13 @@ describe('hidden lines', () => {
         expect(
             ctx.selections?.map(({ column, column_focus, column_select }) => [column, column_focus, column_select]),
         ).toEqual([[[22, 22], 22, true]]);
+    });
+
+    test('a hidden row in a whole column leaves one cell selected', () => {
+        const { ctx, apply } = grid({});
+        ctx.selections = [{ row: [3, 4], column: [1, 1], row_focus: 3, column_focus: 1, column_select: true }];
+        hideLines(ctx, apply, true);
+        expect(selectedRanges(ctx)).toEqual([[5, 1, 5, 1]]);
     });
 
     test('shows the hidden lines in every selection and no others', () => {

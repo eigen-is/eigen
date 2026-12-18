@@ -8,6 +8,7 @@ import { deselectFloatingObject } from '../modules';
 import { mergeMoveMain } from '../modules/cell';
 import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
+import { reshaped } from '../modules/selection';
 import { extendSelectionGeometry, wholeLineRange } from '../modules/selection-geometry';
 import type { Apply } from '../session';
 import type { GlobalCache, Selection } from '../types';
@@ -85,7 +86,7 @@ export function handleHeaderMouseDown(
         if (axis === 'row') {
             if (last.top == null || last.height == null || last.row_focus == null) return;
             const to = extendSelectionGeometry(last.top, last.height, last.row, last.row_focus, start, end, index);
-            moved = { ...last, row: to.selected, top_move: to.start, height_move: to.span };
+            moved = { ...reshaped(last, to.selected, last.column), top_move: to.start, height_move: to.span };
         } else {
             if (last.left == null || last.width == null || last.column_focus == null) return;
             const to = extendSelectionGeometry(
@@ -97,7 +98,7 @@ export function handleHeaderMouseDown(
                 end,
                 index,
             );
-            moved = { ...last, column: to.selected, left_move: to.start, width_move: to.span };
+            moved = { ...reshaped(last, last.row, to.selected), left_move: to.start, width_move: to.span };
         }
         ctx.selections = [...(ctx.selections ?? []).slice(0, -1), moved];
         return;

@@ -14,7 +14,7 @@ import { getFilterButtonAtPosition } from '../modules/filter';
 import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
 import { showLinkCard } from '../modules/hyperlink';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
-import { normalizeSelection, selectAll } from '../modules/selection';
+import { normalizeSelection, reshaped, selectAll } from '../modules/selection';
 import { cellRange, extendSelectionGeometry, wholeLineRange } from '../modules/selection-geometry';
 import type { Apply } from '../session';
 import type { GlobalCache, Selection } from '../types';
@@ -156,7 +156,7 @@ export function handleCellAreaMouseDown(
             ).selected;
             const grown = mergeMoveMain(ctx, toColumns, toRows, 0, 0, 0, 0);
             if (grown) [toColumns, toRows] = grown;
-            ctx.selections = [...(ctx.selections ?? []).slice(0, -1), { ...from, row: toRows, column: toColumns }];
+            ctx.selections = [...(ctx.selections ?? []).slice(0, -1), reshaped(from, toRows, toColumns)];
         }
     } else if (e.ctrlKey || e.metaKey) {
         // Cmd/Ctrl+click on a selected cell deselects it. A duplicate range would collide on the overlay's React key

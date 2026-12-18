@@ -8,7 +8,7 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
 import { handleHeaderMouseDown } from '../../../state/events/mouse-header';
 import { handleSizeHandleMouseDown } from '../../../state/events/mouse-resize';
-import { normalizeSelection } from '../../../state/modules/selection';
+import { normalizeSelection, selectedRanges } from '../../../state/modules/selection';
 import type { GlobalCache } from '../../../state/types';
 import { workbookContextFactory } from '../factories/context';
 import { stubMeasuringCanvas } from '../factories/measuring-canvas';
@@ -151,4 +151,15 @@ test.each(['column', 'row'] as const)('a Shift press on a %s header grows a new 
     press(axis, ctx, { shiftKey: true });
     expect(before).toEqual(copy);
     expect(ctx.selections?.at(-1)).not.toBe(before);
+});
+
+test.each(['column', 'row'] as const)('a Shift press on a %s header keeps whole lines whole along it', (axis) => {
+    const ctx = workbookContextFactory();
+    press(axis, ctx);
+    const [picked] = selectedRanges(ctx);
+    press(axis, ctx, { shiftKey: true });
+    expect(selectedRanges(ctx)).toEqual([picked]);
+    // Across it, the press leaves a part of each line.
+    press(axis === 'column' ? 'row' : 'column', ctx, { shiftKey: true });
+    expect(selectedRanges(ctx)).toEqual([axis === 'column' ? [0, 1, 1, 1] : [1, 0, 1, 1]]);
 });
