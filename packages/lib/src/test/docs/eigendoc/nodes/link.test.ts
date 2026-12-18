@@ -1,23 +1,18 @@
 // The doc's link autolinks the word a space or Enter ends, as TipTap's does, read through a text walk where a footnote's
 // note is one space, so a URL typed after a reference links itself alone.
-import { afterAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { Editor } from '@tiptap/core';
-import { JSDOM } from 'jsdom';
 import { getDocExtensions } from '../../../../docs/eigendoc';
+import { installHappyDom } from '../../../happy-dom';
 
-const { window } = new JSDOM();
-const previous = { window: globalThis.window, document: globalThis.document };
-Object.assign(globalThis, { window, document: window.document });
-afterAll(() => {
-    Object.assign(globalThis, previous);
-});
+installHappyDom();
 
 function typed(content: JSONContent[], at: (editor: Editor) => number, keys: (string | { paste: string })[]): string[] {
     const editor = new Editor({ extensions: getDocExtensions(), content: { type: 'doc', content } });
     editor.commands.setTextSelection(at(editor));
     for (const key of keys) {
-        if (typeof key !== 'string') editor.view.pasteText(key.paste, new window.Event('paste') as ClipboardEvent);
+        if (typeof key !== 'string') editor.view.pasteText(key.paste, new ClipboardEvent('paste'));
         else if (key === 'Enter') editor.commands.splitBlock();
         else for (const char of key) editor.view.dispatch(editor.state.tr.insertText(char));
     }

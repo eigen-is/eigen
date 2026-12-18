@@ -37,7 +37,7 @@ import {
 } from 'lucide-react';
 
 type MarkdownToolbarButtonsProps = {
-    editor: Editor | null;
+    editor: Editor;
     sourceMode: boolean;
     onToggleSource: () => void;
 };
@@ -48,7 +48,6 @@ export function MarkdownToolbarButtons({ editor, sourceMode, onToggleSource }: M
     return (
         <>
             {!sourceMode &&
-                editor &&
                 (isCompact ? (
                     <Menubar>
                         <AppBarMenu label="Format">

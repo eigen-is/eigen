@@ -35,6 +35,8 @@ export function installHappyDom(): Window {
     borrow('Node', window.Node);
     // The page-break test presses keys with a KeyboardEvent of this window.
     borrow('KeyboardEvent', window.KeyboardEvent);
+    // A test that pastes into an editor hands it one of these.
+    borrow('ClipboardEvent', window.ClipboardEvent);
     // A menu's Paste fills one of these, which Bun lacks.
     borrow('DataTransfer', window.DataTransfer);
     borrow('IS_REACT_ACT_ENVIRONMENT', true);
