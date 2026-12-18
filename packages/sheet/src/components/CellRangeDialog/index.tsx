@@ -13,6 +13,7 @@ import { TextField } from '@workspace/ui/components/text-field';
 import { Grid3x3 } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
+import { usePickingRange } from '../../hooks/usePickingRange';
 import { isLinkValid, rangeLabel } from '../../state';
 
 type CellRangeDialogProps = {
@@ -28,6 +29,7 @@ export function CellRangeDialog({ value, variant, onConfirm, onCancel }: CellRan
     const { context } = useContext(WorkbookContext);
     const [rangeText, setRangeText] = useState(value);
     const isLink = variant === 'link';
+    usePickingRange(true);
 
     // Only a typed range can be malformed, never one picked on the grid.
     const validity = isLinkValid('cellrange', rangeText);

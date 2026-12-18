@@ -77,7 +77,7 @@ export function handleOverlayMouseUp(
         }
     }
 
-    if (ctx.selectionActive && ctx.painterSource) {
+    if (ctx.selectionActive && ctx.painterSource && !ctx.pickingRange) {
         paintFormat(ctx, apply);
         cancelPaintModel(ctx);
     }

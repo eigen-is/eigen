@@ -181,7 +181,7 @@ const OPTION_LABEL: Record<string, string> = {
 };
 
 // "between 1 and 10", "greater than 5", "earlier than 2024-01-01".
-function conditionPhrase(rule: DataValidationRule) {
+export function conditionPhrase(rule: DataValidationRule) {
     const { type2, value1, value2 } = rule;
     const label = OPTION_LABEL[type2];
     if (!label) return '';

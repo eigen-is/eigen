@@ -1,0 +1,219 @@
+// The rules of one kind on the current sheet, the rule that wins a cell first, each a row with its swatch, what it says
+// and its ranges. A row on the selected cells is marked, and the first of them scrolls into view as the selection
+// changes. Pointing at a row outlines its ranges on the grid, and a click scrolls to them and opens the rule. A row's
+// buttons move the rule or delete it, and the focus then goes to a row that is still there.
+
+import type { Rect } from '@workspace/lib/sheets/ops';
+import { meets } from '@workspace/lib/sheets/rect';
+import { Button } from '@workspace/ui/components/button';
+import { EmptyState } from '@workspace/ui/components/layout/app';
+import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { cn, HOVER_REVEAL_CLASS } from '@workspace/ui/lib/utils';
+import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { WorkbookContext } from '../../context';
+import type { Book } from '../../engine/book/handle';
+import type { RulesKind } from '../../state';
+import { centerCellInView, rangesText, selectedRanges, selectionText } from '../../state';
+import type { Recipe } from '../../state/session';
+import { reachView } from '../../state/view';
+import { deleteRules, moveRule } from '../../state/writers/rules';
+import { describeRule, describeValidation, RuleSwatch, ValidationSwatch } from './rule-summary';
+
+type ListedRule = { id: string; ranges: readonly Rect[]; summary: string; swatch: ReactNode };
+
+type RuleListProps = {
+    kind: RulesKind;
+    onOpen: (id: string) => void;
+    onAdd: () => void;
+};
+
+export function RuleList({ kind, onOpen, onAdd }: RuleListProps) {
+    const { context, getContext, setContext } = useContext(WorkbookContext);
+    const { book, currentSheetId: sheetId } = context;
+    const rules = useMemo(() => listedRules(book, sheetId, kind), [book, sheetId, kind]);
+    const selected = selectedRanges(context);
+    const marked = rules.map(({ ranges }) => ranges.some((range) => selected.some((rect) => meets(range, rect))));
+
+    const listRef = useRef<HTMLUListElement>(null);
+    const addRef = useRef<HTMLButtonElement>(null);
+    // The place in the list that takes the focus once the rules have changed.
+    const focusAt = useRef<number>(undefined);
+
+    const write = (at: number | undefined, recipe: Recipe) => {
+        const { book: before } = getContext();
+        setContext(recipe);
+        // A refused write changes no rule, so it moves no focus later.
+        if (getContext().book !== before) focusAt.current = at;
+    };
+    const remove = (at: number, ids: string[]) =>
+        write(at, (ctx, apply) => deleteRules(ctx, apply, sheetId, kind, ids));
+    const move = (from: number, to: number) => {
+        // At either end the button just pressed is disabled, which would drop the focus.
+        const atEnd = to === 0 || to === rules.length - 1;
+        write(atEnd ? to : undefined, (ctx, apply) =>
+            moveRule(ctx, apply, sheetId, rules[from].id, to < from ? 'winner' : 'loser'),
+        );
+    };
+
+    useEffect(() => {
+        const at = focusAt.current;
+        if (at === undefined) return;
+        focusAt.current = undefined;
+        const row = listRef.current?.children[Math.min(at, rules.length - 1)];
+        (row?.querySelector('button') ?? addRef.current)?.focus();
+    }, [rules]);
+
+    const selection = `${sheetId} ${selectionText(context, sheetId, true)}`;
+    const firstMarked = marked.indexOf(true);
+    const scrolledFor = useRef<string>(undefined);
+    useEffect(() => {
+        // Only a new selection scrolls, not a rule that moved or changed.
+        if (scrolledFor.current === selection) return;
+        scrolledFor.current = selection;
+        if (firstMarked >= 0) listRef.current?.children[firstMarked]?.scrollIntoView({ block: 'nearest' });
+    }, [selection, firstMarked]);
+
+    if (rules.length === 0) {
+        return (
+            <EmptyState
+                message="No rules on this sheet"
+                action={
+                    <Button ref={addRef} variant="outline" onClick={onAdd}>
+                        Add rule
+                    </Button>
+                }
+            />
+        );
+    }
+    return (
+        <div className="flex h-full flex-col">
+            <ul ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
+                {rules.map((rule, at) => (
+                    <RuleRow
+                        key={rule.id}
+                        rule={rule}
+                        sheetId={sheetId}
+                        marked={marked[at]}
+                        onOpen={() => {
+                            const [[row, column]] = rule.ranges;
+                            setContext((ctx) => {
+                                reachView(ctx, row, column);
+                                centerCellInView(ctx, row, column);
+                            });
+                            onOpen(rule.id);
+                        }}
+                    >
+                        {kind === 'conditionalFormat' && (
+                            <>
+                                <RowButton
+                                    icon={ArrowUp}
+                                    tooltipText="Move up"
+                                    disabled={at === 0}
+                                    onClick={() => move(at, at - 1)}
+                                />
+                                <RowButton
+                                    icon={ArrowDown}
+                                    tooltipText="Move down"
+                                    disabled={at === rules.length - 1}
+                                    onClick={() => move(at, at + 1)}
+                                />
+                            </>
+                        )}
+                        <RowButton icon={Trash2} tooltipText="Delete rule" onClick={() => remove(at, [rule.id])} />
+                    </RuleRow>
+                ))}
+            </ul>
+            <div className="flex shrink-0 items-center justify-between gap-2 border-t app-gutter-x py-2">
+                <p className="text-xs text-muted-foreground">
+                    The top rule wins. Marked rules are on the selected cells.
+                </p>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                        remove(
+                            0,
+                            rules.map(({ id }) => id),
+                        )
+                    }
+                >
+                    Remove all
+                </Button>
+            </div>
+        </div>
+    );
+}
+
+type RuleRowProps = {
+    rule: ListedRule;
+    sheetId: string;
+    marked: boolean;
+    onOpen: () => void;
+    children: ReactNode;
+};
+
+function RuleRow({ rule: { ranges, summary, swatch }, sheetId, marked, onOpen, children }: RuleRowProps) {
+    const { setContext } = useContext(WorkbookContext);
+    const [pointed, setPointed] = useState(false);
+
+    useEffect(() => {
+        if (!pointed) return;
+        setContext((ctx) => {
+            ctx.ruleOutline = { sheetId, ranges };
+        });
+        return () =>
+            setContext((ctx) => {
+                // Another row may have put its own in place already.
+                if (ctx.ruleOutline?.ranges === ranges) ctx.ruleOutline = undefined;
+            });
+    }, [pointed, sheetId, ranges, setContext]);
+
+    return (
+        <li
+            className={cn('group eigen-list-item flex items-center app-gutter-x', marked && 'eigen-list-item-active')}
+            aria-current={marked || undefined}
+            onMouseEnter={() => setPointed(true)}
+            onMouseLeave={() => setPointed(false)}
+            onFocus={() => setPointed(true)}
+            onBlur={() => setPointed(false)}
+        >
+            <button type="button" className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left" onClick={onOpen}>
+                {swatch}
+                <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">{summary}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{rangesText(ranges)}</span>
+                </span>
+            </button>
+            {children}
+        </li>
+    );
+}
+
+function RowButton(
+    props: Pick<React.ComponentProps<typeof TooltipButton>, 'icon' | 'tooltipText' | 'disabled' | 'onClick'>,
+) {
+    return <TooltipButton {...props} className={cn('h-7 w-7 shrink-0', HOVER_REVEAL_CLASS)} />;
+}
+
+// Stored with the winner last.
+function listedRules(book: Book, sheetId: string, kind: RulesKind): ListedRule[] {
+    const sheet = book.sheet(sheetId);
+    if (!sheet) return [];
+    const rules =
+        kind === 'validation'
+            ? sheet.rules(kind).map(([id, { ranges, rule }]) => ({
+                  id,
+                  ranges,
+                  summary: describeValidation(rule),
+                  swatch: <ValidationSwatch rule={rule} />,
+              }))
+            : sheet.rules(kind).map(([id, rule]) => ({
+                  id,
+                  ranges: rule.ranges,
+                  summary: describeRule(rule, { book }),
+                  swatch: <RuleSwatch rule={rule} />,
+              }));
+    return rules.reverse();
+}

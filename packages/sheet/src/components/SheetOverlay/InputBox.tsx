@@ -1,14 +1,13 @@
-// The in-cell editor: a contenteditable over the cell being edited. openCellEditor fills it, the grid's
-// keyboard handlers commit it, and it empties itself as it closes. While it is open on text, ⌘B, ⌘I and ⌘U
-// format its selected characters, a format on a bare caret styles the text typed there next, text typed over a
-// selection takes the style of its first character, and a paste inserts plain text. It holds the grid's focus but
-// takes no text on a read-only grid, and it waits off-screen while the range picker is open, so a press there picks.
+// The in-cell editor: a contenteditable over the cell being edited. openCellEditor fills it, the grid's keyboard
+// handlers commit it, and it empties itself as it closes. While it is open on text, ⌘B, ⌘I and ⌘U format its selected
+// characters, a format on a bare caret styles the text typed there next, text typed over a selection takes the style of
+// its first character, and a paste inserts plain text. It holds the grid's focus but takes no text on a read-only grid,
+// and it waits off-screen while a range is being picked.
 
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import { useDialog } from '../../hooks/useDialog';
 import { useFormulaAutocomplete } from '../../hooks/useFormulaAutocomplete';
 import {
     cancelNormalSelected,
@@ -40,7 +39,6 @@ const FORMAT_SHORTCUTS = [
 
 export const InputBox: React.FC = () => {
     const { context, setContext, refs } = useContext(WorkbookContext);
-    const { pickerOpen } = useDialog();
     const inputRef = useRef<HTMLDivElement>(null);
     const lastKeyDownEventRef = useRef<KeyboardEvent>(null);
     // The editor opens on the last selected range, so its box and style follow that one.
@@ -180,7 +178,7 @@ export const InputBox: React.FC = () => {
         <div
             className="sheet-input-box"
             style={
-                selection && !pickerOpen
+                selection && !context.pickingRange
                     ? {
                           left: selection.left,
                           top: selection.top,

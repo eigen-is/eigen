@@ -1,7 +1,6 @@
 // The dialog for one conditional-format rule, such as "Greater than" or "Top 10", opened from the Format menu. It
 // holds the rule's value and colors, and on Apply it checks them with conditionRuleError: a refused value keeps the
-// dialog open with the reason under the field, and a good one adds the rule over the selection. RULE_COPY names each
-// rule once, so this dialog and the places that list rules, such as the Format menu, show the same words.
+// dialog open with the reason under the field, and a good one adds the rule over the selection.
 
 import { eigenColor } from '@workspace/lib/constants/colors';
 import { Checkbox } from '@workspace/ui/components/checkbox';
@@ -18,30 +17,28 @@ import { useDialogProps } from '../../hooks/useDialog';
 import type { ConditionRulesProps, ConditionRuleType } from '../../state';
 import { conditionRuleError } from '../../state';
 import { addConditionRule } from '../../state/writers/data';
+import { CONDITION_LABELS } from '../RulesPanel/rule-summary';
 
-// Each rule's name and description, shared by the Format menu, this dialog and Manage rules. A label such as "Equal to"
-// keeps its last word, because Manage rules puts the rule's value after it.
-export const RULE_COPY: Record<ConditionRuleType, { label: string; description: string }> = {
-    greaterThan: { label: 'Greater than', description: 'Format cells greater than' },
-    lessThan: { label: 'Less than', description: 'Format cells less than' },
-    between: { label: 'Between', description: 'Format cells between' },
-    equal: { label: 'Equal to', description: 'Format cells equal to' },
-    textContains: { label: 'Text contains', description: 'Format cells that contain' },
-    occurrenceDate: { label: 'Date is', description: 'Format cells on the date' },
-    duplicateValue: { label: 'Duplicate value', description: 'Format cells with duplicate or unique values' },
-    top10: { label: 'Top 10', description: 'Format cells with the highest values' },
-    top10_percent: { label: 'Top 10%', description: 'Format cells with the highest values' },
-    last10: { label: 'Last 10', description: 'Format cells with the lowest values' },
-    last10_percent: { label: 'Last 10%', description: 'Format cells with the lowest values' },
-    aboveAverage: { label: 'Above average', description: 'Format cells above the average' },
-    belowAverage: { label: 'Below average', description: 'Format cells below the average' },
+const RULE_DESCRIPTIONS: Record<ConditionRuleType, string> = {
+    greaterThan: 'Format cells greater than',
+    lessThan: 'Format cells less than',
+    between: 'Format cells between',
+    equal: 'Format cells equal to',
+    textContains: 'Format cells that contain',
+    occurrenceDate: 'Format cells on the date',
+    duplicateValue: 'Format cells with duplicate or unique values',
+    top10: 'Format cells with the highest values',
+    top10_percent: 'Format cells with the highest values',
+    last10: 'Format cells with the lowest values',
+    last10_percent: 'Format cells with the lowest values',
+    aboveAverage: 'Format cells above the average',
+    belowAverage: 'Format cells below the average',
 };
 
 export function ConditionRules({ type }: { type: ConditionRuleType }) {
     const { context, setContext } = useContext(WorkbookContext);
     const dialogProps = useDialogProps();
     const errorId = useId();
-    const { label, description } = RULE_COPY[type];
     const [opened] = useState<ConditionRulesProps>({
         rulesType: type,
         rulesValue: '',
@@ -65,7 +62,7 @@ export function ConditionRules({ type }: { type: ConditionRuleType }) {
     const percent = type === 'top10_percent' || type === 'last10_percent';
 
     return (
-        <FormDialog {...dialogProps} title={label} description={description}>
+        <FormDialog {...dialogProps} title={CONDITION_LABELS[type]} description={RULE_DESCRIPTIONS[type]}>
             <FormDialogForm
                 submitLabel="Apply"
                 changed={!isEqual(rule, opened)}

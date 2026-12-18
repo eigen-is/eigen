@@ -9,7 +9,7 @@ import type { Op } from '@workspace/lib/sheets/ops';
 import { field as namedField, type } from '@workspace/ui/test/form-contract';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ReactNode } from 'react';
-import { act, createElement, createRef, useEffect, useState } from 'react';
+import { act, createElement, createRef, useEffect, useMemo, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { ModalProvider } from '../../context/modal';
 import type { Intent } from '../../engine/book/derive';
@@ -57,7 +57,12 @@ type Harness = {
 };
 
 function Opener({ harness }: { harness: Harness }) {
-    const dialogs = useDialog();
+    const { showDialog, showConfirm, showNonModalDialog } = useDialog();
+    // One object while its functions stay, so a write that draws the workbook again opens no second dialog.
+    const dialogs = useMemo(
+        () => ({ showDialog, showConfirm, showNonModalDialog }),
+        [showDialog, showConfirm, showNonModalDialog],
+    );
     harness.dialogs = dialogs;
     const { opensOnMount } = harness;
     useEffect(() => opensOnMount?.(dialogs), [opensOnMount, dialogs]);
@@ -66,9 +71,9 @@ function Opener({ harness }: { harness: Harness }) {
 
 function Workbook({ harness }: { harness: Harness }) {
     const [rendered, setRendered] = useState(harness.context);
-    // One function for the life of the workbook, as the editor's is.
+    // One function each for the life of the workbook, as the editor's are.
     const [getContext] = useState(() => () => harness.context);
-    harness.setContext = (recipe: Recipe) => {
+    const [setContext] = useState(() => (recipe: Recipe) => {
         const next = { ...harness.context };
         recipe(
             next,
@@ -80,11 +85,12 @@ function Workbook({ harness }: { harness: Harness }) {
         if (next.sheets.length > 0) next.book = bookOf(next.sheets);
         harness.context = next;
         setRendered(harness.context);
-    };
+    });
+    harness.setContext = setContext;
     const value = {
         context: rendered,
         getContext,
-        setContext: harness.write ?? harness.setContext,
+        setContext: harness.write ?? setContext,
         aspectLocked: false,
         refs: harness.refs,
         handleUndo: () => {},

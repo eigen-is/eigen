@@ -58,14 +58,11 @@ const STOP_MOUSE_EVENTS = { onMouseDown: stop, onMouseMove: stop, onMouseUp: sto
 type ModalContextType = {
     showModal: (content: React.ReactNode) => void;
     showNonModal: (content: React.ReactNode, options: NonModalOptions) => void;
-    // Whether the slot holds the range picker, which the cell editor and the link card stay out of the way of.
-    pickerOpen: boolean;
 };
 
 export const ModalContext = React.createContext<ModalContextType>({
     showModal: () => {},
     showNonModal: () => {},
-    pickerOpen: false,
 });
 
 export function ModalProvider({ children }: { children?: React.ReactNode }) {
@@ -93,8 +90,7 @@ export function ModalProvider({ children }: { children?: React.ReactNode }) {
         [openId, refocusGrid],
     );
 
-    const pickerOpen = state?.nonModal != null;
-    const providerValue = useMemo(() => ({ showModal, showNonModal: open, pickerOpen }), [open, pickerOpen, showModal]);
+    const providerValue = useMemo(() => ({ showModal, showNonModal: open }), [open, showModal]);
 
     return (
         <ModalContext.Provider value={providerValue}>

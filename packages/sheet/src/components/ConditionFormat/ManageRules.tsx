@@ -2,8 +2,7 @@
 // as its book lists them, each with its range, a plain-English description and a swatch of its style. Its delete
 // button per rule asks first, then deletes the rule, so the dialog is a list with only Close in its footer.
 
-import { rangeToA1 } from '@workspace/formula/text';
-import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord } from '@workspace/lib/sheets/ops';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DialogFooter } from '@workspace/ui/components/dialog';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
@@ -13,21 +12,9 @@ import { Trash2 } from 'lucide-react';
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
-import type { Context } from '../../state';
-import { ruleFormula } from '../../state';
+import { rangesText } from '../../state';
 import { deleteRules } from '../../state/writers/rules';
-import { RULE_COPY } from './ConditionRules';
-
-// A rule the dialog made lists under the label it was made with. The others come from a file or from a value that reads
-// a cell, such as a formula rule.
-const RULE_LABELS: Record<string, string> = {
-    ...Object.fromEntries(Object.entries(RULE_COPY).map(([name, copy]) => [name, copy.label])),
-    greaterThanOrEqual: 'Greater than or equal to',
-    lessThanOrEqual: 'Less than or equal to',
-    notEqual: 'Not equal to',
-    notBetween: 'Not between',
-    formula: 'Custom formula',
-};
+import { describeRule, RuleSwatch } from '../RulesPanel/rule-summary';
 
 export function ManageRules() {
     const { context, setContext } = useContext(WorkbookContext);
@@ -91,84 +78,4 @@ export function ManageRules() {
             )}
         </FormDialog>
     );
-}
-
-function rangesText(ranges: readonly Rect[]): string {
-    return ranges
-        .map(([top, left, bottom, right]) => rangeToA1({ row: [top, bottom], column: [left, right] }))
-        .join(', ');
-}
-
-function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }) {
-    if (rule.type === 'default') {
-        return (
-            <div
-                className="w-8 h-6 rounded border border-border text-2xs font-medium flex items-center justify-center shrink-0"
-                style={{
-                    backgroundColor: rule.format.cellColor ?? undefined,
-                    color: rule.format.textColor ?? undefined,
-                }}
-            >
-                Ab
-            </div>
-        );
-    }
-    if (rule.type === 'colorGradation') {
-        return (
-            <div
-                className="w-8 h-6 rounded border border-border shrink-0"
-                style={{ background: `linear-gradient(to right, ${rule.format.join(', ')})` }}
-            />
-        );
-    }
-    const [color] = rule.format;
-    return (
-        <div className="w-8 h-6 rounded border border-border shrink-0 flex items-center px-0.5">
-            <div className="h-3 w-5 rounded-sm" style={{ backgroundColor: color }} />
-        </div>
-    );
-}
-
-function describeRule(rule: Readonly<ConditionalFormatRecord>, ctx: Context): string {
-    switch (rule.type) {
-        case 'colorGradation':
-            return 'Color scale';
-        case 'dataBar':
-            return 'Data bar';
-        case 'default':
-            return describeDefaultRule(rule, ctx);
-    }
-}
-
-function describeDefaultRule(rule: Readonly<DefaultRuleRecord>, ctx: Context): string {
-    const label = RULE_LABELS[rule.conditionName] ?? rule.conditionName;
-    const values = rule.conditionValue;
-    switch (rule.conditionName) {
-        case 'formula':
-            return `${label} ${ruleFormula(ctx, rule)}`;
-        case 'greaterThan':
-        case 'greaterThanOrEqual':
-        case 'lessThan':
-        case 'lessThanOrEqual':
-        case 'equal':
-        case 'notEqual':
-        case 'textContains':
-        case 'occurrenceDate':
-            return values[0] != null ? `${label} ${values[0]}` : label;
-        case 'between':
-        case 'notBetween':
-            return values.length >= 2 ? `${label} ${values[0]} and ${values[1]}` : label;
-        case 'top10':
-            return values[0] != null ? `Top ${values[0]}` : label;
-        case 'top10_percent':
-            return values[0] != null ? `Top ${values[0]}%` : label;
-        case 'last10':
-            return values[0] != null ? `Last ${values[0]}` : label;
-        case 'last10_percent':
-            return values[0] != null ? `Last ${values[0]}%` : label;
-        case 'duplicateValue':
-            return values[0] === '1' ? 'Unique value' : label;
-        default:
-            return label;
-    }
 }
