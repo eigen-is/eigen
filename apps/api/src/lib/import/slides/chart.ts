@@ -8,7 +8,7 @@ import type { XmlElement } from '../../core/xml';
 import type { DrawingTheme } from '../../ooxml/drawingml';
 import { C_NS, R_NS } from '../../ooxml/ooxml';
 import type { ChartRead } from '../../ooxml/ooxml-chart';
-import { chartCost, hasColumnsOnBothAxes, readChart, readChartPartLook } from '../../ooxml/ooxml-chart';
+import { chartCost, readChart, readChartPartLook } from '../../ooxml/ooxml-chart';
 import type { Part } from '../../ooxml/opc';
 import { affords, cachedBy, charge, childOf, prefixedAttrOf } from './lookup';
 import type { DeckWalk } from './package';
@@ -41,7 +41,7 @@ export function frameChart(deck: DeckWalk, from: Part, data: XmlElement, colors:
             const answer = readChart(root, { theme: colors, data: 'cache', emuPerPx });
             if (!('spec' in answer)) return answer;
             const look = readChartPartLook(root, { theme: colors, emuPerPx, host: 'pptx' });
-            return { parts: newChartSpecParts(answer.spec), look, simplified: hasColumnsOnBothAxes(answer.spec) };
+            return { parts: newChartSpecParts(answer.spec), look, simplified: answer.simplified };
         })
     );
 }

@@ -64,9 +64,9 @@ import { DAYS_1904 } from './spreadsheetml';
 // reader can't follow, such as a defined name, brings in the caches' numbers inline: those show, but follow no cell.
 type ChartSource = 'cache' | { ranges: (sheetName: string) => string | undefined };
 
-// `name` is PowerPoint's name for the chart's type, as Insert Chart lists it, such as Clustered Column, Pie of Pie or
-// Combo. It is empty for a kind PowerPoint has no name for.
-export type ChartRead = { spec: ChartSpec } | { unsupported: { title: string; name: string } };
+// `simplified` says Eigen draws the chart simpler than the file. `name` is PowerPoint's name for the chart's type, as
+// Insert Chart lists it, such as Clustered Column, Pie of Pie or Combo, empty for a kind PowerPoint has no name for.
+export type ChartRead = { spec: ChartSpec; simplified: boolean } | { unsupported: { title: string; name: string } };
 
 // The package a chart part sits in, whose application draws whatever the part doesn't state.
 export type ChartHost = 'docx' | 'xlsx' | 'pptx';
@@ -184,7 +184,7 @@ export function readChart(root: XmlElement, { theme, data, emuPerPx }: ChartRead
             }),
         );
         // The spec is built within the caps on what each part holds, so a spec that doesn't parse holds too much.
-        return spec ? { spec } : tooLarge();
+        return spec ? { spec, simplified: hasColumnsOnBothAxes(spec) } : tooLarge();
     } catch (error) {
         if (error !== UNSUPPORTED && error !== TOO_LARGE) throw error;
         if (data !== 'cache') return readChart(root, { theme, data: 'cache', emuPerPx });

@@ -185,9 +185,9 @@ Signatures are as the code declares them. Types the signatures name but the modu
 
 - `chartPart(pkg, rels, id, folder): XmlElement | undefined`: the chart part an r:id names, or nothing.
 - `chartCost(root: XmlElement): number`: what to charge before `readChart`.
-- `readChart(root, { theme, data, emuPerPx }): ChartRead`: `data` is `'cache'` or `{ ranges: (sheetName) => sheetId | undefined }`, and `emuPerPx` is the EMU per px of the chart's box, which its lines' own widths are read at. The result is `{ spec }` or `{ unsupported: { title, name } }`.
+- `readChart(root, { theme, data, emuPerPx }): ChartRead`: `data` is `'cache'` or `{ ranges: (sheetName) => sheetId | undefined }`, and `emuPerPx` is the EMU per px of the chart's box, which its lines' own widths are read at. The result is `{ spec, simplified }`, `simplified` when Eigen draws the chart simpler than the file, or `{ unsupported: { title, name } }`.
 - `readChartPartLook(root, { theme, emuPerPx, host }): Omit<ChartLook, 'seed'>`: the whole look but its seed, with Office's automatic look per host where the part states none. The sketch and dashes read flat.
-- `hasColumnsOnBothAxes(spec): boolean`: whether the chart has columns on both value axes, which Office draws over each other and Eigen side by side.
+- `hasColumnsOnBothAxes(spec): boolean`: whether the chart has columns on both value axes, which Office draws over each other and Eigen side by side. `readChart` and the writer count by it.
 - `droppedChart({ title, name }): string[]`, `CHART_NOT_IMPORTED`, `KIND_NOT_IMPORTED`: what a format shows in place of an unsupported chart. A chart past the spec's caps names no kind.
 - `CHART_CONTENT_TYPE`, `STACKING_BY_GROUPING`, `LEGEND_BY_POSITION`, `ChartHost`.
 

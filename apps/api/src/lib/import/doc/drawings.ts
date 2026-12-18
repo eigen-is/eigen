@@ -38,7 +38,6 @@ import {
     chartCost,
     chartPart,
     droppedChart,
-    hasColumnsOnBothAxes,
     readChart,
     readChartPartLook,
 } from '../../ooxml/ooxml-chart';
@@ -331,8 +330,8 @@ function drawnExtent(ext: XmlElement | undefined, scale: Scale): { cx: number; c
 }
 
 // The chart a c:chart names, read once per part: its spec, or the words for a chart the reader can't draw, a part
-// missing, damaged or of another type, or one past the chart allowance, as Slides leaves a box for each. The widths of its
-// own lines are in the px of the first drawing that names it.
+// missing, damaged or of another type, or one past the chart allowance, as Slides leaves a box for each. Its lines' own
+// widths are in the px of the first drawing that names it.
 function readDocxChart(reader: Reader, reference: XmlElement, scope: Scope, emuPerPx: number): DocxChart {
     const root = chartPart(reader.pkg, scope.part.rels, xmlAttr(reference, R_NS, 'id'), 'word/charts/');
     if (!root) return NOT_IMPORTED;
@@ -347,7 +346,7 @@ function readDocxChart(reader: Reader, reference: XmlElement, scope: Scope, emuP
                 title: read.spec.title.text,
                 parts: newChartSpecParts(read.spec),
                 root,
-                simplified: hasColumnsOnBothAxes(read.spec),
+                simplified: read.simplified,
             }
           : { title: read.unsupported.title, dropped: droppedChart(read.unsupported) };
     reader.charts.set(root, chart);
