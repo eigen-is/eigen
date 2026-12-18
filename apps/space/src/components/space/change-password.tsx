@@ -78,7 +78,7 @@ export function ChangePassword() {
                     />
                     <SwitchRow
                         label="Sign out all other browsers"
-                        description="Apps that use an app password stay signed in."
+                        description="Your mail, calendar and file apps stay signed in."
                         checked={revokeOtherSessions}
                         onChange={setRevokeOtherSessions}
                     />

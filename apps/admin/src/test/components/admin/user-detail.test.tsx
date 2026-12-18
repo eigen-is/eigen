@@ -717,8 +717,8 @@ test('the Remove 2FA question does not come back by itself when 2FA goes off and
     expect(prompt()).toBeNull();
 });
 
-const APPS = ' Their mail, calendar and file apps stay out until they make a new app password.';
-const LEAD = `Ada is signed out in every browser and their app passwords stop working.${APPS}`;
+const LEAD =
+    'Ada is signed out in every browser, and their mail, calendar and file apps stop working until they get a new app password.';
 const PASSWORD = ' Their password still works in a browser until you reset it.';
 const SSO = ' Your login system lets them back in until you remove them there.';
 
@@ -750,7 +750,7 @@ test('the question says what still lets them back in, for every way they sign in
     me = { id: 'admin-1' };
     const member = account(USER, 'member');
     expect(await signOutText({ ...member, twoFactor: 'on' })).toBe(
-        `Ada is signed out in every browser, their app passwords stop working and trusted browsers ask for the 2FA code again.${APPS}`,
+        `${LEAD} Trusted browsers ask for the 2FA code again.`,
     );
     expect(await signOutText(account(USER, null), true)).toBe(
         'Ada is signed out in every browser and signs in again with a code by email.',

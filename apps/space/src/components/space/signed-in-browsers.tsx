@@ -105,7 +105,7 @@ export function SignedInBrowsers() {
 
             {data.some((session) => !session.current) && (
                 <SettingsRows>
-                    <SettingRow label="Other browsers" description="Apps that use an app password stay signed in.">
+                    <SettingRow label="Other browsers" description="Your mail, calendar and file apps stay signed in.">
                         <Button variant="outline" onClick={() => setConfirmOthers(true)}>
                             Sign out all other browsers
                         </Button>
@@ -135,7 +135,7 @@ export function SignedInBrowsers() {
                 open={confirmOthers}
                 onOpenChange={setConfirmOthers}
                 title="Sign out all other browsers"
-                description="Every other browser is signed out. Apps that use an app password stay signed in."
+                description="Every other browser is signed out. Your mail, calendar and file apps stay signed in."
                 onConfirm={() => signOutOthers.mutateAsync()}
                 confirmText="Sign out"
             />

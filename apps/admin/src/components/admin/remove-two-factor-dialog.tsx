@@ -16,7 +16,6 @@ export function RemoveTwoFactorDialog({ open, onOpenChange, user }: RemoveTwoFac
     const removeTwoFactor = useRemoveTwoFactor();
     return (
         <ConfirmDialog
-            size="lg"
             open={open}
             onOpenChange={onOpenChange}
             title={`Remove 2FA for ${user.name}`}
