@@ -215,16 +215,13 @@ function chartSpec(
     const types = canonicalChartTypes(drawn);
     const horizontal = plot[0].sideways;
     const formats = {
-        y: valuesFormat(axes.y, seriesOn(series, 'y'), data),
-        y2: valuesFormat(axes.y2, seriesOn(series, 'y2'), data),
+        y: valuesFormat('y', axes, plot, series, data),
+        y2: valuesFormat('y2', axes, plot, series, data),
     };
-    const categories = categorySource(series);
     // `dateShift` moves a 1904 part's cached date serials into the 1900 system the sheets count in.
     const dateShift = isOnElement(child(root, 'date1904')) === true ? DAYS_1904 : 0;
     const { read, points } =
-        data === 'cache'
-            ? cachedData(series, ids, categories, formats, dateShift)
-            : rangeData(series, ids, categories, data.ranges);
+        data === 'cache' ? cachedData(series, ids, formats, dateShift) : rangeData(series, ids, data.ranges);
     const { opacity, styles } = seriesStyles(series, types.series, colors, emuPerPx);
     const defaults = defaultChartSpec(types.type, read);
     const { x, y, y2 } = defaults.axes;
@@ -569,36 +566,40 @@ type AxisFormats = Record<ChartValueAxisId, string | undefined>;
 // The values' own format on an axis, which their labels show: an axis of shares never gives one. A docx's or pptx's
 // values are their caches, and an xlsx's cells carry their own.
 function valuesFormat(
-    axis: XmlElement | undefined,
+    id: ChartValueAxisId,
+    axes: PlotAxes,
+    groups: readonly PlotGroup[],
     series: readonly PlotSeries[],
     data: ChartSource,
 ): string | undefined {
-    const numFmt = child(axis, 'numFmt');
-    const percent = series.some(({ group }) => group.stacking === 'percent');
+    const numFmt = child(axes[id], 'numFmt');
     const linked = !numFmt || isOn(xmlAttr(numFmt, '', 'sourceLinked')) === true;
+    const percent = groups.some(({ axis, stacking }) => axis === id && stacking === 'percent');
     if (!linked && !percent) return xmlAttr(numFmt, '', 'formatCode');
-    return data === 'cache' ? xmlTrimmedText(child(cacheOf(child(series[0]?.ser, 'val')), 'formatCode')) : undefined;
+    if (data !== 'cache') return undefined;
+    const first = series.find(({ group }) => group.axis === id);
+    return xmlTrimmedText(child(cacheOf(child(first?.ser, 'val')), 'formatCode'));
 }
 
-function seriesOn(series: readonly PlotSeries[], axis: ChartValueAxisId): PlotSeries[] {
-    return series.filter(({ group }) => group.axis === axis);
-}
-
-// The first c:cat with a label, since a file can leave one series' names empty and state them on another's, else the
-// first.
-function categorySource(series: readonly PlotSeries[]): XmlElement | undefined {
-    const sources = series.flatMap(({ ser }) => child(ser, 'cat') ?? []);
+// The first c:cat the data can use that holds a label, since a file can leave one series' names empty and state them on
+// another's, else the first it can use. One it can't use is given only when there is no other.
+function categorySource(
+    series: readonly PlotSeries[],
+    usable: (source: XmlElement) => boolean = () => true,
+): XmlElement | undefined {
+    const stated = series.flatMap(({ ser }) => child(ser, 'cat') ?? []);
+    const sources = stated.filter(usable);
     const named = (source: XmlElement) => cachePoints(cacheOf(source)).some((point) => pointText(point).trim() !== '');
-    return sources.find(named) ?? sources[0];
+    return sources.find(named) ?? sources[0] ?? stated[0];
 }
 
 function cachedData(
     series: readonly PlotSeries[],
     ids: readonly string[],
-    categories: XmlElement | undefined,
     formats: AxisFormats,
     dateShift: number,
 ): PlotData {
+    const categories = categorySource(series);
     const shift = (format: string | undefined) => (format && isDateFormat(format) ? dateShift : 0);
     const values = series.map(({ ser, group }) => {
         const shifted = shift(formats[group.axis]);
@@ -627,45 +628,50 @@ function cachedData(
 function rangeData(
     series: readonly PlotSeries[],
     ids: readonly string[],
-    categories: XmlElement | undefined,
     sheetId: (sheetName: string) => string | undefined,
 ): PlotData {
-    // A literal has no cells to name, so it is unsupported. An empty c:cat or c:val names no cells.
-    const range = (source: XmlElement | undefined): CellRangeRef | null => {
-        const ref = refOf(source);
-        if (ref) return refOfFormula(xmlTrimmedText(child(ref, 'f')), sheetId);
-        return child(source, 'numLit') || child(source, 'strLit') ? unsupported() : null;
-    };
-    // A sheet chart draws a row or a column of values or categories, never an area.
-    const line = (ref: CellRangeRef | null) =>
-        ref && ref.row[0] !== ref.row[1] && ref.column[0] !== ref.column[1] ? unsupported() : ref;
-    const values = series.map(({ ser }) => line(range(child(ser, 'val'))));
+    const values = series.map(({ ser }) => followed(lineOfCells(child(ser, 'val'), sheetId)));
     const first = values[0] ?? null;
-    let names = range(categories);
-    // A multi-level ref spans a column per level, or a row per level when the values run across. Its innermost level is
-    // the last, which is the one read.
-    if (names && child(categories, 'multiLvlStrRef')) {
-        const { row, column } = names;
-        names =
-            !first || first.column[0] === first.column[1]
-                ? { ...names, column: [column[1], column[1]] }
-                : { ...names, row: [row[1], row[1]] };
-    }
+    const across = first !== null && first.column[0] !== first.column[1];
+    const names = (source: XmlElement | undefined) => lineOfCells(source, sheetId, across);
     return {
         read: {
             source: 'range',
-            categories: line(names),
+            categories: followed(names(categorySource(series, (source) => names(source) !== undefined))),
             series: series.map(({ ser }, i) => {
-                const name = child(ser, 'tx');
+                const name = child(child(ser, 'tx'), 'strRef');
                 return {
                     id: ids[i],
-                    name: (child(name, 'strRef') && range(name)) ?? seriesName(ser),
+                    name: (name && followed(refOfFormula(name, sheetId))) ?? seriesName(ser),
                     values: values[i],
                 };
             }),
         },
         points: first ? (first.row[1] - first.row[0] + 1) * (first.column[1] - first.column[0] + 1) : 0,
     };
+}
+
+// The row or column of cells a c:cat or c:val names, which is all a sheet chart draws. An empty one names none, and one
+// that can't be followed, such as a literal or an area, is undefined.
+function lineOfCells(
+    source: XmlElement | undefined,
+    sheetId: (sheetName: string) => string | undefined,
+    across = false,
+): CellRangeRef | null | undefined {
+    const ref = refOf(source);
+    if (!ref) return child(source, 'numLit') || child(source, 'strLit') ? undefined : null;
+    const cells = refOfFormula(ref, sheetId);
+    if (!cells) return cells;
+    const { row, column } = cells;
+    // A multi-level ref spans a column per level, or a row per level when the values run across. Its innermost level is
+    // the last, which is the one read.
+    if (ref.local === 'multiLvlStrRef')
+        return across ? { ...cells, row: [row[1], row[1]] } : { ...cells, column: [column[1], column[1]] };
+    return row[0] !== row[1] && column[0] !== column[1] ? undefined : cells;
+}
+
+function followed(cells: CellRangeRef | null | undefined): CellRangeRef | null {
+    return cells === undefined ? unsupported() : cells;
 }
 
 // A series' id: Office's c16:uniqueId without its GUID's braces, when it is a valid series id no earlier series took.
@@ -774,15 +780,22 @@ function pointText(point: XmlElement): string {
     return value ? xmlText(value) : '';
 }
 
-// A chart's c:f as a sheet's A1 cell or area, and null for a ref Excel shows as #REF!. It is split at its last '!'
-// rather than by the engine's sheet prefix, because Excel leaves a sheet name of any script's letters unquoted.
-function refOfFormula(formula: string, sheetId: (sheetName: string) => string | undefined): CellRangeRef | null {
+// A ref's c:f as a sheet's A1 cell or area, null for one Excel shows as #REF!, and undefined for one that can't be
+// followed, such as a defined name. It is split at its last '!' rather than by the engine's sheet prefix, because Excel
+// leaves a sheet name of any script's letters unquoted.
+function refOfFormula(
+    ref: XmlElement,
+    sheetId: (sheetName: string) => string | undefined,
+): CellRangeRef | null | undefined {
+    const formula = xmlTrimmedText(child(ref, 'f'));
     if (formula.includes('#REF!')) return null;
     const bang = formula.lastIndexOf('!');
-    if (bang < 1 || formula.startsWith('(')) unsupported();
-    const { start, end } = parseA1Range(formula.slice(bang + 1)) ?? unsupported();
-    const id = sheetId(unquoteSheetName(formula.slice(0, bang))) ?? unsupported();
-    return { sheetId: id, row: [start.row, end.row], column: [start.column, end.column] };
+    if (bang < 1 || formula.startsWith('(')) return undefined;
+    const range = parseA1Range(formula.slice(bang + 1));
+    const id = sheetId(unquoteSheetName(formula.slice(0, bang)));
+    return range && id !== undefined
+        ? { sheetId: id, row: [range.start.row, range.end.row], column: [range.start.column, range.end.column] }
+        : undefined;
 }
 
 // The Latin typeface of the chart-wide text properties, as a bundled font. A theme font (+mn-lt) or a font Eigen

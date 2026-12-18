@@ -685,6 +685,36 @@ describe('a combo', () => {
         expect(both(MAX, MAX)).toEqual({ 'x-0': 'y', 'x-1': 'y2' });
     });
 
+    const SECOND = '<c:crosses val="min"/>';
+    test.each<[string, string, ('y' | 'y2')[] | null]>([
+        [
+            'an axis crossing at min is the near one',
+            category(1) + value(2, MAX) + category(3) + value(4, { crosses: SECOND }),
+            ['y2', 'y'],
+        ],
+        [
+            'an axis that states no crosses is the near one',
+            category(1) + value(2, MAX) + category(3) + value(4, { crosses: '' }),
+            ['y2', 'y'],
+        ],
+        [
+            'two value axes share one category axis, whose direction both follow',
+            category(1, { reversed: true }) +
+                value(2) +
+                value(4, MAX).replace('<c:crossAx val="3"/>', '<c:crossAx val="1"/>'),
+            ['y2', 'y'],
+        ],
+        ['two value axes of one id are refused', category(1) + value(2) + value(2, MAX), null],
+        [
+            'a value axis without an id is refused',
+            category(1) + value(2) + value(4, MAX).replace('<c:axId val="4"/>', ''),
+            null,
+        ],
+    ])('%s', (_, axes, sides) => {
+        const answer = read(space(columns([one(0)]) + lines([one(1)], { axis: 4 }) + axes));
+        expect('spec' in answer ? Object.values(axesOf(answer.spec)) : null).toEqual(sides);
+    });
+
     test('the category axis is the one the file shows, and of two hidden ones the one y crosses', () => {
         const x = (shown: boolean) => {
             const near = category(1, { deleted: !shown, inner: title('Near') });
@@ -760,6 +790,23 @@ describe('a combo', () => {
         };
         expect(ranged(named)).toEqual([4, 4]);
         expect(ranged(empty)).toEqual([3, 3]);
+    });
+
+    test('a range chart takes the first labelled names it can follow, else the first it can follow, else its caches', () => {
+        const cells = (column: string, labels: string[] = []) => strRef(`Sheet1!$${column}$2:$${column}$4`, labels);
+        const defined = strRef('Regions', ['a', 'b', 'c']);
+        const named = (...cats: string[]) => {
+            const plot = columns(cats.map((cat, idx) => one(idx, { cat })));
+            const result = read(space(plot + AXES), { ranges: () => 's1' });
+            if (!('spec' in result)) throw new Error('refused');
+            const { data } = result.spec;
+            return data.source === 'range' ? data.categories?.column[0] : 'caches';
+        };
+        expect([
+            named(cells('D'), defined),
+            named(defined, cells('D'), cells('E', ['x', 'y', 'z'])),
+            named(defined),
+        ]).toEqual([3, 4, 'caches']);
     });
 
     test("an area's gap reads as zero beside no other type", () => {

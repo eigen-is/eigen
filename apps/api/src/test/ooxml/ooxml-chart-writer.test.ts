@@ -685,6 +685,8 @@ describe('a combo', () => {
             },
         },
     };
+    // A part keeps its categories on its series, so a chart without any has none.
+    const EMPTY = { data: { source: 'inline' as const, categories: [], series: [] } };
     const MARKED = { marker: { visible: true }, line: { smooth: true, widthPx: 5 } };
     test.each<[string, ChartSpec]>([
         ['columns and a line on y2', combo([{}, {}, { ...LINE, ...RIGHT }])],
@@ -711,6 +713,11 @@ describe('a combo', () => {
             combo([{}, LINE, { ...LINE, ...HIDDEN, color: '#123456' }]),
         ],
         ['hidden lines alone beside columns', combo([{}, { ...LINE, ...HIDDEN, marker: { visible: true } }])],
+        ['a 100% column chart without series', combo([], { ...plots('percent'), ...EMPTY })],
+        [
+            'a 100% area chart without series',
+            combo([], { chart: { type: 'area', blanks: 'zero' }, ...plots('none', 'percent'), ...EMPTY }),
+        ],
         [
             'points on the ticks',
             combo([{}, RIGHT], {
