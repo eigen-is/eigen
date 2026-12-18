@@ -34,8 +34,8 @@ export async function tellGuests(organizerHome: Home, user: User, before: Series
     const selves = onTeam ? [organizer] : [user, organizerHome.user].map(calendarPersonOf);
     const messages = guestMessages(before, after).filter((m) => !selves.some((self) => isAttendee(m.guest, self)));
     if (messages.length === 0) return;
-    const guests = messages.map(({ guest }) => guest);
-    const accounts = await resolveReferences(referencesOf(organizer, guests));
+    const stamps = [organizer.ref, ...messages.map(({ guest }) => guest.ref)];
+    const accounts = await resolveReferences(stamps.filter((ref) => ref !== undefined));
     const named = withTodaysAddress(organizerHome, organizer, accounts);
     // A guest on this server gets each date they aren't on as cancelled, so who each date lists is read once.
     const listedOn = new Map(after.dates.map((date) => [date, new Set(date.data?.attendees?.map(guestKey))]));
@@ -131,11 +131,6 @@ export function organizerOf(organizerHome: Home, user: User | undefined, stored?
     const address = organizerHome.mailAddress;
     if (address) return { userId, email: address, name: organizerHome.user.name, ref: userId };
     return user ? { userId, email: user.email, name: user.name, ref: referenceOfUser(user) } : { userId, email: '' };
-}
-
-// The organizer's and the guests' stamps, for one read of the accounts behind them.
-function referencesOf(organizer: Organizer, attendees: readonly Attendee[]): Reference[] {
-    return [organizer.ref, ...attendees.map((a) => a.ref)].filter((ref) => ref !== undefined);
 }
 
 // An address can change, so a message names the one the organizer's stamp holds today, and a mail none for a team

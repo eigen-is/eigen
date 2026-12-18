@@ -4,7 +4,6 @@
 
 import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, RecurrenceScope, SeriesScope } from '@workspace/lib/types/calendar';
-import type { Reference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { and, eq } from 'drizzle-orm';
 import type ICAL from 'ical.js';
@@ -103,7 +102,9 @@ export async function updateEvent(
     expectedEtag?: string,
 ): Promise<CalendarEvent> {
     const { scope, occurrence, ...fields } = input;
-    const data = await stampPeople(fields.data, heldStamps(calendar, id));
+    // Every address the stored series lists, on any of its dates, keeps the person stamp it carries there.
+    const resource = resourceOf(calendar, id);
+    const data = await stampPeople(fields.data, userStampsOf(resource && storedComponent(calendar, resource)));
     const written = await calendar.writeLock.run(() =>
         writeSeries(calendar, calendarId, id, { scope, occurrence }, { ...fields, data }, user, expectedEtag),
     );
@@ -251,12 +252,6 @@ export async function editResource(
 // `revision` is what a message states for the item an edit names; a local write states none.
 export function writeContext(actorIsOrganizer: boolean, revision?: Revision): WriteContext {
     return { now: new Date(), actorIsOrganizer, sequence: revision?.sequence, dtstamp: revision?.dtstamp };
-}
-
-// Every address the stored series of an event lists, on any of its dates, with the person stamp it carries there.
-function heldStamps(calendar: Calendar, eventId: string): ReadonlyMap<string, Reference | undefined> {
-    const resource = resourceOf(calendar, eventId);
-    return userStampsOf(resource && storedComponent(calendar, resource));
 }
 
 // What a scoped write did: the series before it and after it, a split's new series, and the event it answers with.

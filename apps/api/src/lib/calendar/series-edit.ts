@@ -1,7 +1,7 @@
 // What one web write does to a series: the date the user opened alone, that date and every later one, or all of them,
 // worked out from the series as it is. It returns the edits applyEdits makes to the stored file, and for a split the
 // file of the new series with the edits that file takes. The event writes call it inside the write lock, and the
-// invitation receiver builds a new date of a series here too. It reads and writes nothing itself.
+// invitation receiver builds and patches a date of a series here too. It reads and writes nothing itself.
 
 import { guestKey, occurrenceDateToString, seriesDay } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent, RecurrenceScope } from '@workspace/lib/types/calendar';
@@ -180,8 +180,8 @@ function seriesEdits(
     return edits;
 }
 
-// The form restates every field, so a bound is written only where it moved against the row.
-function moved(patch: EventPatch, row: CalendarEvent): EventPatch {
+// The form and an organizer's message restate every field, so a bound is written only where it moved against the row.
+export function moved(patch: EventPatch, row: CalendarEvent): EventPatch {
     return {
         ...patch,
         title: patch.title?.trim(),

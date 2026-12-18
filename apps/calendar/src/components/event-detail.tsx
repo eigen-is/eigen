@@ -101,20 +101,17 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
         onClose();
     };
 
+    const reply = (status: RsvpStatus, scope?: RecurrenceScope) =>
+        rsvp.mutateAsync({
+            calendarId: event.calendarId,
+            eventId: event.parentEventId || event.id,
+            status,
+            ...(scope === 'this' && { scope, recurrenceDate: event.occurrenceDate }),
+        });
+
     const handleRsvpScopeConfirm = async (scope: RecurrenceScope) => {
         if (!rsvpAwaitingScope) return;
-        const eventId = event.parentEventId || event.id;
-        if (scope === 'this') {
-            await rsvp.mutateAsync({
-                calendarId: event.calendarId,
-                eventId,
-                status: rsvpAwaitingScope,
-                scope: 'this',
-                recurrenceDate: event.occurrenceDate,
-            });
-        } else {
-            await rsvp.mutateAsync({ calendarId: event.calendarId, eventId, status: rsvpAwaitingScope });
-        }
+        await reply(rsvpAwaitingScope, scope);
         setRsvpAwaitingScope(null);
     };
 
@@ -126,7 +123,7 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
         }
         setSentRsvpStatus(status);
         void runReply(async () => {
-            await rsvp.mutateAsync({ calendarId: event.calendarId, eventId: event.id, status });
+            await reply(status);
         });
     };
 

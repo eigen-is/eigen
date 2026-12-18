@@ -31,9 +31,9 @@ import {
     storedRecurrenceIds,
     storedRevisions,
 } from '../ical';
-import type { EventPatch, EventToBuild, Revision, VEventEdit } from '../ical/ical-component';
+import type { EventToBuild, Revision, VEventEdit } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
-import { computeOccurrenceTimes, DAY_MS, parseRecurrenceKey, recurrenceKeyIn } from '../ical/wall-clock';
+import { computeOccurrenceTimes, parseRecurrenceKey, recurrenceKeyIn, ruleYields } from '../ical/wall-clock';
 import type { User } from '../user';
 import { actorDisplayName } from '../user';
 import { calendarPersonOf } from '../user/references';
@@ -41,11 +41,11 @@ import type { Calendar } from './calendar';
 import { eventForResource } from './event-input';
 import * as events from './events';
 import { answerOrganizer } from './invite-propagation';
-import { constrainRRule, expandRecurrence } from './recurrence';
+import { constrainRRule } from './recurrence';
 import { prepareResource } from './resource-store';
 import * as schema from './schema';
-import { dateOf, exceptionOf, seriesOf } from './series';
-import { exceptionEdit } from './series-edit';
+import { dateOf, seriesOf } from './series';
+import { exceptionEdit, moved } from './series-edit';
 import { buildCalendarEvent } from './sse-events';
 import type { InvitationLink, OccurrenceRef } from './types';
 
@@ -76,15 +76,13 @@ export async function receiveRequest(
         console.info(`calendar: dropped a REQUEST for ${lead.uid} from ${link.organizerUserId} — ${outcome.reason}`);
         return;
     }
+    const created = outcome.kind === 'created';
+    calendar.announce(
+        created ? SSEventType.CALENDAR_EVENT_CREATED : SSEventType.CALENDAR_EVENT_UPDATED,
+        outcome.calendarId,
+    );
     // A member who saves a team's event gets their own change in their copy, and no notice of it.
-    const own = link.createByUserId === calendar.home.user.id;
-    if (outcome.kind === 'created') {
-        calendar.announce(SSEventType.CALENDAR_EVENT_CREATED, outcome.calendarId);
-        if (!own) notifyInvitationReceived(calendar, lead, link);
-    } else {
-        calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, outcome.calendarId);
-        if (!own) notifyInvitationUpdated(calendar, lead, link);
-    }
+    if (link.createByUserId !== calendar.home.user.id) notifyInvitation(calendar, lead, link, created);
 }
 
 // Cancels one occurrence only. removeInvitation would delete the guest's whole linked series.
@@ -380,8 +378,13 @@ function requestedEdit(
     if (existing && (!existing.parentEventId || (existing.status === 'cancelled') === cancelled)) {
         // A cancelled exception is an EXDATE, which holds nothing more to patch.
         if (existing.parentEventId && cancelled) return null;
-        const rrule = key === null ? constrainRRule(parsed, cut) : null;
-        const patch = invitationPatch(existing, { ...parsed, timezone }, attendees, rrule);
+        // An organizer's client repeats the times in every message, as the web form does.
+        const { title, description, location, startTime, endTime, allDay, status } = parsed;
+        const patch = {
+            ...moved({ title, description, location, startTime, endTime, allDay, timezone, status }, existing),
+            rrule: (key === null && constrainRRule(parsed, cut)) || undefined,
+            data: attendees ? { ...existing.data, attendees } : undefined,
+        };
         return { kind: 'patch', patch, ctx: events.writeContext(false, parsed) };
     }
     // A copy of single dates has no series to exclude another date from.
@@ -489,56 +492,24 @@ function keepOwnAnswer(
     return withAttendeeStatus(incoming, me, own);
 }
 
-// An organizer's client repeats the times in every message. Only a time that differs from the stored row is patched.
-function invitationPatch(
-    stored: CalendarEvent,
-    parsed: ParsedEvent,
-    attendees: Attendee[] | undefined,
-    rrule: string | null,
-): EventPatch {
-    const moved = parsed.startTime.getTime() !== stored.startTime.getTime();
-    const ended = parsed.endTime.getTime() !== stored.endTime.getTime();
-    return {
-        title: parsed.title,
-        description: parsed.description,
-        location: parsed.location,
-        startTime: moved ? parsed.startTime : undefined,
-        endTime: ended ? parsed.endTime : undefined,
-        allDay: parsed.allDay !== stored.allDay ? parsed.allDay : undefined,
-        rrule: rrule ?? undefined,
-        timezone: parsed.timezone,
-        status: parsed.status,
-        data: attendees ? { ...stored.data, attendees } : undefined,
-    };
-}
-
 // The Home that sent the invitation names who acted, when it is a member's. A team and a sender by mail are no actor.
 function organizerActor(organizerUserId: Reference): Reference | undefined {
     return referenceKind(organizerUserId) === 'person' ? organizerUserId : undefined;
 }
 
-function notifyInvitationReceived(calendar: Calendar, parsed: ParsedEvent, link: InvitationLink): void {
-    calendar.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_INVITE_RECEIVED, link.organizerUserId));
+// A new invitation, or an update of one the guest holds.
+function notifyInvitation(calendar: Calendar, parsed: ParsedEvent, link: InvitationLink, created: boolean): void {
+    const sse = created ? SSEventType.CALENDAR_INVITE_RECEIVED : SSEventType.CALENDAR_INVITE_UPDATED;
+    calendar.home.broadcast(buildCalendarEvent(sse, link.organizerUserId));
     const organizer = parsed.data?.organizer;
     const actor = actorDisplayName(organizer?.name, organizer?.email);
+    const [named, unnamed] = created
+        ? ['invited you', 'New invitation']
+        : ['updated an invitation', 'Invitation updated'];
     calendar.home.notify({
-        type: 'calendar-invite',
+        type: created ? 'calendar-invite' : 'calendar-invite-updated',
         actor: organizerActor(link.organizerUserId),
-        title: actor ? `${actor} invited you` : 'New invitation',
-        body: parsed.title,
-        tag: calendarInviteTag(link.organizerEventId, parsed.startTime),
-        details: { startTime: parsed.startTime.getTime() },
-    });
-}
-
-function notifyInvitationUpdated(calendar: Calendar, parsed: ParsedEvent, link: InvitationLink): void {
-    calendar.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_INVITE_UPDATED, link.organizerUserId));
-    const organizer = parsed.data?.organizer;
-    const actor = actorDisplayName(organizer?.name, organizer?.email);
-    calendar.home.notify({
-        type: 'calendar-invite-updated',
-        actor: organizerActor(link.organizerUserId),
-        title: actor ? `${actor} updated an invitation` : 'Invitation updated',
+        title: actor ? `${actor} ${named}` : unnamed,
         body: parsed.title,
         tag: calendarInviteTag(link.organizerEventId, parsed.startTime),
         details: { startTime: parsed.startTime.getTime() },
@@ -627,60 +598,35 @@ async function rsvpForOccurrence(
     const calendarId = await calendar.writeLock.run(async () => {
         // A series deleted while the answer travelled has nothing left to record it on.
         const parent = events.eventById(calendar, eventId);
-        if (!parent) return null;
+        const resource = parent && events.resourceOf(calendar, parent.id);
+        if (!parent || !resource) return null;
 
         const key = occurrenceKey(occurrence, parent);
-        const existing = exceptionOf(calendar, eventId, key);
+        const held = seriesOf(calendar, parent).dates.find((date) => date.recurrenceDate === key);
         // A deleted occurrence is an EXDATE, which carries no attendee list to record a PARTSTAT in, so a date the guest
-        // restores starts from the series.
-        if (existing?.status === 'cancelled' && !restoreCancelled) return null;
-        const { data } = existing?.status === 'cancelled' ? parent : (existing ?? parent);
+        // restores starts from the series. A date the rule doesn't yield is no occurrence, and no answer makes it one.
+        const own = held?.status === 'cancelled' ? null : held;
+        if (held && !own && !restoreCancelled) return null;
+        if (!held && !ruleYields(parent.rrule, parent.startTime, parent.timezone, [key]).yields(key)) return null;
         // Only a recorded guest may answer. The occurrence's own list counts, because someone can be invited to
         // one occurrence only.
-        const invitees = data?.attendees ?? [];
+        const invitees = (own ?? parent).data?.attendees ?? [];
         if (!invitees.some((a) => isAttendee(a, who))) return null;
-        const attendees = withAttendeeStatus(invitees, who, status);
+        const data = { ...(own ?? parent).data, attendees: withAttendeeStatus(invitees, who, status) };
 
         // The answer is the guest's, so it raises no SEQUENCE on either side.
         const ctx = events.writeContext(false);
-        const resource = events.resourceOf(calendar, parent.id);
-        if (!resource) return null;
-        if (existing && existing.status !== 'cancelled') {
-            const patch = { data: { ...data, attendees } };
-            const changed = await events.editResource(calendar, resource, (component) =>
-                patchEvent(component, key, patch, ctx),
-            );
-            return changed ? parent.calendarId : null;
-        }
-
-        // A zone moves an occurrence at most a day off its key's date. A date the rule doesn't yield is no occurrence,
-        // and an answer doesn't make it one.
-        const day = Date.parse(`${key}T00:00:00Z`);
-        const slot =
-            existing ??
-            expandRecurrence(parent, new Date(day - DAY_MS), new Date(day + 2 * DAY_MS)).find(
-                (candidate) => candidate.occurrenceDate === key,
-            );
-        if (!slot) return null;
-        const answered = exceptionEdit(
-            parent,
-            {
-                title: slot.title,
-                description: parent.description,
-                location: parent.location,
-                startTime: slot.startTime,
-                endTime: slot.endTime,
-                allDay: parent.allDay,
-                timezone: parent.timezone,
-                recurrenceDate: key,
-                status: 'confirmed',
-                data: { ...data, attendees },
-                createByUserId: parent.createByUserId,
-            },
-            ctx,
-        );
-        await events.editResource(calendar, resource, (component) => applyEdits(component, new Map([[key, answered]])));
-        return parent.calendarId;
+        const slot = {
+            ...parent,
+            ...computeOccurrenceTimes(parent, key),
+            recurrenceDate: key,
+            status: 'confirmed' as const,
+        };
+        const edit: VEventEdit = own
+            ? { kind: 'patch', patch: { data }, ctx }
+            : exceptionEdit(parent, { ...slot, data }, ctx);
+        const changed = await events.editResource(calendar, resource, (c) => applyEdits(c, new Map([[key, edit]])));
+        return changed ? parent.calendarId : null;
     });
     if (calendarId) calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
 }

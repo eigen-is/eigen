@@ -3,7 +3,7 @@
 // every caller sees a date the same way: its own row when it has one, else the occurrence its master yields.
 
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
-import { and, eq, or } from 'drizzle-orm';
+import { eq, or } from 'drizzle-orm';
 import { ApiError } from '../core';
 import { computeOccurrenceTimes } from '../ical/wall-clock';
 import type { Calendar } from './calendar';
@@ -33,17 +33,4 @@ export function dateOf(series: Series, key: string): CalendarEvent {
             recurrenceDate: key,
         }
     );
-}
-
-export function exceptionOf(
-    calendar: Calendar,
-    parentEventId: string,
-    recurrenceDate: string | null,
-): CalendarEvent | null {
-    if (!recurrenceDate) return null;
-    const row = calendar
-        .joinedEvents()
-        .where(and(eq(schema.events.parentEventId, parentEventId), eq(schema.events.recurrenceDate, recurrenceDate)))
-        .get();
-    return row ? calendar.toEvent(row) : null;
 }

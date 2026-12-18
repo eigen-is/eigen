@@ -12,7 +12,6 @@ import type {
     CalendarPerson,
     CalendarShare,
     CalendarShareInput,
-    RecurrenceScope,
     SeriesScope,
     SharedCalendar,
     SharedWithMeCalendar,
@@ -573,16 +572,7 @@ export class Calendar {
         return invitations.receiveRsvpForOccurrence(this, eventId, who, status, occurrence);
     }
 
-    public async rsvp(
-        eventId: string,
-        user: User,
-        input: {
-            status: Attendee['status'];
-            scope?: RecurrenceScope;
-            recurrenceDate?: string;
-            remove?: boolean;
-        },
-    ): Promise<void> {
+    public async rsvp(eventId: string, user: User, input: Parameters<typeof invitations.rsvp>[3]): Promise<void> {
         return invitations.rsvp(this, eventId, user, input);
     }
 }
