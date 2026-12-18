@@ -263,7 +263,10 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
         }
         case 'occurrenceDate': {
             const day = Number(parseCellInput(String(first))[2]);
-            return where((_v, read, r, c) => read.date(r, c) === day);
+            return where((_v, read, r, c) => {
+                const date = read.date(r, c);
+                return date !== null && Math.floor(date) === day;
+            });
         }
         case 'duplicateValue': {
             // Excel never highlights blanks, and these rules usually span a mostly empty column.

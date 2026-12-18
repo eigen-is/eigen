@@ -87,16 +87,16 @@ describe('engine/conditional-format edges — remaining comparison ops', () => {
 
 describe('engine/conditional-format edges — occurrenceDate', () => {
     // 2024-01-15 is serial 45306. The date field writes it with dashes.
-    test.each(['2024-01-15', '2024/1/15'])('%s matches the cells that hold that date and no time', (date) => {
+    test.each(['2024-01-15', '2024/1/15'])('%s matches the cells that hold that day, at any time of it', (date) => {
         const styles = evaluateConditionalFormat(
             sheetOf(
-                [[45306, 45307, 45305, 45306.5, 45306]],
+                [[45306, 45307, 45305.9, 45306.6, 45306]],
                 [when('occurrenceDate', [date], [[0, 0, 0, 4]])],
                 [['A1:D1', DATE]],
             ),
         );
         // The same serial without a date format, in E1, is a number, not a date.
-        expect(styles).toEqual({ '0_0': RED });
+        expect(styles).toEqual({ '0_0': RED, '0_3': RED });
     });
 });
 
