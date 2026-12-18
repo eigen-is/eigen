@@ -169,3 +169,23 @@ test.each([
     await key({ key: 'ArrowDown', keyCode: 40 });
     expect(grid.selected()).toBe('A4');
 });
+
+test('a paste on the grid writes no cells during a pick, and does after it', async () => {
+    const written = async (picking: boolean) => {
+        const grid = await mount(picking);
+        await grid.pressCell(2, 1);
+        await act(async () => grid.find('#sheet-rich-text-editor').focus());
+        const event = new Event('paste', { bubbles: true, cancelable: true });
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text/plain', 'pasted');
+        Object.defineProperty(event, 'clipboardData', { value: clipboardData });
+        await act(async () => {
+            grid.find('#sheet-rich-text-editor').dispatchEvent(event);
+        });
+        const value = grid.book().sheet('s1')?.value(2, 1);
+        await grid.unmount();
+        return value;
+    };
+    expect(await written(false)).toBe('pasted');
+    expect(await written(true)).toBeNull();
+});
