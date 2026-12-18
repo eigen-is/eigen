@@ -344,7 +344,7 @@ function MisfitsNotice({ sheetId, made }: MisfitsNoticeProps) {
                     ? "1 cell doesn't fit this rule"
                     : `${cells.length.toLocaleString('en')}${more ? '+' : ''} cells don't fit this rule`}
             </span>
-            <Button variant="ghost" size="sm" onClick={showNext}>
+            <Button variant="outline" size="sm" onClick={showNext}>
                 Show
             </Button>
         </div>
