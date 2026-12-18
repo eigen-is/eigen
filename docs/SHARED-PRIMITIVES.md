@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2724 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2720 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -400,7 +400,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (362)
+## Hooks (360)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -490,9 +490,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useImportToCalendar` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-transfer.ts |
 | `useMoveEvent` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
 | `useMyCalendarPerson` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-my-calendar-person.ts |
-| `useRefuseStaleEvent` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
 | `useRsvp` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
-| `useSaveOccurrence` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-save-occurrence.ts |
 | `useSharedCalendarLabel` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
 | `useSharedCalendars` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
 | `useUpdateCalendar` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
@@ -767,7 +765,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (528)
+## Types (530)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -960,6 +958,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EmailSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `EmailSignature` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `EmailSummary` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
+| `EventChanges` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `EventData` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `ExportFormat` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `FileEditorContent` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
@@ -990,6 +989,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MountSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `MountSettingsView` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `MountStorageType` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
+| `MoveEventInput` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `MyTeam` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `MyTeamMember` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `NewDraft` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
@@ -1024,11 +1024,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `S3HardenResult` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `S3LifecycleState` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `S3VersioningState` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
-| `SaveOccurrenceInput` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `SearchResponse` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `SearchSource` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `SendDraftOptions` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `SentMailResult` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
+| `SeriesScope` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `ServerSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `ServerSettingsSaved` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `ServerSettingsView` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -1300,7 +1300,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1460)
+## Utilities & constants (1456)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1505,12 +1505,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `dayEvents` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `defaultCalendar` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `eventDaySpan` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
-| `eventQueryConfig` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
 | `formatEventTime` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `formatEventWhen` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `formatFreeBusyTitle` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `getCalendarColor` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `getInviteStatus` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
+| `guestKey` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `handleCalendarSSEvent` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/sse-handlers.ts |
 | `ICS_METHOD_LABEL` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/preview-lines.ts |
 | `inAllDayLane` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
@@ -1528,18 +1528,14 @@ rather than inlining `queryClient.invalidateQueries`.
 | `normalizeTimezone` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `nthWeekdayOfMonth` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `occurrenceDateToString` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
-| `occurrenceScopes` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `parseDayKey` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-view.ts |
 | `resizedTimes` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `rruleToText` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
-| `seriesEditFromOccurrence` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
-| `shiftRRuleDays` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `slotAt` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `slotRange` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `SNAP_MINUTES` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `stepFocus` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-view.ts |
 | `toLocalDateString` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
-| `truncateRRule` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `utcToLocal` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `viewDays` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-view.ts |
 | `viewerTimeZone` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |

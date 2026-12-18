@@ -9,15 +9,11 @@ import {
     isAttendee,
     isSeriesOccurrence,
     isTransferableCalendarHome,
-    occurrenceScopes,
-    truncateRRule,
-    useCreateEvent,
     useDeleteEvent,
     useExportCalendar,
     useMyCalendarPerson,
     useRsvp,
     useSharedCalendarLabel,
-    useUpdateEvent,
 } from '@workspace/lib/calendar';
 import type {
     CalendarEventOccurrence,
@@ -26,7 +22,6 @@ import type {
     RsvpStatus,
     SharedCalendar,
 } from '@workspace/lib/types/calendar';
-import { RECURRENCE_SCOPES } from '@workspace/lib/types/calendar';
 import { Button } from '@workspace/ui/components/button';
 import { EventDetailCard } from '@workspace/ui/components/calendar';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
@@ -40,6 +35,7 @@ import type { Ref } from 'react';
 import { useImperativeHandle, useMemo, useState } from 'react';
 import { EditEventDialog } from './edit-event-dialog';
 import type { EventSave } from './hooks/use-event-detail-state';
+import { useMailsGuests } from './hooks/use-event-save-steps';
 import { RecurringActionDialog } from './recurring-action-dialog';
 
 // The replies to an invitation, in the order the column shows them.
@@ -75,15 +71,13 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
     // Each opening mounts Edit event anew, so nothing typed in the last one comes back.
     const [editMount, setEditMount] = useState(0);
     const deleteEvent = useDeleteEvent(ownerId);
-    const createEvent = useCreateEvent(ownerId);
-    const updateEvent = useUpdateEvent(ownerId);
+    const mailsGuests = useMailsGuests(event, ownerId);
     const rsvp = useRsvp(user?.id || '');
     const { exportCalendar, isExporting } = useExportCalendar();
     const isGuest = useIsGuest();
     const sharedCalendars = useMemo(() => (sharedCalendar ? [sharedCalendar] : []), [sharedCalendar]);
     const sharedCalendarLabel = useSharedCalendarLabel(sharedCalendars);
 
-    const isException = !!event.parentEventId;
     const isPartOfSeries = isSeriesOccurrence(event);
     const calendarName = calendar?.name || (sharedCalendar ? sharedCalendarLabel(sharedCalendar) : null);
     const canEdit = !sharedCalendar || sharedCalendar.permission === 'write';
@@ -96,83 +90,35 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
     const canExport = !isGuest && isTransferableCalendarHome(ownerId, user?.id ?? '');
     const attendees = event.data?.attendees ?? [];
     const myAttendeeStatus = attendees.find((a) => isAttendee(a, me))?.status;
+    // A series' question comes before its scope, so it says what the widest scope tells.
+    const deleteTells = event.invitation
+        ? 'The organizer is told you declined.'
+        : mailsGuests({}, isPartOfSeries ? 'all' : null)
+          ? 'Its guests are told it was cancelled.'
+          : '';
 
-    const handleRecurringDelete = async (scope: RecurrenceScope) => {
-        if (event.invitation && isPartOfSeries) {
-            const eventId = event.parentEventId || event.id;
-            if (scope === 'all') {
-                await deleteEvent.mutateAsync({ id: eventId, calendarId: event.calendarId, etag: event.etag });
-            } else {
-                await rsvp.mutateAsync({
-                    calendarId: event.calendarId,
-                    eventId,
-                    status: 'declined',
-                    scope,
-                    recurrenceDate: event.occurrenceDate,
-                    remove: true,
-                });
-            }
-        } else if (scope === 'this') {
-            if (isException) {
-                await updateEvent.mutateAsync({
-                    id: event.id,
-                    calendarId: event.calendarId,
-                    etag: event.etag,
-                    status: 'cancelled',
-                });
-            } else {
-                await createEvent.mutateAsync({
-                    calendarId: event.calendarId,
-                    title: event.title,
-                    startTime: event.startTime,
-                    endTime: event.endTime,
-                    allDay: event.allDay,
-                    parentEventId: event.id,
-                    recurrenceDate: event.occurrenceDate,
-                    status: 'cancelled',
-                    etag: event.etag,
-                });
-            }
-        } else if (scope === 'this-and-following') {
-            if (event.rrule) {
-                const truncated = truncateRRule(event.rrule, event.occurrenceDate, event);
-                await updateEvent.mutateAsync({
-                    id: event.id,
-                    calendarId: event.calendarId,
-                    etag: event.etag,
-                    rrule: truncated,
-                });
-            }
-        } else {
-            await deleteEvent.mutateAsync({
-                id: event.parentEventId || event.id,
-                calendarId: event.calendarId,
-                etag: event.etag,
-            });
-        }
-        // The column closes only after the delete is done. If it fails, the confirm dialog stays open for a retry.
+    // The column closes only after the delete is done. If it fails, the confirm dialog stays open for a retry.
+    const handleDelete = async (scope?: RecurrenceScope) => {
+        await deleteEvent.mutateAsync({
+            id: event.parentEventId || event.id,
+            calendarId: event.calendarId,
+            etag: event.etag,
+            ...(scope && { scope, occurrence: event.occurrenceDate }),
+        });
         onClose();
     };
 
-    const handleNonRecurringDelete = async () => {
-        await deleteEvent.mutateAsync({ id: event.id, calendarId: event.calendarId, etag: event.etag });
-        onClose();
-    };
+    const reply = (status: RsvpStatus, scope?: RecurrenceScope) =>
+        rsvp.mutateAsync({
+            calendarId: event.calendarId,
+            eventId: event.parentEventId || event.id,
+            status,
+            ...(scope === 'this' && { scope, recurrenceDate: event.occurrenceDate }),
+        });
 
     const handleRsvpScopeConfirm = async (scope: RecurrenceScope) => {
         if (!rsvpAwaitingScope) return;
-        const eventId = event.parentEventId || event.id;
-        if (scope === 'this') {
-            await rsvp.mutateAsync({
-                calendarId: event.calendarId,
-                eventId,
-                status: rsvpAwaitingScope,
-                scope: 'this',
-                recurrenceDate: event.occurrenceDate,
-            });
-        } else {
-            await rsvp.mutateAsync({ calendarId: event.calendarId, eventId, status: rsvpAwaitingScope });
-        }
+        await reply(rsvpAwaitingScope, scope);
         setRsvpAwaitingScope(null);
     };
 
@@ -184,7 +130,7 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
         }
         setSentRsvpStatus(status);
         void runReply(async () => {
-            await rsvp.mutateAsync({ calendarId: event.calendarId, eventId: event.id, status });
+            await reply(status);
         });
     };
 
@@ -278,10 +224,10 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
                 title="Delete event"
                 description={
                     <>
-                        Delete <strong>{event.title}</strong>? This cannot be undone.
+                        Delete <strong>{event.title}</strong>? {deleteTells && `${deleteTells} `}This cannot be undone.
                     </>
                 }
-                onConfirm={handleNonRecurringDelete}
+                onConfirm={() => handleDelete()}
                 confirmText="Delete"
                 destructive
             />
@@ -290,10 +236,8 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
                 open={showRecurringDeleteDialog}
                 onOpenChange={setShowRecurringDeleteDialog}
                 title="Delete recurring event"
-                onConfirm={handleRecurringDelete}
-                // An invitation's this and following goes to the series on the server, so even a changed date offers
-                // it.
-                options={event.invitation ? RECURRENCE_SCOPES : occurrenceScopes(event)}
+                description={deleteTells}
+                onConfirm={handleDelete}
             />
 
             <RecurringActionDialog

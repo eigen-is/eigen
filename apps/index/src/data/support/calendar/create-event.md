@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, events, recurring, attendees]
 related: [calendar/get-started, calendar/invite-people, calendar/recurring-events]
 order: 30
-updated: 2026-12-15
+updated: 2026-12-18
 ---
 
 Add an event to your calendar, fill in when it is and who comes, and change or delete it later.
@@ -29,19 +29,21 @@ Add an event to your calendar, fill in when it is and who comes, and change or d
 
 On a repeating event, Calendar asks which occurrences to change: **This event**, **This and following events** or **All events in series**. Choose one and click **OK**.
 
+If the event has guests who will hear of the change, Calendar then asks **Send update emails to guests?**. Click **Send** to save and tell them, or **Cancel** to keep the event as it was.
+
 On an event someone else invited you to, only the organizer can change the details. You can still move it to another calendar, and you can [respond to the invitation](/support/calendar/respond-to-invitation).
 
 ### Move an event by dragging
 
 With a mouse or a pen, drag an event to another time or day, or drag its bottom edge to change when it ends. Press Escape while dragging to put it back.
 
-If the event has guests, Calendar first asks **Send update emails to guests?**. Click **Send** to move it and tell them.
+On a repeating event, Calendar first asks which occurrences to move. If the event has guests, Calendar then asks **Send update emails to guests?**. Click **Send** to move it and tell them, or **Cancel** to put it back.
 
 ## Delete an event
 
 1. Click the event to open its details.
 2. Click **Delete event** (the trash icon) at the top of the panel.
-3. Confirm. For a repeating event, choose which occurrences to delete.
+3. Confirm. The question says so when guests are told the event was canceled, or when the organizer is told you declined. For a repeating event, choose which occurrences to delete.
 
 <div class="eigen-callout">
 

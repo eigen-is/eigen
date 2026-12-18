@@ -6,6 +6,7 @@ import { normalizeTimezone } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, EventData } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { cleanAddress, PERSON_REFUSALS, wireAddress } from '@workspace/lib/validation';
+import ICAL from 'ical.js';
 import { RRule } from 'rrule';
 import { ApiError } from '../core';
 import type { EventToBuild } from '../ical/ical-component';
@@ -18,8 +19,10 @@ import type { AttendeeInput, CreateEventArgs, EventDataInput } from './types';
 export function validateEventInput(input: { rrule?: string | null; startTime: Date; endTime: Date }): void {
     const rruleStr = input.rrule ?? null;
     if (rruleStr) {
+        // The file is written through ical.js, which refuses values rrule reads, such as a 40th day of the month.
         try {
             RRule.parseString(rruleStr);
+            ICAL.Recur.fromString(rruleStr);
         } catch {
             throw new ApiError(400, 'Invalid RRULE');
         }
@@ -56,7 +59,7 @@ export function eventForResource(args: {
         allDay: input.allDay,
         rrule: input.rrule ?? null,
         timezone: normalizeTimezone(input.timezone),
-        parentEventId: input.parentEventId ?? null,
+        parentEventId: null,
         recurrenceDate: input.recurrenceDate ?? null,
         recurrenceId: input.recurrenceId,
         status: input.status ?? 'confirmed',
@@ -77,6 +80,9 @@ export async function stampPeople(
     held: ReadonlyMap<string, Reference | undefined>,
 ): Promise<EventData | null | undefined> {
     if (!data) return data;
+    const { attendees, ...rest } = data;
+    // A patch that names no guests must not carry the key, or it would clear the guests of what it is spread over.
+    if (!attendees) return rest;
     const stamp = async ({ ref, ...row }: AttendeeInput): Promise<Attendee> => {
         const email = wireAddress(row.email);
         const address = cleanAddress(row.email);
@@ -87,5 +93,5 @@ export async function stampPeople(
         if (!accepted) throw new ApiError(400, PERSON_REFUSALS.notTheirAddress);
         return { ...row, email, ref: accepted };
     };
-    return { ...data, attendees: data.attendees && (await Promise.all(data.attendees.map(stamp))) };
+    return { ...rest, attendees: await Promise.all(attendees.map(stamp)) };
 }

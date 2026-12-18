@@ -638,9 +638,9 @@ describe('one REQUEST, one write', () => {
         const [copy] = await calendar.getEventsByUid(master.uid);
         await calendar.receiveAttendeeStatus(copy.id, { email: email }, 'declined');
         const [, moved] = seriesRequest(email, 1, 'Standup', 'accepted');
-        const removal = { status: 'declined' as const, scope: 'this' as const, remove: true };
         const me = makeSyntheticUser(harness.user.id, harness.user.name, email);
-        await calendar.rsvp(copy.id, me, { ...removal, recurrenceDate: moved.recurrenceDate ?? '' });
+        const removal = { scope: 'this' as const, occurrence: moved.recurrenceDate ?? '' };
+        await calendar.deleteEvent(copy.calendarId, copy.id, me, undefined, removal);
 
         const [series] = seriesRequest(email, 0, 'Standup', 'declined');
         await calendar.receiveRequest(
@@ -742,12 +742,8 @@ describe('a guest who removes this and following', () => {
         await calendar.receiveRequest(series(harness.user.email, 'Standup', rrule), link);
         const master = findOrFail(await calendar.getEventsByUid(SERIES), (e) => !e.parentEventId);
         const me = makeSyntheticUser(harness.user.id, harness.user.name, harness.user.email);
-        await calendar.rsvp(master.id, me, {
-            status: 'declined',
-            scope: 'this-and-following',
-            recurrenceDate: '2026-05-07',
-            remove: true,
-        });
+        const cut = { scope: 'this-and-following' as const, occurrence: '2026-05-07' };
+        await calendar.deleteEvent(master.calendarId, master.id, me, undefined, cut);
         return { harness, calendar };
     }
 
@@ -841,12 +837,8 @@ describe('a guest who removes this and following', () => {
         expect((await calendar.putResource(id, 'mine.ics', body, NO_PRECONDITIONS)).ok).toBe(true);
         const [held] = await calendar.getEventsByUid(SERIES);
         const me = makeSyntheticUser(harness.user.id, harness.user.name, harness.user.email);
-        await calendar.rsvp(held.id, me, {
-            status: 'declined',
-            scope: 'this-and-following',
-            recurrenceDate: '2026-05-07',
-            remove: true,
-        });
+        const at = { scope: 'this-and-following' as const, occurrence: '2026-05-07' };
+        await calendar.deleteEvent(held.calendarId, held.id, me, undefined, at);
 
         const cut = await resourceTextOf(calendar, id, 'mine.ics');
         const forged = cut.replace('X-EIGEN-GUEST-CUT:2026-05-07', 'X-EIGEN-GUEST-CUT:2026-05-20');

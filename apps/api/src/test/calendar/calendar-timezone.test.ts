@@ -28,6 +28,16 @@ async function newCalendar(): Promise<string> {
 const post = async (calendarId: string, body: object) =>
     assertJson<CalendarEvent>(await call(alice, 'POST', eventsUrl(alice, calendarId), body));
 
+// One date of a series saved at `this`, as "This event" sends it.
+const saveDate = async (calendarId: string, seriesId: string, occurrence: string, fields: object) =>
+    assertJson<CalendarEvent>(
+        await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${seriesId}`, {
+            ...fields,
+            scope: 'this',
+            occurrence,
+        }),
+    );
+
 // An event of half an hour that starts at this instant.
 const newEvent = (calendarId: string, startTime: string, fields: object = {}) =>
     post(calendarId, {
@@ -213,11 +223,7 @@ describe('One occurrence after a clock change', () => {
     test('goes when it is cancelled, and no other with it', async () => {
         const calendarId = await newCalendar();
         const event = await newEvent(calendarId, START, SERIES);
-        await newEvent(calendarId, STARTS[2], {
-            parentEventId: event.id,
-            recurrenceDate: '2026-03-30',
-            status: 'cancelled',
-        });
+        await saveDate(calendarId, event.id, '2026-03-30', { status: 'cancelled' });
         expect(await startsOf(alice, event.uid, '2026-03-16', '2026-04-14')).toEqual([STARTS[0], STARTS[1], STARTS[3]]);
     });
 });
@@ -516,28 +522,23 @@ describe('A series whose TZID is a Windows zone name', () => {
         );
         expect(master.timezone).toBe('Europe/Berlin');
 
-        // Moving the series to 11:00 Berlin rewrites DTSTART and DTEND; the EXDATE keeps the Windows name.
+        // Moving the series to 11:00 Berlin rewrites DTSTART and DTEND, and the EXDATE moves along with them.
         const patched = await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${master.id}`, {
             startTime: '2026-03-02T10:00:00Z',
             endTime: '2026-03-02T10:30:00Z',
             timezone: 'Europe/Berlin',
         });
         expect(patched.status).toBe(200);
-        await newEvent(calendarId, '2026-03-09T10:00:00Z', {
-            title: 'Berlin Sync',
-            parentEventId: master.id,
-            recurrenceDate: '2026-03-09',
-            status: 'cancelled',
-        });
-        await newEvent(calendarId, '2026-04-06T12:00:00Z', {
+        await saveDate(calendarId, master.id, '2026-03-09', { status: 'cancelled' });
+        await saveDate(calendarId, master.id, '2026-04-06', {
             title: 'Berlin Sync (moved)',
+            startTime: '2026-04-06T12:00:00Z',
+            endTime: '2026-04-06T12:30:00Z',
             timezone: 'Europe/Berlin',
-            parentEventId: master.id,
-            recurrenceDate: '2026-04-06',
         });
 
         const stored = await (await getFile(calendarId, uid)).text();
-        expect(stored).toContain('EXDATE;TZID=W. Europe Standard Time:20260316T100000');
+        expect(stored).toContain('EXDATE;TZID=Europe/Berlin:20260316T110000');
         expect(stored).not.toContain('TZID:W. Europe Standard Time');
         const parsed = parseIcs(stored).events.map((e) => `${e.recurrenceDate ?? 'master'} ${e.status}`);
         expect(parsed.sort()).toEqual([

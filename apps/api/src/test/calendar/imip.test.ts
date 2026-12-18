@@ -8,6 +8,7 @@ import {
     composeRsvpReply,
     processInboundImip,
 } from '../../lib/calendar/imip';
+import { dateOf } from '../../lib/calendar/series';
 import { getMailDomain } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
 import { buildResource, parseIcs, serializeEventForImip, serializeResource } from '../../lib/ical';
@@ -323,7 +324,12 @@ describe('iMIP Outbound Email Composition', () => {
     };
 
     test('composeRsvpReply scopes a scope:this reply to the original occurrence via RECURRENCE-ID', () => {
-        const mail = composeRsvpReply(RECURRING_EVENT, 'bob@external.com', 'Bob', 'declined', '2026-04-08');
+        const mail = composeRsvpReply(
+            dateOf({ master: RECURRING_EVENT, dates: [] }, '2026-04-08'),
+            'bob@external.com',
+            'Bob',
+            'declined',
+        );
         const ics = unfold(mail);
         // Apr 8 2026 10:00 America/New_York (EDT) is the original occurrence instant.
         expect(ics).toContain('RECURRENCE-ID;TZID=America/New_York:20260408T100000');
@@ -334,7 +340,12 @@ describe('iMIP Outbound Email Composition', () => {
     });
 
     test("a one-date reply's mail names that date and no repeat rule", () => {
-        const mail = composeRsvpReply(RECURRING_EVENT, 'bob@external.com', 'Bob', 'declined', '2026-04-08');
+        const mail = composeRsvpReply(
+            dateOf({ master: RECURRING_EVENT, dates: [] }, '2026-04-08'),
+            'bob@external.com',
+            'Bob',
+            'declined',
+        );
         expect(mail.html).toContain('8 Apr 2026');
         expect(mail.html).not.toContain('1 Apr 2026');
         expect(mail.html).not.toContain('Repeats');
@@ -1201,17 +1212,16 @@ describe('A REPLY for one occurrence of a series', () => {
             data: { attendees: [guest(REGULAR)] },
         });
         if (exception) {
-            await calendar.createEvent(calendarId, {
+            await calendar.updateEvent(calendarId, event.id, {
                 title: 'Own Weekly',
                 startTime: new Date('2026-04-08T14:00:00.000Z'),
                 endTime: new Date('2026-04-08T15:00:00.000Z'),
                 allDay: false,
                 timezone: 'America/New_York',
-                parentEventId: event.id,
-                recurrenceDate: '2026-04-08',
-                uid: event.uid,
                 status: exception.status,
                 data: exception.guests && { attendees: exception.guests.map(guest) },
+                scope: 'this',
+                occurrence: '2026-04-08',
             });
         }
         return event.uid;

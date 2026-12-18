@@ -7,37 +7,26 @@ import { isStaleWrite } from './api-error';
 
 export type HeldEtag = {
     heldEtag: string;
-    // For a save of two writes: the second answers to what the first returned, even if the record has left the list.
-    holdEtag: (etag: string) => void;
-    refuse: () => void;
     // Runs a Save that sends the held etag. A rejection stays one, and a stale etag counts as a refusal.
-    saveHeld: (write: () => Promise<void>) => Promise<void>;
+    saveHeld: <T>(write: () => Promise<T>) => Promise<T>;
 };
 
 export function useHeldEtag(liveEtag: string, typing: boolean, onRefused?: () => void): HeldEtag {
     const [heldEtag, setHeldEtag] = useState(liveEtag);
-    const [wrote, setWrote] = useState(false);
     const [refused, setRefused] = useState(false);
-    if (heldEtag !== liveEtag && (refused || !(typing || wrote))) {
+    if (heldEtag !== liveEtag && (refused || !typing)) {
         setHeldEtag(liveEtag);
         setRefused(false);
     }
 
-    const refuse = () => {
-        setRefused(true);
-        onRefused?.();
-    };
-
     return {
         heldEtag,
-        holdEtag: (etag) => {
-            setHeldEtag(etag);
-            setWrote(true);
-        },
-        refuse,
         saveHeld: (write) =>
             write().catch((error: unknown) => {
-                if (isStaleWrite(error)) refuse();
+                if (isStaleWrite(error)) {
+                    setRefused(true);
+                    onRefused?.();
+                }
                 throw error;
             }),
     };

@@ -162,15 +162,15 @@ async function expectEditsFit(user: TestUser, calendarId: string, fill: () => Pr
     const series = await assertJson<CalendarEvent>(
         await postEvent(user, calendarId, { ...eventBody('Weekly', 1.5 * MB), rrule: 'FREQ=WEEKLY;COUNT=8' }),
     );
-    const exception = await assertJson<CalendarEvent>(
-        await postEvent(user, calendarId, {
-            ...eventBody('Moved', 0),
-            startTime: new Date('2026-05-11T12:00:00Z'),
-            endTime: new Date('2026-05-11T13:00:00Z'),
-            parentEventId: series.id,
-            recurrenceDate: '2026-05-11',
-        }),
-    );
+    const seriesUrl = `${eventsUrl}/${series.id}`;
+    const moved = await putJson(user, seriesUrl, {
+        ...eventBody('Moved', 0),
+        startTime: new Date('2026-05-11T12:00:00Z'),
+        endTime: new Date('2026-05-11T13:00:00Z'),
+        scope: 'this',
+        occurrence: '2026-05-11',
+    });
+    expect(moved.status).toBe(200);
     expect((await davPut(weeklyIcs('dav-edit@test', null))).status).toBe(201);
     const linked = await inviteFromAlice(user, `edits-${user.id}@test`);
 
@@ -178,43 +178,25 @@ async function expectEditsFit(user: TestUser, calendarId: string, fill: () => Pr
 
     expect((await createEvent(user, calendarId, 'Refused')).status).toBe(507);
     const grown = { description: 'x'.repeat(1.5 * MB + 2048) };
-    expect((await putJson(user, `${eventsUrl}/${series.id}`, grown)).status).toBe(507);
+    expect((await putJson(user, seriesUrl, grown)).status).toBe(507);
 
-    expect((await putJson(user, `${eventsUrl}/${series.id}`, { title: 'Weekly renamed' })).status).toBe(200);
+    expect((await putJson(user, seriesUrl, { title: 'Weekly renamed' })).status).toBe(200);
     expect((await putJson(user, `${eventsUrl}/${linked.id}/rsvp`, { status: 'accepted' })).status).toBe(200);
 
+    const deleteAt = (url: string) => authedRequest(user.sessionToken, url, { method: 'DELETE' });
     // Deleting one occurrence of an own series: an EXDATE plus its stamp, a few bytes MORE on disk.
-    const excluded = await postEvent(user, calendarId, {
-        ...eventBody('Weekly', 0),
-        startTime: new Date('2026-05-18T10:00:00Z'),
-        endTime: new Date('2026-05-18T11:00:00Z'),
-        parentEventId: series.id,
-        recurrenceDate: '2026-05-18',
-        status: 'cancelled',
-    });
-    expect(excluded.status).toBe(200);
-    expect((await putJson(user, `${eventsUrl}/${exception.id}`, { status: 'cancelled' })).status).toBe(200);
+    expect((await deleteAt(`${seriesUrl}?scope=this&occurrence=2026-05-18`)).status).toBe(200);
+    const cancelled = { status: 'cancelled', scope: 'this', occurrence: '2026-05-11' };
+    expect((await putJson(user, seriesUrl, cancelled)).status).toBe(200);
 
-    const removed = await putJson(user, `${eventsUrl}/${linked.id}/rsvp`, {
-        status: 'declined',
-        scope: 'this',
-        recurrenceDate: '2026-05-11',
-        remove: true,
-    });
-    expect(removed.status).toBe(200);
-
-    const truncated = await putJson(user, `${eventsUrl}/${linked.id}/rsvp`, {
-        status: 'declined',
-        scope: 'this-and-following',
-        recurrenceDate: '2026-05-18',
-        remove: true,
-    });
-    expect(truncated.status).toBe(200);
+    const linkedUrl = `${eventsUrl}/${linked.id}`;
+    expect((await deleteAt(`${linkedUrl}?scope=this&occurrence=2026-05-11`)).status).toBe(200);
+    expect((await deleteAt(`${linkedUrl}?scope=this-and-following&occurrence=2026-05-18`)).status).toBe(200);
 
     expect((await davPut(weeklyIcs('dav-edit@test', '20260511T090000Z'))).status).toBe(204);
 
     const shrunk = { description: 'x'.repeat(1.5 * MB - 512) };
-    expect((await putJson(user, `${eventsUrl}/${series.id}`, shrunk)).status).toBe(200);
+    expect((await putJson(user, seriesUrl, shrunk)).status).toBe(200);
 }
 
 const icsResource = (uid: string, summary: string, padding = 0) =>

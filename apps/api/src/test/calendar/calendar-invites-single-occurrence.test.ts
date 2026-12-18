@@ -62,27 +62,27 @@ describe('An invitation to one occurrence of a series the guest does not hold', 
         return assertJson<CalendarEvent>(res);
     }
 
+    // One date saved on its series at `this`, every field of the form restated unless `overrides` names it.
     async function editOccurrence(
-        masterId: string,
-        recurrenceDate: string,
+        seriesId: string,
+        occurrence: string,
         overrides: Record<string, unknown>,
     ): Promise<CalendarEvent> {
         const res = await authedRequest(
             ctx.alice.user.sessionToken,
-            `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
+            `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${seriesId}`,
             {
-                method: 'POST',
+                method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    startTime: `${recurrenceDate}T09:00:00Z`,
-                    endTime: `${recurrenceDate}T10:00:00Z`,
+                    startTime: `${occurrence}T09:00:00Z`,
+                    endTime: `${occurrence}T10:00:00Z`,
                     allDay: false,
-                    rrule: null,
                     timezone: TZ,
-                    parentEventId: masterId,
-                    recurrenceDate,
                     data: { attendees: guests() },
                     ...overrides,
+                    scope: 'this',
+                    occurrence,
                 }),
             },
         );

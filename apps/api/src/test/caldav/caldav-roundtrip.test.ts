@@ -604,7 +604,7 @@ describe('CalDAV round-trip fidelity', () => {
     const createEvent = (fields: Omit<Parameters<Calendar['createEvent']>[1], 'createByUserId'>) =>
         calendar.createEvent(calendarId, { ...fields, createByUserId: testRef(alice.id) });
 
-    describe('unkeyable recurrenceDate', () => {
+    describe('unkeyable occurrence', () => {
         test('an occurrence key the file cannot name is refused at the write boundary', async () => {
             const master = await createEvent({
                 title: 'Garbage key series',
@@ -618,15 +618,10 @@ describe('CalDAV round-trip fidelity', () => {
             // A RECURRENCE-ID and an EXDATE are both written from this key, so a series can never hold
             // an occurrence nobody can name.
             const refused = await rejectionOf(
-                createEvent({
-                    title: 'Garbage key series',
-                    startTime: new Date('2026-06-03T03:00:00Z'),
-                    endTime: new Date('2026-06-03T03:50:00Z'),
-                    allDay: false,
-                    parentEventId: master.id,
-                    recurrenceDate: 'not-a-date',
+                calendar.updateEvent(calendarId, master.id, {
                     status: 'cancelled',
-                    uid: master.uid,
+                    scope: 'this',
+                    occurrence: 'not-a-date',
                 }),
             );
             expect(refused.message).toContain('Invalid occurrence date');
@@ -677,13 +672,12 @@ describe('CalDAV round-trip fidelity', () => {
                 rrule: 'FREQ=WEEKLY;COUNT=4',
                 timezone: 'Europe/Amsterdam',
             });
-            await createEvent({
+            await calendar.updateEvent(calendarId, master.id, {
                 title: 'Override',
                 ...moved,
                 timezone: 'Europe/Amsterdam',
-                parentEventId: master.id,
-                recurrenceDate: '2026-10-05',
-                uid: master.uid,
+                scope: 'this',
+                occurrence: '2026-10-05',
             });
 
             const ics = await getIcs(master.uid);

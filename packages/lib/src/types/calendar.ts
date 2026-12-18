@@ -125,17 +125,9 @@ export type CalendarEventOccurrence = CalendarEvent & {
 export const RECURRENCE_SCOPES = ['this', 'this-and-following', 'all'] as const;
 export type RecurrenceScope = (typeof RECURRENCE_SCOPES)[number];
 
-// One occurrence's save at a scope: `edited` is the occurrence as the save leaves it, and `seriesData` the master's
-// data when the save changes it.
-export type SaveOccurrenceInput = {
-    occurrence: CalendarEventOccurrence;
-    scope: RecurrenceScope;
-    edited: Pick<
-        CalendarEvent,
-        'title' | 'description' | 'location' | 'allDay' | 'startTime' | 'endTime' | 'rrule' | 'timezone' | 'data'
-    >;
-    seriesData?: EventData;
-};
+// Which dates of a series a write changes: `occurrence` is the key of the date the user opened. Without them it
+// changes the whole series.
+export type SeriesScope = { scope?: RecurrenceScope; occurrence?: string };
 
 export type FreeBusyBlock = {
     startTime: Date;
@@ -154,12 +146,7 @@ export type CreateEventInput = {
     location?: string | null;
     rrule?: string | null;
     timezone?: string | null;
-    parentEventId?: string | null;
-    recurrenceDate?: string | null;
-    status?: 'confirmed' | 'tentative' | 'cancelled';
     data?: EventData | null;
-    // The etag of the master an override is written into, as its dialog loaded it.
-    etag?: string;
 };
 
 export type UpdateEventInput = {
@@ -176,6 +163,16 @@ export type UpdateEventInput = {
     timezone?: string | null;
     status?: 'confirmed' | 'tentative' | 'cancelled';
     data?: EventData | null;
+};
+
+// What a save changes on the date the user opened, which the server measures against that date.
+export type EventChanges = Omit<UpdateEventInput, 'calendarId' | 'id' | 'etag'>;
+
+// A move of the whole series to a calendar of `targetOwnerId`, by default the event's own owner, with what changed.
+export type MoveEventInput = UpdateEventInput & {
+    occurrence?: string;
+    targetCalendarId: string;
+    targetOwnerId?: string;
 };
 
 export type UpdateCalendarInput = {

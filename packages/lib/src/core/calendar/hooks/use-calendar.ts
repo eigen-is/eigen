@@ -14,8 +14,10 @@ import type {
     CalendarItem,
     CalendarOption,
     CreateEventInput,
+    MoveEventInput,
     RecurrenceScope,
     RsvpStatus,
+    SeriesScope,
     SharedCalendar,
     UpdateCalendarInput,
     UpdateEventInput,
@@ -23,7 +25,6 @@ import type {
 } from '@workspace/lib/types/calendar';
 import { parseReference } from '@workspace/lib/types/owner';
 import { useCallback, useMemo } from 'react';
-import { toast } from 'sonner';
 import { AppError, onEtagWriteError, onMutationError } from '../../api-error';
 import { usePeople } from '../../public';
 import { formatFreeBusyTitle, occurrenceDateToString, writableShares } from '../calendar-utils';
@@ -114,23 +115,20 @@ export function useEvents(ownerId: string, from: number, to: number) {
     });
 }
 
-// A range read answers occurrences; only the stored row says where the series itself starts.
-export function eventQueryConfig(ownerId: string, calendarId: string, id: string) {
-    return {
-        queryKey: calendarKeys.event(ownerId, calendarId, id),
-        queryFn: async (): Promise<CalendarEvent> => {
-            const response = await calendarApi({ ownerId }).calendars({ calId: calendarId }).events({ id }).get();
-            if (response.error) throw new AppError(response);
-            return response.data;
-        },
-        staleTime: STALE_TIME.TWO_MINUTES,
-    };
-}
-
-// `id` is null while nothing needs the stored row.
+// A range read answers occurrences; only the stored row holds what the series itself has, such as its guests. `id` is
+// null while nothing needs it.
 export function useEvent(ownerId: string, calendarId: string, id: string | null) {
-    const config = eventQueryConfig(ownerId, calendarId, id ?? '');
-    return useQuery({ ...config, queryFn: id ? config.queryFn : skipToken });
+    return useQuery({
+        queryKey: calendarKeys.event(ownerId, calendarId, id ?? ''),
+        queryFn: id
+            ? async (): Promise<CalendarEvent> => {
+                  const response = await calendarApi({ ownerId }).calendars({ calId: calendarId }).events({ id }).get();
+                  if (response.error) throw new AppError(response);
+                  return response.data;
+              }
+            : skipToken,
+        staleTime: STALE_TIME.TWO_MINUTES,
+    });
 }
 
 export function useCreateEvent(ownerId: string) {
@@ -151,7 +149,7 @@ export function useUpdateEvent(ownerId: string) {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: async ({ calendarId, id, ...data }: UpdateEventInput) => {
+        mutationFn: async ({ calendarId, id, ...data }: UpdateEventInput & SeriesScope) => {
             const response = await calendarApi({ ownerId }).calendars({ calId: calendarId }).events({ id }).put(data);
             if (response.error) throw new AppError(response);
             return response.data;
@@ -165,11 +163,15 @@ export function useDeleteEvent(ownerId: string) {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: async ({ calendarId, id, etag }: Pick<UpdateEventInput, 'id' | 'calendarId' | 'etag'>) => {
+        mutationFn: async ({
+            calendarId,
+            id,
+            ...query
+        }: Pick<UpdateEventInput, 'id' | 'calendarId' | 'etag'> & SeriesScope) => {
             const response = await calendarApi({ ownerId })
                 .calendars({ calId: calendarId })
                 .events({ id })
-                .delete({}, { query: { etag } });
+                .delete({}, { query });
             if (response.error) throw new AppError(response);
             return response.data;
         },
@@ -178,41 +180,24 @@ export function useDeleteEvent(ownerId: string) {
     });
 }
 
+// A move takes the whole series to another calendar, of this owner or another, with the fields changed beside it.
 export function useMoveEvent(ownerId: string) {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: async ({
-            calendarId,
-            id,
-            targetCalendarId,
-            etag,
-        }: {
-            calendarId: string;
-            id: string;
-            targetCalendarId: string;
-            etag: string;
-        }): Promise<CalendarEvent> => {
+        mutationFn: async ({ calendarId, id, ...body }: MoveEventInput) => {
             const response = await calendarApi({ ownerId })
                 .calendars({ calId: calendarId })
                 .events({ id })
-                .move.put({ targetCalendarId, etag });
+                .move.put(body);
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onSuccess: () => invalidateEventList(queryClient, ownerId),
+        // The lists of both owners show it, and a save settles once they refetched.
+        onSuccess: (_, { targetOwnerId = ownerId }) =>
+            Promise.all([...new Set([ownerId, targetOwnerId])].map((owner) => invalidateEventList(queryClient, owner))),
         onError: onEventWriteError(queryClient, ownerId),
     });
-}
-
-// A form that can see it is behind before it writes anything gets the same answer as the server's 412.
-export function useRefuseStaleEvent(ownerId: string): () => void {
-    const queryClient = useQueryClient();
-
-    return () => {
-        invalidateEventList(queryClient, ownerId);
-        toast.error(STALE_WRITE_TOAST);
-    };
 }
 
 export function useCalendarAccess(ownerId: string, calendarId: string, enabled = true) {
@@ -378,19 +363,17 @@ export function useRsvp(ownerId: string) {
             status,
             scope,
             recurrenceDate,
-            remove,
         }: {
             calendarId: string;
             eventId: string;
             status: RsvpStatus;
             scope?: RecurrenceScope;
             recurrenceDate?: string;
-            remove?: boolean;
         }) => {
             const response = await calendarApi({ ownerId })
                 .calendars({ calId: calendarId })
                 .events({ id: eventId })
-                .rsvp.put({ status, scope, recurrenceDate, remove });
+                .rsvp.put({ status, scope, recurrenceDate });
             if (response.error) throw new AppError(response);
             return response.data;
         },

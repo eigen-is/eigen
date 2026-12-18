@@ -1,18 +1,15 @@
 // Pure calendar helpers the Calendar app, its cards and the API share: local days, time zones and an instant's wall
-// time in one, how an event's time and recurrence read, and invitations. It also turns an edit of one occurrence into
-// the change saved on the whole series, moves a series' rule with its start, and cuts a series at a date.
+// time in one, how an event's time and recurrence read, invitations, and a monthly rule's weekday prefix.
 
-import { RRule, Weekday } from 'rrule';
+import { RRule } from 'rrule';
 import { DEFAULT_CALENDAR_COLOR } from '../../constants/calendar';
 import type {
     Attendee,
     CalendarEventOccurrence,
     CalendarItem,
     CalendarPerson,
-    RecurrenceScope,
     SharedCalendar,
 } from '../../types/calendar';
-import { RECURRENCE_SCOPES } from '../../types/calendar';
 import { cleanAddress } from '../../validation';
 import { dateFormatter, formatDayMonth, formatTime } from '../date';
 import { WINDOWS_ZONES } from './windows-zones';
@@ -170,24 +167,20 @@ export function isSeriesOccurrence(event: { rrule: string | null; parentEventId:
     return !!event.rrule || !!event.parentEventId;
 }
 
-// An override has no rule of its own to cut, so nothing follows it that a split could take.
-export function occurrenceScopes(event: {
-    rrule: string | null;
-    parentEventId: string | null;
-}): readonly RecurrenceScope[] {
-    if (!isSeriesOccurrence(event)) return [];
-    return event.parentEventId ? ['this', 'all'] : RECURRENCE_SCOPES;
-}
-
 // The shared calendars the viewer may write to, which a picker offers and a drag may change.
 export function writableShares(sharedCalendars: readonly SharedCalendar[]): SharedCalendar[] {
     return sharedCalendars.filter((sc) => sc.permission === 'write');
 }
 
-// A stamped line is its stamp's person alone, never whoever holds its address now. A line with no stamp is a mailbox.
+// Who a guest line is: a stamped line its stamp's person alone, never whoever holds its address now, and a line with
+// no stamp its mailbox. A file may list one mailbox twice, so one key can name two lines.
+export function guestKey(attendee: Attendee): string {
+    return attendee.ref ?? cleanAddress(attendee.email);
+}
+
 export function isAttendee(attendee: Attendee, who: CalendarPerson): boolean {
-    if (attendee.ref) return attendee.ref === who.ref;
-    return !!who.email && cleanAddress(attendee.email) === cleanAddress(who.email);
+    const key = guestKey(attendee);
+    return key === who.ref || (!!who.email && key === cleanAddress(who.email));
 }
 
 export function getInviteStatus(event: CalendarEventOccurrence, me: CalendarPerson): 'pending' | 'declined' | null {
@@ -230,93 +223,6 @@ export function rruleToText(rrule: string | null | undefined, timezone: string |
     } catch {
         return rrule;
     }
-}
-
-type SeriesEdit = {
-    title: string;
-    description: string | null;
-    location: string | null;
-    allDay: boolean;
-    startTime: Date;
-    endTime: Date;
-};
-
-type SeriesEditPatch = Partial<SeriesEdit>;
-
-// "All events in series" is edited from one occurrence but saved on the master, so what the user changed travels
-// as a delta: taking the dialog's own times would drop every occurrence before the one they opened.
-export function seriesEditFromOccurrence(
-    occurrence: SeriesEdit,
-    master: Pick<SeriesEdit, 'startTime' | 'endTime'>,
-    edited: SeriesEdit,
-): SeriesEditPatch {
-    const patch: SeriesEditPatch = {};
-    if (edited.title !== occurrence.title) patch.title = edited.title;
-    if (edited.description !== occurrence.description) patch.description = edited.description;
-    if (edited.location !== occurrence.location) patch.location = edited.location;
-
-    const startDelta = edited.startTime.getTime() - occurrence.startTime.getTime();
-    const endDelta = edited.endTime.getTime() - occurrence.endTime.getTime();
-    // A timed series turning all-day restates both bounds: midnight-UTC bounds mean nothing beside the old ones.
-    const allDayChanged = edited.allDay !== occurrence.allDay;
-    if (allDayChanged) patch.allDay = edited.allDay;
-    if (startDelta !== 0 || allDayChanged) patch.startTime = new Date(master.startTime.getTime() + startDelta);
-    if (endDelta !== 0 || allDayChanged) patch.endTime = new Date(master.endTime.getTime() + endDelta);
-    return patch;
-}
-
-// A timed series' UNTIL is an instant every client reads alike: the last second before the cut day starts in its zone,
-// else in UTC. Beside an all-day DTSTART, RFC 5545 §3.3.10 makes it the day before the cut as a DATE.
-export function truncateRRule(
-    rrule: string,
-    cutDate: string,
-    series: { timezone: string | null; allDay: boolean },
-): string {
-    const options = RRule.parseString(rrule);
-    const day = new Date(`${cutDate}T00:00:00Z`);
-    const tz = series.allDay ? null : series.timezone;
-    const start = tz ? localToUtc(tz, day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), 0, 0, 0) : day;
-    options.until = new Date(start.getTime() - 1000);
-    delete options.count;
-    const text = new RRule(options).toString().replace(/^RRULE:/, '');
-    return series.allDay ? text.replace(/(UNTIL=\d{8})T\d{6}Z/, '$1') : text;
-}
-
-type SeriesStart = { startTime: Date; allDay: boolean; timezone: string | null };
-
-// A rule names its days in the wall clock it expands in, and RRule skips a start the rule does not name. So a part
-// naming one day of the start moves with it; a set of weekdays, such as Monday to Friday, stands on its own.
-export function shiftRRuleDays(rrule: string, from: SeriesStart, to: SeriesStart): string {
-    const fromDay = seriesDay(from);
-    const toDay = seriesDay(to);
-    const offset = Math.round((toDay.getTime() - fromDay.getTime()) / 86400_000);
-    if (offset === 0) return rrule;
-
-    const options = RRule.parseString(rrule);
-    const weekdays = [options.byweekday ?? []].flat();
-    if (weekdays.length === 1) {
-        const day = weekdays[0];
-        const { weekday, n } =
-            day instanceof Weekday ? day : typeof day === 'number' ? new Weekday(day) : Weekday.fromStr(day);
-        // A prefix counted from the end of the month still counts from there.
-        const daysLeft =
-            new Date(Date.UTC(toDay.getUTCFullYear(), toDay.getUTCMonth() + 1, 0)).getUTCDate() - toDay.getUTCDate();
-        const nth = !n ? undefined : n < 0 ? -Math.ceil((daysLeft + 1) / 7) : nthWeekdayOfMonth(toDay.getUTCDate());
-        options.byweekday = new Weekday((((weekday + offset) % 7) + 7) % 7, nth);
-    }
-    const monthDays = [options.bymonthday ?? []].flat();
-    if (monthDays.length === 1 && monthDays[0] === fromDay.getUTCDate()) {
-        options.bymonthday = toDay.getUTCDate();
-        const months = [options.bymonth ?? []].flat();
-        if (months.length === 1 && months[0] === fromDay.getUTCMonth() + 1) options.bymonth = toDay.getUTCMonth() + 1;
-    }
-    return new RRule(options).toString().replace(/^RRULE:/, '');
-}
-
-// The day the expander reads the rule in, as a UTC midnight so two of them subtract to whole days.
-function seriesDay({ startTime, allDay, timezone }: SeriesStart): Date {
-    const { year, month, day } = utcToLocal(startTime, allDay || !timezone ? 'UTC' : timezone);
-    return new Date(Date.UTC(year, month - 1, day));
 }
 
 // Which of its month's weekdays a day of the month is, as a monthly rule's prefix. A fifth repeats as the last, since

@@ -1,8 +1,8 @@
 // Every time one owner's Home reaches into another, it goes through this file. pushToHomes hands a message, such as an
-// access change or a notification, to other homes, and a failed delivery never fails its caller. getFromHomes asks many
-// homes one question, such as which paths a user watches there, and leaves out a home too slow to open. Both open homes
-// with getHomeInTurn, a few at once. broadcastToHomes tells the open tabs of the loaded homes. Today every call runs in
-// this process. When homes live in several processes, only this file has to change.
+// access change, to other homes and never fails its caller. askHome asks one home a question, such as to store an event
+// moved to it, and lets its refusal through; getFromHomes asks many and leaves out a home that fails. They open homes
+// with getHomeInTurn, a few at once, and broadcastToHomes tells the open tabs of loaded homes. Today every call runs in
+// this process, so when homes live in several, only this file has to change.
 
 import type { Attendee, CalendarShare } from '@workspace/lib/types/calendar';
 import type { DrivePath, DrivePathRef } from '@workspace/lib/types/drive';
@@ -159,7 +159,7 @@ export function loadedOwners(): string[] {
     return loadedOwnerIds();
 }
 
-// --- Reads across homes ---
+// --- Questions to homes ---
 
 // A domain's table of questions: for each kind, the handler that answers it on the Home that was asked.
 export type Answerers<Q extends { [K in keyof Q]: { ask: unknown; answer: unknown } }> = {
@@ -172,6 +172,16 @@ const answerers: Answerers<HomeQueries> = { ...answerDrive, ...answerCalendar, .
 
 // Covers the wait for a closing home, for a build slot and the build itself.
 export const HOME_OPEN_DEADLINE_MS = 4000;
+
+// One Home's answer, or its refusal, such as a 507 when it is over quota or a 404 when the owner is gone, for a caller
+// that must not go on without it.
+export async function askHome<K extends keyof HomeQueries>(
+    ownerId: string,
+    kind: K,
+    ask: HomeQueries[K]['ask'],
+): Promise<HomeQueries[K]['answer']> {
+    return answerers[kind](await openWithinDeadline(ownerId), ask);
+}
 
 // An open that answers 404 means the owner is gone or being deleted, and is skipped. A home that fails, or that doesn't
 // open within the deadline, is logged and left out, so the others still answer and this never rejects.

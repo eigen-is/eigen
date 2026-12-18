@@ -2,13 +2,16 @@
 // the API does. A mouse or pen moves a block across days and minutes, resizes its end and moves a bar or chip by days;
 // a press that never travels opens the detail, Escape snaps back, and a finger or an event the viewer may not change
 // never drags. A drop of one event saves at once with the list's etag, a series asks which events first, on its day or
-// another, and an event with guests asks before it mails them. A refused drop reloads and toasts, and inside the
-// recurring choice the next OK sends the reloaded etag. A saved drop hands back where the event is now.
+// another, and each scope is one update of the series that names the date. An event with guests asks before it mails
+// them, for the guests of the dates the drop changes. A refused drop reloads and toasts, and inside the recurring choice
+// the next OK sends the reloaded etag. A saved drop hands back where the event is now.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type {
     CalendarEvent,
     CalendarEventOccurrence,
     CalendarItem,
+    RecurrenceScope,
+    SeriesScope,
     SharedCalendar,
 } from '@workspace/lib/types/calendar';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -113,7 +116,8 @@ const server = {
         etag: string | undefined;
         startTime?: Date;
         endTime?: Date;
-        rrule?: string | null;
+        scope?: RecurrenceScope;
+        occurrence?: string;
     }[],
     // A write waits for this before it answers, so a test can look while it runs.
     held: Promise.resolve(),
@@ -125,8 +129,14 @@ const changeElsewhere = (id: string) => {
     const etag = `v${server.revision}`;
     server.events = server.events.map((e) => (e.id === id ? { ...e, title: `${e.title}, changed`, etag } : e));
 };
-const writeEvent = async (write: string, id: string, etag: string | undefined, fields: Partial<CalendarEvent>) => {
-    server.writes.push({ write, etag, startTime: fields.startTime, endTime: fields.endTime });
+// A write to one date names it beside its scope; the stub stores the new times on the event it names.
+const writeEvent = async (
+    id: string,
+    etag: string | undefined,
+    { scope, occurrence, ...fields }: Partial<CalendarEvent> & SeriesScope,
+) => {
+    const { startTime, endTime } = fields;
+    server.writes.push({ write: 'update', etag, startTime, endTime, ...(scope && { scope, occurrence }) });
     await server.held;
     const stored = server.events.find((e) => e.id === id);
     if (!stored || etag !== stored.etag) return refused(412);
@@ -135,29 +145,13 @@ const writeEvent = async (write: string, id: string, etag: string | undefined, f
     server.events = server.events.map((e) => (e.id === id ? saved : e));
     return answered(saved);
 };
-// A new series, such as the second half of a split, is stored apart and keeps the rule it carried.
-const createSeries = async (fields: Partial<CalendarEvent>) => {
-    server.writes.push({ write: 'create', etag: undefined, ...fields });
-    await server.held;
-    server.revision += 1;
-    return answered({ ...fields, id: `new-${server.revision}`, etag: `v${server.revision}` });
-};
 const calendarApi = () => ({
     'event-range': () => () => ({ get: async () => answered(server.events.map((e) => ({ ...e }))) }),
     calendars: () => ({
-        events: Object.assign(
-            ({ id }: { id: string }) => ({
-                get: async () => answered(server.events.find((e) => e.id === id)),
-                put: ({ etag, ...fields }: Partial<CalendarEvent>) => writeEvent('update', id, etag, fields),
-            }),
-            {
-                // An override is judged against its series and lands in it; its times stay the stub's own.
-                post: ({ etag, parentEventId, startTime, endTime, rrule }: Partial<CalendarEvent>) =>
-                    parentEventId
-                        ? writeEvent('override', parentEventId, etag, { startTime, endTime })
-                        : createSeries({ startTime, endTime, rrule }),
-            },
-        ),
+        events: ({ id }: { id: string }) => ({
+            get: async () => answered(server.events.find((e) => e.id === id)),
+            put: ({ etag, ...fields }: Partial<CalendarEvent> & SeriesScope) => writeEvent(id, etag, fields),
+        }),
     }),
 });
 
@@ -391,19 +385,84 @@ test('an all-day bar in the grid moves by days', async () => {
 });
 
 // Monday 12 October is the week's first column and Wednesday 14 its third.
-test('a weekly series moved from Monday to Wednesday offers every scope, and the following ones repeat on Wednesday', async () => {
+const pickScope = async (scope: RecurrenceScope) => {
+    await act(async () => document.querySelector<HTMLButtonElement>(`#recurring-${scope}`)?.click());
+    await click('OK');
+};
+
+test('a weekly series moved from Monday to Wednesday offers every scope, and this and following is one update', async () => {
     await open([weekly]);
     await drag(block('Weekly'), [50, 9.2 * HOUR], [250, 9.2 * HOUR]);
     expect(dialogTitles()).toEqual(['Edit recurring event']);
     expect(scopeOptions()).toEqual(['This event', 'This and following events', 'All events in series']);
     expect(server.writes).toEqual([]);
-    await act(async () => document.querySelector<HTMLButtonElement>('#recurring-this-and-following')?.click());
-    await click('OK');
+    await pickScope('this-and-following');
     expect(server.writes).toEqual([
-        { write: 'create', etag: undefined, startTime: at(14, 9), endTime: at(14, 10), rrule: 'FREQ=WEEKLY;BYDAY=WE' },
-        { write: 'update', etag: 'v1' },
+        {
+            write: 'update',
+            etag: 'v1',
+            startTime: at(14, 9),
+            endTime: at(14, 10),
+            scope: 'this-and-following',
+            occurrence: '2026-10-12',
+        },
     ]);
     expect(dialogTitles()).toEqual([]);
+});
+
+test.each(['this', 'this-and-following', 'all'] as const)(
+    'a drop at %s is one update of the series, naming the date and its new times',
+    async (scope) => {
+        await open([standup]);
+        await drag(block('Standup'), tuesday(9.2), tuesday(10.2));
+        await pickScope(scope);
+        expect(server.writes).toEqual([
+            {
+                write: 'update',
+                etag: 'v1',
+                startTime: at(13, 10),
+                endTime: at(13, 11),
+                scope,
+                occurrence: '2026-10-13',
+            },
+        ]);
+    },
+);
+
+test('an edited date offers every scope on a drop, and names its series', async () => {
+    const edited = event({ title: 'Edited', id: 'o1', parentEventId: 'Standup', startTime: at(13, 9) });
+    await open([edited, { ...standup, startTime: at(14, 9), endTime: at(14, 10), occurrenceDate: '2026-10-14' }]);
+    await drag(block('Edited'), tuesday(9.2), tuesday(10.2));
+    expect(scopeOptions()).toEqual(['This event', 'This and following events', 'All events in series']);
+    await pickScope('all');
+    expect(server.writes).toEqual([
+        {
+            write: 'update',
+            etag: 'v1',
+            startTime: at(13, 10),
+            endTime: at(13, 11),
+            scope: 'all',
+            occurrence: '2026-10-13',
+        },
+    ]);
+});
+
+// The series' guests hear a move of more than one date, and a date's own guests a move of that date.
+test.each([
+    ['this', []],
+    ['this-and-following', ['Send update emails to guests?']],
+    ['all', ['Send update emails to guests?']],
+] as const)('a drop on a date without guests of a series with guests, at %s, asks %p', async (scope, asked) => {
+    const series = { ...standup, startTime: at(14, 9), endTime: at(14, 10), data: withGuests.data };
+    const edited = event({ title: 'Edited', id: 'o1', parentEventId: 'Standup', startTime: at(13, 9) });
+    await open([edited, { ...series, occurrenceDate: '2026-10-14' }]);
+    await drag(block('Edited'), tuesday(9.2), tuesday(10.2));
+    await pickScope(scope);
+    expect(dialogTitles()).toEqual([...asked]);
+    expect(server.writes).toHaveLength(asked.length ? 0 : 1);
+    if (asked.length) await click('Cancel');
+    expect(dialogTitles()).toEqual([]);
+    expect(server.writes).toHaveLength(asked.length ? 0 : 1);
 });
 
 test('a series occurrence moved within its day offers what its occurrence allows, and Cancel snaps back', async () => {
@@ -425,9 +484,16 @@ test('a refused save inside the recurring choice keeps it open, and the next OK 
     expect(toasts).toEqual([STALE_TOAST]);
     expect(dialogTitles()).toEqual(['Edit recurring event']);
     await click('OK');
+    const write = {
+        write: 'update',
+        startTime: at(13, 10),
+        endTime: at(13, 11),
+        scope: 'this' as const,
+        occurrence: '2026-10-13',
+    };
     expect(server.writes).toEqual([
-        { write: 'override', etag: 'v1', startTime: at(13, 10), endTime: at(13, 11) },
-        { write: 'override', etag: 'v2', startTime: at(13, 10), endTime: at(13, 11) },
+        { ...write, etag: 'v1' },
+        { ...write, etag: 'v2' },
     ]);
     expect(dialogTitles()).toEqual([]);
 });
@@ -500,7 +566,16 @@ test('a series with guests asks which events first, then whether to tell the gue
     expect(dialogTitles()).toEqual(['Send update emails to guests?']);
     expect(server.writes).toEqual([]);
     await click('Send');
-    expect(server.writes).toEqual([{ write: 'override', etag: 'v1', startTime: at(13, 10), endTime: at(13, 11) }]);
+    expect(server.writes).toEqual([
+        {
+            write: 'update',
+            etag: 'v1',
+            startTime: at(13, 10),
+            endTime: at(13, 11),
+            scope: 'this',
+            occurrence: '2026-10-13',
+        },
+    ]);
     expect(dialogTitles()).toEqual([]);
 });
 

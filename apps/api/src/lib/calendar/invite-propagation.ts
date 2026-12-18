@@ -1,10 +1,9 @@
-// The sending side of an invitation. When the organizer invites, changes or cancels, this tells each guest as the
-// stamp on their line says: a member gets the change in their own Home, a REQUEST taking the decision a mailed one
-// takes, and a line with no stamp gets an email, unless this server hosts its mailbox. A stamp whose account is gone
-// reaches nobody. A message about a repeating event carries its moved and removed occurrences. The event writes call
-// this once they commit, and a guest's answer goes back to the organizer as their copy's link says.
+// The sending side of an invitation. After the organizer's own web write, guestMessages decides who hears what, and
+// this tells each guest as the stamp on their line says: a member gets the change in their own Home, a REQUEST taking
+// the decision a mailed one takes, and a line with no stamp gets an email, unless this server hosts its mailbox. A
+// stamp whose account is gone reaches nobody. A guest's answer goes back to the organizer as their copy's link says.
 
-import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
+import { guestKey, isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, referenceKind } from '@workspace/lib/types/owner';
@@ -20,127 +19,89 @@ import type { OutboundICalEvent } from '../mailer/mailer';
 import { sendMail } from '../mailer/mailer';
 import type { User } from '../user';
 import { calendarPersonOf, referenceOfUser, resolveReferences } from '../user/references';
+import { guestMessages } from './guest-messages';
 import { composeCancelEmail, composeInviteEmail, composeInviteRequest, composeRsvpReply } from './imip';
-import type { InvitationRequest } from './types';
+import type { InvitationRequest, Series } from './types';
 
-// `series` set means `event` is one occurrence, and the messages name the series id plus its key. Every message about
-// a series carries its `exceptions`, so a guest's copy never shows a moved or deleted date at its old slot.
-export async function propagateInvitation(
-    organizerHome: Home,
-    organizer: HomeOrganizer,
-    event: CalendarEvent,
-    user: User,
-    oldAttendees: readonly Attendee[],
-    newAttendees: readonly Attendee[],
-    series?: CalendarEvent,
-    exceptions: readonly CalendarEvent[] = [],
-): Promise<void> {
-    const held = new Map(oldAttendees.map((a) => [cleanAddress(a.email), a]));
-    const listed = new Set(newAttendees.map((a) => cleanAddress(a.email)));
-    // On a team's calendar the member who saves is a guest like any other, unless they organize the event.
-    const onTeam = referenceKind(organizer.userId) === 'team';
-    const selves = onTeam ? [organizer] : [user, organizerHome.user].map(calendarPersonOf);
-    const notSelf = (a: Attendee) => !selves.some((self) => isAttendee(a, self));
-    const invited = newAttendees.filter(notSelf);
-    const accounts = await resolveReferences(referencesOf(organizer, invited));
+// Once the organizer's own web write commits, each guest it concerns hears it once, the way their line reaches them.
+// The calendar's Home holds the event, so its owner hears nothing, or on a team's calendar the organizer.
+export async function tellGuests(organizerHome: Home, user: User, before: Series | null, after: Series): Promise<void> {
+    // An event that lost its last guests names no organizer any more, so their cancellation names the one they held.
+    const events = [after, before].flatMap((series) => (series ? [series.master, ...series.dates] : []));
+    const organizer = organizerOf(organizerHome, user, events.find((e) => e.data?.organizer)?.data?.organizer);
+    // The member who saves is a guest like any other, with a copy of their own.
+    const self = referenceKind(organizer.userId) === 'team' ? organizer : calendarPersonOf(organizerHome.user);
+    const messages = guestMessages(before, after).filter((m) => !isAttendee(m.guest, self));
+    if (messages.length === 0) return;
+    const stamps = [organizer.ref, ...messages.map(({ guest }) => guest.ref)];
+    const accounts = await resolveReferences(stamps.filter((ref) => ref !== undefined));
     const named = withTodaysAddress(organizerHome, organizer, accounts);
-    const guestLists = exceptions.map((e) => ({
-        exception: e,
-        guests: new Set(e.data?.attendees?.map((a) => cleanAddress(a.email))),
-    }));
-    let request: OutboundICalEvent | undefined;
+    // A guest on this server gets each date they aren't on as cancelled, so who each date lists is read once.
+    const listedOn = new Map(after.dates.map((date) => [date, new Set(date.data?.attendees?.map(guestKey))]));
+    // Nothing in a mailed file differs per guest, and its size is guests × dates, so each item's is built once.
+    const files = new Map<CalendarEvent | null, OutboundICalEvent>();
 
-    for (const attendee of invited) {
-        // A line whose stamp changed reaches someone new, who gets the event as a new invitation.
-        const address = cleanAddress(attendee.email);
-        const before = held.get(address);
-        const updated = !!before && before.ref === attendee.ref;
+    for (const { guest, method, isNew, date, master } of messages) {
+        const event = date ?? master;
+        const series = date ? master : undefined;
         try {
-            const reach = reachOf(attendee, accounts);
+            const reach = reachOf(guest, accounts);
             if (reach?.by === 'mail') {
                 if (!named.email) {
-                    console.warn(`Skipped the iMIP invitation to ${attendee.email}: the organizer has no address`);
+                    const what = method === 'CANCEL' ? 'cancel' : 'invitation';
+                    console.warn(`Skipped the iMIP ${what} to ${guest.email}: the organizer has no address`);
                     continue;
                 }
-                request ??= composeInviteRequest(event, named, series, exceptions);
-                const mail = composeInviteEmail(event, named, [attendee], request, updated);
+                if (method === 'CANCEL') {
+                    sendMail(composeCancelEmail(event, named, [guest], series)).catch((err) =>
+                        console.error('Failed to send iMIP cancel:', err),
+                    );
+                    continue;
+                }
+                const file = files.get(date) ?? composeInviteRequest(event, named, series, date ? [] : after.dates);
+                files.set(date, file);
+                const mail = composeInviteEmail(event, named, [guest], file, !isNew);
                 sendMail(mail).catch((err) => console.error('Failed to send iMIP invite:', err));
+            } else if (reach && method === 'CANCEL') {
+                await pushToHomes([reach.member.id], {
+                    type: 'calendar:invitation-removal',
+                    orgEventId: master.id,
+                    orgUserId: referenceOfUser(organizerHome.user),
+                    occurrence: date?.recurrenceDate
+                        ? { recurrenceDate: date.recurrenceDate, sequence: date.sequence, dtstamp: date.updatedAt }
+                        : undefined,
+                });
             } else if (reach) {
                 // No update rewrites a copy's organizer, so a copy never starts without an address.
                 const stored = named.email ? named : organizer;
                 await pushToHomes([reach.member.id], {
                     type: 'calendar:request',
-                    ...invitationRequest(stored, referenceOfUser(user), address, event, series, guestLists),
+                    ...invitationRequest(stored, referenceOfUser(user), guestKey(guest), event, series, listedOn),
                 });
                 if (
-                    !updated &&
+                    isNew &&
                     reach.member.id !== user.id &&
                     getServerSettings().notifications.email.userOnCalendarInvite
                 ) {
                     // A local recipient has the event from pushToHomes, so an iMIP attachment would update it twice.
-                    const mail = composeInviteEmail(event, named, [{ ...attendee, email: reach.member.email }]);
+                    const mail = composeInviteEmail(event, named, [{ ...guest, email: reach.member.email }]);
                     sendMail(mail).catch((err) => console.error('Failed to send Eigen invite email:', err));
                 }
             }
         } catch (error) {
-            console.error('Failed to send invitation:', error);
-        }
-    }
-
-    const removed = [...held].flatMap(([address, a]) => (listed.has(address) || !notSelf(a) ? [] : [a]));
-    await propagateCancellation(organizerHome, organizer, event, removed, series);
-}
-
-// `attendees` is who held the event, because a cancelled occurrence is an EXDATE with no guest list of its own. A
-// member's copy goes, and a mailbox gets a CANCEL.
-export async function propagateCancellation(
-    organizerHome: Home,
-    organizer: Organizer,
-    event: CalendarEvent,
-    attendees: readonly Attendee[],
-    series?: CalendarEvent,
-): Promise<void> {
-    if (attendees.length === 0) return;
-    const occurrence = occurrenceRevision(event, series);
-    const accounts = await resolveReferences(referencesOf(organizer, attendees));
-    const named = withTodaysAddress(organizerHome, organizer, accounts);
-    for (const attendee of attendees) {
-        try {
-            const reach = reachOf(attendee, accounts);
-            if (reach?.by === 'mail') {
-                if (!named.email) {
-                    console.warn(`Skipped the iMIP cancel to ${attendee.email}: the organizer has no address`);
-                    continue;
-                }
-                const mail = composeCancelEmail(event, named, [attendee], series);
-                sendMail(mail).catch((err) => console.error('Failed to send iMIP cancel:', err));
-            } else if (reach) {
-                await pushToHomes([reach.member.id], {
-                    type: 'calendar:invitation-removal',
-                    orgEventId: series?.id ?? event.id,
-                    orgUserId: referenceOfUser(organizerHome.user),
-                    occurrence,
-                });
-            }
-        } catch (error) {
-            console.error('Failed to cancel invitation:', error);
+            console.error(`Failed to send the ${method} to a guest:`, error);
         }
     }
 }
 
 // The copy's link decides who hears the answer: a sender by mail by mail, a Home on this server through it, and nobody
-// for a copy with none, such as a phone's. A copy of one date answers for that date, an exception through its master.
-export function answerOrganizer(
-    event: EventToBuild,
-    user: User,
-    status: Attendee['status'],
-    recurrenceDate?: string,
-): void {
+// for a copy with none, such as a phone's. `event` is the series, or the one date the answer is for.
+export function answerOrganizer(event: EventToBuild, user: User, status: Attendee['status']): void {
     const link = parseReference(event.data?.organizer?.userId ?? '');
     const organizerEventId = event.data?.organizerEventId;
     if (!link || !organizerEventId) return;
     if (link.kind === 'email') {
-        const mail = composeRsvpReply(event, user.email, user.name, status, recurrenceDate);
+        const mail = composeRsvpReply(event, user.email, user.name, status);
         sendMail(mail).catch((err) => console.error('Failed to send iMIP reply:', err));
         return;
     }
@@ -149,7 +110,7 @@ export function answerOrganizer(
         eventId: organizerEventId,
         attendee: referenceOfUser(user),
         status,
-        recurrenceDate: recurrenceDate ?? (event.parentEventId ? undefined : (event.recurrenceDate ?? undefined)),
+        recurrenceDate: event.recurrenceDate ?? undefined,
     });
 }
 
@@ -164,11 +125,6 @@ export function organizerOf(organizerHome: Home, user: User | undefined, stored?
     const address = organizerHome.mailAddress;
     if (address) return { userId, email: address, name: organizerHome.user.name, ref: userId };
     return user ? { userId, email: user.email, name: user.name, ref: referenceOfUser(user) } : { userId, email: '' };
-}
-
-// The organizer's and the guests' stamps, for one read of the accounts behind them.
-function referencesOf(organizer: Organizer, attendees: readonly Attendee[]): Reference[] {
-    return [organizer.ref, ...attendees.map((a) => a.ref)].filter((ref) => ref !== undefined);
 }
 
 // An address can change, so a message names the one the organizer's stamp holds today, and a mail none for a team
@@ -200,10 +156,10 @@ function reachOf(
 function invitationRequest(
     organizer: HomeOrganizer,
     createByUserId: Reference,
-    address: string,
+    key: string,
     event: CalendarEvent,
     series: CalendarEvent | undefined,
-    guestLists: readonly { exception: CalendarEvent; guests: ReadonlySet<string> }[],
+    listedOn: ReadonlyMap<CalendarEvent, ReadonlySet<string>>,
 ): InvitationRequest {
     const link = {
         organizerEmail: cleanAddress(organizer.email),
@@ -213,19 +169,15 @@ function invitationRequest(
     };
     if (series) {
         // A guest without the series can name the occurrence only as the series does: its original slot, in its zone.
-        const key = event.recurrenceDate;
+        const date = event.recurrenceDate;
         const recurrenceId =
-            key && !series.allDay
-                ? { instant: computeOccurrenceTimes(series, key).startTime, timezone: series.timezone }
+            date && !series.allDay
+                ? { instant: computeOccurrenceTimes(series, date).startTime, timezone: series.timezone }
                 : null;
-        return { link, events: [requestedEvent(event, key, organizer, recurrenceId)] };
+        return { link, events: [requestedEvent(event, date, organizer, recurrenceId)] };
     }
-    const requested = guestLists.map(({ exception, guests }) =>
-        requestedEvent(
-            guests.has(address) ? exception : { ...exception, status: 'cancelled' },
-            exception.recurrenceDate,
-            organizer,
-        ),
+    const requested = [...listedOn].map(([date, guests]) =>
+        requestedEvent(guests.has(key) ? date : { ...date, status: 'cancelled' }, date.recurrenceDate, organizer),
     );
     return { link, events: [requestedEvent(event, null, organizer), ...requested] };
 }
@@ -256,13 +208,4 @@ function requestedEvent(
         recurrenceId,
         data: { organizer, attendees: event.data?.attendees },
     };
-}
-
-// The revision its receiver orders the removal against; undefined for a message about the whole series.
-function occurrenceRevision(
-    event: CalendarEvent,
-    series: CalendarEvent | undefined,
-): { recurrenceDate: string; sequence: number; dtstamp: Date } | undefined {
-    const recurrenceDate = series && event.recurrenceDate;
-    return recurrenceDate ? { recurrenceDate, sequence: event.sequence, dtstamp: event.updatedAt } : undefined;
 }

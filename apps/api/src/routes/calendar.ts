@@ -89,6 +89,9 @@ const EventDataSchema = t.Object({
     color: t.Optional(t.String(TEXT)),
 });
 
+// Which dates of a series a write changes, from the date the user opened. Without them it changes the whole series.
+const SeriesScopeSchema = { scope: optionalEnum(RECURRENCE_SCOPES), occurrence: t.Optional(t.String(TEXT)) };
+
 const CreateEventSchema = t.Object({
     title: t.String(FREE_TEXT),
     startTime: t.Date(),
@@ -98,15 +101,11 @@ const CreateEventSchema = t.Object({
     location: t.Optional(t.Nullable(t.String(FREE_TEXT))),
     rrule: t.Optional(t.Nullable(t.String(FREE_TEXT))),
     timezone: t.Optional(t.Nullable(t.String(TEXT))),
-    parentEventId: t.Optional(t.Nullable(t.String(TEXT))),
-    recurrenceDate: t.Optional(t.Nullable(t.String(TEXT))),
-    status: t.Optional(EventStatusSchema),
     data: t.Optional(t.Nullable(EventDataSchema)),
-    // Judged only for an override, which writes into its master's resource.
-    etag: LoadedEtag,
 });
 
-const UpdateEventSchema = t.Object({
+// What an update may change, and a move to another calendar too.
+const EventFieldsSchema = {
     title: t.Optional(t.String(FREE_TEXT)),
     startTime: t.Optional(t.Date()),
     endTime: t.Optional(t.Date()),
@@ -118,11 +117,16 @@ const UpdateEventSchema = t.Object({
     status: t.Optional(EventStatusSchema),
     data: t.Optional(t.Nullable(EventDataSchema)),
     etag: LoadedEtag,
-});
+};
 
+const UpdateEventSchema = t.Object({ ...EventFieldsSchema, ...SeriesScopeSchema });
+
+// A move takes the whole series, with the fields typed beside it measured from the date the user opened.
 const MoveEventSchema = t.Object({
+    ...EventFieldsSchema,
+    occurrence: SeriesScopeSchema.occurrence,
     targetCalendarId: t.String(TEXT),
-    etag: LoadedEtag,
+    targetOwnerId: t.Optional(t.String(TEXT)),
 });
 
 const UpdateSharedCalendarSchema = t.Object({
@@ -254,7 +258,8 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             requireNonGuest(user);
             const { calendar, permission } = await checkCalendarAccess(user, params.ownerId, params.calId);
             if (permission !== 'write') throw new ApiError(403, 'Write permission required');
-            return calendar.updateEvent(params.calId, params.id, body, user, body.etag);
+            const { etag, ...input } = body;
+            return calendar.updateEvent(params.calId, params.id, input, user, etag);
         },
         { body: UpdateEventSchema, auth: true },
     )
@@ -265,22 +270,28 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             requireNonGuest(user);
             const { calendar, permission } = await checkCalendarAccess(user, params.ownerId, params.calId);
             if (permission !== 'write') throw new ApiError(403, 'Write permission required');
-            await calendar.deleteEvent(params.calId, params.id, user, query.etag);
+            const { etag, ...at } = query;
+            await calendar.deleteEvent(params.calId, params.id, user, etag, at);
         },
-        { query: t.Object({ etag: LoadedEtag }), auth: true },
+        { query: t.Object({ etag: LoadedEtag, ...SeriesScopeSchema }), auth: true },
     )
 
-    // The server moves the event, so the move keeps the organizer link, the timezone and the data a client cannot
-    // send again, and it declines nothing.
+    // Within one Home the rows move, so the move keeps the organizer link and the data a client cannot send again, and
+    // declines nothing. To another owner the series is copied there, and that owner's Home judges the mover's access.
     .put(
         '/calendar/:ownerId/calendars/:calId/events/:id/move',
         async ({ params, body, user }): Promise<CalendarEvent> => {
             requireNonGuest(user);
+            const { targetCalendarId, targetOwnerId = params.ownerId, etag, ...input } = body;
             const { calendar, permission } = await checkCalendarAccess(user, params.ownerId, params.calId);
             if (permission !== 'write') throw new ApiError(403, 'Write permission required');
-            const target = await checkCalendarAccess(user, params.ownerId, body.targetCalendarId);
+            if (targetOwnerId !== params.ownerId) {
+                const to = { ownerId: targetOwnerId, calendarId: targetCalendarId };
+                return calendar.moveToOwner(params.calId, params.id, to, input, user, etag);
+            }
+            const target = await checkCalendarAccess(user, params.ownerId, targetCalendarId);
             if (target.permission !== 'write') throw new ApiError(403, 'Write permission required');
-            return calendar.moveEvent(params.calId, params.id, body.targetCalendarId, body.etag);
+            return calendar.moveEvent(params.calId, params.id, targetCalendarId, etag, input, user);
         },
         { body: MoveEventSchema, auth: true },
     )
@@ -300,7 +311,6 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
                 status: t.Union([t.Literal('accepted'), t.Literal('declined'), t.Literal('tentative')]),
                 scope: optionalEnum(RECURRENCE_SCOPES),
                 recurrenceDate: t.Optional(t.String(TEXT)),
-                remove: t.Optional(t.Boolean()),
             }),
             auth: true,
         },

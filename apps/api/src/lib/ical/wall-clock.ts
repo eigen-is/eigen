@@ -1,14 +1,18 @@
-// Calendar time in a zone's wall clock: an RRULE read and expanded in local time, an occurrence's start from its
-// key, and the `YYYY-MM-DD` key an override, an exclusion or an RSVP names an occurrence by. Callers such as the
-// iCalendar parser, the builder and the calendar store share it. It sits on the format side of the one-way edge,
-// so `calendar` imports `ical`, never the reverse.
+// Calendar time in a zone's wall clock: an RRULE read and expanded in local time, which keys it yields, an
+// occurrence's start from its key, the day a series' rule counts from, and the `YYYY-MM-DD` key an override, an
+// exclusion or an RSVP names an occurrence by. Callers such as the iCalendar parser, the builder and the calendar store share it. It sits on the format side of
+// the one-way edge, so `calendar` imports `ical`, never the reverse.
 
 // Deep import (not the @workspace/lib/calendar barrel) to keep React out of the API module graph.
 import { localToUtc, occurrenceDateToString, utcToLocal } from '@workspace/lib/calendar/calendar-utils';
 import type { Options } from 'rrule';
 import { RRule } from 'rrule';
 import type { EventToBuild } from './ical-component';
-import { MAX_OCCURRENCES, MAX_RECURRENCE_START } from './recurrence-limits';
+import { isExpandableRrule, MAX_OCCURRENCES, MAX_RECURRENCE_START } from './recurrence-limits';
+
+export const DAY_MS = 24 * 60 * 60 * 1000;
+const YEAR_MS = 365.25 * DAY_MS;
+const WALK_YEARS = 100;
 
 // rrule's own tzid handling is broken, so expansion runs in this wall-clock space instead.
 export function wallClockDate(date: Date, tz: string): Date {
@@ -62,6 +66,28 @@ export function expandWallClock(
         }));
 }
 
+// Which keys a rule yields, up to the last of `keys`, and how many it yields before one of them. A rule that rarely fires
+// steps by the day, so the walk stops where an expansion would, or a century on.
+export type RuleWalk = { yields: (key: string) => boolean; before: (key: string) => number };
+
+export function ruleYields(rrule: string | null, dtstart: Date, tz: string | null, keys: readonly string[]): RuleWalk {
+    const start = tz ? wallClockDate(dtstart, tz) : dtstart;
+    if (!rrule || !isExpandableRrule(rrule, start)) return { yields: () => false, before: () => 0 };
+    const cap = Math.min(start.getTime() + WALK_YEARS * YEAR_MS, MAX_RECURRENCE_START);
+    const end = Math.min(Math.max(...keys.map((key) => Date.parse(key))) + DAY_MS, cap);
+    let past: string | null = null;
+    const yielded: string[] = [];
+    new RRule({ ...wallClockRule(rrule, tz), dtstart: start }).all((date, len) => {
+        if (len >= MAX_OCCURRENCES) past = occurrenceDateToString(date);
+        else if (date.getTime() <= end) yielded.push(occurrenceDateToString(date));
+        else if (end === cap) past = occurrenceDateToString(new Date(cap));
+        return len < MAX_OCCURRENCES && date.getTime() <= end;
+    });
+    const set = new Set(yielded);
+    const yields = (key: string) => set.has(key) || (past !== null && key > past);
+    return { yields, before: (key) => yielded.filter((d) => d < key).length };
+}
+
 // RFC 5545 makes a UTC UNTIL beside a zoned start an instant, so it moves into the wall clock the rule steps in. A
 // date-only or floating UNTIL names wall-clock time already, and rrule parses all three alike.
 export function wallClockRule(rrule: string, tz: string | null): Partial<Options> {
@@ -71,7 +97,7 @@ export function wallClockRule(rrule: string, tz: string | null): Partial<Options
 }
 
 export function computeOccurrenceTimes(
-    parent: EventToBuild,
+    parent: Pick<EventToBuild, 'startTime' | 'endTime' | 'timezone' | 'rrule'>,
     recurrenceDate: string,
 ): { startTime: Date; endTime: Date } {
     const durationMs = parent.endTime.getTime() - parent.startTime.getTime();
@@ -94,7 +120,23 @@ export function occurrenceStart(dtstart: Date, tz: string | null, rrule: string 
     return tz ? fromWallClock(wall, tz) : wall;
 }
 
-function fromWallClock(date: Date, tz: string): Date {
+// The same clock time some days on in a zone, so a clock change between the two leaves the time as it was.
+export function laterInZone(instant: Date, tz: string, days: number): Date {
+    const { year, month, day, hour, minute, second } = utcToLocal(instant, tz);
+    return localToUtc(tz, year, month, day + days, hour, minute, second);
+}
+
+// The day the expander reads the rule in, as a UTC midnight so two of them subtract to whole days.
+export function seriesDay({
+    startTime,
+    allDay,
+    timezone,
+}: Pick<EventToBuild, 'startTime' | 'allDay' | 'timezone'>): Date {
+    const { year, month, day } = utcToLocal(startTime, allDay || !timezone ? 'UTC' : timezone);
+    return new Date(Date.UTC(year, month - 1, day));
+}
+
+export function fromWallClock(date: Date, tz: string): Date {
     return localToUtc(
         tz,
         date.getUTCFullYear(),

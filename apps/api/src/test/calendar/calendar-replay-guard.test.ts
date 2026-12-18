@@ -5,6 +5,7 @@ import type { Calendar } from '../../lib/calendar/calendar';
 import { parseIcs } from '../../lib/ical';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { utcStampString } from '../../lib/ical/ical-parse';
+import type { User } from '../../lib/user';
 import { makeSyntheticUser } from '../../lib/user';
 import { CALENDAR_TEST_ROOT, makeCalendar, receiveMailed } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
@@ -79,6 +80,12 @@ const masterOf = async (calendar: Calendar): Promise<CalendarEvent> =>
 
 const exceptionOf = async (calendar: Calendar): Promise<CalendarEvent | undefined> =>
     (await calendar.getEventsByUid(UID)).find((e) => e.parentEventId);
+
+// The guest deletes one date of their copy, as "Delete this" does.
+async function removeDate(calendar: Calendar, guest: User, occurrence: string): Promise<void> {
+    const master = await masterOf(calendar);
+    await calendar.deleteEvent(master.calendarId, master.id, guest, undefined, { scope: 'this', occurrence });
+}
 
 // The relay's own message for the same series, so both transports are pinned by the same rule.
 const RELAY_LINK = {
@@ -286,12 +293,7 @@ describe('inbound message ordering', () => {
         const calendar = harness.instance;
         const me = makeSyntheticUser(harness.user.id, harness.user.name, harness.user.email);
         await receiveMailed(calendar, parsedOf(request('Title A', 2, '20260401T100000Z', [], me.email)), ORG);
-        await calendar.rsvp((await masterOf(calendar)).id, me, {
-            status: 'declined',
-            scope: 'this',
-            recurrenceDate: '2026-05-02',
-            remove: true,
-        });
+        await removeDate(calendar, me, '2026-05-02');
         expect((await exceptionOf(calendar))?.status).toBe('cancelled');
 
         await receiveMailed(calendar, parsedOf(occurrence('Too old', 2, '20260401T090000Z')), ORG);
@@ -326,12 +328,7 @@ describe('inbound message ordering', () => {
         const invite = (summary: string, dtstamp: string) => parsedOf(request(summary, 2, dtstamp, [], me.email));
         await receiveMailed(calendar, invite('Title A', '20260401T100000Z'), ORG);
 
-        await calendar.rsvp((await masterOf(calendar)).id, me, {
-            status: 'declined',
-            scope: 'this',
-            recurrenceDate: '2026-05-02',
-            remove: true,
-        });
+        await removeDate(calendar, me, '2026-05-02');
 
         await receiveMailed(calendar, invite('Title B', '20260401T120000Z'), ORG);
 
@@ -444,12 +441,7 @@ describe("the guest's own answer", () => {
             scope: 'this',
             recurrenceDate: '2026-05-01',
         });
-        await calendar.rsvp(copy.id, me, {
-            status: 'declined',
-            scope: 'this',
-            recurrenceDate: '2026-05-02',
-            remove: true,
-        });
+        await calendar.deleteEvent(copy.calendarId, copy.id, me);
 
         expect(mine(await masterOf(calendar))).toBe('accepted');
         expect(await calendar.getEventsByUid('lone@external.com')).toEqual([]);
@@ -502,12 +494,8 @@ describe("the guest's own answer", () => {
         await receiveMailed(calendar, parsedOf(request('Title A', 2, '20260401T100000Z', [], me.email)), ORG);
         const master = await masterOf(calendar);
         await calendar.rsvp(master.id, me, { status: 'accepted' });
-        await calendar.rsvp(master.id, me, {
-            status: 'declined',
-            scope: 'this-and-following',
-            recurrenceDate: '2026-05-04',
-            remove: true,
-        });
+        const cut = { scope: 'this-and-following' as const, occurrence: '2026-05-04' };
+        await calendar.deleteEvent(master.calendarId, master.id, me, undefined, cut);
 
         const declined = occurrence('Moved after the cut', 3, '20260401T130000Z')
             .replace(`mailto:${GUEST}`, `mailto:${me.email}`)

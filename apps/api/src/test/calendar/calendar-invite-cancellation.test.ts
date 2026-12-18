@@ -33,13 +33,13 @@ describe('Cancellations reaching the guest', () => {
         return assertJson<CalendarEvent>(res);
     }
 
-    async function put(id: string, body: Record<string, unknown>): Promise<void> {
+    async function put(id: string, body: Record<string, unknown>): Promise<CalendarEvent> {
         const res = await authedRequest(
             ctx.alice.user.sessionToken,
             `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${id}`,
             { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
         );
-        expect(res.status).toBe(200);
+        return assertJson<CalendarEvent>(res);
     }
 
     async function bobOccurrences(uid: string): Promise<CalendarEventOccurrence[]> {
@@ -88,16 +88,12 @@ describe('Cancellations reaching the guest', () => {
         const persist = spyOn(bobHome.notifications!, 'persist');
         persist.mockClear();
 
-        await post({
-            title: 'Occurrence Cancel Notice',
-            startTime: `${TARGET}T09:00:00Z`,
-            endTime: `${TARGET}T10:00:00Z`,
-            allDay: false,
-            rrule: null,
-            parentEventId: series.id,
-            recurrenceDate: TARGET,
-            status: 'cancelled',
-        });
+        const deleted = await authedRequest(
+            ctx.alice.user.sessionToken,
+            `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${series.id}?scope=this&occurrence=${TARGET}`,
+            { method: 'DELETE' },
+        );
+        expect(deleted.status).toBe(200);
         await untilBob(series.uid, (occ) => occ.length === 3);
 
         const calls = persist.mock.calls.map((call) => call[0]).filter((n) => n.type.startsWith('calendar-invite'));
@@ -122,14 +118,11 @@ describe('Cancellations reaching the guest', () => {
             data: { attendees: [carol] },
         });
         // The moved date outranks the series, so the CANCEL has to outrank the date.
-        const moved = await post({
-            title: 'Series Cancel Sequence',
+        const moved = await put(series.id, {
             startTime: `${TARGET}T11:00:00Z`,
             endTime: `${TARGET}T12:00:00Z`,
-            allDay: false,
-            rrule: null,
-            parentEventId: series.id,
-            recurrenceDate: TARGET,
+            scope: 'this',
+            occurrence: TARGET,
         });
         expect(moved.sequence).toBeGreaterThan(series.sequence);
 

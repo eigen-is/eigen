@@ -121,6 +121,103 @@ describe('a copy that came by mail', () => {
     });
 });
 
+// The organizer moved 9 August to 14:00 and renamed it, so an answer for that date names the date as the guest sees it,
+// while its RECURRENCE-ID still names the slot the series gives it.
+describe('a reply for one date of a mailed series', () => {
+    const ORGANIZER = 'jan@other.org';
+    const vevent = (lines: string[]) => [
+        'BEGIN:VEVENT',
+        'DTSTAMP:20260401T100000Z',
+        `ORGANIZER:mailto:${ORGANIZER}`,
+        `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${mira.email}`,
+        ...lines,
+        'END:VEVENT',
+    ];
+
+    async function invitedToSeries() {
+        const uid = `mailed-${crypto.randomUUID()}@other.org`;
+        const ics = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'METHOD:REQUEST',
+            ...vevent([
+                `UID:${uid}`,
+                'SUMMARY:Weekly sync',
+                'SEQUENCE:1',
+                'DTSTART:20270802T090000Z',
+                'DTEND:20270802T100000Z',
+                'RRULE:FREQ=WEEKLY;COUNT=4',
+            ]),
+            ...vevent([
+                `UID:${uid}`,
+                'SUMMARY:Weekly sync moved',
+                'SEQUENCE:3',
+                'RECURRENCE-ID:20270809T090000Z',
+                'DTSTART:20270809T140000Z',
+                'DTEND:20270809T150000Z',
+            ]),
+            'END:VCALENDAR',
+        ].join('\r\n');
+        const content = new TextEncoder().encode(ics);
+        const attachment = { contentType: 'text/calendar; method=REQUEST', content, index: 0, size: ics.length };
+        const home = await getHome(mira.id);
+        await processInboundImip(
+            home,
+            { attachments: [attachment], from: { text: ORGANIZER, value: [{ name: '', address: ORGANIZER }] } },
+            VERIFIED,
+        );
+        return findOrFail(await home.calendar.getEventsByUid(uid), (e) => !e.parentEventId);
+    }
+
+    async function replyFor(recurrenceDate: string, remove = false) {
+        const master = await invitedToSeries();
+        const res = await authedRequest(
+            mira.sessionToken,
+            `/calendar/${mira.id}/calendars/${calendarId}/events/${master.id}/rsvp`,
+            {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    status: remove ? 'declined' : 'accepted',
+                    scope: 'this',
+                    recurrenceDate,
+                    remove,
+                }),
+            },
+        );
+        expect(res.status).toBe(200);
+        const reply = findOrFail(
+            sent.mock.calls.map(([mail]) => mail),
+            (mail) => mail.icalEvent?.method === 'REPLY',
+        );
+        return { text: reply.text, ics: reply.icalEvent?.content.replace(/\r\n[ \t]/g, '') ?? '' };
+    }
+
+    test.each([
+        ['a moved date names its own time, title and revision', '2027-08-09', 'Weekly sync moved', '14', '3'],
+        ['an unmoved date names the series', '2027-08-16', 'Weekly sync', '09', '1'],
+    ])('%s', async (_name, date, title, hour, sequence) => {
+        const { text, ics } = await replyFor(date);
+        const day = date.replaceAll('-', '');
+        expect(text).toContain(`What: ${title}\n`);
+        expect(text).toContain(`${hour}:00 – `);
+        expect(ics).toContain(`SUMMARY:${title}\r\n`);
+        expect(ics).toContain(`DTSTART:${day}T${hour}0000Z`);
+        expect(ics).toContain(`SEQUENCE:${sequence}\r\n`);
+        expect(ics).toContain(`RECURRENCE-ID:${day}T090000Z`);
+    });
+
+    test('a guest who removes a moved date declines it as they saw it', async () => {
+        const { text, ics } = await replyFor('2027-08-09', true);
+        expect(text).toContain('What: Weekly sync moved\n');
+        expect(text).toContain('14:00 – 15:00');
+        expect(ics).toContain('PARTSTAT=DECLINED');
+        expect(ics).toContain('DTSTART:20270809T140000Z');
+        expect(ics).toContain('SEQUENCE:3\r\n');
+        expect(ics).toContain('RECURRENCE-ID:20270809T090000Z');
+    });
+});
+
 // A whole-series CANCEL is ordered against the copy's master, as an update is (RFC 5546 § 2.1.5), so a greylisted
 // one landing behind the re-invite changes nothing.
 describe('a CANCEL for the whole series', () => {

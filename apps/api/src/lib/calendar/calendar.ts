@@ -12,7 +12,7 @@ import type {
     CalendarPerson,
     CalendarShare,
     CalendarShareInput,
-    RecurrenceScope,
+    SeriesScope,
     SharedCalendar,
     SharedWithMeCalendar,
 } from '@workspace/lib/types/calendar';
@@ -44,11 +44,12 @@ import type { PutResourceOptions, ResourceRow } from './dav-store';
 import * as davStore from './dav-store';
 import { CALENDAR_DB_CONFIG } from './db-config';
 import * as events from './events';
+import type { MovedIn } from './home-calls';
 import * as invitations from './invitations';
 import type { JoinedEvent } from './mappers';
 import { dbCalendarToCalendarItem, toEvent } from './mappers';
 import * as occurrences from './occurrences';
-import type { CalendarCollection, PreparedResource, PurgedResource, Tx } from './resource-store';
+import type { CalendarCollection, PurgedResource, ResourceWrite, Tx } from './resource-store';
 import { EVENT_MAX_BYTES, resourceBytes, sanitizeCalendarId } from './resource-store';
 import * as schema from './schema';
 import { notifySharedCalendarUsers, propagateCalendarShare } from './share-propagation';
@@ -135,51 +136,53 @@ export class Calendar {
             .run();
     }
 
-    // Caller holds the write lock. `creditBytes` is the stored resource this one replaces, or a shrinking rewrite
-    // would be refused on a quota its own bytes already hold.
-    public async writeResource(opts: {
-        calendarId: string;
-        uri: string;
-        prepared: PreparedResource;
-        creditBytes: number;
-    }): Promise<void> {
-        const { calendarId, uri, prepared } = opts;
-        const { id, bytes } = prepared;
-        if (bytes.byteLength > EVENT_MAX_BYTES) throw payloadTooLarge();
+    // Caller holds the write lock. Each write is credited the stored file it replaces, or a shrinking rewrite would be
+    // refused on a quota its own bytes already hold. A split's two files commit together, or neither does.
+    public async writeResource(...writes: ResourceWrite[]): Promise<void> {
+        if (writes.some(({ prepared }) => prepared.bytes.byteLength > EVENT_MAX_BYTES)) throw payloadTooLarge();
         if (this.meteredIngest) {
-            await enforceHomeDataQuota(this.home.user.id, bytes.byteLength, opts.creditBytes);
+            const added = writes.reduce((n, { prepared }) => n + prepared.bytes.byteLength, 0);
+            const credit = writes.reduce((n, { creditBytes }) => n + creditBytes, 0);
+            await enforceHomeDataQuota(this.home.user.id, added, credit);
         }
-        // One transaction, so the ctag bump, the blob, the event rows and the tombstone clear settle together.
-        const delta = this.db.transaction((tx) => {
-            const previous = tx
-                .select({ size: resourceBytes })
-                .from(schema.resources)
-                .where(eq(schema.resources.id, id))
-                .get();
-            const row = {
-                uri,
-                uid: prepared.uid,
-                ics: bytes,
-                etag: prepared.etag,
-                resourceCtag: this.bumpCtag(tx, calendarId),
-                hasUnindexedRecurrence: prepared.hasUnindexedRecurrence,
-            };
-            tx.insert(schema.resources)
-                .values({ id, calendarId, ...row })
-                .onConflictDoUpdate({ target: schema.resources.id, set: row })
-                .run();
-            // The projected rows are replaced wholesale, so an event a rewrite no longer carries leaves no row behind.
-            tx.delete(schema.events).where(eq(schema.events.resourceId, id)).run();
-            for (const event of prepared.rows) tx.insert(schema.events).values(event).run();
-            // A resource at this uri is alive, so one written over a deleted name drops its stale removal.
-            tx.delete(schema.resourceTombstones)
-                .where(
-                    and(eq(schema.resourceTombstones.calendarId, calendarId), eq(schema.resourceTombstones.uri, uri)),
-                )
-                .run();
-            return bytes.byteLength - (previous?.size ?? 0);
+        // One transaction, so the ctag bumps, the blobs, the event rows and the tombstone clears settle together.
+        this.eventsBytes += this.db.transaction((tx) => {
+            let delta = 0;
+            for (const { calendarId, uri, prepared } of writes) {
+                const { id, bytes } = prepared;
+                const previous = tx
+                    .select({ size: resourceBytes })
+                    .from(schema.resources)
+                    .where(eq(schema.resources.id, id))
+                    .get();
+                const row = {
+                    uri,
+                    uid: prepared.uid,
+                    ics: bytes,
+                    etag: prepared.etag,
+                    resourceCtag: this.bumpCtag(tx, calendarId),
+                    hasUnindexedRecurrence: prepared.hasUnindexedRecurrence,
+                };
+                tx.insert(schema.resources)
+                    .values({ id, calendarId, ...row })
+                    .onConflictDoUpdate({ target: schema.resources.id, set: row })
+                    .run();
+                // The projected rows are replaced wholesale, so an event a rewrite no longer carries leaves no row.
+                tx.delete(schema.events).where(eq(schema.events.resourceId, id)).run();
+                for (const event of prepared.rows) tx.insert(schema.events).values(event).run();
+                // A resource at this uri is alive, so one written over a deleted name drops its stale removal.
+                tx.delete(schema.resourceTombstones)
+                    .where(
+                        and(
+                            eq(schema.resourceTombstones.calendarId, calendarId),
+                            eq(schema.resourceTombstones.uri, uri),
+                        ),
+                    )
+                    .run();
+                delta += bytes.byteLength - (previous?.size ?? 0);
+            }
+            return delta;
         });
-        this.eventsBytes += delta;
     }
 
     // Callers hold the write lock and have already run their own guards (preconditions, the linked-copy rule).
@@ -448,8 +451,14 @@ export class Calendar {
         return events.updateEvent(this, calendarId, id, input, user, expectedEtag);
     }
 
-    public async deleteEvent(calendarId: string, id: string, user?: User, expectedEtag?: string): Promise<void> {
-        return events.deleteEvent(this, calendarId, id, user, expectedEtag);
+    public async deleteEvent(
+        calendarId: string,
+        id: string,
+        user?: User,
+        expectedEtag?: string,
+        at?: SeriesScope,
+    ): Promise<void> {
+        return events.deleteEvent(this, calendarId, id, user, expectedEtag, at);
     }
 
     public async moveEvent(
@@ -457,8 +466,26 @@ export class Calendar {
         id: string,
         targetCalendarId: string,
         expectedEtag?: string,
+        input?: EventPatchRequest,
+        user?: User,
     ): Promise<CalendarEvent> {
-        return events.moveEvent(this, calendarId, id, targetCalendarId, expectedEtag);
+        return events.moveEvent(this, calendarId, id, targetCalendarId, expectedEtag, input, user);
+    }
+
+    public async moveToOwner(
+        calendarId: string,
+        id: string,
+        target: { ownerId: string; calendarId: string },
+        input: EventPatchRequest,
+        user: User,
+        expectedEtag?: string,
+    ): Promise<CalendarEvent> {
+        return events.moveToOwner(this, calendarId, id, target, input, user, expectedEtag);
+    }
+
+    // A series another owner's Home moves here, for this Home to organize, or null when its mover may not write here.
+    public async storeMovedEvent(moved: MovedIn): Promise<CalendarEvent | null> {
+        return events.storeMoved(this, moved);
     }
 
     // A whole `.ics` into one calendar of this Home, each series written through the store a device sync takes.
@@ -564,16 +591,7 @@ export class Calendar {
         return invitations.receiveRsvpForOccurrence(this, eventId, who, status, occurrence);
     }
 
-    public async rsvp(
-        eventId: string,
-        user: User,
-        input: {
-            status: Attendee['status'];
-            scope?: RecurrenceScope;
-            recurrenceDate?: string;
-            remove?: boolean;
-        },
-    ): Promise<void> {
+    public async rsvp(eventId: string, user: User, input: Parameters<typeof invitations.rsvp>[3]): Promise<void> {
         return invitations.rsvp(this, eventId, user, input);
     }
 }

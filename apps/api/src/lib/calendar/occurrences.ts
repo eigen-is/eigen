@@ -7,13 +7,13 @@ import { occurrenceDateToString } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import type { SQL } from 'drizzle-orm';
 import { and, between, eq, gte, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
+import { DAY_MS } from '../ical/wall-clock';
 import type { Calendar } from './calendar';
 import { expandRecurrence } from './recurrence';
 import * as schema from './schema';
 
 // Bounds one series' expansion against a year-9999 span. Cut rather than refused, so a wide read gets data.
-const MAX_EXPANSION_MS = 5 * 366 * 24 * 60 * 60 * 1000;
-const DAY_MS = 86_400_000;
+const MAX_EXPANSION_MS = 5 * 366 * DAY_MS;
 // Past this a key would spell a five-digit year, which sorts before every real one.
 const LAST_KEY_MS = Date.UTC(9999, 11, 31);
 
@@ -76,26 +76,20 @@ export async function getEventsInRange(
             .all()
             .map((row) => calendar.toEvent(row));
 
-        const replacedByParent = new Map<string, Set<string>>();
-        for (const { recurrenceDate, parentEventId } of exceptions) {
-            if (!recurrenceDate || !parentEventId) continue;
-            const keys = replacedByParent.get(parentEventId) ?? new Set<string>();
-            replacedByParent.set(parentEventId, keys);
-            keys.add(recurrenceDate);
-        }
+        const replacedByParent = Map.groupBy(exceptions, (exception) => exception.parentEventId);
 
         for (const event of nonRecurring) {
             results.push({ ...event, occurrenceDate: occurrenceDateToString(event.startTime) });
         }
 
         for (const event of recurring) {
-            const replaced = replacedByParent.get(event.id);
+            const replaced = new Set(replacedByParent.get(event.id)?.map((exception) => exception.recurrenceDate));
             // An occurrence that began before the window and still runs is in it, as a single event is.
             const opened = from.getTime() - (event.endTime.getTime() - event.startTime.getTime());
             const start = new Date(Math.max(event.startTime.getTime(), opened));
             const end = new Date(Math.min(to.getTime(), start.getTime() + MAX_EXPANSION_MS));
             for (const occurrence of expandRecurrence(event, start, end)) {
-                if (!replaced?.has(occurrence.occurrenceDate)) results.push(occurrence);
+                if (!replaced.has(occurrence.occurrenceDate)) results.push(occurrence);
             }
         }
 

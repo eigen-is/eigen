@@ -62,9 +62,11 @@ describe('CalDAV client sync on web-created events', () => {
         return occurrences.filter((o) => o.uid === uid).map((o) => o.startTime.toISOString().slice(0, 10));
     }
 
+    const eventsUrl = () => `/calendar/${alice.id}/calendars/${calendarId}/events`;
+
     // Half an hour at noon in Amsterdam, every week unless the body says otherwise.
     async function createWebEvent(day: string, body: object): Promise<CalendarEvent> {
-        const res = await call(alice, 'POST', `/calendar/${alice.id}/calendars/${calendarId}/events`, {
+        const res = await call(alice, 'POST', eventsUrl(), {
             startTime: `${day}T10:00:00.000Z`,
             endTime: `${day}T10:30:00.000Z`,
             allDay: false,
@@ -78,13 +80,14 @@ describe('CalDAV client sync on web-created events', () => {
     test('web move-one-occurrence serializes a linked override', async () => {
         const ev = await createWebEvent('2026-07-06', { title: 'Weekly standup' });
 
-        // The web "edit this occurrence" flow: a new event with parentEventId + recurrenceDate.
-        await createWebEvent('2026-07-14', {
-            title: 'Weekly standup',
-            rrule: null,
-            parentEventId: ev.id,
-            recurrenceDate: '2026-07-13',
+        // "This event" moves the 13 July date a day later.
+        const moved = await call(alice, 'PUT', `${eventsUrl()}/${ev.id}`, {
+            startTime: '2026-07-14T10:00:00.000Z',
+            endTime: '2026-07-14T10:30:00.000Z',
+            scope: 'this',
+            occurrence: '2026-07-13',
         });
+        expect(moved.status).toBe(200);
 
         const { ics } = await davGet(ev.uri);
         expect(ics.split('BEGIN:VEVENT')).toHaveLength(3);
@@ -119,15 +122,10 @@ describe('CalDAV client sync on web-created events', () => {
         const september = () => occurrenceDays(ev.uid, '2026-09-01T00:00:00Z', '2026-09-30T00:00:00Z');
         expect(await september()).toEqual(['2026-09-07', '2026-09-14', '2026-09-21', '2026-09-28']);
 
-        // The web "delete this occurrence" owner flow: a canceled exception row.
-        await createWebEvent('2026-09-14', {
-            title: 'Weekly review',
-            rrule: null,
-            timezone: null,
-            parentEventId: ev.id,
-            recurrenceDate: '2026-09-14',
-            status: 'cancelled',
-        });
+        // "Delete this" on the 14 September date.
+        expect((await call(alice, 'DELETE', `${eventsUrl()}/${ev.id}?scope=this&occurrence=2026-09-14`)).status).toBe(
+            200,
+        );
         expect(await september()).toEqual(['2026-09-07', '2026-09-21', '2026-09-28']);
 
         // Served as an override, the deletion would be gone with the client's next PUT, which replaces the whole
@@ -265,18 +263,12 @@ describe('CalDAV client sync on web-created events', () => {
             expect((await davGet(uri)).ics).toContain('PARTSTAT=TENTATIVE');
         });
 
-        test('declining this-and-following reaches the client', async () => {
+        test("a guest's delete of this and following reaches the client", async () => {
             const { uid, uri, eventId } = await seedInvitation('FREQ=WEEKLY;COUNT=5');
             const before = await syncToken();
 
-            const path = `/calendar/${alice.id}/calendars/${calendarId}/events/${eventId}/rsvp`;
-            const res = await call(alice, 'PUT', path, {
-                status: 'declined',
-                scope: 'this-and-following',
-                recurrenceDate: '2026-05-18',
-                remove: true,
-            });
-            expect(res.status).toBe(200);
+            const at = 'scope=this-and-following&occurrence=2026-05-18';
+            expect((await call(alice, 'DELETE', `${eventsUrl()}/${eventId}?${at}`)).status).toBe(200);
 
             expect(await davSync(before)).toContain(uri);
             expect((await davGet(uri)).ics).toContain('UNTIL=');

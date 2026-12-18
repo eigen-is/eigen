@@ -14,7 +14,6 @@ import type { Home } from '../home';
 import { parseIcs, serializeEventForImip } from '../ical';
 import type { EventToBuild } from '../ical/ical-component';
 import type { ParsedEvent } from '../ical/ical-parse';
-import { computeOccurrenceTimes } from '../ical/wall-clock';
 import { EMAIL_MUTED, EMAIL_TEXT, renderEigenEmail } from '../mailer/mail-template';
 import type { OutboundICalEvent, OutboundMail } from '../mailer/mailer';
 import { calendarPersonOf, referenceForAddress } from '../user/references';
@@ -93,22 +92,19 @@ export function composeCancelEmail(
     };
 }
 
-// `event` names its occurrence by the instant its stored file holds, which a copy of one date can't compute.
+// `event` is the series, or one date as the guest sees it, which names its occurrence by the instant its stored file
+// holds, so the organizer applies the answer to that date alone (RFC 5546).
 export function composeRsvpReply(
     event: EventToBuild,
     attendeeEmail: string,
     attendeeName: string,
     status: Attendee['status'],
-    recurrenceDate?: string,
 ): OutboundMail {
     const organizer = event.data?.organizer;
     if (!organizer) throw new Error('Event has no organizer');
 
-    // A scope:'this' RSVP carries a RECURRENCE-ID (RFC 5546), so the organizer applies the PARTSTAT to that instance
-    // alone.
     const replyEvent: EventToBuild = {
         ...event,
-        ...(recurrenceDate && { rrule: null, recurrenceDate, ...computeOccurrenceTimes(event, recurrenceDate) }),
         data: {
             ...event.data,
             attendees: [{ email: attendeeEmail, name: attendeeName, status, role: 'required' }],

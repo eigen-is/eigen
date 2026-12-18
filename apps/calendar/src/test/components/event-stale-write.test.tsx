@@ -2,14 +2,17 @@
 // A write on a stale etag is refused, says so, and the next try goes through on what was reloaded, with the dialog
 // still open. A save keeps the detail column open on the saved event, and a delete closes it. Edit event keeps what was
 // typed and follows the rest: a refetch moves only the fields nobody touched, and typed edits can't overwrite a change
-// unseen. So a guest's reply costs a form nothing, and a second Save doesn't revert it. A save of two writes sends the
-// second with the etag the first answered, and a cross-home redo copies all of the form.
+// unseen. So a guest's reply costs a form nothing, and a second Save doesn't revert it. A refusal behind a question,
+// which scope or whether to mail the guests, brings back the form. A move is one write with what was typed, so a refused
+// one keeps the typed text and the redo moves all of the form.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type {
     Attendee,
     CalendarEvent,
     CalendarEventOccurrence,
     CalendarItem,
+    RecurrenceScope,
+    SeriesScope,
     SharedCalendar,
 } from '@workspace/lib/types/calendar';
 import { type } from '@workspace/ui/test/form-contract';
@@ -76,8 +79,8 @@ const server = {
     event: dentist,
     revision: 1,
     shared: [] as SharedCalendar[],
-    writes: [] as { write: string; etag: string | undefined }[],
-    // What the last new series or cross-home copy was created with.
+    writes: [] as { write: string; etag: string | undefined; scope?: RecurrenceScope }[],
+    // What the last cross-home copy was created with.
     created: null as Partial<CalendarEvent> | null,
     // Answers the next write of this kind with this status once, for a save that fails halfway.
     failNext: null as { write: string; status: number } | null,
@@ -107,8 +110,12 @@ const eventList = () =>
               },
           ];
 
-const writeEvent = (write: string, etag: string | undefined, apply: () => { data: unknown }) => {
-    server.writes.push({ write, etag });
+const writeEvent = (
+    write: string,
+    { etag, scope }: { etag: string | undefined } & SeriesScope,
+    apply: () => { data: unknown },
+) => {
+    server.writes.push({ write, etag, ...(scope && { scope }) });
     if (server.failNext?.write === write) {
         const { status } = server.failNext;
         server.failNext = null;
@@ -126,34 +133,40 @@ const calendarApi = () => ({
             events: Object.assign(
                 () => ({
                     get: async () => answered(server.event),
-                    put: async ({ etag, ...fields }: Partial<CalendarEvent>) =>
-                        writeEvent('update', etag, () => {
+                    put: async ({ etag, scope, occurrence, ...fields }: Partial<CalendarEvent> & SeriesScope) =>
+                        writeEvent('update', { etag, scope }, () => {
                             server.event = { ...server.event, ...fields, etag: nextRevision() };
                             return answered(server.event);
                         }),
-                    delete: async (_body: unknown, { query }: { query: { etag: string } }) =>
-                        writeEvent('delete', query.etag, () => answered(undefined)),
+                    delete: async (_body: unknown, { query }: { query: { etag: string } & SeriesScope }) =>
+                        writeEvent('delete', query, () => answered(undefined)),
                     move: {
-                        put: async ({ targetCalendarId, etag }: { targetCalendarId: string; etag: string }) =>
-                            writeEvent('move', etag, () => {
-                                server.event = { ...server.event, calendarId: targetCalendarId };
+                        put: async ({
+                            targetCalendarId,
+                            targetOwnerId,
+                            etag,
+                            occurrence,
+                            ...fields
+                        }: Partial<CalendarEvent> &
+                            SeriesScope & { targetCalendarId: string; targetOwnerId: string }) =>
+                            writeEvent('move', { etag }, () => {
+                                server.event = {
+                                    ...server.event,
+                                    ...fields,
+                                    calendarId: targetCalendarId,
+                                    etag: nextRevision(),
+                                };
                                 return answered(server.event);
                             }),
                     },
                 }),
                 {
-                    post: async ({ etag, parentEventId, ...fields }: Partial<CalendarEvent>) =>
-                        // Only an override is judged and lands in this resource, as on the server; a new series or a
-                        // cross-home copy is a resource of its own.
-                        writeEvent(
-                            parentEventId ? 'override' : 'create',
-                            parentEventId ? etag : server.event.etag,
-                            () => {
-                                if (parentEventId) server.event = { ...server.event, etag: nextRevision() };
-                                else server.created = fields;
-                                return answered(server.event);
-                            },
-                        ),
+                    // A cross-home copy is a resource of its own, which no etag judges.
+                    post: async (fields: Partial<CalendarEvent>) =>
+                        writeEvent('create', { etag: server.event.etag }, () => {
+                            server.created = fields;
+                            return answered(server.event);
+                        }),
                 },
             ),
         }),
@@ -437,18 +450,14 @@ test('a refusal moves the etag once: a change after it is refused again, with no
     expect(dialogTitles()).toEqual([]);
 });
 
-test('a clean form refused over a change it had not seen still follows the event', async () => {
+test('a clean form writes nothing, so a change it had not seen stays', async () => {
     await openEdit();
     changeElsewhere('First change');
     await click('Save');
-    expect(toasts).toEqual([STALE_TOAST]);
-
-    changeElsewhere('Second change');
-    await refetch();
-    await click('Save');
-    expect(server.writes.map(({ etag }) => etag)).toEqual(['v1', 'v3']);
-    expect(toasts).toEqual([STALE_TOAST]);
-    expect(server.event.title).toBe('Second change');
+    expect(server.writes).toEqual([]);
+    expect(toasts).toEqual([]);
+    expect(dialogTitles()).toEqual([]);
+    expect(server.event.title).toBe('First change');
 });
 
 test('a clean form follows the event, and its Save answers to what it shows', async () => {
@@ -457,6 +466,7 @@ test('a clean form follows the event, and its Save answers to what it shows', as
     await refetch();
     expect(titleField().value).toBe('Dentist, moved by a colleague');
 
+    await typeDescription('Bring the x-rays');
     await click('Save');
     expect(server.writes).toEqual([{ write: 'update', etag: 'v2' }]);
     expect(toasts).toEqual([]);
@@ -470,10 +480,13 @@ test("a guest's reply costs a typed description nothing, and the second Save doe
     changeFieldsElsewhere({ data: invited(['ada@example.org', 'accepted']) });
 
     await click('Save');
+    await click('Send');
     expect(toasts).toEqual([STALE_TOAST]);
+    expect(dialogTitles()).toEqual(['Edit event']);
     expect(descriptionField().value).toBe('Bring the x-rays');
 
     await click('Save');
+    await click('Send');
     expect(server.writes).toEqual([
         { write: 'update', etag: 'v1' },
         { write: 'update', etag: 'v2' },
@@ -492,6 +505,7 @@ test("a guest's reply on a series reaches its master's list too, and the second 
     await pickRecurringAction('all');
 
     await click('OK');
+    await click('Send');
     expect(toasts).toEqual([STALE_TOAST]);
     expect(dialogTitles()).toEqual(['Edit event']);
     expect(descriptionField().value).toBe('Bring the x-rays');
@@ -499,9 +513,10 @@ test("a guest's reply on a series reaches its master's list too, and the second 
     await click('Save');
     await pickRecurringAction('all');
     await click('OK');
+    await click('Send');
     expect(server.writes).toEqual([
-        { write: 'update', etag: 'v1' },
-        { write: 'update', etag: 'v2' },
+        { write: 'update', etag: 'v1', scope: 'all' },
+        { write: 'update', etag: 'v2', scope: 'all' },
     ]);
     expect(server.event.description).toBe('Bring the x-rays');
     expect(server.event.data).toEqual(invited(['ada@example.org', 'accepted']));
@@ -514,9 +529,11 @@ test('a guest list the user edited says who is on it, and each guest answers as 
     changeFieldsElsewhere({ data: invited(['ada@example.org', 'accepted'], ['bob@example.org', 'pending']) });
 
     await click('Save');
+    await click('Send');
     expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('bob@example.org');
 
     await click('Save');
+    await click('Send');
     expect(server.event.data).toEqual(invited(['ada@example.org', 'accepted']));
 });
 
@@ -563,8 +580,8 @@ test('a series occurrence follows a refetch: a refused Save goes through on the 
 
     await saveToAll();
     expect(server.writes).toEqual([
-        { write: 'update', etag: 'v1' },
-        { write: 'update', etag: 'v2' },
+        { write: 'update', etag: 'v1', scope: 'all' },
+        { write: 'update', etag: 'v2', scope: 'all' },
     ]);
     expect(server.event.description).toBe('Bring the x-rays');
     expect(dialogTitles()).toEqual([]);
@@ -584,13 +601,13 @@ test('a series occurrence follows a refetch: a refused delete goes through on th
     await pickRecurringAction('all');
     await click('OK');
     expect(server.writes).toEqual([
-        { write: 'delete', etag: 'v1' },
-        { write: 'delete', etag: 'v2' },
+        { write: 'delete', etag: 'v1', scope: 'all' },
+        { write: 'delete', etag: 'v2', scope: 'all' },
     ]);
     expect(dialogTitles()).toEqual([]);
 });
 
-test("a series occurrence's cross-home move over a change the form has seen writes nothing", async () => {
+test("a series occurrence's cross-home move over a change the form has seen is refused, and moves nothing", async () => {
     server.shared = [teamCalendar];
     server.event = { ...dentist, rrule: 'FREQ=WEEKLY' };
     await openEdit();
@@ -601,27 +618,30 @@ test("a series occurrence's cross-home move over a change the form has seen writ
 
     await click('Save');
     await click('Move');
-    expect(server.writes).toEqual([]);
+    expect(server.writes).toEqual([{ write: 'move', etag: 'v1' }]);
+    expect(server.event.calendarId).toBe('work');
     expect(toasts).toEqual([STALE_TOAST]);
     expect(dialogTitles()).toEqual(['Edit event']);
+    expect(titleField().value).toBe('Standup at noon');
 });
 
 test('a refusal behind the recurring choice brings back the form, on the current event', async () => {
     const standup = { ...dentist, rrule: 'FREQ=WEEKLY' };
     server.event = standup;
     await openEdit();
+    await typeDescription('Bring the x-rays');
     await click('Save');
     expect(dialogTitles()).toEqual(['Edit recurring event']);
     changeElsewhere('Standup, renamed');
 
     await click('OK');
-    expect(server.writes).toEqual([{ write: 'override', etag: 'v1' }]);
+    expect(server.writes).toEqual([{ write: 'update', etag: 'v1', scope: 'this' }]);
     expect(toasts).toEqual([STALE_TOAST]);
     expect(dialogTitles()).toEqual(['Edit event']);
     expect(titleField().value).toBe('Standup, renamed');
 });
 
-test('a cross-home move refused at its delete leaves both, and the redo copies everything', async () => {
+test('a cross-home move refused on a change elsewhere keeps what was typed, and the redo moves all of it', async () => {
     server.shared = [teamCalendar];
     server.event = { ...dentist, data: invited(['ada@example.org', 'pending']) };
     await openEdit();
@@ -632,11 +652,8 @@ test('a cross-home move refused at its delete leaves both, and the redo copies e
     changeFieldsElsewhere({ location: 'New practice' });
 
     await click('Move');
-    expect(server.writes).toEqual([
-        { write: 'create', etag: 'v2' },
-        { write: 'delete', etag: 'v1' },
-    ]);
-    expect(server.created).toMatchObject({ title: 'Dentist at noon', location: null });
+    expect(server.writes).toEqual([{ write: 'move', etag: 'v1' }]);
+    expect(server.event.calendarId).toBe('work');
     expect(toasts).toEqual([STALE_TOAST]);
     expect(dialogTitles()).toEqual(['Edit event']);
     expect(titleField().value).toBe('Dentist at noon');
@@ -645,12 +662,11 @@ test('a cross-home move refused at its delete leaves both, and the redo copies e
     await click('Save');
     await click('Move');
     expect(server.writes).toEqual([
-        { write: 'create', etag: 'v2' },
-        { write: 'delete', etag: 'v1' },
-        { write: 'create', etag: 'v2' },
-        { write: 'delete', etag: 'v2' },
+        { write: 'move', etag: 'v1' },
+        { write: 'move', etag: 'v2' },
     ]);
-    expect(server.created).toMatchObject({
+    expect(server.event).toMatchObject({
+        calendarId: 'team',
         title: 'Dentist at noon',
         location: 'New practice',
         description: 'Bring the x-rays',
@@ -658,7 +674,7 @@ test('a cross-home move refused at its delete leaves both, and the redo copies e
     expect(dialogTitles()).toEqual([]);
 });
 
-test('a cross-home move over a change the form has seen is refused like a 412, and writes nothing', async () => {
+test('a cross-home move over a change the form has seen is refused, and the next Save moves it', async () => {
     server.shared = [teamCalendar];
     await openEdit();
     await typeTitle('Dentist at noon');
@@ -667,22 +683,22 @@ test('a cross-home move over a change the form has seen is refused like a 412, a
     await refetch();
 
     await click('Save');
-    expect(server.writes).toEqual([]);
+    expect(server.writes).toEqual([{ write: 'move', etag: 'v1' }]);
     expect(toasts).toEqual([STALE_TOAST]);
     expect(dialogTitles()).toEqual(['Edit event']);
     expect(titleField().value).toBe('Dentist at noon');
 
     await click('Save');
     expect(server.writes).toEqual([
-        { write: 'create', etag: 'v2' },
-        { write: 'delete', etag: 'v2' },
+        { write: 'move', etag: 'v1' },
+        { write: 'move', etag: 'v2' },
     ]);
-    expect(server.created).toMatchObject({ title: 'Dentist at noon', location: 'New practice' });
+    expect(server.event).toMatchObject({ calendarId: 'team', title: 'Dentist at noon', location: 'New practice' });
     expect(toasts).toEqual([STALE_TOAST]);
     expect(dialogTitles()).toEqual([]);
 });
 
-test('a refusal behind the move warning writes nothing and brings back the form', async () => {
+test('a refusal behind the move warning moves nothing and brings back the form', async () => {
     server.shared = [teamCalendar];
     server.event = { ...dentist, data: invited(['ada@example.org', 'pending']) };
     await openEdit();
@@ -693,24 +709,22 @@ test('a refusal behind the move warning writes nothing and brings back the form'
     await refetch();
 
     await click('Move');
-    expect(server.writes).toEqual([]);
+    expect(server.writes).toEqual([{ write: 'move', etag: 'v1' }]);
+    expect(server.event.calendarId).toBe('work');
     expect(toasts).toEqual([STALE_TOAST]);
     expect(dialogTitles()).toEqual(['Edit event']);
 });
 
-test('a move to another of your calendars sends the etag the update before it answered', async () => {
+test('a move to another of your calendars is one write on the loaded etag', async () => {
     await openEdit();
     await pickCalendar('Work', 'Personal');
     await click('Save');
-    expect(server.writes).toEqual([
-        { write: 'update', etag: 'v1' },
-        { write: 'move', etag: 'v2' },
-    ]);
+    expect(server.writes).toEqual([{ write: 'move', etag: 'v1' }]);
     expect(server.event.calendarId).toBe('personal');
     expect(toasts).toEqual([]);
 });
 
-test("a retry after a move failed keeps the edits and isn't refused over the save's own update", async () => {
+test('a retry after a move failed keeps the edits and moves them in one write', async () => {
     server.failNext = { write: 'move', status: 409 };
     await openEdit();
     await typeTitle('Dentist at noon');
@@ -721,31 +735,30 @@ test("a retry after a move failed keeps the edits and isn't refused over the sav
 
     await click('Save');
     expect(server.writes).toEqual([
-        { write: 'update', etag: 'v1' },
-        { write: 'move', etag: 'v2' },
-        { write: 'update', etag: 'v2' },
-        { write: 'move', etag: 'v3' },
+        { write: 'move', etag: 'v1' },
+        { write: 'move', etag: 'v1' },
     ]);
     expect(toasts.filter((toast) => toast === STALE_TOAST)).toEqual([]);
-    expect(server.event.calendarId).toBe('personal');
+    expect(server.event).toMatchObject({ calendarId: 'personal', title: 'Dentist at noon' });
 });
 
-test('a move over a change elsewhere is refused at its update, and nothing moves', async () => {
+test('a move over a change elsewhere is refused, and nothing moves', async () => {
     await openEdit();
     await pickCalendar('Work', 'Personal');
     changeElsewhere('Dentist, moved by a colleague');
     await refetch();
 
     await click('Save');
-    expect(server.writes).toEqual([{ write: 'update', etag: 'v1' }]);
+    expect(server.writes).toEqual([{ write: 'move', etag: 'v1' }]);
     expect(server.event.calendarId).toBe('work');
     expect(toasts).toEqual([STALE_TOAST]);
 });
 
-test('this and following starts the new series, truncates on the loaded etag, and a failed truncation retries on it', async () => {
+test('this and following is one update on the loaded etag, and a failed one retries on it', async () => {
     server.event = { ...dentist, rrule: 'FREQ=WEEKLY' };
     server.failNext = { write: 'update', status: 500 };
     await openEdit();
+    await typeDescription('Bring the x-rays');
     await click('Save');
     await pickRecurringAction('this-and-following');
     await click('OK');
@@ -753,18 +766,15 @@ test('this and following starts the new series, truncates on the loaded etag, an
 
     await pickRecurringAction('this-and-following');
     await click('OK');
-    expect(server.writes.map(({ write, etag }) => [write, etag])).toEqual([
-        ['create', 'v1'],
-        ['update', 'v1'],
-        ['create', 'v1'],
-        ['update', 'v1'],
+    expect(server.writes).toEqual([
+        { write: 'update', etag: 'v1', scope: 'this-and-following' },
+        { write: 'update', etag: 'v1', scope: 'this-and-following' },
     ]);
     expect(toasts.filter((toast) => toast === STALE_TOAST)).toEqual([]);
     expect(dialogTitles()).toEqual([]);
-    expect(server.created?.rrule).toBe('FREQ=WEEKLY');
 });
 
-test('this and following with typed edits over a change elsewhere is refused before it writes anything', async () => {
+test('this and following with typed edits over a change elsewhere is refused, and nothing is split', async () => {
     server.event = { ...dentist, rrule: 'FREQ=WEEKLY' };
     await openEdit();
     await typeDescription('Bring the x-rays');
@@ -773,10 +783,11 @@ test('this and following with typed edits over a change elsewhere is refused bef
     await refetch();
     await pickRecurringAction('this-and-following');
     await click('OK');
-    expect(server.writes).toEqual([]);
+    expect(server.writes).toEqual([{ write: 'update', etag: 'v1', scope: 'this-and-following' }]);
     expect(server.created).toBeNull();
     expect(server.event.title).toBe('Standup, renamed');
     expect(toasts).toEqual([STALE_TOAST]);
+    expect(descriptionField().value).toBe('Bring the x-rays');
 });
 
 test('cancelling one occurrence of a series sends the etag of the file it writes into', async () => {
@@ -784,7 +795,7 @@ test('cancelling one occurrence of a series sends the etag of the file it writes
     await openPanel();
     await click('Delete event');
     await click('OK');
-    expect(server.writes).toEqual([{ write: 'override', etag: 'v1' }]);
+    expect(server.writes).toEqual([{ write: 'delete', etag: 'v1', scope: 'this' }]);
 });
 
 test('reopening Edit event loads the event as it is now, not as the last opening left it', async () => {
@@ -798,6 +809,7 @@ test('reopening Edit event loads the event as it is now, not as the last opening
     await clickTestId('event');
     await click('Edit event');
     expect(titleField().value).toBe('Dentist, moved by a colleague');
+    await typeDescription('Bring the x-rays');
     await click('Save');
     expect(server.writes).toEqual([{ write: 'update', etag: 'v2' }]);
 });

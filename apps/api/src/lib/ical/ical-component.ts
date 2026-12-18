@@ -3,12 +3,7 @@
 // calendar store calls it for every write. `ICAL.Component.toString()` is the only serializer, so folding,
 // escaping and quoting stay ical.js's problem and an untouched property survives an edit as the client wrote it.
 
-import {
-    localToUtc,
-    normalizeTimezone,
-    occurrenceDateToString,
-    utcToLocal,
-} from '@workspace/lib/calendar/calendar-utils';
+import { localToUtc, normalizeTimezone, utcToLocal } from '@workspace/lib/calendar/calendar-utils';
 import { stripControlChars, stripLineBreaks } from '@workspace/lib/content-line';
 import type {
     Attendee,
@@ -45,7 +40,7 @@ import {
     utcStampString,
 } from './ical-parse';
 import { buildVTimezone } from './vtimezone';
-import { occurrenceStart, wallClockRule } from './wall-clock';
+import { occurrenceStart } from './wall-clock';
 
 export const PRODID = '-//Eigen//CalDAV//EN';
 
@@ -160,10 +155,10 @@ export function serializeEventForImip(
     return serializeResource(vcalendar);
 }
 
-// What applyEdits does to one occurrence key: patch the VEVENT there, put a new override in its place, or exclude it.
-// An exclusion names the id its cancelled row keeps.
+// What applyEdits does to one occurrence key. A master's `moves` gives each edited and cancelled date's new key by its old
+// one, null for a date that goes.
 export type VEventEdit =
-    | { kind: 'patch'; patch: EventPatch; ctx: WriteContext }
+    | { kind: 'patch'; patch: EventPatch; ctx: WriteContext; moves?: ReadonlyMap<string, string | null> }
     | { kind: 'override'; event: EventToBuild; ctx: WriteContext }
     | { kind: 'exclusion'; id: string; ctx: WriteContext };
 
@@ -179,8 +174,6 @@ export function applyEdits(resource: ICAL.Component, edits: ReadonlyMap<string |
     const raised = raisedSequence(held);
     // A new item starts from what the file holds for its date, the series' revision when it holds none.
     const heldFor = (key: string) => held.get(key) ?? held.get(null) ?? { sequence: 0, dtstamp: null };
-    const heldRule = master?.getFirstPropertyValue('rrule');
-    const heldEnd = master && heldRule ? ruleEnd(master, String(heldRule)) : null;
     const replaced = new Set<ICAL.Component>();
     const unexcluded = new Set<string>();
     const exclusions = new Map<string, { id: string; revision: Revision }>();
@@ -190,7 +183,12 @@ export function applyEdits(resource: ICAL.Component, edits: ReadonlyMap<string |
         const vevent = vevents.get(key);
         if (edit.kind === 'patch') {
             if (!vevent) throw new Error(`applyEdits: the resource holds no VEVENT for ${key ?? 'the master'}`);
+            const excluded = edit.moves ? takeExclusions(vevent, edit.moves, heldFor) : [];
             changed = patchVEvent(resource, vevent, key === null, edit.patch, edit.ctx, raised) || changed;
+            if (edit.moves?.size) {
+                for (const gone of refile(vevent, vevents, edit.moves, excluded, edit.ctx, raised)) replaced.add(gone);
+                changed = true;
+            }
             continue;
         }
         if (key === null) throw new Error('applyEdits: the override or exclusion names no occurrence');
@@ -231,19 +229,6 @@ export function applyEdits(resource: ICAL.Component, edits: ReadonlyMap<string |
             if (!excluded.has(key)) master.addProperty(occurrenceProperty('exdate', master, key));
             master.addProperty(exclusionStamp(key, id, revision.sequence, revision.dtstamp ?? null));
         }
-    }
-    // A rule that now ends sooner keeps no override or exclusion it stops reaching, or a split's new series would show
-    // an edited date twice and bring a cancelled one back. A date past the old end too is an RDATE's, so it stays.
-    const masterEdit = edits.get(null);
-    const until =
-        master && masterEdit?.kind === 'patch' && masterEdit.patch.rrule && ruleEnd(master, masterEdit.patch.rrule);
-    if (master && until) {
-        const stopsReaching = (key: string) => key > until && (!heldEnd || key <= heldEnd) && !edits.has(key);
-        const dropped = new Set(
-            [...keyVEvents(resource)].filter(([key]) => key !== null && stopsReaching(key)).map(([, v]) => v),
-        );
-        if (dropped.size) keepSubcomponents(resource, (sub) => !dropped.has(sub));
-        changed = dropExclusions(master, stopsReaching) || dropped.size > 0 || changed;
     }
     if (!changed) return false;
     inheritStamps(resource, stamps);
@@ -288,6 +273,20 @@ export function keepOrganizers(resource: ICAL.Component, organizer: Organizer, c
 export function cutGuestCopy(resource: ICAL.Component, fromKey: string): void {
     const master = keyVEvents(resource).get(null);
     if (master) setProperty(master, rawProperty(EIGEN.guestCut, fromKey));
+}
+
+// The file under `uid` and fresh ids, without the properties `dropped` names: a split's later half, or a series moved
+// to another owner.
+export function copyResource(resource: ICAL.Component, uid: string, dropped: readonly string[]): ICAL.Component {
+    const copy = new ICAL.Component(structuredClone(resource.toJSON()));
+    for (const vevent of copy.getAllSubcomponents('vevent')) {
+        keepProperties(vevent, (prop) => !dropped.includes(prop.name));
+        setProperty(vevent, textProperty('uid', uid));
+        setProperty(vevent, rawProperty(EIGEN.eventId, crypto.randomUUID()));
+        for (const stamp of vevent.getAllProperties(EIGEN.exdate))
+            stamp.setParameter(EIGEN.eventId, crypto.randomUUID());
+    }
+    return copy;
 }
 
 // The first date a guest's own cut removed from their copy, null on a copy never cut.
@@ -590,9 +589,12 @@ function patchVEvent(
         if (vevent.getFirstProperty('dtend')) changed = clearProperty(vevent, 'duration') || changed;
     }
 
-    // A null incoming rrule never removes a stored one: the projection nulls the rules the index cannot expand, such as
-    // sub-daily or an out-of-range dtstart.
-    const ruleMoved = !!patch.rrule && setProperty(vevent, rruleProperty(patch.rrule));
+    // A null rule ends the repeat, and the dates RDATE adds go with it. The callers name one only for a series the user
+    // stopped, never for the rules the index cannot expand and so projects as null, such as sub-daily.
+    const ruleMoved =
+        patch.rrule === null
+            ? [clearProperty(vevent, 'rrule'), clearProperty(vevent, 'rdate')].includes(true)
+            : !!patch.rrule && setProperty(vevent, rruleProperty(patch.rrule));
     changed = ruleMoved || changed;
 
     const data = patch.data;
@@ -744,6 +746,59 @@ function followMaster(
     return changed;
 }
 
+// Files each edited date, and each exclusion `takeExclusions` took out, again from the new master under the key `moves`
+// gives it, and returns the edited dates it gives none, which go. A rewritten line is a scheduling change.
+function refile(
+    master: ICAL.Component,
+    vevents: ReadonlyMap<string | null, ICAL.Component>,
+    moves: ReadonlyMap<string, string | null>,
+    excluded: readonly Excluded[],
+    ctx: WriteContext,
+    raised: number,
+): ICAL.Component[] {
+    // A message states the master's SEQUENCE, which is no revision of the dates it carries along.
+    const own = { ...ctx, sequence: undefined };
+    const gone: ICAL.Component[] = [];
+    for (const [key, to] of moves) {
+        const vevent = vevents.get(key);
+        if (!vevent) continue;
+        if (!to) gone.push(vevent);
+        else if (setProperty(vevent, occurrenceProperty('recurrence-id', master, to))) touch(vevent, own, raised);
+    }
+    for (const { key, id, line, held } of excluded) {
+        const to = moves.get(key);
+        if (!to) continue;
+        const moved = occurrenceProperty('exdate', master, to);
+        const { sequence, dtstamp } =
+            propertyKey(moved) === propertyKey(line) ? held : revisionAfter(own, raised, held);
+        master.addProperty(moved);
+        master.addProperty(exclusionStamp(to, id, sequence, dtstamp ?? null));
+    }
+    return gone;
+}
+
+// An exclusion's key, the id its cancelled row keeps, its EXDATE line and the revision the file held for it.
+type Excluded = { key: string; id: string; line: ICAL.Property; held: Revision };
+
+// Takes the exclusions `moves` names out of a master, while its DTSTART is still the one they are keyed through.
+function takeExclusions(
+    master: ICAL.Component,
+    moves: ReadonlyMap<string, string | null>,
+    heldFor: (key: string) => Revision,
+): Excluded[] {
+    const stamps = readExclusionStamps(master);
+    const excluded = [...exdateKeys(master)]
+        .filter((key) => moves.has(key))
+        .map((key) => ({
+            key,
+            id: stamps.get(key)?.id ?? crypto.randomUUID(),
+            line: occurrenceProperty('exdate', master, key),
+            held: heldFor(key),
+        }));
+    dropExclusions(master, (key) => moves.has(key));
+    return excluded;
+}
+
 // What a guest's calendar is rescheduled by (RFC 5546 § 2.1.4), never a title, a color or the same instants in another
 // zone. `start` restates it for a master read as the occurrence an override replaces.
 function scheduleOf(vevent: ICAL.Component, start?: Date | null): Schedule {
@@ -882,12 +937,6 @@ function keyVEvents(resource: ICAL.Component): Map<string | null, ICAL.Component
         if (!keyed.has(key)) keyed.set(key, vevent);
     }
     return keyed;
-}
-
-// The last day a rule's UNTIL keeps, in the series' wall clock, where occurrence keys are named.
-function ruleEnd(master: ICAL.Component, rrule: string): string | null {
-    const { until } = wallClockRule(rrule, propTzid(master.getFirstProperty('dtstart')));
-    return until ? occurrenceDateToString(until) : null;
 }
 
 function setProperty(comp: ICAL.Component, prop: ICAL.Property): boolean {

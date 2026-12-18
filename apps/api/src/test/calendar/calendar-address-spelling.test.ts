@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
 import { getMailDomain, updateServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
+import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
@@ -258,14 +259,14 @@ describe('another spelling of a guest', () => {
         const lines = ['SUMMARY:Weekly', 'RRULE:FREQ=WEEKLY;COUNT=3', `ATTENDEE:mailto:${READABLE}`];
         await put(uid, vcal(vevent(uid, ...lines)));
         const [series] = await eventsOf(uid);
-        const created = await write('POST', '', {
+        const created = await write('PUT', `/${series.id}`, {
             title: 'One date',
             startTime: new Date('2027-08-08T11:00:00Z'),
             endTime: new Date('2027-08-08T12:00:00Z'),
             allDay: false,
-            parentEventId: series.id,
-            recurrenceDate: '2027-08-08',
             data: { attendees: [guest(READABLE)] },
+            scope: 'this',
+            occurrence: '2027-08-08',
         });
         expect(created.status).toBe(200);
         await eventually(async () => subjects('One date').length || undefined, 'the mail about the date');
@@ -289,20 +290,20 @@ describe('another spelling of a guest', () => {
         const uid = crypto.randomUUID();
         await put(uid, vcal(vevent(uid, 'SUMMARY:Plain', 'RRULE:FREQ=WEEKLY;COUNT=3', `ATTENDEE:mailto:${phoned}`)));
         const [series] = await eventsOf(uid);
-        const colored = await write('POST', '', {
+        const onDate = { scope: 'this', occurrence: '2027-08-08' };
+        const colored = await write('PUT', `/${series.id}`, {
             title: 'Plain',
             startTime: new Date('2027-08-08T09:00:00Z'),
             endTime: new Date('2027-08-08T10:00:00Z'),
             allDay: false,
-            parentEventId: series.id,
-            recurrenceDate: '2027-08-08',
             data: { ...series.data, color: '#ff0000' },
+            ...onDate,
         });
         const date = await assertJson<CalendarEvent>(colored);
         expect(date.data?.color).toBe('#ff0000');
 
         // A real change made second takes the path the color must not.
-        expect((await write('PUT', `/${date.id}`, { title: 'Renamed date' })).status).toBe(200);
+        expect((await write('PUT', `/${series.id}`, { title: 'Renamed date', ...onDate })).status).toBe(200);
         await eventually(async () => subjects('Renamed date').length || undefined, 'the mail about the new title');
         expect(sent.mock.calls.map(([mail]) => mail.subject)).toEqual(['Updated invitation: Renamed date']);
     });
@@ -319,10 +320,8 @@ describe('another spelling of a guest', () => {
         const series = findOrFail(await eventsOf(uid), (event) => !event.parentEventId);
         expect((await write('PUT', `/${series.id}`, { title: 'Weekly sync' })).status).toBe(200);
 
-        const copies = await eventually(async () => {
-            const rows = await (await getHome(mira.id)).calendar.getEventsByUid(uid);
-            return rows.length ? rows : undefined;
-        }, "the series to reach Mira's calendar");
+        await drainHomeDeliveries();
+        const copies = await (await getHome(mira.id)).calendar.getEventsByUid(uid);
         expect(copies.map((copy) => [copy.title, copy.status]).sort()).toEqual([
             ['Moved', 'confirmed'],
             ['Weekly sync', 'confirmed'],
@@ -377,14 +376,14 @@ describe("a phone's event", () => {
             ),
         );
         const series = findOrFail(await eventsOf(uid), (event) => !event.parentEventId);
-        const colored = await write('POST', '', {
+        const colored = await write('PUT', `/${series.id}`, {
             title: 'Phoned',
             startTime: new Date('2027-08-15T09:00:00Z'),
             endTime: new Date('2027-08-15T10:00:00Z'),
             allDay: false,
-            parentEventId: series.id,
-            recurrenceDate: '2027-08-15',
             data: { ...series.data, color: '#ff0000' },
+            scope: 'this',
+            occurrence: '2027-08-15',
         });
         expect(colored.status).toBe(200);
         const onDate = `ATTENDEE;CUTYPE=INDIVIDUAL;PARTSTAT=NEEDS-ACTION;ROLE=REQ-PARTICIPANT:mailto:`;

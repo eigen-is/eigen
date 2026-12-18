@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
-import { truncateRRule } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem, EventData } from '@workspace/lib/types/calendar';
 import { processInboundImip } from '../../lib/calendar/imip';
+import { truncateRRule } from '../../lib/calendar/recurrence';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
 import { utcStampString } from '../../lib/ical/ical-parse';
@@ -61,32 +61,15 @@ describe('Occurrence edits of an invited series', () => {
         return assertJson<CalendarEvent>(res);
     }
 
-    // What the calendar app posts for "this event": a create carrying the master's id plus the occurrence key.
+    // One date saved on its series at `this`, every field of the form restated unless `overrides` names it.
     async function editOccurrence(
-        masterId: string,
-        recurrenceDate: string,
+        seriesId: string,
+        occurrence: string,
         overrides: Record<string, unknown>,
     ): Promise<CalendarEvent> {
-        const res = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    startTime: SERIES_START,
-                    endTime: SERIES_END,
-                    allDay: false,
-                    rrule: null,
-                    timezone: TZ,
-                    parentEventId: masterId,
-                    recurrenceDate,
-                    data: { attendees: guests() },
-                    ...overrides,
-                }),
-            },
-        );
-        return assertJson<CalendarEvent>(res);
+        const form = { startTime: SERIES_START, endTime: SERIES_END, allDay: false, timezone: TZ };
+        const body = { ...form, data: { attendees: guests() }, ...overrides, scope: 'this', occurrence };
+        return assertJson<CalendarEvent>(await putEvent(seriesId, body));
     }
 
     async function occurrencesOf(token: string, ownerId: string, uid: string): Promise<CalendarEventOccurrence[]> {
@@ -145,6 +128,21 @@ describe('Occurrence edits of an invited series', () => {
             ctx.alice.user.sessionToken,
             `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${id}`,
             { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+        );
+    const putDate = (seriesId: string, occurrence: string, body: Record<string, unknown>) =>
+        putEvent(seriesId, { ...body, scope: 'this', occurrence });
+    const deleteDate = (seriesId: string, occurrence: string) =>
+        authedRequest(
+            ctx.alice.user.sessionToken,
+            `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${seriesId}?scope=this&occurrence=${occurrence}`,
+            { method: 'DELETE' },
+        );
+    // Bob's delete of his copy: the whole of it, or the dates `at` names.
+    const deleteAsBob = (copyId: string, at: Record<string, string> = {}) =>
+        authedRequest(
+            ctx.bob.user.sessionToken,
+            `/calendar/${ctx.bob.user.id}/calendars/${bobCalendarId}/events/${copyId}?${new URLSearchParams(at)}`,
+            { method: 'DELETE' },
         );
 
     // Bob plus an external guest, who has no relay and hears of every change by mail.
@@ -315,16 +313,18 @@ describe('Occurrence edits of an invited series', () => {
         expect(master.startTime.toISOString()).toBe(new Date(SERIES_START).toISOString());
     });
 
-    // The web app's "Delete this" on a moved occurrence: the organizer stores an EXDATE in its place, and the guest
-    // drops it too. The mail names the slot the guest last saw, the RECURRENCE-ID the original one.
-    test('cancelling a moved occurrence drops it for the guest and mails its moved time', async () => {
+    // The web app's "Delete this" on a moved occurrence: the organizer stores an EXDATE in its place, and every guest
+    // drops it too. The cancellation names the series plus the ORIGINAL occurrence, which is what the guest's copy
+    // holds, and the mail names the slot the guest last saw.
+    test('deleting a moved occurrence cancels it for every guest and mails its moved time', async () => {
         const CAROL = 'carol.cancel-moved@example.org';
         const { series, target, attendees } = await seededWithExternal('Weekly Occurrence Cancel Moved', CAROL);
-        const override = await moveOccurrence(series, target, 'Moved Then Cancelled', { attendees });
+        await moveOccurrence(series, target, 'Moved Then Cancelled', { attendees });
 
-        const { text, ics } = await cancelMailTo(CAROL, () => putEvent(override.id, { status: 'cancelled' }));
+        const { text, ics } = await cancelMailTo(CAROL, () => deleteDate(series.id, target));
         const day = target.replaceAll('-', '');
         expect(ics).toContain(`RECURRENCE-ID;TZID=${TZ}:${day}T100000`);
+        expect(ics).toContain('STATUS:CANCELLED');
         expect(ics).toContain(`DTSTART;TZID=${TZ}:${day}T110000`);
         expect(ics).toContain(`DTEND;TZID=${TZ}:${day}T120000`);
         expect(text).toContain('11:00');
@@ -332,27 +332,6 @@ describe('Occurrence edits of an invited series', () => {
         const occurrences = await untilBob(series.uid, (occ) => occ.length === 3);
         expect(occurrences.some((e) => e.occurrenceDate === target)).toBe(false);
         expect(await bobIcs(series.uid)).not.toContain('RECURRENCE-ID');
-    });
-
-    // A DELETE of the override row is the API's "delete this": the cancellation names the series plus the
-    // ORIGINAL occurrence, which is what the guest's copy holds, not the override's own id or moved start.
-    test('deleting a moved occurrence over REST cancels it for every guest', async () => {
-        const CAROL = 'carol.delete@example.org';
-        const { series, target, attendees } = await seededWithExternal('Weekly Occurrence Delete', CAROL);
-        const override = await moveOccurrence(series, target, 'Moved Then Deleted', { attendees });
-
-        const { ics } = await cancelMailTo(CAROL, () =>
-            authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${override.id}`,
-                { method: 'DELETE' },
-            ),
-        );
-        expect(ics).toContain(`RECURRENCE-ID;TZID=${TZ}:${target.replaceAll('-', '')}T100000`);
-        expect(ics).toContain('STATUS:CANCELLED');
-
-        const occurrences = await untilBob(series.uid, (occ) => occ.length === 3);
-        expect(occurrences.some((e) => e.occurrenceDate === target)).toBe(false);
     });
 
     // Someone can be invited to one date only, so a series' guests are every date's as well as its own.
@@ -387,6 +366,38 @@ describe('Occurrence edits of an invited series', () => {
         expect(ics).toContain('STATUS:CANCELLED');
         expect(ics).not.toContain('RECURRENCE-ID');
         await untilBob(series.uid, (occ) => occ.length === 0);
+    });
+
+    test('a rule cut short cancels a dropped date for the guests of that date only', async () => {
+        const CAROL = 'carol.date-only-cut@example.org';
+        const series = await createSeries('Weekly Date Guests Cut');
+        const date = '2027-02-23';
+        const attendees = [...guests(), { email: CAROL, name: 'Carol', status: 'pending', role: 'required' }];
+        await editOccurrence(series.id, date, { title: series.title, data: { attendees } });
+        await untilBob(series.uid, (occ) => occ.length === 4);
+
+        const rrule = truncateRRule(series.rrule ?? '', '2027-02-16', series);
+        const { ics } = await cancelMailTo(CAROL, () => putEvent(series.id, { rrule }));
+        expect(ics).toContain(`RECURRENCE-ID;TZID=${TZ}:20270223T100000`);
+        expect(ics).toContain('STATUS:CANCELLED');
+    });
+
+    test('a guest of one date hears a series-wide change of that date', async () => {
+        const CAROL = 'carol.date-only-rename@example.org';
+        const series = await createSeries('Weekly Date Guests Rename');
+        const date = '2027-02-09';
+        const attendees = [...guests(), { email: CAROL, name: 'Carol', status: 'pending', role: 'required' }];
+        await editOccurrence(series.id, date, { title: series.title, data: { attendees } });
+        await untilBob(series.uid, (occ) => occ.length === 4);
+
+        const mail = await catchMail();
+        try {
+            expect((await putEvent(series.id, { title: 'Weekly Date Guests Renamed' })).status).toBe(200);
+            const update = await mail.to(CAROL, 'Updated invitation: Weekly Date Guests Renamed');
+            expect(unfolded(update)).toContain(`RECURRENCE-ID;TZID=${TZ}:20270209T100000`);
+        } finally {
+            mail.restore();
+        }
     });
 
     test('deleting a cancelled series tells its guests nothing more', async () => {
@@ -446,14 +457,7 @@ describe('Occurrence edits of an invited series', () => {
         });
         expect(cancelled.ics).toContain(`SEQUENCE:${await masterSequence()}\r\n`);
 
-        const moved = findOrFail(await aliceOccurrences(series.uid), (e) => e.occurrenceDate === target);
-        const deleted = await cancelMailTo(CAROL, () =>
-            authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${moved.id}`,
-                { method: 'DELETE' },
-            ),
-        );
+        const deleted = await cancelMailTo(CAROL, () => deleteDate(series.id, target));
         expect(deleted.ics).toContain(`SEQUENCE:${await masterSequence()}\r\n`);
     });
 
@@ -494,17 +498,15 @@ describe('Occurrence edits of an invited series', () => {
                     });
                     return new Response();
                 }
-                const override = findOrFail(await aliceOccurrences(series.uid), (e) => e.occurrenceDate === date);
-                return putEvent(override.id, { data: { attendees: [charlie] } });
+                return putDate(series.id, date, { data: { attendees: [charlie] } });
             });
             expect(sequenceIn(cancel.ics)).toBeGreaterThanOrEqual(held);
             await untilBob(series.uid, (occ) => occ.length === 3);
 
-            const override = findOrFail(await aliceOccurrences(series.uid), (e) => e.occurrenceDate === date);
             const mail = await catchMail();
             try {
                 const readded = { data: { attendees: [charlie, ...attendees] } };
-                expect((await putEvent(override.id, readded)).status).toBe(200);
+                expect((await putDate(series.id, date, readded)).status).toBe(200);
                 const request = unfolded(await mail.to(CAROL, 'Invitation'));
                 expect(sequenceIn(request)).toBeGreaterThan(sequenceIn(cancel.ics));
             } finally {
@@ -533,17 +535,17 @@ describe('Occurrence edits of an invited series', () => {
                 const start = new Date(Date.parse(`${target}T09:00:00Z`) + hours * HOUR);
                 return { startTime: start, endTime: new Date(start.getTime() + HOUR) };
             };
-            const override = await editOccurrence(series.id, target, {
+            await editOccurrence(series.id, target, {
                 title: 'High Water',
                 ...at(1),
                 data: { attendees },
             });
-            for (const hours of [2, 3]) expect((await putEvent(override.id, at(hours))).status).toBe(200);
+            for (const hours of [2, 3]) expect((await putDate(series.id, target, at(hours))).status).toBe(200);
             const later = new Date(Date.parse(SERIES_START) + HOUR / 2);
             expect(
                 (await putEvent(series.id, { startTime: later, endTime: new Date(later.getTime() + HOUR) })).status,
             ).toBe(200);
-            expect((await putEvent(override.id, at(4))).status).toBe(200);
+            expect((await putDate(series.id, target, at(4))).status).toBe(200);
             await eventually(async () => {
                 const seen = mail.sent(CAROL);
                 return seen.length === 5 ? seen : undefined;
@@ -560,7 +562,7 @@ describe('Occurrence edits of an invited series', () => {
     test("a date's CANCEL after another date's and a series edit outranks the series' last REQUEST", async () => {
         const CAROL = 'carol.cancel-after-series@example.org';
         const { series, target, attendees } = await seededWithExternal('Weekly Cancel After Series', CAROL);
-        const override = await moveOccurrence(series, target, 'Cancel After Series Moved', { attendees });
+        await moveOccurrence(series, target, 'Cancel After Series Moved', { attendees });
         await cancelMailTo(CAROL, async () => {
             await editOccurrence(series.id, '2027-02-16', { title: series.title, status: 'cancelled' });
             return new Response();
@@ -576,7 +578,7 @@ describe('Occurrence edits of an invited series', () => {
             mail.restore();
         }
 
-        const cancel = await cancelMailTo(CAROL, () => putEvent(override.id, { status: 'cancelled' }));
+        const cancel = await cancelMailTo(CAROL, () => putDate(series.id, target, { status: 'cancelled' }));
         expect(sequenceIn(cancel.ics)).toBeGreaterThan(highestIn(request));
         await untilBob(series.uid, (occ) => occ.length === 2);
     });
@@ -602,13 +604,13 @@ describe('Occurrence edits of an invited series', () => {
     test("a moved date's DELETE mails a CANCEL that is no repeat of its last REQUEST", async () => {
         const CAROL = 'carol.delete-revision@example.org';
         const { series, target, attendees } = await seededWithExternal('Weekly Delete Revision', CAROL);
-        const override = await moveOccurrence(series, target, 'Delete Revision Moved', { attendees });
+        await moveOccurrence(series, target, 'Delete Revision Moved', { attendees });
         const mail = await catchMail();
         let request = '';
         try {
             const start = new Date(Date.parse(`${target}T09:00:00Z`) + 2 * HOUR);
             const moved = { startTime: start, endTime: new Date(start.getTime() + HOUR) };
-            expect((await putEvent(override.id, moved)).status).toBe(200);
+            expect((await putDate(series.id, target, moved)).status).toBe(200);
             request = unfolded(await mail.to(CAROL, 'Updated invitation'));
         } finally {
             mail.restore();
@@ -616,13 +618,7 @@ describe('Occurrence edits of an invited series', () => {
         const stampOf = (ics: string) => /\r\nDTSTAMP:(\S+)\r\n/.exec(ics)?.[1];
         setSystemTime(new Date(Date.now() + 5000));
         try {
-            const cancel = await cancelMailTo(CAROL, () =>
-                authedRequest(
-                    ctx.alice.user.sessionToken,
-                    `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${override.id}`,
-                    { method: 'DELETE' },
-                ),
-            );
+            const cancel = await cancelMailTo(CAROL, () => deleteDate(series.id, target));
             expect(sequenceIn(cancel.ics)).toBeGreaterThan(sequenceIn(request));
             expect(stampOf(cancel.ics)).not.toBe(stampOf(request));
         } finally {
@@ -633,14 +629,14 @@ describe('Occurrence edits of an invited series', () => {
     test("a date moved past its series' SEQUENCE is cancelled at its own", async () => {
         const CAROL = 'carol.own-sequence@example.org';
         const { series, target, attendees } = await seededWithExternal('Weekly Own Sequence', CAROL);
-        const override = await moveOccurrence(series, target, 'Own Sequence Moved', { attendees });
+        await moveOccurrence(series, target, 'Own Sequence Moved', { attendees });
         const mail = await catchMail();
         let seen = 0;
         try {
             for (const hours of [2, 3]) {
                 const start = new Date(Date.parse(`${target}T09:00:00Z`) + hours * HOUR);
                 const moved = { startTime: start, endTime: new Date(start.getTime() + HOUR) };
-                expect((await putEvent(override.id, moved)).status).toBe(200);
+                expect((await putDate(series.id, target, moved)).status).toBe(200);
             }
             const updates = await eventually(async () => {
                 const sent = mail.sent(CAROL);
@@ -651,7 +647,7 @@ describe('Occurrence edits of an invited series', () => {
             mail.restore();
         }
 
-        const cancel = await cancelMailTo(CAROL, () => putEvent(override.id, { status: 'cancelled' }));
+        const cancel = await cancelMailTo(CAROL, () => putDate(series.id, target, { status: 'cancelled' }));
         expect(sequenceIn(cancel.ics)).toBeGreaterThanOrEqual(seen);
         await untilBob(series.uid, (occ) => occ.length === 3);
     });
@@ -662,18 +658,10 @@ describe('Occurrence edits of an invited series', () => {
         const date = '2027-02-16';
         await editOccurrence(series.id, date, { title: series.title, status: 'cancelled' });
         const held = await untilBob(series.uid, (occ) => occ.length === 3);
-        const bobHome = await getHome(ctx.bob.user.id);
-        const cancelled = findOrFail(
-            await bobHome.calendar.getEventsByUid(series.uid),
-            (e) => e.status === 'cancelled' && e.recurrenceDate === date,
-        );
+        const bobMaster = findOrFail(held, (e) => !e.parentEventId);
         const before = await bobIcs(series.uid);
 
-        const res = await authedRequest(
-            ctx.bob.user.sessionToken,
-            `/calendar/${ctx.bob.user.id}/calendars/${bobCalendarId}/events/${cancelled.id}`,
-            { method: 'DELETE' },
-        );
+        const res = await deleteAsBob(bobMaster.id, { scope: 'this', occurrence: date });
         expect(res.status).toBe(200);
         expect(await bobOccurrences(series.uid)).toHaveLength(held.length);
         expect(await bobIcs(series.uid)).toBe(before);
@@ -941,9 +929,9 @@ describe('Occurrence edits of an invited series', () => {
         const moved = new Date(Date.parse(`${target}T09:00:00Z`) + HOUR);
         const res = await authedRequest(
             ctx.bob.user.sessionToken,
-            `/calendar/${ctx.bob.user.id}/calendars/${bobCalendarId}/events`,
+            `/calendar/${ctx.bob.user.id}/calendars/${bobCalendarId}/events/${bobMaster.id}`,
             {
-                method: 'POST',
+                method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     title: 'Renamed by Bob',
@@ -951,9 +939,9 @@ describe('Occurrence edits of an invited series', () => {
                     endTime: new Date(moved.getTime() + HOUR),
                     allDay: false,
                     timezone: TZ,
-                    parentEventId: bobMaster.id,
-                    recurrenceDate: target,
                     data: { reminders, attendees: [] },
+                    scope: 'this',
+                    occurrence: target,
                 }),
             },
         );
@@ -1249,7 +1237,7 @@ describe('Occurrence edits of an invited series', () => {
             (occ) => occ.length === 3 && occ.some((e) => e.title === 'Deleted Copy Moved'),
         );
         const bobMaster = findOrFail(held, (e) => !e.parentEventId);
-        expect((await rsvpAsBob(bobMaster.id, { status: 'declined', remove: true })).status).toBe(200);
+        expect((await deleteAsBob(bobMaster.id)).status).toBe(200);
         await eventually(async () => {
             const master = findOrFail(await aliceOccurrences(series.uid), (e) => !e.parentEventId);
             return bobStatus(master) === 'declined' ? master : undefined;
@@ -1273,8 +1261,7 @@ describe('Occurrence edits of an invited series', () => {
         const target = reached[1].occurrenceDate;
         const bobMaster = findOrFail(reached, (e) => !e.parentEventId);
         expect((await rsvpAsBob(bobMaster.id, { status: 'accepted' })).status).toBe(200);
-        const removal = { status: 'declined', scope: 'this', recurrenceDate: target, remove: true };
-        expect((await rsvpAsBob(bobMaster.id, removal)).status).toBe(200);
+        expect((await deleteAsBob(bobMaster.id, { scope: 'this', occurrence: target })).status).toBe(200);
         await eventually(async () => {
             const one = (await aliceOccurrences(series.uid)).find((e) => e.occurrenceDate === target);
             return one && bobStatus(one) === 'declined' ? one : undefined;
@@ -1294,8 +1281,8 @@ describe('Occurrence edits of an invited series', () => {
         await moveOccurrence(series, target, 'Cut Answer Moved');
         const bobMaster = findOrFail(await bobOccurrences(series.uid), (e) => !e.parentEventId);
         expect((await rsvpAsBob(bobMaster.id, { status: 'accepted' })).status).toBe(200);
-        const cut = { status: 'declined', scope: 'this-and-following', recurrenceDate: '2027-02-16', remove: true };
-        expect((await rsvpAsBob(bobMaster.id, cut)).status).toBe(200);
+        const cut = { scope: 'this-and-following', occurrence: '2027-02-16' };
+        expect((await deleteAsBob(bobMaster.id, cut)).status).toBe(200);
         await eventually(async () => {
             const mine = await aliceOccurrences(series.uid);
             return mine.every((e) => bobStatus(e) === 'declined') ? mine : undefined;
@@ -1317,8 +1304,8 @@ describe('Occurrence edits of an invited series', () => {
         const { series, target } = await seeded('Weekly Cut Then Move');
         const bobMaster = findOrFail(await bobOccurrences(series.uid), (e) => !e.parentEventId);
         expect((await rsvpAsBob(bobMaster.id, { status: 'accepted' })).status).toBe(200);
-        const cut = { status: 'declined', scope: 'this-and-following', recurrenceDate: '2027-02-16', remove: true };
-        expect((await rsvpAsBob(bobMaster.id, cut)).status).toBe(200);
+        const cut = { scope: 'this-and-following', occurrence: '2027-02-16' };
+        expect((await deleteAsBob(bobMaster.id, cut)).status).toBe(200);
         await eventually(async () => {
             const master = findOrFail(await aliceOccurrences(series.uid), (e) => !e.parentEventId);
             return bobStatus(master) === 'declined' ? master : undefined;

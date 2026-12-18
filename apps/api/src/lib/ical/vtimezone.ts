@@ -5,9 +5,9 @@
 
 import { utcToLocal } from '@workspace/lib/calendar/calendar-utils';
 import ICAL from 'ical.js';
+import { DAY_MS } from './wall-clock';
 
 const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
-const DAY_MS = 86_400_000;
 // A zone a person or Outlook writes states a few observances; one with more reads as its standard time.
 const MAX_OBSERVANCES = 16;
 

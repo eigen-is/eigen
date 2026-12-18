@@ -66,7 +66,7 @@ A contact card, an imported `.eml` and a calendar resource are all written throu
 - A rewrite that grows by at most `HOME_DATA_EDIT_GRACE_BYTES` (1 KiB) passes while the Home stays within `HOME_DATA_EDIT_HEADROOM_BYTES` (1 MiB) over its budget. A title fix, an RSVP or a cancelled occurrence lands at a full budget, on REST and CalDAV alike, and all such edits together overshoot by at most the headroom.
 - Past the headroom those edits answer 507 too. Lowering a budget, the owner's server default or an admin's team override, therefore freezes a Home's growth, while its owner can still shrink and delete.
 - A create, and a rewrite that grows by more than the grace, are checked on the plain projection.
-- A delete is metered by nothing. Neither is a move between calendars, which re-points one row.
+- A delete is metered by nothing. Neither is a move between calendars of one Home, which re-points one row. A move to another owner's calendar is a create in the target Home, checked against that Home's budget, and a 507 there leaves the source where it was ([CALENDAR.md](CALENDAR.md#a-move-to-another-owner-is-a-copy-then-a-delete)).
 
 Each ingress turns the 507 into its own answer: a CalDAV `PUT` gets the typed `quota` result (`dav-store.ts`), and an `.ics` import stops with a 507 that names how many events went in (`calendar/transfer.ts`). An inbound invitation has nobody to answer, so it is dropped while its mail still lands ([CALENDAR.md](CALENDAR.md)).
 
