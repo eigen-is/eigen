@@ -1,6 +1,6 @@
-// The picture at the top of a file's details in Drive: the image or video itself, a document's first page, or the
-// cards, message or events a contact, mail or calendar file holds. Any other file gets its type's icon. Clicking
-// it opens the file when the host passes a handler.
+// The picture at the top of a file's details in Drive: the image or video itself, a document's first page or a
+// board's first columns, or the cards, message or events a contact, mail or calendar file holds. Any other file gets
+// its type's icon. Clicking it opens the file when the host passes a handler.
 
 import { getDriveItemThumbnail, getDrivePreviewUrl } from '@workspace/lib/api';
 import { formatEventWhen, viewerTimeZone } from '@workspace/lib/calendar';

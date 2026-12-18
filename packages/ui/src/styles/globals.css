@@ -434,17 +434,23 @@
        app's columns and CardTile's cards, colors as colorSurface. Tailwind never scans the
        API's source, so its renderer (apps/api/src/lib/preview/eigenstickies-render.ts)
        emits these plain names. */
+    .eigenstickies-preview {
+        @apply flex min-h-full flex-col bg-muted;
+    }
+    .drive-preview-hero .eigenstickies-preview {
+        min-height: var(--preview-h);
+    }
     .eigenstickies-preview .board {
-        @apply flex w-max p-4;
+        @apply flex w-max min-w-full flex-1 bg-muted;
     }
     .eigenstickies-preview .board-column {
-        @apply mx-1.5 w-[280px] shrink-0;
+        @apply mx-1.5 flex w-[280px] shrink-0 flex-col;
     }
     .eigenstickies-preview .board-header {
         @apply h-10 truncate bg-muted px-3 text-sm/10 font-medium;
     }
     .eigenstickies-preview .board-cards {
-        @apply flex flex-col gap-2 px-3 pt-6 pb-3;
+        @apply flex flex-1 flex-col gap-2 bg-background px-3 pt-6 pb-3;
     }
     .eigenstickies-preview .board-card {
         @apply p-3 text-sm;
