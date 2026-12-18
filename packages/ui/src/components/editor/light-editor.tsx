@@ -150,8 +150,7 @@ function withoutEndBreaks(blocks: Fragment): Fragment {
     );
 }
 
-// TipTap leaves empty paragraphs at the edges, which the html handed on drops. One in the middle is spacing the user
-// added.
+// An empty paragraph in the middle is spacing the user added.
 const EMPTY_PARA_LEADING = /^\s*(?:<p>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>\s*)+/i;
 const EMPTY_PARA_TRAILING = /(?:\s*<p>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>)+\s*$/i;
 

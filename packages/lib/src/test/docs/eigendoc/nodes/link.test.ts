@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { Editor } from '@tiptap/core';
 import { getDocExtensions } from '../../../../docs/eigendoc';
+import { costRatio } from '../../../cost-ratio';
 import { installHappyDom } from '../../../happy-dom';
 
 installHappyDom();
@@ -66,4 +67,16 @@ test('a link set with nothing selected inserts its address, and a refused addres
     expect([link?.text, link?.marks[0]?.attrs['href']]).toEqual(['https://eigen.is', 'https://eigen.is']);
     expect([after?.text, after?.marks]).toEqual(['.', []]);
     editor.destroy();
+});
+
+test('a space after a long unbroken run costs about what it does in prose of that length', async () => {
+    const spaces = (content: string) => ({
+        setup: () => new Editor({ extensions: getDocExtensions(), content: `<p>${content}</p>` }),
+        run: (editor: Editor) => {
+            editor.commands.setTextSelection(end(editor));
+            for (let i = 0; i < 400; i++) editor.view.dispatch(editor.state.tr.insertText('a '));
+            editor.destroy();
+        },
+    });
+    expect(await costRatio(spaces(`${'x'.repeat(4000)} a`), spaces('word '.repeat(800)))).toBeLessThan(5);
 });
