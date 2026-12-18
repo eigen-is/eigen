@@ -1,11 +1,11 @@
-// The writers of a sheet's rules: a data-validation rule put on cells or taken off them, the tick box, a conditional
-// format saved or moved among the others, and rules of either kind deleted. Each reads the book the screen shows and applies one batch, such as a rule's record with the
-// cells a tick box seeds. The menus and the dialogs call them.
+// The writers of a sheet's rules: a data-validation rule saved or taken off cells, the tick box, a conditional format
+// saved or moved among the others, and rules of either kind deleted. Each reads the book the screen shows and applies
+// one batch, such as a rule's record with the cells a tick box seeds. The menus and the dialogs call them.
 
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { MAX_RULE_RANGES, nextRuleOrder } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, InputContent, Op, Rect, Span } from '@workspace/lib/sheets/ops';
-import { intersect, meets, outsideOf } from '@workspace/lib/sheets/rect';
+import { apart, intersect, meets, outsideOf } from '@workspace/lib/sheets/rect';
 import { generateNKeysBetween } from '@workspace/lib/vector';
 import { runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
@@ -16,50 +16,47 @@ import { CHECKBOX_CHECKED_VALUE, CHECKBOX_UNCHECKED_VALUE } from '../modules/dat
 import type { Apply } from '../session';
 import { clipToUsedExtent } from '../utils';
 
-// Puts one rule on `rect` in place of its cells' rules, last in order, so it wins. A tick box seeds its unchecked
-// value into the empty cells within the used range, so TRUE and FALSE the cells held stay.
+// Puts one new rule on `rect` in place of its cells' rules.
 export function setValidation(ctx: Context, apply: Apply, rect: Rect, rule: DataValidationRule): void {
-    const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet) return;
-    const ops = ruleCut(ctx, sheet, rect);
-    if (!ops) return;
-    const order = nextRuleOrder(Object.fromEntries(sheet.records('validation')));
-    const id = crypto.randomUUID();
+    saveValidation(ctx, apply, ctx.currentSheetId, crypto.randomUUID(), [rect], rule);
+}
+
+// Puts a validation rule under its id on `ranges`, in place of the other rules of their cells, and says whether it
+// landed. A rule that was there keeps its place in the order, and a new one goes last, so it wins.
+export function saveValidation(
+    ctx: Context,
+    apply: Apply,
+    sheetId: string,
+    id: string,
+    ranges: readonly Rect[],
+    rule: DataValidationRule,
+): boolean {
+    const sheet = ctx.book.sheet(sheetId);
+    if (!sheet) return false;
+    const ops = ruleCut(ctx, sheet, ranges, id);
+    if (!ops) return false;
+    const held = sheet.records('validation');
+    const order = held.get(id)?.order ?? nextRuleOrder(Object.fromEntries(held));
     ops.push({
         kind: 'record',
-        sheet: sheet.id,
+        sheet: sheetId,
         type: 'validation',
         id,
-        set: { ranges: [rect], order, rule },
+        set: { ranges: [...ranges], order, rule },
         whole: 1,
     });
-    const { lastRow, lastColumn } = sheet.extent();
-    const used = intersect(rect, [0, 0, lastRow, lastColumn]);
-    if (rule.type === 'checkbox' && rule.value2 !== '' && used) {
-        // The unchecked value read as a person typing it, into the empty cells no merge covers but its top-left.
-        const [, , value] = parseCellInput(rule.value2);
-        const content = { v: typeof value === 'string' ? rule.value2 : value };
-        const [top, left, bottom, right] = used;
-        const merges = sheet.mergesIn(used);
-        const runs: [Rect, InputContent][] = [];
-        for (let column = left; column <= right; column += 1) {
-            const held = [...sheet.values([top, column, bottom, column])].map(({ r }): Span => [r, r]);
-            for (const [r1, c1, r2, c2] of merges) {
-                if (column >= c1 && column <= c2) held.push([column === c1 ? r1 + 1 : r1, r2]);
-            }
-            for (const [first, last] of runsOutside(top, bottom, held))
-                runs.push([[first, column, last, column], content]);
-        }
-        if (runs.length > 0) ops.push({ kind: 'input', sheet: sheet.id, runs });
+    if (rule.type === 'checkbox' && rule.value2 !== '') {
+        const runs = uncheckedRuns(sheet, ranges, rule.value2);
+        if (runs.length > 0) ops.push({ kind: 'input', sheet: sheetId, runs });
     }
-    apply(ops);
+    return apply(ops);
 }
 
 // Takes `rect` out of every validation rule.
 export function removeValidation(ctx: Context, apply: Apply, rect: Rect): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return;
-    const ops = ruleCut(ctx, sheet, rect);
+    const ops = ruleCut(ctx, sheet, [rect]);
     if (ops && ops.length > 0) apply(ops);
 }
 
@@ -120,13 +117,14 @@ export function deleteRules(ctx: Context, apply: Apply, sheetId: string, type: R
     apply(ids.map((id) => ({ kind: 'record', sheet: sheetId, type, id, whole: undefined })));
 }
 
-// The ops that take `rect` out of every validation rule, a rule left with no cell going whole. A cut that would split
-// a rule past the ranges a rule may hold is refused with a notice, and none come.
-function ruleCut(ctx: Context, sheet: Sheet, rect: Rect): Op[] | undefined {
+// The ops that take `rects` out of every validation rule but `saved`, a rule left with no cell going whole. A cut that
+// would split a rule past the ranges a rule may hold is refused with a notice, and none come.
+function ruleCut(ctx: Context, sheet: Sheet, rects: readonly Rect[], saved?: string): Op[] | undefined {
     const ops: Op[] = [];
     for (const [id, { ranges }] of sheet.records('validation')) {
-        if (!ranges.some((range) => meets(range, rect))) continue;
-        const kept = ranges.flatMap((range) => outsideOf(range, rect));
+        if (id === saved || apart(ranges, rects)) continue;
+        let kept = ranges;
+        for (const rect of rects) kept = kept.flatMap((range) => outsideOf(range, rect));
         if (kept.length > MAX_RULE_RANGES) {
             ctx.warning = 'This would split a validation rule into too many ranges.';
             return undefined;
@@ -135,4 +133,31 @@ function ruleCut(ctx: Context, sheet: Sheet, rect: Rect): Op[] | undefined {
         ops.push(kept.length > 0 ? { ...op, set: { ranges: kept } } : op);
     }
     return ops;
+}
+
+// A tick box's unchecked value, read as a person typing it, into the empty cells of `ranges` within the used range that
+// no merge covers but its top-left, so TRUE and FALSE the cells held stay.
+function uncheckedRuns(sheet: Sheet, ranges: readonly Rect[], unchecked: string): [Rect, InputContent][] {
+    const [, , value] = parseCellInput(unchecked);
+    const content = { v: typeof value === 'string' ? unchecked : value };
+    const { lastRow, lastColumn } = sheet.extent();
+    const runs: [Rect, InputContent][] = [];
+    for (const [at, range] of ranges.entries()) {
+        const used = intersect(range, [0, 0, lastRow, lastColumn]);
+        if (!used) continue;
+        const [top, left, bottom, right] = used;
+        const merges = sheet.mergesIn(used);
+        // An op's runs share no cell, where a rule's ranges may.
+        const seeded = ranges.slice(0, at).filter((earlier) => meets(earlier, used));
+        for (let column = left; column <= right; column += 1) {
+            const held = [...sheet.values([top, column, bottom, column])].map(({ r }): Span => [r, r]);
+            for (const [r1, c1, r2, c2] of merges) {
+                if (column >= c1 && column <= c2) held.push([column === c1 ? r1 + 1 : r1, r2]);
+            }
+            for (const [r1, c1, r2, c2] of seeded) if (column >= c1 && column <= c2) held.push([r1, r2]);
+            for (const [first, last] of runsOutside(top, bottom, held))
+                runs.push([[first, column, last, column], content]);
+        }
+    }
+    return runs;
 }

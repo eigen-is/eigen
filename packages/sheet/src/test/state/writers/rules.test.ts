@@ -12,6 +12,7 @@ import {
     moveRule,
     removeValidation,
     saveConditionRule,
+    saveValidation,
     setValidation,
 } from '../../../state/writers/rules';
 import { writerGrid } from '../factories/writer-grid';
@@ -120,6 +121,71 @@ describe('a validation rule', () => {
             ['checkbox', [[0, 1, 4, 1]]],
             ['checkbox', [[0, 3, 9, 3]]],
         ]);
+    });
+});
+
+describe('saveValidation', () => {
+    const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+    const number = { type: 'number', type2: 'between', value1: '1', value2: '9' };
+    const tick = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
+    const held = (order: string, ...ranges: Rect[]) => ({ ranges, order, rule: list });
+
+    test('by the id of a rule keeps its place and cuts every other rule from its ranges, in one batch', () => {
+        const { ctx, apply, batches, sheet } = writerGrid(
+            {},
+            { records: { validation: { v: held('a0', [0, 0, 9, 0]), w: held('a1', [0, 1, 9, 2]) } } },
+        );
+        const ranges: Rect[] = [
+            [0, 0, 4, 0],
+            [0, 1, 4, 1],
+        ];
+        expect(saveValidation(ctx, apply, 's2', 'v', ranges, number)).toBe(true);
+        expect(sheet('s2').rules('validation')).toEqual([
+            ['v', { ranges, order: 'a0', rule: number }],
+            ['w', held('a1', [5, 1, 9, 2], [0, 2, 4, 2])],
+        ]);
+        expect(batches).toHaveLength(1);
+    });
+
+    test('by a new id goes last, and a rule left with no cell goes', () => {
+        const { ctx, apply, batches, sheet } = writerGrid({
+            records: { validation: { v: held('a0', [0, 0, 1, 0], [4, 0, 5, 0]), w: held('a1', [0, 5, 9, 5]) } },
+        });
+        const ranges: Rect[] = [
+            [0, 0, 2, 0],
+            [3, 0, 9, 0],
+        ];
+        expect(saveValidation(ctx, apply, 's1', 'n', ranges, number)).toBe(true);
+        expect(
+            sheet()
+                .rules('validation')
+                .map(([id]) => id),
+        ).toEqual(['w', 'n']);
+        expect(batches).toHaveLength(1);
+    });
+
+    test('of a tick box seeds the empty cells of every range once, also where two ranges share cells', () => {
+        const { ctx, apply, batches, sheet } = writerGrid({ cells: { A1: true, D6: 1 } });
+        const ranges: Rect[] = [
+            [0, 0, 2, 0],
+            [1, 0, 3, 1],
+            [5, 3, 1_048_575, 3],
+        ];
+        expect(saveValidation(ctx, apply, 's1', 'n', ranges, tick)).toBe(true);
+        expect(valuesDown(sheet(), 0, 5)).toEqual([true, false, false, false, null]);
+        expect(valuesDown(sheet(), 1, 5)).toEqual([null, false, false, false, null]);
+        expect(valuesDown(sheet(), 3, 7)).toEqual([null, null, null, null, null, 1, null]);
+        expect(batches).toHaveLength(1);
+    });
+
+    test('says false when the cut or the batch is refused, or the sheet is gone', () => {
+        const ranges: Rect[] = Array.from({ length: MAX_RULE_RANGES / 2 + 1 }, (_, at) => [2 * at, 0, 2 * at, 2]);
+        const { ctx, apply, batches } = writerGrid({ records: { validation: { v: held('a0', ...ranges) } } });
+        expect(saveValidation(ctx, apply, 's1', 'n', [[0, 1, 1_048_575, 1]], number)).toBe(false);
+        expect(ctx.warning).toBe('This would split a validation rule into too many ranges.');
+        expect(saveValidation(ctx, () => false, 's1', 'n', [[0, 5, 0, 5]], number)).toBe(false);
+        expect(saveValidation(ctx, apply, 'gone', 'n', [[0, 5, 0, 5]], number)).toBe(false);
+        expect(batches).toEqual([]);
     });
 });
 

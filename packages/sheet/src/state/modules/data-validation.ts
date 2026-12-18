@@ -1,16 +1,15 @@
 // What a data-validation rule does on the grid, such as a drop-down list, a tick box or a number condition. This
-// module checks a value against its rule, reads a list rule's items, writes the hint a selected cell shows, and
-// checks the draft the data-validation dialog edits. Its callers include the painter, the typing writer, which
-// refuses a value a rule prohibits, and the dialog. Which rule covers a cell is the book's to say.
+// module checks a value against its rule, reads a list rule's items and writes the hint a selected cell shows. Its
+// callers include the painter and the typing writer, which refuses a value a rule prohibits. Which rule covers a cell
+// is the book's to say.
 
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
-import dayjs from 'dayjs';
 import type { Book } from '../../engine/book/handle';
 import { booleanDisplay, dateToSerial } from '../../engine/format';
 import { iscelldata } from '../../engine/formula-utils';
-import { isdatetime, isRealNull, isRealNum } from '../../engine/validation';
+import { isRealNull, isRealNum } from '../../engine/validation';
 import type { Context } from '../context';
-import type { CellRect, DataValidationDraft, DataValidationRule, SingleRange } from '../types';
+import type { CellRect, DataValidationRule, SingleRange } from '../types';
 import { replaceHtml } from '../utils';
 import { getRangeByTxt, referenceRange, scalarText } from './cell';
 import { cellRectAt } from './location';
@@ -54,7 +53,7 @@ export function cellPassesRule(ctx: Context, rule: DataValidationRule, value: Ce
         const list = dropdownItems(ctx, rule);
 
         // A rule that allows several values stores them comma-separated, and each one must be on the list.
-        return type2 ? display.split(',').every((picked) => list.has(picked)) : list.has(display);
+        return type2 === 'true' ? display.split(',').every((picked) => list.has(picked)) : list.has(display);
     }
     if (type === 'checkbox') {
         if (isRealNull(value)) return true;
@@ -287,41 +286,4 @@ export function cellFocus(ctx: Context, r: number, c: number) {
     anchor.style.maxHeight = `${bottom - top}px`;
     anchor.style.left = `${right - LIST_ANCHOR_SIZE}px`;
     anchor.style.top = `${top + (bottom - top - LIST_ANCHOR_SIZE) / 2 - 2}px`;
-}
-
-// What is wrong with the values a data-validation draft compares against, such as a list with no options or a
-// range that ends below its start, or undefined when the rule can be applied. The dialog shows it before OK applies.
-export function validationValueProblem({ type, type2, value1, value2 }: DataValidationDraft): string | undefined {
-    const v1 = !Number.isNaN(parseFloat(value1));
-    const v2 = !Number.isNaN(parseFloat(value2));
-    if (type === 'dropdown') {
-        if (!value1) return 'The drop-down list option cannot be empty';
-    } else if (type === 'checkbox') {
-        if (!value1 || !value2) return 'Checkbox content cannot be empty';
-    } else if (type === 'number' || type === 'number_integer' || type === 'number_decimal') {
-        if (!v1) return 'The value entered is not a numeric type';
-        if (type2 === 'between' || type2 === 'notBetween') {
-            if (!v2) return 'The value entered is not a numeric type';
-            if (Number(value2) < Number(value1)) return 'The value 2 cannot be less than the value 1';
-        }
-    } else if (type === 'text_content') {
-        if (!value1) return 'The text content cannot be empty';
-    } else if (type === 'text_length') {
-        if (!v1) return 'The value entered is not a numeric type';
-        if (!Number.isInteger(Number(value1)) || Number(value1) < 0)
-            return 'Text length must be an integer greater than or equal to 0';
-        if (type2 === 'between' || type2 === 'notBetween') {
-            if (!v2) return 'The value entered is not a numeric type';
-            if (!Number.isInteger(Number(value2)) || Number(value2) < 0)
-                return 'Text length must be an integer greater than or equal to 0';
-            if (Number(value2) < Number(value1)) return 'The value 2 cannot be less than the value 1';
-        }
-    } else if (type === 'date') {
-        if (!isdatetime(value1)) return 'The value entered is not a date type';
-        if (type2 === 'between' || type2 === 'notBetween') {
-            if (!isdatetime(value2)) return 'The value entered is not a date type';
-            if (dayjs(value1).diff(dayjs(value2)) > 0) return 'Date 2 cannot be less than date 1';
-        }
-    }
-    return undefined;
 }

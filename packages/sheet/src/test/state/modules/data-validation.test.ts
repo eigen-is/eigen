@@ -16,9 +16,8 @@ import {
     getValidationHint,
     isCheckboxChecked,
     validationRange,
-    validationValueProblem,
 } from '../../../state/modules/data-validation';
-import type { Cell, DataValidationDraft, DataValidationRule } from '../../../state/types';
+import type { Cell, DataValidationRule } from '../../../state/types';
 import { inputOp, reader, workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 import type { SheetsContext } from '../factories/context';
@@ -81,6 +80,14 @@ describe('a list rule that allows several values', () => {
         expect(passes(ctx, rule, 'Red,Blue')).toBe(true);
         expect(passes(ctx, rule, 'Red,Purple')).toBe(false);
         expect(passes(ctx, rule, 'Purple,Red')).toBe(false);
+    });
+
+    // Unticking "Allow multiple selection" in the dialog stored the text 'false'.
+    test("stored as 'false' takes one value", () => {
+        const ctx = contextFactory() as SheetsContext;
+        const rule: DataValidationRule = { ...listRule('a,b'), type2: 'false' };
+        expect(passes(ctx, rule, 'a')).toBe(true);
+        expect(passes(ctx, rule, 'a,b')).toBe(false);
     });
 });
 
@@ -190,49 +197,6 @@ describe('validationRange', () => {
         expect(validationRange(ctx, '2:3')).toEqual({ row: [1, 2], column: [0, REFERENCE_COLUMN_COUNT - 1] });
         expect(validationRange(ctx, 'B2:C4')).toEqual({ row: [1, 3], column: [1, 2] });
         expect(validationRange(ctx, '')).toBeUndefined();
-    });
-});
-
-// validationValueProblem checks the dialog's rule before it is written. Every branch must refuse what it complains
-// about: the dropdown and checkbox branches used to warn and fall through, so an empty rule was applied anyway and the
-// range rendered as `☐ FALS`. An empty-valued rule is not a default TRUE/FALSE rule, so the painter drew the label too.
-const draft = (rule: Partial<DataValidationDraft>): DataValidationDraft => ({
-    type: 'dropdown',
-    type2: '',
-    rangeTxt: 'A1:A3',
-    value1: '',
-    value2: '',
-    prohibitInput: false,
-    hintShow: false,
-    hintValue: '',
-    ...rule,
-});
-
-describe('validationValueProblem', () => {
-    test('refuses a drop-down rule with no options', () => {
-        expect(validationValueProblem(draft({ type: 'dropdown', value1: '' }))).toBe(
-            'The drop-down list option cannot be empty',
-        );
-    });
-
-    test('refuses a checkbox rule with an empty selected or not-selected value', () => {
-        expect(validationValueProblem(draft({ type: 'checkbox', value1: '', value2: '' }))).toBe(
-            'Checkbox content cannot be empty',
-        );
-        expect(validationValueProblem(draft({ type: 'checkbox', value1: 'Yes', value2: '' }))).toBe(
-            'Checkbox content cannot be empty',
-        );
-    });
-
-    test('refuses a range that ends below its start', () => {
-        expect(validationValueProblem(draft({ type: 'number', type2: 'between', value1: '5', value2: '1' }))).toBe(
-            'The value 2 cannot be less than the value 1',
-        );
-    });
-
-    test('accepts the rules it has no complaint about', () => {
-        expect(validationValueProblem(draft({ type: 'dropdown', value1: 'Red,Green' }))).toBeUndefined();
-        expect(validationValueProblem(draft({ type: 'checkbox', value1: 'TRUE', value2: 'FALSE' }))).toBeUndefined();
     });
 });
 
