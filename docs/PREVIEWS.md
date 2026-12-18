@@ -82,7 +82,7 @@ A preview is a glance, so each type stops at its natural unit and leaves the exp
 
 A sheets preview renders the values `readBook` computed in its 10 s ([SHEETS.md § A server read computes only what nobody computed](SHEETS.md#a-server-read-computes-only-what-nobody-computed)). The sheet window also bounds declared spans: one merge or conditional-format range can name millions of cells, so both clip to the window, through the export's `windowedSheet` ([EXPORT.md](EXPORT.md#a-sheet-export-recalcs-and-xlsx-carries-cells-charts-and-pictures)). So an aggregate rule (data bars, color scales, top-N, duplicates) takes its extremes over the window, not over the range it declares. The preview also draws a font size held to Excel's 1 to 409 points and a color that is no string as none, as the export does: both are safer in a body embedded in a page.
 
-The caps count units, and one enormous block passes all of them. So `applyPreviewByteGuard` replaces any body over 8 MB with the truncation marker, never with a sliced string. The marker is inline-styled because a preview body is embedded without a `<head>`.
+The caps count units, and one enormous block passes all of them. So `applyPreviewByteGuard` replaces any body over 8 MB with the truncation marker, never with a sliced string. The marker is inline-styled because a preview's wrapper can bring styles of its own, such as a doc's prose.
 
 ## A board previews what its own document holds
 
