@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
 import { getMailDomain, updateServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
+import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
@@ -319,10 +320,8 @@ describe('another spelling of a guest', () => {
         const series = findOrFail(await eventsOf(uid), (event) => !event.parentEventId);
         expect((await write('PUT', `/${series.id}`, { title: 'Weekly sync' })).status).toBe(200);
 
-        const copies = await eventually(async () => {
-            const rows = await (await getHome(mira.id)).calendar.getEventsByUid(uid);
-            return rows.length ? rows : undefined;
-        }, "the series to reach Mira's calendar");
+        await drainHomeDeliveries();
+        const copies = await (await getHome(mira.id)).calendar.getEventsByUid(uid);
         expect(copies.map((copy) => [copy.title, copy.status]).sort()).toEqual([
             ['Moved', 'confirmed'],
             ['Weekly sync', 'confirmed'],
