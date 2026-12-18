@@ -22,7 +22,7 @@ const RANGES: DefaultRuleRecord['ranges'] = [
     [0, 3, 1_048_575, 3],
 ];
 
-// A rule as the dialog or an import stores one, over B2:B6 and D:D.
+// A rule as the editor or an import stores one, over B2:B6 and D:D.
 function stored(
     conditionName: ConditionalFormatConditionName,
     conditionValue: DefaultRuleRecord['conditionValue'],
@@ -160,6 +160,21 @@ describe('a value that starts with =', () => {
 
     test('is read on the rule’s own sheet, past the rows the grid shows too', () => {
         expect(ruleOf({ value1: '=A50000' })).toMatchObject({ conditionValue: ['=RC>R[49998]C[-1]'] });
+    });
+});
+
+describe('a value typed as it is', () => {
+    // FY2024 reads as a cell, and without a = it is text.
+    const typed: [ConditionalFormatConditionName, string[], string[]][] = [
+        ['equal', ['FY2024'], ['FY2024']],
+        ['between', ['1', '3'], ['1', '3']],
+        ['occurrenceDate', ['2026-11-02'], ['2026-11-02']],
+        ['last10_percent', ['1000'], ['1000']],
+        ['duplicateValue', ['1'], ['1']],
+        ['aboveAverage', [], []],
+    ];
+    test.each(typed)('is what %s compares with', (condition, [value1 = '', value2 = ''], conditionValue) => {
+        expect(ruleOf({ condition, value1, value2 })).toMatchObject({ conditionName: condition, conditionValue });
     });
 });
 

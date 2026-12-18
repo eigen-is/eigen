@@ -1,5 +1,5 @@
 import type { ConditionalFormatRule, DataValidationRule, SheetValidation } from '@workspace/lib/sheets';
-import { orderedRules, parseCellKey } from '@workspace/lib/sheets';
+import { parseCellKey } from '@workspace/lib/sheets';
 import { generateNKeysBetween } from '@workspace/lib/vector';
 
 type Unordered<R> = R extends unknown ? Omit<R, 'order'> : never;
@@ -8,13 +8,6 @@ type Unordered<R> = R extends unknown ? Omit<R, 'order'> : never;
 export function formatsOf(rules: readonly Unordered<ConditionalFormatRule>[]): Record<string, ConditionalFormatRule> {
     const orders = generateNKeysBetween(null, null, rules.length);
     return Object.fromEntries(rules.map((rule, i) => [`f${i + 1}`, { ...rule, order: orders[i] }]));
-}
-
-// A sheet's conditional formats as the list formatsOf takes, first to last.
-export function formatList(
-    formats: Record<string, ConditionalFormatRule> | undefined,
-): Unordered<ConditionalFormatRule>[] {
-    return orderedRules(formats).map(([, { order: _, ...rule }]) => rule);
 }
 
 // A list rule over `value1`, a range or comma-separated items, which lets one item be picked or, with `several`, many.
