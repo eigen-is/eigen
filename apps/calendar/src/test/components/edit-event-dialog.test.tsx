@@ -10,7 +10,8 @@
 // does, also from a date without guests of a series that may have them, one with edits on a series date says they reach
 // every date, one that mails guests asks first, and each closes Edit event once its save is done. A failed move is
 // retried as one call. Copying an invitation's guests saves nothing. A save hands back what the server stored and where
-// the occurrence starts now. An emptied date keeps the form and its old date.
+// the occurrence starts now. An emptied date keeps the form and its old date. A Save with nothing changed before the
+// calendars load writes nothing, and an event on a calendar the picker doesn't list is saved where it is.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
@@ -86,7 +87,7 @@ const edited: CalendarEventOccurrence = {
     recurrenceDate: '2026-10-09',
 };
 const guests = { attendees: [{ email: 'ada@example.org', status: 'pending' as const, role: 'required' as const }] };
-// An invitation whose copy sits in a calendar the viewer can no longer pick, so Save would move it to another one.
+// An invitation whose copy sits in a calendar the picker doesn't list.
 const invitation: CalendarEventOccurrence = {
     ...dentist,
     id: 'i1',
@@ -105,6 +106,7 @@ const LOOKUP: Record<string, Person> = {
 // The saver is a member, so the save tells her own line nothing.
 const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 // Stable across renders, as React Query's results are, or the dialog's effects would rerun on every render.
+const noCalendars = { data: [] };
 const oneCalendar = { data: [work] };
 const twoCalendars = { data: [work, personal] };
 let calendars = oneCalendar;
@@ -222,6 +224,25 @@ async function open(event = dentist, ownerId = session.user.id) {
     ({ unmount } = await renderInDocument(
         createElement(EditEventDialog, { open: true, onOpenChange, event, ownerId, onSaved }),
     ));
+}
+
+// An event on a calendar another owner shares with the viewer, moved from there to the viewer's own Work.
+const theirWork: SharedCalendar = {
+    id: 'sh2',
+    ownerUserId: 'u2',
+    calendarId: 'work',
+    calendarName: 'Their work',
+    calendarColor: '#000',
+    permission: 'write',
+    color: null,
+    visible: true,
+    createdAt: created,
+    updatedAt: created,
+};
+async function openTheirs(event: CalendarEventOccurrence) {
+    sharedCalendars = { data: [theirWork] };
+    await open(event, 'u2');
+    await pick('Their work', 'Work');
 }
 
 const dialogText = () => [...document.querySelectorAll('[role="dialog"]')].map((dialog) => dialog.textContent);
@@ -433,6 +454,25 @@ test('a Save with nothing changed closes the dialog, and asks and writes nothing
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
 });
 
+test('a Save with nothing changed before the calendars have loaded sends nothing', async () => {
+    calendars = noCalendars;
+    await open();
+    await save();
+    await settle();
+    expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+    expect(moveEvent.mutateAsync).not.toHaveBeenCalled();
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+test("a save of an event whose calendar the picker doesn't list updates it where it is", async () => {
+    await open(dentist, 'u2');
+    await type(titleField(), 'Dentist at nine');
+    await save();
+    await settle();
+    expect(sentUpdates()).toEqual([{ calendarId: 'work', id: 'e1', etag: '1', title: 'Dentist at nine' }]);
+    expect(moveEvent.mutateAsync).not.toHaveBeenCalled();
+});
+
 test('Enter in the title saves the event and closes the dialog', async () => {
     await open();
     await type(titleField(), 'Dentist at nine');
@@ -560,7 +600,8 @@ test.each(['Send', 'Move'])('a double click on %s makes one request', async (lab
     const answer = new Promise<void>((resolve) => (finish = resolve));
     updateEvent.mutateAsync.mockImplementation(() => answer.then(() => ({ etag: '2' })));
     moveEvent.mutateAsync.mockImplementation(() => answer.then(() => ({ etag: '2' })));
-    await open({ ...dentist, data: guests }, label === 'Move' ? 'u2' : session.user.id);
+    if (label === 'Move') await openTheirs({ ...dentist, data: guests });
+    else await open({ ...dentist, data: guests });
     await type(titleField(), 'Dentist at nine');
     await save();
     await click(label);
@@ -722,7 +763,7 @@ test("removing a one-off event's last guest saves an empty list", async () => {
 });
 
 test("a move to another owner's calendar asks first, and Move saves it in one call and closes once", async () => {
-    await open({ ...dentist, data: guests }, 'u2');
+    await openTheirs({ ...dentist, data: guests });
     await save();
     expect(moveEvent.mutateAsync).not.toHaveBeenCalled();
     expect(dialogText().some((text) => text?.includes('get a new invitation'))).toBe(true);
@@ -743,7 +784,7 @@ test.each([
     ['has not loaded', noMaster],
 ])('a move to another owner from a date without guests asks first when its series %s', async (_, series) => {
     master = series;
-    await open(edited, 'u2');
+    await openTheirs(edited);
     await save();
     expect(dialogTitles()).toEqual(['Move to another calendar owner?']);
     await click('Cancel');
@@ -759,7 +800,7 @@ test('a move that failed is retried as one call, into the calendar picked since'
         onMutationError(failure);
         throw failure;
     });
-    await open({ ...dentist, data: guests }, 'u2');
+    await openTheirs({ ...dentist, data: guests });
     await save();
     await click('Move');
     await settle();

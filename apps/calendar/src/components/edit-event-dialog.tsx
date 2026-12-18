@@ -60,12 +60,11 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const times = typed.times ?? opened;
     const edit = (change: TypedFields) => setTyped((current) => ({ ...current, ...change }));
 
-    const currentCal =
-        calendarOptions.find((c) => c.id === event.calendarId && c.ownerId === ownerId) ?? calendarOptions[0];
+    const currentCal = calendarOptions.find((c) => c.id === event.calendarId && c.ownerId === ownerId);
     const currentCalKey = currentCal ? calendarKey(currentCal) : '';
     const selectedCalKey = typed.calendarKey ?? currentCalKey;
     const selectedCal = calendarOptions.find((c) => calendarKey(c) === selectedCalKey);
-    const calendarChanged = selectedCal?.id !== event.calendarId || selectedCal?.ownerId !== ownerId;
+    const calendarChanged = selectedCalKey !== currentCalKey;
 
     const title = typed.title ?? event.title;
     const description = typed.description ?? event.description ?? '';
@@ -88,7 +87,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         timesDiffer(times, opened) ||
         attendees.length !== serverAttendees.length ||
         attendees.some((guest, index) => guest !== serverAttendees[index]) ||
-        selectedCalKey !== currentCalKey ||
+        calendarChanged ||
         guestInput.hasText;
 
     // Sends only what the user changed. A guest the Save just added is in `typedGuests` before a render puts them in
