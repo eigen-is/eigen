@@ -1,5 +1,5 @@
 // Single cells and ranges in the open sheet: a cell's value as text, the merge around it, a range grown over its
-// merges, the CSS the editor box shows a cell in, and range text such as getRangeByTxt and selectionName.
+// merges, the CSS the editor box shows a cell in, and range text such as referenceRange and selectionName.
 // cancelNormalSelected ends the open edit.
 
 import { findSheetByName, quoteSheetName } from '@workspace/formula/text';
@@ -10,7 +10,7 @@ import type { Sheet } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import type { ComputeMap } from '../../engine/conditional-format';
 import { verticalAlign } from '../../engine/format';
-import { iscelldata, LAST_COLUMN, LAST_ROW, resolveCellRange } from '../../engine/formula-utils';
+import { LAST_COLUMN, LAST_ROW, resolveCellRange } from '../../engine/formula-utils';
 import type { FormulaDependency } from '../../engine/types';
 import type { Context } from '../context';
 import type { RangeOrWholeAxis } from '../types';
@@ -189,12 +189,6 @@ export function referenceRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, te
     const lastColumn = range.column[1] >= LAST_COLUMN ? columns - 1 : range.column[1];
     if (lastRow < range.row[0] || lastColumn < range.column[0]) return null;
     return { row: [range.row[0], lastRow], column: [range.column[0], lastColumn], sheetId: range.sheetId };
-}
-
-// The cells of a list of references such as A1:B2,C3, or none when any part is no reference.
-export function getRangeByTxt(ctx: Context, text: string): (FormulaDependency | null)[] {
-    const parts = text.split(',');
-    return parts.every(iscelldata) ? parts.map((part) => referenceRange(ctx, part)) : [];
 }
 
 // The look of the cell the editor has open, which the editor types and loads fonts in; undefined while none is open.

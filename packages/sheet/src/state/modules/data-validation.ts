@@ -3,15 +3,14 @@
 // callers include the painter and the typing writer, which refuses a value a rule prohibits. Which rule covers a cell
 // is the book's to say.
 
-import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { Book } from '../../engine/book/handle';
 import { booleanDisplay, dateToSerial } from '../../engine/format';
 import { iscelldata } from '../../engine/formula-utils';
 import { isRealNull, isRealNum } from '../../engine/validation';
 import type { Context } from '../context';
-import type { CellRect, DataValidationRule, SingleRange } from '../types';
+import type { CellRect, DataValidationRule } from '../types';
 import { replaceHtml } from '../utils';
-import { getRangeByTxt, referenceRange, scalarText } from './cell';
+import { referenceRange, scalarText } from './cell';
 import { cellRectAt } from './location';
 
 // A value checked against a rule, as a cell holds or shows it.
@@ -147,18 +146,6 @@ export function holdsTickBox(ctx: Context, r: number, c: number) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (rule?.type !== 'checkbox' || !sheet || sheet.hasFormula(r, c)) return false;
     return cellPassesRule(ctx, rule, sheet.scalar(r, c), sheet.display(r, c));
-}
-
-// The range the dialog's text names. A whole column such as B:B runs to the grid's last row, as Excel stores it, so the
-// rule covers rows added later, and a whole row to its last column. The formula reader would stop at the cells.
-export function validationRange(ctx: Context, txt: string): SingleRange | undefined {
-    const range = getRangeByTxt(ctx, txt).at(-1);
-    if (!range) return undefined;
-    const ref = txt.slice(txt.lastIndexOf('!') + 1);
-    if (/^\$?[A-Za-z]+:\$?[A-Za-z]+$/.test(ref))
-        return { row: [range.row[0], REFERENCE_ROW_COUNT - 1], column: range.column };
-    if (/^\$?\d+:\$?\d+$/.test(ref)) return { row: range.row, column: [range.column[0], REFERENCE_COLUMN_COUNT - 1] };
-    return { row: range.row, column: range.column };
 }
 
 // The card a validated cell shows: why its value was rejected, or what to type.

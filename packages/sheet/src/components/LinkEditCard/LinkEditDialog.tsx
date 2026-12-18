@@ -80,10 +80,10 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
             showDialog(<LinkEditDialog link={link} draft={{ ...before, address }} />);
         };
         const cancel = () => reopen(before.address);
-        showNonModalDialog(
-            <CellRangeDialog value={before.address} variant="link" onConfirm={reopen} onCancel={cancel} />,
-            { anchor: rangePickerAnchor(), onEscape: cancel },
-        );
+        showNonModalDialog(<CellRangeDialog value={before.address} onConfirm={reopen} onCancel={cancel} />, {
+            anchor: rangePickerAnchor(),
+            onEscape: cancel,
+        });
     };
 
     return (

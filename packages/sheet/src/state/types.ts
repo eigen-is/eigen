@@ -93,10 +93,6 @@ export type LinkCardProps = {
     isEditing: boolean;
 };
 
-// The rule the data-validation dialog edits, every field set, with '' or false where the rule has none, and the range
-// the user typed or picked for it, which OK leaves off the stored rule.
-export type DataValidationDraft = Required<DataValidationRule> & { rangeTxt: string };
-
 export type FilterOptions = {
     startRow: number;
     endRow: number;

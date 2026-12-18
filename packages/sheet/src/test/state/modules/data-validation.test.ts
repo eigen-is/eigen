@@ -4,7 +4,7 @@
 // resolving it by sheet NAME. Date rules carry YYYY-MM-DD operand strings.
 
 import { describe, expect, spyOn, test } from 'bun:test';
-import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import { REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { CellAttrs, Scalar } from '@workspace/lib/sheets/ops';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { cellsOf, Sheet } from '../../../engine/book/handle';
@@ -15,7 +15,6 @@ import {
     getCellDataValidation,
     getValidationHint,
     isCheckboxChecked,
-    validationRange,
 } from '../../../state/modules/data-validation';
 import type { Cell, DataValidationRule } from '../../../state/types';
 import { inputOp, reader, workbookOf } from '../../book';
@@ -187,16 +186,6 @@ describe('the rule over a cell', () => {
         loaded(ctx);
         expect(getCellDataValidation(ctx, 4999, 1)).toEqual(LIST_RULE);
         expect(getCellDataValidation(ctx, 4999, 0)).toBeUndefined();
-    });
-});
-
-describe('validationRange', () => {
-    test('a whole column runs to the last row of the grid, and a whole row to its last column', () => {
-        const ctx = contextFactory() as SheetsContext;
-        expect(validationRange(ctx, 'B:B')).toEqual({ row: [0, REFERENCE_ROW_COUNT - 1], column: [1, 1] });
-        expect(validationRange(ctx, '2:3')).toEqual({ row: [1, 2], column: [0, REFERENCE_COLUMN_COUNT - 1] });
-        expect(validationRange(ctx, 'B2:C4')).toEqual({ row: [1, 3], column: [1, 2] });
-        expect(validationRange(ctx, '')).toBeUndefined();
     });
 });
 

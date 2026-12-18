@@ -1,11 +1,11 @@
-// A range on another sheet as the grid writes it (a link's or a validation's range, a chart's Data range) and reads it
+// A range on another sheet as the grid writes it (a link's range, a list's source, a chart's Data range) and reads it
 // back (the link, the list's source, the formula editor's highlight), for sheet names of every script and shape. The
 // formula grammar is the one rule: a name it reads bare is written bare, and a name typed bare reads.
 
 import { describe, expect, test } from 'bun:test';
 import { chartRangeText, parseChartRangeText } from '../../../engine/chart-range';
 import { rangeLabel, referenceRange } from '../../../state/modules/cell';
-import { dropdownItems, validationRange } from '../../../state/modules/data-validation';
+import { dropdownItems } from '../../../state/modules/data-validation';
 import { functionHTMLGenerate } from '../../../state/modules/formula-editor';
 import { isLinkValid } from '../../../state/modules/hyperlink';
 import type { DataValidationRule } from '../../../state/types';
@@ -50,8 +50,7 @@ describe('a range on another sheet', () => {
             // A link's range: checked as the link dialog checks it, and followed as a click follows it.
             expect(isLinkValid('cellrange', label).isValid).toBe(true);
             expect(referenceRange(ctx, label)).toEqual({ row: [0, 1], column: [0, 0], sheetId: 's2' });
-            // A validation's range and a list's source on that sheet.
-            expect(validationRange(ctx, label)).toEqual({ row: [0, 1], column: [0, 0] });
+            // A list's source on that sheet.
             expect([...dropdownItems(ctx, listOf(label))]).toEqual(['x', 'y']);
             // The formula editor colours the range, and its highlight reads it.
             expect(functionHTMLGenerate(`=SUM(${label})`)).toContain('sheet-formula-functionrange-cell');

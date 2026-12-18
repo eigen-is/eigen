@@ -171,12 +171,10 @@ function listOf(value1: string, several: boolean): DataValidationRule {
 
 // What is wrong with the values a rule compares against, such as a text to include that is empty or a range that ends
 // below its start, or undefined when the rule can be saved.
-export function validationValueProblem({ type, type2, value1, value2 }: DataValidationRule): string | undefined {
+function validationValueProblem({ type, type2, value1, value2 }: DataValidationRule): string | undefined {
     const { both, number, length, text, date, order, dateOrder } = VALUE_REFUSALS;
     const values = type2 === 'between' || type2 === 'notBetween' ? [value1, value2] : [value1];
     switch (type) {
-        case 'dropdown':
-            return value1 ? undefined : 'The drop-down list option cannot be empty';
         case 'checkbox':
             return value1 && value2 ? undefined : both;
         case 'text_content':

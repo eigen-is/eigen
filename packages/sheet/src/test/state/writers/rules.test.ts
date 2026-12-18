@@ -1,23 +1,21 @@
-// The rule writers in the editor's terms: a validation rule put on cells or taken off, a tick box, a conditional format
+// The rule writers in the editor's terms: a validation rule put on cells, a tick box, a conditional format
 // saved or moved, and rules deleted. Each batch is read as the wire reads it and landed on the workbook the context reads.
 
 import { describe, expect, test } from 'bun:test';
+import type { DataValidationRule } from '@workspace/lib/sheets';
 import { MAX_RULE_RANGES } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../../state/context';
-import {
-    deleteRules,
-    insertTickBox,
-    moveRule,
-    removeValidation,
-    saveConditionRule,
-    saveValidation,
-    setValidation,
-} from '../../../state/writers/rules';
+import type { Apply } from '../../../state/session';
+import { deleteRules, insertTickBox, moveRule, saveConditionRule, saveValidation } from '../../../state/writers/rules';
 import { writerGrid } from '../factories/writer-grid';
 
 const valuesDown = (sheet: Sheet, c: number, rows: number) => Array.from({ length: rows }, (_, r) => sheet.value(r, c));
+
+// A new rule on one range of the current sheet.
+const putRule = (ctx: Context, apply: Apply, rect: Rect, rule: DataValidationRule) =>
+    saveValidation(ctx, apply, ctx.currentSheetId, crypto.randomUUID(), [rect], rule);
 
 describe('a validation rule', () => {
     const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
@@ -31,8 +29,8 @@ describe('a validation rule', () => {
 
     test('is stored once over its range, whatever its size, and goes last', () => {
         const { ctx, apply, batches } = writerGrid({});
-        setValidation(ctx, apply, [0, 1, 1_048_575, 1], list);
-        setValidation(ctx, apply, [0, 3, 0, 3], number);
+        putRule(ctx, apply, [0, 1, 1_048_575, 1], list);
+        putRule(ctx, apply, [0, 3, 0, 3], number);
         expect(rules(ctx)).toEqual([
             ['dropdown', [[0, 1, 1_048_575, 1]]],
             ['number', [[0, 3, 0, 3]]],
@@ -42,8 +40,8 @@ describe('a validation rule', () => {
 
     test('takes its cells out of the rules they had, and drops a rule left with none', () => {
         const { ctx, apply } = writerGrid({});
-        setValidation(ctx, apply, [0, 0, 9, 0], list);
-        setValidation(ctx, apply, [3, 0, 3, 0], number);
+        putRule(ctx, apply, [0, 0, 9, 0], list);
+        putRule(ctx, apply, [3, 0, 3, 0], number);
         expect(rules(ctx)).toEqual([
             [
                 'dropdown',
@@ -54,7 +52,7 @@ describe('a validation rule', () => {
             ],
             ['number', [[3, 0, 3, 0]]],
         ]);
-        setValidation(ctx, apply, [0, 0, 9, 0], number);
+        putRule(ctx, apply, [0, 0, 9, 0], number);
         expect(rules(ctx)).toEqual([['number', [[0, 0, 9, 0]]]]);
     });
 
@@ -62,8 +60,7 @@ describe('a validation rule', () => {
         const split = (count: number) => {
             const ranges: Rect[] = Array.from({ length: count }, (_, at) => [2 * at, 0, 2 * at, 2]);
             const made = writerGrid({ records: { validation: { v: { ranges, order: 'a0', rule: list } } } });
-            removeValidation(made.ctx, made.apply, [0, 1, 2 * count, 1]);
-            setValidation(made.ctx, made.apply, [0, 1, 2 * count, 1], number);
+            putRule(made.ctx, made.apply, [0, 1, 2 * count, 1], number);
             return made;
         };
         const fits = split(MAX_RULE_RANGES / 2);
@@ -80,18 +77,9 @@ describe('a validation rule', () => {
         expect(past.ctx.warning).toBe('This would split a validation rule into too many ranges.');
     });
 
-    test('is taken off its cells, and a removal over no rule writes nothing', () => {
-        const { ctx, apply, batches } = writerGrid({});
-        setValidation(ctx, apply, [0, 0, 4, 1], number);
-        removeValidation(ctx, apply, [0, 1, 4, 1]);
-        expect(rules(ctx)).toEqual([['number', [[0, 0, 4, 0]]]]);
-        removeValidation(ctx, apply, [0, 5, 4, 5]);
-        expect(batches).toHaveLength(2);
-    });
-
     test('a tick box seeds its unchecked value into the empty cells the sheet uses only, keeping what cells hold', () => {
         const { ctx, apply, sheet } = writerGrid({ cells: { A1: true, A3: 'note', B4: 1 } });
-        setValidation(ctx, apply, [0, 0, 1_048_575, 2], tick);
+        putRule(ctx, apply, [0, 0, 1_048_575, 2], tick);
         expect(valuesDown(sheet(), 0, 5)).toEqual([true, false, 'note', false, null]);
         expect(valuesDown(sheet(), 1, 5)).toEqual([false, false, false, 1, null]);
         expect(valuesDown(sheet(), 2, 1)).toEqual([null]);
@@ -99,15 +87,15 @@ describe('a validation rule', () => {
 
     test('a tick box seeds no cell a merge covers, only its top-left', () => {
         const { ctx, apply, sheet } = writerGrid({ cells: { B1: 1, C6: 2 }, merges: ['B2:C4'] });
-        setValidation(ctx, apply, [0, 1, 5, 2], tick);
+        putRule(ctx, apply, [0, 1, 5, 2], tick);
         expect(valuesDown(sheet(), 1, 6)).toEqual([1, false, null, null, false, false]);
         expect(valuesDown(sheet(), 2, 6)).toEqual([false, null, null, null, false, 2]);
     });
 
     test('a rule of another type seeds nothing, and neither does a tick box over cells that all hold a value', () => {
         const { ctx, apply, batches } = writerGrid({ cells: { A1: 1, A2: 2 } });
-        setValidation(ctx, apply, [0, 0, 3, 0], number);
-        setValidation(ctx, apply, [0, 0, 1, 0], tick);
+        putRule(ctx, apply, [0, 0, 3, 0], number);
+        putRule(ctx, apply, [0, 0, 1, 0], tick);
         expect(batches.map((ops) => ops.map(({ kind }) => kind))).toEqual([['record'], ['record', 'record']]);
     });
 

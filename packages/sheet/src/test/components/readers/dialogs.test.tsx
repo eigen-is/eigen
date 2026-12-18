@@ -1,5 +1,4 @@
-// The dialogs read the book they open over: Custom sort names columns by the header row's text, Data validation opens
-// on the focus cell's rule, Row height on the rows' shared size, the link dialog lists the book's sheets in tab order,
+// The dialogs read the book they open over: Custom sort names columns by the header row's text, Row height on the rows' shared size, the link dialog lists the book's sheets in tab order,
 // Split text asks before it overwrites a value, the custom formats open on the anchor cell's format and value, a list
 // ticks the values the cell holds, and the filter menu opens on the column's saved condition and offers no color to
 // filter by until a rule's colors are worked out, then offers them while it is open.
@@ -12,7 +11,6 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const { renderSheetDialog } = await import('../sheet-dialog');
 const { CustomSort } = await import('../../../components/CustomSort');
-const { DataValidation } = await import('../../../components/DataValidation');
 const { DropdownList } = await import('../../../components/DataValidation/DropdownList');
 const { ResizeDialog } = await import('../../../components/ResizeDialog');
 const { LinkEditDialog } = await import('../../../components/LinkEditCard/LinkEditDialog');
@@ -59,16 +57,6 @@ test('Custom sort names a column by its value where the format shows none', asyn
     );
     await tickHeaderRow();
     expect(sortBy()).toBe('7');
-});
-
-test("Data validation opens on the focus cell's rule", async () => {
-    const dialog = await open(
-        createElement(DataValidation),
-        { records: { validation: { 's1/v': { ranges: [[0, 1, 9, 1]], order: 'a0', rule: LIST } } } },
-        { selections: [B3] },
-    );
-    expect(dialog.field('Cell range').value).toBe('B3');
-    expect(dialog.field('Options').value).toBe('Red,Green,Blue');
 });
 
 test("Row height opens on the selected rows' shared size", async () => {

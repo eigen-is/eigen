@@ -8,7 +8,6 @@ import {
     newValidationDraft,
     validationDraft,
     validationRule,
-    validationValueProblem,
 } from '../../../state/modules/validation-draft';
 import type { SheetSpec } from '../../book';
 import { workbookOf } from '../../book';
@@ -145,7 +144,6 @@ describe('a drop-down', () => {
     });
 });
 
-// The dialog checks its draft with validationValueProblem, and the editor gets the same words through validationRule.
 describe('a refusal', () => {
     test('of the ranges comes first', () => {
         expect(ruleOf({ ranges: 'foo', options: [] })).toEqual({
@@ -177,11 +175,6 @@ describe('a refusal', () => {
     ];
     test.each(refusals)('of %s %s "%s" "%s"', (type, type2, value1, value2, message) => {
         expect(ruleOf({ type, type2, value1, value2 })).toEqual(refused(message));
-    });
-
-    test('of a list with no options keeps the words of the dialog there', () => {
-        expect(validationValueProblem(listRule(''))).toBe('The drop-down list option cannot be empty');
-        expect(validationValueProblem(listRule('Red,Green'))).toBeUndefined();
     });
 });
 
