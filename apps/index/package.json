@@ -12,7 +12,6 @@
     "test": "bun run scripts/build-content.ts && bun test --isolate"
   },
   "dependencies": {
-    "@tanstack/react-hotkeys": "^1.0.1",
     "@workspace/lib": "workspace:*",
     "@workspace/ui": "workspace:*",
     "markdown-it": "^14.3.4",
