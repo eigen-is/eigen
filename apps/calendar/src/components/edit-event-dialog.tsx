@@ -1,13 +1,13 @@
-// The Edit event dialog: every field of an existing event and its guests. Its save asks what a save of an event asks,
-// such as which dates of a repeating event it changes, and sends what the user changed; a move to another calendar is
-// one call for the whole series, and says first what that means when it reaches past the series' own guests. An
-// invitation from someone else only lets you pick its calendar. The event's detail column mounts it anew for each
-// opening. A field shows what the user changed, else the event as it is now, so a refetch moves only what nobody touched.
+// The Edit event dialog: every field of an existing event and its guests. Its save sends only what the user changed,
+// after what a save of an event asks, such as which dates of a repeating event it changes or what a move to another
+// calendar does, and a Save with nothing changed just closes. An invitation from someone else only lets you pick its
+// calendar. The event's detail column mounts it anew for each opening. A field shows what the user changed, else the
+// event as it is now, so a refetch moves only what nobody touched.
 
 import { useAuth } from '@workspace/lib/auth';
 import {
+    addDays,
     isAttendee,
-    isSeriesOccurrence,
     toLocalDateString,
     useCalendarOptions,
     useCalendars,
@@ -17,7 +17,6 @@ import {
 import type { Attendee, CalendarEventOccurrence, EventChanges } from '@workspace/lib/types/calendar';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { AttendeeList } from '@workspace/ui/components/calendar';
-import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { useState } from 'react';
 import { AttendeeEditor, useGuestInput } from './attendee-editor';
@@ -50,15 +49,11 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const calendarOptions = useCalendarOptions(viewerId, calendars, sharedCalendars);
 
     // The fields live here, not in a child that mounts with the dialog as New event's do. Edit event hides behind the
-    // save's questions or the move warning, and a cancel there brings it back with the edits still in it.
+    // save's questions, and a cancel there brings it back with the edits still in it.
     const [typed, setTyped] = useState<TypedFields>({});
-    const [showMoveConfirm, setShowMoveConfirm] = useState(false);
 
     // A refused save goes back to the form the toast says to check.
-    const held = useHeldEtag(event.etag, Object.keys(typed).length > 0, () => {
-        setShowMoveConfirm(false);
-        saveSteps.cancel();
-    });
+    const held = useHeldEtag(event.etag, Object.keys(typed).length > 0, () => saveSteps.cancel());
     const saveSteps = useEventSaveSteps(event, ownerId, held);
 
     const times = typed.times ?? fieldTimes(event);
@@ -82,7 +77,6 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         typedGuests.map((guest) => serverAttendees.find((line) => isAttendee(guest, line)) ?? guest);
     const attendees = typed.attendees ? withReplies(typed.attendees) : serverAttendees;
     const guestInput = useGuestInput({ attendees, onChange: (value) => edit({ attendees: value }) });
-    const isPartOfSeries = isSeriesOccurrence(event);
     // An invitation from someone else is read-only except for which calendar holds the copy.
     const canSave = !event.invitation || calendarChanged;
 
@@ -96,11 +90,13 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         selectedCalKey !== currentCalKey ||
         guestInput.hasText;
 
-    // Where the save puts the event, and what of it the user changed, which is all an update sends. A guest the Save
-    // just added is in `typedGuests` before a render puts them in `typed`.
-    const saving = (typedGuests: readonly Attendee[] | undefined) => {
+    // Sends only what the user changed. A guest the Save just added is in `typedGuests` before a render puts them in
+    // `typed`, and nothing changed writes nothing.
+    const save = async () => {
+        const typedGuests = guestInput.commitGuests() ?? typed.attendees;
+        // An invitation's title is the organizer's, so its copy moves whatever the title holds.
+        if ((!event.invitation && !title.trim()) || typedGuests === false) return false;
         const { start, end } = buildEventTimes(times);
-        const guests = typedGuests && withReplies(typedGuests);
         const opened = fieldTimes(event);
         const fields = {
             title: title.trim(),
@@ -120,56 +116,18 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
             ...(fields.description !== event.description && { description: fields.description }),
             ...(fields.location !== event.location && { location: fields.location }),
             ...(timesDiffer(times, opened) && when),
-            ...(guests && { data: { attendees: guests } }),
+            ...(typedGuests && { data: { attendees: withReplies(typedGuests) } }),
         };
-        return { startTime: start, changes };
-    };
-
-    // A move takes the whole series, and to another owner it is a new event there, so the user hears first what that
-    // does beyond the move itself.
-    const crossHomeMove = calendarChanged && !!selectedCal && selectedCal.ownerId !== ownerId;
-    const moveNotes = (typedGuests: readonly Attendee[] | undefined) => [
-        ...(crossHomeMove && event.invitation
-            ? ['It becomes your own event there: the invitation loses its link, and the organizer sees a decline.']
-            : []),
-        ...(crossHomeMove && !event.invitation && attendees.length
-            ? ['It becomes a new event there: its guests are told it was cancelled and get a new invitation.']
-            : []),
-        ...(isPartOfSeries && Object.keys(saving(typedGuests).changes).length > 0
-            ? ['Your changes apply to every date of the series.']
-            : []),
-    ];
-
-    const submit = async (typedGuests: readonly Attendee[] | undefined): Promise<false | undefined> => {
-        const { startTime, changes } = saving(typedGuests);
         if (!calendarChanged && Object.keys(changes).length === 0) return;
         const saved = await saveSteps.save(changes, calendarChanged ? selectedCal : undefined);
         if (saved === false) return false;
-        onSaved({ occurrence: event, saved, startTime });
+        onSaved({ occurrence: event, saved, startTime: start });
     };
 
     return (
         <>
-            <FormDialog
-                open={open && !saveSteps.asking && !showMoveConfirm}
-                onOpenChange={onOpenChange}
-                title="Edit event"
-            >
-                <FormDialogForm
-                    changed={changed}
-                    submitLabel="Save"
-                    readOnly={!canSave}
-                    onSubmit={async () => {
-                        const guests = guestInput.commitGuests() ?? typed.attendees;
-                        // An invitation's title is the organizer's, so its copy moves whatever the title holds.
-                        if ((!event.invitation && !title.trim()) || guests === false) return false;
-                        if (calendarChanged && moveNotes(guests).length > 0) {
-                            setShowMoveConfirm(true);
-                            return false;
-                        }
-                        return submit(guests);
-                    }}
-                >
+            <FormDialog open={open && !saveSteps.asking} onOpenChange={onOpenChange} title="Edit event">
+                <FormDialogForm changed={changed} submitLabel="Save" readOnly={!canSave} onSubmit={save}>
                     {event.invitation && (
                         <p className="text-xs text-muted-foreground">
                             You were invited to this event. Only the organizer can change its details.
@@ -202,18 +160,6 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
             </FormDialog>
 
             {saveSteps.dialogs}
-
-            <ConfirmDialog
-                open={showMoveConfirm && !saveSteps.asking}
-                onOpenChange={setShowMoveConfirm}
-                title={crossHomeMove ? 'Move to another calendar owner?' : 'Move to another calendar?'}
-                description={moveNotes(typed.attendees).join(' ')}
-                confirmText="Move"
-                onConfirm={async () => {
-                    // Edit event is hidden behind the warning, so the move's save closes it too.
-                    if ((await submit(typed.attendees)) !== false) onOpenChange(false);
-                }}
-            />
         </>
     );
 }
@@ -231,14 +177,13 @@ function fieldTimes(event: CalendarEventOccurrence): EventFieldTimes {
             endTime: toTimeString(event.endTime),
         };
     }
-    const utcDay = (date: Date) =>
-        toLocalDateString(new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+    const utcDay = (date: Date) => new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
     return {
         allDay,
         rrule,
-        startDate: utcDay(event.startTime),
+        startDate: toLocalDateString(utcDay(event.startTime)),
         startTime: '00:00',
-        endDate: utcDay(new Date(event.endTime.getTime() - 86400_000)),
+        endDate: toLocalDateString(addDays(utcDay(event.endTime), -1)),
         endTime: '00:00',
     };
 }

@@ -1,8 +1,8 @@
 // The questions a save of an event asks before its one write, which Edit event and a drop in a calendar view share:
-// which dates of a series it changes, then whether to send update emails when guests of those dates hear of it. Cancel
-// at either writes nothing. The write names the series and the date the user opened, and sends only what changed, for
-// the server to apply at that scope. A move to another calendar is always the whole series, so it asks only the
-// second. The host holds the etag it answers to and decides what a refusal does.
+// what a move to another calendar does beyond the move, which dates of a series it changes, then whether to send update
+// emails when guests of those dates hear of it. Cancel at any writes nothing. The write names the series and the date
+// the user opened and sends only what changed, for the server to apply at that scope; a move is the whole series. The
+// host holds the etag it answers to and decides what a refusal does.
 
 import {
     isAttendee,
@@ -26,17 +26,23 @@ import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import type { ReactNode } from 'react';
 import { RecurringActionDialog } from '../recurring-action-dialog';
 
-// `scope` is null until the user picks one, and stays null for an event that doesn't repeat. A move names its target.
-type Question = {
+// `scope` is null until the user picks one, and stays null for an event that doesn't repeat. A move names its target,
+// and `notes` say what it does beyond the move.
+type Write = {
     changes: EventChanges;
     scope: RecurrenceScope | null;
     target?: CalendarOption;
+    notes: readonly string[];
+};
+type Question = Write & {
+    step: 'move' | 'scope' | 'send';
     answer: (saved: CalendarEvent | false) => void;
+    answered: Promise<CalendarEvent | false>;
 };
 
 type EventSaveSteps = {
     // Resolves once written, with the stored event, or false when the user cancelled a question. With a `target` it
-    // moves the event there; another owner's has asked its host's own question already.
+    // moves the event there.
     save: (changes: EventChanges, target?: CalendarOption) => Promise<CalendarEvent | false>;
     asking: boolean;
     cancel: () => void;
@@ -44,19 +50,18 @@ type EventSaveSteps = {
     dialogs: ReactNode;
 };
 
-export function useEventSaveSteps(event: CalendarEventOccurrence, ownerId: string, held: HeldEtag): EventSaveSteps {
+// Whether a write at `scope` tells anyone: the server tells every guest of the dates it changes, before and after it,
+// but the calendar's owner, or on a team's calendar the organizer. The opened date's guests hear every scope.
+export function useMailsGuests(
+    event: CalendarEventOccurrence,
+    ownerId: string,
+): (changes: EventChanges, scope: RecurrenceScope | null) => boolean {
     const me = useMyCalendarPerson();
-    const updateEvent = useUpdateEvent(ownerId);
-    const moveEvent = useMoveEvent(ownerId);
     // A date with its own guest list holds the series' list only on the series' own row.
     const { data: series } = useEvent(ownerId, event.calendarId, event.parentEventId);
-    const { open, value: question, setOpen, openDialog } = useDialogValue<Question>();
-    const repeats = isSeriesOccurrence(event);
 
-    // The server tells every guest of the dates the save changes, before and after it, but the calendar's owner, or on
-    // a team's calendar the organizer. The opened date's guests hear every scope, since it changes at each.
-    const mailsGuests = (changes: EventChanges, scope: RecurrenceScope | null) => {
-        // A series not loaded, or failed to, may have guests, so the save asks.
+    return (changes, scope) => {
+        // A series not loaded, or failed to, may have guests.
         if (scope !== 'this' && event.parentEventId && !series) return true;
         const owner = ownerId === me.ref ? me : { ref: parseReference(ownerId)?.ref };
         const self = parseOwnerId(ownerId).type === 'team' ? (event.data?.organizer ?? me) : owner;
@@ -67,9 +72,35 @@ export function useEventSaveSteps(event: CalendarEventOccurrence, ownerId: strin
         ];
         return told.some((guest) => !isAttendee(guest, self));
     };
+}
+
+export function useEventSaveSteps(event: CalendarEventOccurrence, ownerId: string, held: HeldEtag): EventSaveSteps {
+    const updateEvent = useUpdateEvent(ownerId);
+    const moveEvent = useMoveEvent(ownerId);
+    const mailsGuests = useMailsGuests(event, ownerId);
+    const { open, value: question, setOpen, openDialog } = useDialogValue<Question>();
+    const repeats = isSeriesOccurrence(event);
+
+    // A move to another owner is a new event there, so the user hears first what each side is told.
+    const moveNotes = (changes: EventChanges, target: CalendarOption, scope: RecurrenceScope | null) => {
+        const crossHome = target.ownerId !== ownerId;
+        return [
+            ...(crossHome && event.invitation
+                ? ['It becomes your own event there: the invitation loses its link, and the organizer sees a decline.']
+                : []),
+            ...(crossHome && !event.invitation && mailsGuests(changes, scope)
+                ? ['It becomes a new event there: its guests are told it was cancelled and get a new invitation.']
+                : []),
+            ...(repeats && Object.keys(changes).length > 0 ? ['Your changes apply to every date of the series.'] : []),
+        ];
+    };
+
+    // A move to another owner asks no send question: its notes said what each side hears.
+    const sends = ({ changes, scope, target }: Write) =>
+        (!target || (target.ownerId === ownerId && Object.keys(changes).length > 0)) && mailsGuests(changes, scope);
 
     // The one write, at a scope or, for an event that doesn't repeat, null, or the move to `target`.
-    const write = ({ changes, scope, target }: Omit<Question, 'answer'>) =>
+    const write = ({ changes, scope, target }: Write) =>
         held.saveHeld(() => {
             const at = { calendarId: event.calendarId, id: event.parentEventId || event.id, etag: held.heldEtag };
             const occurrence = scope && { occurrence: event.occurrenceDate };
@@ -84,6 +115,14 @@ export function useEventSaveSteps(event: CalendarEventOccurrence, ownerId: strin
                 : updateEvent.mutateAsync({ ...at, ...(scope && { scope, ...occurrence }), ...changes });
         });
 
+    // After the move or scope question, the send question or the write. The answered dialog waits for the save's
+    // answer, since its own close afterwards is a cancel.
+    const next = async (asked: Question) => {
+        if (!sends(asked)) return asked.answer(await write(asked));
+        openDialog({ ...asked, step: 'send' });
+        await asked.answered;
+    };
+
     const cancel = () => {
         setOpen(false);
         question?.answer(false);
@@ -94,32 +133,39 @@ export function useEventSaveSteps(event: CalendarEventOccurrence, ownerId: strin
 
     return {
         save: (changes, target) => {
-            const scope = target && repeats ? 'all' : null;
-            const asks = target
-                ? target.ownerId === ownerId && Object.keys(changes).length > 0 && mailsGuests(changes, scope)
-                : repeats || mailsGuests(changes, null);
-            if (!asks) return write({ changes, scope, target });
-            return new Promise((answer) => openDialog({ changes, scope, target, answer }));
+            const scope = target && repeats ? ('all' as const) : null;
+            const saving = { changes, scope, target, notes: target ? moveNotes(changes, target, scope) : [] };
+            const step = saving.notes.length ? 'move' : repeats && !scope ? 'scope' : sends(saving) && 'send';
+            if (!step) return write(saving);
+            const { promise, resolve } = Promise.withResolvers<CalendarEvent | false>();
+            openDialog({ ...saving, step, answer: resolve, answered: promise });
+            return promise;
         },
         asking: open,
         cancel,
         dialogs: question && (
             <>
+                <ConfirmDialog
+                    open={open && question.step === 'move'}
+                    onOpenChange={closed}
+                    title={
+                        question.target?.ownerId === ownerId
+                            ? 'Move to another calendar?'
+                            : 'Move to another calendar owner?'
+                    }
+                    description={question.notes.join(' ')}
+                    confirmText="Move"
+                    size={question.notes.length > 1 ? 'lg' : 'sm'}
+                    onConfirm={() => next(question)}
+                />
                 <RecurringActionDialog
-                    open={open && repeats && !question.scope}
+                    open={open && question.step === 'scope'}
                     onOpenChange={closed}
                     title="Edit recurring event"
-                    onConfirm={async (scope) => {
-                        if (!mailsGuests(question.changes, scope)) {
-                            question.answer(await write({ ...question, scope }));
-                            return;
-                        }
-                        openDialog({ ...question, scope });
-                        return false;
-                    }}
+                    onConfirm={(scope) => next({ ...question, scope })}
                 />
                 <ConfirmDialog
-                    open={open && (!repeats || !!question.scope)}
+                    open={open && question.step === 'send'}
                     onOpenChange={closed}
                     title="Send update emails to guests?"
                     description="Your guests will get the event's new time."

@@ -5,11 +5,12 @@
 // occurrence asks which events the change applies to, every date offers every scope, and each scope is one update of
 // the series that names the date and sends only what was typed, and a rule only when the user picked one. A save that
 // mails guests asks first, for the guests of the dates it changes, the saver among them on another person's calendar,
-// and Cancel at either question sends nothing and brings back the form. A move is one call with what was typed, for the
-// whole series: a move to another owner says first what it does, one with edits on a series date says they reach every
-// date, one that mails guests asks first, and each closes Edit event once its save is done. A failed move is retried as
-// one call. Copying an invitation's guests saves nothing. A save hands back what the server stored and where the
-// occurrence starts now. An emptied date keeps the form and its old date.
+// and Cancel or Escape at either question sends nothing and brings back the form, while a double click on Send or Move
+// sends once. A move is one call with what was typed, for the whole series: a move to another owner says first what it
+// does, also from a date without guests of a series that may have them, one with edits on a series date says they reach
+// every date, one that mails guests asks first, and each closes Edit event once its save is done. A failed move is
+// retried as one call. Copying an invitation's guests saves nothing. A save hands back what the server stored and where
+// the occurrence starts now. An emptied date keeps the form and its old date.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
@@ -538,6 +539,38 @@ test('Cancel on the recurring choice sends nothing and brings back the form as i
     expect(onOpenChange).not.toHaveBeenCalled();
 });
 
+test.each([
+    ['the recurring choice', standup],
+    ['the guest question', { ...dentist, data: guests }],
+])('Escape on %s sends nothing and brings back the form as it was typed', async (_, event) => {
+    await open(event);
+    await type(titleField(), 'At nine');
+    await save();
+    await pressEscape();
+    await settle();
+    expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+    expect(dialogTitles()).toEqual(['Edit event']);
+    expect(titleField().value).toBe('At nine');
+    expect(button('Save').getAttribute('aria-busy')).toBeNull();
+    expect(onOpenChange).not.toHaveBeenCalled();
+});
+
+test.each(['Send', 'Move'])('a double click on %s makes one request', async (label) => {
+    let finish = () => {};
+    const answer = new Promise<void>((resolve) => (finish = resolve));
+    updateEvent.mutateAsync.mockImplementation(() => answer.then(() => ({ etag: '2' })));
+    moveEvent.mutateAsync.mockImplementation(() => answer.then(() => ({ etag: '2' })));
+    await open({ ...dentist, data: guests }, label === 'Move' ? 'u2' : session.user.id);
+    await type(titleField(), 'Dentist at nine');
+    await save();
+    await click(label);
+    await click(label);
+    await act(async () => finish());
+    await settle();
+    expect(updateEvent.mutateAsync.mock.calls.length + moveEvent.mutateAsync.mock.calls.length).toBe(1);
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
 const ada = guests.attendees[0];
 const bea = { email: 'bea@example.org', status: 'accepted' as const, role: 'required' as const };
 
@@ -702,6 +735,21 @@ test("a move to another owner's calendar asks first, and Move saves it in one ca
     expect(idle.mutateAsync).not.toHaveBeenCalled();
     expect(deleteEvent.mutateAsync).not.toHaveBeenCalled();
     expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+// A date without guests may belong to a series with them, who hear of a move to another owner as a cancellation.
+test.each([
+    ['has guests', { data: { ...standup, data: guests } }],
+    ['has not loaded', noMaster],
+])('a move to another owner from a date without guests asks first when its series %s', async (_, series) => {
+    master = series;
+    await open(edited, 'u2');
+    await save();
+    expect(dialogTitles()).toEqual(['Move to another calendar owner?']);
+    await click('Cancel');
+    await settle();
+    expect(moveEvent.mutateAsync).not.toHaveBeenCalled();
+    expect(dialogTitles()).toEqual(['Edit event']);
 });
 
 test('a move that failed is retried as one call, into the calendar picked since', async () => {
