@@ -59,7 +59,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Integrations in Space** — your username and app passwords come first, once for every app, and the server addresses for calendar, contacts, mail and files follow, each on one line with more room
 - **Settings in Admin** — a thick line and a clear title above each group, each setting on one row as in Space, every switch at the right and plain sentences instead of colored boxes, also in a contact's edit form. **Reset** and **Save** are always there. **Guest access** and **Onboarding** have fewer groups, and the web address and mail domain are under **Server**
 - **Recovery codes** — the sign-in page calls them that too, where it said backup codes
-- **App passwords** — mail, calendar, contacts and file apps sign in with an app password only, also without 2FA. One that still uses your main password needs an app password from **Integrations** in Space
+- **App passwords** — mail, calendar, contacts and file apps sign in with an app password only, also without 2FA. An app that still uses your main password needs an app password from **Integrations** in Space
 - **Large drives** — lists such as All docs or All images, search, sorting a big folder by name and moving or trashing a big folder are several times faster on a drive with many files
 - **Deleting on S3 storage** — deleting a big folder for good removes its files a thousand at a time, instead of one request per file
 - **Team drives in large organizations** — a change in a team drive no longer reads the whole team. Uploading 1,000 files to a team of 10,000 people no longer takes over a minute
@@ -146,7 +146,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Restarting or updating the server** — what someone is doing at that moment, such as moving mail or uploading a file, finishes first if it takes under 10 seconds, where it could fail with an error
 - **Guest sign-in codes** — the limits on asking for a code no longer keep every email address and internet address in server memory for good
 - **Setting 2FA up again** — every browser you once ticked **Trust this device** in asks for the code at its next sign-in. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Mail apps after a sign-out** — a password reset or change, a deleted app password or turning on 2FA disconnects connected mail apps, so one that lost its way in can't keep reading. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Mail apps after a sign-out** — a password reset, a deleted app password, and Admin's **Sign out everywhere** and **Deactivate** disconnect connected mail apps, so one that lost its way in can't keep reading. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Trusted browsers after a password reset** — every browser ticked **Trust this device** asks for the 2FA code again. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Connected mail apps on a restore** — restoring an account from a backup disconnects its mail apps, so they reconnect to the restored mailbox
 - **Paste from a menu** — in Docs, Slides and Vector it says to press ⌘V or Ctrl+V when the browser blocks it, where nothing happened. In Slides and Vector it also pastes a copied picture

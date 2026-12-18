@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, members, users, roles, password, two-factor, sessions, deactivate]
 related: [admin/teams, admin/guests]
 order: 20
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 Members are the people with full accounts on your Eigen server. You manage them from the [**Users**](/admin/users) page in Admin, as an admin or the owner. Most of what you do starts in a member's detail panel: click their name to open it.
@@ -66,7 +66,7 @@ When a member loses a phone or laptop, end every session they have, and keep the
 1. In the member's detail panel, under **Sign-in**, click **Sign out everywhere**.
 2. Click **Sign out everywhere** to confirm.
 
-The person is signed out in every browser, and their [app passwords](/support/connect/app-passwords) stop working. Their password, 2FA, and single sign-on stay as they are, so they can sign in again with them. To keep them out, [deactivate them](#deactivate-a-member) instead.
+The person is signed out in every browser, and their [app passwords](/support/connect/app-passwords) stop working. Their password, 2FA, and single sign-on stay as they are, so they can sign in to Eigen in a browser again. Their mail, calendar, and file apps need a new app password. To keep them out, [deactivate them](#deactivate-a-member) instead.
 
 ## Deactivate a member
 
