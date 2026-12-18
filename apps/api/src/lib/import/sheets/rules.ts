@@ -383,7 +383,7 @@ function mapDataValidation(
     };
 
     if (type === 'dropdown') {
-        // type2 '' is the dialog's single-select, as an Excel dropdown always is.
+        // type2 '' lets a person pick one option, as an Excel dropdown always does.
         const source = listSource(formula1);
         if (source === null) return undefined;
         rule.value1 = source;
@@ -394,8 +394,8 @@ function mapDataValidation(
     const type2 = (type === 'date' ? DV_DATE_OPERATOR : DV_OPERATOR).get(operator);
     if (!type2) return undefined;
     rule.type2 = type2;
-    // A literal: a whole number or length to its integer, a date serial to the YYYY-MM-DD
-    // the engine's validateCellData parses. A reference has no literal to validate against, so the rule goes.
+    // A literal: a whole number or length to its integer, a date serial to the YYYY-MM-DD the editor's check reads.
+    // A reference has no literal to validate against, so the rule goes.
     const operand = (text: string | undefined): string | null => {
         if (text === undefined) return null;
         if (type === 'date') {
