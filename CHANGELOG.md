@@ -13,7 +13,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Fixed
 
 - **Typing after a link** — wherever you format text, such as in Docs, Mail, Stickies and Drive's Markdown editor, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
-- **Shortcuts in Sheets on other keyboard layouts** — a shortcut goes by the letter you type, so Ctrl+Y redoes on a German keyboard and no longer undoes
+- **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Y redoes instead of undoing
 
 ## [0.5.2] - 2026-12-18
 

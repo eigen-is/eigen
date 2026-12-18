@@ -209,7 +209,7 @@ File › Print and ⌘P print the PDF export, as Google prints from a PDF, becau
 
 The server prints what it has stored. So a tab that is offline or holds edits the server hasn't acknowledged ([COLLAB.md](COLLAB.md#unacknowledged-edits-guard-the-tab)) prints in the browser instead, through `printDocument`, and so do a blocked tab and a failed export, such as the 501 of a server without WeasyPrint ([EXPORT.md](EXPORT.md#weasyprint-fetches-only-data-uris)). A toast says the headers and footers are left out, and a tab opened for a PDF that failed closes again. `printDocument` (through `printElement` in `packages/ui/src/lib/print-element.ts`) clones the `[data-document]` element and prints that clone once `document.fonts.ready` resolves and each of its images has decoded or three seconds have passed, because print draws a character whose font slice is still loading in the fallback, and a lazy image may never decode.
 
-`EigenApp` binds ⌘P on the document to `printDocument`, for every app. The docs toolbar binds its own on `<html>`. The library runs an element's hotkeys before the document's, and the first one stops the event. Two bindings on one target would both fire, and the hotkey library's `replace` would drop the global one for good once the editor unmounts. `editor-toolbar.test.tsx` pins both.
+`EigenApp` binds ⌘P on the document to `printDocument`, for every app. The docs toolbar binds its own on `<html>`. The hotkey library listens for both on the document, but runs an element's hotkeys before the document's own and skips those once the event is stopped, which a hotkey does by default. Two bindings on one target would both fire. `editor-toolbar.test.tsx` pins both.
 
 ## A page number is a field whose text is # and whose chip names its kind
 
