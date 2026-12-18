@@ -377,7 +377,9 @@ const MODIFIERS = [
     ['Ctrl', { ctrlKey: true }],
 ] as const;
 
-const CHOICE = '[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"]';
+// Not a toggle group's item, which Enter picks.
+const CHOICE =
+    '[role="radio"]:not([data-slot="toggle-group-item"]), [role="checkbox"], input[type="radio"], input[type="checkbox"]';
 const MESSAGE = '[data-slot="field-error"]';
 const ONE_LINE_TYPES = new Set(['text', 'search', 'url', 'tel', 'email', 'password', 'number']);
 
