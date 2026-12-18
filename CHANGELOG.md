@@ -126,7 +126,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Moving a repeating event in Calendar** — occurrences you changed or deleted on their own move along with the series, for you and your guests, where they stayed on the old day
 - **This and following events in Calendar** — the new series keeps the right number of occurrences and the ones you changed after that date, and **Does not repeat** on a later occurrence makes it one event
 - **Guests of one occurrence** — they hear when that occurrence changes or is canceled, also when you change the whole series, and their answer names the occurrence as they saw it
-- **Saving a repeating event in Calendar** — every choice is offered on an occurrence you changed before, and **Edit event** asks **Send update emails to guests?** before it tells them, as a drag does
+- **Saving a repeating event in Calendar** — every choice is offered on an occurrence you changed before, and **Edit event** asks **Send update emails to guests?** before it tells them, as a drag does, and **Delete event** says when guests or the organizer are told
 - **Moving an event to someone else's calendar** — the whole event moves in one step, every occurrence included, and a move that failed halfway finishes when you try again, where it could leave occurrences behind
 - **Your own copy of a team's event** — when you change a team's event you are a guest of, the event in your own calendar changes too
 - **Invitations in Mail** — an invitation that doesn't list you, such as a forwarded one, stays an email and no longer lands on your calendar. A cancellation that names only other guests leaves your event in place.

@@ -43,7 +43,7 @@ On a repeating event, Calendar first asks which occurrences to move. If the even
 
 1. Click the event to open its details.
 2. Click **Delete event** (the trash icon) at the top of the panel.
-3. Confirm. For a repeating event, choose which occurrences to delete.
+3. Confirm. The question says so when guests are told the event was canceled, or when the organizer is told you declined. For a repeating event, choose which occurrences to delete.
 
 <div class="eigen-callout">
 
