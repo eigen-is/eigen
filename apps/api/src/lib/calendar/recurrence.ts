@@ -4,13 +4,7 @@
 // wall-clock arithmetic and the limits on a rule belong to the iCalendar layer.
 
 // Deep import (not the @workspace/lib/calendar barrel) to keep React out of the API module graph.
-import {
-    laterInZone,
-    localToUtc,
-    nthWeekdayOfMonth,
-    occurrenceDateToString,
-    seriesDay,
-} from '@workspace/lib/calendar/calendar-utils';
+import { localToUtc, nthWeekdayOfMonth, occurrenceDateToString } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import type { Options } from 'rrule';
 import { RRule, Weekday } from 'rrule';
@@ -21,7 +15,9 @@ import {
     computeOccurrenceTimes,
     DAY_MS,
     expandWallClock,
+    laterInZone,
     ruleYields,
+    seriesDay,
     wallClockDate,
     wallClockRule,
 } from '../ical/wall-clock';

@@ -555,7 +555,7 @@ function readResource(resource: ICAL.Component, triesRule: boolean): ReadResult 
                         let exEndTime: Date;
                         if (exAllDay) {
                             exStartTime = startOfDay(value);
-                            exEndTime = new Date(exStartTime.getTime() + 86400_000);
+                            exEndTime = new Date(exStartTime.getTime() + DAY_MS);
                         } else {
                             exStartTime = icalTimeToInstant(value, exdateTzid, tzid);
                             exEndTime = new Date(exStartTime.getTime() + (endTime.getTime() - startTime.getTime()));

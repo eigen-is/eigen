@@ -3,14 +3,21 @@
 // file of the new series with the edits that file takes. The event writes call it inside the write lock, and the
 // invitation receiver builds and patches a date of a series here too. It reads and writes nothing itself.
 
-import { guestKey, occurrenceDateToString, seriesDay } from '@workspace/lib/calendar/calendar-utils';
+import { guestKey, occurrenceDateToString } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent, RecurrenceScope } from '@workspace/lib/types/calendar';
 import type ICAL from 'ical.js';
 import { ApiError } from '../core';
 import { copyResource } from '../ical';
 import type { EventPatch, VEventEdit, WriteContext } from '../ical/ical-component';
 import type { RuleWalk } from '../ical/wall-clock';
-import { computeOccurrenceTimes, DAY_MS, fromWallClock, ruleYields, wallClockDate } from '../ical/wall-clock';
+import {
+    computeOccurrenceTimes,
+    DAY_MS,
+    fromWallClock,
+    ruleYields,
+    seriesDay,
+    wallClockDate,
+} from '../ical/wall-clock';
 import { eventForResource, validateEventInput } from './event-input';
 import { isSeriesMove, seriesMoves, shiftRRuleDays, truncateRRule } from './recurrence';
 import { dateOf } from './series';

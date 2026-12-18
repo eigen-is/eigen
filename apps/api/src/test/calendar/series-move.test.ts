@@ -2,10 +2,9 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
 import { shiftRRuleDays } from '../../lib/calendar/recurrence';
-import type { CreateEventRequest } from '../../lib/calendar/types';
+import type { CreateEventRequest, EventPatchRequest } from '../../lib/calendar/types';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
-import { computeOccurrenceTimes } from '../../lib/ical/wall-clock';
 import * as mailer from '../../lib/mailer/mailer';
 import type { User } from '../../lib/user';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
@@ -87,19 +86,11 @@ function series(o: Organizer, input: Partial<CreateEventRequest> = {}): Promise<
 }
 
 // One date set apart, at its own slot unless the input moves it.
-function except(o: Organizer, master: CalendarEvent, date: string, input: Partial<CreateEventRequest> = {}) {
-    return o.calendar.createEvent(
+function except(o: Organizer, master: CalendarEvent, date: string, input: EventPatchRequest = {}) {
+    return o.calendar.updateEvent(
         o.calendarId,
-        {
-            title: 'Renamed',
-            ...computeOccurrenceTimes(master, date),
-            allDay: master.allDay,
-            rrule: null,
-            timezone: master.timezone,
-            parentEventId: master.id,
-            recurrenceDate: date,
-            ...input,
-        },
+        master.id,
+        { scope: 'this', occurrence: date, title: 'Renamed', ...input },
         o.user,
     );
 }

@@ -1,6 +1,6 @@
 // Calendar time in a zone's wall clock: an RRULE read and expanded in local time, which keys it yields, an
-// occurrence's start from its key, and the `YYYY-MM-DD` key an override, an exclusion or an RSVP names an occurrence
-// by. Callers such as the iCalendar parser, the builder and the calendar store share it. It sits on the format side of
+// occurrence's start from its key, the day a series' rule counts from, and the `YYYY-MM-DD` key an override, an
+// exclusion or an RSVP names an occurrence by. Callers such as the iCalendar parser, the builder and the calendar store share it. It sits on the format side of
 // the one-way edge, so `calendar` imports `ical`, never the reverse.
 
 // Deep import (not the @workspace/lib/calendar barrel) to keep React out of the API module graph.
@@ -118,6 +118,22 @@ export function occurrenceStart(dtstart: Date, tz: string | null, rrule: string 
         earliest(rule.bysecond, stated.getUTCSeconds()),
     );
     return tz ? fromWallClock(wall, tz) : wall;
+}
+
+// The same clock time some days on in a zone, so a clock change between the two leaves the time as it was.
+export function laterInZone(instant: Date, tz: string, days: number): Date {
+    const { year, month, day, hour, minute, second } = utcToLocal(instant, tz);
+    return localToUtc(tz, year, month, day + days, hour, minute, second);
+}
+
+// The day the expander reads the rule in, as a UTC midnight so two of them subtract to whole days.
+export function seriesDay({
+    startTime,
+    allDay,
+    timezone,
+}: Pick<EventToBuild, 'startTime' | 'allDay' | 'timezone'>): Date {
+    const { year, month, day } = utcToLocal(startTime, allDay || !timezone ? 'UTC' : timezone);
+    return new Date(Date.UTC(year, month - 1, day));
 }
 
 export function fromWallClock(date: Date, tz: string): Date {

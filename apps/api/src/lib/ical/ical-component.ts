@@ -183,10 +183,10 @@ export function applyEdits(resource: ICAL.Component, edits: ReadonlyMap<string |
         const vevent = vevents.get(key);
         if (edit.kind === 'patch') {
             if (!vevent) throw new Error(`applyEdits: the resource holds no VEVENT for ${key ?? 'the master'}`);
-            const excluded = edit.moves ? takeExclusions(vevent, edit.moves) : [];
+            const excluded = edit.moves ? takeExclusions(vevent, edit.moves, heldFor) : [];
             changed = patchVEvent(resource, vevent, key === null, edit.patch, edit.ctx, raised) || changed;
             if (edit.moves?.size) {
-                refile(resource, vevent, edit.moves, { vevents, excluded }, heldFor, edit.ctx, raised);
+                for (const gone of refile(vevent, vevents, edit.moves, excluded, edit.ctx, raised)) replaced.add(gone);
                 changed = true;
             }
             continue;
@@ -744,43 +744,45 @@ function followMaster(
 }
 
 // Files each edited date, and each exclusion `takeExclusions` took out, again from the new master under the key `moves`
-// gives it, and drops one it gives none. A rewritten line is a scheduling change.
+// gives it, and returns the edited dates it gives none, which go. A rewritten line is a scheduling change.
 function refile(
-    resource: ICAL.Component,
     master: ICAL.Component,
+    vevents: ReadonlyMap<string | null, ICAL.Component>,
     moves: ReadonlyMap<string, string | null>,
-    { vevents, excluded }: { vevents: ReadonlyMap<string | null, ICAL.Component>; excluded: readonly Excluded[] },
-    heldFor: (key: string) => Revision,
+    excluded: readonly Excluded[],
     ctx: WriteContext,
     raised: number,
-): void {
+): ICAL.Component[] {
     // A message states the master's SEQUENCE, which is no revision of the dates it carries along.
     const own = { ...ctx, sequence: undefined };
-    const gone = new Set<ICAL.Component>();
+    const gone: ICAL.Component[] = [];
     for (const [key, to] of moves) {
         const vevent = vevents.get(key);
         if (!vevent) continue;
-        if (!to) gone.add(vevent);
+        if (!to) gone.push(vevent);
         else if (setProperty(vevent, occurrenceProperty('recurrence-id', master, to))) touch(vevent, own, raised);
     }
-    if (gone.size) keepSubcomponents(resource, (sub) => !gone.has(sub));
-    for (const { key, id, line } of excluded) {
+    for (const { key, id, line, held } of excluded) {
         const to = moves.get(key);
         if (!to) continue;
         const moved = occurrenceProperty('exdate', master, to);
-        const held = heldFor(key);
         const { sequence, dtstamp } =
             propertyKey(moved) === propertyKey(line) ? held : revisionAfter(own, raised, held);
         master.addProperty(moved);
         master.addProperty(exclusionStamp(to, id, sequence, dtstamp ?? null));
     }
+    return gone;
 }
 
-// An exclusion's key, the id its cancelled row keeps, and its EXDATE line.
-type Excluded = { key: string; id: string; line: ICAL.Property };
+// An exclusion's key, the id its cancelled row keeps, its EXDATE line and the revision the file held for it.
+type Excluded = { key: string; id: string; line: ICAL.Property; held: Revision };
 
 // Takes the exclusions `moves` names out of a master, while its DTSTART is still the one they are keyed through.
-function takeExclusions(master: ICAL.Component, moves: ReadonlyMap<string, string | null>): Excluded[] {
+function takeExclusions(
+    master: ICAL.Component,
+    moves: ReadonlyMap<string, string | null>,
+    heldFor: (key: string) => Revision,
+): Excluded[] {
     const stamps = readExclusionStamps(master);
     const excluded = [...exdateKeys(master)]
         .filter((key) => moves.has(key))
@@ -788,6 +790,7 @@ function takeExclusions(master: ICAL.Component, moves: ReadonlyMap<string, strin
             key,
             id: stamps.get(key)?.id ?? crypto.randomUUID(),
             line: occurrenceProperty('exdate', master, key),
+            held: heldFor(key),
         }));
     dropExclusions(master, (key) => moves.has(key));
     return excluded;
