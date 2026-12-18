@@ -8,7 +8,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Calendar, Hash, Ruler, SquareCheck, SquareChevronDown, Type } from 'lucide-react';
 import { iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../../state';
-import { conditionPhrase, ruleFormula } from '../../state';
+import { conditionPhrase, dayText, ruleFormula } from '../../state';
 
 // A label such as "Equal to" keeps its last word, because the rule's value comes after it.
 export const CONDITION_LABELS: Readonly<Record<ConditionalFormatConditionName, string>> = {
@@ -76,6 +76,8 @@ function describeDefaultRule(rule: Readonly<DefaultRuleRecord>, ctx: Pick<Contex
         case 'aboveAverage':
         case 'belowAverage':
             return label;
+        case 'occurrenceDate':
+            return `${label} ${dayText(String(first))}`;
         default:
             return `${label} ${first}`;
     }

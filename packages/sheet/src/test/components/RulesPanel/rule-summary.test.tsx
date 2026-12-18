@@ -17,19 +17,22 @@ test('a formula rule, such as one whose value reads a cell, shows its key as typ
     expect(describeRule(rule, { book: reader(workbookOf({})) })).toBe('Formula =A3>$B$1');
 });
 
-test.each<[DefaultRuleRecord['conditionName'], string]>([
-    ['top10', 'Top 5'],
-    ['top10_percent', 'Top 5%'],
-    ['last10', 'Bottom 5'],
-    ['last10_percent', 'Bottom 5%'],
-])('a %s rule says its count', (conditionName, summary) => {
+test.each<[DefaultRuleRecord['conditionName'], string, string]>([
+    ['top10', '5', 'Top 5'],
+    ['top10_percent', '5', 'Top 5%'],
+    ['last10', '5', 'Bottom 5'],
+    ['last10_percent', '5', 'Bottom 5%'],
+    ['occurrenceDate', '2026-01-01', 'Date is 1 Jan 2026'],
+    ['occurrenceDate', '2026-02-30', 'Date is 2026-02-30'],
+    ['occurrenceDate', 'soon', 'Date is soon'],
+])('a %s rule on %s reads as a person says it', (conditionName, value, summary) => {
     const rule: DefaultRuleRecord = {
         type: 'default',
         ranges: [[0, 0, 9, 0]],
         order: 'a0',
         format: {},
         conditionName,
-        conditionValue: ['5'],
+        conditionValue: [value],
     };
     expect(describeRule(rule, { book: reader(workbookOf({})) })).toBe(summary);
 });

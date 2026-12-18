@@ -190,11 +190,16 @@ export function isBetween(condition: string): boolean {
     return condition === 'between' || condition === 'notBetween';
 }
 
+// A rule's date as a person reads it. A stored one may be any text, which stays as it is.
+export function dayText(value: string): string {
+    return isCalendarDay(value) ? formatDateOnly(value) : value;
+}
+
 // "between 1 and 10", "contains ACME", "earlier than 1 Jan 2024".
 export function conditionPhrase({ type, type2, value1, value2 }: DataValidationRule) {
     const label = (type === 'text_content' ? TEXT_CONDITION_NAMES : CONDITION_NAMES)[type2];
     if (!label) return '';
-    const shown = (value: string) => (type === 'date' && isCalendarDay(value) ? formatDateOnly(value) : value);
+    const shown = (value: string) => (type === 'date' ? dayText(value) : value);
     return `${label} ${shown(value1)}${isBetween(type2) ? ` and ${shown(value2)}` : ''}`;
 }
 
