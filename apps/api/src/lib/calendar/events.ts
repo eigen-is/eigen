@@ -180,7 +180,7 @@ export async function moveEvent(
         if (moves && uidHolder(calendar, targetCalendarId, resource.uid)) {
             throw new ApiError(409, 'The target calendar already holds this event');
         }
-        const written = patch && (await writeSeries(calendar, calendarId, id, { occurrence }, patch, user));
+        const written = await writeSeries(calendar, calendarId, id, { occurrence }, patch, user);
         if (!moves) return written;
         // A name the target already holds becomes a fresh one, or the move would collide on (calendarId, uri).
         const taken = !!davStore.getResourceMeta(calendar, targetCalendarId, resource.uri);
@@ -211,9 +211,9 @@ export async function moveEvent(
         return written;
     });
 
-    if (moves || written?.changed) calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
+    if (moves || written.changed) calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
     if (moves) calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, targetCalendarId);
-    if (written?.changed) tellAll(calendar, user, written);
+    if (written.changed) tellAll(calendar, user, written);
     return requireEvent(calendar, id);
 }
 
@@ -238,7 +238,7 @@ export async function moveToOwner(
         const series = seriesOf(calendar, requireEvent(calendar, id));
         const file = storedComponent(calendar, resource);
         const { invitation } = series.master;
-        if (patch && !invitation) {
+        if (Object.keys(patch).length && !invitation) {
             const { edits } = editSeries(file, series, 'all', key, patch, writeContext(true));
             if (edits) applyEdits(file, edits);
         }
@@ -279,14 +279,11 @@ function movable(calendar: Calendar, calendarId: string, id: string, expectedEta
 }
 
 // Every address the stored series lists, on any of its dates, keeps the person stamp it carries there. Looked up
-// before the lock, so no other write waits on the users database. Null when the user changed no field.
-async function stamped(calendar: Calendar, id: string, fields: EventPatchRequest): Promise<EventPatch | null> {
-    if (!Object.keys(fields).length) return null;
+// before the lock, so no other write waits on the users database.
+async function stamped(calendar: Calendar, id: string, { data, ...fields }: EventPatchRequest): Promise<EventPatch> {
+    if (data === undefined) return fields;
     const resource = resourceOf(calendar, id);
-    return {
-        ...fields,
-        data: await stampPeople(fields.data, userStampsOf(resource && storedComponent(calendar, resource))),
-    };
+    return { ...fields, data: await stampPeople(data, userStampsOf(resource && storedComponent(calendar, resource))) };
 }
 
 // The stored component of a resource: the bytes are the truth, so every path that parses them reads them itself.
@@ -389,9 +386,11 @@ export async function writeSeries(
             ? patch
             : { data: { ...(reminders && { reminders }), ...(color !== undefined && { color }) } };
     const edit = editSeries(component, before, at.scope ?? 'all', key, own, ctx);
-    if (!organizer && edit.split) throw new ApiError(400, 'Only the organizer splits a series');
     const recurrenceId = storedRecurrenceIds(component).get(edit.key) ?? null;
     const written = { ...edit, before, recurrenceId, born: null };
+    // A save that names no field writes nothing, though its empty edit would still make a date its own or split.
+    if (patch && !Object.keys(patch).length) return { ...written, changed: false, saved: target, after: before };
+    if (!organizer && edit.split) throw new ApiError(400, 'Only the organizer splits a series');
 
     const split = edit.split;
     if (edit.edits) applyEdits(component, edit.edits);

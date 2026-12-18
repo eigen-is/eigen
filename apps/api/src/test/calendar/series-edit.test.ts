@@ -360,6 +360,7 @@ describe('Editing a whole series from one of its dates', () => {
         const rows = await o.calendar.getEventsInRange(new Date('2027-01-01'), new Date('2027-12-31'), o.calendarId);
         const hours = rows.map((row) => (row.endTime.getTime() - row.startTime.getTime()) / 3600_000);
         expect(new Set(hours)).toEqual(new Set([2]));
+        expect(await shown(o)).toEqual(EDITED);
     });
 
     test('made all-day from a date at its own time, the series keeps its day', async () => {

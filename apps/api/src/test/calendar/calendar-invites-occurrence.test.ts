@@ -313,16 +313,18 @@ describe('Occurrence edits of an invited series', () => {
         expect(master.startTime.toISOString()).toBe(new Date(SERIES_START).toISOString());
     });
 
-    // The web app's "Delete this" on a moved occurrence: the organizer stores an EXDATE in its place, and the guest
-    // drops it too. The mail names the slot the guest last saw, the RECURRENCE-ID the original one.
-    test('cancelling a moved occurrence drops it for the guest and mails its moved time', async () => {
+    // The web app's "Delete this" on a moved occurrence: the organizer stores an EXDATE in its place, and every guest
+    // drops it too. The cancellation names the series plus the ORIGINAL occurrence, which is what the guest's copy
+    // holds, and the mail names the slot the guest last saw.
+    test('deleting a moved occurrence cancels it for every guest and mails its moved time', async () => {
         const CAROL = 'carol.cancel-moved@example.org';
         const { series, target, attendees } = await seededWithExternal('Weekly Occurrence Cancel Moved', CAROL);
         await moveOccurrence(series, target, 'Moved Then Cancelled', { attendees });
 
-        const { text, ics } = await cancelMailTo(CAROL, () => putDate(series.id, target, { status: 'cancelled' }));
+        const { text, ics } = await cancelMailTo(CAROL, () => deleteDate(series.id, target));
         const day = target.replaceAll('-', '');
         expect(ics).toContain(`RECURRENCE-ID;TZID=${TZ}:${day}T100000`);
+        expect(ics).toContain('STATUS:CANCELLED');
         expect(ics).toContain(`DTSTART;TZID=${TZ}:${day}T110000`);
         expect(ics).toContain(`DTEND;TZID=${TZ}:${day}T120000`);
         expect(text).toContain('11:00');
@@ -330,21 +332,6 @@ describe('Occurrence edits of an invited series', () => {
         const occurrences = await untilBob(series.uid, (occ) => occ.length === 3);
         expect(occurrences.some((e) => e.occurrenceDate === target)).toBe(false);
         expect(await bobIcs(series.uid)).not.toContain('RECURRENCE-ID');
-    });
-
-    // A DELETE at `this` is the web app's "Delete this": the cancellation names the series plus the ORIGINAL
-    // occurrence, which is what the guest's copy holds, not the date's moved start.
-    test('deleting a moved occurrence over REST cancels it for every guest', async () => {
-        const CAROL = 'carol.delete@example.org';
-        const { series, target, attendees } = await seededWithExternal('Weekly Occurrence Delete', CAROL);
-        await moveOccurrence(series, target, 'Moved Then Deleted', { attendees });
-
-        const { ics } = await cancelMailTo(CAROL, () => deleteDate(series.id, target));
-        expect(ics).toContain(`RECURRENCE-ID;TZID=${TZ}:${target.replaceAll('-', '')}T100000`);
-        expect(ics).toContain('STATUS:CANCELLED');
-
-        const occurrences = await untilBob(series.uid, (occ) => occ.length === 3);
-        expect(occurrences.some((e) => e.occurrenceDate === target)).toBe(false);
     });
 
     // Someone can be invited to one date only, so a series' guests are every date's as well as its own.

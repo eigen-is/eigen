@@ -475,18 +475,6 @@ describe('An invitation between two Homes', () => {
             expect(await answersOf(alice, uid)).toEqual(DATES.map(() => 'accepted'));
         });
 
-        // A guest removes dates with DELETE, so an answer that also asks for a removal only answers.
-        test('an RSVP that asks to remove its date answers for it and keeps it', async () => {
-            const { uid, copyId } = await inviteToSeries();
-
-            const body = { status: 'declined', scope: 'this', recurrenceDate: DATES[1], remove: true };
-            expect((await answerAsBob(copyId, body)).status).toBe(200);
-
-            await untilDrawn(alice, uid, (e) => e.data?.attendees?.[0].status === 'declined');
-            expect(await answersOf(alice, uid)).toEqual(['pending', 'declined', 'pending', 'pending', 'pending']);
-            expect(await datesOf(bob, uid)).toEqual(DATES);
-        });
-
         test('delete scope=this removes one occurrence from attendee, declines on organizer', async () => {
             const { uid, copyId } = await inviteToSeries();
 

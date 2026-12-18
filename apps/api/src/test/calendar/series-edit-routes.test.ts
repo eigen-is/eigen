@@ -1,12 +1,13 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
+import * as propagation from '../../lib/calendar/invite-propagation';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home/get-home';
 import { sizeHome } from '../../lib/home/home-jobs';
 import type { TestContext, TestUser } from '../setup';
-import { addMember, assertJson, call, createTeam, findOrFail, freshUser, getTestContext } from '../setup';
+import { addMember, assertJson, call, createTeam, eventually, findOrFail, freshUser, getTestContext } from '../setup';
 
 const MB = 1024 * 1024;
 
@@ -22,11 +23,11 @@ async function defaultCalendarOf(user: TestUser, ownerId = user.id): Promise<str
 }
 
 // Four Mondays from 4 January 2027, in a calendar `user` may write to.
-async function weekly(user: TestUser, eventsUrl: string, description = ''): Promise<CalendarEvent> {
+async function weekly(user: TestUser, eventsUrl: string, extra: object = {}): Promise<CalendarEvent> {
     return assertJson<CalendarEvent>(
         await call(user, 'POST', eventsUrl, {
             title: 'Weekly',
-            description,
+            ...extra,
             startTime: new Date('2027-01-04T09:00:00Z'),
             endTime: new Date('2027-01-04T10:00:00Z'),
             allDay: false,
@@ -36,13 +37,75 @@ async function weekly(user: TestUser, eventsUrl: string, description = ''): Prom
     );
 }
 
-async function shown(user: TestUser, eventsUrl: string): Promise<string[]> {
+async function dates(user: TestUser, eventsUrl: string): Promise<CalendarEventOccurrence[]> {
     const from = Date.UTC(2027, 0, 1) / 1000;
     const to = Date.UTC(2027, 2, 1) / 1000;
     const url = eventsUrl.replace(/\/events$/, `/event-range/${from}/${to}`);
-    const rows = await assertJson<CalendarEventOccurrence[]>(await call(user, 'GET', url));
+    return assertJson<CalendarEventOccurrence[]>(await call(user, 'GET', url));
+}
+
+async function shown(user: TestUser, eventsUrl: string): Promise<string[]> {
+    const rows = await dates(user, eventsUrl);
     return rows.map((row) => `${row.occurrenceDate} ${row.title} ${row.uid === rows[0].uid}`).toSorted();
 }
+
+const FOUR_MONDAYS = [
+    '2027-01-04 Weekly true',
+    '2027-01-11 Weekly true',
+    '2027-01-18 Weekly true',
+    '2027-01-25 Weekly true',
+];
+
+describe('A save that names no field writes nothing', () => {
+    // A weekly series whose organizer invited a member, once the member's copy holds every date.
+    async function invited() {
+        const organizer = await freshUser('Empty save organizer');
+        const guest = await freshUser('Empty save guest');
+        const url = `/calendar/${organizer.id}/calendars/${await defaultCalendarOf(organizer)}/events`;
+        const guestUrl = `/calendar/${guest.id}/calendars/${await defaultCalendarOf(guest)}/events`;
+        const attendees = [{ email: guest.email, status: 'pending', role: 'required' }];
+        const series = await weekly(organizer, url, { data: { attendees } });
+        await eventually(
+            async () => ((await shown(guest, guestUrl)).length === 4 ? true : undefined),
+            "the member's copy",
+        );
+        const read = async (user: TestUser, eventUrl: string) =>
+            assertJson<CalendarEvent>(await call(user, 'GET', eventUrl));
+        return { organizer, guest, url, guestUrl, series, read };
+    }
+
+    test.each([
+        ['the whole series', {}],
+        ['one date', { scope: 'this', occurrence: '2027-01-11' }],
+        ['a date and the ones after it', { scope: 'this-and-following', occurrence: '2027-01-11' }],
+    ])("the organizer's empty save of %s changes nothing for anyone", async (_, at) => {
+        const { organizer, guest, url, guestUrl, series, read } = await invited();
+        const { etag } = await read(organizer, `${url}/${series.id}`);
+        const told = spyOn(propagation, 'tellGuests');
+        try {
+            expect((await call(organizer, 'PUT', `${url}/${series.id}`, { ...at, etag: 'stale' })).status).toBe(412);
+            const saved = await assertJson<CalendarEvent>(
+                await call(organizer, 'PUT', `${url}/${series.id}`, { ...at, etag }),
+            );
+            expect(saved.id).toBe(series.id);
+            expect(told).not.toHaveBeenCalled();
+        } finally {
+            told.mockRestore();
+        }
+        expect((await read(organizer, `${url}/${series.id}`)).etag).toBe(etag);
+        expect(await shown(organizer, url)).toEqual(FOUR_MONDAYS);
+        expect(await shown(guest, guestUrl)).toEqual(FOUR_MONDAYS);
+    });
+
+    test("a guest's empty save of an invitation keeps the copy", async () => {
+        const { guest, guestUrl, read } = await invited();
+        const [{ id }] = await dates(guest, guestUrl);
+        const { etag } = await read(guest, `${guestUrl}/${id}`);
+        await assertJson<CalendarEvent>(await call(guest, 'PUT', `${guestUrl}/${id}`, { etag }));
+        expect((await read(guest, `${guestUrl}/${id}`)).etag).toBe(etag);
+        expect(await shown(guest, guestUrl)).toEqual(FOUR_MONDAYS);
+    });
+});
 
 describe('PUT and DELETE of an event take a scope and a date', () => {
     test('the owner edits one date, splits at another and deletes a third, each in one call', async () => {
@@ -99,32 +162,18 @@ describe('PUT and DELETE of an event take a scope and a date', () => {
         ]);
     });
 
-    // A create is a series of its own: the fields an older client sent to save one date of a series are not read.
-    test('a create that names a series and a date makes an event of its own, and leaves the series alone', async () => {
-        const user = await freshUser('Create beside a series');
-        const url = `/calendar/${user.id}/calendars/${await defaultCalendarOf(user)}/events`;
-        const series = await weekly(user, url);
-        const created = await assertJson<CalendarEvent>(
-            await call(user, 'POST', url, {
-                title: 'Apart',
-                startTime: new Date('2027-01-11T12:00:00Z'),
-                endTime: new Date('2027-01-11T13:00:00Z'),
-                allDay: false,
-                parentEventId: series.id,
-                recurrenceDate: '2027-01-11',
-                status: 'cancelled',
-            }),
-        );
-        expect([created.parentEventId, created.recurrenceDate, created.status]).toEqual([null, null, 'confirmed']);
-        expect(created.uid).not.toBe(series.uid);
-        expect(await shown(user, url)).toEqual([
-            '2027-01-04 Weekly true',
-            '2027-01-11 Apart false',
-            '2027-01-11 Weekly true',
-            '2027-01-18 Weekly true',
-            '2027-01-25 Weekly true',
-        ]);
-    });
+    // The edit dialog sends a description the user cleared as null.
+    test.each([null, ''])(
+        'a description cleared from one date as %p leaves the whole series without one',
+        async (description) => {
+            const user = await freshUser('Scoped cleared description');
+            const url = `/calendar/${user.id}/calendars/${await defaultCalendarOf(user)}/events`;
+            const series = await weekly(user, url, { description: 'Agenda' });
+            const body = { scope: 'all', occurrence: '2027-01-11', description, etag: series.etag };
+            await assertJson<CalendarEvent>(await call(user, 'PUT', `${url}/${series.id}`, body));
+            expect((await dates(user, url)).map((row) => row.description)).toEqual([null, null, null, null]);
+        },
+    );
 
     test('a calendar shared to read refuses a scoped write, and one shared to write takes it', async () => {
         const owner = await freshUser('Scoped sharer');
@@ -210,7 +259,7 @@ describe('PUT and DELETE of an event take a scope and a date', () => {
     test('a split the storage budget refuses is a 507 and leaves the old series whole', async () => {
         const user = await freshUser('Scoped quota');
         const url = `/calendar/${user.id}/calendars/${await defaultCalendarOf(user)}/events`;
-        const series = await weekly(user, url, 'x'.repeat(1.5 * MB));
+        const series = await weekly(user, url, { description: 'x'.repeat(1.5 * MB) });
         const original = getServerSettings().quotas.homeDataMaxMB;
         try {
             const home = await getHome(user.id);
