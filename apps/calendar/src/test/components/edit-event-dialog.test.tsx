@@ -1,15 +1,15 @@
 // Edit event keeps the dialog contract, and an emptied title says "Add a title" under the field. A guest typed but not
 // added is saved with the event, and a series shows its form at once. Save or Enter in the title saves a one-off event
-// and closes it once. While the save runs, Cancel and Escape wait, and a save the server refuses keeps the dialog open
-// beside the hook's toast, with no unhandled rejection. A series occurrence asks which events the change applies to,
-// every date offers every scope, and each scope is one update of the series that names the date and sends only what was
-// typed, and a rule only when the user picked one. A save that mails guests asks first, for the guests of the dates it
-// changes, the saver among them on another person's calendar, and Cancel at either question sends nothing and brings
-// back the form. A move is one call with what was typed, for the whole series: a move to another owner says first what
-// it does, one with edits on a series date says they reach every date, one that mails guests asks first, and each
-// closes Edit event once its save is done. A failed move is retried as one call. Copying an invitation's guests saves
-// nothing. A save hands back what the server stored and where the occurrence starts now. An emptied date keeps the form
-// and its old date.
+// and closes it once, and a Save with nothing changed only closes it. While the save runs, Cancel and Escape wait, and
+// a save the server refuses keeps the dialog open beside the hook's toast, with no unhandled rejection. A series
+// occurrence asks which events the change applies to, every date offers every scope, and each scope is one update of
+// the series that names the date and sends only what was typed, and a rule only when the user picked one. A save that
+// mails guests asks first, for the guests of the dates it changes, the saver among them on another person's calendar,
+// and Cancel at either question sends nothing and brings back the form. A move is one call with what was typed, for the
+// whole series: a move to another owner says first what it does, one with edits on a series date says they reach every
+// date, one that mails guests asks first, and each closes Edit event once its save is done. A failed move is retried as
+// one call. Copying an invitation's guests saves nothing. A save hands back what the server stored and where the
+// occurrence starts now. An emptied date keeps the form and its old date.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
@@ -396,6 +396,7 @@ test('a save hands back the occurrence, what the server stored and where the occ
     const split = { ...standup, id: 's2', uid: 's2@eigen' };
     updateEvent.mutateAsync.mockImplementationOnce(async () => split);
     await open(standup);
+    await type(titleField(), 'Standup at nine');
     await save();
     await pickScope('this-and-following');
     expect(onSaved.mock.calls).toEqual([[{ occurrence: standup, saved: split, startTime: standup.startTime }]]);
@@ -409,12 +410,26 @@ test('a save the server refuses keeps the dialog open, with no unhandled rejecti
         throw failure;
     });
     await open();
+    await type(titleField(), 'Dentist at nine');
     await save();
     await settle();
     expect(updateEvent.mutateAsync).toHaveBeenCalledTimes(1);
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(button('Save').disabled).toBe(false);
     expect(unhandled).toEqual([]);
+});
+
+test('a Save with nothing changed closes the dialog, and asks and writes nothing', async () => {
+    for (const event of [standup, { ...dentist, data: guests }]) {
+        await open(event);
+        await save();
+        await settle();
+        expect([event.title, dialogTitles()]).toEqual([event.title, ['Edit event']]);
+        expect([event.title, onOpenChange.mock.calls]).toEqual([event.title, [[false]]]);
+        await unmount();
+        onOpenChange.mockClear();
+    }
+    expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
 });
 
 test('Enter in the title saves the event and closes the dialog', async () => {
@@ -432,6 +447,7 @@ test('while a save runs, Save shows it is busy and Cancel and Escape wait for it
     let finish = () => {};
     updateEvent.mutateAsync.mockImplementation(() => new Promise((resolve) => (finish = () => resolve({ etag: '2' }))));
     await open();
+    await type(titleField(), 'Dentist at nine');
     await save();
     expect([button('Cancel').disabled, button('Save').getAttribute('aria-busy')]).toEqual([true, 'true']);
     await click('Cancel');
@@ -444,6 +460,7 @@ test('while a save runs, Save shows it is busy and Cancel and Escape wait for it
 
 test('Save on a series occurrence asks which events to change, and that answer saves and closes it once', async () => {
     await open(standup);
+    await type(titleField(), 'Standup at nine');
     await save();
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
     expect(dialogTitles()).toEqual(['Edit recurring event']);
@@ -641,6 +658,7 @@ const savedForSeries = () => sentUpdates().at(-1);
 test("All events from a date with its own list leaves the series' guests and data alone", async () => {
     master = { data: { ...standup, data: { attendees: [ada, bea], url: 'https://series.test' } } };
     await open({ ...edited, data: { attendees: [bea], url: 'https://date.test' } });
+    await type(titleField(), 'Standup at nine');
     await save();
     await pickScope('all');
     await send();

@@ -142,6 +142,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
 
     const submit = async (typedGuests: readonly Attendee[] | undefined): Promise<false | undefined> => {
         const { startTime, changes } = saving(typedGuests);
+        if (!calendarChanged && Object.keys(changes).length === 0) return;
         const saved = await saveSteps.save(changes, calendarChanged ? selectedCal : undefined);
         if (saved === false) return false;
         onSaved({ occurrence: event, saved, startTime });
