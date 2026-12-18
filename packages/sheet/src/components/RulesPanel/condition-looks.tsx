@@ -58,7 +58,13 @@ export function ScaleField({ colors, onChange }: ColorsFieldProps) {
     const label = (at: number) => (at === 0 ? 'Highest' : at === lowest ? 'Lowest' : 'Middle');
     return (
         <Field>
-            <FieldTitle>Colors</FieldTitle>
+            <div className="flex items-center justify-between">
+                <FieldTitle>Colors</FieldTitle>
+                <Button variant="ghost" size="xs" onClick={() => onChange(colors.toReversed())}>
+                    <ArrowLeftRight />
+                    Reverse
+                </Button>
+            </div>
             <PresetSwatches
                 label="Colors"
                 className="grid-cols-4"
@@ -79,10 +85,6 @@ export function ScaleField({ colors, onChange }: ColorsFieldProps) {
                         />
                     ))
                     .reverse()}
-                <Button variant="ghost" size="sm" onClick={() => onChange(colors.toReversed())}>
-                    <ArrowLeftRight />
-                    Reverse
-                </Button>
             </div>
         </Field>
     );

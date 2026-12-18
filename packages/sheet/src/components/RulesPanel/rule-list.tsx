@@ -186,7 +186,8 @@ function RuleRow({ rule: { ranges, summary, swatch }, sheetId, marked, onOpen, c
                     <span className="block truncate text-xs text-muted-foreground">{rangesText(ranges)}</span>
                 </span>
             </button>
-            {children}
+            {/* Around the buttons, as a disabled one sets an opacity of its own. */}
+            <div className={cn('flex shrink-0', HOVER_REVEAL_CLASS)}>{children}</div>
         </li>
     );
 }
@@ -194,7 +195,7 @@ function RuleRow({ rule: { ranges, summary, swatch }, sheetId, marked, onOpen, c
 function RowButton(
     props: Pick<React.ComponentProps<typeof TooltipButton>, 'icon' | 'tooltipText' | 'disabled' | 'onClick'>,
 ) {
-    return <TooltipButton {...props} className={cn('h-7 w-7 shrink-0', HOVER_REVEAL_CLASS)} />;
+    return <TooltipButton {...props} className="h-7 w-7" />;
 }
 
 // Stored with the winner last.

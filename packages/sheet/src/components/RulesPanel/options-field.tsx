@@ -81,7 +81,7 @@ export function OptionsField({ options, onChange, problem, filledIn }: OptionsFi
                             tooltipText={ROW_BUTTONS[button]}
                             disabled={disabled}
                             onClick={onClick}
-                            className={cn('h-7 w-7 shrink-0', HOVER_REVEAL_CLASS)}
+                            className="h-7 w-7"
                         />
                     );
                     return (
@@ -105,11 +105,14 @@ export function OptionsField({ options, onChange, problem, filledIn }: OptionsFi
                                         change(rows.toSpliced(at + 1, 0, ''), at + 1);
                                     }}
                                 />
-                                {rowButton('up', ArrowUp, at === 0, () => move(at, at - 1, 'up'))}
-                                {rowButton('down', ArrowDown, at === last, () => move(at, at + 1, 'down'))}
-                                {rowButton('delete', Trash2, false, () =>
-                                    change(rows.toSpliced(at, 1), Math.max(0, Math.min(at, last - 1)), 'delete'),
-                                )}
+                                {/* Around the buttons, as a disabled one sets an opacity of its own. */}
+                                <div className={cn('flex shrink-0', HOVER_REVEAL_CLASS)}>
+                                    {rowButton('up', ArrowUp, at === 0, () => move(at, at - 1, 'up'))}
+                                    {rowButton('down', ArrowDown, at === last, () => move(at, at + 1, 'down'))}
+                                    {rowButton('delete', Trash2, false, () =>
+                                        change(rows.toSpliced(at, 1), Math.max(0, Math.min(at, last - 1)), 'delete'),
+                                    )}
+                                </div>
                             </div>
                             {error && (
                                 <FieldError id={errorId} className="mt-1">
