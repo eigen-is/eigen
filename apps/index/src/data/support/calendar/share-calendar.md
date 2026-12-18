@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, sharing, permissions, collaboration, team]
 related: [calendar/show-hide-calendars, calendar/get-started]
 order: 100
-updated: 2026-12-13
+updated: 2026-12-18
 ---
 
 A calendar in Eigen is private to you until you share it. Share it with people on your Eigen or with a whole team, and choose how much they can see or do.
@@ -23,6 +23,8 @@ A calendar in Eigen is private to you until you share it. Share it with people o
 The calendar appears under **Shared with me** in their Calendar sidebar. You can share with people who have an account on your Eigen server. For anyone else, ask an admin to create the account.
 
 To remove someone later, set their dropdown to **Remove** and click **Save**.
+
+When someone who **Can edit** changes or deletes an event with guests, the guests hear it from you, as the organizer. You get no email about it, since the event is already in your calendar. If they are a guest of that event themselves, their own copy changes too.
 
 ## Share with a team
 

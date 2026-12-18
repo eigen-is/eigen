@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, rsvp, invitations, attendees]
 related: [calendar/invite-people, calendar/external-invitations, calendar/create-event]
 order: 50
-updated: 2026-12-13
+updated: 2026-12-18
 ---
 
 When someone invites you to an event, it appears in your calendar straight away. Answer it from the event in Calendar.
@@ -22,7 +22,7 @@ For a repeating event, Calendar then asks whether your answer is for **This even
 
 ## Decline and remove an event
 
-**Decline** keeps the event in your calendar, faded. To remove it as well, decline it and then delete it.
+**Decline** keeps the event in your calendar, faded. To remove it, click **Delete event** (the trash icon) instead: the organizer sees you decline what you deleted. For a repeating event, choose **This event**, **This and following events** or **All events in series**. With **This event**, the organizer sees you decline that occurrence only.
 
 ## Invitations from outside Eigen
 
