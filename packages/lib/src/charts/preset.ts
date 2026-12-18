@@ -1,6 +1,6 @@
 // The presets a chart is made from and switched to, such as Bar or Combo, and the edits of what its series draw: their
 // types, value axes and stacking, and an axis' gridlines. The panel's rows and Insert → Chart call these, so every
-// chart spells a mix of types one way. Each edit also fixes what the switch would break: the order of the categories
+// chart spells a mix of types one way. Each edit also settles what it would break, such as the order of the categories
 // when the chart turns, and the bounds of an axis that starts or stops showing shares.
 
 import type {
@@ -27,12 +27,11 @@ import {
     isHorizontalChart,
     isPercentAxis,
     isStackingChartType,
+    storedChartDirection,
 } from './defaults';
 
-// Insert → Chart's sample, one dataset for every preset since the Type switch keeps the data: the share of a source's
-// light per 100 nm bin from 300 to 1000 nm, Planck's law at 5772 K (Sun), 2700 K (bulb) and 10000 K (hot star), each
-// source summing to 100, so the bars compare and the peak moves with temperature. A pie draws the Sun. Its labels draw
-// in the host's font.
+// The share of a source's light per 100 nm bin, by Planck's law at 5772, 2700 and 10000 K. Each source sums to 100, so
+// the bars compare.
 export function sampleChartSpec(preset: ChartPresetName, fontFamily = DEFAULT_CHART_FONT): ChartSpec {
     const categories = ['300–400', '400–500', '500–600', '600–700', '700–800', '800–900', '900–1000'];
     const sources = [
@@ -109,21 +108,17 @@ export function chartGridlinesChange(spec: ChartSpec, axis: ChartValueAxisId, vi
 }
 
 // Google's combo: the first half of the drawn series, rounded up, are columns and the rest lines. A chart that already
-// mixes types keeps its mix. A type new to the chart takes the stacking of the one it replaces.
+// mixes types keeps its mix.
 function withPreset(spec: ChartSpec, preset: ChartPresetName): ChartSpec {
     const type = preset === 'bar' || preset === 'combo' ? 'column' : preset;
     const orientation = preset === 'bar' ? 'horizontal' : 'vertical';
     const turned: ChartSpec = { ...spec, chart: { ...spec.chart, orientation } };
     if (preset === 'combo' && chartPresetOf(turned) === 'combo') return turned;
 
-    const drawn = drawnChartTypes(spec);
-    const stacking = drawn.find(isStackingChartType);
-    const carries = stacking && isStackingChartType(type) && !drawn.includes(type);
-    const stacked = carries ? withStacking(turned, type, spec.plots[stacking].stacking) : turned;
     const series = Object.fromEntries(
         spec.data.series.map(({ id }) => [id, { ...chartSeriesStyle(spec, id), type: null }]),
     );
-    const plain: ChartSpec = { ...stacked, chart: { ...stacked.chart, type }, series };
+    const plain: ChartSpec = { ...turned, chart: { ...turned.chart, type }, series };
     const ids = drawnChartSeries(spec).map(({ id }) => id);
     if (preset !== 'combo' || ids.length < 2) return plain;
     const lines = new Set(ids.slice(Math.ceil(ids.length / 2)));
@@ -141,19 +136,29 @@ function withStacking(spec: ChartSpec, type: StackingChartType, stacking: ChartS
     return { ...spec, plots: { ...spec.plots, [type]: { ...spec.plots[type], stacking } } };
 }
 
-// The change to the next spec. A chart that turns keeps its categories in the order the user sees, and an axis that
-// switches between raw values and shares drops its bounds, since a raw max of 100 would read as 10,000%. Those are set
-// to null even where this spec has none, as a peer may have set one meanwhile.
-function settledChange(spec: ChartSpec, next: ChartSpec): ChartSpecChange {
+// The change to the next spec, with what the new types would break put right.
+function settledChange(spec: ChartSpec, edited: ChartSpec): ChartSpecChange {
+    const next = withDrawnStacking(spec, edited);
     const axes = { ...next.axes };
-    const horizontal = isHorizontalChart(next);
-    if (horizontal !== isHorizontalChart(spec)) {
-        const reversed = chartReversed(spec) ? !horizontal : null;
+    if (isHorizontalChart(next) !== isHorizontalChart(spec)) {
+        const reversed = storedChartDirection(next, chartReversed(spec));
         axes.x = { ...axes.x, scale: { ...axes.x.scale, reversed } };
     }
+    // A raw max of 100 would read as 10,000% on an axis of shares. Both ends are set even where this spec has none, as
+    // a peer may have set one meanwhile.
     const unbounded = CHART_VALUE_AXIS_IDS.filter((id) => isPercentAxis(next, id) !== isPercentAxis(spec, id)).flatMap(
         (id) =>
             ['min', 'max'].map((end): ChartSpecOp => ({ op: 'set', path: ['axes', id, 'scale', end], value: null })),
     );
     return [...chartSpecChange(spec, { ...next, axes }), ...unbounded];
+}
+
+// A type that starts to draw takes the stacking of the one drawn already, not the one it was left with.
+function withDrawnStacking(spec: ChartSpec, next: ChartSpec): ChartSpec {
+    const before = drawnChartTypes(spec);
+    const drawn = before.find(isStackingChartType);
+    const started = drawnChartTypes(next)
+        .filter(isStackingChartType)
+        .find((type) => !before.includes(type));
+    return drawn && started ? withStacking(next, started, spec.plots[drawn].stacking) : next;
 }

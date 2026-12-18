@@ -25,6 +25,7 @@ import {
     isStackingChartType,
     isValueAxisDrawn,
     MAX_CHART_LABEL_LENGTH,
+    storedChartDirection,
 } from '@workspace/lib/charts';
 import type {
     ChartLook,
@@ -130,6 +131,20 @@ export function ChartEditor({
             : [{ id, name: seriesNames?.[i] || (typeof name === 'string' && name) || `Series ${i + 1}`, index: i }],
     );
     const picked = drawn.length > 1 ? drawn.find(({ id }) => id === pickedId) : undefined;
+    // One series alone has no select to pick it in, so its own choices show beside the chart's.
+    const single = drawn.length === 1 ? drawn[0] : picked;
+
+    // The look each series draws in, a line's own width in place of the chart's.
+    const looks = drawn.map(({ id }) => ({
+        ...look,
+        seriesStrokeWidth: ownLineWidth(spec, id) ?? look.seriesStrokeWidth,
+    }));
+    const setSeriesLook = (patch: Partial<ChartLook>) => {
+        onLookChange(patch);
+        if (patch.seriesStrokeWidth === undefined) return;
+        const own = drawn.filter(({ id }) => ownLineWidth(spec, id) !== null);
+        if (own.length > 0) onChange(own.map(({ id }) => set(['series', id, 'line', 'widthPx'], null)));
+    };
 
     // A pie's slices are its first series with values' points, so a range pie whose values were all deleted has none.
     // Without the sheet's resolved categories its slices go by number.
@@ -151,7 +166,7 @@ export function ChartEditor({
                 aria-label={`${name}: Reverse axis order`}
                 checked={chartReversed(spec)}
                 onCheckedChange={(reversed) =>
-                    onChange([set(['axes', 'x', 'scale', 'reversed'], reversed ? !horizontal : null)])
+                    onChange([set(['axes', 'x', 'scale', 'reversed'], storedChartDirection(spec, reversed))])
                 }
             />
         </AxisRows>
@@ -248,6 +263,7 @@ export function ChartEditor({
                                 <ColorRow
                                     key={i}
                                     label={label}
+                                    aria-label={`${label}: Color`}
                                     value={color ?? chartColor(i)}
                                     onChange={(value) => setSliceColor(pieId, i, value)}
                                     automatic={{ active: color === null, onReset: () => setSliceColor(pieId, i, null) }}
@@ -268,20 +284,29 @@ export function ChartEditor({
                             onChange={setPickedId}
                         />
                     )}
+                    {single && !horizontal && <SeriesPlotRows spec={spec} id={single.id} onChange={onChange} />}
                     {picked ? (
                         <>
-                            <SeriesRows spec={spec} id={picked.id} look={look} onChange={onChange} />
-                            <SeriesColorRow spec={spec} {...picked} name="Color" onChange={onChange} />
+                            {chartSeriesType(spec, picked.id) === 'line' && (
+                                <SeriesWidthRow spec={spec} {...picked} look={look} onChange={onChange} />
+                            )}
+                            <SeriesColorRow spec={spec} {...picked} label="Color" onChange={onChange} />
                             <DataLabelsRow spec={spec} ids={[picked.id]} onChange={onChange} />
                         </>
                     ) : (
                         <>
-                            <SeriesLookRows charts={[look]} onChange={onLookChange} />
+                            <SeriesLookRows charts={looks.length > 0 ? looks : [look]} onChange={setSeriesLook} />
                             {drawn.length > 0 && (
                                 <DataLabelsRow spec={spec} ids={drawn.map(({ id }) => id)} onChange={onChange} />
                             )}
                             {drawn.map((series) => (
-                                <SeriesColorRow key={series.id} spec={spec} {...series} onChange={onChange} />
+                                <SeriesColorRow
+                                    key={series.id}
+                                    spec={spec}
+                                    {...series}
+                                    label={series.name}
+                                    onChange={onChange}
+                                />
                             ))}
                         </>
                     )}
@@ -336,6 +361,7 @@ function ValueAxisRows({ spec, axis, name, onChange }: SpecRowsProps & { axis: C
         return (
             <PropertyRow label={label}>
                 <PropertyNumberInput
+                    aria-label={`${name}: ${label}`}
                     value={bound === null ? undefined : percent ? toPercent(bound) : bound}
                     placeholder="Auto"
                     onChange={(typed) => setBound(end, percent ? fromPercent(typed) : typed)}
@@ -358,55 +384,54 @@ function ValueAxisRows({ spec, axis, name, onChange }: SpecRowsProps & { axis: C
     );
 }
 
-// What one series draws as. A bar chart has one type and one value axis, so its series have no choice of either.
-function SeriesRows({ spec, id, look, onChange }: SpecRowsProps & { id: string; look: ChartLook }) {
-    const type = chartSeriesType(spec, id);
+// The width a drawn series' line or area edge has of its own. A column draws none, whatever it kept from when it did.
+const ownLineWidth = (spec: ChartSpec, id: string) =>
+    chartSeriesType(spec, id) === 'column' ? null : chartSeriesStyle(spec, id).line.widthPx;
+
+// What one series draws as, and on which axis. A bar chart has one of each, so its series have no choice of either.
+function SeriesPlotRows({ spec, id, onChange }: SpecRowsProps & { id: string }) {
     return (
         <>
-            {!isHorizontalChart(spec) && (
-                <>
-                    <MergedSelect
-                        label="Type"
-                        value={type}
-                        options={SERIES_TYPE_OPTIONS}
-                        onChange={(next) => onChange(chartSeriesTypeChange(spec, id, next))}
-                    />
-                    <MergedSelect
-                        label="Axis"
-                        value={chartSeriesAxis(spec, id)}
-                        options={SERIES_AXIS_OPTIONS}
-                        onChange={(axis) => onChange(chartSeriesAxisChange(spec, id, axis))}
-                    />
-                </>
-            )}
-            {type === 'line' && (
-                <WidthRow
-                    label="Width"
-                    value={chartSeriesStyle(spec, id).line.widthPx ?? look.seriesStrokeWidth}
-                    // The chart's own width stores null, so the line follows the chart again.
-                    onChange={(width) =>
-                        onChange([
-                            set(['series', id, 'line', 'widthPx'], width === look.seriesStrokeWidth ? null : width),
-                        ])
-                    }
-                />
-            )}
+            <MergedSelect
+                label="Type"
+                aria-label="Series type"
+                value={chartSeriesType(spec, id)}
+                options={SERIES_TYPE_OPTIONS}
+                onChange={(type) => onChange(chartSeriesTypeChange(spec, id, type))}
+            />
+            <MergedSelect
+                label="Axis"
+                value={chartSeriesAxis(spec, id)}
+                options={SERIES_AXIS_OPTIONS}
+                onChange={(axis) => onChange(chartSeriesAxisChange(spec, id, axis))}
+            />
         </>
     );
 }
 
-function SeriesColorRow({
-    spec,
-    id,
-    name,
-    index,
-    onChange,
-}: SpecRowsProps & { id: string; name: string; index: number }) {
+type SeriesRowProps = SpecRowsProps & { id: string; name: string };
+
+function SeriesWidthRow({ spec, id, name, look, onChange }: SeriesRowProps & { look: ChartLook }) {
+    return (
+        <WidthRow
+            label="Width"
+            aria-label={`${name}: Width`}
+            value={ownLineWidth(spec, id) ?? look.seriesStrokeWidth}
+            // The chart's own width stores null, so the line follows the chart again.
+            onChange={(width) =>
+                onChange([set(['series', id, 'line', 'widthPx'], width === look.seriesStrokeWidth ? null : width)])
+            }
+        />
+    );
+}
+
+function SeriesColorRow({ spec, id, name, index, label, onChange }: SeriesRowProps & { index: number; label: string }) {
     const { color } = chartSeriesStyle(spec, id);
     const setColor = (value: string | null) => onChange([set(['series', id, 'color'], value)]);
     return (
         <ColorRow
-            label={name}
+            label={label}
+            aria-label={`${name}: Color`}
             value={color ?? chartColor(index)}
             onChange={setColor}
             automatic={{ active: color === null, onReset: () => setColor(null) }}

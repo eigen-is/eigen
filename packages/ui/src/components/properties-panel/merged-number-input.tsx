@@ -1,3 +1,6 @@
+// A number field of a properties panel over a merged value, such as a selection's width: the number the selected objects
+// share, or a '—' placeholder when they disagree, until a typed number sets them all.
+
 import type { MergedValue } from './merged-value';
 import { isMixed } from './merged-value';
 import { PropertyNumberInput } from './property-number-input';
@@ -10,20 +13,10 @@ type MergedNumberInputProps = {
     step?: number;
     disabled?: boolean;
     className?: string;
+    'aria-label'?: string;
 };
 
-export function MergedNumberInput({ value, onChange, min, max, step, disabled, className }: MergedNumberInputProps) {
+export function MergedNumberInput({ value, ...input }: MergedNumberInputProps) {
     const mixed = isMixed(value);
-    return (
-        <PropertyNumberInput
-            value={mixed ? undefined : value}
-            onChange={onChange}
-            min={min}
-            max={max}
-            step={step}
-            disabled={disabled}
-            className={className}
-            placeholder={mixed ? '—' : undefined}
-        />
-    );
+    return <PropertyNumberInput {...input} value={mixed ? undefined : value} placeholder={mixed ? '—' : undefined} />;
 }

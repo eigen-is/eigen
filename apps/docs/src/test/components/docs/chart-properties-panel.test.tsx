@@ -178,6 +178,22 @@ for (const [placeholder, read] of Object.entries(fieldTitle)) {
     });
 }
 
+test('Width under All series and the line widths it clears are one undo step', async () => {
+    const { undoManager, attrs, spec, store } = await mount();
+    const combo = sampleChartSpec('combo');
+    const line = { smooth: false, widthPx: 6 };
+    await store({ ...combo, series: { ...combo.series, 's-3': { ...combo.series['s-3'], line } } });
+    const widths = () => [attrs().seriesStrokeWidth, spec()?.series['s-3'].line.widthPx];
+    const before = widths();
+    expect(before[1]).toBe(6);
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Series width"]');
+    for (const typed of ['1', '12']) await type(input, typed);
+    await press(input, { key: 'Enter' });
+    expect(widths()).toEqual([12, null]);
+    undoManager.undo();
+    expect(widths()).toEqual(before);
+});
+
 test("a font picked in the Font row is one undo step, and the chart's labels draw in it", async () => {
     const { undoManager, spec } = await mount();
     expect(spec()?.chart.fontFamily).toBe('Inter');

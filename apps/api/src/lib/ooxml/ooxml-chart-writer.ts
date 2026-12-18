@@ -16,11 +16,13 @@ import {
     chartMarkers,
     chartPlacement,
     chartPointColor,
+    chartRunsMaxMin,
     chartSeriesAxis,
     chartSeriesGroups,
     chartSeriesStyle,
     chartSeriesType,
     chartStacking,
+    chartValueFormat,
     GRIDLINE_OPACITY,
     isHorizontalChart,
     isPercentAxis,
@@ -173,7 +175,7 @@ type Source = { name: string; data: string; points: number };
 
 function sourcesOf(spec: ChartSpec, ranges: Ranges, cache: ChartData | undefined, embedded: boolean): Source[] {
     const { data } = spec;
-    const formatOf = (id: string) => valuesFormat(spec, id) ?? 'General';
+    const formatOf = (id: string) => seriesFormat(spec, id) ?? 'General';
     if (data.source === 'range') return rangeSources(data, ranges, cache, formatOf);
     return data.series.map((series, i) =>
         embedded
@@ -235,7 +237,7 @@ export function embeddedChartBook(spec: ChartSpec): Book | undefined {
             cells.push([r + 1, seriesColumn(i), { v: value }]);
             formatted.push([r + 1, seriesColumn(i), r + 1, seriesColumn(i)]);
         }
-        const format = valuesFormat(spec, id);
+        const format = seriesFormat(spec, id);
         if (format !== null && format !== 'General' && formatted.length > 0) {
             formats.push({ kind: 'format', sheet: BLANK_SHEET_ID, ranges: formatted, set: { fa: format } });
         }
@@ -245,12 +247,10 @@ export function embeddedChartBook(spec: ChartSpec): Book | undefined {
     return typeof book === 'string' ? undefined : engineBook(book);
 }
 
-// The format a series' values and their labels are written in: its axis' own, except on an axis of shares, whose format
-// reads those and whose labels Eigen draws without it. A pie has no value axis to carry y's format, so its values do,
-// which is where Excel reads a pie's.
-function valuesFormat(spec: ChartSpec, id: string): string | null {
-    const axis = spec.chart.type === 'pie' ? 'y' : chartSeriesAxis(spec, id);
-    return isPercentAxis(spec, axis) ? null : spec.axes[axis].labels.format;
+// The format a series' values and their labels are written in. A pie has no value axis to carry y's format, so its
+// values do, which is where Excel reads a pie's.
+function seriesFormat(spec: ChartSpec, id: string): string | null {
+    return chartValueFormat(spec, spec.chart.type === 'pie' ? 'y' : chartSeriesAxis(spec, id));
 }
 
 // A series without values has no place in the cache.
@@ -406,7 +406,7 @@ function seriesXml(spec: ChartSpec, marks: Marks, sources: Source[], emu: (px: n
 // point. The position and format are stated because Office's defaults differ by kind and cell; Excel centers an area's.
 function labelsXml(spec: ChartSpec, id: string): string {
     const type = chartSeriesType(spec, id);
-    const format = valuesFormat(spec, id);
+    const format = seriesFormat(spec, id);
     const position = type === 'line' ? 't' : chartStacking(spec, type) === 'none' ? 'outEnd' : 'ctr';
     return [
         '<c:dLbls>',
@@ -467,7 +467,7 @@ function categoryAxisXml(
     const id = categoryAxisOf(spec, crossed);
     const shown = id === CATEGORY_AXIS;
     return [
-        `<c:catAx><c:axId val="${id}"/>${scalingXml(runsMaxMin(spec) ? 'maxMin' : 'minMax')}<c:delete val="${shown && visible ? 0 : 1}"/>`,
+        `<c:catAx><c:axId val="${id}"/>${scalingXml(chartRunsMaxMin(spec) ? 'maxMin' : 'minMax')}<c:delete val="${shown && visible ? 0 : 1}"/>`,
         `<c:axPos val="${sideways ? 'l' : 'b'}"/>${shown ? axisTitleXml(title.text, sideways, size) : ''}`,
         `<c:numFmt formatCode="General" sourceLinked="1"/>${NO_TICKS}<c:tickLblPos val="low"/>`,
         `<c:spPr>${lineXml(width, look.axisColor)}</c:spPr><c:crossAx val="${VALUE_AXIS[crossed]}"/><c:crosses val="autoZero"/>`,
@@ -487,7 +487,7 @@ function valueAxisXml(spec: ChartSpec, id: ChartValueAxisId, look: ChartLook, wi
     const linked = !percent && labels.format === null;
     // y stands where the categories start and y2 at their end, which swap when the category axis runs maxMin, so each
     // stays on the side Eigen draws it.
-    const atEnd = (id === 'y2') !== runsMaxMin(spec);
+    const atEnd = (id === 'y2') !== chartRunsMaxMin(spec);
     return [
         `<c:valAx><c:axId val="${VALUE_AXIS[id]}"/>${scalingXml('minMax', bounds)}<c:delete val="0"/>`,
         `<c:axPos val="${sideways ? 'b' : id === 'y2' ? 'r' : 'l'}"/>`,
@@ -499,11 +499,6 @@ function valueAxisXml(spec: ChartSpec, id: ChartValueAxisId, look: ChartLook, wi
         `<c:crosses val="${atEnd ? 'max' : 'autoZero'}"/>`,
         `<c:crossBetween val="${CROSS_BETWEEN_BY_PLACEMENT.get(chartPlacement(spec))}"/></c:valAx>`,
     ].join('');
-}
-
-// Whether the category axis runs from its far end. A bar chart's own direction does, down its side.
-function runsMaxMin(spec: ChartSpec): boolean {
-    return spec.axes.x.scale.reversed ?? isHorizontalChart(spec);
 }
 
 const NO_TICKS = '<c:majorTickMark val="none"/><c:minorTickMark val="none"/>';

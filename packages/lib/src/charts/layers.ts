@@ -9,7 +9,7 @@ import { chartSeriesAxis, chartSeriesType, chartStacking } from './defaults';
 // Areas draw under columns and columns under lines, so a fill hides no other type.
 const PAINT_ORDER = ['area', 'column', 'line'] as const;
 
-export type ChartSeriesGroup = { type: (typeof PAINT_ORDER)[number]; axis: ChartValueAxisId; ids: string[] };
+type ChartSeriesGroup = { type: (typeof PAINT_ORDER)[number]; axis: ChartValueAxisId; ids: string[] };
 
 // `index` is the series' place in the chart's drawn data, which keys its shapes, and `values` has one per category.
 // `labeled`: the series draws its data labels, as its style says, and none does past the sketch cap.

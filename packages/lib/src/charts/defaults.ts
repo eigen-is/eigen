@@ -82,13 +82,8 @@ export function chartColor(index: number): string {
     return EIGEN_ACCENT_COLORS_SHUFFLED[index % EIGEN_ACCENT_COLORS_SHUFFLED.length].value;
 }
 
-// The types that share one plot, on one pair of axes. Every other type stands alone, so a series of another family
-// draws in the chart's type.
+// The types that share one plot, on one pair of axes. Every other type stands alone.
 export const CARTESIAN_CHART_TYPES: ReadonlySet<ChartType> = new Set(['column', 'line', 'area']);
-
-function chartFamily(type: ChartType): 'cartesian' | ChartType {
-    return CARTESIAN_CHART_TYPES.has(type) ? 'cartesian' : type;
-}
 
 // Column and area charts stack their series by their plot's stacking: the types whose plot has one.
 export function isStackingChartType(type: ChartType): type is StackingChartType {
@@ -104,9 +99,11 @@ export function drawnChartSeries(spec: ChartSpec): (InlineChartSeries | RangeCha
     return spec.data.series.filter(({ values }) => values !== null);
 }
 
+// A series whose own type can't share the chart's plot draws in the chart's type.
 export function chartSeriesType(spec: ChartSpec, id: string): ChartType {
-    const { type } = chartSeriesStyle(spec, id);
-    return type && chartFamily(type) === chartFamily(spec.chart.type) ? type : spec.chart.type;
+    const { type } = spec.chart;
+    const own = chartSeriesStyle(spec, id).type;
+    return own && CARTESIAN_CHART_TYPES.has(own) && CARTESIAN_CHART_TYPES.has(type) ? own : type;
 }
 
 // A bar chart has one value axis, so a series keeps its y2 there without drawing on it.
@@ -120,11 +117,11 @@ export function drawnChartTypes(spec: ChartSpec): ChartType[] {
     return types.length > 0 ? types : [spec.chart.type];
 }
 
-// The types the value axis carries. A chart without a drawn series has its own type on y.
+// The types the value axis carries. A bar chart has them all on y, and so has a chart without a drawn series.
 function drawnTypesOn(spec: ChartSpec, axis: ChartValueAxisId): ChartType[] {
     const drawn = drawnChartSeries(spec);
-    if (drawn.length === 0) return axis === 'y' ? [spec.chart.type] : [];
-    return drawn.flatMap(({ id }) => (chartSeriesAxis(spec, id) === axis ? [chartSeriesType(spec, id)] : []));
+    if (drawn.length === 0 || isHorizontalChart(spec)) return axis === 'y' ? drawnChartTypes(spec) : [];
+    return drawn.flatMap(({ id }) => (chartSeriesStyle(spec, id).yAxis === axis ? [chartSeriesType(spec, id)] : []));
 }
 
 export function isValueAxisDrawn(spec: ChartSpec, axis: ChartValueAxisId): boolean {
@@ -145,16 +142,29 @@ export function isPercentAxis(spec: ChartSpec, axis: ChartValueAxisId): boolean 
     return drawnTypesOn(spec, axis).some((type) => chartStacking(spec, type) === 'percent');
 }
 
+// The number format the axis gives its values' labels. On an axis of shares it reads those, so the labels do without.
+export function chartValueFormat(spec: ChartSpec, axis: ChartValueAxisId): string | null {
+    return isPercentAxis(spec, axis) ? null : spec.axes[axis].labels.format;
+}
+
 // Only a chart of columns alone lies on its side: any other keeps the orientation it is given and draws upright.
 export function isHorizontalChart(spec: ChartSpec): boolean {
     return spec.chart.orientation === 'horizontal' && drawnChartTypes(spec).every((type) => type === 'column');
 }
 
-// Whether the categories run against the orientation's own way, Google's: left to right, and down a bar chart's side.
-// The stored direction is Excel's, whose minMax runs from the origin, up a bar chart's side.
+// Whether the category axis runs from its far end, Excel's maxMin. Google's own way does on a bar chart, down its side.
+export function chartRunsMaxMin(spec: ChartSpec): boolean {
+    return spec.axes.x.scale.reversed ?? isHorizontalChart(spec);
+}
+
+// Whether the categories run against the chart's own way.
 export function chartReversed(spec: ChartSpec): boolean {
-    const horizontal = isHorizontalChart(spec);
-    return (spec.axes.x.scale.reversed ?? horizontal) !== horizontal;
+    return chartRunsMaxMin(spec) !== isHorizontalChart(spec);
+}
+
+// The inverse of chartReversed: the direction to store, null for the chart's own way.
+export function storedChartDirection(spec: ChartSpec, reversed: boolean): boolean | null {
+    return reversed ? !isHorizontalChart(spec) : null;
 }
 
 // A pie names its slices beside them, so it has no legend unless the chart asks for one.

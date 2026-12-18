@@ -10,7 +10,14 @@ import { CHART_VALUE_AXIS_IDS } from '../types/chart';
 import type { VectorLinearElement } from '../vector/types';
 import type { Context, Frame } from './context';
 import { LABEL_SHARE } from './context';
-import { chartGridlines, chartPlacement, chartReversed, isHorizontalChart, isPercentAxis } from './defaults';
+import {
+    chartGridlines,
+    chartPlacement,
+    chartReversed,
+    chartValueFormat,
+    isHorizontalChart,
+    isPercentAxis,
+} from './defaults';
 import { fit, hideCrowded, keepUntouched, label, measure } from './labels';
 import type { ChartLayer, PaintedSeries } from './layers';
 import { chartLayers, columnSlots, layerExtent } from './layers';
@@ -130,16 +137,14 @@ function tickFormat(spec: ChartSpec, axis: ChartValueAxisId, sourceFormat: strin
     return format === undefined ? formatTickValue : (value) => numberDisplay(value, format);
 }
 
-// A data label reads its raw value in its axis' format. On an axis of shares that format reads shares, so every label
-// there, a raw line's too, takes the source's.
+// A data label reads its raw value, a share's too, in its axis' format or else the source's.
 function valueTexts(
     ctx: Context,
     spec: ChartSpec,
     { axis, series }: ChartLayer,
     sourceFormat: string | undefined,
 ): (ValueText | null)[][] {
-    const own = isPercentAxis(spec, axis) ? null : spec.axes[axis].labels.format;
-    const format = own ?? sourceFormat ?? 'General';
+    const format = chartValueFormat(spec, axis) ?? sourceFormat ?? 'General';
     return series.map(({ labeled, values }) =>
         values.map((value) => {
             if (!labeled || value === null) return null;

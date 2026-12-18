@@ -68,7 +68,7 @@ Ranked by what a user notices, from a study of how ECharts, Chart.js, Plotly, Ve
 
 - **Clearing a row's cells in Edit data leaves an unnamed slice** (S): in a chart's Edit data (`ChartDataDialog`, `packages/ui/src/components/charts/chart-data-dialog.tsx`), emptying every cell of a row without deleting the row keeps the row (`specOf` in `chart-data-grid.ts` writes every row), so a pie draws a slice with no name. Drop a row left empty at Save.
 
-- **Switch rows/columns twice loses series settings** (S): `chartRangeData` (`packages/sheet/src/engine/chart-range.ts`) keeps a series' id by its place, so a switch to fewer series drops the rest, and switching back gives them new ids without their color, type and axis. Undo brings them back. Keep the dropped ids' styles, or match series by the block they came from.
+- **Switch rows/columns twice loses series settings** (S): `chartRangeData` (`packages/sheet/src/engine/chart-range.ts`) keeps a series' id by its place, so a switch or a typed data range with fewer series drops the rest, and going back gives them new ids without their color, type and axis. Undo brings them back. Keep the dropped ids' styles, or match series by the block they came from.
 
 ## Linking and annotating
 

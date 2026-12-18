@@ -11,19 +11,21 @@ export {
     chartPlacement,
     chartPointColor,
     chartReversed,
+    chartRunsMaxMin,
     chartSeriesAxis,
     chartSeriesStyle,
     chartSeriesType,
     chartStacking,
+    chartValueFormat,
     DEFAULT_CHART_FONT,
     DEFAULT_CHART_SERIES_STYLE,
     defaultChartSpec,
-    drawnChartSeries,
     drawnChartTypes,
     isHorizontalChart,
     isPercentAxis,
     isStackingChartType,
     isValueAxisDrawn,
+    storedChartDirection,
 } from './defaults';
 export { chartSeriesGroups } from './layers';
 export {

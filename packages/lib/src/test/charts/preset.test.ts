@@ -193,6 +193,23 @@ describe('a series of its own', () => {
         ]);
     });
 
+    test('a type that starts to draw takes the stacking drawn already, not the one a switch left behind', () => {
+        const areas = pinned(stacked(typed([null, null], { type: 'area' }), 'none', 'percent'));
+        const columns = after(areas, chartPresetChange(areas, 'column'));
+        const plain = after(columns, chartStackingChange(columns, 'none'));
+        expect(plain.plots.area.stacking).toBe('percent');
+        const bounded = pinned(plain);
+        const mixed = after(bounded, chartSeriesTypeChange(bounded, 's-1', 'area'));
+        expect([mixed.plots.column.stacking, mixed.plots.area.stacking]).toEqual(['none', 'none']);
+        expect(maxes(mixed)).toEqual([5, 5]);
+
+        const shares = stacked(typed([null, null]), 'percent', 'none');
+        expect(after(shares, chartSeriesTypeChange(shares, 's-1', 'area')).plots.area.stacking).toBe('percent');
+        // Both draw already, so each keeps its own.
+        const both = stacked(typed([null, 'area', null]), 'percent', 'stacked');
+        expect(after(both, chartSeriesTypeChange(both, 's-2', 'area')).plots.area.stacking).toBe('stacked');
+    });
+
     test('the stacking is written on every type that stacks in the chart', () => {
         const spec = typed([null, 'area', 'line']);
         const next = after(spec, chartStackingChange(spec, 'stacked'));

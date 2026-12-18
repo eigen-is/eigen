@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { chartColor, layoutChart } from '../../charts';
-import { chartSeriesGroups } from '../../charts/layers';
+import { BAR_GROUP_WIDTH, chartColor, chartSeriesGroups, layoutChart } from '../../charts';
 import type { CellRangeRef, ChartData, ChartLabel, ChartLayout, ChartSeriesStyle, ChartSpec } from '../../types/chart';
 import { parsePoints } from '../../vector/points';
 import type { SpecPatch } from './layout-fixtures';
@@ -231,7 +230,7 @@ describe('columns on both axes', () => {
         const slots = [0, 1, 2].map((s) => bar(out, `${s}:0`));
         for (const i of [1, 2]) expect(slots[i].x).toBeCloseTo(slots[i - 1].x + slots[i - 1].width, 6);
         const step = bar(out, '0:1').x - slots[0].x;
-        expect(slots[2].x + slots[2].width - slots[0].x).toBeCloseTo(0.618 * step, 6);
+        expect(slots[2].x + slots[2].width - slots[0].x).toBeCloseTo(BAR_GROUP_WIDTH * step, 6);
         const zero = tickCenter(out, '0', 'start');
         expect(slots[1].y + slots[1].height).toBeCloseTo(zero, 6);
         expect(bar(out, '1:4').y).toBeCloseTo(zero, 6);

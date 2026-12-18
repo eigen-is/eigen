@@ -19,6 +19,7 @@ type PropertyNumberInputProps = {
     className?: string;
     // Makes an emptied field a value of its own (a chart axis's Auto); without it, empty writes nothing.
     onClear?: () => void;
+    'aria-label'?: string;
 };
 
 export function PropertyNumberInput({
@@ -31,6 +32,7 @@ export function PropertyNumberInput({
     disabled,
     className,
     onClear,
+    'aria-label': ariaLabel,
 }: PropertyNumberInputProps) {
     // While focused the field shows its own draft, so a half-typed "-" or a clamped value never jumps under the caret.
     const [draft, setDraft] = useState<string | null>(null);
@@ -44,6 +46,7 @@ export function PropertyNumberInput({
     return (
         <Input
             type="number"
+            aria-label={ariaLabel}
             className={cn('h-7 text-xs', className)}
             value={draft ?? shown}
             placeholder={placeholder}
