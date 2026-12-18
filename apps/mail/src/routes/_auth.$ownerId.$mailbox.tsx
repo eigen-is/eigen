@@ -241,7 +241,9 @@ function MailRoute() {
         />
     );
 
-    const detailToolbar = isMissing ? null : isComposing ? (
+    // The detail column has nothing to show yet: the message is still fetched, or its draft waits for a closing save.
+    const isWaiting = isMissing || actions.awaitsClosingSave;
+    const detailToolbar = isWaiting ? null : isComposing ? (
         <EmailDraftToolbar
             onDelete={() => selectedEmail && confirmIfNeeded(actions.handleDeleteEmailsByIds([selectedEmail.id]))}
             onAttach={() => setFilePickerOpen(true)}
@@ -267,11 +269,11 @@ function MailRoute() {
     ) : null;
 
     // Leaving compose is safe: EmailDraft saves the draft on unmount.
-    const detail = !showDetail ? null : isMissing ? (
-        isEmailPending ? (
-            <LoadingState />
-        ) : (
+    const detail = !showDetail ? null : isWaiting ? (
+        isMissing && !isEmailPending ? (
             <UnopenedEmail error={emailError} onRetry={() => refetchEmail()} />
+        ) : (
+            <LoadingState />
         )
     ) : isComposing ? (
         <EmailDraft

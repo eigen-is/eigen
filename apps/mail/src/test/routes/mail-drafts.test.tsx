@@ -1,7 +1,7 @@
 // A draft from its list row to the server and back, over the real hooks and a server of our own that keeps drafts as
 // Eigen's does: a save writes the whole draft into Drafts, wherever it was. A draft opens on what the server has, so
-// nothing a colleague or another tab saved since is written over, whether or not this tab heard of it. Only while its
-// closing save is on its way, or after that failed, does it open on what this tab typed. A draft moved or deleted while
+// nothing a colleague or another tab saved since is written over, whether or not this tab heard of it. So it waits for
+// a closing save on its way, and only after one that failed does it open on what this tab typed. A draft moved or deleted while
 // its composer is open takes the last edit along and stays where it went, and one dropped on its own folder keeps its
 // row. A send closes its own composer, and no mail the user opened meanwhile.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
@@ -42,6 +42,8 @@ function draft(id: string, subject: string, body: string, fields: Partial<EmailD
     };
 }
 
+const STAGED = { filename: 'menu.pdf', size: 1, contentType: 'application/pdf' };
+
 // What the server holds and every request it got as `METHOD route`. A test may hold a request's answers, or have the
 // server refuse it.
 const server = {
@@ -70,12 +72,20 @@ function answer(method: string, route: string, body: string): unknown {
         const emails = [...server.mail.values()].filter((email) => email.mailbox.toLowerCase() === mailbox);
         return { emails, nextCursor: null };
     }
+    // A pasted file waits under its name until a save embeds it.
+    if (route === 'message/draft/attachment') return { tempId: STAGED.filename, ...STAGED };
     if (method === 'PUT' && route === 'message/draft') {
-        const { mail, keepAttachments = [] }: { mail: NewDraft } & DraftUpdateOptions = JSON.parse(body);
+        const {
+            mail,
+            keepAttachments = [],
+            tempAttachmentIds = [],
+        }: { mail: NewDraft } & DraftUpdateOptions = JSON.parse(body);
         const id = mail.id ?? 'new-1';
-        const attachments = (server.mail.get(id)?.attachments ?? []).filter((part) =>
-            keepAttachments.some((kept) => kept.filename === part.filename && kept.size === part.size),
+        const kept = (server.mail.get(id)?.attachments ?? []).filter((part) =>
+            keepAttachments.some((keep) => keep.filename === part.filename && keep.size === part.size),
         );
+        const embedded = tempAttachmentIds.map(() => ({ ...STAGED, content: new Uint8Array(), index: kept.length }));
+        const attachments = [...kept, ...embedded];
         const { subject = '', html = '', text = '', from, to } = mail;
         server.mail.set(id, draft(id, subject, text, { html, from, to, attachments }));
         return server.mail.get(id);
@@ -261,6 +271,12 @@ async function typeSubject(text: string) {
     if (!field) throw new Error('no composer');
     await type(field, text);
 }
+async function pasteFile() {
+    const paste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.assign(paste, { clipboardData: { files: [new File(['x'], STAGED.filename)], types: ['Files'] } });
+    await act(async () => void subjectField()?.dispatchEvent(paste));
+    await waitUntil(() => shows(STAGED.filename), 'the chip of the pasted file');
+}
 
 describe('a draft someone saved after this tab closed it', () => {
     // A colleague in a team mailbox, or the same person in another tab.
@@ -364,21 +380,52 @@ async function editOffer(mailbox?: string) {
     await typeSubject('Our offer');
 }
 
-describe('a draft reopened after typing', () => {
+describe('a draft reopened after an edit', () => {
     async function typeAndClose() {
         await editOffer();
         await click(button('Close'));
         await closed();
     }
 
-    test('shows what was typed while the closing save is on its way', async () => {
+    test('waits for the closing save on its way, and then shows what was typed', async () => {
         hold('PUT message/draft');
         await typeAndClose();
         await click(row('Offer'));
-        await composer('Our offer');
+        await waitUntil(() => button('Close') !== undefined, 'the detail column to open');
+        expect(subject()).toBeUndefined();
         await release('PUT message/draft');
-        await answered();
-        expect(subject()).toBe('Our offer');
+        await composer('Our offer');
+    });
+
+    test('keeps the file pasted just before its composer closed', async () => {
+        await openMailbox();
+        await click(row('Offer'));
+        await composer('Offer');
+        await pasteFile();
+        hold('PUT message/draft');
+        await click(button('Close'));
+        await closed();
+        await click(row('Offer'));
+        await release('PUT message/draft');
+        await composer('Offer');
+        await typeSubject('Our offer');
+        await closeComposer();
+        expect(server.mail.get('offer')?.attachments.map((part) => part.filename)).toEqual([STAGED.filename]);
+    });
+
+    test('keeps the file of a draft left while another draft waited', async () => {
+        await editOffer();
+        hold('PUT message/draft');
+        await click(row('Lunch'));
+        await composer('Lunch');
+        await pasteFile();
+        await click(row('Offer'));
+        await click(row('Lunch'));
+        await release('PUT message/draft');
+        await composer('Lunch');
+        await typeSubject('Lunch at one');
+        await closeComposer();
+        expect(server.mail.get('lunch')?.attachments.map((part) => part.filename)).toEqual([STAGED.filename]);
     });
 
     test('shows what was typed though the closing save failed', async () => {

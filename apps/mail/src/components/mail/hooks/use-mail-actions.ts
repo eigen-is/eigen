@@ -1,7 +1,8 @@
 // The actions the mail route offers on messages: open and close through useMailDetail, move, delete, flag and read,
 // each one request for the whole selection, with a one-step undo, plus reply, reply all and forward, which open the
-// composer prefilled through history state. An open draft saves its last edit before it goes, and a finished send closes
-// only its own mail. The route and its keyboard shortcuts both call them, so a button and a key do the same thing.
+// composer prefilled through history state. An open draft saves its last edit before it goes, a draft opened again waits
+// for the save its composer left, and a finished send closes only its own mail. The route and its keyboard shortcuts
+// both call them, so a button and a key do the same thing.
 
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { rethrowUntoasted } from '@workspace/lib/api-error';
@@ -21,6 +22,7 @@ import {
     mailAccountAddresses,
     useDeleteEmails,
     useEmailById,
+    useIsDraftSaving,
     useMailAccount,
     useMoveEmails,
     useSendDraft,
@@ -68,6 +70,7 @@ export type DeleteResult = { needsConfirmation: true; emails: EmailSummary[] } |
 
 type MailActions = {
     detailKey: string | undefined;
+    awaitsClosingSave: boolean;
     composerRef: RefObject<EmailDraftHandle | null>;
     saveComposer: () => void;
     closeDetail: () => void;
@@ -220,6 +223,13 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     const detailKey = mode === 'compose' ? `compose-${composeSessionKey ?? 'fresh'}` : mailId;
     const detailKeyRef = useRef(detailKey);
     detailKeyRef.current = detailKey;
+    // The composer reads its draft only as it mounts, and one that just closed on this draft may still be saving it.
+    // So a draft that is not on screen yet waits for that answer, and one that is on screen never waits again.
+    const draftSaving = useIsDraftSaving(mailId);
+    const [shownKey, setShownKey] = useState<string>();
+    const awaitsClosingSave = draftSaving && shownKey !== detailKey;
+    const nextShownKey = awaitsClosingSave ? undefined : detailKey;
+    if (shownKey !== nextShownKey) setShownKey(nextShownKey);
     // A batch closes the open message at once when it is among the emails that go. A single message's key moves on to
     // the next message itself.
     const closeIfAmong = (ids: readonly string[]) => {
@@ -336,6 +346,7 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
 
     return {
         detailKey,
+        awaitsClosingSave,
         composerRef,
         saveComposer: () => void composerRef.current?.save().catch(rethrowUntoasted),
         closeDetail: detail.close,

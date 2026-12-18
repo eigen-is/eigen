@@ -1,9 +1,10 @@
 // The mail composer's mutations, such as saving a draft, sending it, and staging a file as one of its
 // attachments: an upload from the disk, a copy from Drive or a part of a message the user forwards. A
 // staged file waits on the server until a draft save embeds it. Each mutation toasts its own failure, so
-// the composer only handles what it shows.
+// the composer only handles what it shows. A draft save can be watched while it is on its way.
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { MutationState } from '@tanstack/react-query';
+import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import { getDriveAppUrl, getMailDraftAttachmentUploadUrl, mailApi } from '@workspace/lib/api';
 import type { DriveImportSource } from '@workspace/lib/types/drive-convert';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
@@ -51,18 +52,25 @@ async function uploadDraftAttachmentRequest(ownerId: string, file: File): Promis
     return res.json();
 }
 
+type DraftSave = { draft: NewDraft } & DraftUpdateOptions;
+
+// Names an owner's draft saves, so a draft can wait for one on its way. Not under emailKeys.owner, whose writes hold
+// back the lists' refetch.
+const draftSaveKey = (ownerId: string) => ['draft-saves', ownerId] as const;
+
 export function useUpdateDraft() {
     const { ownerId } = useMailAccount();
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: async ({ draft, ...options }: { draft: NewDraft } & DraftUpdateOptions) => {
+        mutationKey: draftSaveKey(ownerId),
+        mutationFn: async ({ draft, ...options }: DraftSave) => {
             const response = await mailApi({ ownerId }).message.draft.put({ mail: draft, ...options });
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        // A navigation back would otherwise read the pre-edit copy before a closing save lands, under staleTime:
-        // Infinity. Assigned with no `?? previous`, so clearing a field, such as the sole recipient, reaches the cache.
+        // What was typed stays in the tab's copy when a closing save fails, so the draft opens with it once more.
+        // Assigned with no `?? previous`, so clearing a field, such as the sole recipient, reaches the cache.
         onMutate: ({ draft }) => {
             if (!draft.id) return;
             queryClient.setQueryData<EmailDraft>(emailKeys.detail(ownerId, draft.id), (previous) =>
@@ -92,6 +100,15 @@ export function useUpdateDraft() {
             onMutationError(error);
         },
     });
+}
+
+// True while a save of this draft is on its way, also the one its composer sent as it closed.
+export function useIsDraftSaving(draftId: string | undefined): boolean {
+    const { ownerId } = useMailAccount();
+    const saves = useMutationState<MutationState<EmailDraft, Error, DraftSave>>({
+        filters: { mutationKey: draftSaveKey(ownerId), status: 'pending' },
+    });
+    return !!draftId && saves.some((save) => save.variables?.draft.id === draftId);
 }
 
 export function useSendDraft() {

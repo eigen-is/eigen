@@ -121,6 +121,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Reloading while you write an email** — Mail opens the saved draft with its text and attachments, where it opened an empty email and typing on made a second draft
 - **Drafts someone else changed** — a draft opens with what a colleague or your other tab saved last, where it could open on an older copy and your next edit wrote that over theirs
 - **Deleting a draft you just typed in** — it stays in Trash, with your last edit, where it came back in Drafts
+- **A file attached just before you close a draft** — it is still there when you reopen the draft right away, where it was missing and the next edit removed it
 - **Opening another email while one is being sent** — it stays open, where it closed as soon as the send was done
 - **Dropping an email on the folder it is in** — it stays in the list, where it was gone until the list loaded again
 - **Moving a repeating event in Calendar** — occurrences you changed or deleted on their own move along with the series, for you and your guests, where they stayed on the old day
