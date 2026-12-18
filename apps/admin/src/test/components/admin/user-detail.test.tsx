@@ -679,7 +679,7 @@ test('Reset password on a deactivated account says they stay deactivated', async
     expect(prompt()?.textContent).toContain('They stay deactivated until you reactivate them.');
 });
 
-test('Remove 2FA asks first in red, saying how they sign in, that their apps take the password, and the mail', async () => {
+test('Remove 2FA asks first in red, saying how they sign in, and the mail', async () => {
     me = { id: 'admin-1' };
     removeTwoFactor.mockClear();
     const detail = await renderForm({ ...account(USER, 'member'), twoFactor: 'on' });
@@ -688,7 +688,7 @@ test('Remove 2FA asks first in red, saying how they sign in, that their apps tak
     expect(prompt()?.querySelector('h2')?.textContent).toBe('Remove 2FA for Ada');
     expect(prompt()?.querySelector('strong')?.textContent).toBe('Ada');
     expect(prompt()?.textContent).toContain(
-        'Ada signs in with their password alone until they set up 2FA again, and their mail, calendar and file apps accept that password too. We email them that it was removed.',
+        'Ada signs in with their password alone until they set up 2FA again. We email them that it was removed.',
     );
     expect(promptButton('Remove 2FA')?.getAttribute('data-variant')).toBe('destructive');
     await act(async () => promptButton('Remove 2FA')?.click());
@@ -717,9 +717,9 @@ test('the Remove 2FA question does not come back by itself when 2FA goes off and
     expect(prompt()).toBeNull();
 });
 
-const LEAD = 'Ada is signed out in every browser and their app passwords stop working.';
-const PASSWORD =
-    ' Their password still works, in a browser and in their mail, calendar and file apps, until you reset it.';
+const LEAD =
+    'Ada is signed out in every browser, and their mail, calendar and file apps stop working until they get a new app password.';
+const PASSWORD = ' Their password still works in a browser until you reset it.';
 const SSO = ' Your login system lets them back in until you remove them there.';
 
 test('Sign out everywhere asks first in red and says the password still works', async () => {
@@ -750,7 +750,7 @@ test('the question says what still lets them back in, for every way they sign in
     me = { id: 'admin-1' };
     const member = account(USER, 'member');
     expect(await signOutText({ ...member, twoFactor: 'on' })).toBe(
-        'Ada is signed out in every browser, their app passwords stop working and trusted browsers ask for the 2FA code again. Their mail, calendar and file apps stay out until they make a new app password.',
+        `${LEAD} Trusted browsers ask for the 2FA code again.`,
     );
     expect(await signOutText(account(USER, null), true)).toBe(
         'Ada is signed out in every browser and signs in again with a code by email.',

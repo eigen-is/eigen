@@ -24,7 +24,7 @@ function member() {
 }
 
 function failedProtocol(who?: ReturnType<typeof member>): SecurityLogEvent {
-    return { kind: 'sign-in', via: 'mail', outcome: 'failed', reason: 'wrong-password', who, ip: '192.0.2.1' };
+    return { kind: 'sign-in', via: 'mail', outcome: 'failed', reason: 'app-password-needed', who, ip: '192.0.2.1' };
 }
 
 function signedIn(who: ReturnType<typeof member>): SecurityLogEvent {

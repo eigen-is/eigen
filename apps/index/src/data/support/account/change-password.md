@@ -5,7 +5,7 @@ type: how-to
 tags: [account, password, security]
 related: [account/update-profile, account/two-factor, account/signed-in-browsers]
 order: 20
-updated: 2026-12-14
+updated: 2026-12-18
 ---
 
 Change your Eigen password at any time from [**Change password**](/space/security/password) in Space. You need your current password to do it. If you sign in only with [SSO](/support/account/sign-in-with-sso), your organization's login system handles your password instead.
@@ -20,7 +20,7 @@ Change your Eigen password at any time from [**Change password**](/space/securit
 
 Eigen takes you back to the home page once the change is saved.
 
-Connected mail apps are signed out. One that used your old password asks for the new one, and one on an [app password](/support/connect/app-passwords) signs straight back in.
+Your mail, calendar, and file apps stay connected, because they sign in with an [app password](/support/connect/app-passwords).
 
 <div class="eigen-callout">
 

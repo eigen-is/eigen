@@ -2,7 +2,7 @@
 // person's new password or app password, or an admin's change to a team. It is a plugin, last in auth's list, so it
 // runs after the two-factor plugin has decided whether a password sign-in stood or waits for a code. Only a browser's
 // request is logged: Eigen's own calls through auth.api, such as a guest's sign-in, are logged by the code that makes
-// them or are no person's action. It also says which calls retire a credential, which auth's IMAP kick acts on too.
+// them or are no person's action. It also says which calls end an app password, which auth's IMAP kick acts on too.
 
 import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import { isRecord } from '@workspace/lib/guards';
@@ -75,12 +75,6 @@ export const securityLogHooks = {
         ],
     },
 } satisfies BetterAuthPlugin;
-
-// A signed-in person's first right code turns 2FA on; a verify-totp also passes with 2FA already on.
-export function turnsOnTwoFactor(ctx: HookContext): boolean {
-    const signedIn = ctx.context.session?.user;
-    return ctx.path === '/two-factor/verify-totp' && signedIn !== undefined && signedIn['twoFactorEnabled'] !== true;
-}
 
 export function endsAppPassword(ctx: HookContext): boolean {
     return ctx.path === '/api-key/delete' || (ctx.path === '/api-key/update' && ctx.body?.enabled === false);
@@ -174,7 +168,8 @@ async function ownChange(ctx: HookContext, client: SecurityLogClient): Promise<S
         case '/change-password':
             return { ...line, change: 'password', signedOutOthers: ctx.body?.revokeOtherSessions === true };
         case '/two-factor/verify-totp':
-            return turnsOnTwoFactor(ctx) ? { ...line, change: 'two-factor-on' } : null;
+            // The session was read before the code turned 2FA on, so a true here means it was on already.
+            return session.user['twoFactorEnabled'] !== true ? { ...line, change: 'two-factor-on' } : null;
         case '/two-factor/disable':
             return { ...line, change: 'two-factor-off' };
         case '/two-factor/generate-backup-codes':

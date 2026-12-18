@@ -292,7 +292,7 @@ export function makeMail(run: Run): Domain {
         for (const marker of racedMarkers) box.marks[marker].raced = true;
         let imap: Imap | undefined;
         try {
-            imap = await imapLogin(run.stack.imapsPort, user.email, user.password);
+            imap = await imapLogin(run.stack.imapsPort, user.email, user.appPassword);
             if (chosen.length > 0) {
                 await imap.select(IMAP_MOVE.from);
                 const uids = chosen.map((c) => box.uids[c.marker]);
@@ -337,7 +337,7 @@ export function makeMail(run: Run): Domain {
         const per = Math.ceil(n / APPEND_SESSIONS);
         await Promise.all(
             Array.from({ length: APPEND_SESSIONS }, async (_, s) => {
-                const imap = await imapLogin(run.stack.imapsPort, user.email, user.password);
+                const imap = await imapLogin(run.stack.imapsPort, user.email, user.appPassword);
                 try {
                     await appendMarked(imap, user, Math.max(0, Math.min(per, n - s * per)));
                 } finally {

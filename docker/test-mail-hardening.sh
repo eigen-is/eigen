@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Verifies the outbound mail-relay hardening against a scratch edge,mail,spam install of this working tree: the binding
-# of sender to login on the submission ports, the per-IP SASL failure lockout, the queue-backlog alert, DKIM signing
+# of sender to login on the submission ports, the per-IP SASL failure limit, the queue-backlog alert, DKIM signing
 # with the key the server backup reads, a TLS key the server backup reads too, and a port 25 that relays and
 # DKIM-signs for the API but not for the Docker gateway. Then the spam filter: rspamd scores port 25 alone, leaves the
 # API's mail and the gateway's address alone, owns the X-Eigen-Spam verdict, lets mail through when it is down or hung,
 # learns with the API's password into a Valkey that keeps it, and keeps scoring without OpenDKIM. No sender can write
 # the Authentication-Results header iMIP trusts, with OpenDKIM running or not. Then the API's side: spam lands in
-# Junk without a notification, a move across the Junk boundary teaches rspamd, and a DKIM-signed invitation from another domain
-# still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote, and a password
-# reset cuts off that person's open IMAP session and nobody else's. Then the addresses the API answers Postfix for: a
-# name nobody holds is refused at RCPT, a team's address reaches each member once, an internal-only one refuses outside
-# mail, and while the API is down new mail waits at RCPT and queued mail still moves. Then deactivating a user cuts
-# off their IMAP session and refuses their password, and reactivating lets it in again. Then a folder deleted over IMAP
-# leaves search and the storage count. Then a team mailbox: its mail lands in the team's
+# Junk without a notification, a move across the Junk boundary teaches rspamd, and a DKIM-signed invitation from another
+# domain still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote, and a
+# password reset cuts off that person's open IMAP session and nobody else's. Then the addresses the API answers Postfix
+# for: a name nobody holds is refused at RCPT, a team's address reaches each member once, an internal-only one refuses
+# outside mail, and while the API is down new mail waits at RCPT and queued mail still moves. Then deactivating a user
+# cuts off their IMAP session and refuses their app password, and reactivating lets it in again. Then a folder deleted
+# over IMAP leaves search and the storage count. Then a team mailbox: its mail lands in the team's
 # Maildir alone, a member's app password opens it and sends as the team, more clients than Dovecot's default limit stay
 # open on it, two IMAP clients and the API write it at once without losing a message, and whatever ends a member's
 # access, or the mailbox, cuts off the open clients. Then a team's aliases: mail to one goes where the team's
@@ -115,8 +115,8 @@ auth_plain() {
     printf '\000%s\000%s' "$1" "$2" | base64 | tr -d '\n'
 }
 
-# The failure limiter is in-memory, so the probes below restart eigen-api to reset it. Wait for it
-# to serve again before continuing, or the next dialog fails for the wrong reason.
+# A probe below stops eigen-api and starts it again. Wait for it to serve again before continuing, or the next dialog
+# fails for the wrong reason.
 wait_api() {
     for _ in $(seq 1 30); do
         dc exec -T eigen-api curl -sf http://localhost:8000/health >/dev/null 2>&1 && return 0
@@ -226,6 +226,33 @@ echo 0
 ' | tr -dc '0-9' || true
 }
 
+# verify_login <login> <password>: the HTTP status of the API's login check, the one Dovecot's login helper calls. From
+# inside eigen-api, because the route is localhost-only.
+verify_login() {
+    dc exec -T eigen-api curl -s -o /dev/null -w '%{http_code}' -X POST \
+        -H 'Content-Type: application/json' \
+        -d "{\"email\":\"$1\",\"password\":\"$2\"}" \
+        http://localhost:8000/internal/auth/verify | tr -d '\r' || true
+}
+
+# app_password <cookie jar>: a new app password of the person in that jar, and its ID.
+app_password() {
+    local made
+    made=$(JAR="$1" api POST /auth/api-key/create '{"name":"Mail probe"}')
+    printf '%s %s' "$(printf '%s' "$made" | grep -o '"key":"[^"]*"' | cut -d'"' -f4 || true)" "$(printf '%s' "$made" | first_id)"
+}
+
+# person <name> <address> <cookie jar>: Alice makes the member as Admin's users page does, and the member signs in into
+# that jar; prints the member's ID.
+person() {
+    local id
+    id=$(api POST /settings/users \
+        "{\"email\":\"$2\",\"password\":\"$ACCOUNT_PASSWORD\",\"name\":\"$1\",\"role\":\"member\"}" | first_id)
+    curl -sk -c "$3" -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
+        -d "{\"email\":\"$2\",\"password\":\"$ACCOUNT_PASSWORD\"}" "$BASE/auth/sign-in/email" || true
+    printf '%s' "$id"
+}
+
 # --- prerequisites ---------------------------------------------------------------------------
 
 scratch_init mailhard
@@ -245,13 +272,19 @@ MAIL_DOMAIN="${MAIL_DOMAIN:-$DOMAIN}"
 
 # A fresh install has no account: the admin comes from the link ./eigen setup printed.
 ALICE_EMAIL="alice@$MAIL_DOMAIN"
-ALICE_PASSWORD="probe-$RUN-password"
+# The account password of everyone the probes make, Alice included.
+ACCOUNT_PASSWORD="probe-$RUN-password"
 ADMIN_EMAIL=$ALICE_EMAIL
 BASE="https://localhost:$PORT_HTTPS/eigen"
 JAR="$SCRATCH/session"
-if ! create_admin "$SCRATCH/setup.log" "$ALICE_PASSWORD"; then
+if ! create_admin "$SCRATCH/setup.log" "$ACCOUNT_PASSWORD"; then
     abort "the setup link made no $ALICE_EMAIL who signs in"
 fi
+
+# The mail ports take app passwords only, so this is what every mail login of Alice's below sends.
+read -r ALICE_KEY _ <<<"$(app_password "$JAR")"
+if [ -z "$ALICE_KEY" ]; then abort "$ALICE_EMAIL could not make an app password"; fi
+
 # A same-domain address the login does NOT own. It need not exist: the login/sender map is
 # consulted for the sender address, not the mailbox.
 SENDER_OTHER="${SENDER_OTHER:-someone-else@$MAIL_DOMAIN}"
@@ -277,15 +310,12 @@ HAVE_LOGIN=0
 if ! should_run 1 && [ "$NEEDS_LOGIN" = 0 ]; then
     skip "probe 1 not selected"
 else
-    code=$(dc exec -T eigen-api curl -s -o /dev/null -w '%{http_code}' -X POST \
-        -H 'Content-Type: application/json' \
-        -d "{\"email\":\"$ALICE_EMAIL\",\"password\":\"$ALICE_PASSWORD\"}" \
-        http://localhost:8000/internal/auth/verify | tr -d '\r' || true)
+    code=$(verify_login "$ALICE_EMAIL" "$ALICE_KEY")
     if [ "$code" = "200" ]; then
         HAVE_LOGIN=1
         ok "the API accepts $ALICE_EMAIL"
     else
-        fail "the API rejected $ALICE_EMAIL → HTTP $code (the account created at setup does not log in)"
+        fail "the API rejected $ALICE_EMAIL → HTTP $code (the app password of the account created at setup does not log in)"
     fi
 fi
 
@@ -294,7 +324,7 @@ header "Probe 2 — own sender is still accepted"
 ##############################################################################
 if should_run 2 && [ "$HAVE_LOGIN" = 1 ]; then
     probe_submission "AUTH $ALICE_EMAIL + MAIL FROM <$ALICE_EMAIL>" \
-        "$ALICE_EMAIL" "$ALICE_PASSWORD" "$ALICE_EMAIL" accept
+        "$ALICE_EMAIL" "$ALICE_KEY" "$ALICE_EMAIL" accept
 else
     skip_login_probe 2
 fi
@@ -304,7 +334,7 @@ header "Probe 3 — same-domain forged sender is rejected"
 ##############################################################################
 if should_run 3 && [ "$HAVE_LOGIN" = 1 ]; then
     probe_submission "AUTH $ALICE_EMAIL + MAIL FROM <$SENDER_OTHER>" \
-        "$ALICE_EMAIL" "$ALICE_PASSWORD" "$SENDER_OTHER" reject
+        "$ALICE_EMAIL" "$ALICE_KEY" "$SENDER_OTHER" reject
 else
     skip_login_probe 3
 fi
@@ -314,7 +344,7 @@ header "Probe 4 — foreign forged sender is rejected"
 ##############################################################################
 if should_run 4 && [ "$HAVE_LOGIN" = 1 ]; then
     probe_submission "AUTH $ALICE_EMAIL + MAIL FROM <$SENDER_FOREIGN>" \
-        "$ALICE_EMAIL" "$ALICE_PASSWORD" "$SENDER_FOREIGN" reject
+        "$ALICE_EMAIL" "$ALICE_KEY" "$SENDER_FOREIGN" reject
 else
     skip_login_probe 4
 fi
@@ -327,7 +357,7 @@ header "Probe 5 — an authenticated null sender is still accepted"
 # mismatch check 553s exactly the mail a client is required to send that way.
 if should_run 5 && [ "$HAVE_LOGIN" = 1 ]; then
     probe_submission "AUTH $ALICE_EMAIL + MAIL FROM <>" \
-        "$ALICE_EMAIL" "$ALICE_PASSWORD" "" accept
+        "$ALICE_EMAIL" "$ALICE_KEY" "" accept
 else
     skip_login_probe 5
 fi
@@ -342,7 +372,7 @@ header "Probe 6 — a capitalised login and sender still own the lowercase addre
 if should_run 6 && [ "$HAVE_LOGIN" = 1 ]; then
     MIXED_LOGIN=$(printf '%s' "$ALICE_EMAIL" | tr '[:lower:]' '[:upper:]')
     probe_submission "AUTH $MIXED_LOGIN + MAIL FROM <$MIXED_LOGIN>" \
-        "$MIXED_LOGIN" "$ALICE_PASSWORD" "$MIXED_LOGIN" accept
+        "$MIXED_LOGIN" "$ALICE_KEY" "$MIXED_LOGIN" accept
 else
     skip_login_probe 6
 fi
@@ -428,10 +458,10 @@ else
 fi
 
 ##############################################################################
-header "Probe 9 — per-IP SASL failure lockout"
+header "Probe 9 — per-IP SASL failure limit"
 ##############################################################################
-# The route-level half of the story: drive it with a synthetic IP so the lockout is observable
-# without locking this host out. Probe 11 proves the real SMTP path actually delivers a client IP.
+# The route-level half of the story: a synthetic IP fills a count of its own, so this host's stays as it is. Probe 11
+# proves the real SMTP path actually delivers a client IP.
 # The assertion pins the 429 at exactly attempt 51: no probe before this one fails a login from that address.
 if should_run 9; then
     filled=$(fill_ip_bucket 198.51.100.10)
@@ -445,13 +475,11 @@ else
 fi
 
 ##############################################################################
-header "Probe 10 — repeated bad AUTH locks the account's password path"
+header "Probe 10 — repeated bad AUTH fills the account's failure count, and its app password still signs in"
 ##############################################################################
-# Saturates the per-email failure bucket (cap 10), so the correct password stays refused for 15
-# minutes, or until eigen-api restarts — which this probe does at the end.
-# Same delivery discipline as probe 11: one AUTH per connection, reply read before QUIT, and the
-# 535s counted, because an abandoned attempt would leave the bucket one short and read as a
-# regression in the limiter.
+# Saturates the per-email failure bucket (cap 10) over real SMTP. The API then answers a wrong password 429, and still
+# takes the app password, which it checks before the count. One AUTH per connection, reply read before QUIT, and the
+# 535s counted, because an abandoned attempt would leave the bucket one short and read as a regression in the limiter.
 if should_run 10 && [ "$HAVE_LOGIN" = 1 ]; then
     log "waiting 60s for the anvil auth-rate window to roll over..."
     sleep 60
@@ -464,7 +492,9 @@ if should_run 10 && [ "$HAVE_LOGIN" = 1 ]; then
         attempt=$(auth_once "$bad")
         printf '%s\n' "$attempt" | grep -q '^535' && delivered=$((delivered + 1))
     done
-    good=$(auth_plain "$ALICE_EMAIL" "$ALICE_PASSWORD")
+    limited=$(verify_login "$ALICE_EMAIL" "definitely-not-the-password")
+    good=$(auth_plain "$ALICE_EMAIL" "$ALICE_KEY")
+    anvil_reserve 2
     transcript=$(auth_once "$good")
     if printf '%s\n' "$transcript" | grep -q '^454'; then
         log "  454 on the first attempt (postfix's cached SASL connection); retrying once"
@@ -472,47 +502,31 @@ if should_run 10 && [ "$HAVE_LOGIN" = 1 ]; then
     fi
     if [ "$delivered" -lt 10 ]; then
         fail "only $delivered of 12 failures reached the API, short of the per-email cap of 10 — the spray, not the limiter, is what failed"
+    elif [ "$limited" != 429 ]; then
+        fail "a wrong password got $limited and not 429 after $delivered failures over SMTP, so the limiter did not engage"
     elif printf '%s\n' "$transcript" | grep -q '^235'; then
-        fail "the correct password still authenticated after $delivered failures, so the limiter did not engage"
-    elif printf '%s\n' "$transcript" | grep -q '^535'; then
-        ok "the correct password is refused while the failure bucket is saturated ($delivered failures)"
+        ok "$delivered failures over SMTP fill the count (429), and the app password still signs in"
     else
-        # A 450 here means postfix's own anvil AUTH rate limit answered first, not the limiter.
-        fail "expected a 535 on the correct password: $(oneline "$transcript")"
+        # A 450 here means postfix's own anvil AUTH rate limit answered first, not the API.
+        fail "expected a 235 on the app password: $(oneline "$transcript")"
     fi
-    log "restarting eigen-api to clear the in-memory failure buckets..."
-    dc restart eigen-api >/dev/null 2>&1
-    wait_api || fail "eigen-api did not come back healthy after the restart"
 else
     skip_login_probe 10
 fi
 
 ##############################################################################
-header "Probe 11 — the client IP reaches the limiter through real SMTP AUTH"
+header "Probe 11 — the client IP reaches the API through real SMTP AUTH"
 ##############################################################################
-# Proves the chain the limiter depends on: postfix reports the SMTP client as `rip`, dovecot exports
-# it as TCPREMOTEIP, eigen-checkpassword forwards it as `ip`, and verifyProtocolAuth keys its per-IP
-# bucket on that value. The assertion is one real SMTP AUTH with the CORRECT password against a
-# bucket filled for the address the containers see: a 535 is only possible if the same string
-# travelled the whole chain, and alice's own bucket stays cold, so nothing else can refuse her.
-#
-# The bucket is filled over HTTP rather than by spraying SMTP. A write-only SMTP spray cannot get
-# there on this host: postfix abandons an auth request that is still in flight when the client
-# disconnects, and the next connection on that smtpd then finds its cached dovecot connection dead,
-# so losses arrive in pairs, in proportion to the spray. Probe 10 is the real-SASL-transport proof;
-# this probe is the IP-threading proof.
+# Proves the chain the per-IP limit depends on: postfix reports the SMTP client as `rip`, dovecot exports it as
+# TCPREMOTEIP, and eigen-checkpassword forwards it as `ip`, which the API counts a refusal under and writes in the
+# security log. So the log's line for a refused login over SMTP must carry the address dovecot saw.
 if should_run 11 && [ "$HAVE_LOGIN" = 1 ]; then
-    log "restarting eigen-api for a clean failure-bucket baseline..."
-    dc restart eigen-api >/dev/null 2>&1
-    wait_api || fail "eigen-api did not come back healthy"
-
-    # 1. A deliberate failure over real SMTP, then ask dovecot which client address it saw. Never
-    # hardcode it: it is the docker gateway, and the value differs between Docker Desktop and Linux.
-    # Retried, because this very attempt can be one postfix abandons (see the notes in
-    # auth_once), and an abandoned attempt reaches dovecot's log no more than the API.
+    # Never hardcode the address: it is the docker gateway, and the value differs between Docker Desktop and Linux.
+    # Retried, because this very attempt can be one postfix abandons (see the notes in auth_once), and an abandoned
+    # attempt reaches dovecot's log no more than the API.
     discover_user="ip-discover@probe.invalid"
     client_ip=""
-    anvil_reserve 8  # 4 discovery attempts at worst, plus the assertion and its retry
+    anvil_reserve 4
     for _ in 1 2 3 4; do
         auth_once "$(auth_plain "$discover_user" "wrongpassword")" >/dev/null
         client_ip=$(dc logs --tail=400 dovecot 2>&1 |
@@ -522,41 +536,15 @@ if should_run 11 && [ "$HAVE_LOGIN" = 1 ]; then
             tr -d '\r' || true)
         [ -n "$client_ip" ] && break
     done
+    logged=$(api GET "/settings/security-log/$(date -u +%Y-%m-%d)" | grep -o '"via":"mail"[^}]*"reason":"no-account"[^}]*' || true)
 
     if [ -z "$client_ip" ]; then
         fail "dovecot logged no checkpassword line for $discover_user, so the client IP could not be discovered — look at: dc logs dovecot"
+    elif printf '%s\n' "$logged" | grep -qF "\"ip\":\"$client_ip\""; then
+        ok "a refused SMTP login is logged with the address dovecot saw, $client_ip"
     else
-        log "dovecot sees this client as $client_ip"
-
-        # 2. Fill that address's bucket over HTTP, up to the point where the limiter says 429.
-        filled=$(fill_ip_bucket "$client_ip")
-
-        # 3. One real SMTP AUTH with the correct password. Only the per-IP bucket can refuse it.
-        good=$(auth_plain "$ALICE_EMAIL" "$ALICE_PASSWORD")
-        transcript=$(auth_once "$good")
-        if printf '%s\n' "$transcript" | grep -qE '^(454|450)'; then
-            # The first AUTH after an auth-server restart hits postfix's stale cached SASL
-            # connection (454), and postfix reconnects on the next attempt. A 450 would be postfix's
-            # own anvil cap answering, so give the window room before the retry.
-            log "  $(printf '%s\n' "$transcript" | grep -E '^(454|450)' | head -1) on the first attempt; retrying once"
-            anvil_reserve 2
-            transcript=$(auth_once "$good")
-        fi
-
-        if [ "${filled:-0}" -eq 0 ]; then
-            fail "the limiter never answered 429 for $client_ip after 70 posts, so the bucket was never full — the probe, not the chain, is what failed"
-        elif printf '%s\n' "$transcript" | grep -q '^235'; then
-            fail "a correct password authenticated even though $client_ip is locked out: that address is not reaching the limiter (postfix rip → dovecot TCPREMOTEIP → checkpassword ip)"
-        elif printf '%s\n' "$transcript" | grep -q '^535'; then
-            ok "locking out $client_ip (429 after $filled posts) refuses a correct password over real SMTP AUTH"
-        else
-            fail "expected a 535 from the per-IP lockout: $(oneline "$transcript")"
-        fi
+        fail "no refused mail login in the security log carries $client_ip: that address is not reaching the API (postfix rip → dovecot TCPREMOTEIP → checkpassword ip): $(oneline "$logged" | tail -c 300)"
     fi
-
-    log "restarting eigen-api to clear the in-memory failure buckets..."
-    dc restart eigen-api >/dev/null 2>&1
-    wait_api || fail "eigen-api did not come back healthy after the restart"
 else
     skip_login_probe 11
 fi
@@ -681,7 +669,7 @@ header "Probe 15 — one client IP is held to 60 messages a minute on a submissi
 if should_run 15 && [ "$HAVE_LOGIN" = 1 ]; then
     log "waiting 62s for the anvil windows to roll over..."
     sleep 62
-    auth=$(auth_plain "$ALICE_EMAIL" "$ALICE_PASSWORD")
+    auth=$(auth_plain "$ALICE_EMAIL" "$ALICE_KEY")
     dialog="EHLO $HELO_NAME\nAUTH PLAIN $auth\n"
     for _ in $(seq 1 70); do
         dialog="${dialog}MAIL FROM:<$ALICE_EMAIL>\nRSET\n"
@@ -795,7 +783,7 @@ header "Probe 18 — a login's mail on a submission port is not spam-scored"
 if should_run 18 && [ "$HAVE_LOGIN" = 1 ]; then
     park_mail
     subject="rspamd-submission-probe-$RUN"
-    auth=$(auth_plain "$ALICE_EMAIL" "$ALICE_PASSWORD")
+    auth=$(auth_plain "$ALICE_EMAIL" "$ALICE_KEY")
     anvil_reserve 1
     sent=$(smtp465 "EHLO $HELO_NAME\nAUTH PLAIN $auth\nMAIL FROM:<$ALICE_EMAIL>\nRCPT TO:<$ALICE_EMAIL>\nDATA\nFrom: $ALICE_EMAIL\nTo: $ALICE_EMAIL\nSubject: $subject\n\nprobe\n.\nQUIT\n") || true
     queued=$(queued_within "$subject" 30)
@@ -1436,6 +1424,13 @@ imap_session() {
     { printf 'a1 LOGIN "%s" "%s"\r\n' "$1" "$2"; printf '%b' "${3:-}"; printf 'a9 LOGOUT\r\n'; } | imap_pipe
 }
 
+# imap_refused <transcript>: whether its login was refused as a wrong password. A login helper that can't reach the API
+# answers NO too, but UNAVAILABLE.
+imap_refused() { printf '%s\n' "$1" | grep -q '^a1 NO \[AUTHENTICATIONFAILED\]'; }
+
+# imap_opened <transcript>: whether its login was taken.
+imap_opened() { printf '%s\n' "$1" | grep -q '^a1 OK'; }
+
 # The last 300 characters of a transcript, on one line.
 transcript_tail() { oneline "$(tail -c 300 "$1" 2>/dev/null || true)"; }
 
@@ -1446,12 +1441,11 @@ header "Probe 28 — a password reset cuts off an open IMAP client on IDLE, and 
 # address in upper case: the login helper names the session by his stored address, which the kick's mask is.
 if should_run 28; then
     bob_email="bob-kick-$RUN@$MAIL_DOMAIN"
-    bob_password="probe-$RUN-bob-password"
-    bob_id=$(api POST /settings/users \
-        "{\"name\":\"Bob Kick\",\"email\":\"$bob_email\",\"password\":\"$bob_password\",\"role\":\"member\"}" | first_id)
-    imap_idle "$(printf '%s' "$bob_email" | tr '[:lower:]' '[:upper:]')" "$bob_password" "$SCRATCH/imap-bob"
+    bob_id=$(person "Bob Kick" "$bob_email" "$SCRATCH/bob-kick")
+    read -r bob_key _ <<<"$(app_password "$SCRATCH/bob-kick")"
+    imap_idle "$(printf '%s' "$bob_email" | tr '[:lower:]' '[:upper:]')" "$bob_key" "$SCRATCH/imap-bob"
     bob_writer=$IDLE_WRITER bob_client=$IDLE_CLIENT
-    imap_idle "$ALICE_EMAIL" "$ALICE_PASSWORD" "$SCRATCH/imap-alice"
+    imap_idle "$ALICE_EMAIL" "$ALICE_KEY" "$SCRATCH/imap-alice"
     alice_writer=$IDLE_WRITER alice_client=$IDLE_CLIENT
     idling=no
     if imap_idling "$SCRATCH/imap-bob" "$SCRATCH/imap-alice"; then idling=yes; fi
@@ -1460,7 +1454,7 @@ if should_run 28; then
         reset=$(api PUT "/settings/user/$bob_id/password" "{\"password\":\"probe-$RUN-bob-new-password\"}")
         if imap_cut "$bob_client"; then bob_cut=yes; fi
         if kill -0 "$alice_client" 2>/dev/null; then alice_on=yes; fi
-        relogin=$(imap_session "$bob_email" "$bob_password")
+        relogin=$(imap_session "$bob_email" "$bob_key")
     fi
     imap_stop "$bob_writer" "$alice_writer" "$bob_client" "$alice_client"
     if [ -z "$bob_id" ]; then
@@ -1471,10 +1465,10 @@ if should_run 28; then
         fail "Bob's IMAP client was still connected 10 s after his password reset ($(oneline "$reset")): $(transcript_tail "$SCRATCH/imap-bob")"
     elif [ "$alice_on" != yes ]; then
         fail "Bob's password reset also cut off Alice's IMAP client: $(transcript_tail "$SCRATCH/imap-alice")"
-    elif ! printf '%s\n' "$relogin" | grep -q '^a1 NO'; then
-        fail "Bob's old password still logs in over IMAP after the reset: $(oneline "$relogin")"
+    elif ! imap_refused "$relogin"; then
+        fail "Bob's app password was not refused over IMAP after the reset: $(oneline "$relogin")"
     else
-        ok "a password reset cut off Bob's IMAP client on IDLE ($(grep '^\* BYE' "$SCRATCH/imap-bob" | tr -d '\r' || true)), Alice's stayed, and his old password gets NO"
+        ok "a password reset cut off Bob's IMAP client on IDLE ($(grep '^\* BYE' "$SCRATCH/imap-bob" | tr -d '\r' || true)), Alice's stayed, and his app password gets NO"
     fi
 else
     skip "probe 28 not selected"
@@ -1530,17 +1524,6 @@ copies_within() {
         sleep 1
     done
     printf '%s' "$count"
-}
-
-# person <name> <address> <cookie jar>: Alice makes the member as Admin's users page does, and the member signs in into
-# that jar; prints the member's ID.
-person() {
-    local id
-    id=$(api POST /settings/users \
-        "{\"email\":\"$2\",\"password\":\"$ALICE_PASSWORD\",\"name\":\"$1\",\"role\":\"member\"}" | first_id)
-    curl -sk -c "$3" -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
-        -d "{\"email\":\"$2\",\"password\":\"$ALICE_PASSWORD\"}" "$BASE/auth/sign-in/email" || true
-    printf '%s' "$id"
 }
 
 # address_body <address> <copy|internal|mailbox>: the body that gives a team that address, for a copy to every member,
@@ -1667,7 +1650,7 @@ if should_run 31 && [ "$HAVE_LOGIN" = 1 ]; then
     smtp_subject="team-internal-smtp-probe-$RUN"
     outside=$(outside_dialog '' "$BILLING" "$ALICE_EMAIL")
     app_sent=$(api POST "/mail/$ADMIN_ID/message/send" "{\"mail\":{\"subject\":\"$app_subject\",\"text\":\"probe\",\"to\":{\"value\":[{\"address\":\"$BILLING\",\"name\":\"Billing\"}],\"text\":\"$BILLING\"}}}")
-    auth=$(auth_plain "$ALICE_EMAIL" "$ALICE_PASSWORD")
+    auth=$(auth_plain "$ALICE_EMAIL" "$ALICE_KEY")
     anvil_reserve 1
     smtp_sent=$(smtp465 "EHLO $HELO_NAME\nAUTH PLAIN $auth\nMAIL FROM:<$ALICE_EMAIL>\nRCPT TO:<$BILLING>\nDATA\nFrom: $ALICE_EMAIL\nTo: $BILLING\nSubject: $smtp_subject\n\nprobe\n.\nQUIT\n") || true
     left_queue "$app_subject" || true
@@ -1750,7 +1733,7 @@ header "Probe 33 — while the API is down, new mail waits at RCPT and queued ma
 held_submission() {
     {
         printf 'EHLO %s\n' "$HELO_NAME"
-        printf 'AUTH PLAIN %s\n' "$(auth_plain "$ALICE_EMAIL" "$ALICE_PASSWORD")"
+        printf 'AUTH PLAIN %s\n' "$(auth_plain "$ALICE_EMAIL" "$ALICE_KEY")"
         for _ in $(seq 1 120); do
             [ -f "$1" ] && break
             sleep 1
@@ -1830,18 +1813,17 @@ else
 fi
 
 ##############################################################################
-header "Probe 34 — deactivating cuts off an open IMAP client and refuses the password, and reactivating lets it in"
+header "Probe 34 — deactivating cuts off an open IMAP client and refuses the app password, and reactivating lets it in"
 ##############################################################################
-# Deactivate keeps the password but ends the sessions and kicks IMAP, as a reset does. Dovecot's and Postfix's logins
-# ask the API, which refuses the account on its unchanged password. Reactivate lets the same password log in again.
+# Deactivate keeps the app passwords but ends the sessions and kicks IMAP, as a reset does. Dovecot's and Postfix's
+# logins ask the API, which refuses the account. Reactivate lets the same app password log in again.
 if should_run 34; then
     dee_email="dee-$RUN@$MAIL_DOMAIN"
-    dee_password="probe-$RUN-dee-password"
-    dee_id=$(api POST /settings/users \
-        "{\"name\":\"Dee\",\"email\":\"$dee_email\",\"password\":\"$dee_password\",\"role\":\"member\"}" | first_id)
-    imap_idle "$dee_email" "$dee_password" "$SCRATCH/imap-dee"
+    dee_id=$(person Dee "$dee_email" "$SCRATCH/dee")
+    read -r dee_key _ <<<"$(app_password "$SCRATCH/dee")"
+    imap_idle "$dee_email" "$dee_key" "$SCRATCH/imap-dee"
     dee_writer=$IDLE_WRITER dee_client=$IDLE_CLIENT
-    imap_idle "$ALICE_EMAIL" "$ALICE_PASSWORD" "$SCRATCH/imap-alice-34"
+    imap_idle "$ALICE_EMAIL" "$ALICE_KEY" "$SCRATCH/imap-alice-34"
     alice_writer=$IDLE_WRITER alice_client=$IDLE_CLIENT
     idling=no
     if imap_idling "$SCRATCH/imap-dee" "$SCRATCH/imap-alice-34"; then idling=yes; fi
@@ -1850,11 +1832,11 @@ if should_run 34; then
         deactivated=$(api PUT "/settings/user/$dee_id/active" '{"active":false}')
         if imap_cut "$dee_client"; then dee_cut=yes; fi
         if kill -0 "$alice_client" 2>/dev/null; then alice_on=yes; fi
-        imap_login=$(imap_session "$dee_email" "$dee_password")
+        imap_login=$(imap_session "$dee_email" "$dee_key")
         anvil_reserve 1
-        submission=$(smtp465 "EHLO $HELO_NAME\nAUTH PLAIN $(auth_plain "$dee_email" "$dee_password")\nQUIT\n") || true
+        submission=$(smtp465 "EHLO $HELO_NAME\nAUTH PLAIN $(auth_plain "$dee_email" "$dee_key")\nQUIT\n") || true
         reactivated=$(api PUT "/settings/user/$dee_id/active" '{"active":true}')
-        relogin=$(imap_session "$dee_email" "$dee_password")
+        relogin=$(imap_session "$dee_email" "$dee_key")
     fi
     imap_stop "$dee_writer" "$alice_writer" "$dee_client" "$alice_client"
     if [ -z "$dee_id" ]; then
@@ -1867,16 +1849,16 @@ if should_run 34; then
         fail "Dee's IMAP client was still connected 10 s after Deactivate: $(transcript_tail "$SCRATCH/imap-dee")"
     elif [ "$alice_on" != yes ]; then
         fail "deactivating Dee also cut off Alice's IMAP client: $(transcript_tail "$SCRATCH/imap-alice-34")"
-    elif ! printf '%s\n' "$imap_login" | grep -q '^a1 NO'; then
-        fail "Dee's unchanged password still logs in over IMAP while deactivated: $(oneline "$imap_login")"
+    elif ! imap_refused "$imap_login"; then
+        fail "Dee's app password was not refused over IMAP while deactivated: $(oneline "$imap_login")"
     elif ! printf '%s\n' "$submission" | grep -q '^535'; then
-        fail "Dee's unchanged password still signs in on 465 while deactivated: $(oneline "$submission")"
+        fail "Dee's app password still signs in on 465 while deactivated: $(oneline "$submission")"
     elif ! printf '%s' "$reactivated" | grep -q '"success":true'; then
         fail "Reactivate did not answer success: $(oneline "$reactivated")"
-    elif ! printf '%s\n' "$relogin" | grep -q '^a1 OK'; then
-        fail "Dee's password does not log in over IMAP after Reactivate: $(oneline "$relogin")"
+    elif ! imap_opened "$relogin"; then
+        fail "Dee's app password does not log in over IMAP after Reactivate: $(oneline "$relogin")"
     else
-        ok "Deactivate cut off Dee's IMAP client on IDLE, Alice's stayed, her password got NO and 535, and Reactivate let the same password in"
+        ok "Deactivate cut off Dee's IMAP client on IDLE, Alice's stayed, her app password got NO and 535, and Reactivate let the same one in"
     fi
 else
     skip "probe 34 not selected"
@@ -1895,7 +1877,7 @@ if should_run 35; then
     alice_id=$(session_user)
     search_hits() { api GET "/search/$alice_id?q=$gone_word&sources=mail" | grep -o "\"subject\":\"$gone_word\"" | grep -c . || true; }
     used_bytes() { api GET "/home/$alice_id/size" | sed -n 's/.*"homeData":{"used":\([0-9]*\).*/\1/p'; }
-    created=$(imap_session "$ALICE_EMAIL" "$ALICE_PASSWORD" "a2 CREATE \"$gone_folder\"\r\na3 APPEND \"$gone_folder\" {${#gone_message}+}\r\n$gone_message\r\n")
+    created=$(imap_session "$ALICE_EMAIL" "$ALICE_KEY" "a2 CREATE \"$gone_folder\"\r\na3 APPEND \"$gone_folder\" {${#gone_message}+}\r\n$gone_message\r\n")
     found_before=0
     for _ in $(seq 1 30); do
         api GET "/mail/$alice_id/mailboxes" >/dev/null
@@ -1904,7 +1886,7 @@ if should_run 35; then
         sleep 1
     done
     used_before=$(used_bytes)
-    deleted=$(imap_session "$ALICE_EMAIL" "$ALICE_PASSWORD" "a2 DELETE \"$gone_folder\"\r\n")
+    deleted=$(imap_session "$ALICE_EMAIL" "$ALICE_KEY" "a2 DELETE \"$gone_folder\"\r\n")
     found_after=1
     for _ in $(seq 1 90); do
         api GET "/mail/$alice_id/mailboxes" >/dev/null
@@ -1933,7 +1915,7 @@ else
 fi
 
 # The team mailbox the last probes share, made once a run: Desk, with Bob and Carol in it and Alice, the admin, outside.
-# Each of the three has an app password. MAILBOX is ready once all of it took.
+# Bob and Carol each have an app password, as Alice does. MAILBOX is ready once all of it took.
 DESK="desk-$RUN@$MAIL_DOMAIN"
 MAILBOX=''
 team_mailbox() {
@@ -1942,18 +1924,10 @@ team_mailbox() {
     DESK_ID=$(addressed_team Desk "$DESK" mailbox "$BOB_ID" "$CAROL_ID")
     read -r BOB_KEY BOB_KEY_ID <<<"$(app_password "$BOB_JAR")"
     read -r CAROL_KEY _ <<<"$(app_password "$CAROL_JAR")"
-    read -r ALICE_KEY _ <<<"$(app_password "$JAR")"
     MAILBOX=failed
-    if [ "$TEAMS" = ready ] && [ -n "$DESK_ID" ] && [ -n "$BOB_KEY_ID" ] && [ -n "$CAROL_KEY" ] && [ -n "$ALICE_KEY" ]; then
+    if [ "$TEAMS" = ready ] && [ -n "$DESK_ID" ] && [ -n "$BOB_KEY_ID" ] && [ -n "$CAROL_KEY" ]; then
         MAILBOX=ready
     fi
-}
-
-# app_password <cookie jar>: a new app password of the person in that jar, and its ID.
-app_password() {
-    local made
-    made=$(JAR="$1" api POST /auth/api-key/create '{"name":"Mail probe"}')
-    printf '%s %s' "$(printf '%s' "$made" | grep -o '"key":"[^"]*"' | cut -d'"' -f4 || true)" "$(printf '%s' "$made" | first_id)"
 }
 
 no_mailbox() { fail "Bob, Carol, the team mailbox <$DESK> and the app passwords could not be set up (team '${DESK_ID:-}', teams $TEAMS)"; }
@@ -2014,36 +1988,29 @@ fi
 ##############################################################################
 header "Probe 37 — only a member's app password opens the team mailbox over IMAP"
 ##############################################################################
-# Bob logs in as the team and files a message, which must land in the team's Maildir. His account password and Alice's
-# app password each open their own mailbox, so their refusal at the team's is about the team. A refusal must be
-# AUTHENTICATIONFAILED: a login helper that can't reach the API answers NO too, but UNAVAILABLE.
-# imap_refused <transcript>: whether its login was refused as a wrong password.
-imap_refused() { printf '%s\n' "$1" | grep -q '^a1 NO \[AUTHENTICATIONFAILED\]'; }
-
-# imap_opened <transcript>: whether its login was taken.
-imap_opened() { printf '%s\n' "$1" | grep -q '^a1 OK'; }
-
+# Bob logs in as the team and files a message, which must land in the team's Maildir. Alice's app password opens her own
+# mailbox, so its refusal at the team's is about the team. Bob's account password opens neither.
 if should_run 37; then
     team_mailbox
     login_subject="mailbox-login-probe-$RUN"
     opened=$(imap_session "$DESK" "$BOB_KEY" "$(imap_append a2 "$login_subject")\r\n")
     filed=$(mail_owners "$login_subject")
-    account_own=$(imap_session "$BOB_EMAIL" "$ALICE_PASSWORD")
-    account=$(imap_session "$DESK" "$ALICE_PASSWORD")
+    account_own=$(imap_session "$BOB_EMAIL" "$ACCOUNT_PASSWORD")
+    account=$(imap_session "$DESK" "$ACCOUNT_PASSWORD")
     outsider_own=$(imap_session "$ALICE_EMAIL" "$ALICE_KEY")
     outsider=$(imap_session "$DESK" "$ALICE_KEY")
     if [ "$MAILBOX" != ready ]; then
         no_mailbox
     elif ! imap_opened "$opened" || [ "$filed" != "team/$DESK_ID " ]; then
         fail "Bob's app password did not file a message in team/$DESK_ID as <$DESK> (found in '$filed'): $(oneline "$opened")"
-    elif ! imap_opened "$account_own" || ! imap_opened "$outsider_own"; then
-        fail "Bob's account password or Alice's app password does not open their own mailbox, so a refusal proves nothing: $(oneline "$account_own $outsider_own")"
-    elif ! imap_refused "$account"; then
-        fail "Bob's account password was not refused at <$DESK>: $(oneline "$account")"
+    elif ! imap_opened "$outsider_own"; then
+        fail "Alice's app password does not open her own mailbox, so a refusal proves nothing: $(oneline "$outsider_own")"
+    elif ! imap_refused "$account_own" || ! imap_refused "$account"; then
+        fail "Bob's account password was not refused at his own mailbox and at <$DESK>: $(oneline "$account_own $account")"
     elif ! imap_refused "$outsider"; then
         fail "the app password of Alice, who is not in the team, was not refused at <$DESK>: $(oneline "$outsider")"
     else
-        ok "Bob's app password opens the team's Maildir as <$DESK>; his account password and Alice's app password are refused there"
+        ok "Bob's app password opens the team's Maildir as <$DESK>; Alice's app password is refused there, and his account password there and at his own"
     fi
 else
     skip "probe 37 not selected"
@@ -2801,7 +2768,7 @@ if should_run 52; then
     back=$(outside_dialog "$back_subject" "$fay_email")
     left_queue "$back_subject" || true
     # Deactivate ended her session, so she signs in again to read her mail.
-    ADMIN_EMAIL="$fay_email" sign_in "$ALICE_PASSWORD" "$fay_jar" >/dev/null
+    ADMIN_EMAIL="$fay_email" sign_in "$ACCOUNT_PASSWORD" "$fay_jar" >/dev/null
     team_copies=$(copies_within "$fay_jar" "$fay_id" "$team_subject")
     back_copies=$(copies_within "$fay_jar" "$fay_id" "$back_subject")
     if [ -z "$fay_id" ] || [ -z "$leavers_id" ]; then

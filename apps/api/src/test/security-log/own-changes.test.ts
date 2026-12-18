@@ -55,7 +55,7 @@ describe("the security log of a person's own changes", () => {
         expect(securityLogText()).not.toContain('a-new-password-1');
     });
 
-    test('turning 2FA on writes two-factor-on once and no sign-in line', async () => {
+    test('turning 2FA on writes two-factor-on and no sign-in line, and a code with 2FA already on writes nothing', async () => {
         const user = await member();
         const browser = signedInBrowser(user);
         const ip = freshIp();
@@ -63,9 +63,10 @@ describe("the security log of a person's own changes", () => {
         const { totpURI } = await enabled.json();
         const secret = base32.decode(new URL(totpURI).searchParams.get('secret') ?? '');
         const before = securityLogLines().length;
-        expect(
-            (await send(browser, '/two-factor/verify-totp', { code: await createOTP(secret).totp() }, ip)).status,
-        ).toBe(200);
+        for (let i = 0; i < 2; i++) {
+            const code = await createOTP(secret).totp();
+            expect((await send(browser, '/two-factor/verify-totp', { code }, ip)).status).toBe(200);
+        }
         expect(securityLogLinesSince(before, { who: user.id })).toEqual([
             expect.objectContaining({ kind: 'own-change', who: user.id, change: 'two-factor-on' }),
         ]);

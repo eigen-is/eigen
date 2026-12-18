@@ -268,7 +268,7 @@ function mailRun(boxes: object[], rand: number, answer: (seen: Seen) => Response
         ...makeClient({ dir, stack, name: `u${i}`, ip: ipOf(i), ratePerMin: 600 }),
         id: `u${i}`,
         email: `u${i}@eigen.test`,
-        password: 'pw',
+        appPassword: 'pw',
         i,
         tools: tools(() => rand),
     });

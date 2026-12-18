@@ -140,7 +140,7 @@ test('Sign out all other browsers asks first, with a plain yes, and Cancel sends
     await act(async () => button(list, 'Sign out all other browsers')?.click());
     expect(prompt()?.querySelector('h2')?.textContent).toBe('Sign out all other browsers');
     expect(prompt()?.textContent).toContain(
-        'Every other browser is signed out. Apps that use an app password stay signed in.',
+        'Every other browser is signed out. Your mail, calendar and file apps stay signed in.',
     );
     expect(button(prompt() ?? document, 'Sign out')?.getAttribute('data-variant')).toBe('default');
     await act(async () => button(prompt() ?? document, 'Cancel')?.click());

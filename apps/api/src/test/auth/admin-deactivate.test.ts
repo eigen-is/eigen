@@ -5,10 +5,8 @@ import { apikey, session } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { requestOtp, verifyOtpAndSignIn } from '../../lib/auth/guest-auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
-import { updateServerConfig } from '../../lib/config/server-config';
 import * as mailer from '../../lib/mailer/mailer';
 import { getUserById } from '../../lib/user';
-import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     app,
@@ -157,10 +155,7 @@ describe('PUT /settings/user/:userId/active', () => {
 
         expect([await hasSession(dana.sessionToken), await hasSession(second.sessionToken)]).toEqual([false, false]);
         expect(await signsIn(dana.email, PASSWORD)).toBe(false);
-        expect([await opensImap(dana.email, PASSWORD), await opensImap(dana.email, appPassword.key)]).toEqual([
-            false,
-            false,
-        ]);
+        expect(await opensImap(dana.email, appPassword.key)).toBe(false);
         expect(appPasswordRows(dana.id)).toBe(1);
         expect(trustedDevices(dana.id)).toHaveLength(1);
         expect(await hasSession(admin.sessionToken)).toBe(true);
@@ -175,25 +170,7 @@ describe('PUT /settings/user/:userId/active', () => {
         expect(res.status).toBe(200);
         expect((await getUserById(erin.id))?.deactivatedAt).toBeNull();
         expect(await signsIn(erin.email, PASSWORD)).toBe(true);
-        expect([await opensImap(erin.email, PASSWORD), await opensImap(erin.email, appPassword.key)]).toEqual([
-            true,
-            true,
-        ]);
-    });
-
-    test('Reactivate forgets the refusals a mail app piled up meanwhile, so the password works at once', async () => {
-        // The account has the `xn--` form of its domain, and the refusals count under the readable one.
-        await updateServerConfig({ memberDomains: { 'xn--mnchen-3ya.de': true } });
-        const email = `kim-${crypto.randomUUID()}@xn--mnchen-3ya.de`;
-        const kim = await createTestUser(email, PASSWORD, 'Kim');
-        expect((await setActiveAs(admin.sessionToken, kim.id, false)).status).toBe(200);
-        for (let i = 0; i < 10; i++) expect(await opensImap(kim.email, PASSWORD)).toBe(false);
-        expect((await rejectionOf(verifyProtocolAuth(kim.email, PASSWORD, 'mail'))).message).toContain(
-            'Too many failed',
-        );
-
-        expect((await setActiveAs(admin.sessionToken, kim.id, true)).status).toBe(200);
-        expect(await opensImap(kim.email, PASSWORD)).toBe(true);
+        expect(await opensImap(erin.email, appPassword.key)).toBe(true);
     });
 
     test('a browser trusted before still skips the 2FA code after Reactivate, and 2FA stays on', async () => {

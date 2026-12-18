@@ -33,7 +33,6 @@ import type { Static } from 'elysia';
 import { Elysia, t } from 'elysia';
 import { requireAdmin, requireOwner } from '../lib/auth/access';
 import { deleteSignIns, setUserActive } from '../lib/auth/auth';
-import { clearProtocolAuthFailures } from '../lib/auth/protocol-rate-limit';
 import { resolveBackupUpload } from '../lib/backup/upload';
 import { getOrgName } from '../lib/config/server-config';
 import {
@@ -495,8 +494,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                 throw new ApiError(400, "The owner's account can't be deactivated");
             }
             await setUserActive(target.id, body.active);
-            if (body.active) clearProtocolAuthFailures(target.email);
-            else await kickImap(target);
+            if (!body.active) await kickImap(target);
             const action = body.active ? 'user.reactivated' : 'user.deactivated';
             logAdmin(user, { action, target: referenceOfUser(target) });
             return { success: true };

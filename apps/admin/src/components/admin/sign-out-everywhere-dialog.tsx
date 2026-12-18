@@ -45,12 +45,10 @@ function SignOutText({ user, guest }: { user: AdminUserRow; guest?: boolean }) {
     if (guest) return <>{name} is signed out in every browser and signs in again with a code by email.</>;
     return (
         <>
-            {name} is signed out in every browser
-            {user.twoFactor === 'on'
-                ? ', their app passwords stop working and trusted browsers ask for the 2FA code again. Their mail, calendar and file apps stay out until they make a new app password.'
-                : ' and their app passwords stop working.'}
-            {user.twoFactor === 'off' &&
-                ' Their password still works, in a browser and in their mail, calendar and file apps, until you reset it.'}
+            {name} is signed out in every browser, and their mail, calendar and file apps stop working until they get a
+            new app password.
+            {user.twoFactor === 'on' && ' Trusted browsers ask for the 2FA code again.'}
+            {user.twoFactor === 'off' && ' Their password still works in a browser until you reset it.'}
             {maySignInWithSso(user) && ' Your login system lets them back in until you remove them there.'}
         </>
     );

@@ -198,11 +198,9 @@ Port 25 relays without a login only for loopback and the `eigen` Docker network,
 
 Password guessing meets three layers:
 
-- The API counts failures per address, all its spellings together, and per client IP for 15 minutes (`protocol-rate-limit.ts`). Only failures count, because mail and calendar apps sign in on every poll. A success clears the address's count but never the IP's, or one valid account could reset the count for guesses at many others. A valid app password is checked before the limit, so a full count never locks out an app that uses one.
+- The API counts failures per address, all its spellings together, and per client IP for 15 minutes (`protocol-rate-limit.ts`). Only failures count, because mail and calendar apps sign in on every poll. A good sign-in clears neither count, or an app that polls would keep clearing what a guesser runs up. A valid app password is checked before the limit, so a full count never locks out an app that uses one.
 - Postfix allows 20 sign-in attempts and 60 messages a minute per client IP on the submission ports, and hangs up after 5 errors. A 61st message gets a 450, so a burst is delayed, not lost. The limits count per client IP, not per login, so a stolen login used from many addresses gets 60 a minute from each.
 - fail2ban (`docker/fail2ban/`, optional) bans in Docker's `DOCKER-USER` chain, because traffic to published ports never passes `INPUT`.
-
-Accepted: a flood of wrong passwords at an account whose apps use the account password locks those apps out until the 15 minutes pass. An app password avoids it. Reopen if someone is locked out on purpose.
 
 The mail ports listen on IPv4 only (`docker-compose.yml`). The `eigen` network has no IPv6, so Docker would forward every IPv6 client from one address, and one attacker could use up the shared sign-in budget and lock every IPv6 user out. A sending server or mail app falls back to IPv4.
 

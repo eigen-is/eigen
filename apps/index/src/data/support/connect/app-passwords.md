@@ -7,10 +7,10 @@ tags: [app passwords, integrations, two-factor, imap, caldav, webdav, security]
 related: [connect/mount-drive-on-your-computer, account/sign-in-with-sso, account/signed-in-browsers]
 crossSections: [account]
 order: 20
-updated: 2026-12-15
+updated: 2026-12-18
 ---
 
-An app password is a separate password you give to another app, such as Thunderbird, Apple Mail, or Finder, instead of your main Eigen password. With two-factor authentication on, an app password is required. Make one for each app, and revoke any of them without affecting the others.
+An app password is a separate password you give to another app, such as Thunderbird, Apple Mail, or Finder. Apps can't sign in with your main Eigen password. Make an app password for each app, and revoke any of them without affecting the others.
 
 ## Create an app password
 
@@ -24,7 +24,7 @@ If you missed copying it, revoke it and generate a new one.
 
 ### If you sign in with SSO
 
-When you sign in with [SSO](/support/account/sign-in-with-sso), an app password is how your mail, calendar, and file apps sign in. If you last signed in more than a day ago, Eigen asks you to confirm first:
+If you sign in with [SSO](/support/account/sign-in-with-sso) and last signed in more than a day ago, Eigen asks you to confirm first:
 
 1. Click **Confirm with SSO**.
 2. Sign in on your organization's login page. You come back to the **Integrations** page.

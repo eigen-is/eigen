@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, password, admin, owner, account, two-factor]
 related: [admin/manage-members, account/change-password, account/two-factor]
 order: 120
-updated: 2026-12-11
+updated: 2026-12-18
 ---
 
 Forgot the owner's password, or the password of the only admin? Whoever runs the server can set a new one from the install folder. Eigen must be running.
@@ -42,6 +42,6 @@ Lost the authenticator app and the recovery codes of the owner's or an admin's a
 ./eigen reset-2fa jane@example.com
 ```
 
-The account then signs in with its password alone, and its address gets an email that says 2FA was removed from the server's command line. It stays signed in where it is, and its app passwords keep working. Until 2FA is set up again, its mail, calendar, and file apps also accept the account password. Set up 2FA again after you sign in: see [Set up two-factor authentication](/support/account/two-factor).
+The account then signs in with its password alone, and its address gets an email that says 2FA was removed from the server's command line. It stays signed in where it is, and its app passwords keep working. Set up 2FA again after you sign in: see [Set up two-factor authentication](/support/account/two-factor).
 
 An admin can remove 2FA for a member in Admin: see [Remove two-factor authentication](/support/admin/manage-members#remove-two-factor-authentication).

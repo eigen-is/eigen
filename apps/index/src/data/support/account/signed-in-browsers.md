@@ -5,7 +5,7 @@ type: how-to
 tags: [account, security, sessions, browsers, devices]
 related: [account/change-password, connect/app-passwords, account/two-factor]
 order: 25
-updated: 2026-12-13
+updated: 2026-12-18
 ---
 
 [**Signed-in browsers**](/space/security/browsers) in Space lists every browser that is signed in to your account. Use it to sign out a browser you no longer use, or one you don't recognize. Mail, calendar and file apps sign in with an [app password](/support/connect/app-passwords) instead, which you manage on the [**Integrations**](/space/services) page.
@@ -25,7 +25,7 @@ It's signed out straight away. To use that browser again, sign in on it again.
 2. Click **Sign out all other browsers**.
 3. Click **Sign out** to confirm.
 
-Apps that use an app password stay signed in.
+Your mail, calendar, and file apps stay signed in.
 
 ## If you lose a device
 

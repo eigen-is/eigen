@@ -8,8 +8,8 @@ import { Database } from 'bun:sqlite';
 import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { S3Config } from '@workspace/lib/types/mount';
 import type { BunFile, S3File } from 'bun';
-import type { S3Config } from './client';
 
 // A mount with `s3` keeps its bytes on S3, one without on the local disk.
 type CheckMount = { label: string; dir: string; s3?: S3Config; believed: { id: string; sha: string }[] };

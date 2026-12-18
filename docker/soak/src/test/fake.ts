@@ -25,7 +25,7 @@ export function fakeRun(dir: string, answer: (request: Request) => Response | Pr
         ...makeClient({ dir, stack, name: `u${i}`, ip: ipOf(i), ratePerMin: 600 }),
         id: `u${i}`,
         email: `u${i}@eigen.test`,
-        password: 'pw',
+        appPassword: 'pw',
         i,
         tools: tools(rand ?? rng(i + 1)),
     });

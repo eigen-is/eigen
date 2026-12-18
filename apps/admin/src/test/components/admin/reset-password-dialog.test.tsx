@@ -75,7 +75,7 @@ test('it names the user, says they are signed out, and suggests a password of tw
     ({ unmount } = await renderInDocument(createElement(Toolbar)));
     expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Reset password for Ada');
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
-        'They are signed out everywhere. Share the new password with them securely.',
+        'They are signed out everywhere and their app passwords stop working. Share the new password with them securely.',
     );
     expect(suggested()).toMatch(/^[a-zA-Z2-9]{12}$/);
 });

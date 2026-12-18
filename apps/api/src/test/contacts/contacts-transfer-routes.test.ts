@@ -5,7 +5,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { VCARD_MIMES } from '@workspace/lib/types/file-kinds';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { splitVCards } from '../../lib/vcard';
-import { basicAuth } from '../dav-test-helpers';
+import { davAuth } from '../dav-test-helpers';
 import type { TestUser } from '../setup';
 import {
     app,
@@ -274,7 +274,7 @@ describe('Contacts transfer routes', () => {
             new Request(`http://localhost/dav/addressbooks/${alice.id}/contacts/${crypto.randomUUID()}.vcf`, {
                 method: 'PUT',
                 headers: {
-                    Authorization: basicAuth(alice.email),
+                    Authorization: await davAuth(alice.email),
                     'Content-Type': 'text/vcard; charset=utf-8',
                     'If-None-Match': '*',
                 },

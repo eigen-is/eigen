@@ -50,7 +50,7 @@ test('a sign-in says how and whether it went through', () => {
         ],
         [
             { at, kind: 'sign-in', via: 'dav', outcome: 'failed', reason: 'app-password-needed', who: ADA, ip: null },
-            'Calendar, contacts or file sign-in refused: needs an app password (2FA is on)',
+            'Calendar, contacts or file sign-in refused: needs an app password',
         ],
         [
             { at, kind: 'sign-in', via: 'mail', outcome: 'failed', reason: 'deactivated', who: ADA, ip: null },

@@ -190,7 +190,7 @@ function runWith(base: string): { run: Run; user: User } {
         ...makeClient({ dir, stack, name, ip: ipOf(0), ratePerMin: 600 }),
         id: name,
         email: `${name}@eigen.test`,
-        password: 'pw',
+        appPassword: 'pw',
     });
     const user: User = { ...client('u0'), i: 0, tools: tools(() => 0) };
     const run: Run = {

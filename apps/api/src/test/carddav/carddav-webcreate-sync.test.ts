@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { basicAuth } from '../dav-test-helpers';
+import { davAuth } from '../dav-test-helpers';
 import type { TestContext } from '../setup';
 import { app, authedRequest, getTestContext } from '../setup';
 
@@ -15,12 +15,12 @@ describe('carddav sync-collection sees web-created contacts', () => {
         userId = ctx.alice.user.id;
     });
 
-    const report = (body: string) =>
+    const report = async (body: string) =>
         app.handle(
             new Request(`http://localhost/dav/addressbooks/${userId}/contacts/`, {
                 method: 'REPORT',
                 headers: {
-                    Authorization: basicAuth(ctx.alice.user.email),
+                    Authorization: await davAuth(ctx.alice.user.email),
                     'Content-Type': 'application/xml',
                     Depth: '1',
                 },

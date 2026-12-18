@@ -9,7 +9,7 @@ import { evictHome, getHome } from '../../lib/home/get-home';
 import { sizeHome, sizeUserHome } from '../../lib/home/home-jobs';
 import { pushToHomes } from '../../lib/home/home-relay';
 import { makeCalendar } from '../calendar-test-helpers';
-import { basicAuth } from '../dav-test-helpers';
+import { davAuth } from '../dav-test-helpers';
 import { mailboxRows } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
@@ -150,11 +150,11 @@ const weeklyIcs = (uid: string, exdate: string | null) =>
 // The create and the 2 KiB growth beside them are what proves the meter is still on.
 async function expectEditsFit(user: TestUser, calendarId: string, fill: () => Promise<void>): Promise<void> {
     const eventsUrl = `/calendar/${user.id}/calendars/${calendarId}/events`;
-    const davPut = (body: string) =>
+    const davPut = async (body: string) =>
         app.handle(
             new Request(`http://localhost/dav/calendars/${user.id}/${calendarId}/dav-edit.ics`, {
                 method: 'PUT',
-                headers: { Authorization: basicAuth(user.email), 'Content-Type': 'text/calendar' },
+                headers: { Authorization: await davAuth(user.email), 'Content-Type': 'text/calendar' },
                 body,
             }),
         );
@@ -296,7 +296,7 @@ describe('Calendar storage quota', () => {
             const res = await app.handle(
                 new Request(`http://localhost/dav/calendars/${user.id}/${calendarId}/dav-quota.ics`, {
                     method: 'PUT',
-                    headers: { Authorization: basicAuth(user.email), 'Content-Type': 'text/calendar' },
+                    headers: { Authorization: await davAuth(user.email), 'Content-Type': 'text/calendar' },
                     body: icsResource('dav-quota@test', 'Refused'),
                 }),
             );

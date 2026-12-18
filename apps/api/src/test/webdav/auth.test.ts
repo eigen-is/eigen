@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { basicAuth, davAuth } from '../dav-test-helpers';
 import type { TestContext } from '../setup';
 import { app, getTestContext } from '../setup';
-import { basicAuth, getDefaultMountId } from './setup';
+import { getDefaultMountId } from './setup';
 
 describe('WebDAV auth', () => {
     let ctx: TestContext;
@@ -18,21 +19,21 @@ describe('WebDAV auth', () => {
         expect(res.headers.get('WWW-Authenticate')).toBe('Basic realm="Eigen Drive"');
     });
 
-    test('wrong password → 401', async () => {
+    test('the account password → 401', async () => {
         const res = await app.handle(
             new Request(mountUrl, {
                 method: 'PROPFIND',
-                headers: { Authorization: basicAuth(ctx.alice.user.email, 'wrong') },
+                headers: { Authorization: basicAuth(ctx.alice.user.email, 'testpassword123') },
             }),
         );
         expect(res.status).toBe(401);
     });
 
-    test('valid primary password → 207', async () => {
+    test('an app password → 207', async () => {
         const res = await app.handle(
             new Request(mountUrl, {
                 method: 'PROPFIND',
-                headers: { Authorization: basicAuth(ctx.alice.user.email), Depth: '0' },
+                headers: { Authorization: await davAuth(ctx.alice.user.email), Depth: '0' },
             }),
         );
         expect(res.status).toBe(207);
