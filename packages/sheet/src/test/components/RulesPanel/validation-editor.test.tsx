@@ -331,8 +331,8 @@ test('the types and the conditions read as plain words', async () => {
     ]);
     await panel.choose('Condition', 'Between');
     await panel.choose('Criteria', 'Text');
-    expect(await panel.choices('Condition')).toEqual(['Includes', 'Does not include', 'Equal to']);
-    await panel.choose('Condition', 'Includes');
+    expect(await panel.choices('Condition')).toEqual(['Contains', 'Does not contain', 'Is exactly']);
+    await panel.choose('Condition', 'Contains');
     await panel.choose('Criteria', 'Date');
     expect(await panel.choices('Condition')).toEqual([
         'Between',

@@ -10,10 +10,11 @@ import { isEqual } from 'es-toolkit';
 import { iscelldata } from '../../engine/formula-utils';
 import { isdatetime, isRealNull } from '../../engine/validation';
 import type { Context } from '../context';
+import { byRow } from '../utils';
 import { referenceRange, scalarText } from './cell';
 import type { RuleProblem } from './condition-draft';
 import { valueProblem } from './condition-draft';
-import { cellPassesRule } from './data-validation';
+import { cellPassesRule, isBetween } from './data-validation';
 import { NO_RANGE_MESSAGE, rangesText, ruleRanges } from './rule-ranges';
 
 // The book, and the sheet the rule is on, which the grid may have left.
@@ -80,7 +81,7 @@ export function cellOptions(ctx: RuleSheet, ranges: readonly Rect[]): string[] {
             held.push(cell);
         }
         // Row by row, as a person reads them: the book walks its cells a column at a time.
-        for (const { r, c } of held.sort((a, b) => a.r - b.r || a.c - b.c)) {
+        for (const { r, c } of held.sort(byRow)) {
             const text = sheet.display(r, c);
             if (!isRealNull(text) && !text.includes(',')) options.add(text);
             if (options.size === MAX_OPTIONS) return [...options];
@@ -177,7 +178,7 @@ function listOf(value1: string, several: boolean): DataValidationRule {
 // below its start, or undefined when the rule can be saved.
 function typedProblem({ type, type2, value1, value2 }: DataValidationRule): RuleProblem | undefined {
     const { both, number, length, text, date, order, dateOrder } = VALUE_REFUSALS;
-    const between = type2 === 'between' || type2 === 'notBetween';
+    const between = isBetween(type2);
     const values = between || type === 'checkbox' ? [value1, value2] : [value1];
     const refused = (message: string, accepts: (value: string) => boolean) => {
         const at = values.findIndex((value) => !accepts(value));

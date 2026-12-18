@@ -1,15 +1,16 @@
 // What a data-validation rule does on the grid, such as a drop-down list, a tick box or a number condition. This
-// module checks a value against its rule, reads a list rule's items and writes the hint a selected cell shows. Its
-// callers include the painter and the typing writer, which refuses a value a rule prohibits. Which rule covers a cell
-// is the book's to say.
+// module checks a value against its rule, reads a list rule's items and puts a rule into words, such as the hint a
+// selected cell shows. Its callers include the painter and the typing writer, which refuses a value a rule prohibits.
+// Which rule covers a cell is the book's to say.
 
+import { formatDateOnly, isCalendarDay } from '@workspace/lib/date';
 import type { Book } from '../../engine/book/handle';
 import { booleanDisplay, dateToSerial } from '../../engine/format';
 import { iscelldata } from '../../engine/formula-utils';
 import { isRealNull, isRealNum } from '../../engine/validation';
 import type { Context } from '../context';
 import type { CellRect, DataValidationRule } from '../types';
-import { replaceHtml } from '../utils';
+import { byRow, replaceHtml } from '../utils';
 import { referenceRange, scalarText } from './cell';
 import { cellRectAt } from './location';
 
@@ -37,7 +38,7 @@ export function dropdownItems(
         if (range && sheet) {
             // Row by row, as the list shows them: the book walks its cells a column at a time.
             const held = [...sheet.values([range.row[0], range.column[0], range.row[1], range.column[1]])];
-            for (const { r, c } of held.sort((a, b) => a.r - b.r || a.c - b.c)) {
+            for (const { r, c } of held.sort(byRow)) {
                 const value = sheet.scalar(r, c);
                 if (value) items.add(sheet.text(r, c) || String(value));
             }
@@ -155,12 +156,15 @@ type ValidationHint = {
     position: CellRect;
 };
 
-// The words a hint sentence puts in for its rule type and its condition, keyed loosely because both are free-form. Text
-// rules have sentences of their own, because "Text must equal to ACME" reads wrong.
-const OPTION_LABEL: Record<string, string> = {
+// What a hint sentence calls each type of number.
+const NUMBER_NAMES: Readonly<Record<string, string>> = {
     number: 'a number',
     number_integer: 'a whole number',
     number_decimal: 'a decimal number',
+};
+
+// The words for a condition, keyed loosely because a stored one is free-form.
+export const CONDITION_NAMES: Readonly<Record<string, string>> = {
     between: 'between',
     notBetween: 'not between',
     equal: 'equal to',
@@ -175,13 +179,23 @@ const OPTION_LABEL: Record<string, string> = {
     noLaterThan: 'not later than',
 };
 
-// "between 1 and 10", "greater than 5", "earlier than 2024-01-01".
-export function conditionPhrase(rule: DataValidationRule) {
-    const { type2, value1, value2 } = rule;
-    const label = OPTION_LABEL[type2];
+export const TEXT_CONDITION_NAMES: Readonly<Record<string, string>> = {
+    include: 'contains',
+    exclude: 'does not contain',
+    equal: 'is exactly',
+};
+
+// Whether a condition compares with two values.
+export function isBetween(condition: string): boolean {
+    return condition === 'between' || condition === 'notBetween';
+}
+
+// "between 1 and 10", "contains ACME", "earlier than 1 Jan 2024".
+export function conditionPhrase({ type, type2, value1, value2 }: DataValidationRule) {
+    const label = (type === 'text_content' ? TEXT_CONDITION_NAMES : CONDITION_NAMES)[type2];
     if (!label) return '';
-    if (type2 === 'between' || type2 === 'notBetween') return `${label} ${value1} and ${value2}`;
-    return `${label} ${value1}`;
+    const shown = (value: string) => (type === 'date' && isCalendarDay(value) ? formatDateOnly(value) : value);
+    return `${label} ${shown(value1)}${isBetween(type2) ? ` and ${shown(value2)}` : ''}`;
 }
 
 // Each rule type has two sentences: why the value in the cell was rejected, and what to type instead.
@@ -191,12 +205,12 @@ const HINT_FRAMES = {
     listPrompt: 'Pick an item from the list.',
     numberInvalid: 'Input must be ${type} ${condition}.',
     numberPrompt: 'Enter ${type} ${condition}.',
-    textIncludeInvalid: 'Text must include ${value}.',
-    textIncludePrompt: 'Enter text that includes ${value}.',
-    textExcludeInvalid: 'Text must not include ${value}.',
-    textExcludePrompt: 'Enter text that does not include ${value}.',
-    textEqualInvalid: 'Text must be ${value}.',
-    textEqualPrompt: 'Enter ${value}.',
+    textIncludeInvalid: 'Text must contain ${value}.',
+    textIncludePrompt: 'Enter text that contains ${value}.',
+    textExcludeInvalid: 'Text must not contain ${value}.',
+    textExcludePrompt: 'Enter text that does not contain ${value}.',
+    textEqualInvalid: 'Text must be exactly ${value}.',
+    textEqualPrompt: 'Enter exactly ${value}.',
     lengthInvalid: 'Text length must be ${condition}.',
     lengthPrompt: 'Enter text of length ${condition}.',
     dateInvalid: 'Date must be ${condition}.',
@@ -231,7 +245,7 @@ export function describeValidationRule(rule: DataValidationRule, kind: Validatio
     // A rule's value comes from a collaborator or an imported file, and String.replace would read a `$&` or `$1` in it
     // as a pattern. replaceHtml puts the value in as plain text.
     return replaceHtml(frame, {
-        type: OPTION_LABEL[type] ?? '',
+        type: NUMBER_NAMES[type] ?? '',
         condition: conditionPhrase(rule),
         value: rule.value1,
         unchecked: rule.value2,

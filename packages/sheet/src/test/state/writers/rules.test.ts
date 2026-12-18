@@ -92,6 +92,20 @@ describe('a validation rule', () => {
         expect(valuesDown(sheet(), 2, 6)).toEqual([false, null, null, null, false, 2]);
     });
 
+    test('a saved tick box rule leaves the cells somebody cleared empty, and a list made a tick box seeds them', () => {
+        const ranges: Rect[] = [[0, 0, 2, 0]];
+        const saved = (rule: DataValidationRule) => {
+            const { ctx, apply, sheet } = writerGrid({
+                cells: { A1: true, A3: false },
+                records: { validation: { v: { ranges, order: 'a0', rule } } },
+            });
+            saveValidation(ctx, apply, 's1', 'v', ranges, { ...tick, hintShow: true, hintValue: 'Done?' });
+            return valuesDown(sheet(), 0, 3);
+        };
+        expect(saved(tick)).toEqual([true, null, false]);
+        expect(saved(list)).toEqual([true, false, false]);
+    });
+
     test('a rule of another type seeds nothing, and neither does a tick box over cells that all hold a value', () => {
         const { ctx, apply, batches } = writerGrid({ cells: { A1: 1, A2: 2 } });
         putRule(ctx, apply, [0, 0, 3, 0], number);

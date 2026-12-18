@@ -2,7 +2,7 @@
 
 import { expect, test } from 'bun:test';
 import type { DefaultRuleRecord } from '@workspace/lib/sheets/ops';
-import { describeRule } from '../../../components/RulesPanel/rule-summary';
+import { describeRule, describeValidation } from '../../../components/RulesPanel/rule-summary';
 import { reader, workbookOf } from '../../book';
 
 test('a formula rule, such as one whose value reads a cell, shows its key as typed at its first cell', () => {
@@ -32,4 +32,15 @@ test.each<[DefaultRuleRecord['conditionName'], string]>([
         conditionValue: ['5'],
     };
     expect(describeRule(rule, { book: reader(workbookOf({})) })).toBe(summary);
+});
+
+test.each([
+    ['text_content', 'include', 'ACME', '', 'Text contains ACME'],
+    ['text_content', 'equal', 'ACME', '', 'Text is exactly ACME'],
+    ['text_length', 'equal', '5', '', 'Text length equal to 5'],
+    ['date', 'between', '2026-01-01', '2026-12-31', 'Date between 1 Jan 2026 and 31 Dec 2026'],
+    ['date', 'earlierThan', '2026-02-30', '', 'Date earlier than 2026-02-30'],
+    ['date', 'laterThan', 'soon', '', 'Date later than soon'],
+])('a %s rule with the condition %s on %s reads as a person says it', (type, type2, value1, value2, summary) => {
+    expect(describeValidation({ type, type2, value1, value2 })).toBe(summary);
 });

@@ -14,6 +14,7 @@ import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { cellGlyphAtPointer, handleCellAreaMouseDown } from '../../../state/events/mouse-cell';
 import { cellTextBox, checkboxRect } from '../../../state/modules/cell-glyph';
+import { normalizeSelection, selectedRanges } from '../../../state/modules/selection';
 import type { DataValidationRule, GlobalCache } from '../../../state/types';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded, workbookContextFactory } from '../factories/context';
@@ -58,6 +59,7 @@ function mouseDownAt(
     y: number,
     cacheState: Partial<GlobalCache> = {},
     apply: (ops: Op[]) => boolean = () => true,
+    shiftKey = false,
 ): boolean {
     const globalCache = quietCache(cacheState);
     const container = win.document.createElement('div') as unknown as HTMLDivElement;
@@ -67,7 +69,7 @@ function mouseDownAt(
     const preventDefault = () => {
         prevented = true;
     };
-    const event = { button: 0, clientX: x, clientY: y, shiftKey: false, preventDefault } as unknown as MouseEvent;
+    const event = { button: 0, clientX: x, clientY: y, shiftKey, preventDefault } as unknown as MouseEvent;
     handleCellAreaMouseDown(ctx, apply, globalCache, event, cellInput, container);
     return prevented;
 }
@@ -146,6 +148,14 @@ describe('handleCellAreaMouseDown — a click while a cell is edited', () => {
 
 // A Ctrl-click while composing adds another reference, after a comma unless the formula already ends in one, an `=`
 // or an opening bracket.
+test('a Shift press on a cell after a column header selects up to the cell, not whole columns', () => {
+    const ctx = workbookContextFactory();
+    const lastRow = ctx.visibledatarow.length - 1;
+    ctx.selections = normalizeSelection(ctx, [{ row: [0, lastRow], column: [0, 0], column_select: true }]);
+    mouseDownAt(ctx, 100, 30, {}, () => true, true);
+    expect(selectedRanges(ctx)).toEqual([[0, 0, 1, 1]]);
+});
+
 describe('handleCellAreaMouseDown — a Ctrl-click while composing a formula', () => {
     function ctrlClickA2(text: string): string {
         const ctx = tickBoxContext();

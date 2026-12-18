@@ -15,22 +15,26 @@ import { Input } from '@workspace/ui/components/input';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { RadioGroup, RadioGroupItem } from '@workspace/ui/components/radio-group';
 import { NO_AUTOFILL, TextField } from '@workspace/ui/components/text-field';
-import { isEqual } from 'es-toolkit';
+import { isEqual, upperFirst } from 'es-toolkit';
 import { useContext, useDeferredValue, useId, useMemo, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import type { Context, RuleProblem, ValidationDraft } from '../../state';
 import {
+    byRow,
     CHECKBOX_CHECKED_VALUE,
     CHECKBOX_UNCHECKED_VALUE,
+    CONDITION_NAMES,
     cellOptions,
     cellSelection,
     centerCellInView,
     changeSheet,
+    isBetween,
     misfits,
     newValidationDraft,
     reachView,
     ruleRanges,
     selectionText,
+    TEXT_CONDITION_NAMES,
     validationDraft,
     validationRule,
 } from '../../state';
@@ -39,18 +43,16 @@ import { OptionsField } from './options-field';
 import { RangeField } from './range-field';
 import type { RuleFormHost } from './rule-form';
 import { RuleForm } from './rule-form';
+import { VALIDATION_TYPES } from './rule-summary';
 
-const CRITERIA = [
-    { value: 'dropdown', label: 'Drop-down' },
-    { value: 'range', label: 'Drop-down (from a range)' },
-    { value: 'checkbox', label: 'Tick box' },
-    { value: 'number', label: 'Number' },
-    { value: 'number_integer', label: 'Whole number' },
-    { value: 'number_decimal', label: 'Decimal number' },
-    { value: 'text_content', label: 'Text' },
-    { value: 'text_length', label: 'Text length' },
-    { value: 'date', label: 'Date' },
-] as const;
+const CRITERIA = Object.entries(VALIDATION_TYPES).flatMap(([value, { label }]) =>
+    value === 'dropdown'
+        ? [
+              { value, label },
+              { value: 'range', label: 'Drop-down (from a range)' },
+          ]
+        : [{ value, label }],
+);
 
 type Comparison = {
     conditions: readonly { value: string; label: string }[];
@@ -59,17 +61,20 @@ type Comparison = {
     names: readonly [one: string, first: string, second: string];
 };
 
+const named = (names: Readonly<Record<string, string>>, conditions: readonly string[]) =>
+    conditions.map((value) => ({ value, label: upperFirst(names[value]) }));
+
 const NUMBER: Comparison = {
-    conditions: [
-        { value: 'between', label: 'Between' },
-        { value: 'notBetween', label: 'Not between' },
-        { value: 'equal', label: 'Equal to' },
-        { value: 'notEqualTo', label: 'Not equal to' },
-        { value: 'moreThanThe', label: 'Greater than' },
-        { value: 'lessThan', label: 'Less than' },
-        { value: 'greaterOrEqualTo', label: 'Greater than or equal to' },
-        { value: 'lessThanOrEqualTo', label: 'Less than or equal to' },
-    ],
+    conditions: named(CONDITION_NAMES, [
+        'between',
+        'notBetween',
+        'equal',
+        'notEqualTo',
+        'moreThanThe',
+        'lessThan',
+        'greaterOrEqualTo',
+        'lessThanOrEqualTo',
+    ]),
     input: 'number',
     names: ['Value', 'Lower value', 'Upper value'],
 };
@@ -81,25 +86,21 @@ const COMPARISONS: Partial<Record<ValidationDraft['type'], Comparison>> = {
     number_decimal: NUMBER,
     text_length: NUMBER,
     text_content: {
-        conditions: [
-            { value: 'include', label: 'Includes' },
-            { value: 'exclude', label: 'Does not include' },
-            { value: 'equal', label: 'Equal to' },
-        ],
+        conditions: named(TEXT_CONDITION_NAMES, ['include', 'exclude', 'equal']),
         input: 'text',
         names: ['Text', 'Text', 'Text'],
     },
     date: {
-        conditions: [
-            { value: 'between', label: 'Between' },
-            { value: 'notBetween', label: 'Not between' },
-            { value: 'equal', label: 'Equal to' },
-            { value: 'notEqualTo', label: 'Not equal to' },
-            { value: 'earlierThan', label: 'Earlier than' },
-            { value: 'noEarlierThan', label: 'Not earlier than' },
-            { value: 'laterThan', label: 'Later than' },
-            { value: 'noLaterThan', label: 'Not later than' },
-        ],
+        conditions: named(CONDITION_NAMES, [
+            'between',
+            'notBetween',
+            'equal',
+            'notEqualTo',
+            'earlierThan',
+            'noEarlierThan',
+            'laterThan',
+            'noLaterThan',
+        ]),
         input: 'date',
         names: ['Date', 'First date', 'Last date'],
     },
@@ -289,8 +290,6 @@ function ValuesField({ draft, onChange, problem }: ValuesFieldProps) {
     );
 }
 
-const isBetween = (condition: string) => condition === 'between' || condition === 'notBetween';
-
 type CheckboxFieldProps = { label: string; checked: boolean; onChange: (checked: boolean) => void };
 
 function CheckboxField({ label, checked, onChange }: CheckboxFieldProps) {
@@ -353,8 +352,6 @@ function MisfitsNotice({ sheetId, made }: MisfitsNoticeProps) {
 }
 
 type Cell = { r: number; c: number };
-
-const byRow = (a: Cell, b: Cell) => a.r - b.r || a.c - b.c;
 
 // The cell after the focus cell, read row by row, or the first one past the last.
 function nextCell({ selections }: Context, cells: readonly Cell[]): Cell {

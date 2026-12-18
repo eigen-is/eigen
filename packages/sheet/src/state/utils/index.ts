@@ -26,6 +26,11 @@ export function replaceHtml(template: string, values: Record<string, string | nu
     return template.replace(/\$\{(\w+)\}/g, (slot, name) => (values[name] === undefined ? slot : String(values[name])));
 }
 
+// Sorts cells row by row, as a person reads them.
+export function byRow(a: { r: number; c: number }, b: { r: number; c: number }): number {
+    return a.r - b.r || a.c - b.c;
+}
+
 const BORDER_KEYS = new Set<string>(BORDER_LOOK_KEYS.map(([, key]) => key));
 
 // A whole row or column stops at the sheet's last used row or column, so a writer reads no empty cells past it. A cell

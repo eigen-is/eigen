@@ -8,6 +8,7 @@ import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { CommentLifecycleBundle } from '@workspace/ui/components/comments';
 import type { RefObject } from 'react';
+import type { RuleKind } from '../engine/book/records';
 import type { BookDocument } from './session';
 import type { Selection } from './types';
 
@@ -27,8 +28,8 @@ export type ChartPanelState = {
     sketchCapped: boolean;
 };
 
-// The rules a sheet's panel lists, as the book names them.
-export type RulesKind = 'conditionalFormat' | 'validation';
+// The book's own type, under the name the host imports.
+export type RulesKind = RuleKind;
 
 export type Hooks = {
     afterSelectionChange?: (sheetId: string, selection: Selection) => void;
