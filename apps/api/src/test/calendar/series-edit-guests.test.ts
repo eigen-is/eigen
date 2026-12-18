@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { CalendarEvent, RecurrenceScope } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
 import * as propagation from '../../lib/calendar/invite-propagation';
@@ -365,5 +365,30 @@ describe("A guest's scoped write of an invitation", () => {
         };
         expect(await paint('#ff0000')).toBe('#ff0000');
         expect(await paint('')).toBeUndefined();
+    });
+});
+
+describe('Telling the guests of a save', () => {
+    afterEach(() => mock.restore());
+
+    test('is a Home delivery from its start, so a drain waits for the lookups before its first push too', async () => {
+        spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const relayed = spyOn(relay, 'pushToHomes').mockResolvedValue(undefined);
+        const organizer = await makeCalendar();
+        const member = (await makeCalendar()).instance.home.user;
+        await organizer.instance.createEvent(
+            await defaultCalendarId(organizer),
+            {
+                title: 'Lunch',
+                startTime: new Date('2027-01-04T12:00:00Z'),
+                endTime: new Date('2027-01-04T13:00:00Z'),
+                allDay: false,
+                timezone: TZ,
+                data: { attendees: [guest(member.email, member.id)] },
+            },
+            organizer.instance.home.user,
+        );
+        await relay.drainHomeDeliveries();
+        expect(relayed).toHaveBeenCalledTimes(1);
     });
 });

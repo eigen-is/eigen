@@ -9,7 +9,7 @@ import { SSEventType } from '@workspace/lib/types/sse';
 import { and, eq, isNull } from 'drizzle-orm';
 import type ICAL from 'ical.js';
 import { ApiError } from '../core';
-import { askHome } from '../home/home-relay';
+import { askHome, trackDelivery } from '../home/home-relay';
 import {
     applyEdits,
     buildResource,
@@ -107,7 +107,7 @@ export async function addResource(
     if (held) return after.master;
 
     calendar.announce(SSEventType.CALENDAR_EVENT_CREATED, calendarId);
-    if (user && !after.master.invitation) tellGuests(calendar.home, user, null, after).catch(console.error);
+    if (user && !after.master.invitation) tell(calendar, user, null, after);
     return after.master;
 }
 
@@ -439,8 +439,13 @@ function tellDeleted(calendar: Calendar, calendarId: string, deleted: readonly W
 // Once the organizer's write commits, its guests hear it, and a split's new series invites them as new.
 function tellAll(calendar: Calendar, user: User | undefined, { before, after, born }: Written): void {
     if (!user || before.master.invitation) return;
-    tellGuests(calendar.home, user, before, after).catch(console.error);
-    if (born) tellGuests(calendar.home, user, null, born).catch(console.error);
+    tell(calendar, user, before, after);
+    if (born) tell(calendar, user, null, born);
+}
+
+// A Home delivery from its start, so a shutdown also waits for the lookups before its first push.
+function tell(calendar: Calendar, user: User, before: Series | null, after: Series): void {
+    trackDelivery(tellGuests(calendar.home, user, before, after)).catch(console.error);
 }
 
 // An event a write under the lock just stored or read through its series, so only a delete since then misses it.
