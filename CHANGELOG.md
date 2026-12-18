@@ -4,6 +4,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ## [Unreleased]
 
+### Added
+
+- **Combo charts** — a chart in Docs, Sheets, Slides and Vector can mix columns, lines and areas: pick **Combo** as its type. A series can also have an axis of its own on the right, such as a percentage beside an amount
+
 ### Fixed
 
 - **Typing after a link** — in Docs, Mail, Stickies, Slides, Vector and Drive's Markdown editor, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link

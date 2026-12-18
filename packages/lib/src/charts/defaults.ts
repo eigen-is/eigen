@@ -84,7 +84,7 @@ export function chartColor(index: number): string {
 
 // The types that share one plot, on one pair of axes. Every other type stands alone, so a series of another family
 // draws in the chart's type.
-const CARTESIAN_CHART_TYPES: ReadonlySet<ChartType> = new Set(['column', 'line', 'area']);
+export const CARTESIAN_CHART_TYPES: ReadonlySet<ChartType> = new Set(['column', 'line', 'area']);
 
 function chartFamily(type: ChartType): 'cartesian' | ChartType {
     return CARTESIAN_CHART_TYPES.has(type) ? 'cartesian' : type;
@@ -127,9 +127,17 @@ function drawnTypesOn(spec: ChartSpec, axis: ChartValueAxisId): ChartType[] {
     return drawn.flatMap(({ id }) => (chartSeriesAxis(spec, id) === axis ? [chartSeriesType(spec, id)] : []));
 }
 
+export function isValueAxisDrawn(spec: ChartSpec, axis: ChartValueAxisId): boolean {
+    return drawnTypesOn(spec, axis).length > 0;
+}
+
 // One value axis' gridlines are enough to read a chart by, so the second draws its own only when it stands alone.
+export function automaticChartGridlines(spec: ChartSpec, axis: ChartValueAxisId): boolean {
+    return axis === 'y' || !isValueAxisDrawn(spec, 'y');
+}
+
 export function chartGridlines(spec: ChartSpec, axis: ChartValueAxisId): boolean {
-    return spec.axes[axis].gridlines.visible ?? (axis === 'y' || drawnTypesOn(spec, 'y').length === 0);
+    return spec.axes[axis].gridlines.visible ?? automaticChartGridlines(spec, axis);
 }
 
 // Whether the axis shows shares, where 1 is 100%: a drawn series on it is in a 100% stack.

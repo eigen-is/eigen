@@ -1,29 +1,38 @@
 // The chart editor every host's panel shows: Google's Customize rows over one ChartSpec. It knows nothing of
 // where the chart lives, such as a canvas element or a sheet. It reads a spec and hands back a change of the
 // fields a row edits, which the host applies onto the spec it stores. A typed field writes as the user goes,
-// inside the host's gesture (PropertyGestureContext), so a typed title is one undo step.
+// inside the host's gesture (PropertyGestureContext), so a typed title is one undo step. Which series the Series
+// section shows is the editor's own state, so a host keys it by chart.
 
 import {
     chartColor,
     chartGridlines,
+    chartGridlinesChange,
     chartPointColor,
     chartPresetChange,
     chartPresetOf,
     chartReversed,
+    chartSeriesAxis,
+    chartSeriesAxisChange,
     chartSeriesStyle,
+    chartSeriesType,
+    chartSeriesTypeChange,
     chartStacking,
     chartStackingChange,
+    drawnChartTypes,
     isHorizontalChart,
     isPercentAxis,
     isStackingChartType,
+    isValueAxisDrawn,
     MAX_CHART_LABEL_LENGTH,
 } from '@workspace/lib/charts';
 import type {
-    ChartAxis,
+    ChartLook,
     ChartSpec,
     ChartSpecChange,
     ChartSpecOp,
     ChartStacking,
+    ChartValueAxisId,
     LegendPosition,
     StoredChartSpec,
 } from '@workspace/lib/types/chart';
@@ -39,12 +48,14 @@ import {
     PropertyRow,
     PropertySection,
     PropertyTextInput,
+    WidthRow,
 } from '@workspace/ui/components/properties-panel';
 import { Table } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { ChartDataDialog } from './chart-data-dialog';
-import { CHART_TYPE_OPTIONS } from './chart-types';
+import { SeriesLookRows } from './chart-look-sections';
+import { CHART_TYPE_OPTIONS, SERIES_TYPE_OPTIONS } from './chart-types';
 import { fromPercent, toPercent } from './percent';
 
 const LEGEND_LABELS: Record<LegendPosition, string> = {
@@ -68,19 +79,26 @@ const STACKING_OPTIONS: { value: ChartStacking; label: string }[] = [
 
 const set = (path: string[], value: unknown): ChartSpecOp => ({ op: 'set', path, value });
 
+// A series id holds letters, digits, - and _, so this one is none.
+const ALL_SERIES = '*';
+const SERIES_AXIS_OPTIONS: { value: ChartValueAxisId; label: string }[] = [
+    { value: 'y', label: 'Left axis' },
+    { value: 'y2', label: 'Right axis' },
+];
+
 type ChartEditorProps = {
     spec: ChartSpec;
     // As stored, which Edit data reads for keys this build doesn't know.
     stored: StoredChartSpec;
     onChange: (change: ChartSpecChange) => void;
+    look: ChartLook;
+    onLookChange: (patch: Partial<ChartLook>) => void;
     // A sheet's resolved categories, which name a range chart's pie slices, and its series names, one per
     // series in the spec.
     categories?: string[];
     seriesNames?: string[];
     // A host whose double-click opens the same Edit data (Docs) opens it itself.
     onEditData?: () => void;
-    // The host's series look rows, at the top of the Series or the Slices section.
-    seriesLook: ReactNode;
     // The host's actions on the chart (the canvas's Convert to shapes), at the end of the Chart section.
     children?: ReactNode;
 };
@@ -89,23 +107,33 @@ export function ChartEditor({
     spec,
     stored,
     onChange,
+    look,
+    onLookChange,
     categories,
     seriesNames,
     onEditData,
-    seriesLook,
     children,
 }: ChartEditorProps) {
     const [dataOpen, setDataOpen] = useState(false);
+    const [pickedId, setPickedId] = useState(ALL_SERIES);
     const { data } = spec;
-    const { type } = spec.chart;
-    const { x, y } = spec.axes;
-    const pie = type === 'pie';
+    const pie = spec.chart.type === 'pie';
     // A bar chart lies on its side, so its value axis is the horizontal one.
-    const valueHorizontal = isHorizontalChart(spec);
+    const horizontal = isHorizontalChart(spec);
+    const stackingTypes = drawnChartTypes(spec).filter(isStackingChartType);
+
+    // A range series whose values were deleted draws nothing, so it has no row and no say in the Data labels box, which
+    // a chart without a drawn series doesn't show. The others keep the number and the color of their place in the data.
+    const drawn = data.series.flatMap(({ id, name, values }, i) =>
+        values === null
+            ? []
+            : [{ id, name: seriesNames?.[i] || (typeof name === 'string' && name) || `Series ${i + 1}`, index: i }],
+    );
+    const picked = drawn.length > 1 ? drawn.find(({ id }) => id === pickedId) : undefined;
 
     // A pie's slices are its first series with values' points, so a range pie whose values were all deleted has none.
     // Without the sheet's resolved categories its slices go by number.
-    const pieId = data.series.find((series) => series.values !== null)?.id;
+    const pieId = drawn.at(0)?.id;
     const colored = pieId && Object.hasOwn(spec.points, pieId) ? Object.keys(spec.points[pieId]).map(Number) : [];
     const sliceLabels = (
         data.source === 'inline'
@@ -113,96 +141,23 @@ export function ChartEditor({
             : (categories ?? Array.from({ length: Math.max(-1, ...colored) + 1 }, () => ''))
     ).map((category, i) => category || `Slice ${i + 1}`);
 
-    // A 100% stack's min and max are fractions of the whole, Excel's c:min and c:max, shown and typed as percents.
-    const percent = isPercentAxis(spec, 'y');
-    const shownBound = (bound: number | null) => (bound === null ? undefined : percent ? toPercent(bound) : bound);
-    const storedBound = (typed: number) => (percent ? fromPercent(typed) : typed);
-
-    const setBounds = (bounds: Partial<ChartAxis['scale']>) => {
-        const next = { ...y.scale, ...bounds };
-        // The reader drops a min at or past the max, so it would not stick.
-        if (next.min !== null && next.max !== null && next.min >= next.max) return;
-        onChange(Object.entries(bounds).map(([key, value]) => set(['axes', 'y', 'scale', key], value)));
-    };
-
     const setSliceColor = (id: string, index: number, color: string | null) =>
         onChange([set(['points', id, String(index), 'color'], color)]);
 
-    const setSeriesColor = (id: string, color: string | null) => onChange([set(['series', id, 'color'], color)]);
-
-    // A range series whose values were deleted draws nothing, so it has no row and no say in the Data labels box, which
-    // a chart without a drawn series doesn't show.
-    const drawn = data.series.flatMap((series, i) => (series.values === null ? [] : [{ series, i }]));
-    const labels = getMergedValue(drawn, ({ series }) => chartSeriesStyle(spec, series.id).labels.visible) ?? false;
-    const setLabels = (visible: boolean) =>
-        onChange(drawn.map(({ series }) => set(['series', series.id, 'labels', 'visible'], visible)));
-
-    // An axis's rows take their section's name, since a bar chart swaps which section holds which axis.
-    type AxisName = 'Horizontal axis' | 'Vertical axis';
-    const showAxisRow = (axis: AxisName, visible: boolean, onVisible: (visible: boolean) => void) => (
-        <PropertyCheckbox
-            label="Show axis"
-            aria-label={`${axis}: Show axis`}
-            checked={visible}
-            onCheckedChange={onVisible}
-        />
-    );
-    const categoryRows = (axis: AxisName) => (
-        <>
-            <PropertyRow label="Title">
-                <PropertyTextInput
-                    value={x.title.text}
-                    placeholder={`${axis} title`}
-                    maxLength={MAX_CHART_LABEL_LENGTH}
-                    onChange={(text) => onChange([set(['axes', 'x', 'title', 'text'], text)])}
-                />
-            </PropertyRow>
-            {showAxisRow(axis, x.visible, (visible) => onChange([set(['axes', 'x', 'visible'], visible)]))}
+    const categoryRows = (name: AxisName) => (
+        <AxisRows spec={spec} axis="x" name={name} onChange={onChange}>
             <PropertyCheckbox
                 label="Reverse axis order"
-                aria-label={`${axis}: Reverse axis order`}
+                aria-label={`${name}: Reverse axis order`}
                 checked={chartReversed(spec)}
                 onCheckedChange={(reversed) =>
-                    onChange([set(['axes', 'x', 'scale', 'reversed'], reversed ? !valueHorizontal : null)])
+                    onChange([set(['axes', 'x', 'scale', 'reversed'], reversed ? !horizontal : null)])
                 }
             />
-        </>
+        </AxisRows>
     );
-
-    const valueRows = (axis: AxisName) => (
-        <>
-            <PropertyRow label="Title">
-                <PropertyTextInput
-                    value={y.title.text}
-                    placeholder={`${axis} title`}
-                    maxLength={MAX_CHART_LABEL_LENGTH}
-                    onChange={(text) => onChange([set(['axes', 'y', 'title', 'text'], text)])}
-                />
-            </PropertyRow>
-            {showAxisRow(axis, y.visible, (visible) => onChange([set(['axes', 'y', 'visible'], visible)]))}
-            <PropertyRow label="Min">
-                <PropertyNumberInput
-                    value={shownBound(y.scale.min)}
-                    placeholder="Auto"
-                    onChange={(min) => setBounds({ min: storedBound(min) })}
-                    onClear={() => setBounds({ min: null })}
-                />
-            </PropertyRow>
-            <PropertyRow label="Max">
-                <PropertyNumberInput
-                    value={shownBound(y.scale.max)}
-                    placeholder="Auto"
-                    onChange={(max) => setBounds({ max: storedBound(max) })}
-                    onClear={() => setBounds({ max: null })}
-                />
-            </PropertyRow>
-            <PropertyCheckbox
-                label="Gridlines"
-                aria-label={`${axis}: Gridlines`}
-                checked={chartGridlines(spec, 'y')}
-                onCheckedChange={(visible) => onChange([set(['axes', 'y', 'gridlines', 'visible'], visible)])}
-            />
-        </>
+    const valueRows = (name: AxisName, axis: ChartValueAxisId) => (
+        <ValueAxisRows spec={spec} axis={axis} name={name} onChange={onChange} />
     );
 
     return (
@@ -211,13 +166,16 @@ export function ChartEditor({
                 <MergedSelect
                     label="Type"
                     value={chartPresetOf(spec)}
-                    options={CHART_TYPE_OPTIONS}
+                    options={CHART_TYPE_OPTIONS.map((option) => ({
+                        ...option,
+                        disabled: option.value === 'combo' && drawn.length < 2,
+                    }))}
                     onChange={(preset) => onChange(chartPresetChange(spec, preset))}
                 />
-                {isStackingChartType(type) && (
+                {stackingTypes.length > 0 && (
                     <MergedSelect
                         label="Stacking"
-                        value={chartStacking(spec, type)}
+                        value={getMergedValue(stackingTypes, (type) => chartStacking(spec, type))}
                         options={STACKING_OPTIONS}
                         onChange={(stacking) => onChange(chartStackingChange(spec, stacking))}
                     />
@@ -268,18 +226,21 @@ export function ChartEditor({
 
             {!pie && (
                 <PropertySection title="Horizontal axis">
-                    {valueHorizontal ? valueRows('Horizontal axis') : categoryRows('Horizontal axis')}
+                    {horizontal ? valueRows('Horizontal axis', 'y') : categoryRows('Horizontal axis')}
                 </PropertySection>
             )}
-            {!pie && (
+            {!pie && (horizontal || isValueAxisDrawn(spec, 'y')) && (
                 <PropertySection title="Vertical axis">
-                    {valueHorizontal ? categoryRows('Vertical axis') : valueRows('Vertical axis')}
+                    {horizontal ? categoryRows('Vertical axis') : valueRows('Vertical axis', 'y')}
                 </PropertySection>
+            )}
+            {!pie && isValueAxisDrawn(spec, 'y2') && (
+                <PropertySection title="Right vertical axis">{valueRows('Right vertical axis', 'y2')}</PropertySection>
             )}
 
             {pie ? (
                 <PropertySection title="Slices">
-                    {seriesLook}
+                    <SeriesLookRows charts={[look]} onChange={onLookChange} />
                     {pieId &&
                         sliceLabels.map((label, i) => {
                             const color = chartPointColor(spec, pieId, i);
@@ -288,7 +249,7 @@ export function ChartEditor({
                                     key={i}
                                     label={label}
                                     value={color ?? chartColor(i)}
-                                    onChange={(picked) => setSliceColor(pieId, i, picked)}
+                                    onChange={(value) => setSliceColor(pieId, i, value)}
                                     automatic={{ active: color === null, onReset: () => setSliceColor(pieId, i, null) }}
                                 />
                             );
@@ -296,32 +257,172 @@ export function ChartEditor({
                 </PropertySection>
             ) : (
                 <PropertySection title="Series">
-                    {seriesLook}
-                    {drawn.length > 0 && (
-                        <PropertyCheckbox
-                            label="Data labels"
-                            checked={labels}
-                            onCheckedChange={() => setLabels(labels !== true)}
+                    {drawn.length > 1 && (
+                        <MergedSelect
+                            label="Series"
+                            value={picked?.id ?? ALL_SERIES}
+                            options={[
+                                { value: ALL_SERIES, label: 'All series' },
+                                ...drawn.map(({ id, name }) => ({ value: id, label: name })),
+                            ]}
+                            onChange={setPickedId}
                         />
                     )}
-                    {drawn.map(({ series, i }) => {
-                        const { color } = chartSeriesStyle(spec, series.id);
-                        return (
-                            <ColorRow
-                                key={series.id}
-                                label={
-                                    seriesNames?.[i] ||
-                                    (typeof series.name === 'string' && series.name) ||
-                                    `Series ${i + 1}`
-                                }
-                                value={color ?? chartColor(i)}
-                                onChange={(picked) => setSeriesColor(series.id, picked)}
-                                automatic={{ active: color === null, onReset: () => setSeriesColor(series.id, null) }}
-                            />
-                        );
-                    })}
+                    {picked ? (
+                        <>
+                            <SeriesRows spec={spec} id={picked.id} look={look} onChange={onChange} />
+                            <SeriesColorRow spec={spec} {...picked} name="Color" onChange={onChange} />
+                            <DataLabelsRow spec={spec} ids={[picked.id]} onChange={onChange} />
+                        </>
+                    ) : (
+                        <>
+                            <SeriesLookRows charts={[look]} onChange={onLookChange} />
+                            {drawn.length > 0 && (
+                                <DataLabelsRow spec={spec} ids={drawn.map(({ id }) => id)} onChange={onChange} />
+                            )}
+                            {drawn.map((series) => (
+                                <SeriesColorRow key={series.id} spec={spec} {...series} onChange={onChange} />
+                            ))}
+                        </>
+                    )}
                 </PropertySection>
             )}
         </>
+    );
+}
+
+// A bar chart swaps which section holds which axis, so the rows take their section's name.
+type AxisName = 'Horizontal axis' | 'Vertical axis' | 'Right vertical axis';
+
+type SpecRowsProps = Pick<ChartEditorProps, 'spec' | 'onChange'>;
+
+type AxisRowsProps = SpecRowsProps & { axis: 'x' | ChartValueAxisId; name: AxisName; children: ReactNode };
+
+function AxisRows({ spec, axis, name, onChange, children }: AxisRowsProps) {
+    const { title, visible } = spec.axes[axis];
+    return (
+        <>
+            <PropertyRow label="Title">
+                <PropertyTextInput
+                    value={title.text}
+                    placeholder={`${name} title`}
+                    maxLength={MAX_CHART_LABEL_LENGTH}
+                    onChange={(text) => onChange([set(['axes', axis, 'title', 'text'], text)])}
+                />
+            </PropertyRow>
+            <PropertyCheckbox
+                label="Show axis"
+                aria-label={`${name}: Show axis`}
+                checked={visible}
+                onCheckedChange={(next) => onChange([set(['axes', axis, 'visible'], next)])}
+            />
+            {children}
+        </>
+    );
+}
+
+function ValueAxisRows({ spec, axis, name, onChange }: SpecRowsProps & { axis: ChartValueAxisId; name: AxisName }) {
+    const { scale } = spec.axes[axis];
+    // A 100% stack's min and max are fractions of the whole, Excel's c:min and c:max, shown and typed as percents.
+    const percent = isPercentAxis(spec, axis);
+    const setBound = (end: 'min' | 'max', bound: number | null) => {
+        const next = { ...scale, [end]: bound };
+        // The reader drops a min at or past the max, so it would not stick.
+        if (next.min !== null && next.max !== null && next.min >= next.max) return;
+        onChange([set(['axes', axis, 'scale', end], bound)]);
+    };
+    const boundRow = (label: string, end: 'min' | 'max') => {
+        const bound = scale[end];
+        return (
+            <PropertyRow label={label}>
+                <PropertyNumberInput
+                    value={bound === null ? undefined : percent ? toPercent(bound) : bound}
+                    placeholder="Auto"
+                    onChange={(typed) => setBound(end, percent ? fromPercent(typed) : typed)}
+                    onClear={() => setBound(end, null)}
+                />
+            </PropertyRow>
+        );
+    };
+    return (
+        <AxisRows spec={spec} axis={axis} name={name} onChange={onChange}>
+            {boundRow('Min', 'min')}
+            {boundRow('Max', 'max')}
+            <PropertyCheckbox
+                label="Gridlines"
+                aria-label={`${name}: Gridlines`}
+                checked={chartGridlines(spec, axis)}
+                onCheckedChange={(visible) => onChange(chartGridlinesChange(spec, axis, visible))}
+            />
+        </AxisRows>
+    );
+}
+
+// What one series draws as. A bar chart has one type and one value axis, so its series have no choice of either.
+function SeriesRows({ spec, id, look, onChange }: SpecRowsProps & { id: string; look: ChartLook }) {
+    const type = chartSeriesType(spec, id);
+    return (
+        <>
+            {!isHorizontalChart(spec) && (
+                <>
+                    <MergedSelect
+                        label="Type"
+                        value={type}
+                        options={SERIES_TYPE_OPTIONS}
+                        onChange={(next) => onChange(chartSeriesTypeChange(spec, id, next))}
+                    />
+                    <MergedSelect
+                        label="Axis"
+                        value={chartSeriesAxis(spec, id)}
+                        options={SERIES_AXIS_OPTIONS}
+                        onChange={(axis) => onChange(chartSeriesAxisChange(spec, id, axis))}
+                    />
+                </>
+            )}
+            {type === 'line' && (
+                <WidthRow
+                    label="Width"
+                    value={chartSeriesStyle(spec, id).line.widthPx ?? look.seriesStrokeWidth}
+                    // The chart's own width stores null, so the line follows the chart again.
+                    onChange={(width) =>
+                        onChange([
+                            set(['series', id, 'line', 'widthPx'], width === look.seriesStrokeWidth ? null : width),
+                        ])
+                    }
+                />
+            )}
+        </>
+    );
+}
+
+function SeriesColorRow({
+    spec,
+    id,
+    name,
+    index,
+    onChange,
+}: SpecRowsProps & { id: string; name: string; index: number }) {
+    const { color } = chartSeriesStyle(spec, id);
+    const setColor = (value: string | null) => onChange([set(['series', id, 'color'], value)]);
+    return (
+        <ColorRow
+            label={name}
+            value={color ?? chartColor(index)}
+            onChange={setColor}
+            automatic={{ active: color === null, onReset: () => setColor(null) }}
+        />
+    );
+}
+
+function DataLabelsRow({ spec, ids, onChange }: SpecRowsProps & { ids: string[] }) {
+    const visible = getMergedValue(ids, (id) => chartSeriesStyle(spec, id).labels.visible) ?? false;
+    return (
+        <PropertyCheckbox
+            label="Data labels"
+            checked={visible}
+            onCheckedChange={() =>
+                onChange(ids.map((id) => set(['series', id, 'labels', 'visible'], visible !== true)))
+            }
+        />
     );
 }
