@@ -49,7 +49,8 @@ export function RangeField({ label, value, onChange, problem, sheetId, several, 
     }, [picking]);
 
     return (
-        <div ref={fieldRef} onFocus={() => setActive(true)}>
+        // A press too, as one elsewhere, such as on a scrollbar, may have ended the pick and left the focus here.
+        <div ref={fieldRef} onFocus={() => setActive(true)} onPointerDown={() => setActive(true)}>
             <TextField
                 ref={inputRef}
                 label={label}

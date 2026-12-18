@@ -206,6 +206,17 @@ test('another control of the panel ends the pick, and a second range field takes
     expect(grid.source.value).toBe('B3');
 });
 
+test('a press on the field picks again after one elsewhere that left it the focus, such as on a scrollbar', async () => {
+    const grid = await mount();
+    await grid.focus(grid.field);
+    await grid.pressPointer('[data-slot="detail-column"]');
+    expect(grid.context().pickingRange).toBeUndefined();
+    expect(focused(grid.field)).toBe(true);
+    await grid.pressPointer('[data-slot="detail-column"] input');
+    await grid.pressCell(2, 1);
+    expect(grid.field.value).toBe('B3');
+});
+
 test('a match the find bar selects leaves the range, as the pick ended with the focus in the bar', async () => {
     const grid = await mount();
     await grid.focus(grid.field);
@@ -264,7 +275,7 @@ test('the hint and every field stay in their place as the pick ends, or the pres
     const hints = () => [...column.querySelectorAll('[data-slot="field-description"]')].map((each) => each.textContent);
     expect(hints()).toEqual(['Click here, then drag on the grid', 'Click here, then drag on the grid']);
     await act(async () => {
-        grid.source.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        grid.done?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     });
     expect(grid.context().pickingRange).toBeUndefined();
     expect(drawn()).toEqual(before);
