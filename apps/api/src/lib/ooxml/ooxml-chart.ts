@@ -14,7 +14,6 @@ import {
     chartLegendPosition,
     chartMarkers,
     chartPlacement,
-    chartSeriesGroups,
     DEFAULT_CHART_FONT,
     DEFAULT_CHART_SERIES_STYLE,
     defaultChartSpec,
@@ -177,7 +176,7 @@ export function readChart(root: XmlElement, { theme, data, emuPerPx }: ChartRead
             }),
         );
         // The spec is built within the caps on what each part holds, so a spec that doesn't parse holds too much.
-        return spec ? { spec, simplified: hasColumnsOnBothAxes(spec) } : tooLarge();
+        return spec ? { spec, simplified: hasColumnGroups(groups) } : tooLarge();
     } catch (error) {
         if (error !== UNSUPPORTED && error !== TOO_LARGE) throw error;
         if (data !== 'cache') return readChart(root, { theme, data: 'cache', emuPerPx });
@@ -186,10 +185,10 @@ export function readChart(root: XmlElement, { theme, data, emuPerPx }: ChartRead
     }
 }
 
-// Whether the chart has columns on both value axes. Eigen draws them side by side and Office over each other, so a
-// chart that crosses between the two counts as simplified.
-export function hasColumnsOnBothAxes(spec: ChartSpec): boolean {
-    return chartSeriesGroups(spec).filter(({ type }) => type === 'column').length > 1;
+// Whether the file draws several groups of columns. Office draws those over each other and Eigen side by side.
+function hasColumnGroups(groups: readonly XmlElement[]): boolean {
+    const columns = groups.filter(({ local }) => TYPE_BY_GROUP.get(local) === 'column');
+    return columns.filter((group) => child(group, 'ser')).length > 1;
 }
 
 function chartSpec(
@@ -384,6 +383,9 @@ function plotGroups(groups: readonly XmlElement[], axes: PlotAxes): PlotGroup[] 
     // The spec stacks a type one way.
     const stackings = new Map(plot.map(({ type, stacking }) => [type, stacking]));
     if (plot.some(({ type, stacking }) => stackings.get(type) !== stacking)) unsupported();
+    // Two stacks on one axis would add up to one.
+    const stacks = plot.flatMap(({ type, axis, stacking }) => (stacking === 'none' ? [] : `${type} ${axis}`));
+    if (new Set(stacks).size < stacks.length) unsupported();
     return plot;
 }
 
