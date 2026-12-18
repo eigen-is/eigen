@@ -11,7 +11,7 @@ import { useDiscardChanges } from '@workspace/ui/hooks/use-discard-changes';
 import type { ReactNode } from 'react';
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { useRuleOutline } from '../../hooks/useRuleOutline';
-import type { RulesKind } from '../../state';
+import type { RuleProblem, RulesKind } from '../../state';
 import { RangeField } from './range-field';
 
 // What the panel hands the editor of either kind for its form.
@@ -31,7 +31,8 @@ export type RuleFormHost = {
 type RuleFormProps = RuleFormHost & {
     ranges: string;
     onRangesChange: (ranges: string) => void;
-    rangesProblem?: string;
+    // Why the draft can't be saved, its range's own here and the rest in the host's fields.
+    problem?: RuleProblem;
     changed: boolean;
     // Returns false to stay open, such as for a problem a field shows.
     onSave: () => false | undefined;
@@ -49,7 +50,7 @@ export function RuleForm({
     hidden,
     ranges,
     onRangesChange,
-    rangesProblem,
+    problem,
     changed,
     onSave,
     children,
@@ -118,7 +119,7 @@ export function RuleForm({
                                 label="Apply to range"
                                 value={ranges}
                                 onChange={onRangesChange}
-                                problem={rangesProblem}
+                                problem={problem?.field === 'ranges' ? problem.message : undefined}
                                 sheetId={sheetId}
                                 several
                                 startsActive={isNew}

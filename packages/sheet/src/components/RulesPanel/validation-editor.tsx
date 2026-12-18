@@ -18,7 +18,7 @@ import { NO_AUTOFILL, TextField } from '@workspace/ui/components/text-field';
 import { isEqual } from 'es-toolkit';
 import { useContext, useDeferredValue, useId, useMemo, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import type { Context, ValidationDraft } from '../../state';
+import type { Context, RuleProblem, ValidationDraft } from '../../state';
 import {
     CHECKBOX_CHECKED_VALUE,
     CHECKBOX_UNCHECKED_VALUE,
@@ -123,7 +123,7 @@ export function ValidationEditor({ id, held, ...form }: ValidationEditorProps) {
 
     const made = validationRule(ctx, fields, held);
     const problem = 'message' in made ? made : undefined;
-    const valueProblem = problem?.field === 'value' ? problem.message : undefined;
+    const listProblem = problem?.field === 'value1' ? problem.message : undefined;
 
     const save = () => {
         if (held && !typing) return;
@@ -144,7 +144,7 @@ export function ValidationEditor({ id, held, ...form }: ValidationEditorProps) {
                 const rects = ruleRanges(ctx, ranges);
                 if (!held && rects) setBlank({ ...blank, options: cellOptions(ctx, rects) });
             }}
-            rangesProblem={problem?.field === 'ranges' ? problem.message : undefined}
+            problem={problem}
             changed={typing}
             onSave={save}
         >
@@ -163,7 +163,7 @@ export function ValidationEditor({ id, held, ...form }: ValidationEditorProps) {
                 <OptionsField
                     options={options}
                     onChange={(options) => edit({ options })}
-                    problem={valueProblem}
+                    problem={listProblem}
                     filledIn={!held && options.length > 0 && options === blank.options}
                 />
             )}
@@ -172,7 +172,7 @@ export function ValidationEditor({ id, held, ...form }: ValidationEditorProps) {
                     label="Options from range"
                     value={fields.value1}
                     onChange={(value1) => edit({ value1 })}
-                    problem={valueProblem}
+                    problem={listProblem}
                     sheetId={sheetId}
                     several={false}
                     hidden={hidden}
@@ -185,7 +185,7 @@ export function ValidationEditor({ id, held, ...form }: ValidationEditorProps) {
                     onChange={(several) => edit({ several })}
                 />
             )}
-            <ValuesField draft={fields} onChange={edit} problem={valueProblem} />
+            <ValuesField draft={fields} onChange={edit} problem={problem} />
             <Field>
                 <FieldTitle id={`${fieldId}-invalid`}>If the data is invalid</FieldTitle>
                 <RadioGroup
@@ -238,7 +238,7 @@ function withType(draft: ValidationDraft, type: ValidationDraft['type']): Partia
 type ValuesFieldProps = {
     draft: ValidationDraft;
     onChange: (change: Partial<ValidationDraft>) => void;
-    problem?: string;
+    problem?: RuleProblem;
 };
 
 // A condition and the boxes of its values, or the two values of a tick box, with one reason under them.
@@ -248,11 +248,11 @@ function ValuesField({ draft, onChange, problem }: ValuesFieldProps) {
     const { type, type2 } = draft;
     const comparison = COMPARISONS[type];
     if (!comparison && type !== 'checkbox') return null;
-    const error = submitted && problem;
+    const refused = submitted && problem?.field !== 'ranges' ? problem : undefined;
     const box = (name: 'value1' | 'value2') => ({
         ...NO_AUTOFILL,
-        'aria-invalid': !!error || undefined,
-        'aria-describedby': error ? `${id}-error` : undefined,
+        'aria-invalid': refused?.field === name || undefined,
+        'aria-describedby': refused?.field === name ? `${id}-error` : undefined,
         spellCheck: false,
         value: draft[name],
         onChange: (event: React.ChangeEvent<HTMLInputElement>) => onChange({ [name]: event.target.value }),
@@ -285,7 +285,7 @@ function ValuesField({ draft, onChange, problem }: ValuesFieldProps) {
                     <Input id={`${id}-not-selected`} {...box('value2')} />
                 </div>
             )}
-            {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+            {refused && <FieldError id={`${id}-error`}>{refused.message}</FieldError>}
         </Field>
     );
 }

@@ -12,6 +12,7 @@ import { isdatetime, isRealNull } from '../../engine/validation';
 import type { Context } from '../context';
 import { referenceRange, scalarText } from './cell';
 import type { RuleProblem } from './condition-draft';
+import { valueProblem } from './condition-draft';
 import { cellPassesRule } from './data-validation';
 import { NO_RANGE_MESSAGE, rangesText, ruleRanges } from './rule-ranges';
 
@@ -118,7 +119,7 @@ export function validationRule(
     const sameValues =
         held && isEqual({ ...validationDraft(held), ranges: draft.ranges, prohibitInput, hintShow, hintValue }, draft);
     const checked = sameValues ? held.rule : typedRule(ctx, draft);
-    if (typeof checked === 'string') return { field: 'value', message: checked };
+    if ('message' in checked) return checked;
     return { ranges, rule: { ...checked, prohibitInput, hintShow, hintValue } };
 }
 
@@ -149,20 +150,20 @@ export function misfits(
 function typedRule(
     ctx: Context,
     { type, type2, value1, value2, options, several }: ValidationDraft,
-): DataValidationRule | string {
+): DataValidationRule | RuleProblem {
     if (type === 'range') {
         const source = value1.trim();
-        return referenceRange(ctx, source) ? listOf(source, several) : NO_RANGE_MESSAGE;
+        return referenceRange(ctx, source) ? listOf(source, several) : valueProblem(NO_RANGE_MESSAGE);
     }
     if (type === 'dropdown') {
         const named = new Set(options.map((option) => option.trim()).filter((option) => option !== ''));
-        if (named.size === 0) return 'Add at least one option';
+        if (named.size === 0) return valueProblem('Add at least one option');
         const list = [...named].join(',');
-        if (options.some((option) => option.includes(','))) return COMMA_MESSAGE;
-        return iscelldata(list) ? "An option can't be a cell, such as A1" : listOf(list, several);
+        if (options.some((option) => option.includes(','))) return valueProblem(COMMA_MESSAGE);
+        return iscelldata(list) ? valueProblem("An option can't be a cell, such as A1") : listOf(list, several);
     }
     const rule = { type, type2, value1, value2 };
-    return validationValueProblem(rule) ?? rule;
+    return typedProblem(rule) ?? rule;
 }
 
 function listOf(value1: string, several: boolean): DataValidationRule {
@@ -171,28 +172,34 @@ function listOf(value1: string, several: boolean): DataValidationRule {
 
 // What is wrong with the values a rule compares against, such as a text to include that is empty or a range that ends
 // below its start, or undefined when the rule can be saved.
-function validationValueProblem({ type, type2, value1, value2 }: DataValidationRule): string | undefined {
+function typedProblem({ type, type2, value1, value2 }: DataValidationRule): RuleProblem | undefined {
     const { both, number, length, text, date, order, dateOrder } = VALUE_REFUSALS;
-    const values = type2 === 'between' || type2 === 'notBetween' ? [value1, value2] : [value1];
+    const between = type2 === 'between' || type2 === 'notBetween';
+    const values = between || type === 'checkbox' ? [value1, value2] : [value1];
+    const refused = (message: string, accepts: (value: string) => boolean) => {
+        const at = values.findIndex((value) => !accepts(value));
+        return at < 0 ? undefined : valueProblem(message, at);
+    };
+    const reversed = () => (between && Number(value2) < Number(value1) ? valueProblem(order, 1) : undefined);
     switch (type) {
         case 'checkbox':
-            return value1 && value2 ? undefined : both;
+            return refused(both, isFilled);
         case 'text_content':
-            return value1 ? undefined : text;
+            return refused(text, isFilled);
         case 'number':
         case 'number_integer':
         case 'number_decimal':
-            if (!values.every(startsWithNumber)) return number;
-            break;
+            return refused(number, startsWithNumber) ?? reversed();
         case 'text_length':
-            if (!values.every(isLength)) return length;
-            break;
+            return refused(length, isLength) ?? reversed();
         case 'date':
-            if (!values.every((value) => isdatetime(value))) return date;
-            return values.length === 2 && dayjs(value1).isAfter(value2) ? dateOrder : undefined;
+            return (
+                refused(date, (value) => isdatetime(value)) ??
+                (between && dayjs(value1).isAfter(value2) ? valueProblem(dateOrder, 1) : undefined)
+            );
     }
-    return values.length === 2 && Number(value2) < Number(value1) ? order : undefined;
 }
 
+const isFilled = (value: string) => value !== '';
 const startsWithNumber = (value: string) => !Number.isNaN(parseFloat(value));
 const isLength = (value: string) => startsWithNumber(value) && Number.isInteger(Number(value)) && Number(value) >= 0;

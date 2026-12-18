@@ -66,7 +66,7 @@ for (name in CONDITIONS) ROUND_TRIPS.push([name, stored(name, CONDITIONS[name])]
 
 const draftOf = (change: Partial<ConditionDraft>): ConditionDraft => ({ ...newConditionDraft('B2:B6'), ...change });
 const ruleOf = (change: Partial<ConditionDraft>) => conditionRule(context(), draftOf(change), 'a0');
-const refused = (message: string) => ({ field: 'value' as const, message });
+const refused = (message: string, field: 'value1' | 'value2' = 'value1') => ({ field, message });
 
 describe('conditionRule(conditionDraft)', () => {
     test.each(ROUND_TRIPS)('gives back %s', (_name, rule) => {
@@ -212,10 +212,11 @@ describe('a refusal', () => {
         for (const value1 of values) expect(ruleOf({ condition, value1 })).toEqual(refused(message));
     });
 
-    test('of the second value of Between and Not between', () => {
+    test('of Between and Not between names the value that is wrong, the first when both are', () => {
         for (const condition of ['between', 'notBetween'] as const) {
-            expect(ruleOf({ condition, value1: '1', value2: '' })).toEqual(refused(NUMBER));
-            expect(ruleOf({ condition, value1: '1', value2: '=A1:A2' })).toEqual(refused(CELL));
+            expect(ruleOf({ condition, value1: '1', value2: '' })).toEqual(refused(NUMBER, 'value2'));
+            expect(ruleOf({ condition, value1: '1', value2: '=A1:A2' })).toEqual(refused(CELL, 'value2'));
+            expect(ruleOf({ condition, value1: '', value2: '=A1:A2' })).toEqual(refused(NUMBER));
         }
     });
 });

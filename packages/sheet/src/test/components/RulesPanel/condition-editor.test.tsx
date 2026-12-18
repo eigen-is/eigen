@@ -367,6 +367,17 @@ test('a refused value or range says why under its field and keeps the editor', a
     expect(panel.batches).toEqual([]);
 });
 
+test('of two values only the wrong one is marked and takes the focus', async () => {
+    const panel = await mount();
+    await panel.choose('Between');
+    await type('Lower value', '1');
+    await panel.click('Done');
+    expect(panel.errors()).toEqual(['Enter a number, or a cell such as =A1']);
+    const marked = ['Lower value', 'Upper value'].map((label) => field(label).getAttribute('aria-invalid'));
+    expect(marked).toEqual([null, 'true']);
+    expect(panel.focused()).toBe('Upper value');
+});
+
 test.each([
     ['Esc', 'Escape', []],
     ['the back', 'Conditional formatting', []],

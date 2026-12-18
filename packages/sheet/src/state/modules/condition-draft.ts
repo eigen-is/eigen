@@ -29,7 +29,7 @@ export type ConditionDraft = {
     colors: readonly string[];
 };
 
-export type RuleProblem = { field: 'ranges' | 'value'; message: string };
+export type RuleProblem = { field: 'ranges' | 'value1' | 'value2'; message: string };
 
 type Condition = Pick<DefaultRuleRecord, 'conditionName' | 'conditionValue'>;
 
@@ -185,7 +185,7 @@ export function conditionRule(
         shown?.condition === draft.condition && shown.value1 === draft.value1 && shown.value2 === draft.value2;
     const sameColors = shown?.textColor === textColor && shown.cellColor === cellColor;
     const condition = before && sameCondition ? before : typedCondition(ctx, draft, ranges[0]);
-    if (typeof condition === 'string') return { field: 'value', message: condition };
+    if ('message' in condition) return condition;
     return {
         type: 'default',
         ranges,
@@ -194,6 +194,11 @@ export function conditionRule(
         conditionName: condition.conditionName,
         conditionValue: condition.conditionValue,
     };
+}
+
+// Why the first value of a rule is refused, or its second.
+export function valueProblem(message: string, at = 0): RuleProblem {
+    return { field: at === 0 ? 'value1' : 'value2', message };
 }
 
 function kindOf(condition: ConditionalFormatConditionName): ConditionKind {
@@ -213,7 +218,11 @@ function kindOf(condition: ConditionalFormatConditionName): ConditionKind {
 }
 
 // The condition a draft's fields make at the rule's first cell, or why they make none.
-function typedCondition(ctx: Context, { condition, value1, value2 }: ConditionDraft, first: Rect): Condition | string {
+function typedCondition(
+    ctx: Context,
+    { condition, value1, value2 }: ConditionDraft,
+    first: Rect,
+): Condition | RuleProblem {
     const { number, value, date, count, formula } = VALUE_REFUSALS;
     const literal: Condition = { conditionName: condition, conditionValue: [value1] };
     switch (condition) {
@@ -231,7 +240,7 @@ function typedCondition(ctx: Context, { condition, value1, value2 }: ConditionDr
         case 'textContains':
             return comparison(ctx, condition, [value1], first, (typed) => typed !== '', value);
         case 'occurrenceDate':
-            return value1 ? literal : date;
+            return value1 ? literal : valueProblem(date);
         case 'duplicateValue':
             return literal;
         case 'top10':
@@ -239,13 +248,13 @@ function typedCondition(ctx: Context, { condition, value1, value2 }: ConditionDr
         case 'last10':
         case 'last10_percent': {
             const n = parseInt(value1, 10);
-            return n.toString() === value1 && n >= 1 && n <= 1000 ? literal : count;
+            return n.toString() === value1 && n >= 1 && n <= 1000 ? literal : valueProblem(count);
         }
         case 'aboveAverage':
         case 'belowAverage':
             return { conditionName: condition, conditionValue: [] };
         case 'formula':
-            return value1.startsWith('=') ? formulaCondition(ctx, value1, first, formula) : formula;
+            return value1.startsWith('=') ? formulaCondition(ctx, value1, first, formula) : valueProblem(formula);
     }
 }
 
@@ -258,11 +267,11 @@ function comparison(
     first: Rect,
     accepts: (value: string) => boolean,
     refusal: string,
-): Condition | string {
-    for (const value of values) {
+): Condition | RuleProblem {
+    for (const [at, value] of values.entries()) {
         if (value.startsWith('=')) {
-            if (!isOneCell(ctx, value.slice(1))) return VALUE_REFUSALS.cell;
-        } else if (!accepts(value)) return refusal;
+            if (!isOneCell(ctx, value.slice(1))) return valueProblem(VALUE_REFUSALS.cell, at);
+        } else if (!accepts(value)) return valueProblem(refusal, at);
     }
     const written = REFERENCE_FORMULAS[condition];
     if (!written || !values.some((value) => value.startsWith('='))) {
@@ -279,9 +288,11 @@ function isOneCell(ctx: Context, reference: string): boolean {
 
 // A typed formula as a condition, its key made at the rule's first cell, as Excel reads it, or `refusal` when it does
 // not parse.
-function formulaCondition(ctx: Context, typed: string, [row, column]: Rect, refusal: string): Condition | string {
+function formulaCondition(ctx: Context, typed: string, [row, column]: Rect, refusal: string): Condition | RuleProblem {
     const tree = parseA1(typed, row, column, sheetFinder(sheetNames(ctx.book)));
-    if ('reason' in tree) return refusal;
+    if ('reason' in tree) return valueProblem(refusal);
     const key = storedKey(tree);
-    return typeof key === 'string' ? { conditionName: 'formula', conditionValue: [key] } : TOO_LONG.formula;
+    return typeof key === 'string'
+        ? { conditionName: 'formula', conditionValue: [key] }
+        : valueProblem(TOO_LONG.formula);
 }

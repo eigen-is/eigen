@@ -353,6 +353,8 @@ test('a condition keeps the values it still takes, and a type of another sort st
     await type('Upper value', '0');
     await panel.click('Done');
     expect(panel.errors()).toEqual(['The second value must be at least the first']);
+    expect(field('Lower value').getAttribute('aria-invalid')).toBeNull();
+    expect(focused()).toBe('Upper value');
     expect(panel.batches).toEqual([]);
     await panel.choose('Criteria', 'Whole number');
     await panel.choose('Condition', 'Greater than');

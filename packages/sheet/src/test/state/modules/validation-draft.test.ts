@@ -33,7 +33,7 @@ const draftOf = (change: Partial<ValidationDraft>): ValidationDraft => ({
     ...change,
 });
 const ruleOf = (change: Partial<ValidationDraft>) => validationRule(context(), draftOf(change));
-const refused = (message: string) => ({ field: 'value' as const, message });
+const refused = (message: string, field: 'value1' | 'value2' = 'value1') => ({ field, message });
 
 describe('validationRule(validationDraft)', () => {
     const rules: DataValidationRule[] = [
@@ -157,24 +157,32 @@ describe('a refusal', () => {
     const LENGTH = 'Enter a whole number, 0 or more';
     const DATE = 'Select a date';
     const ORDER = 'The second value must be at least the first';
-    const refusals: [type: string, type2: string, value1: string, value2: string, message: string][] = [
-        ['checkbox', '', '', '', BOTH],
-        ['checkbox', '', 'Yes', '', BOTH],
-        ['number', 'equal', 'abc', '', NUMBER],
-        ['number_integer', 'between', '1', '', NUMBER],
-        ['number_decimal', 'between', '5', '1', ORDER],
-        ['text_content', 'include', '', '', 'Enter some text'],
-        ['text_length', 'equal', '', '', LENGTH],
-        ['text_length', 'equal', '1.5', '', LENGTH],
-        ['text_length', 'between', '1', '', LENGTH],
-        ['text_length', 'between', '1', '2.5', LENGTH],
-        ['text_length', 'notBetween', '5', '1', ORDER],
-        ['date', 'equal', 'soon', '', DATE],
-        ['date', 'between', '2026-01-01', '', DATE],
-        ['date', 'between', '2026-01-02', '2026-01-01', 'The second date must not be before the first'],
+    type Refusal = [
+        type: string,
+        type2: string,
+        value1: string,
+        value2: string,
+        field: 'value1' | 'value2',
+        message: string,
     ];
-    test.each(refusals)('of %s %s "%s" "%s"', (type, type2, value1, value2, message) => {
-        expect(ruleOf({ type, type2, value1, value2 })).toEqual(refused(message));
+    const refusals: Refusal[] = [
+        ['checkbox', '', '', '', 'value1', BOTH],
+        ['checkbox', '', 'Yes', '', 'value2', BOTH],
+        ['number', 'equal', 'abc', '', 'value1', NUMBER],
+        ['number_integer', 'between', '1', '', 'value2', NUMBER],
+        ['number_decimal', 'between', '5', '1', 'value2', ORDER],
+        ['text_content', 'include', '', '', 'value1', 'Enter some text'],
+        ['text_length', 'equal', '', '', 'value1', LENGTH],
+        ['text_length', 'equal', '1.5', '', 'value1', LENGTH],
+        ['text_length', 'between', '1', '', 'value2', LENGTH],
+        ['text_length', 'between', '1', '2.5', 'value2', LENGTH],
+        ['text_length', 'notBetween', '5', '1', 'value2', ORDER],
+        ['date', 'equal', 'soon', '', 'value1', DATE],
+        ['date', 'between', '2026-01-01', '', 'value2', DATE],
+        ['date', 'between', '2026-01-02', '2026-01-01', 'value2', 'The second date must not be before the first'],
+    ];
+    test.each(refusals)('of %s %s "%s" "%s"', (type, type2, value1, value2, field, message) => {
+        expect(ruleOf({ type, type2, value1, value2 })).toEqual(refused(message, field));
     });
 });
 

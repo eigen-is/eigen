@@ -28,7 +28,7 @@ import type { LucideIcon } from 'lucide-react';
 import { ArrowUpDown, ChartBar, Highlighter, Rows4, SquareFunction } from 'lucide-react';
 import { useContext, useEffect, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import type { ConditionDraft, ConditionKind, Context } from '../../state';
+import type { ConditionDraft, ConditionKind, Context, RuleProblem } from '../../state';
 import {
     conditionDraft,
     conditionRule,
@@ -115,7 +115,6 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
     const built = (ctx: Context) => conditionRule(onSheet(ctx, sheetId), fields, orderIn(ctx), rule);
     const shown = built(context);
     const problem = 'message' in shown ? shown : undefined;
-    const valueProblem = problem?.field === 'value' ? problem.message : undefined;
 
     // As text, which stays the same while nobody changes the rule, where each render makes new objects. The grid keeps a
     // rule's counts by its record, so the record must stay the same too.
@@ -155,7 +154,7 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
             {...form}
             ranges={ranges}
             onRangesChange={(ranges) => range.edit({ ranges })}
-            rangesProblem={problem?.field === 'ranges' ? problem.message : undefined}
+            problem={problem}
             changed={typing}
             onSave={save}
         >
@@ -185,7 +184,7 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
                 ))}
             </ToggleGroup>
             {(kind === 'highlight' || kind === 'ranking') && (
-                <ConditionField draft={fields} onChange={edit} problem={valueProblem} />
+                <ConditionField draft={fields} onChange={edit} problem={problem} />
             )}
             {kind === 'formula' && (
                 <TextField
@@ -194,7 +193,7 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
                     spellCheck={false}
                     value={fields.value1}
                     onChange={(value1) => edit({ value1 })}
-                    problem={valueProblem}
+                    problem={problem?.field === 'value1' && problem.message}
                 />
             )}
             {kind === 'scale' && <ScaleField colors={fields.colors} onChange={(colors) => edit({ colors })} />}
@@ -207,7 +206,7 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
 type ConditionFieldProps = {
     draft: ConditionDraft;
     onChange: (change: Partial<ConditionDraft>) => void;
-    problem?: string;
+    problem?: RuleProblem;
 };
 
 // The condition and the boxes of its values, with one reason under them.
@@ -217,7 +216,7 @@ function ConditionField({ draft, onChange, problem }: ConditionFieldProps) {
     const { kind, condition, value1 } = draft;
     const groups = kind === 'ranking' ? RANKINGS : HIGHLIGHTS;
     const inputs = valueInputs(condition);
-    const error = submitted && problem;
+    const refused = submitted && problem?.field !== 'ranges' ? problem : undefined;
     return (
         <Field>
             <FieldLabel htmlFor={id}>Format cells if</FieldLabel>
@@ -254,8 +253,8 @@ function ConditionField({ draft, onChange, problem }: ConditionFieldProps) {
                             {...NO_AUTOFILL}
                             type={type}
                             aria-label={label}
-                            aria-invalid={!!error || undefined}
-                            aria-describedby={error ? `${id}-error` : undefined}
+                            aria-invalid={refused?.field === name || undefined}
+                            aria-describedby={refused?.field === name ? `${id}-error` : undefined}
                             spellCheck={false}
                             value={draft[name]}
                             onChange={(event) => onChange({ [name]: event.target.value })}
@@ -263,7 +262,7 @@ function ConditionField({ draft, onChange, problem }: ConditionFieldProps) {
                     ))}
                 </div>
             )}
-            {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+            {refused && <FieldError id={`${id}-error`}>{refused.message}</FieldError>}
         </Field>
     );
 }
