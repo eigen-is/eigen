@@ -1,4 +1,4 @@
-// Find and replace over a TipTap editor, such as a doc's: the controller that the find bar and the command palette
+// Find and replace in a doc: the controller over the body's TipTap editor that the find bar and the command palette
 // drive. It finds and paints the matches, flashes one, and replaces text in the editor itself, so a replace is one
 // undo step and reaches a collaborator as any edit does.
 

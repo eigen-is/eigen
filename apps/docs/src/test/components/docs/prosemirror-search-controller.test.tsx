@@ -3,14 +3,14 @@
 import { afterEach, expect, test } from 'bun:test';
 import { Editor } from '@tiptap/core';
 import { getDocExtensions } from '@workspace/lib/docs/eigendoc';
-import { installHappyDom } from '../../happy-dom';
-import { renderInDocument } from '../../render-in-document';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
 const { createElement } = await import('react');
-const { useProseMirrorSearchController } = await import('../../../components/search/prosemirror-search-controller');
-const { SearchHighlight } = await import('../../../components/search/prosemirror-search-highlight');
+const { useProseMirrorSearchController } = await import('../../../components/docs/prosemirror-search-controller');
+const { SearchHighlight } = await import('../../../components/docs/prosemirror-search-highlight');
 
 let unmount = async () => {};
 afterEach(() => unmount());
