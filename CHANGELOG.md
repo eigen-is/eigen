@@ -10,9 +10,13 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Points and smooth lines in charts** — a line in a chart can show a dot on each value and be drawn as a curve
 - **Quick preview of a board** — select a Stickies board in Drive and press Space to see its columns and cards. Drive's details show them too
 
+### Changed
+
+- **Markdown files in Drive** — **Edit** opens a `.md` file as plain text with highlighting, like other text files. A save no longer changes the parts you didn't edit
+
 ### Fixed
 
-- **Typing after a link** — wherever you format text, such as in Docs, Mail, Stickies and Drive's Markdown editor, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
+- **Typing after a link** — wherever you format text, such as in Docs, Mail and Stickies, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
 
 ## [0.5.2] - 2026-12-18
 

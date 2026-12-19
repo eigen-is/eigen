@@ -1,12 +1,12 @@
 # Inline File Editing in Drive
 
-> **TLDR:** Drive edits plain text files in place at `/drive/edit/:ownerId/:mountId/:pathId`: markdown in a Tiptap WYSIWYG editor with a CodeMirror source mode, every other text format in CodeMirror 6. The server side is `apps/api/src/routes/editor.ts` over `apps/api/src/lib/drive/inline-edit.ts`, the client `apps/drive/src/components/editor/`. Not obvious from the code: saving is explicit with no auto-save, a save is guarded by the file's etag rather than a lock, the client and the server decide editability from two different lists, and markdown frontmatter never reaches the WYSIWYG editor.
+> **TLDR:** Drive edits plain text files in place at `/drive/edit/:ownerId/:mountId/:pathId`, a Markdown file as well as a `.txt` or source code, all as raw text in one CodeMirror 6 editor. The server side is `apps/api/src/routes/editor.ts` over `apps/api/src/lib/drive/inline-edit.ts`, the client `apps/drive/src/components/editor/`. Not obvious from the code: a `.md` edits as text on purpose, saving is explicit with no auto-save, a save is guarded by the file's etag rather than a lock, and the client and the server decide editability from two different lists.
 
 A plain file is not an Eigen document. It has no Yjs document behind it ([COLLAB.md](COLLAB.md)), so two people editing it at once don't see each other's changes. The editor loads the whole file and writes the whole file back on save. The file lives in a mount like any upload ([STORAGE.md](STORAGE.md#a-mount-is-a-paths-table-over-one-of-three-backends)), the Drive ACL decides who may edit it ([ACL.md](ACL.md)), and a save counts against the mount's quota ([QUOTA.md](QUOTA.md)).
 
 ## A file opens read-only, and Edit needs write access
 
-Drive opens a file at the inline-edit route when `isInlineEditable(mimeType, name)` accepts it (`getDriveItemUrl`). The page starts in view mode, which renders the server's text preview, the same body the Drive preview shows. The preview stops at 1 MiB ([PREVIEWS.md](PREVIEWS.md)) and the editor at 5 MiB, so a file between the two shows "This file is too large to preview." in view mode and still opens in Edit. The Edit button shows only when `useCheckPermissions` reports write access and `GET /editor/.../content` has answered. Edit mode mounts the editor on that content, and the heavy editors load lazily (`native-file-editor.tsx`).
+Drive opens a file at the inline-edit route when `isInlineEditable(mimeType, name)` accepts it (`getDriveItemUrl`). The page starts in view mode, which renders the server's text preview, the same body the Drive preview shows. The preview stops at 1 MiB ([PREVIEWS.md](PREVIEWS.md)) and the editor at 5 MiB, so a file between the two shows "This file is too large to preview." in view mode and still opens in Edit. The Edit button shows only when `useCheckPermissions` reports write access and `GET /editor/.../content` has answered. Edit mode mounts the editor on that content, and the editor loads lazily (`native-file-editor.tsx`).
 
 ## The crumbs read the file's own chain
 
@@ -18,7 +18,7 @@ Closing goes to the file's folder, unless the file heads its own chain: then the
 
 ## Two lists decide what is editable
 
-The client asks `isInlineEditable` (`packages/lib/src/types/file-kinds.ts`): a MIME list plus `INLINE_EDITABLE_EXTENSIONS`, which is the code preview's `CODE_EXTENSIONS` plus `.md`, `.markdown` and `.txt`. The server asks `getBytesTextPreviewMode` (`packages/lib/src/constants/preview.ts`), and the mode it answers is the edit mode the content GET returns (`markdown`, `plaintext` or `code`). The client never computes a mode: it mounts the markdown editor for `markdown` and the code editor for anything else. Both refuse a vCard, a calendar and a saved message (`.vcf`, `.ics`, `.eml`) whatever their mime, because those preview as cards, events and a message in their own viewers. The server refuses a file it has no mode for with a 400. It checks on save as well as on read, because otherwise a write collaborator could overwrite a binary, such as a container's `data.db`, with text.
+The client asks `isInlineEditable` (`packages/lib/src/types/file-kinds.ts`): a MIME list plus `INLINE_EDITABLE_EXTENSIONS`, which is the code preview's `CODE_EXTENSIONS` plus `.md`, `.markdown` and `.txt`. The server asks `getBytesTextPreviewMode` (`packages/lib/src/constants/preview.ts`), whether the preview has a text mode for the file. Both refuse a vCard, a calendar and a saved message (`.vcf`, `.ics`, `.eml`) whatever their mime, because those preview as cards, events and a message in their own viewers. The server refuses a file it has no mode for with a 400. It checks on save as well as on read, because otherwise a write collaborator could overwrite a binary, such as a container's `data.db`, with text.
 
 The server's list is the wider one, since it takes any `text/*` mime. Every file the client offers, the server accepts.
 
@@ -26,9 +26,9 @@ The server's list is the wider one, since it takes any `text/*` mime. Every file
 
 The read decodes with strict UTF-8 (`TextDecoder` with `fatal: true`) and answers 400 on invalid bytes. A lossy decode would replace them silently, and the next save would write the replacements back over the file. Read and save share one 5 MiB cap (`MAX_INLINE_EDIT_SIZE`), so a save never produces a file the next open would refuse.
 
-## Frontmatter stays out of the WYSIWYG editor
+## A Markdown file edits as text, byte for byte
 
-For markdown the server splits a leading `---` YAML block off the body (`extractFrontmatter`) and returns it separately. The editor edits the body only, and the save reattaches the block unchanged. A markdown parser would read the fence as a rule or a heading and lose the YAML.
+The read answers the file's whole text, a `---` frontmatter block included, and the save writes the text it gets as it is. So a save changes only what the user typed, down to the line endings and the final newline. CodeMirror highlights Markdown by the file's extension, and view mode shows it rendered. Accepted: no formatting toolbar for a `.md`. A rich editor over a text format turns the file into its own tree and writes the whole tree back on save: on 1,129 real Markdown files, this repo's docs and npm READMEs, one edit and a save through Tiptap and `tiptap-markdown` lost something in 713. Reopen only with an editor that writes back each block the user didn't touch as its own source lines.
 
 ## A save is guarded by the file's etag, not a lock
 
@@ -47,9 +47,9 @@ There is no auto-save: the file changes on disk only when the user saves. `use-e
 - `confirmClose` gates Cancel, which leaves edit mode without navigating, behind a discard dialog when the buffer is dirty, and passes straight through when it is clean.
 - A conflict response opens `ConflictDialog`.
 
-## Both editors host the find bar
+## The editor hosts the find bar
 
-The markdown editor implements the `DocSearchController` contract with `useProseMirrorSearchController`, the controller the docs app uses, in WYSIWYG mode, and with `use-codemirror-search-controller.ts` in source mode. The code editor uses the CodeMirror one. See [IN_DOCUMENT_SEARCH.md](IN_DOCUMENT_SEARCH.md).
+The editor implements the `DocSearchController` contract with `use-codemirror-search-controller.ts`, which matches the raw text with the same `buildSearchRegex` as the other editors. See [IN_DOCUMENT_SEARCH.md](IN_DOCUMENT_SEARCH.md).
 
 ## See also
 
