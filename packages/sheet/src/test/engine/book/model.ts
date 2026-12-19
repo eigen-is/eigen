@@ -610,16 +610,39 @@ type OneSpan = { sheet: string; rows: boolean; insert: boolean; index: number; c
 
 // A lines op is its spans one by one, each as the model has always applied one: deleted from the last, inserted from
 // the first. So the workbook, which takes all the spans at once, is held to the sequence.
-function applyLines(model: Model, { sheet, rows, insert, spans, like }: LinesOp): RefusalKey | null {
+function applyLines(model: Model, op: LinesOp): RefusalKey | null {
+    const { sheet, rows, insert, spans, like } = op;
+    const hosts = hostsOf(model, op);
     for (const [index, last] of insert ? spans : spans.toReversed()) {
         const beside = like === undefined ? undefined : like === 'after' || index === 0 ? index : index - 1;
-        const refusal = applySpan(model, { sheet, rows, insert, index, count: last - index + 1, like: beside });
+        const refusal = applySpan(model, { sheet, rows, insert, index, count: last - index + 1, like: beside }, hosts);
         if (refusal) return refusal;
     }
     return null;
 }
 
-function applySpan(model: Model, op: OneSpan): RefusalKey | null {
+// The line each rule of the edited sheet reads its formula at, by id: the top left of the first range the whole op
+// leaves, on its first line that stays. Each span reads it there, so no span reads it at a line a later span deletes.
+// A rule the op takes whole has none.
+function hostsOf(model: Model, { sheet, rows, insert, spans }: LinesOp): Map<string, number> {
+    const hosts = new Map<string, number>();
+    const last = rows ? LAST_ROW : LAST_COLUMN;
+    // The spans are ascending and never touch, so one pass steps past every one that holds the line.
+    const keptFrom = (line: number) =>
+        insert ? line : spans.reduce((at, [first, end]) => (at >= first && at <= end ? end + 1 : at), line);
+    for (const [id, { ranges }] of model.sheets.get(sheet)?.records.conditionalFormat ?? []) {
+        for (const [top, left, bottom, right] of ranges) {
+            const [start, end] = rows ? [top, bottom] : [left, right];
+            const host = keptFrom(start);
+            if (host > end && !(start === 0 && end === last)) continue;
+            hosts.set(id, host);
+            break;
+        }
+    }
+    return hosts;
+}
+
+function applySpan(model: Model, op: OneSpan, hosts: Map<string, number>): RefusalKey | null {
     const sheet = model.sheets.get(op.sheet);
     if (!sheet) return null;
     const { rows, insert, index, count } = op;
@@ -652,7 +675,7 @@ function applySpan(model: Model, op: OneSpan): RefusalKey | null {
             host === sheet && lineAfter(op, rows ? row : column) < 0
                 ? null
                 : transformLines(tree, edit, host.id, rows ? row : column).tree,
-        ) ?? linesOfRules(model, op);
+        ) ?? linesOfRules(model, op, hosts);
     if (refusal) return refusal;
 
     const cells = new Map<string, CellContent>();
@@ -758,20 +781,20 @@ function applySpan(model: Model, op: OneSpan): RefusalKey | null {
     return null;
 }
 
-// The formula of every rule through the lines edit, before the ranges move. A rule's formula is read at the top left
-// of its first range: when the edit deletes that line, at the first line it leaves of the first range it leaves.
-function linesOfRules(model: Model, op: OneSpan): RefusalKey | null {
+// The formula of every rule through the lines edit, before the ranges move. A rule of the edited sheet is read at its
+// line in `hosts`, which then moves with the span; a rule of another sheet at the top left of its first range.
+function linesOfRules(model: Model, op: OneSpan, hosts: Map<string, number>): RefusalKey | null {
     const edit = sheetEdit({ ...op, spans: [[op.index, op.index + op.count - 1]] });
     for (const sheet of model.sheets.values()) {
         const here = sheet.id === op.sheet;
         for (const [id, rule] of sheet.records.conditionalFormat) {
-            const starts = rule.ranges.map(([top, left, bottom, right]) => (op.rows ? [top, bottom] : [left, right]));
-            const first = here ? starts.find(([start, end]) => rangeAfter(op, start, end)) : starts[0];
-            if (!first) continue;
-            const host = here && lineAfter(op, first[0]) < 0 ? op.index + op.count : first[0];
+            const [top, left] = rule.ranges[0];
+            const host = here ? hosts.get(id) : op.rows ? top : left;
+            if (host === undefined) continue;
             const next = ruleThrough(rule, (tree) => transformLines(tree, edit, sheet.id, host).tree);
             if (next === 'key-too-long') return next;
             sheet.records.conditionalFormat.set(id, next);
+            if (here) hosts.set(id, lineAfter(op, host));
         }
     }
     return null;
