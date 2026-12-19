@@ -265,12 +265,8 @@ describe('versions HTTP routes', () => {
     });
 
     test('eigendoc: restoring an older snapshot when a newer one shares its retention slot', async () => {
-        // Regression: with default retention every snapshot taken within the same
-        // hour falls in slot 0, so the pre-restore snapshot taken during restore
-        // becomes the newest entry and prunes the older snapshot the user clicked.
-        // restoreContainer reads the target's content out up front (before the
-        // pre-restore snapshot), so the restore still succeeds even though that
-        // prune removes the target from versions/.
+        // Every snapshot of the same hour shares retention slot 0, so the pre-restore snapshot prunes the one the user
+        // picked; restoreContainer reads the target before it takes that snapshot.
         const token = ctx.alice.user.sessionToken;
         const ownerId = ctx.alice.user.id;
 
@@ -331,10 +327,8 @@ describe('versions HTTP routes', () => {
     });
 
     test('eigendoc: restore from a corrupt snapshot fails 422 and leaves the live doc untouched', async () => {
-        // Seam F (PROPOSAL_DATA_INTEGRITY; collab/Yjs audit #6): materializeYjsState
-        // skips unreadable blobs, so a restore from a corrupt version file used to
-        // "succeed" into a half-empty doc. The restore path must fail loud instead:
-        // a clean 422 before any state touches the live Y.Doc.
+        // materializeYjsState skips unreadable blobs, so a restore must refuse a corrupt version file before it
+        // touches the live Y.Doc, or the document comes back half empty.
         const { getHome } = await import('../../lib/home');
         const home = await getHome(ctx.alice.user.id);
         const drive = home.drive;
@@ -370,13 +364,8 @@ describe('versions HTTP routes', () => {
     });
 
     test('eigendoc: concurrent restores of the same snapshot do not share a temp file', async () => {
-        // P3-1 of the collab/Yjs audit: restore used to key its temp download by the
-        // snapshot's path id, so two concurrent restores of the same snapshot shared one
-        // temp file — the first's cleanup deleted it under the second's read, which then
-        // materialised an empty db and failed with "no such table". Unique per-invocation
-        // temp ids make concurrent restores independent: both must succeed. One round
-        // only: each restore's pre-restore snapshot prunes the same-hour target (the
-        // documented retention behavior), so the saved name doesn't survive a second one.
+        // A temp download keyed by the snapshot alone would be deleted by the first restore under the second's read.
+        // One round only: each restore's pre-restore snapshot prunes the same-hour target.
         const { getHome } = await import('../../lib/home');
         const home = await getHome(ctx.alice.user.id);
         const drive = home.drive;
@@ -489,7 +478,7 @@ describe('versions HTTP routes', () => {
     });
 
     test('chat: restore survives the close-time snapshot fire during evict', async () => {
-        // Regression: a chat restore overwrites data.db's bytes from the snapshot.
+        // A chat restore overwrites data.db's bytes from the snapshot.
         // replaceContainerDataDb closes the live db with skipFinalSnapshot — without
         // it ManagedDatabase.close would take a close-time snapshot during eviction
         // which, sharing replaceContainerDataDb's container lock, would deadlock.

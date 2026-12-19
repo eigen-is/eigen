@@ -495,7 +495,7 @@ describe('WebDAV GET security headers', () => {
         run = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId);
     });
 
-    // Finding #14: a served upload must carry the same hardening REST serveFile applies, so a
+    // A served upload must carry the same hardening REST serveFile applies, so a
     // scriptable body can't run script with the viewer's session on the API origin.
     test('GET of an uploaded .html carries nosniff and the sandbox CSP', async () => {
         const html = '<html><body><script>alert(1)</script></body></html>';

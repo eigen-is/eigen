@@ -22,10 +22,7 @@ import { overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 
-// Live-S3 suite (audit test-gap 1): pins the network-touching S3Storage surface and the S3-mount
-// trash lifecycle against a real S3 — the scripts/s3-local MinIO harness. Opt-in: set
-// S3_TEST_ENDPOINT (e.g. http://localhost:9000); unset or unreachable, every test skips.
-// The `..`/empty-segment key guards are pinned network-free in storage.test.ts — not repeated here.
+// A real S3, such as the scripts/s3-local MinIO harness; with none set or reachable, every test skips.
 const endpoint = process.env['S3_TEST_ENDPOINT'];
 
 const s3Config: S3Config = {
@@ -135,7 +132,7 @@ describe.skipIf(!live)('S3Storage (MinIO)', () => {
         expect(await missingBucket.deleteMany(['batch/x'])).toEqual([]);
     });
 
-    // Pins the audit item-7 fix: size() goes through stat() — S3File.size is a synchronous NaN.
+    // S3File.size is a synchronous NaN, so size() goes through stat().
     test('size returns the byte length', async () => {
         createdKeys.push('direct/sized.txt');
         await storage.write('direct/sized.txt', Buffer.from('12345'));

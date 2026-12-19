@@ -8,24 +8,6 @@ import * as Y from 'yjs';
 import { syncFrame } from '../collab-test-helpers';
 import { app } from '../setup';
 
-// Regression net for collab/Yjs audit finding #5 (deep-dive doc removed — see git history): app.ts
-// must keep an explicit maxPayloadLength on the root websocket config — Bun's
-// default is 16 MB, enforced on RECEIVED (client→server) frames against the
-// DECODED size, and perMessageDeflate does not raise the ceiling (verified: a
-// fully-compressible 17 MB message on a deflate-negotiated socket is still
-// killed). Outgoing server→client frames (the initial-sync whole-state
-// syncStep2) are NOT limited.
-//
-// The oversized client→server frame measured here is a whole workbook's JSON in
-// ONE Yjs update = ONE WS frame, which rides ~48 bytes above the JSON size. Any
-// large client update can reach that size. Measured with full cell JSON: ~2.9 MB
-// @ 26k cells, ~16.7 MB @ 150k cells, ~44.5 MB @ 400k cells (the ~48 MB case
-// blob-codec.ts documents from production). When the frame is killed, the
-// client sees an abnormal close (1006) and its update is lost.
-//
-// These tests pin the contract through the exact websocket options app.ts
-// passes to Bun.serve (Elysia forwards app.config.websocket verbatim).
-
 // The options app.ts hands Bun.serve. Elysia types them with its own socket, which Bun's handlers don't accept.
 function appWebSocketOptions() {
     const { perMessageDeflate, maxPayloadLength, backpressureLimit, closeOnBackpressureLimit } =
@@ -97,7 +79,9 @@ async function throughWebSocket(
     return { delivered, closeCode };
 }
 
-describe('Collab WS payload limits (audit finding #5)', () => {
+// Bun's default maxPayloadLength is 16 MB of a received frame's decoded size, deflate or not, and a whole workbook in
+// one Yjs update is one frame, so app.ts sets its own; a frame past it closes the socket with 1006 and loses the update.
+describe('Collab WS payload limits', () => {
     // The seam Elysia hands to Bun.serve — only root-instance config counts.
     const appWsOptions = appWebSocketOptions();
 

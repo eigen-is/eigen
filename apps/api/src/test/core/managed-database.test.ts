@@ -540,7 +540,7 @@ describe('ManagedDatabase dirty tracking', () => {
         expect(snapshots).toBe(1);
     });
 
-    test('a write landing DURING the sync callback stays dirty and re-syncs (AUDIT 2b)', async () => {
+    test('a write landing DURING the sync callback stays dirty and re-syncs', async () => {
         // onSync freezes the bytes it stages up front (Mount's VACUUM INTO); a write that lands
         // during the callback's later awaits is NOT in that copy. A watermark set to total_changes() after the await
         // would count that write as synced though it was never staged, so it must stay dirty and re-sync on the next tick.

@@ -1,6 +1,3 @@
-// A move, copy, trash, restore or delete forever acts on every path it names in one request. An id already gone is
-// skipped, except by a copy, one the caller may not change fails alone with its reason, and the rest still goes
-// through. A select-all used to send a request per path, and the rate limit refused the rest.
 import { afterEach, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';

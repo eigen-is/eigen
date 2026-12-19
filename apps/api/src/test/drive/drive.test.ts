@@ -2865,7 +2865,7 @@ describe('Drive', () => {
         });
     });
 
-    describe('Regression: SharedDrive.createSlides/createSheets on team drive', () => {
+    describe('SharedDrive.createSlides/createSheets on team drive', () => {
         let teamId: string;
         let teamOwner: string;
         let teamMountId: string;
@@ -2926,7 +2926,7 @@ describe('Drive', () => {
         });
     });
 
-    describe('Regression: Self-downgrade ACL preserves sharing', () => {
+    describe('Self-downgrade ACL preserves sharing', () => {
         // A fresh board at one step of the story: unshared, shared with Bob to write, or stepped down to read by Bob.
         async function stickiesAt(step: 'unshared' | 'shared' | 'downgraded'): Promise<string> {
             const data = await drivePost(
@@ -3032,7 +3032,7 @@ describe('Drive', () => {
         });
     });
 
-    describe('Regression: Recursive folder ACL deletion cleans shared.db', () => {
+    describe('Recursive folder ACL deletion cleans shared.db', () => {
         // A fresh parent with a folder in it.
         async function parentAndChild() {
             const parentId = await ownFolder();
@@ -3663,7 +3663,7 @@ describe('Drive', () => {
         });
     });
 
-    describe('Regression: rename propagates to shared-with-me (audit 16)', () => {
+    describe('rename propagates to shared-with-me', () => {
         test("recipient's shared-with-me reflects the new name after a rename, without a further ACL change", async () => {
             const folder = await drivePost(
                 ctx.alice.user.sessionToken,
@@ -3722,7 +3722,7 @@ describe('Drive', () => {
         });
     });
 
-    describe('Regression: create into a trashed parent is rejected (audit 24)', () => {
+    describe('create into a trashed parent is rejected', () => {
         test('creating a doc inside a trashed folder returns 404 and leaks no live doc', async () => {
             const folder = await drivePost(
                 ctx.alice.user.sessionToken,
@@ -3757,7 +3757,7 @@ describe('Drive', () => {
         });
     });
 
-    describe('Regression: SharedDrive.withDatabase enforces read permission (audit 17)', () => {
+    describe('SharedDrive.withDatabase enforces read permission', () => {
         test('a non-owner without read is rejected opening a container managed DB; a shared reader succeeds', async () => {
             // A doc container provisions data.db + comments.db synchronously on create.
             const doc = await drivePost(
