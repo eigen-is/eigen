@@ -1,4 +1,4 @@
-import type { ConditionalFormatRule, DataValidationRule, SheetValidation } from '@workspace/lib/sheets';
+import type { ConditionalFormatRule, DataValidationRule, ListOption, SheetValidation } from '@workspace/lib/sheets';
 import { parseCellKey } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { generateNKeysBetween } from '@workspace/lib/vector';
@@ -11,9 +11,13 @@ export function formatsOf(rules: readonly Unordered<ConditionalFormatRule>[]): R
     return Object.fromEntries(rules.map((rule, i) => [`f${i + 1}`, { ...rule, order: orders[i] }]));
 }
 
-// A list rule of typed options, which lets one be picked or, with `several`, many.
-export function listRule(options: readonly string[], several = false): DataValidationRule {
-    const rule: DataValidationRule = { type: 'list', options: options.map((text) => ({ text })) };
+// A list rule of typed options, each a text or an option with its color, which lets one be picked or, with `several`,
+// many.
+export function listRule(options: readonly (string | ListOption)[], several = false): DataValidationRule {
+    const rule: DataValidationRule = {
+        type: 'list',
+        options: options.map((option) => (typeof option === 'string' ? { text: option } : option)),
+    };
     return several ? { ...rule, several: 1 } : rule;
 }
 

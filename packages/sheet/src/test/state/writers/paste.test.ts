@@ -258,7 +258,8 @@ describe("a paste of this tab's copy", () => {
 });
 
 describe("the rules a paste of this tab's copy carries", () => {
-    const list = listRule(['a', 'b']);
+    // With a color, which a rule carries whole.
+    const list = listRule([{ text: 'a', color: '#fb2c36' }, 'b']);
     const validation = (ranges: Rect[], order = 'a0') => ({ ranges, order, rule: list });
     const ids = (sheet: Sheet, row: number, column: number) =>
         sheet.rulesIn('validation', [row, column, row, column]).map(({ id }) => id);

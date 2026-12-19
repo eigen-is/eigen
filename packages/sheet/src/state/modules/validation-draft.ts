@@ -5,7 +5,7 @@
 
 import { dateSerial } from '@workspace/formula/text';
 import { isCalendarDay } from '@workspace/lib/date';
-import type { DataValidationRule } from '@workspace/lib/sheets';
+import type { DataValidationRule, ListOption } from '@workspace/lib/sheets';
 import { isValueCondition } from '@workspace/lib/sheets';
 import { MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
 import type { Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
@@ -32,7 +32,7 @@ export type ValidationDraft = {
     type2: string;
     value1: string;
     value2: string;
-    options: readonly string[];
+    options: readonly ListOption[];
     several: boolean;
     prohibitInput: boolean;
     hintShow: boolean;
@@ -73,9 +73,10 @@ export function newValidationDraft(ctx: RuleSheet, ranges: string): ValidationDr
     };
 }
 
-export function cellOptions(ctx: RuleSheet, ranges: readonly Rect[]): string[] {
+export function cellOptions(ctx: RuleSheet, ranges: readonly Rect[]): ListOption[] {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const options = new Set<string>();
+    const listed = () => [...options].map((text) => ({ text }));
     if (!sheet) return [];
     let left = MAX_CELLS_READ;
     for (const range of ranges) {
@@ -89,10 +90,10 @@ export function cellOptions(ctx: RuleSheet, ranges: readonly Rect[]): string[] {
         for (const { r, c } of held.sort(byRow)) {
             const text = sheet.display(r, c);
             if (!isRealNull(text) && !text.includes(',') && text.length <= MAX_SHORT_TEXT) options.add(text);
-            if (options.size === MAX_OPTIONS) return [...options];
+            if (options.size === MAX_OPTIONS) return listed();
         }
     }
-    return [...options];
+    return listed();
 }
 
 export function validationDraft({ book }: RuleSheet, { ranges, rule }: Readonly<ValidationRecord>): ValidationDraft {
@@ -110,8 +111,7 @@ export function validationDraft({ book }: RuleSheet, { ranges, rule }: Readonly<
     };
     switch (rule.type) {
         case 'list':
-            if ('options' in rule)
-                return { ...draft, options: rule.options.map(({ text }) => text), several: rule.several === 1 };
+            if ('options' in rule) return { ...draft, options: rule.options, several: rule.several === 1 };
             return { ...draft, type: 'range', value1: refText(book, rule.source), several: rule.several === 1 };
         case 'tickBox':
             return { ...draft, value1: rule.checked, value2: rule.unchecked };
@@ -189,10 +189,14 @@ function typedRule(ctx: RuleSheet, draft: ValidationDraft): DataValidationRule |
             return source ? { type: 'list', source, ...picks } : valueProblem(NO_RANGE_MESSAGE);
         }
         case 'list': {
-            const named = new Set(options.map((option) => option.trim()).filter((option) => option !== ''));
+            const named = new Map<string, ListOption>();
+            for (const option of options) {
+                const text = option.text.trim();
+                if (text !== '' && !named.has(text)) named.set(text, { ...option, text });
+            }
             if (named.size === 0) return valueProblem('Add at least one option');
-            if (several && [...named].some((option) => option.includes(','))) return valueProblem(COMMA_MESSAGE);
-            return { type: 'list', options: [...named].map((text) => ({ text })), ...picks };
+            if (several && [...named.keys()].some((text) => text.includes(','))) return valueProblem(COMMA_MESSAGE);
+            return { type: 'list', options: [...named.values()], ...picks };
         }
         case 'tickBox':
             return value1 === '' || value2 === ''

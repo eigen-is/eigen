@@ -36,6 +36,7 @@ const draftOf = (change: Partial<ValidationDraft>): ValidationDraft => ({
     ...change,
 });
 const ruleOf = (change: Partial<ValidationDraft>) => validationRule(context(), draftOf(change));
+const texts = (...options: string[]) => options.map((text) => ({ text }));
 const refused = (message: string, field: 'value1' | 'value2' = 'value1') => ({ field, message });
 
 describe('validationRule(validationDraft)', () => {
@@ -43,6 +44,7 @@ describe('validationRule(validationDraft)', () => {
         listRule(['Open', 'Done']),
         listRule(['Open', 'Done'], true),
         listRule(['Red, dark', 'Blue']),
+        listRule([{ text: 'Open', color: '#2b7fff' }, 'Waiting', { text: 'Done', color: '#00c950' }]),
         sourceRule('s2', [0, 0, 8, 0]),
         sourceRule('s1', COLUMN, true),
         tickBox('Yes', 'No'),
@@ -81,7 +83,7 @@ describe('validationRule(validationDraft)', () => {
             type2: '',
             value1: '',
             value2: '',
-            options: ['Open', 'Done'],
+            options: [{ text: 'Open' }, { text: 'Done' }],
             several: true,
             ...PLAIN,
         });
@@ -133,7 +135,7 @@ describe('an edit of a held rule', () => {
     });
 
     test('of what it checks checks it again', () => {
-        expect(edited(listRule(['Yes', ' No']), { options: ['Yes', ' No', 'Maybe'] })).toMatchObject({
+        expect(edited(listRule(['Yes', ' No']), { options: texts('Yes', ' No', 'Maybe') })).toMatchObject({
             rule: listRule(['Yes', 'No', 'Maybe']),
         });
         expect(edited(sourceRule('s2', null), { several: true })).toEqual(
@@ -143,24 +145,43 @@ describe('an edit of a held rule', () => {
 });
 
 describe('a drop-down', () => {
-    test('trims its options and drops the empty ones and the repeats', () => {
-        expect(ruleOf({ options: [' Open ', '', 'Done', 'Open', '  '], several: true })).toEqual({
+    test('trims its options and drops the empty ones and the repeats, a repeat with its color', () => {
+        const options = [
+            { text: ' Open ', color: '#fb2c36' },
+            { text: '' },
+            { text: 'Done' },
+            { text: 'Open', color: '#2b7fff' },
+            { text: '  ' },
+        ];
+        expect(ruleOf({ options, several: true })).toEqual({
             ranges: [[1, 1, 5, 1]],
-            rule: listRule(['Open', 'Done'], true),
+            rule: listRule([{ text: 'Open', color: '#fb2c36' }, 'Done'], true),
         });
     });
 
-    test.each([[[]], [['', ' ']]])('refuses %p, which holds no option', (options) => {
+    test.each([[[]], [texts('', ' ')]])('refuses %p, which holds no option', (options) => {
         expect(ruleOf({ options })).toEqual(refused('Add at least one option'));
     });
 
     test('takes a comma in an option of a single pick, and refuses one where several may be picked', () => {
-        expect(ruleOf({ options: ['a', 'b,c'] })).toMatchObject({ rule: listRule(['a', 'b,c']) });
-        expect(ruleOf({ options: ['a', 'b,c'], several: true })).toEqual(refused("An option can't contain a comma"));
+        expect(ruleOf({ options: texts('a', 'b,c') })).toMatchObject({ rule: listRule(['a', 'b,c']) });
+        expect(ruleOf({ options: texts('a', 'b,c'), several: true })).toEqual(
+            refused("An option can't contain a comma"),
+        );
     });
 
     test('takes an option that reads as a cell, as options are never a source', () => {
-        expect(ruleOf({ options: ['A1'] })).toMatchObject({ rule: listRule(['A1']) });
+        expect(ruleOf({ options: texts('A1') })).toMatchObject({ rule: listRule(['A1']) });
+    });
+
+    test('stores the color an edit gives an option, and none for an option whose color is taken off', () => {
+        const record = stored(listRule([{ text: 'Open', color: '#2b7fff' }, 'Done']));
+        const draft = validationDraft(context(), record);
+        const options = [{ text: 'Open' }, { text: 'Done', color: '#00c950' }];
+        expect(validationRule(context(), { ...draft, options }, record)).toEqual({
+            ranges: RANGES,
+            rule: listRule(['Open', { text: 'Done', color: '#00c950' }]),
+        });
     });
 
     test('from a range names its cells by sheet, the rule sheet when typed bare', () => {
@@ -238,7 +259,7 @@ describe('the options of a new rule', () => {
             type2: '',
             value1: '',
             value2: '',
-            options: ['Open', '50%', 'Done', 'Last'],
+            options: texts('Open', '50%', 'Done', 'Last'),
             several: false,
             ...PLAIN,
         });
@@ -247,13 +268,13 @@ describe('the options of a new rule', () => {
 
     test('leave out a text longer than an option may be', () => {
         const ctx = context({ cells: { A1: 'Open', A2: 'x'.repeat(MAX_SHORT_TEXT + 1), A3: 'Done' } });
-        expect(cellOptions(ctx, [COLUMN])).toEqual(['Open', 'Done']);
+        expect(cellOptions(ctx, [COLUMN])).toEqual(texts('Open', 'Done'));
     });
 
     test('stop at 50', () => {
         const ctx = context({ cells: down(60, (row) => `v${row}`) });
         const options = cellOptions(ctx, [COLUMN]);
-        expect([options.length, options[0], options[49]]).toEqual([50, 'v0', 'v49']);
+        expect([options.length, options[0].text, options[49].text]).toEqual([50, 'v0', 'v49']);
     });
 });
 

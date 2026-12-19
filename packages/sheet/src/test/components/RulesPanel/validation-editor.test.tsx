@@ -77,6 +77,10 @@ async function mount(rules: Record<string, ValidationRecord> = {}, cells?: Sheet
         // A button of one option's row.
         clickAt: (row: number, name: string) => press(button(name, optionRows()[row])),
         tick: (label: string) => press(field(label)),
+        pickColor: async (label: string, color: string) => {
+            await press(button(label));
+            await act(async () => document.querySelector<HTMLElement>(`[title="${color}"]`)?.click());
+        },
         options: () => optionRows().map((row) => row.querySelector('input')?.value),
         optionError: (row: number) => optionRows()[row].querySelector('[data-slot="field-error"]')?.textContent,
         // Opens the rule of a row by what the row says.
@@ -267,6 +271,21 @@ test('a stored rule opens after its range, and a Done with nothing typed writes 
     expect(panel.value('Apply to range')).toBe('A1:A6');
     await panel.click('Done');
     expect(panel.batches).toEqual([]);
+});
+
+test('an option takes a color from the palette, No color takes it off, and a list from a range has none', async () => {
+    const panel = await mount({ v: held(listRule([{ text: 'Open', color: '#2b7fff' }, 'Done']), 'a0', [0, 0, 5, 0]) });
+    await panel.open('Open, Done');
+    const dot = (label: string) => panel.button(label).querySelector('span')?.style.backgroundColor;
+    expect([dot('Option 1 color'), dot('Option 2 color')]).toEqual(['#2b7fff', '']);
+    await panel.pickColor('Option 2 color', 'Green');
+    await panel.pickColor('Option 1 color', 'No color');
+    expect([dot('Option 1 color'), dot('Option 2 color')]).toEqual(['', '#00c950']);
+    await panel.choose('Criteria', 'Drop-down (from a range)');
+    expect(() => panel.button('Option 1 color')).toThrow();
+    await panel.choose('Criteria', 'Drop-down');
+    await panel.click('Done');
+    expect(panel.rule('v')?.rule).toStrictEqual(listRule(['Open', { text: 'Done', color: '#00c950' }]));
 });
 
 test('a single pick may hold a comma', async () => {
