@@ -101,6 +101,19 @@ describe('a copy of the book', () => {
         expect(getStyleByCell(ctx, 9, 9, rule)).toEqual({});
     });
 
+    test("a conditional format's bold, italic, underline and strikethrough reach the cell's CSS", () => {
+        const css = getStyleByCell(bookContext(sample()), 0, 0, {
+            '0_0': { fc: '#ff0000', bl: 1, it: 1, un: 1, cl: 1 },
+        });
+        expect(css).toEqual({
+            fontWeight: 'bold',
+            fontStyle: 'italic',
+            color: '#ff0000',
+            textDecoration: 'line-through',
+            borderBottom: '1px solid #ff0000',
+        });
+    });
+
     // A cell without one writes none, so the program it lands in reads its own default, the bottom in Excel and Google.
     test("a cell's td names its vertical alignment: the top, the bottom, or the middle", () => {
         const ctx = bookContext(

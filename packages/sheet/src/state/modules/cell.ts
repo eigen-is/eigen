@@ -1,5 +1,5 @@
 // Single cells and ranges in the open sheet: a cell's value as text, the merge around it, a range grown over its
-// merges, the CSS the editor box shows a cell in, and range text such as referenceRange and selectionName.
+// merges, a cell's CSS for the editor box and a copy as HTML, and range text such as referenceRange and selectionName.
 // cancelNormalSelected ends the open edit.
 
 import { findSheetByName, quoteSheetName } from '@workspace/formula/text';
@@ -9,6 +9,7 @@ import type { CellAttrs, Rect, SheetRef } from '@workspace/lib/sheets/ops';
 import type { Book, Sheet } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import type { ComputeMap } from '../../engine/conditional-format';
+import { withRuleLook } from '../../engine/conditional-format';
 import { verticalAlign } from '../../engine/format';
 import { LAST_COLUMN, LAST_ROW, resolveCellRange } from '../../engine/formula-utils';
 import type { FormulaDependency } from '../../engine/types';
@@ -209,12 +210,12 @@ export function editedCellLook(ctx: Context): Readonly<CellAttrs> | undefined {
 // look has none.
 export function getStyleByCell(ctx: Context, r: number, c: number, cfCompute?: ComputeMap | null) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    const look = sheet?.look(r, c) ?? {};
-    if (!sheet || (sheet.content(r, c) === null && Object.keys(look).length === 0)) return {};
-    const checksCF = checkCF(r, c, cfCompute ?? conditionalStyles(ctx, [[r, c, r, c]]));
+    const own = sheet?.look(r, c) ?? {};
+    if (!sheet || (sheet.content(r, c) === null && Object.keys(own).length === 0)) return {};
+    const look = withRuleLook(own, checkCF(r, c, cfCompute ?? conditionalStyles(ctx, [[r, c, r, c]])));
 
     const style: Record<string, string> = {};
-    const background = hexColor(checksCF?.bg) ?? hexColor(look.bg);
+    const background = hexColor(look.bg);
     if (background) style.background = background;
     if (look.ht === 0) style.textAlign = 'center';
     else if (look.ht === 2) style.textAlign = 'right';
@@ -228,9 +229,8 @@ export function getStyleByCell(ctx: Context, r: number, c: number, cfCompute?: C
     const font = cellFontName(look.ff);
     if (font) style.fontFamily = getFontFamily(font);
     if (fs !== SHEET_DEFAULT_FONT_SIZE) style.fontSize = `${fs}pt`;
-    const color = hexColor(checksCF?.fc) ?? fc;
-    if (color !== DEFAULT_TEXT_COLOR) style.color = color;
+    if (fc !== DEFAULT_TEXT_COLOR) style.color = fc;
     if (cl) style.textDecoration = 'line-through';
-    if (look.un === 1) style.borderBottom = `${Math.floor(fs / 9)}px solid ${color}`;
+    if (look.un === 1) style.borderBottom = `${Math.floor(fs / 9)}px solid ${fc}`;
     return style;
 }
