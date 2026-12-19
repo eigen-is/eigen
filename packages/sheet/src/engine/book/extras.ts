@@ -11,6 +11,7 @@ import { firstPushed, GONE, GRID_ROWS, mapIndex } from '@workspace/formula/text'
 import type { CellContent, MoveOp, Placed, Rect, Run } from '@workspace/lib/sheets/ops';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import type { LineMap } from './record-lines';
+import { movedBy, shiftOf } from './records';
 import { ColumnSweep } from './rect-index';
 
 export type Extra = Readonly<Pick<CellContent, 's' | 'link' | 'qp'>>;
@@ -132,6 +133,37 @@ export class Extras {
         }
     }
 
+    // Puts what each cell holds in place of what it held, as `write` does, in one pass over the list however many cells
+    // are written. The cells name each place once, as a move's block and a line edit's links do.
+    public writeAll(cells: readonly Placed<Extra>[]): void {
+        const written = cells
+            .map(([row, column, extra]): [number, Extra] => [placeOf(row, column), extra])
+            .sort((a, b) => a[0] - b[0]);
+        const places: number[] = [];
+        const entries: Extra[] = [];
+        let at = 0;
+        for (const [place, extra] of written) {
+            for (; at < this.places.length && this.places[at] < place; at += 1) {
+                places.push(this.places[at]);
+                entries.push(this.entries[at]);
+            }
+            const old = this.places[at] === place ? this.entries[at] : undefined;
+            if (old) at += 1;
+            const entry = entryOf(extra);
+            this.held.extras += (entry ? unitsOf(entry) : 0) - (old ? unitsOf(old) : 0);
+            if (entry) {
+                places.push(place);
+                entries.push(entry);
+            }
+        }
+        for (; at < this.places.length; at += 1) {
+            places.push(this.places[at]);
+            entries.push(this.entries[at]);
+        }
+        this.places = places;
+        this.entries = entries;
+    }
+
     // Puts in every cell of each rectangle the sweep covers the one entry at its place in `extras`, or with none of the
     // three empties it.
     public fill(sweep: ColumnSweep, extras: readonly Extra[]): void {
@@ -146,32 +178,11 @@ export class Extras {
     }
 
     // The block leaves `source`, empty where it was, and lands here over what it covered.
-    public move({ from, toRow, toColumn }: MoveOp, source: Extras): void {
-        const [top, left, bottom, right] = from;
-        const target: Rect = [toRow, toColumn, toRow + bottom - top, toColumn + right - left];
-        const block = source.take(from);
-        this.take(target);
-        const shift = placeOf(toRow, toColumn) - placeOf(top, left);
-        const places: number[] = [];
-        const entries: Extra[] = [];
-        let at = 0;
-        // Both lists ascend, and a block shifted whole still does, so one pass merges them.
-        for (const [row, column, extra] of block) {
-            this.held.extras += unitsOf(extra);
-            const place = placeOf(row, column) + shift;
-            for (; at < this.places.length && this.places[at] < place; at += 1) {
-                places.push(this.places[at]);
-                entries.push(this.entries[at]);
-            }
-            places.push(place);
-            entries.push(extra);
-        }
-        for (; at < this.places.length; at += 1) {
-            places.push(this.places[at]);
-            entries.push(this.entries[at]);
-        }
-        this.places = places;
-        this.entries = entries;
+    public move(op: MoveOp, source: Extras): void {
+        const [rows, columns] = shiftOf(op);
+        const block = source.take(op.from);
+        this.take(movedBy(op, op.from));
+        this.writeAll(block.map(([row, column, extra]) => [row + rows, column + columns, extra]));
     }
 
     // Whether the insert would push an entry off the grid's end.

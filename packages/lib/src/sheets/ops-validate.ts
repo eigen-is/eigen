@@ -27,15 +27,16 @@ import {
 import type {
     Batch,
     CellContent,
+    CellFormatOp,
     CellRecord,
     ChartRecord,
     ConditionalFormatRecord,
     DefaultRuleRecord,
-    FormatOp,
     ImageRecord,
     InputContent,
     InputOp,
     LineAttrs,
+    LineFormatOp,
     LinesOp,
     MoveOp,
     Op,
@@ -640,8 +641,6 @@ const INPUT_CONTENT_FIELDS: Fields<InputContent> = {
 const INPUT_CONTENT = table(INPUT_CONTENT_FIELDS);
 const CELL_RECORD = table<CellRecord>({ ...INPUT_CONTENT_FIELDS, spill: [isOne, false] });
 
-type CellFormatOp = Extract<FormatOp, { ranges: unknown }>;
-type LineFormatOp = Extract<FormatOp, { lines: unknown }>;
 // A record op before its `set` is read by its type and `whole`.
 type RecordOpShape = Omit<RecordOp, 'set'> & { set?: Record<string, unknown> };
 

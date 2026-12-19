@@ -1,8 +1,9 @@
 // Where the fields of a sheet's records go when rows or columns are inserted or deleted: a merge moves as its lines
-// do, a filter that reaches the last line keeps reaching it, a rule's formula and a drop-down's source follow the lines
-// they name. The record store plans a line edit with it, and `shiftOps` shifts an undo entry's ops with it, so a record
-// and an op that names it land in one place. One edit lists many spans of lines, and a field goes through all of them
-// at once. A rule is given the fields an op sets, which may be all of a record or a few.
+// do, a filter that reaches the last line keeps reaching it, a rule's formula, a drop-down's source and a cell's link
+// follow the lines they name. The record store and the applier of a line edit plan with it, and `shiftOps` shifts an
+// undo entry's ops with it, so a record and an op that names it land in one place. One edit lists many spans of
+// lines, and a field goes through all of them at once. A rule is given the fields an op sets, which may be all of a
+// record or a few.
 
 import type { Edit, FormulaNode, SheetEdit } from '@workspace/formula/text';
 import {
@@ -31,7 +32,7 @@ import type {
     ValidationRecord,
 } from '@workspace/lib/sheets/ops';
 import { sameRect } from '@workspace/lib/sheets/rect';
-import type { DataValidationRule } from '@workspace/lib/sheets/types';
+import type { CellLink, DataValidationRule } from '@workspace/lib/sheets/types';
 import { mapChartRefs } from '../chart-data';
 
 // How a span meets the grid's end under a line edit: a merge's end moves as a line does, a filter's end on the last
@@ -212,6 +213,16 @@ export function withSource(rule: DataValidationRule, source: SheetRef | null): D
     return 'source' in rule ? { ...rule, source } : rule;
 }
 
+// A cell's link through the edit: a link to a range follows the lines it names on any sheet, as a drop-down's source
+// does, and goes once the edit takes all its cells, as a link has no word for none.
+export function linkAfter(link: CellLink, map: LineMap): CellLink | undefined {
+    if (link.type !== 'range') return link;
+    const { sheet, rect } = link.ref;
+    const after = refAfter(sheet, rect, map);
+    if (after === rect) return link;
+    return after ? { type: 'range', ref: { sheet, rect: after } } : undefined;
+}
+
 // A rule of `sheet`, whose ranges move when its sheet is edited and whose formula follows the lines it names on any
 // sheet. The formula is read at the top-left of the first range the edit leaves, on its first line that stays.
 export function ruleAfter(
@@ -240,8 +251,8 @@ export function chartAfter<C extends Readonly<Record<string, unknown>>>(chart: C
     });
 }
 
-// Cells on `sheet` that a chart or a drop-down names, through the edit: the rect itself when they stay where they
-// were, null when the edit takes them all. A range over the whole axis stays whole, as a rule's does.
+// Cells on `sheet` that a chart, a drop-down or a link names, through the edit: the rect itself when they stay where
+// they were, null when the edit takes them all. A range over the whole axis stays whole, as a rule's does.
 function refAfter(sheet: string, rect: Rect, map: LineMap): Rect | null {
     if (sheet !== map.edit.sheet) return rect;
     const after = map.rect(rect, 'whole');

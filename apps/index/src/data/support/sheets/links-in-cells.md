@@ -21,7 +21,9 @@ Link a cell to a web page, to a range of cells, or to another sheet tab in the s
    - **Sheet**: choose a tab from the **Worksheet** list.
 5. Click **Apply**.
 
-A link to a range or a sheet follows the sheet when you rename it.
+A link to a range or a sheet follows the sheet when you rename it. A link to a range also follows its cells when you insert or delete rows or columns, and when you move all the cells it names together.
+
+If you delete all the cells a link names, the link disappears and the cell keeps its text. Undo brings the link back.
 
 ## Open a link
 

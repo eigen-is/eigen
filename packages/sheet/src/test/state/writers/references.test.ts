@@ -57,12 +57,8 @@ describe("a drop-down's source", () => {
     });
 });
 
-// A link to a range does not follow lines and moves yet.
-const FOLLOWED_BY_A_LINK = EDITS.slice(0, 2);
-const NOT_YET_FOLLOWED = EDITS.slice(2).map(([name]) => name);
-
 describe('a link to a range', () => {
-    test.each(FOLLOWED_BY_A_LINK)('%s', (_, edit, [target, row]) => {
+    test.each(EDITS)('%s', (_, edit, [target, row]) => {
         const { ctx, apply, sheet } = grid();
         saveLink(ctx, apply, { sheetId: 's1', r: 0, c: 0, originAddress: '' }, 'Fruit list', 'range', 'Data!A2:A4');
 
@@ -78,9 +74,6 @@ describe('a link to a range', () => {
             ],
         ]);
     });
-
-    for (const name of NOT_YET_FOLLOWED)
-        test.todo(`${name}: SHEETS-TODO, A link to a range follows inserted lines and moves`);
 });
 
 test('a link to a sheet follows its rename', () => {
