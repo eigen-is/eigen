@@ -4,8 +4,8 @@
 import { LanguageVariant, SyntaxKind } from 'typescript/ast';
 import { createScanner } from 'typescript/ast/scanner';
 
-// TypeScript's scanner rather than its parser, since it is synchronous and also takes a fragment. It leaves one question
-// to us: a `/` or `<` after a token that ends an expression, such as these, divides or compares.
+// TypeScript's scanner rather than its parser, since it also takes a fragment. It leaves one question to us:
+// a `/` or `<` after a token that ends an expression, such as these, divides or compares.
 const CLOSERS = new Set<SyntaxKind>([
     SyntaxKind.CloseParenToken,
     SyntaxKind.CloseBracketToken,

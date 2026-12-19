@@ -6,6 +6,7 @@ import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
+const { HotkeysProvider } = await import('@tanstack/react-hotkeys');
 const { act, createElement, useState } = await import('react');
 const { DocSearchProvider, useOptionalDocSearchBar } = await import('../../../components/search/doc-search-provider');
 
@@ -40,15 +41,19 @@ test('a host with a new callback each render hears each open change once', async
     expect(calls).toEqual([false, true]);
 });
 
-const isMac = /mac/i.test(`${navigator.platform} ${navigator.userAgent}`);
-
 // ⌘H hides the app on a Mac, so only Ctrl+H elsewhere opens the bar.
-test.each([
-    ['f', false, true],
-    ['h', true, true],
-    ['h', false, !isMac],
-])('Mod with %s (Shift %p) opens the bar: %p, and Escape closes it', async (key, shiftKey, opens) => {
-    ({ unmount } = await renderInDocument(createElement(DocSearchProvider, { controller, children: null })));
+test.each<['mac' | 'windows', string, boolean, boolean]>([
+    ['mac', 'f', false, true],
+    ['mac', 'h', true, true],
+    ['mac', 'h', false, false],
+    ['windows', 'f', false, true],
+    ['windows', 'h', true, true],
+    ['windows', 'h', false, true],
+])('on %s, Mod with %s (Shift %p) opens the bar: %p, and Escape closes it', async (platform, key, shiftKey, opens) => {
+    const isMac = platform === 'mac';
+    const bound = createElement(DocSearchProvider, { controller, children: null });
+    const defaultOptions = { hotkey: { platform } };
+    ({ unmount } = await renderInDocument(createElement(HotkeysProvider, { defaultOptions, children: bound })));
     const press = async (init: KeyboardEventInit) => {
         const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
         await act(async () => document.body.dispatchEvent(event));
