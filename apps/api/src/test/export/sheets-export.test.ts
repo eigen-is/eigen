@@ -533,7 +533,7 @@ describe('Sheets xlsx export — autofilter', () => {
 });
 
 describe('Sheets xlsx export — conditional formatting', () => {
-    test.todo('exports cellIs rules with explicit last-wins priorities and pinned dxf colors', async () => {
+    test('exports cellIs rules with explicit last-wins priorities and pinned dxf colors', async () => {
         const rules: FormatList = [
             {
                 type: 'default',
@@ -565,7 +565,7 @@ describe('Sheets xlsx export — conditional formatting', () => {
         expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
     });
 
-    test.todo('exports between/notBetween with two formulae and re-quotes text operands', async () => {
+    test('exports between/notBetween with two formulae and re-quotes text operands', async () => {
         const rules: FormatList = [
             {
                 type: 'default',
@@ -640,7 +640,7 @@ describe('Sheets xlsx export — conditional formatting', () => {
     });
 
     // A file's rule over two ranges, reading its own row, a fixed cell and another sheet, as the corpus writes them.
-    test.todo('a formula rule read from a file, written and read again keeps its key and lights the same cells', () => {
+    test('a formula rule read from a file, written and read again keeps its key and lights the same cells', () => {
         const cf = (sqref: string, formula: string) =>
             `<conditionalFormatting sqref="${sqref}"><cfRule type="expression" priority="1"><formula>${formula}</formula></cfRule></conditionalFormatting>`;
         const file = xlsxFixture({
@@ -692,7 +692,7 @@ describe('Sheets xlsx export — conditional formatting', () => {
         expect(lit(twice)).toEqual(lit(read));
     });
 
-    test.todo('exports a formula rule over several ranges as one rule with a multi-range sqref', async () => {
+    test('exports a formula rule over several ranges as one rule with a multi-range sqref', async () => {
         const rules: FormatList = [
             {
                 type: 'default',
@@ -717,7 +717,7 @@ describe('Sheets xlsx export — conditional formatting', () => {
         expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
     });
 
-    test.todo('exports the top10 family and above/below average', async () => {
+    test('exports the top10 family and above/below average', async () => {
         const rules: FormatList = (
             [
                 ['top10', ['7']],
@@ -750,7 +750,7 @@ describe('Sheets xlsx export — conditional formatting', () => {
         expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
     });
 
-    test.todo('exports dataBar and colorScale with each stop where it stands, lowest first', async () => {
+    test('exports dataBar and colorScale with each stop where it stands, lowest first', async () => {
         const rules: FormatList = [
             { type: 'dataBar', ranges: [{ row: [0, 4], column: [0, 0] }], color: '#638EC6' },
             {
@@ -782,7 +782,7 @@ describe('Sheets xlsx export — conditional formatting', () => {
         expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
     });
 
-    test.todo('skips an occurrenceDate rule without emitting an empty block', async () => {
+    test('skips an occurrenceDate rule without emitting an empty block', async () => {
         const rules: FormatList = [
             {
                 type: 'default',
@@ -814,7 +814,7 @@ describe('Sheets xlsx export — conditional formatting', () => {
         expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords([rules[1]])));
     });
 
-    test.todo("exports duplicate and unique value rules as Excel's own, which re-import as themselves", async () => {
+    test("exports duplicate and unique value rules as Excel's own, which re-import as themselves", async () => {
         const rules: FormatList = [
             {
                 type: 'default',
@@ -842,7 +842,7 @@ describe('Sheets xlsx export — conditional formatting', () => {
         expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
     });
 
-    test.todo('writes a multi-range duplicateValue rule as one block over its ranges', async () => {
+    test('writes a multi-range duplicateValue rule as one block over its ranges', async () => {
         const look = { bg: '#DDDDDD' };
         const rules: FormatList = [
             {
@@ -871,7 +871,7 @@ describe('Sheets xlsx export — conditional formatting', () => {
 describe('Sheets xlsx export — data validation', () => {
     // A list on column B and a number check on D2:D4. A row inserted above row 2 moves the check and leaves the whole
     // column whole, so a cell far below the data is still validated. The insert and the edit are batches of the log.
-    test.todo('a whole-column list survives a row insert and an edit, and writes back as the whole column', () => {
+    test('a whole-column list survives a row insert and an edit, and writes back as the whole column', () => {
         const rules: Record<string, DataValidationRule> = {
             list: list('Yes', 'No'),
             whole: { type: 'number', kind: 'whole', condition: 'between', values: [1, 9] },
@@ -904,7 +904,7 @@ describe('Sheets xlsx export — data validation', () => {
         expect(validations.findLast(({ ranges }) => ranges.some(covers))?.rule).toEqual(rules['list']);
     });
 
-    test.todo("exports lists with quoted literals and a source through its sheet's name", async () => {
+    test("exports lists with quoted literals and a source through its sheet's name", async () => {
         const literal = list('Red', 'Green', 'Blue');
         const quoted = list('say "hi"', 'plain');
         const ref: DataValidationRule = { type: 'list', source: { sheet: 's2', rect: [0, 1, 4, 1] } };
@@ -938,11 +938,11 @@ describe('Sheets xlsx export — data validation', () => {
         });
     });
 
-    test.todo("exports number, length and date rules in Excel's types and operators, dates as serials", async () => {
+    test("exports number, length and date rules in Excel's types and operators, dates as serials", async () => {
         const rules: Record<string, DataValidationRule> = {
             '0_0': { type: 'number', kind: 'whole', condition: 'between', values: [1, 10] },
             '1_0': { type: 'number', kind: 'decimal', condition: 'greaterThan', values: [2.5] },
-            '2_0': { type: 'number', kind: 'decimal', condition: 'notEqual', values: [0] },
+            '2_0': { type: 'number', condition: 'notEqual', values: [0] },
             '3_0': { type: 'length', condition: 'lessThanOrEqual', values: [5] },
             '4_0': { type: 'date', condition: 'between', values: [45292, 45657] },
             '5_0': { type: 'date', condition: 'lessThanOrEqual', values: [45458] },
@@ -969,8 +969,12 @@ describe('Sheets xlsx export — data validation', () => {
         expect(written.get('A6')?.attributes).toMatchObject({ type: 'date', operator: 'lessThanOrEqual' });
         expect(written.get('A7')?.attributes).toMatchObject({ type: 'date', operator: 'lessThan' });
 
+        // A decimal rule reads back without its kind, the one form a number rule that takes any number has.
         const rt = roundTrip(book);
-        expect(rulesByCell(rt[0].records.validation)).toEqual(rules);
+        expect(rulesByCell(rt[0].records.validation)).toEqual({
+            ...rules,
+            '1_0': { type: 'number', condition: 'greaterThan', values: [2.5] },
+        });
     });
 
     test('exports text rules as per-cell custom formulae', async () => {
@@ -1020,7 +1024,7 @@ describe('Sheets xlsx export — data validation', () => {
         expect(cellAt(sheet, 'A1')?.v).toBe('done');
     });
 
-    test.todo('exports hint prompts and prohibit-input error style', async () => {
+    test('exports hint prompts and prohibit-input error style', async () => {
         const hinted: DataValidationRule = { ...list('Yes', 'No'), help: 'Choose Yes or No' };
         const blocking: DataValidationRule = { ...list('Yes', 'No'), reject: 1 };
         const book = bookOf({
@@ -1224,7 +1228,7 @@ describe('Sheets xlsx export — hyperlinks', () => {
         expect(cellAt(rt[0], 'A1')?.v).toBe('click me');
     });
 
-    test.todo("exports sheet links in Excel's location form anchored at A1, labelled by the cell's text", async () => {
+    test("exports sheet links in Excel's location form anchored at A1, labelled by the cell's text", async () => {
         const book = bookOf(
             {
                 cells: {
@@ -1266,7 +1270,7 @@ describe('Sheets xlsx export — hyperlinks', () => {
         expect(xml).toContain('<hyperlink ref="A1" location="Data!A1" display="go to data"/>');
     });
 
-    test.todo('exports range links with their whole range, on their own sheet too', async () => {
+    test('exports range links with their whole range, on their own sheet too', async () => {
         const book = bookOf(
             {
                 cells: {
@@ -1292,7 +1296,7 @@ describe('Sheets xlsx export — hyperlinks', () => {
         });
     });
 
-    test.todo('a link to a sheet the workbook renamed names it as written', async () => {
+    test('a link to a sheet the workbook renamed names it as written', async () => {
         const book = bookOf(
             {
                 cells: {

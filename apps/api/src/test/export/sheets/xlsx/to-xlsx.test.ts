@@ -45,8 +45,7 @@ const list = (...texts: string[]): DataValidationRule => ({ type: 'list', option
 const sheetXml = (bytes: Uint8Array, place: number) => entry(bytes, `xl/worksheets/sheet${place}.xml`);
 
 describe('an xlsx export read back by the import', () => {
-    // Waits on the import reading the rule and link shapes it now writes.
-    test.todo('keeps a stop rule, its bold, number stops, a source on another sheet and a range link', () => {
+    test('keeps a stop rule, its bold, number stops, a source on another sheet and a range link', () => {
         const look: RuleLook = { fc: '#9C0006', bl: 1 };
         const stops: ScaleStop[] = [
             { color: '#F8696B', at: { number: 2 } },
@@ -71,7 +70,7 @@ describe('an xlsx export read back by the import', () => {
                                     look,
                                     stop: 1,
                                     conditionName: 'greaterThan',
-                                    conditionValue: [1],
+                                    conditionValue: ['1'],
                                 },
                                 f2: { type: 'colorGradation', ranges: [[0, 0, 4, 0]], order: 'a1', stops },
                             },
@@ -89,7 +88,7 @@ describe('an xlsx export read back by the import', () => {
                 look,
                 stop: 1,
                 conditionName: 'greaterThan',
-                conditionValue: [1],
+                conditionValue: ['1'],
             },
             { type: 'colorGradation', ranges: [[0, 0, 4, 0]], stops },
         ]);
@@ -442,7 +441,7 @@ describe('the export keeps what a plain writer loses', () => {
         expect(linksOf(sheet)).toEqual({ '0_0': { type: 'webpage', address: 'https://example.com' } });
     });
 
-    test.todo('a range link keeps its range, and a web address with a cell-shaped tail stays one', async () => {
+    test('a range link keeps its range, and a web address with a cell-shaped tail stays one', async () => {
         const [sheet, other] = importedSheets(
             exportXlsx(
                 bookOf(
