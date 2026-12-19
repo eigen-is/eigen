@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
 import type { Batch, Op, Placed } from '@workspace/lib/sheets/ops';
@@ -6,7 +8,9 @@ import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { ListedCell } from '@workspace/lib/test/sheet-runs';
 import { loadBook } from '../../../engine/book/load-book';
 import { Workbook } from '../../../engine/book/workbook';
+import { dropdownItems } from '../../../state/modules/data-validation';
 import { inputOp } from '../../book';
+import { bookContext } from '../../state/factories/book-context';
 import { batchOf, randomAnyOp, randomBookContent } from './batches';
 import type { Book, Random } from './book-fixtures';
 import { below, randomOf } from './book-fixtures';
@@ -153,6 +157,13 @@ describe('the load', () => {
         const broken = { ...batch(45_001), ops: [{ kind: 'input', sheet: 'S', cells: [[0, 0, { v: 1 }]], runs: 5 }] };
         // @ts-expect-error a batch no validator passes: the load reads only batches from the door.
         expect(() => loadBook(START, [broken])).toThrow(TypeError);
+    });
+
+    test("opens a book v0.5.2 wrote, its list reading its source's cells on the other sheet", () => {
+        const fixture = join(import.meta.dir, '../../../../../lib/src/test/fixtures/sheets/eigensheets-3.json');
+        const ctx = bookContext(loaded(readFileSync(fixture, 'utf8'), []));
+        const rule = ctx.book.sheet('s1')?.validation(0, 3)?.rule;
+        expect(rule && [...dropdownItems(ctx, rule)]).toEqual(['x', 'y', 'z']);
     });
 });
 
