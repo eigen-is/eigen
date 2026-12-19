@@ -1,8 +1,6 @@
 // Preloaded before every API test file: it gives the slow tests their timeout, and after each file it clears the timers
 // that would keep that file's whole module graph alive.
 
-// test-env sets EIGEN_DATA_ROOT before anything opens a SQLite file, and imports run in order. Keep it first.
-import './test-env';
 import { afterAll, setDefaultTimeout } from 'bun:test';
 import { clearSucroseCache } from 'elysia/sucrose';
 import { runSlow } from './test-env';

@@ -15,11 +15,8 @@ export function findOrFail<T>(arr: T[], pred: (t: T) => boolean, msg?: string): 
     return result;
 }
 
-// A cross-home fan-out (an invitation, a share) lands a moment after the call that triggered it answers: the receiving
-// Home writes its own file. So does background work, such as a preview regeneration served stale. Poll for what it
-// promises rather than reading once or sleeping a guess; work that spawns a child (a document transform) gets a longer
-// budget, and `diagnostics`, such as the child's log, goes into the error. A read that costs a request of a child's
-// rate limit asks less often. `read` answers undefined or false while the work has not landed.
+// Polls `read` until it answers neither undefined nor false. Work that spawns a child, such as a document transform,
+// needs a longer `timeoutMs`, and `diagnostics`, such as the child's log, goes into the error.
 export async function eventually<T>(
     read: () => T | false | undefined | Promise<T | false | undefined>,
     what = 'the expected state',

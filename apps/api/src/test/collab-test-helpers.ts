@@ -1,6 +1,6 @@
-// What tests share to drive a CollabDocument with no socket: a stand-in for a browser tab's WebSocket that records
-// every frame the document sends it and how it was closed, and the frames a tab sends, such as an edit. Collab, backup and
-// drive tests hand both to a document they opened through the Home.
+// What tests share to drive a CollabDocument: a stand-in for a browser tab's WebSocket that records every frame the
+// document sends it and how it was closed, and the frames a tab sends, such as an edit. Collab, backup and drive tests
+// hand both to a document they opened through the Home, and send the same frames over a real socket.
 
 import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import type { ServerWebSocket } from 'elysia/ws/bun';
