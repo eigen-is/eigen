@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { TextPreviewMode } from '../../constants/preview';
 import {
     getBytesTextPreviewMode,
     getTextPreviewMode,
@@ -41,6 +42,22 @@ describe('isSearchableTextFile', () => {
 });
 
 describe('getTextPreviewMode', () => {
+    test.each<[string, string, TextPreviewMode | null]>([
+        ['application/eigendoc', 'x', 'eigendoc'],
+        ['application/eigenslides', 'x', 'eigenslides'],
+        ['application/eigensheets', 'x', 'eigensheets'],
+        ['text/markdown', 'a.md', 'markdown'],
+        ['', 'a.md', 'markdown'],
+        ['text/plain', 'a.txt', 'plaintext'],
+        ['', 'a.txt', 'plaintext'],
+        ['', 'app.ts', 'code'],
+        ['', 'data.csv', 'code'],
+        ['', 'query.graphql', 'code'],
+        ['text/x-anything', 'unknown.xyz', 'code'],
+        ['image/png', 'photo.png', null],
+    ])('"%s" named %s previews as %s', (mimeType, name, mode) => {
+        expect(getTextPreviewMode(mimeType, name)).toBe(mode);
+    });
     test('a vector drawing is a text preview — its body is the compositor page', () => {
         expect(getTextPreviewMode('application/eigenvector', 'plan.eigenvector')).toBe('eigenvector');
     });
