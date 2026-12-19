@@ -21,6 +21,10 @@ export function republishThrottle(publish: () => void): { changed: () => void; c
             dirty = true;
             timer ??= setTimeout(tick, REPUBLISH_INTERVAL_MS);
         },
-        cancel: () => clearTimeout(timer),
+        cancel: () => {
+            clearTimeout(timer);
+            timer = undefined;
+            dirty = false;
+        },
     };
 }
