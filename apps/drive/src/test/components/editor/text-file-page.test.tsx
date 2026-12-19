@@ -1,5 +1,6 @@
 // Edit on a text file swaps in the code editor with the focus in the text, so typing goes there at once, a .md as
-// raw text like a .txt. A later read that fails leaves the open file where it is.
+// raw text like a .txt, its frontmatter read as YAML rather than as a heading. A later read that fails leaves the open
+// file where it is.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -20,7 +21,7 @@ const fileContent: { readonly data: Content; isLoading: boolean; error: Error | 
 const permissions = { data: { canWrite: true } };
 const preview = { data: { body: '<p>first draft</p>' }, isError: false };
 const breadcrumb = { data: [] };
-const fileSave = { mutateAsync: async () => ({ conflict: false, etag: '"saved"' }) };
+const fileSave = { isPending: false, mutate: () => {} };
 const auth = { user: { id: 'owner-1', email: 'owner@example.com' } };
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realEditor = { ...(await import('@workspace/lib/editor')) };
@@ -48,6 +49,8 @@ afterAll(() => {
 });
 
 const { act, createElement } = await import('react');
+const { EditorView } = await import('@codemirror/view');
+const { syntaxTree } = await import('@codemirror/language');
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
 const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { TextFilePage } = await import('../../../components/editor/text-file-page');
@@ -96,6 +99,11 @@ test('Edit on a Markdown file opens its raw text, frontmatter included, in the c
         '---',
         '# Notes',
     ]);
+    const view = text instanceof HTMLElement ? EditorView.findFromDOM(text) : null;
+    const nodes: string[] = [];
+    if (view) syntaxTree(view.state).iterate({ enter: (node) => void nodes.push(node.name) });
+    expect(nodes).toContain('Frontmatter');
+    expect(nodes).not.toContain('SetextHeading2');
 });
 
 test('a file that is open keeps its editor when a later read fails', async () => {

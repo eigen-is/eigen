@@ -1,17 +1,89 @@
-// Find and replace over Drive's CodeMirror editor: the controller the find bar and the command palette drive. It
+// Find and replace over Drive's CodeMirror editor: the controller the find bar and the command palette drive, and the
+// extension the editor creates its view with, which paints the matches and tells the controller the text changed. It
 // matches the plain text with the shared buildSearchRegex, so a text file finds what a doc would, paints the matches
 // with the find bar's shared classes, and marks the active one by selecting it.
 
+import type { Extension } from '@codemirror/state';
 import { EditorSelection, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView } from '@codemirror/view';
-import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
+import { applyPreserveCase, buildSearchRegex, matchContext, republishThrottle } from '@workspace/lib/doc-search';
 import type { DocSearchController, DocSearchMatch } from '@workspace/lib/types/doc-search';
 import { useEffect, useMemo, useState } from 'react';
 
-const REPUBLISH_INTERVAL_MS = 300;
-const SNIPPET = 24;
-
 type MatchRange = { from: number; to: number };
+
+export function useCodeMirrorSearchController(view: EditorView | null): {
+    controller: DocSearchController;
+    extension: Extension;
+} {
+    const [docVersion, setDocVersion] = useState(0);
+    const [republish] = useState(() => republishThrottle(() => setDocVersion((v) => v + 1)));
+    const [extension] = useState(() => [
+        matchField,
+        matchDecorations,
+        EditorView.updateListener.of((update) => {
+            if (update.docChanged) republish.changed();
+        }),
+    ]);
+    useEffect(() => republish.cancel, [republish]);
+
+    const controller = useMemo<DocSearchController>(() => {
+        // A new controller per republish makes the provider search again.
+        void docVersion;
+
+        return {
+            search(query, opts) {
+                const regex = buildSearchRegex(query, opts);
+                if (!view || !regex) return [];
+                return findMatches(view, regex);
+            },
+
+            highlightAll(matches) {
+                if (!view) return;
+                const ranges: MatchRange[] = [];
+                for (const match of matches) {
+                    const range = rangeOf(view, match.id);
+                    if (range) ranges.push(range);
+                }
+                view.dispatch({ effects: setMatchesEffect.of(ranges) });
+            },
+
+            reveal(matchId) {
+                const range = view && rangeOf(view, matchId);
+                if (!view || !range) return;
+                view.dispatch({
+                    selection: EditorSelection.single(range.from, range.to),
+                    effects: EditorView.scrollIntoView(range.from, { y: 'center' }),
+                });
+            },
+
+            canReplace: true,
+
+            replace(matchId, query, replacement, opts, preserveCase) {
+                const regex = buildSearchRegex(query, opts);
+                if (!view || !regex) return [];
+                const range = findRanges(view, regex).find((r) => idOf(r) === matchId);
+                if (range) view.dispatch({ changes: replacing(view, range, replacement, preserveCase) });
+                return findMatches(view, regex);
+            },
+
+            // One transaction, so one undo step. CodeMirror maps the change set's ranges itself.
+            replaceAll(query, replacement, opts, preserveCase) {
+                const regex = buildSearchRegex(query, opts);
+                if (!view || !regex) return { replaced: 0, matches: [] };
+                const ranges = findRanges(view, regex);
+                if (ranges.length > 0) {
+                    view.dispatch({
+                        changes: ranges.map((range) => replacing(view, range, replacement, preserveCase)),
+                    });
+                }
+                return { replaced: ranges.length, matches: findMatches(view, regex) };
+            },
+        };
+    }, [view, docVersion]);
+
+    return { controller, extension };
+}
 
 // The active match is the painted range equal to the selection, so stepping needs only a selection change.
 const setMatchesEffect = StateEffect.define<MatchRange[]>();
@@ -47,6 +119,34 @@ const matchDecorations = EditorView.decorations.compute([matchField, 'selection'
     return builder.finish();
 });
 
+function findMatches(view: EditorView, regex: RegExp): DocSearchMatch[] {
+    return findRanges(view, regex).map((range) => {
+        const line = view.state.doc.lineAt(range.from);
+        const start = range.from - line.from;
+        return {
+            id: idOf(range),
+            label: view.state.sliceDoc(range.from, range.to),
+            context: matchContext(line.text, start, start + range.to - range.from),
+        };
+    });
+}
+
+// An empty match, such as one of `a*`, is skipped, as nothing would paint it.
+function findRanges(view: EditorView, regex: RegExp): MatchRange[] {
+    const text = view.state.doc.toString();
+    const ranges: MatchRange[] = [];
+    regex.lastIndex = 0;
+    for (let m = regex.exec(text); m !== null; m = regex.exec(text)) {
+        if (m[0] === '') regex.lastIndex += 1;
+        else ranges.push({ from: m.index, to: m.index + m[0].length });
+    }
+    return ranges;
+}
+
+function idOf({ from, to }: MatchRange): string {
+    return `${from}:${to}`;
+}
+
 // A match id is `from:to`, and an edit since the search can leave it out of range.
 function rangeOf(view: EditorView, id: string): MatchRange | null {
     const [from, to] = id.split(':').map(Number);
@@ -55,118 +155,7 @@ function rangeOf(view: EditorView, id: string): MatchRange | null {
     return { from, to };
 }
 
-function findMatches(view: EditorView, regex: RegExp): DocSearchMatch[] {
-    const text = view.state.doc.toString();
-    const out: DocSearchMatch[] = [];
-    regex.lastIndex = 0;
-    for (let m = regex.exec(text); m !== null; m = regex.exec(text)) {
-        if (m[0] === '') {
-            regex.lastIndex += 1;
-            continue;
-        }
-        const from = m.index;
-        const to = from + m[0].length;
-        const line = view.state.doc.lineAt(from);
-        const start = from - line.from;
-        const end = Math.min(to - line.from, line.length);
-        const context =
-            (start > SNIPPET ? '…' : '') +
-            line.text.slice(Math.max(0, start - SNIPPET), Math.min(line.length, end + SNIPPET)) +
-            (end + SNIPPET < line.length ? '…' : '');
-        out.push({ id: `${from}:${to}`, label: m[0], context: context.trim() });
-    }
-    return out;
-}
-
-export function useCodeMirrorSearchController(view: EditorView | null, canWrite: boolean): DocSearchController {
-    const [docVersion, setDocVersion] = useState(0);
-
-    // Appended, because the editor creates the view before this hook sees it.
-    useEffect(() => {
-        if (!view) return;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        let dirty = false;
-        const tick = () => {
-            if (!dirty) {
-                timer = undefined;
-                return;
-            }
-            dirty = false;
-            setDocVersion((v) => v + 1);
-            timer = setTimeout(tick, REPUBLISH_INTERVAL_MS);
-        };
-        const listener = EditorView.updateListener.of((update) => {
-            if (!update.docChanged) return;
-            dirty = true;
-            timer ??= setTimeout(tick, REPUBLISH_INTERVAL_MS);
-        });
-        view.dispatch({ effects: StateEffect.appendConfig.of([matchField, matchDecorations, listener]) });
-        return () => clearTimeout(timer);
-    }, [view]);
-
-    return useMemo<DocSearchController>(() => {
-        // A new controller per republish makes the provider search again.
-        void docVersion;
-
-        return {
-            search(query, opts) {
-                if (!view || query === '') return [];
-                const regex = buildSearchRegex(query, opts);
-                if (!regex) return [];
-                return findMatches(view, regex);
-            },
-
-            highlightAll(matches) {
-                if (!view) return;
-                const ranges: MatchRange[] = [];
-                for (const match of matches) {
-                    const range = rangeOf(view, match.id);
-                    if (range) ranges.push(range);
-                }
-                view.dispatch({ effects: setMatchesEffect.of(ranges) });
-            },
-
-            reveal(matchId) {
-                if (!view) return;
-                const range = rangeOf(view, matchId);
-                if (!range) return;
-                view.dispatch({
-                    selection: EditorSelection.single(range.from, range.to),
-                    effects: EditorView.scrollIntoView(range.from, { y: 'center' }),
-                });
-            },
-
-            canReplace: canWrite,
-
-            replace(matchId, query, replacement, opts, preserveCase) {
-                if (!view || query === '') return [];
-                const regex = buildSearchRegex(query, opts);
-                if (!regex) return [];
-                const before = findMatches(view, regex);
-                if (!canWrite || !before.some((m) => m.id === matchId)) return before;
-                const [from, to] = matchId.split(':').map(Number);
-                const matched = view.state.doc.sliceString(from, to);
-                view.dispatch({
-                    changes: { from, to, insert: preserveCase ? applyPreserveCase(matched, replacement) : replacement },
-                });
-                return findMatches(view, regex);
-            },
-
-            // One transaction, so one undo step. CodeMirror maps the change set's ranges itself.
-            replaceAll(query, replacement, opts, preserveCase) {
-                if (!view || query === '') return { replaced: 0, matches: [] };
-                const regex = buildSearchRegex(query, opts);
-                if (!regex) return { replaced: 0, matches: [] };
-                const before = findMatches(view, regex);
-                if (!canWrite || before.length === 0) return { replaced: 0, matches: before };
-                const changes = before.map((m) => {
-                    const [from, to] = m.id.split(':').map(Number);
-                    const matched = view.state.doc.sliceString(from, to);
-                    return { from, to, insert: preserveCase ? applyPreserveCase(matched, replacement) : replacement };
-                });
-                view.dispatch({ changes });
-                return { replaced: before.length, matches: findMatches(view, regex) };
-            },
-        };
-    }, [view, canWrite, docVersion]);
+function replacing(view: EditorView, range: MatchRange, replacement: string, preserveCase: boolean | undefined) {
+    const matched = view.state.sliceDoc(range.from, range.to);
+    return { ...range, insert: preserveCase ? applyPreserveCase(matched, replacement) : replacement };
 }

@@ -1,6 +1,7 @@
-// Drive's one inline editor: CodeMirror over a text file, such as a .txt, a .md or source code, with
-// highlighting picked from the file name and the app's light or dark theme. It sits under the edit
-// toolbar, hosts the find bar, and saves the text exactly as typed through useEditorSave.
+// Drive's edit page for a text file, such as a .txt, a .md or source code: CodeMirror under the edit toolbar, with the
+// find bar, the conflict dialog, the Cancel question and the leave guard around it. Highlighting is picked from the file
+// name and drawn in the app's own colors, so it follows light and dark. The text page mounts it on Edit, and a save
+// writes the text as typed, in the file's own line endings.
 
 import { defaultKeymap, history, historyKeymap, redo, undo } from '@codemirror/commands';
 import { css } from '@codemirror/lang-css';
@@ -13,10 +14,9 @@ import { python } from '@codemirror/lang-python';
 import { rust } from '@codemirror/lang-rust';
 import { sql } from '@codemirror/lang-sql';
 import { xml } from '@codemirror/lang-xml';
-import { yaml } from '@codemirror/lang-yaml';
-import { bracketMatching, defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
-import { Compartment, EditorState } from '@codemirror/state';
-import { oneDark } from '@codemirror/theme-one-dark';
+import { yaml, yamlFrontmatter } from '@codemirror/lang-yaml';
+import { bracketMatching, defaultHighlightStyle, HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { EditorState } from '@codemirror/state';
 import {
     drawSelection,
     EditorView,
@@ -27,13 +27,16 @@ import {
 } from '@codemirror/view';
 import { downloadBlob } from '@workspace/lib/download';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { Column, LeaveGuard } from '@workspace/ui/components/layout/app';
-import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { Button } from '@workspace/ui/components/button';
+import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
+import { Column, ColumnLayout, LeaveGuard } from '@workspace/ui/components/layout/app';
+import { BackButton, Toolbar, TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-provider';
+import { FindInDocumentButton } from '@workspace/ui/components/search/find-in-document-button';
+import { DISCARD_CHANGES_QUESTION } from '@workspace/ui/hooks/use-discard-changes';
 import { Redo, Undo } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ConflictDialog } from './conflict-dialog';
-import { EditToolbar } from './editor-toolbar';
 import { useCodeMirrorSearchController } from './use-codemirror-search-controller';
 import { useEditorSave } from './use-editor-save';
 
@@ -41,56 +44,42 @@ type CodeEditorProps = {
     content: string;
     etag: string;
     path: DrivePath;
-    canWrite: boolean;
     onBack: () => void;
-    onCancel: () => void;
-    onSaved: () => void;
+    onDone: () => void;
     onReload: () => void;
 };
 
-export function CodeEditor({ content, etag, path, canWrite, onBack, onCancel, onSaved, onReload }: CodeEditorProps) {
+export function CodeEditor({ content, etag, path, onBack, onDone, onReload }: CodeEditorProps) {
     const containerRef = useRef<HTMLDivElement>(null);
-    const contentRef = useRef(content);
     const [view, setView] = useState<EditorView | null>(null);
-    // The theme sits in its own compartment, so a light or dark switch reconfigures the live view and keeps its
-    // text, selection and undo history. Rebuilding the view would reset it to the content it opened with.
-    const [themeCompartment] = useState(() => new Compartment());
-    const isDark = useDarkMode();
-    const searchController = useCodeMirrorSearchController(view, canWrite);
-
-    const getContent = useCallback(() => contentRef.current, []);
-
-    const { saveState, atRisk, showConflict, setShowConflict, markDirty, doSave, cancel, discardDialog } =
-        useEditorSave({
-            ownerId: path.ownerId,
-            mountId: path.mountId,
-            pathId: path.id,
-            etag,
-            getContent,
-            onCancel,
-        });
+    const [eol] = useState(() => lineEnding(content));
+    const search = useCodeMirrorSearchController(view);
+    const getContent = () => (view ? view.state.doc.sliceString(0, undefined, eol) : content);
+    const editorSave = useEditorSave({ path, etag, getContent, onDone });
 
     useEffect(() => {
         if (!containerRef.current) return;
-        const extensions = [
-            lineNumbers(),
-            highlightActiveLine(),
-            highlightActiveLineGutter(),
-            drawSelection(),
-            bracketMatching(),
-            history(),
-            syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-            keymap.of([...defaultKeymap, ...historyKeymap]),
-            languageExtension(path.name),
-            themeCompartment.of(themeExtensions(isDark)),
-            EditorView.updateListener.of((update) => {
-                if (!update.docChanged) return;
-                contentRef.current = update.state.doc.toString();
-                markDirty();
-            }),
-        ];
         const created = new EditorView({
-            state: EditorState.create({ doc: content, extensions }),
+            state: EditorState.create({
+                doc: content,
+                extensions: [
+                    lineNumbers(),
+                    highlightActiveLine(),
+                    highlightActiveLineGutter(),
+                    drawSelection(),
+                    bracketMatching(),
+                    history(),
+                    keymap.of([...defaultKeymap, ...historyKeymap]),
+                    languageFor(path.name),
+                    EditorView.lineWrapping,
+                    eigenTheme,
+                    syntaxHighlighting(eigenHighlightStyle),
+                    search.extension,
+                    EditorView.updateListener.of((update) => {
+                        if (update.docChanged) editorSave.markDirty();
+                    }),
+                ],
+            }),
             parent: containerRef.current,
         });
         // It mounts when Edit is pressed, so typing goes into the text at once.
@@ -102,81 +91,112 @@ export function CodeEditor({ content, etag, path, canWrite, onBack, onCancel, on
         };
     }, []);
 
-    useEffect(() => {
-        view?.dispatch({ effects: themeCompartment.reconfigure(themeExtensions(isDark)) });
-    }, [view, isDark]);
-
     const handleUndo = () => view && undo(view);
     const handleRedo = () => view && redo(view);
 
-    const handleDownload = () => {
-        downloadBlob(new Blob([contentRef.current], { type: 'text/plain' }), path.name);
-        setShowConflict(false);
-        onReload();
-    };
-
-    const handleSave = async () => {
-        const ok = await doSave();
-        if (ok) onSaved();
-    };
-
     const toolbar = (
-        <EditToolbar onBack={onBack} onCancel={cancel} onSave={handleSave} isSaving={saveState === 'saving'}>
-            <TooltipButton icon={Undo} tooltipText="Undo" onClick={handleUndo} />
-            <TooltipButton icon={Redo} tooltipText="Redo" onClick={handleRedo} />
-        </EditToolbar>
+        <Toolbar>
+            <div className="flex items-center gap-1">
+                <BackButton onClick={onBack} label="Files" />
+                <TooltipButton icon={Undo} tooltipText="Undo" onClick={handleUndo} />
+                <TooltipButton icon={Redo} tooltipText="Redo" onClick={handleRedo} />
+                <FindInDocumentButton />
+            </div>
+            <div className="flex items-center gap-2">
+                <Button size="sm" variant="outline" onClick={editorSave.cancel}>
+                    Cancel
+                </Button>
+                <Button size="sm" pending={editorSave.saving} onClick={editorSave.save}>
+                    Save
+                </Button>
+            </div>
+        </Toolbar>
     );
 
     return (
-        <DocSearchProvider controller={searchController} onUndo={handleUndo} onRedo={handleRedo}>
-            <Column id="list" width="flex" toolbar={toolbar}>
-                <div ref={containerRef} className="h-full overflow-hidden" />
-                <ConflictDialog
-                    open={showConflict}
-                    onOpenChange={setShowConflict}
-                    onOverwrite={() => {
-                        setShowConflict(false);
-                        doSave(true);
-                    }}
-                    onReload={() => {
-                        setShowConflict(false);
-                        onReload();
-                    }}
-                    onDownload={handleDownload}
-                />
-                {discardDialog}
-                <LeaveGuard active={atRisk} />
-            </Column>
-        </DocSearchProvider>
+        <ColumnLayout>
+            {/* The find bar's provider wraps the Column, and this grows it in the row. */}
+            <div className="flex-1 min-w-0 h-full">
+                <DocSearchProvider controller={search.controller} onUndo={handleUndo} onRedo={handleRedo}>
+                    <Column id="editor" width="flex" toolbar={toolbar}>
+                        <div ref={containerRef} className="h-full overflow-hidden" />
+                        <ConflictDialog
+                            open={editorSave.conflictOpen}
+                            onOpenChange={editorSave.closeConflict}
+                            onOverwrite={editorSave.overwrite}
+                            onReload={onReload}
+                            onDownload={() => {
+                                downloadBlob(new Blob([getContent()], { type: 'text/plain' }), path.name);
+                                onReload();
+                            }}
+                        />
+                        {/* Keep editing puts the caret back where it was. Discard closes the editor, and with it the
+                            view. */}
+                        <ConfirmDialog
+                            {...DISCARD_CHANGES_QUESTION}
+                            open={editorSave.discardOpen}
+                            onOpenChange={editorSave.setDiscardOpen}
+                            destructive
+                            onConfirm={onDone}
+                            onCloseAutoFocus={(event) => {
+                                if (!view?.dom.isConnected) return;
+                                event.preventDefault();
+                                view.focus();
+                            }}
+                        />
+                        <LeaveGuard active={editorSave.atRisk} />
+                    </Column>
+                </DocSearchProvider>
+            </div>
+        </ColumnLayout>
     );
 }
 
-function useDarkMode(): boolean {
-    const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
-    useEffect(() => {
-        const observer = new MutationObserver(() => {
-            setDark(document.documentElement.classList.contains('dark'));
-        });
-        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-        return () => observer.disconnect();
-    }, []);
-    return dark;
+// A file keeps the line ending it has. One with mixed endings settles on CRLF when it has one, then on a lone CR.
+function lineEnding(text: string): string {
+    if (text.includes('\r\n')) return '\r\n';
+    return text.includes('\r') ? '\r' : '\n';
 }
 
-function themeExtensions(isDark: boolean) {
-    return [
-        EditorView.lineWrapping,
-        EditorView.theme({
-            '&': { height: '100%' },
-            '.cm-scroller': { overflow: 'auto' },
-            '.cm-content': { padding: '16px 0', fontFamily: 'var(--font-mono)' },
-            '.cm-gutters': { paddingRight: '8px', fontFamily: 'var(--font-mono)' },
-        }),
-        ...(isDark ? [oneDark] : []),
-    ];
-}
+const eigenTheme = EditorView.theme({
+    '&': { height: '100%', color: 'var(--foreground)', backgroundColor: 'var(--background)' },
+    '.cm-scroller': { overflow: 'auto', fontFamily: 'var(--font-mono)' },
+    '.cm-content': { padding: 'var(--app-gutter-y) 0', caretColor: 'var(--foreground)' },
+    '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--foreground)' },
+    '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
+        { backgroundColor: 'var(--selected)' },
+    '.cm-activeLine': { backgroundColor: 'color-mix(in oklab, var(--muted) 50%, transparent)' },
+    '.cm-gutters': {
+        paddingRight: '0.5rem',
+        color: 'var(--muted-foreground)',
+        backgroundColor: 'var(--background)',
+        border: 'none',
+    },
+    '.cm-activeLineGutter': { color: 'var(--foreground)', backgroundColor: 'transparent' },
+    '&.cm-focused .cm-matchingBracket': { backgroundColor: 'var(--selected-hover)' },
+});
 
-function languageExtension(fileName: string) {
+// CodeMirror's default highlighting with the theme's tokens for its colors, so it follows light and dark. Its tags come
+// from a package Drive doesn't depend on, so its rules are kept and only their colors change.
+const TOKEN_FOR_COLOR: Record<string, string> = {
+    '#708': 'var(--destructive)',
+    '#219': 'var(--link)',
+    '#164': 'var(--link)',
+    '#a11': 'var(--success)',
+    '#e40': 'var(--success)',
+    '#256': 'var(--link)',
+    '#940': 'var(--muted-foreground)',
+    '#404740': 'var(--muted-foreground)',
+    '#f00': 'var(--destructive)',
+};
+
+const eigenHighlightStyle = HighlightStyle.define(
+    defaultHighlightStyle.specs.map((spec) =>
+        typeof spec.color === 'string' ? { ...spec, color: TOKEN_FOR_COLOR[spec.color] ?? 'var(--foreground)' } : spec,
+    ),
+);
+
+function languageFor(fileName: string) {
     switch (fileName.slice(fileName.lastIndexOf('.')).toLowerCase()) {
         case '.json':
             return json();
@@ -195,7 +215,7 @@ function languageExtension(fileName: string) {
             return css();
         case '.md':
         case '.markdown':
-            return markdown();
+            return yamlFrontmatter({ content: markdown() });
         case '.js':
         case '.mjs':
         case '.cjs':
