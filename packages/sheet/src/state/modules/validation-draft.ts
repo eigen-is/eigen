@@ -7,6 +7,7 @@ import { dateSerial } from '@workspace/formula/text';
 import { isCalendarDay } from '@workspace/lib/date';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { isValueCondition } from '@workspace/lib/sheets';
+import { MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
 import type { Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { isEqual } from 'es-toolkit';
 import { isRealNull } from '../../engine/validation';
@@ -87,7 +88,7 @@ export function cellOptions(ctx: RuleSheet, ranges: readonly Rect[]): string[] {
         // Row by row, as a person reads them: the book walks its cells a column at a time.
         for (const { r, c } of held.sort(byRow)) {
             const text = sheet.display(r, c);
-            if (!isRealNull(text) && !text.includes(',')) options.add(text);
+            if (!isRealNull(text) && !text.includes(',') && text.length <= MAX_SHORT_TEXT) options.add(text);
             if (options.size === MAX_OPTIONS) return [...options];
         }
     }

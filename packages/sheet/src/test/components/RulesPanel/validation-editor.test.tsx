@@ -223,6 +223,14 @@ test('pasted lines become options where the caret is, and one line pastes as tex
     expect(focused()).toBe('Option 3');
 });
 
+test('a pasted line longer than an option may be is cut to fit', async () => {
+    const panel = await mount();
+    await panel.dragCells([1, 2], [5, 2]);
+    await type('Option 1', '');
+    await panel.paste('Option 1', `${'x'.repeat(MAX_SHORT_TEXT + 5)}\nShort`);
+    expect(panel.options()).toEqual(['x'.repeat(MAX_SHORT_TEXT), 'Short', 'Done']);
+});
+
 test('the options are edited by the keyboard alone, and the focus stays in them', async () => {
     const panel = await mount();
     await panel.dragCells([1, 2], [6, 2]);

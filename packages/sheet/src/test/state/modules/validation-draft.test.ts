@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { dateSerial } from '@workspace/formula/text';
 import type { DataValidationRule } from '@workspace/lib/sheets';
+import { MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
 import type { Rect, Scalar, ValidationRecord } from '@workspace/lib/sheets/ops';
 import type { ValidationDraft } from '../../../state/modules/validation-draft';
 import {
@@ -243,6 +244,11 @@ describe('the options of a new rule', () => {
             ...PLAIN,
         });
         expect(newValidationDraft(ctx, 'foo').options).toEqual([]);
+    });
+
+    test('leave out a text longer than an option may be', () => {
+        const ctx = context({ cells: { A1: 'Open', A2: 'x'.repeat(MAX_SHORT_TEXT + 1), A3: 'Done' } });
+        expect(cellOptions(ctx, [COLUMN])).toEqual(['Open', 'Done']);
     });
 
     test('stop at 50', () => {

@@ -5,6 +5,7 @@
 // once Done was pressed.
 
 import { MAX_LIST_OPTIONS, MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
+import { truncateText } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { Field, FieldDescription, FieldError, FieldTitle } from '@workspace/ui/components/field';
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
@@ -139,10 +140,10 @@ export function OptionsField({ options, several, onChange, problem, filledIn }: 
     );
 }
 
-// The lines of a text that hold one.
+// The lines of a text that hold one, each cut to the length of an option, as a typed one is.
 function textLines(text: string): string[] {
     return text
         .split(/[\r\n]+/)
-        .map((line) => line.trim())
+        .map((line) => truncateText(line.trim(), MAX_SHORT_TEXT))
         .filter((line) => line !== '');
 }
