@@ -1,13 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
-import { rowsWrittenBy } from '../db-test-helpers';
-
-function migrateUpTo(db: Database, version: number) {
-    for (const m of COMMENT_INDEX_DB_CONFIG.migrations) {
-        if (m.version <= version) m.up(db);
-    }
-}
+import { migrateUpTo, rowsWrittenBy } from '../db-test-helpers';
 
 function ftsMatch(db: Database, term: string): string | undefined {
     return db
@@ -20,7 +14,7 @@ function ftsMatch(db: Database, term: string): string | undefined {
 describe('comment-db v3 migration', () => {
     test('adds recentText + comments_fts and backfills from lastMessageSnippet', () => {
         const db = new Database(':memory:');
-        migrateUpTo(db, 2);
+        migrateUpTo(db, COMMENT_INDEX_DB_CONFIG, 2);
         db.exec(
             "INSERT INTO comments (chatName, lastMessageSnippet) VALUES ('legacy.eigenchat', 'hello pineapple world');",
         );

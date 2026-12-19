@@ -1,13 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
-import { rowsWrittenBy } from '../db-test-helpers';
-
-function migrateUpTo(db: Database, version: number) {
-    for (const m of COMMENT_INDEX_DB_CONFIG.migrations) {
-        if (m.version <= version) m.up(db);
-    }
-}
+import { migrateUpTo, rowsWrittenBy } from '../db-test-helpers';
 
 function ftsMatch(db: Database, term: string): string | undefined {
     return db
@@ -27,7 +21,7 @@ function columnNames(db: Database): string[] {
 describe('comment-db v4 migration', () => {
     test('adds only the assignee column to an existing v3 database', () => {
         const db = new Database(':memory:');
-        migrateUpTo(db, 3);
+        migrateUpTo(db, COMMENT_INDEX_DB_CONFIG, 3);
         db.exec("INSERT INTO comments (chatName) VALUES ('legacy.eigenchat');");
 
         for (const m of COMMENT_INDEX_DB_CONFIG.migrations) if (m.version === 4) m.up(db);
@@ -58,7 +52,7 @@ describe('comment-db v5 migration', () => {
     test('heals a database stamped v4 without title (the amended-migration incident)', () => {
         // Exactly the state a dev server left behind after running assignee-only v4.
         const db = new Database(':memory:');
-        migrateUpTo(db, 4);
+        migrateUpTo(db, COMMENT_INDEX_DB_CONFIG, 4);
         db.exec("INSERT INTO comments (chatName, assignee) VALUES ('board.eigenchat', 'bob@test.eigen.is');");
         expect(columnNames(db)).not.toContain('title');
 
