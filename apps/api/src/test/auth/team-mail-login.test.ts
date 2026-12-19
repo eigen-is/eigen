@@ -23,6 +23,7 @@ import {
     freshIp,
     getTestContext,
     newDomain,
+    removeMember,
 } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
 
@@ -150,13 +151,7 @@ describe('Signing a mail app in to a team mailbox', () => {
         const fay = await teammate('fay');
         const { key } = await appPasswordOf(fay);
         expect(await statusOf(key)).toBe(200);
-        await assertJson(
-            await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', {
-                teamId,
-                userId: fay.id,
-                organizationId: getPublicConfig().orgId,
-            }),
-        );
+        await removeMember(ctx, teamId, fay.id);
         expect(await statusOf(key)).toBe(401);
         expect(await statusOf(key, fay.email)).toBe(200);
     });

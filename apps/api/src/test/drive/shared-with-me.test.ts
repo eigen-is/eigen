@@ -21,6 +21,7 @@ import {
     firstMountId,
     freshUser,
     getTestContext,
+    removeMember,
 } from '../setup';
 
 const MOUNT = 'default';
@@ -291,12 +292,7 @@ describe('Shared with me and the drives a user is in', () => {
         const shared = [`${ctx.alice.user.name} shared a file`];
         expect(await listedAndBell(member.sessionToken, member.id, file.name)).toEqual([true, shared]);
 
-        const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, userId: member.id, organizationId: getPublicConfig().orgId }),
-        });
-        await assertJson(removed);
+        await removeMember(ctx, teamId, member.id);
         await drainHomeDeliveries();
 
         expect(await listedAndBell(member.sessionToken, member.id, file.name)).toEqual([true, shared]);

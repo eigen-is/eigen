@@ -16,6 +16,7 @@ import {
     drivePut,
     driveUpload,
     getTestContext,
+    removeMember,
     TEST_PNG_BYTES,
 } from '../setup';
 
@@ -526,13 +527,7 @@ describe('Team Drive Security Edge Cases', () => {
 
     test('removing team member revokes team drive access', async () => {
         // Remove bob from team
-        await assertJson(
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: ctx.bob.user.id, organizationId: orgId }),
-            }),
-        );
+        await removeMember(ctx, teamId, ctx.bob.user.id);
 
         // Bob can no longer access team drive
         const res = await authedRequest(ctx.bob.user.sessionToken, `/drive/${teamOwner}/${teamMountId}/root`);
@@ -895,13 +890,7 @@ describe('Team ACL Edge Cases with Personal Drives', () => {
         expect(bobRead.canRead).toBe(true);
 
         // Remove bob from team
-        await assertJson(
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: ctx.bob.user.id, organizationId: orgId }),
-            }),
-        );
+        await removeMember(ctx, teamId, ctx.bob.user.id);
 
         // Bob should still have read access via individual ACL
         const bobReadAfter = await driveGetPermission(
@@ -1017,13 +1006,7 @@ describe('Team ACL Edge Cases with Personal Drives', () => {
             expect(bobWriteA.canWrite).toBe(true);
 
             // Remove Bob from team
-            await assertJson(
-                await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ teamId, userId: ctx.bob.user.id, organizationId: orgId }),
-                }),
-            );
+            await removeMember(ctx, teamId, ctx.bob.user.id);
 
             // Bob should lose access to A
             const bobWriteAAfter = await driveGetPermission(

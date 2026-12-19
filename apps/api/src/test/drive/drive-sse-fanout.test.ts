@@ -15,8 +15,6 @@ import type { SSECollector, TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
-    assertJson,
-    authedRequest,
     chatPost,
     collectSSE,
     createTeam,
@@ -30,6 +28,7 @@ import {
     firstMountId,
     freshUser,
     getTestContext,
+    removeMember,
 } from '../setup';
 import { eventually } from '../wait-test-helpers';
 
@@ -76,13 +75,7 @@ beforeAll(async () => {
     await addTeamMount(ctx, teamId, 'SSE Fanout Drive');
     teamMountId = await firstMountId(ctx.alice.user.sessionToken, teamOwner);
     teamRoot = await driveGet(ctx.alice.user.sessionToken, teamOwner, teamMountId, 'root');
-    await assertJson(
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, userId: exMember.id, organizationId: orgId }),
-        }),
-    );
+    await removeMember(ctx, teamId, exMember.id);
 });
 
 afterAll(() => sent.mockRestore());
