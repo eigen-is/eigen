@@ -290,7 +290,7 @@ describe('eigensheets preview (charts)', () => {
                         width: 400,
                         height: 300,
                         ...newChartSpecParts({
-                            ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+                            ...sampleChartSpec('column'),
                             title: { text: 'Scores' },
                             series: { 's-1': { ...DEFAULT_CHART_SERIES_STYLE, color: '#2a78d6' } },
                             data: {
@@ -333,7 +333,7 @@ describe('eigensheets preview (charts)', () => {
                     y,
                     width: 400,
                     height: 300,
-                    ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
+                    ...newChartSpecParts(sampleChartSpec('column')),
                 },
             },
         },
@@ -358,7 +358,7 @@ describe('eigensheets preview (charts)', () => {
         const charts: Record<string, ChartRecord> = {};
         const orders = generateNKeysBetween(null, null, MAX_PREVIEW_FLOATING);
         for (let i = 0; i < MAX_PREVIEW_FLOATING; i++) {
-            const spec = sampleChartSpec({ type: 'line', orientation: 'vertical' });
+            const spec = sampleChartSpec('line');
             charts[`c${i}`] = {
                 index: orders[i],
                 x: 0,

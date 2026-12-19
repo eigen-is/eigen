@@ -15,13 +15,13 @@ export function inlineData(seriesCount: number, pointCount: number): InlineChart
 
 // The sample, its series styled automatic for whatever data the patch gives it.
 export function chart(patch: Partial<ChartSpec> = {}): ChartSpec {
-    const sample = sampleChartSpec({ type: 'column', orientation: 'vertical' });
+    const sample = sampleChartSpec('column');
     return { ...sample, series: defaultChartSpec('column', patch.data ?? sample.data).series, ...patch };
 }
 
 // A raw stored object, so a test can write what the type forbids.
 export function stored(patch: Record<string, unknown>): string {
-    return JSON.stringify({ ...sampleChartSpec({ type: 'column', orientation: 'vertical' }), ...patch });
+    return JSON.stringify({ ...sampleChartSpec('column'), ...patch });
 }
 
 export const rangeData: RangeChartData = {

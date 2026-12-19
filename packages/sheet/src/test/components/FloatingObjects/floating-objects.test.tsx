@@ -32,7 +32,7 @@ const chart: ChartRecord = {
     width: 300,
     height: 200,
     ...newChartSpecParts({
-        ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+        ...sampleChartSpec('column'),
         data: {
             source: 'inline',
             categories: ['A', 'B'],

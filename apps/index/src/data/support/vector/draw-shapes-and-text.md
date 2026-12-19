@@ -6,7 +6,7 @@ category: Editing
 tags: [vector, drawing, shapes, text, images, charts]
 related: [vector/get-started, vector/connect-with-arrows, vector/style-objects]
 order: 20
-updated: 2026-12-13
+updated: 2026-12-18
 ---
 
 You build a drawing by placing objects on the canvas. Pick a tool, then click or drag to add a shape, a freehand line, a text box, or an image. Charts come from the **Insert** menu.
@@ -48,10 +48,12 @@ You can also drag image files from your desktop onto the canvas. Vector places e
 
 ## Add a chart
 
-1. Open the **Insert** menu and choose **Chart**, then **Bar**, **Column**, **Line**, **Area**, or **Pie**.
+1. Open the **Insert** menu and choose **Chart**, then **Bar**, **Column**, **Line**, **Area**, **Combo**, or **Pie**.
 2. The chart appears in the middle of your view with sample data.
 
 With the chart selected, the properties panel sets its **Type**, **Title**, **Legend**, axes, and the color of each series.
+
+To show one series as a line among columns, or on an axis of its own, see [Combine columns, lines, and areas](/support/sheets/add-a-chart#combine-columns-lines-and-areas). The steps are the same here.
 
 ### Edit the numbers
 

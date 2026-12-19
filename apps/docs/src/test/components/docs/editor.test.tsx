@@ -1483,7 +1483,7 @@ function writeChart() {
     const paragraph = new Y.XmlElement('paragraph');
     const chart = new Y.XmlElement('chart');
     const parts = newChartSpecParts({
-        ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+        ...sampleChartSpec('column'),
         title: { text: 'Light / dark' },
     });
     for (const [key, text] of Object.entries(parts)) chart.setAttribute(key, text);

@@ -6,6 +6,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Added
 
+- **Combo charts** — in Docs, Sheets, Slides and Vector, pick **Combo** as a chart's type to mix columns, lines and areas. A series can have its own axis on the right. Excel, Word and PowerPoint charts of this kind come in and go out
+- **Points and smooth lines in charts** — a line in a chart can show a dot on each value and be drawn as a curve
 - **Quick preview of a board** — select a Stickies board in Drive and press Space to see its columns and cards. Drive's details show them too
 
 ### Fixed

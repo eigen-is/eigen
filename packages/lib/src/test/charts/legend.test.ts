@@ -48,13 +48,36 @@ describe('legend', () => {
         expect(rects(out, 'bar').map((bar) => bar.fill)).toEqual(colors.map((color) => solidFill(color, 'hachure')));
     });
 
-    test("a line chart's swatches take the series fill style too, unfilled ones outlined at the series width", () => {
+    test('a line shows as a stroke in its color and width, as wide as the square every other type shows', () => {
+        const line = { smooth: false, widthPx: 4 };
+        const styles = { 's-2': style({ type: 'line' }), 's-3': style({ type: 'line', line, color: '#123456' }) };
         const look = { seriesFillStyle: 'none', seriesStrokeWidth: 3 } as const;
-        const swatches = rects(layout('line', { legend: { position: 'top' } }, { look }), 'legend');
-        expect(swatches.length).toBeGreaterThan(1);
-        expect(swatches.map((swatch) => [swatch.fill, swatch.strokeColor, swatch.strokeWidth])).toEqual(
-            swatches.map((_, i) => [serializeFill(TRANSPARENT_FILL), chartColor(i), 3]),
-        );
+        const out = layout('column', { legend: { position: 'top' }, series: styles }, { look });
+        const [square] = rects(out, 'legend');
+        expect([square.fill, square.strokeColor]).toEqual([serializeFill(TRANSPARENT_FILL), chartColor(0)]);
+        const strokes = lines(out, 'legend');
+        expect(strokes.map(({ strokeColor, strokeWidth }) => [strokeColor, strokeWidth])).toEqual([
+            [chartColor(1), 3],
+            ['#123456', 4],
+        ]);
+        for (const stroke of strokes) {
+            expect(stroke.width).toBeCloseTo(square.width, 6);
+            expect(stroke.height).toBe(0);
+            expect(stroke.y).toBeCloseTo(square.y + square.height / 2, 6);
+        }
+    });
+
+    test('a marker shows on its stroke, or alone without a line, and a line with neither leaves its place empty', () => {
+        const entry = (widthPx: number | null, visible: boolean) => {
+            const shown = style({ line: { smooth: false, widthPx }, marker: { visible } });
+            const out = layout('line', { legend: { position: 'top' }, series: { 's-1': shown } });
+            const own = out.shapes.filter(({ id }) => /^c1:legend:0(:|$)/.test(id));
+            return { types: own.map(({ type }) => type), x: out.labels.find(({ text }) => text === 'Sun')?.x };
+        };
+        const both = entry(null, true);
+        expect(both.types).toEqual(['line', 'ellipse']);
+        expect(entry(0, true)).toEqual({ ...both, types: ['ellipse'] });
+        expect(entry(0, false)).toEqual({ ...both, types: [] });
     });
 
     test('a wide legend wraps into rows that stay inside the box', () => {
@@ -95,7 +118,7 @@ describe('legend', () => {
     // The layout never reaches this, since a frame this short draws "Chart too small" instead of a plot.
     test('a side legend in a frame shorter than one line keeps no entry', () => {
         const ctx = chartContext({ id: 'c', width: 400, height: 300, look: LOOK }, 'Inter');
-        const items = [0, 1, 2].map((i) => ({ name: `S${i}`, color: chartColor(i) }));
+        const items = [0, 1, 2].map((i) => ({ name: `S${i}`, color: chartColor(i), line: null }));
         const frame = { left: 0, top: 0, right: 400, bottom: ctx.lineHeight / 2 };
         for (const position of ['left', 'right'] as const) {
             ctx.labels = [];

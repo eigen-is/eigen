@@ -10,7 +10,6 @@ import { parsePoints } from '../../vector/points';
 import type { VectorLinearElement, VectorRectangleElement } from '../../vector/types';
 import type { AxisPatch, SpecPatch } from './layout-fixtures';
 import {
-    BAR,
     LOOK,
     labelBounds,
     labeled,
@@ -21,7 +20,6 @@ import {
     ofPart,
     overlaps,
     plots,
-    preset,
     rects,
     SIZES,
     sampleData,
@@ -55,7 +53,7 @@ describe('column and bar', () => {
         expect(down?.y).toBeCloseTo(baseline.y);
         expect(up && up.y + up.height).toBeCloseTo(baseline.y);
 
-        const bar = layout(BAR, {}, { data });
+        const bar = layout('bar', {}, { data });
         const axis = lines(bar, 'baseline')[0];
         const left = rects(bar, 'bar').find((shape) => shape.id === 'c1:bar:1:1');
         const right = rects(bar, 'bar').find((shape) => shape.id === 'c1:bar:0:1');
@@ -70,7 +68,7 @@ describe('column and bar', () => {
             categories: ['A', 'B', 'C', 'D'],
             series: [series('S1', [3, 5, 2, 4]), series('S2', [1, 2, 3, 4]), series('S3', [4, 3, 2, 1])],
         };
-        for (const type of ['column', BAR] as const) {
+        for (const type of ['column', 'bar'] as const) {
             for (const stacking of ['none', 'stacked'] as const) {
                 for (const chartData of [data, three]) {
                     const out = layout(type, { plots: plots(stacking) }, { data: chartData });
@@ -95,12 +93,12 @@ describe('column and bar', () => {
     });
 
     test('bars run top to bottom in category order', () => {
-        const bars = rects(layout(BAR, {}, { data }), 'bar').filter((bar) => bar.id.startsWith('c1:bar:0:'));
+        const bars = rects(layout('bar', {}, { data }), 'bar').filter((bar) => bar.id.startsWith('c1:bar:0:'));
         expect(bars.map((bar) => bar.y)).toEqual([...bars.map((bar) => bar.y)].sort((x, y) => x - y));
     });
 
     test('stacked: positives and negatives stack apart, each top at its sum', () => {
-        for (const type of ['column', BAR] as const) {
+        for (const type of ['column', 'bar'] as const) {
             const out = layout(type, { plots: plots('stacked') }, { data });
             const bars = rects(out, 'bar');
             const along = (bar: VectorRectangleElement) => (type === 'column' ? bar.height : bar.width);
@@ -133,7 +131,7 @@ describe('column and bar', () => {
             categories: ['A', 'B'],
             series: [series('S1', [10, 1]), series('S2', [30, 3])],
         };
-        for (const type of ['column', BAR] as const) {
+        for (const type of ['column', 'bar'] as const) {
             const out = layout(type, { plots: plots('percent') }, { data: shares });
             const bars = rects(out, 'bar');
             const along = (bar: VectorRectangleElement) => (type === 'column' ? bar.height : bar.width);
@@ -178,7 +176,7 @@ describe('column and bar', () => {
             categories: ['A', 'B', 'C'],
             series: [series('S1', [0, 10, null]), series('S2', [0, 30, null])],
         };
-        for (const type of ['column', BAR] as const) {
+        for (const type of ['column', 'bar'] as const) {
             const out = layout(type, { plots: plots('percent') }, { data: zero });
             const ids = rects(out, 'bar').map((bar) => bar.id);
             expect(ids).toEqual(['c1:bar:0:1', 'c1:bar:1:1']);
@@ -216,9 +214,9 @@ describe('column and bar', () => {
     // axis the layout tries, so those calls count the tick work; past the budget the spy throws.
     test.each([
         ['column', 600, 1e6],
-        [BAR, 1e6, 600],
+        ['bar', 1e6, 600],
         ['column', 600, 1e9],
-        [BAR, 1e9, 600],
+        ['bar', 1e9, 600],
         ['line', 1e9, 1e9],
     ] as const)('a %o at %d × %d lays out in bounded work', (type, width, height) => {
         let calls = 0;
@@ -230,7 +228,7 @@ describe('column and bar', () => {
         try {
             const out = layoutChart({
                 id: 'c1',
-                spec: sampleChartSpec(preset(type)),
+                spec: sampleChartSpec(type),
                 data: sampleData(type),
                 width,
                 height,
@@ -247,7 +245,7 @@ describe('column and bar', () => {
     test("a bar chart's value labels drop ticks until they stop touching", () => {
         const wide: ChartData = { categories: ['A', 'B'], series: [series('S', [123456789, -987654321])] };
         for (const width of [240, 320, 480, 640, 1200]) {
-            const out = layout(BAR, { title: { text: '' }, legend: { position: 'none' } }, { data: wide, width });
+            const out = layout('bar', { title: { text: '' }, legend: { position: 'none' } }, { data: wide, width });
             const ticks = out.labels.filter((label) => label.anchor === 'middle').map(labelBounds);
             expect(ticks.length).toBeGreaterThanOrEqual(2);
             for (let i = 1; i < ticks.length; i++) expect(overlaps(ticks[i - 1], ticks[i])).toBe(false);
@@ -259,7 +257,7 @@ describe('column and bar', () => {
     test('value labels never touch, even at the fewest ticks', () => {
         const isTick = (label: ChartLabel) => label.rotate === 0 && /^-?[\d,]+$/.test(label.text);
         const untitled: SpecPatch = { ...UNTITLED, title: { text: '' } };
-        const narrow = layout(BAR, untitled, {
+        const narrow = layout('bar', untitled, {
             data: { categories: ['North', 'South', 'East'], series: [series('Revenue', [12.5e6, 38e6, -15e6])] },
             width: 200,
             height: 220,
@@ -287,15 +285,7 @@ describe('column and bar', () => {
     });
 
     test("the caller's source format draws the ticks of an axis without a format of its own", () => {
-        const out = layoutChart({
-            id: 'c1',
-            spec: sampleChartSpec({ type: 'column', orientation: 'vertical' }),
-            data: data,
-            width: 640,
-            height: 400,
-            look: LOOK,
-            sourceFormat: '0.0" u"',
-        });
+        const out = layout('column', {}, { data, sourceFormats: { y: '0.0" u"' } });
         expect(out.labels.some((label) => /^-?\d+\.0 u$/.test(label.text))).toBe(true);
     });
 });
@@ -358,7 +348,7 @@ describe('category labels', () => {
     });
 
     test('bar charts ellipsize long category names in the left column', () => {
-        const out = layout(BAR, {}, { data });
+        const out = layout('bar', {}, { data });
         const names = out.labels.filter((label) => label.anchor === 'end' && label.text.startsWith('A '));
         expect(names.length).toBeGreaterThan(0);
         expect(names.every((label) => label.rotate === 0)).toBe(true);
@@ -387,7 +377,7 @@ describe('category labels', () => {
             ],
         };
         for (const legend of ['none', 'top'] as const) {
-            const out = layout(BAR, { ...UNTITLED, legend: { position: legend } }, { data });
+            const out = layout('bar', { ...UNTITLED, legend: { position: legend } }, { data });
             const above = out.labels.filter((label) => label.bold || label.anchor === 'start').map(labelBounds);
             const ticks = out.labels.filter((label) => label.anchor === 'middle' && !label.bold).map(labelBounds);
             const names = out.labels.filter((label) => label.anchor === 'end').map(labelBounds);
@@ -420,7 +410,7 @@ describe('axes', () => {
     const isTick = (text: string) => /^-?[\d,.]+$/.test(text);
 
     test('a hidden category axis draws no names and no baseline, and the plot takes its room', () => {
-        for (const type of ['column', BAR] as const) {
+        for (const type of ['column', 'bar'] as const) {
             const shown = layout(type, {}, { data });
             const hidden = layout(type, axes({ x: { visible: false } }), { data });
             expect(texts(shown)).toContain('A');
@@ -437,7 +427,7 @@ describe('axes', () => {
 
     test('a hidden category axis keeps the gridline at zero, as Office keeps its 0 line, and gridlines off draw none', () => {
         const signed = { ...data, series: [series('S1', [-10, 20, 30, 40]), series('S2', [5, 15, 25, 35])] };
-        for (const type of ['column', BAR] as const) {
+        for (const type of ['column', 'bar'] as const) {
             const zero = (out: ChartLayout) => {
                 const positive = bar(out, 0, 1);
                 return type === 'column' ? positive.y + positive.height : positive.x;
@@ -471,7 +461,7 @@ describe('axes', () => {
     });
 
     test('a hidden value axis draws no tick labels, keeps its gridlines, and the plot takes its room', () => {
-        for (const type of ['column', BAR] as const) {
+        for (const type of ['column', 'bar'] as const) {
             const shown = layout(type, {}, { data });
             const hidden = layout(type, axes({ y: { visible: false } }), { data });
             expect(texts(shown).some(isTick)).toBe(true);
@@ -500,19 +490,19 @@ describe('axes', () => {
     });
 
     test("a bar chart runs Google's way by default: the first category on top, its first series topmost", () => {
-        const out = layout(BAR, {}, { data });
+        const out = layout('bar', {}, { data });
         expect(bar(out, 0, 0).y).toBeLessThan(bar(out, 0, 3).y);
         expect(bar(out, 0, 0).y).toBeLessThan(bar(out, 1, 0).y);
     });
 
     test("a bar chart stored minMax runs up from the bottom, each first series lowest in its band, as Excel's", () => {
-        const out = layout(BAR, axes({ x: { scale: { reversed: false } } }), { data });
+        const out = layout('bar', axes({ x: { scale: { reversed: false } } }), { data });
         expect(bar(out, 0, 0).y).toBeGreaterThan(bar(out, 0, 3).y);
         expect(bar(out, 0, 0).y).toBeGreaterThan(bar(out, 1, 0).y);
         const name = (text: string) => out.labels.find((label) => label.text === text)?.y ?? Number.NaN;
         expect(name('A')).toBeGreaterThan(name('D'));
-        const maxMin = layout(BAR, axes({ x: { scale: { reversed: true } } }), { data });
-        expect(maxMin).toEqual(layout(BAR, axes({}), { data }));
+        const maxMin = layout('bar', axes({ x: { scale: { reversed: true } } }), { data });
+        expect(maxMin).toEqual(layout('bar', axes({}), { data }));
     });
 
     test('a reversed column or line chart runs right to left', () => {
@@ -527,9 +517,9 @@ describe('axes', () => {
     });
 
     test('hidden and reversed axes stay inside the box at every size', () => {
-        for (const type of [...CHART_TYPES, BAR]) {
+        for (const type of [...CHART_TYPES, 'bar'] as const) {
             for (const [width, height] of SIZES) {
-                const reversed = type !== BAR;
+                const reversed = type !== 'bar';
                 const spec = axes({ x: { visible: false, scale: { reversed } }, y: { visible: false } });
                 const out = layout(type, spec, { width, height });
                 for (const n of numbersIn(out)) expect(Number.isFinite(n)).toBe(true);
@@ -601,7 +591,11 @@ describe('line', () => {
     });
 
     test('smooth draws round, markers are ellipses in the series color', () => {
-        const out = lineOf('span', { color: '#1baf7a', marker: { visible: true }, line: { smooth: true } });
+        const out = lineOf('span', {
+            color: '#1baf7a',
+            marker: { visible: true },
+            line: { smooth: true, widthPx: null },
+        });
         expect(lines(out, 'line')[0].roundness).toBe('round');
         expect(lines(out, 'line')[0].strokeColor).toBe('#1baf7a');
         expect(
@@ -622,7 +616,7 @@ describe('edge cases', () => {
     const small = { width: 400, height: 300 };
 
     test('a span too small for a tick step lays out as a zero span, every number finite', () => {
-        for (const type of ['column', BAR, 'line'] as const) {
+        for (const type of ['column', 'bar', 'line'] as const) {
             const out = layout(type, {}, { ...small, data: one([1e-310, 2e-310]) });
             for (const n of numbersIn(out)) expect(Number.isFinite(n)).toBe(true);
             expect(ofPart(out, 'baseline')).toHaveLength(1);
@@ -649,7 +643,7 @@ describe('edge cases', () => {
     });
 
     test('a huge value still draws a plot', () => {
-        for (const type of ['column', BAR] as const) {
+        for (const type of ['column', 'bar'] as const) {
             const out = layout(type, {}, { ...small, data: one([1e100]) });
             expect(out.labels.map((label) => label.text)).not.toContain('Chart too small');
             expect(rects(out, 'bar')).toHaveLength(1);
@@ -702,7 +696,7 @@ describe('edge cases', () => {
     });
 
     test('all zeros draw axes from 0 to 1 with flat marks', () => {
-        for (const type of ['column', BAR, 'line'] as const) {
+        for (const type of ['column', 'bar', 'line'] as const) {
             const out = layout(type, {}, { data: one([0, 0, 0]) });
             for (const n of numbersIn(out)) expect(Number.isFinite(n)).toBe(true);
             const ticks = out.labels
@@ -751,7 +745,7 @@ describe('edge cases', () => {
     });
 
     test('a 100% stack holds at the edges: denormals, no data and the tick cap', () => {
-        for (const type of ['column', BAR] as const) {
+        for (const type of ['column', 'bar'] as const) {
             const tiny = layout(type, { plots: plots('percent') }, { ...small, data: one([1e-310, 2e-310]) });
             for (const n of numbersIn(tiny)) expect(Number.isFinite(n)).toBe(true);
             const ticks = tiny.labels.map((label) => label.text).filter((text) => text.endsWith('%'));
@@ -777,7 +771,7 @@ describe('edge cases', () => {
                 ),
             ),
         };
-        for (const type of ['column', BAR] as const) {
+        for (const type of ['column', 'bar'] as const) {
             for (const look of [
                 { seriesFillStyle: 'cross-hatch', seriesStrokeWidth: 2, roughness: 0 },
                 { seriesFillStyle: 'none', seriesStrokeWidth: 4, roughness: 1 },
@@ -856,7 +850,7 @@ describe('data labels', () => {
     });
 
     test('a clustered bar labels right of its end and a negative one left of it, inside the box', () => {
-        const out = layout(BAR, on, big);
+        const out = layout('bar', on, big);
         const right = bar(out, '0:1');
         const label = textOf(out, '45.6');
         expect(label.anchor).toBe('start');
@@ -891,7 +885,7 @@ describe('data labels', () => {
             series: [series('S1', [30.5, 100.5]), series('S2', [60.5, 1.5]), series('S3', [9.5, 100.5])],
         };
         for (const stacking of ['stacked', 'percent'] as const) {
-            for (const type of ['column', BAR] as const) {
+            for (const type of ['column', 'bar'] as const) {
                 const out = layout(
                     type,
                     { ...bare, plots: plots(stacking), series: labeled(stack) },
@@ -972,9 +966,9 @@ describe('data labels', () => {
         ] as const) {
             const patch: SpecPatch = { axes: { x: {}, y: { labels: { format } } } };
             const options = { data: wide, width, height };
-            const off = layout(BAR, patch, options);
+            const off = layout('bar', patch, options);
             expect(has(off, CHART_MESSAGES.tooSmall)).toBe(false);
-            expect(layout(BAR, { ...patch, series: labeled(wide) }, options)).toEqual(off);
+            expect(layout('bar', { ...patch, series: labeled(wide) }, options)).toEqual(off);
         }
     });
 
@@ -986,10 +980,12 @@ describe('data labels', () => {
             series: labeled(stack),
             axes: { x: {}, y: { labels: { format: '0.0%' } } },
         };
-        for (const type of ['column', BAR] as const) {
+        for (const type of ['column', 'bar'] as const) {
             const general = layout(type, patch, { ...big, data: stack });
             expect([has(general, '1234'), has(general, '123400.0%')]).toEqual([true, false]);
-            expect(has(layout(type, patch, { ...big, data: stack, sourceFormat: '#,##0' }), '1,234')).toBe(true);
+            expect(has(layout(type, patch, { ...big, data: stack, sourceFormats: { y: '#,##0' } }), '1,234')).toBe(
+                true,
+            );
         }
     });
 
@@ -1014,7 +1010,7 @@ describe('data labels', () => {
 
 describe('the look on a plot', () => {
     test('the gridlines and the baseline draw in the axis color, width and style, never the border', () => {
-        for (const type of ['column', BAR, 'line'] as const) {
+        for (const type of ['column', 'bar', 'line'] as const) {
             const look = { axisColor: '#336699', axisWidth: 3, axisStyle: 'dotted', strokeColor: '#ff0000' } as const;
             const out = layout(type, {}, { look: { ...look, strokeWidth: 7, strokeStyle: 'dashed' } });
             const rules = [...lines(out, 'gridline'), ...lines(out, 'baseline')];
@@ -1030,7 +1026,7 @@ describe('the look on a plot', () => {
     });
 
     test.each(['none', 'hachure'] as const)('%s bars are outlined in their color at the series width', (style) => {
-        for (const type of ['column', BAR] as const) {
+        for (const type of ['column', 'bar'] as const) {
             const bars = rects(layout(type, {}, { look: { seriesFillStyle: style, seriesStrokeWidth: 2.5 } }), 'bar');
             expect(bars.length).toBeGreaterThan(3);
             for (const bar of bars) {
@@ -1244,7 +1240,10 @@ describe('area', () => {
 
     test('an area draws no markers and no smooth line, whatever its series say', () => {
         const styles = Object.fromEntries(
-            data.series.map(({ id }) => [id, style({ marker: { visible: true }, line: { smooth: true } })]),
+            data.series.map(({ id }) => [
+                id,
+                style({ marker: { visible: true }, line: { smooth: true, widthPx: null } }),
+            ]),
         );
         const out = layout('area', { ...bare, series: styles }, { data });
         expect(ofPart(out, 'marker')).toEqual([]);

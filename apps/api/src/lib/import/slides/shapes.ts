@@ -449,8 +449,10 @@ function readGraphicFrame(walk: Walk, shape: XmlElement, { box, xfrm }: Placed, 
     }
     const chart =
         kind === 'chart' && data ? frameChart(walk.deck, walk.part, data, walk.inheritance.theme.colors) : undefined;
-    if (chart && 'parts' in chart) push(walk, { type: 'chart', ...box, ...chart.look, ...chart.parts });
-    else droppedBox(walk, shape, kind, box, chart && droppedChart(chart.unsupported));
+    if (chart && 'parts' in chart) {
+        if (chart.simplified) walk.deck.lost('charts-simplified', shape);
+        push(walk, { type: 'chart', ...box, ...chart.look, ...chart.parts });
+    } else droppedBox(walk, shape, kind, box, chart && droppedChart(chart.unsupported));
 }
 
 const diagramTexts = cachedBy<null, string[]>();

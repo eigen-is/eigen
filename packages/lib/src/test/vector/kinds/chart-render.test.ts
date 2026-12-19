@@ -21,7 +21,7 @@ import { outlinePath, rectOutline } from '../../../vector/outline';
 import { elementSvg } from '../element-factories';
 
 const RANGE_SPEC: ChartSpec = {
-    ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+    ...sampleChartSpec('column'),
     data: {
         source: 'range',
         categories: { sheetId: 's1', row: [1, 2], column: [0, 0] },
@@ -43,17 +43,17 @@ const RESOLVED: ChartData = {
 // Shares as fractions, ticked every 0.05. A copy from a sheet carries them with their cells' percent format on the
 // value axis.
 const SHARES_SPEC: ChartSpec = {
-    ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+    ...sampleChartSpec('column'),
     data: {
         source: 'inline',
         categories: ['North', 'South'],
         series: [{ id: 's-1', name: 'Share', values: [0.1, 0.25] }],
     },
 };
-const { x: X_AXIS, y: Y_AXIS } = SHARES_SPEC.axes;
+const { y: Y_AXIS } = SHARES_SPEC.axes;
 const PERCENT_SPEC: ChartSpec = {
     ...SHARES_SPEC,
-    axes: { x: X_AXIS, y: { ...Y_AXIS, labels: { ...Y_AXIS.labels, format: '0%' } } },
+    axes: { ...SHARES_SPEC.axes, y: { ...Y_AXIS, labels: { ...Y_AXIS.labels, format: '0%' } } },
 };
 
 const svgOf = (spec: ChartSpec | null, data?: ChartData | 'ref' | 'too-many-points'): string =>
@@ -81,7 +81,7 @@ const textCount = (svg: string): number => svg.split('<text ').length - 1;
 
 describe('renderChartSpecSvg', () => {
     test('an inline spec draws as a standalone svg of the box', () => {
-        const svg = svgOf(sampleChartSpec({ type: 'column', orientation: 'vertical' }));
+        const svg = svgOf(sampleChartSpec('column'));
         expect(
             svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="371" viewBox="0 0 600 371">'),
         ).toBe(true);
@@ -91,7 +91,7 @@ describe('renderChartSpecSvg', () => {
     });
 
     test('each shape draws as its own element would', () => {
-        const spec = sampleChartSpec({ type: 'line', orientation: 'vertical' });
+        const spec = sampleChartSpec('line');
         if (spec.data.source !== 'inline') throw new Error('expected inline data');
         const svg = svgOf(spec);
         const { shapes } = layoutChart({
@@ -141,13 +141,19 @@ describe('renderChartSpecSvg', () => {
     test("the source cells' format draws the ticks of an axis without a format of its own", () => {
         const svg = renderChartSpecSvg({
             id: 'c1',
-            spec: sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+            spec: sampleChartSpec('column'),
             width: 600,
             height: 371,
-            sourceFormat: '0" pts"',
+            sourceFormats: { y: '0" pts"' },
         });
         expect(svg).toContain('>20 pts</text>');
-        const own = renderChartSpecSvg({ id: 'c1', spec: PERCENT_SPEC, width: 600, height: 371, sourceFormat: '0.0' });
+        const own = renderChartSpecSvg({
+            id: 'c1',
+            spec: PERCENT_SPEC,
+            width: 600,
+            height: 371,
+            sourceFormats: { y: '0.0' },
+        });
         expect(own).toContain('>25%</text>');
     });
 
@@ -166,7 +172,13 @@ describe('renderChartSpecSvg', () => {
         expect(svgOf(labelled(PERCENT_SPEC, [0.123, 0.25]))).toContain('>12%</text>');
         const counts = labelled(SHARES_SPEC, [1234, 2345.6]);
         expect(svgOf(counts)).toContain('>2345.6</text>');
-        const source = renderChartSpecSvg({ id: 'c1', spec: counts, width: 600, height: 371, sourceFormat: '#,##0' });
+        const source = renderChartSpecSvg({
+            id: 'c1',
+            spec: counts,
+            width: 600,
+            height: 371,
+            sourceFormats: { y: '#,##0' },
+        });
         expect(source).toContain('>2,346</text>');
         expect(source).toContain('>1,000</text>');
     });
@@ -178,24 +190,20 @@ describe('renderChartSpecSvg', () => {
     });
 
     test('the same input draws the same svg', () => {
-        expect(svgOf(sampleChartSpec({ type: 'pie', orientation: 'vertical' }))).toBe(
-            svgOf(sampleChartSpec({ type: 'pie', orientation: 'vertical' })),
-        );
+        expect(svgOf(sampleChartSpec('pie'))).toBe(svgOf(sampleChartSpec('pie')));
     });
 
     test('the labels draw in the spec font; the placeholder, which has no spec, in Inter', () => {
         const fontsOf = (svg: string) => new Set(Array.from(svg.matchAll(/font-family="([^"]*)"/g), (m) => m[1]));
         const face = (font: string) => new Set([escapeXml(getFontFamily(font))]);
-        expect(fontsOf(svgOf(sampleChartSpec({ type: 'column', orientation: 'vertical' }, 'Source Serif 4')))).toEqual(
-            face('Source Serif 4'),
-        );
+        expect(fontsOf(svgOf(sampleChartSpec('column', 'Source Serif 4')))).toEqual(face('Source Serif 4'));
         const excalifont = { ...RANGE_SPEC, chart: { ...RANGE_SPEC.chart, fontFamily: 'Excalifont' } };
         expect(fontsOf(svgOf(excalifont, 'ref'))).toEqual(face('Excalifont'));
         expect(fontsOf(svgOf(null))).toEqual(face('Inter'));
     });
 
     test('with no look it draws flat: solid marks, no background', () => {
-        const svg = svgOf(sampleChartSpec({ type: 'column', orientation: 'vertical' }));
+        const svg = svgOf(sampleChartSpec('column'));
         expect(svg).toContain(`font-family="${escapeXml(getFontFamily('Inter'))}"`);
         expect(svg).not.toContain(':background');
         // a hatched mark is drawn as stroked sketch lines; a solid one is a filled path
@@ -207,7 +215,7 @@ describe('renderChartSpecSvg', () => {
         const look: ChartLook = { ...FLAT_CHART_LOOK, seriesFillStyle: 'zigzag', roughness: 0 };
         for (const type of ['column', 'pie'] as const) {
             const spec: ChartSpec = {
-                ...sampleChartSpec({ type, orientation: 'vertical' }),
+                ...sampleChartSpec(type),
                 legend: { position: 'top' },
             };
             if (spec.data.source !== 'inline') throw new Error('expected inline data');
@@ -240,7 +248,7 @@ describe('renderChartSpecSvg', () => {
     test('a hatched area fill hatches inside a clip of its polygon and draws no outline of its own', () => {
         const look: ChartLook = { ...FLAT_CHART_LOOK, seriesFillStyle: 'hachure', seriesStrokeWidth: 2, roughness: 1 };
         const spec: ChartSpec = {
-            ...sampleChartSpec({ type: 'area', orientation: 'vertical' }),
+            ...sampleChartSpec('area'),
             legend: { position: 'none' },
         };
         if (spec.data.source !== 'inline') throw new Error('expected inline data');
@@ -277,7 +285,7 @@ describe('renderChartSpecSvg', () => {
             seriesFillStyle: 'cross-hatch',
             seriesStrokeWidth: 1,
         };
-        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
+        const spec = sampleChartSpec('column');
         const svg = renderChartSpecSvg({ id: 'c1', spec, width: 600, height: 371, look });
         expect(svg).toContain(canvasSvgOf(spec, look));
         expect(svg).not.toBe(svgOf(spec));
@@ -288,7 +296,7 @@ describe('renderChartSpecSvg', () => {
         const border = { strokeColor: '#556677', strokeWidth: 4, strokeStyle: 'dashed' } as const;
         const fill = serializeFill({ type: 'solid', color: '#ffeeaa', style: 'hachure' });
         const look: ChartLook = { ...FLAT_CHART_LOOK, ...border, fill, corners: 'curved', roughness: 1, seed: 5 };
-        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
+        const spec = sampleChartSpec('column');
         if (spec.data.source !== 'inline') throw new Error('expected inline data');
         const { shapes } = layoutChart({ id: 'c1', spec, data: spec.data, width: 600, height: 371, look });
         const [background] = shapes;

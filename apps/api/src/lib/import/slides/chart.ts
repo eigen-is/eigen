@@ -3,29 +3,27 @@
 // one the core reader reads for every format, at the slide's scale.
 
 import { newChartSpecParts } from '@workspace/lib/charts';
-import type { ChartLook, ChartSpecPartKey } from '@workspace/lib/types/chart';
+import type { ChartLook } from '@workspace/lib/types/chart';
 import type { XmlElement } from '../../core/xml';
 import type { DrawingTheme } from '../../ooxml/drawingml';
 import { C_NS, R_NS } from '../../ooxml/ooxml';
-import type { ChartRead } from '../../ooxml/ooxml-chart';
+import type { ChartPartRead, ChartRead } from '../../ooxml/ooxml-chart';
 import { chartCost, readChart, readChartPartLook } from '../../ooxml/ooxml-chart';
 import type { Part } from '../../ooxml/opc';
 import { affords, cachedBy, charge, childOf, prefixedAttrOf } from './lookup';
 import type { DeckWalk } from './package';
 
-// The spec's parts as the chart kind stores them with its look, or what the reader names a chart it can't draw as the
-// file does.
+// A chart with the look the chart kind stores beside it, or what the reader names one it can't draw as the file does.
 export type FrameChart =
-    | { parts: Record<ChartSpecPartKey, string>; look: Omit<ChartLook, 'seed'> }
+    | (ChartPartRead & { look: Omit<ChartLook, 'seed'> })
     | Extract<ChartRead, { unsupported: unknown }>;
 
 const read = cachedBy<DrawingTheme, FrameChart | undefined>();
 // Counted once per part, however many color maps it is read in.
 const costs = cachedBy<null, number>();
 
-// The chart a:graphicData names through the relationships of the part it is in; none when the part is missing, of
-// another type, doesn't parse or costs more work than the read has left. A part is read once for each color map it is
-// painted with, however many frames on however many slides name it.
+// The chart a:graphicData names, read once for each color map it is painted with; none when its part is missing, of
+// another type or damaged, or costs more work than the read has left.
 export function frameChart(deck: DeckWalk, from: Part, data: XmlElement, colors: DrawingTheme): FrameChart | undefined {
     const reference = childOf(data, C_NS, 'chart');
     const root = deck.pkg.chart(from, reference && prefixedAttrOf(reference, R_NS, 'id'));
@@ -37,10 +35,11 @@ export function frameChart(deck: DeckWalk, from: Part, data: XmlElement, colors:
             const cost = costs(root, null, () => chartCost(root));
             if (!affords(cost)) return undefined;
             charge(cost);
-            const answer = readChart(root, { theme: colors, data: 'cache' });
+            const emuPerPx = 1 / deck.scale;
+            const answer = readChart(root, { theme: colors, data: 'cache', emuPerPx });
             if (!('spec' in answer)) return answer;
-            const look = readChartPartLook(root, { theme: colors, emuPerPx: 1 / deck.scale, host: 'pptx' });
-            return { parts: newChartSpecParts(answer.spec), look };
+            const look = readChartPartLook(root, { theme: colors, emuPerPx, host: 'pptx' });
+            return { parts: newChartSpecParts(answer.spec), look, simplified: answer.simplified };
         })
     );
 }

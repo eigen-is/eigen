@@ -1,14 +1,18 @@
-// A chart's legend: a swatch and a name per series, or per slice for a pie. Top and bottom wrap centered rows, left
-// and right a column centered on the room left. Entries past the room are dropped rather than squeezing the plot away,
-// and a "+N" after the last one kept counts them. The layout places it after the title and gives the plot what is left.
+// A chart's legend: a swatch and a name per series, or per slice for a pie. The swatch is a square, or a short stroke for
+// a line. Top and bottom wrap centered rows, left and right a column centered on the room left. Entries past the room
+// are dropped rather than squeezing the plot away, and a "+N" after the last one kept counts them. The layout places it
+// after the title and gives the plot what is left.
 
 import type { ChartShape, LegendPosition } from '../types/chart';
+import { solidFill, TRANSPARENT_COLOR } from '../vector/fill';
+import type { Point } from '../vector/geometry';
 import type { Context, Frame } from './context';
 import { LABEL_SHARE } from './context';
 import { fit, label, measure } from './labels';
-import { markPaint, rectangle } from './shapes';
+import { ellipse, line, markPaint, rectangle, strokePaint } from './shapes';
 
-export type LegendItem = { name: string; color: string };
+// `line` is how a line series draws, its markers included, and null for a series or a slice that shows as a square.
+export type LegendItem = { name: string; color: string; line: { width: number; markers: boolean } | null };
 
 export function placeLegend(
     ctx: Context,
@@ -23,9 +27,7 @@ export function placeLegend(
     const indent = swatch + ctx.fontSize * 0.4;
     const spacing = ctx.fontSize;
     const place = (item: LegendItem, index: number, text: string, x: number, top: number) => {
-        const y = top + (lh - swatch) / 2;
-        const box = { x, y, width: swatch, height: swatch };
-        shapes.push(rectangle(ctx, `legend:${index}`, box, markPaint(ctx, item.color, swatch), 'straight'));
+        shapes.push(...swatchShapes(ctx, item, `legend:${index}`, { x, y: top + (lh - swatch) / 2 }, swatch));
         ctx.labels.push(label(ctx, text, x + indent, top, 'start'));
     };
 
@@ -94,4 +96,37 @@ export function placeLegend(
         shapes,
         frame: position === 'left' ? { ...frame, left: frame.left + used } : { ...frame, right: frame.right - used },
     };
+}
+
+// A stroke and its marker keep to the square the other types show, so a name starts at the same place beside each.
+function swatchShapes(
+    ctx: Context,
+    { color, line: drawn }: LegendItem,
+    key: string,
+    { x, y }: Point,
+    side: number,
+): ChartShape[] {
+    const square = { x, y, width: side, height: side };
+    if (!drawn) return [rectangle(ctx, key, square, markPaint(ctx, color, side), 'straight')];
+    const shapes: ChartShape[] = [];
+    const middle = y + side / 2;
+    if (drawn.width > 0) {
+        const ends = [
+            { x, y: middle },
+            { x: x + side, y: middle },
+        ];
+        shapes.push(line(ctx, key, ends, strokePaint(color, Math.min(drawn.width, side), 'solid'), 'sharp'));
+    }
+    if (drawn.markers) {
+        const inset = side / 8;
+        const box = { x: x + inset, y: y + inset, width: side - 2 * inset, height: side - 2 * inset };
+        const paint = {
+            fill: solidFill(color),
+            strokeColor: TRANSPARENT_COLOR,
+            strokeWidth: 0,
+            strokeStyle: 'solid',
+        } as const;
+        shapes.push(ellipse(ctx, `${key}:marker`, box, paint));
+    }
+    return shapes;
 }

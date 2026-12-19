@@ -41,7 +41,7 @@ async function mount(doc = new Y.Doc()) {
         ],
     });
     if (editor.state.doc.nodeAt(1)?.type.name === 'chart') editor.commands.setNodeSelection(1);
-    else editor.commands.insertChart({ type: 'column', orientation: 'vertical' });
+    else editor.commands.insertChart('column');
     undoManager.stopCapturing();
     undoManager.captureTimeout = 0;
     function Host() {
@@ -178,6 +178,22 @@ for (const [placeholder, read] of Object.entries(fieldTitle)) {
     });
 }
 
+test('Width under All series and the line widths it clears are one undo step', async () => {
+    const { undoManager, attrs, spec, store } = await mount();
+    const combo = sampleChartSpec('combo');
+    const line = { smooth: false, widthPx: 6 };
+    await store({ ...combo, series: { ...combo.series, 's-3': { ...combo.series['s-3'], line } } });
+    const widths = () => [attrs().seriesStrokeWidth, spec()?.series['s-3'].line.widthPx];
+    const before = widths();
+    expect(before[1]).toBe(6);
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Series width"]');
+    for (const typed of ['1', '12']) await type(input, typed);
+    await press(input, { key: 'Enter' });
+    expect(widths()).toEqual([12, null]);
+    undoManager.undo();
+    expect(widths()).toEqual(before);
+});
+
 test("a font picked in the Font row is one undo step, and the chart's labels draw in it", async () => {
     const { undoManager, spec } = await mount();
     expect(spec()?.chart.fontFamily).toBe('Inter');
@@ -308,6 +324,34 @@ test("the sample's colors are Automatic, and a picked color and a Stacking pick 
     expect(spec()?.plots.column.stacking).toBe('none');
 });
 
+// A node has no id, and both charts start from the sample, so their series share their ids.
+test("the picked series stays through an edit around its chart and a peer's, and another chart starts at All series", async () => {
+    const { doc, editor, spec } = await mount();
+    await choose('Series', 'Hot star');
+    await choose('Axis', 'Right axis');
+    expect(spec()?.series['s-3'].yAxis).toBe('y2');
+    expect(row('Series').textContent).toBe('Hot star');
+    await act(async () => {
+        editor.view.dispatch(editor.state.tr.insert(0, editor.schema.nodes['paragraph'].create()));
+    });
+    expect(row('Series').textContent).toBe('Hot star');
+
+    const peerDoc = new Y.Doc();
+    Y.applyUpdate(peerDoc, Y.encodeStateAsUpdate(doc));
+    peerDoc.getXmlFragment('default').insert(0, [new Y.XmlElement('paragraph')]);
+    const before = editor.state.selection.from;
+    await act(async () => Y.applyUpdate(doc, Y.encodeStateAsUpdate(peerDoc), 'remote'));
+    expect(editor.state.selection.from).toBe(before + 2);
+    expect(row('Series').textContent).toBe('Hot star');
+
+    await act(async () => {
+        editor.commands.setTextSelection(1);
+        editor.commands.insertChart('column');
+    });
+    expect(editor.state.selection.from).toBe(1);
+    expect(row('Series').textContent).toBe('All series');
+});
+
 test('Edit data saves the grid as one undo step', async () => {
     const { undoManager, spec } = await mount();
     await click(button(document.body, 'Edit data'));
@@ -335,7 +379,7 @@ test('a title typed into the panel writes only the title part', async () => {
 
 test("a title typed into the panel keeps what this build doesn't know: a key on a part, on an axis, a legend", async () => {
     const { stored, store } = await mount();
-    const sample = sampleChartSpec({ type: 'column', orientation: 'vertical' });
+    const sample = sampleChartSpec('column');
     const raw = {
         ...sample,
         chart: { ...sample.chart, future: 1 },
@@ -350,7 +394,7 @@ test("a title typed into the panel keeps what this build doesn't know: a key on 
 test("Edit data's Apply applies onto the node as it is then, so a peer's colours and title while it was open stay", async () => {
     const { spec, store } = await mount();
     await click(button(document.body, 'Edit data'));
-    const sample = sampleChartSpec({ type: 'column', orientation: 'vertical' });
+    const sample = sampleChartSpec('column');
     const series = { ...sample.series, 's-2': { ...sample.series['s-2'], color: '#00ff00' } };
     const points = { 's-1': { 1: { color: '#000002' } } };
     await store({ ...sample, title: { text: 'Peer title' }, series, points });
@@ -420,9 +464,7 @@ describe('two editors on one chart, each through its own panel', () => {
         await act(async () => void a.undoManager.undo());
         await sync();
         for (const peer of [a, b]) {
-            expect(peer.spec()?.title.text).toBe(
-                sampleChartSpec({ type: 'column', orientation: 'vertical' }).title.text,
-            );
+            expect(peer.spec()?.title.text).toBe(sampleChartSpec('column').title.text);
             expect(colorsOf(peer.spec())).toEqual([null, color, null]);
         }
     });

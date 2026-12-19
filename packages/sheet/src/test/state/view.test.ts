@@ -132,7 +132,7 @@ describe('the layout of a load', () => {
             ...floating,
             x: 3000,
             width: 50,
-            ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
+            ...newChartSpecParts(sampleChartSpec('column')),
         };
         expect(shown({ records: { chart: { c: chart } } })).toEqual([100, 31]);
         // Ten rows of 40 px and five hidden ones put the same edge on row 300.
@@ -463,7 +463,7 @@ describe('a chart drawing is kept until a version changes a cell the chart reads
         width: 400,
         height: 300,
         ...newChartSpecParts({
-            ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+            ...sampleChartSpec('column'),
             series: { one: { ...DEFAULT_CHART_SERIES_STYLE, color: '#2a78d6' } },
             data: {
                 source: 'range',
