@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2722 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2728 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -767,7 +767,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (530)
+## Types (536)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -785,6 +785,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `Tell` | `@workspace/formula` | packages/formula/src/recalc/telling.ts |
 | `Edit` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `FormulaNode` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
+| `RangeRect` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
+| `RangeText` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `SheetEdit` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `SheetFinder` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `Span` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
@@ -858,7 +860,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DefaultConditionalFormatRule` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `FloatingRecordItem` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `InlineStringSegment` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `ListOption` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `MergeCell` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `RuleLook` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `ScaleStop` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `Sheet` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetChart` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetConfig` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
@@ -867,6 +872,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SheetImage` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetValidation` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SingleRange` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `ValueCondition` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SettingWithCopy` | `@workspace/lib/space` | packages/lib/src/core/space/hooks/use-setting-with-copy.ts |
 | `Count` | `@workspace/lib/test/count-calls` | packages/lib/src/test/count-calls.ts |
 | `ListedBook` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
@@ -1355,6 +1361,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `NodeKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `parseA1` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseA1Range` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
+| `parseRangeText` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseStored` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseXlsx` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `printA1` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
@@ -2097,7 +2104,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `floatingOf` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `freezesColumns` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `freezesRows` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `isCellLinkType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isMediaName` | `@workspace/lib/sheets` | packages/lib/src/sheets/ops-validate.ts |
 | `isMerge` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `isSheetName` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |

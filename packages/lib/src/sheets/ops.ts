@@ -4,7 +4,14 @@
 // sheet engine, the editor and the server share one vocabulary without React.
 
 import type { ChartLook, ChartSpecPartKey } from '../types/chart';
-import type { BorderSide, CellLink, ConditionalFormatConditionName, DataValidationRule } from './types';
+import type {
+    BorderSide,
+    CellLink,
+    ConditionalFormatConditionName,
+    DataValidationRule,
+    RuleLook,
+    ScaleStop,
+} from './types';
 
 export type Scalar = number | string | boolean;
 // What an op says a cell holds: `v` with `e: 1` is an error literal, `f` the stored key with its `=`, `s` with neither.
@@ -73,6 +80,8 @@ export type CellRun = [column: number, row: number, ...cells: RunCell[]];
 export type Placed<T> = readonly [row: number, column: number, cell: T];
 export type Rect = readonly [top: number, left: number, bottom: number, right: number];
 export type Span = readonly [first: number, last: number];
+// Cells on a sheet named by its id, as a drop-down's source and a link to a range hold them, so a rename keeps them.
+export type SheetRef = { sheet: string; rect: Rect };
 
 export type SheetFields = {
     name: string;
@@ -96,15 +105,17 @@ export type FilterColumnRecord = {
 export type CommentRecord = { row: number; column: number };
 // `order` sorts a sheet's rules of one kind as a fractional key, and the last rule over a cell has it.
 type RuleRecord = { ranges: Rect[]; order: string };
+// `stop` keeps the rules before it in order from styling a cell it styles. A scale's stops stand lowest first.
 export type DefaultRuleRecord = RuleRecord & {
     type: 'default';
-    format: { textColor?: string | null; cellColor?: string | null };
+    look: RuleLook;
+    stop?: 1;
     conditionName: ConditionalFormatConditionName;
     conditionValue: (string | number)[];
 };
 export type ConditionalFormatRecord =
-    | (RuleRecord & { type: 'dataBar'; format: string[] })
-    | (RuleRecord & { type: 'colorGradation'; format: string[] })
+    | (RuleRecord & { type: 'dataBar'; color: string })
+    | (RuleRecord & { type: 'colorGradation'; stops: ScaleStop[] })
     | DefaultRuleRecord;
 export type ValidationRecord = RuleRecord & { rule: DataValidationRule };
 type Floating = { index: string; x: number; y: number; width: number; height: number; angle?: number };

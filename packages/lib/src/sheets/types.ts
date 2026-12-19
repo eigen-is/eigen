@@ -4,6 +4,7 @@
 // other way around, so the backend can import them without React.
 
 import type { ChartLook, ChartSpecPartKey } from '../types/chart';
+import type { CellAttrs, SheetRef } from './ops';
 
 export type CellStyle = {
     bl?: number;
@@ -45,14 +46,13 @@ export type Cell = CellStyle & {
     commentCardIds?: string[];
 };
 
-// A link belongs to its cell, so whatever moves the cell moves it.
-export type CellLink = { type: CellLinkType; address: string };
+// A link belongs to its cell, so whatever moves the cell moves it. A sheet is named by its id, so a rename keeps it.
+export type CellLink =
+    | { type: 'webpage'; address: string }
+    | { type: 'sheet'; sheet: string }
+    | { type: 'range'; ref: SheetRef };
 
-export type CellLinkType = 'webpage' | 'cellrange' | 'sheet';
-
-export function isCellLinkType(value: unknown): value is CellLinkType {
-    return value === 'webpage' || value === 'cellrange' || value === 'sheet';
-}
+export type CellLinkType = CellLink['type'];
 
 export type CellMatrix = (Cell | null)[][];
 
@@ -128,17 +128,34 @@ export type SheetImage = SheetFloatingObject & { mediaName: string };
 // look is a canvas chart's own fields, each written apart and read through readChartLook.
 export type SheetChart = SheetFloatingObject & Partial<ChartLook> & Record<ChartSpecPartKey, string>;
 
-// A data-validation rule, such as a list or a number check, which a sheet holds over its ranges. `type` and `type2` are
-// plain strings because the dialog sets them from a Select's string value.
-export type DataValidationRule = {
-    type: string;
-    type2: string;
-    value1: string;
-    value2: string;
-    hintShow?: boolean;
-    hintValue?: string;
-    prohibitInput?: boolean;
-};
+// The comparisons a number, length or date rule makes, in the conditional formats' words. A between takes two values,
+// the others one.
+export type ValueCondition = Extract<
+    ConditionalFormatConditionName,
+    | 'between'
+    | 'notBetween'
+    | 'equal'
+    | 'notEqual'
+    | 'greaterThan'
+    | 'greaterThanOrEqual'
+    | 'lessThan'
+    | 'lessThanOrEqual'
+>;
+type RuleValues = [number] | [number, number];
+export type ListOption = { text: string; color?: string };
+
+// A data-validation rule, such as a list or a number check, which a sheet holds over its ranges. A list holds its
+// options or the cells they come from, null once those cells are gone. A date is a day serial. `help` is the prompt a
+// selected cell shows, the built-in one when empty, and `reject` refuses a value that fails.
+export type DataValidationRule = { help?: string; reject?: 1 } & (
+    | { type: 'list'; options: ListOption[]; several?: 1 }
+    | { type: 'list'; source: SheetRef | null; several?: 1 }
+    | { type: 'number'; kind?: 'whole' | 'decimal'; condition: ValueCondition; values: RuleValues }
+    | { type: 'length'; condition: ValueCondition; values: RuleValues }
+    | { type: 'date'; condition: ValueCondition; values: RuleValues }
+    | { type: 'text'; match: 'contains' | 'notContains' | 'exactly'; text: string }
+    | { type: 'tickBox'; checked: string; unchecked: string }
+);
 
 // What every rule a sheet holds over cells shares. `order` is a fractional key that sorts a sheet's rules of one kind.
 type RangeRule = { ranges: SingleRange[]; order: string };
@@ -176,18 +193,28 @@ export type ConditionalFormatConditionName =
     | 'belowAverage'
     | 'formula';
 
-type DataBarRule = RangeRule & { type: 'dataBar'; format: string[] };
-type ColorGradationRule = RangeRule & { type: 'colorGradation'; format: string[] };
+// What a highlight rule gives the cells it styles, in a cell's look keys.
+export type RuleLook = Pick<CellAttrs, 'fc' | 'bg' | 'bl' | 'it' | 'un' | 'cl'>;
+// Where a scale's color stands: the lowest or highest value, a number, a percent of the way from the lowest to the
+// highest, or a percentile of the values.
+export type ScaleStop = {
+    color: string;
+    at: 'min' | 'max' | { number: number } | { percent: number } | { percentile: number };
+};
+
+type DataBarRule = RangeRule & { type: 'dataBar'; color: string };
+type ColorGradationRule = RangeRule & { type: 'colorGradation'; stops: ScaleStop[] };
 export type DefaultConditionalFormatRule = RangeRule & {
     type: 'default';
-    format: { textColor?: string | null; cellColor?: string | null };
+    look: RuleLook;
+    stop?: 1;
     conditionName: ConditionalFormatConditionName;
     conditionRange?: SingleRange[];
     conditionValue: (string | number)[];
 };
 
 // A conditional-format rule over its ranges, stored under an id in `Sheet.conditionalFormats`. The rules apply first
-// to last in order, so the last rule's colors win a cell.
+// to last in order, so the last rule's look wins a cell.
 export type ConditionalFormatRule = DataBarRule | ColorGradationRule | DefaultConditionalFormatRule;
 
 export type Sheet = {
