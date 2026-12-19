@@ -2654,8 +2654,7 @@ describe('Folder sizes', () => {
                 createGetLocalDatabase(TEST_DIR),
             );
             await m.init();
-            const root = await m.getRootFolder();
-            if (!root) throw new Error('no root');
+            const root = present(await m.getRootFolder(), 'the root');
 
             let seed = 20261208;
             const random = (): number => {

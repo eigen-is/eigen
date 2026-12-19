@@ -661,8 +661,7 @@ describe('Drive — /copy and /import-from-drive', () => {
                 ownerRoot.id,
                 new File(['mine'], 'mine.txt'),
             );
-            const ownerUser = await getUserById(owner.id);
-            if (!ownerUser) throw new Error('the owner has no user row');
+            const ownerUser = present(await getUserById(owner.id), "the owner's user row");
             const ownerDrive = (await getHome(owner.id)).drive;
             const { mount } = await ownerDrive.resolveFile(mountId, inbox.id);
             const createFileFromTemp = mount.createFileFromTemp.bind(mount);
@@ -747,8 +746,7 @@ describe('Drive — /copy and /import-from-drive', () => {
         test('a failed copy whose half-built folder was shared meanwhile goes to the trash', async () => {
             const { owner, inbox } = await writerAndInbox();
             const { half } = await folderWithLostFile(owner);
-            const ownerUser = await getUserById(owner.id);
-            if (!ownerUser) throw new Error('the owner has no user row');
+            const ownerUser = present(await getUserById(owner.id), "the owner's user row");
             const ownerDrive = (await getHome(owner.id)).drive;
 
             const res = await copyIntoInbox(owner, half, inbox, (folderId) =>

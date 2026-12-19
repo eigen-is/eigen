@@ -21,7 +21,7 @@ import type { LyingReference } from '../lying-references';
 import { lyingReferences } from '../lying-references';
 import { refusal, rejectionOf, statusOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { createTeam, createTestGuest, createTestUser, freshUser, getTestContext } from '../setup';
+import { createTeam, createTestGuest, createTestUser, freshUser, getTestContext, present } from '../setup';
 
 const NO_ACCOUNT = 'No account with this address yet. Ask an admin to create it, or share with a team.';
 
@@ -245,7 +245,6 @@ describe('references', () => {
 
 // A reference already stored, such as an old chat author, which the check would refuse as a new one.
 function stored(value: string): Reference {
-    const parsed = parseReference(value);
-    if (!parsed) throw new Error(`${value} is not a reference`);
+    const parsed = present(parseReference(value), `${value} as a reference`);
     return parsed.ref;
 }

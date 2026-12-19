@@ -18,6 +18,7 @@ import {
     drivePut,
     firstMountId,
     getTestContext,
+    present,
 } from '../setup';
 
 // Delete history: an owner of the drive deletes every version of a document and of its comment threads.
@@ -58,10 +59,8 @@ describe('DELETE .../file/:pathId/versions', () => {
         const { mount } = await drive.resolveFile(mountId, doc.id);
         await drive.saveVersion(mountId, doc.id);
         await drive.saveVersion(mountId, doc.id);
-        const chat = await mount.getChildByName(doc.id, 'chat');
-        if (!chat) throw new Error('no chat folder');
-        const author = await getUserById(ctx.alice.user.id);
-        if (!author) throw new Error('no author');
+        const chat = present(await mount.getChildByName(doc.id, 'chat'), 'the chat folder');
+        const author = present(await getUserById(ctx.alice.user.id), 'the author');
         const thread = await drive.create(mountId, chat.id, `thread-${crypto.randomUUID()}`, 'chat', author);
         await (await drive.getChat(mountId, thread.id)).postMessage(author, 'hello');
         await drive.saveVersion(mountId, thread.id);

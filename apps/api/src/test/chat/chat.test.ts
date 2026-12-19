@@ -33,6 +33,7 @@ import {
     findOrFail,
     firstMountId,
     getTestContext,
+    present,
     TEST_DATA_DIR,
 } from '../setup';
 
@@ -298,8 +299,7 @@ describe('Chat', () => {
         for (const content of sent) await chatPost(token, ownerId, aliceMountId, `${chatId}/messages`, { content });
         // Pinned, so the posts share one second however slowly they land.
         const { mount, path } = await (await getHome(ownerId)).drive.resolveFile(aliceMountId, chatId);
-        const dataDb = await mount.getChildByName(path.id, 'data.db');
-        if (!dataDb) throw new Error('chat has no data.db');
+        const dataDb = present(await mount.getChildByName(path.id, 'data.db'), "the chat's data.db");
         await mount.withDatabase(CHAT_ROOM_DB_CONFIG, dataDb.id, async (managedDb) => {
             managedDb.db
                 .update(messages)
@@ -337,8 +337,7 @@ describe('Chat', () => {
             ];
             // One second for all, so the order past the anchor rests on the rowid tiebreak.
             const { mount, path } = await (await getHome(ownerId)).drive.resolveFile(aliceMountId, chatId);
-            const dataDb = await mount.getChildByName(path.id, 'data.db');
-            if (!dataDb) throw new Error('chat has no data.db');
+            const dataDb = present(await mount.getChildByName(path.id, 'data.db'), "the chat's data.db");
             await mount.withDatabase(CHAT_ROOM_DB_CONFIG, dataDb.id, async (managedDb) => {
                 managedDb.db
                     .update(messages)

@@ -30,6 +30,7 @@ import {
     freshUser,
     getTestContext,
     guestSessionToken,
+    present,
 } from '../setup';
 
 describe('share reconciliation', () => {
@@ -128,8 +129,7 @@ describe('share reconciliation', () => {
         if (!otp) throw new Error('no code in the mail');
         const signIn = await verifyOtpAndSignIn(email, otp, { ip: '192.0.2.71', browser: null });
         const sessionToken = extractSessionToken(signIn.headers);
-        const guest = await getUserByEmail(email);
-        if (!guest) throw new Error('guest missing');
+        const guest = present(await getUserByEmail(email), 'the guest');
 
         const shared = await assertJson<DrivePath[]>(
             await authedRequest(sessionToken, `/drive/${guest.id}/shared/with-me`),
@@ -348,8 +348,7 @@ describe('share reconciliation', () => {
         const stamp = Date.now();
         const owner = await createTestUser(`recon-owner-${stamp}@test.eigen.is`, 'testpassword123', 'Owner');
         const created = await createTestUser(`recon-new-${stamp}@test.eigen.is`, 'testpassword123', 'Newcomer');
-        const user = await getUserById(created.id);
-        if (!user) throw new Error('newcomer missing');
+        const user = present(await getUserById(created.id), 'the newcomer');
         const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, `Recon slow ${stamp}`);
         await addRegistryEntry(owner.id, testRef(teamOwnerId(teamId)));

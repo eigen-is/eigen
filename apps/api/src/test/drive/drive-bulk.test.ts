@@ -36,6 +36,7 @@ import {
     firstMountId,
     freshUser,
     getTestContext,
+    present,
 } from '../setup';
 
 const MOUNT = 'default';
@@ -230,8 +231,7 @@ describe('A name check in a big folder on a path-based mount', () => {
         const user = await createTestUserOnStorage('local-fullnames', 'Big Folder');
         home = await getHome(user.id);
         [mount] = home.drive.getMounts();
-        const root = await home.drive.getRootFolder(mount.id);
-        if (!root) throw new Error('no root');
+        const root = present(await home.drive.getRootFolder(mount.id), 'the root');
         big = await home.drive.createFolder(mount.id, root.id, 'big', home.user);
         const now = new Date();
         const rows = Array.from({ length: 3000 }, (_, i) => ({
@@ -275,8 +275,7 @@ describe('A name check in a big folder on a path-based mount', () => {
     });
 
     test('a bulk move of non-ASCII names into it reads no sibling list', async () => {
-        const root = await home.drive.getRootFolder(mount.id);
-        if (!root) throw new Error('no root');
+        const root = present(await home.drive.getRootFolder(mount.id), 'the root');
         const source = await home.drive.createFolder(mount.id, root.id, 'source', home.user);
         const moved = await Promise.all(
             ['Ölfarbe.txt', 'Ärger.txt', 'Été.txt'].map((name) =>

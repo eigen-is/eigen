@@ -42,6 +42,7 @@ import {
     findOrFail,
     freshUser,
     getTestContext,
+    present,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -764,8 +765,10 @@ describe('Backup routes', () => {
         }
 
         async function preRestoreCopy(ownerId: string): Promise<string> {
-            const copy = (await listArtifacts(ownerId)).safetyCopies.find((entry) => entry.kind === 'pre-restore');
-            if (!copy) throw new Error(`no pre-restore copy of ${ownerId}`);
+            const copy = present(
+                (await listArtifacts(ownerId)).safetyCopies.find((entry) => entry.kind === 'pre-restore'),
+                `the pre-restore copy of ${ownerId}`,
+            );
             return copy.name;
         }
 

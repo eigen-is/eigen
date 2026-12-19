@@ -21,7 +21,7 @@ import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
 import { refusal } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { authedRequest, createTeam, createTestUser, getTestContext, TEST_DATA_DIR } from '../setup';
+import { authedRequest, createTeam, createTestUser, getTestContext, present, TEST_DATA_DIR } from '../setup';
 
 const PASSWORD = 'testpassword123';
 const PLANTED_ID = 'plantedattackerrowAAAAAAAAAAAAAA';
@@ -45,8 +45,10 @@ async function backupWithAuthRows(
         const rows = JSON.parse(readFileSync(authPath, 'utf8'));
         patch(rows, manifest);
         writeFileSync(authPath, JSON.stringify(rows, null, 2));
-        const entry = manifest.entries.find((candidate) => candidate.path === 'auth.json');
-        if (!entry) throw new Error('auth.json is not in the manifest');
+        const entry = present(
+            manifest.entries.find((candidate) => candidate.path === 'auth.json'),
+            'auth.json in the manifest',
+        );
         const hasher = new Bun.CryptoHasher('sha256');
         hasher.update(new Uint8Array(await Bun.file(authPath).arrayBuffer()));
         entry.bytes = Bun.file(authPath).size;

@@ -22,6 +22,7 @@ import {
     firstMountId,
     freshUser,
     getTestContext,
+    present,
 } from '../setup';
 
 // A distinctive type and name, so these lists hold only this file's uploads.
@@ -56,8 +57,7 @@ describe('Reads across homes', () => {
     afterEach(() => mock.restore());
 
     async function asUser(testUser: TestUser): Promise<User> {
-        const user = await getUserById(testUser.id);
-        if (!user) throw new Error(`No user row for ${testUser.email}`);
+        const user = present(await getUserById(testUser.id), `the user row of ${testUser.email}`);
         return user;
     }
 

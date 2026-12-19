@@ -22,7 +22,16 @@ import type { User } from '../../lib/user';
 import * as snapshot from '../../lib/versioning/snapshot';
 import { refusal, statusOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { authedRequest, chatGet, chatPost, createTestUserOnStorage, driveGet, drivePost, findOrFail } from '../setup';
+import {
+    authedRequest,
+    chatGet,
+    chatPost,
+    createTestUserOnStorage,
+    driveGet,
+    drivePost,
+    findOrFail,
+    present,
+} from '../setup';
 
 const M = 'default';
 
@@ -47,8 +56,7 @@ function bookText(value: string, g = 1): string {
 
 // What A1 of a workbook's stored snapshot holds, and the snapshot's generation.
 function storedBook(doc: Y.Doc): { a1: unknown; g: number } {
-    const book = decodeBook(readSheetsSnapshotJson(doc) ?? '');
-    if (!book) throw new Error('no book snapshot');
+    const book = present(decodeBook(readSheetsSnapshotJson(doc) ?? ''), 'the book snapshot');
     return { a1: listedBook(book).sheets[0].cells[0]?.[2].v, g: book.g };
 }
 
@@ -333,8 +341,7 @@ describe('a sheet whose data.db is gone', () => {
         await drive.closeCollabDocument(M, sheets.id);
 
         const { mount } = await drive.resolveFile(M, sheets.id);
-        const dataDb = await mount.getChildByName(sheets.id, 'data.db');
-        if (!dataDb) throw new Error('no data.db');
+        const dataDb = present(await mount.getChildByName(sheets.id, 'data.db'), 'the data.db');
         // A reindex can leave data.db cached, and a cached db reopens without looking at storage.
         await mount.reindexQueue?.drain();
         await mount.closeDatabase(dataDb.id);
@@ -370,12 +377,12 @@ describe('a document with an unreadable blob in its data.db', () => {
     // The pre-restore version is the damaged data.db as it was, so the blob is not lost with the restore.
     async function preRestoreHoldsGarbage(containerId: string, saved: string): Promise<boolean> {
         const { mount } = await drive.resolveFile(M, containerId);
-        const versions = await mount.getChildByName(containerId, 'versions');
-        if (!versions) throw new Error('no versions folder');
-        const version = await mount.getChildByName(versions.id, await preRestoreVersion(containerId, saved));
-        if (!version) throw new Error('no pre-restore version');
-        const bytes = await mount.readBytes(version.id);
-        if (!bytes) throw new Error('the pre-restore version has no bytes');
+        const versions = present(await mount.getChildByName(containerId, 'versions'), 'the versions folder');
+        const version = present(
+            await mount.getChildByName(versions.id, await preRestoreVersion(containerId, saved)),
+            'the pre-restore version',
+        );
+        const bytes = present(await mount.readBytes(version.id), "the pre-restore version's bytes");
         return Buffer.from(bytes).includes(garbage);
     }
 

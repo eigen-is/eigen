@@ -153,8 +153,10 @@ function rootNames(token: string, ownerId: string, mountId: string, rootId: stri
 // Re-state one manifest entry for the bytes now on disk, so a deliberate change is judged by the
 // step under test instead of by verify's hashes.
 async function restateEntry(manifest: BackupManifest, folder: string, relPath: string): Promise<void> {
-    const entry = manifest.entries.find((e) => e.path === relPath);
-    if (!entry) throw new Error(`${relPath} is not in the manifest`);
+    const entry = present(
+        manifest.entries.find((e) => e.path === relPath),
+        `${relPath} in the manifest`,
+    );
     const hasher = new Bun.CryptoHasher('sha256');
     hasher.update(new Uint8Array(await Bun.file(join(folder, relPath)).arrayBuffer()));
     entry.bytes = Bun.file(join(folder, relPath)).size;
@@ -176,8 +178,10 @@ async function stampSchemaVersion(manifest: BackupManifest, folder: string, relP
 // One open tab's event stream. `announced` reads on to the next data epochs it announces: the one it opens with, then
 // one per keepalive, which the fake timers of the tests below bring forward.
 async function openEventStream(userId: string) {
-    const session = getAuthDrizzleDb().select().from(sessionScheme).where(eq(sessionScheme.userId, userId)).get();
-    if (!session) throw new Error(`${userId} has no session`);
+    const session = present(
+        getAuthDrizzleDb().select().from(sessionScheme).where(eq(sessionScheme.userId, userId)).get(),
+        `a session of ${userId}`,
+    );
     const reader = createSSEStream(await getHome(userId), session.id).getReader();
     return {
         announced: async (): Promise<Record<string, string>> => {
@@ -1002,8 +1006,10 @@ describe('Backup restore refuses an archive this server cannot open', () => {
             200,
         );
         const artifact = await backup(user.id, new Date(Date.now() + 30_000), async (manifest, folder) => {
-            const entry = manifest.entries.find((e) => e.path.includes('Newer Doc') && e.path.endsWith('/data.db'));
-            if (!entry) throw new Error('the archive carries no data.db for Newer Doc');
+            const entry = present(
+                manifest.entries.find((e) => e.path.includes('Newer Doc') && e.path.endsWith('/data.db')),
+                'the data.db of Newer Doc in the archive',
+            );
             await stampSchemaVersion(manifest, folder, entry.path, 999);
         });
         const before = await untakenState(user.id);
@@ -2048,8 +2054,10 @@ describe('Backup restore of one home judges, then takes the home', () => {
             rename(from, to);
         });
         try {
-            const summary = manifest.mounts.find((mount) => mount.id === mountId);
-            if (!summary) throw new Error(`${mountId} is not in the manifest`);
+            const summary = present(
+                manifest.mounts.find((mount) => mount.id === mountId),
+                `${mountId} in the manifest`,
+            );
             await materializeModule.materializeMount(join(folder, 'home'), summary, 'batches');
         } finally {
             spy.mockRestore();
