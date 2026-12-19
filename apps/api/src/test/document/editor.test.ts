@@ -8,6 +8,8 @@ import { overwriteFile } from '../mount-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, capUserDrive, driveGet, drivePut, driveUpload, getTestContext } from '../setup';
 
+const BOM = String.fromCharCode(0xfeff);
+
 describe('Editor', () => {
     let ctx: TestContext;
     let mountId: string;
@@ -64,9 +66,20 @@ describe('Editor', () => {
             { name: 'file.ts', mimeType: 'text/typescript', content: 'const x: number = 1;' },
             { name: 'file.sh', mimeType: 'text/x-shellscript', content: '#!/bin/bash\necho hello' },
             { name: 'file.txt', mimeType: 'text/plain', content: 'Some notes' },
+            { name: 'bom.txt', mimeType: 'text/plain', content: `${BOM}first line\r\nsecond line\r\n` },
         ])('reads $name whole', async ({ name, mimeType, content }) => {
             const uploaded = await uploadTextFile(name, content, mimeType);
             expect((await editorGet(uploaded.id)).content).toBe(content);
+        });
+
+        test("a user the file isn't shared with is refused with 403", async () => {
+            const uploaded = await uploadTextFile('private.txt', 'private notes');
+            const res = await authedRequest(
+                ctx.charlie.user.sessionToken,
+                `/editor/${ctx.alice.user.id}/${mountId}/${uploaded.id}/content`,
+            );
+            expect(res.status).toBe(403);
+            expect(await res.text()).not.toContain('private notes');
         });
 
         test('returns 400 for unsupported file types', async () => {
@@ -105,7 +118,6 @@ describe('Editor', () => {
             expect(data.etag).toBe(reloaded.etag);
         });
 
-        // updatedAt has second precision, so a check on it let the second save of a second through.
         test('of two saves from one etag within one second, the second is a conflict', async () => {
             const uploaded = await uploadTextFile('conflict.txt', 'original');
             const initial = await editorGet(uploaded.id);
@@ -120,15 +132,10 @@ describe('Editor', () => {
             expect(data.currentEtag).toBe(reloaded.etag);
         });
 
-        // A tab opened before the editor sent an etag still sends the updatedAt it loaded. It gets the
-        // conflict dialog, whose Download and Overwrite keep its edits.
-        test('a save from a tab that sends updatedAt is a conflict', async () => {
+        test('a save without an etag is a conflict', async () => {
             const uploaded = await uploadTextFile('no-etag.txt', 'original');
 
-            const { status, data } = await editorPut(uploaded.id, {
-                content: 'unguarded',
-                expectedUpdatedAt: uploaded.updatedAt,
-            });
+            const { status, data } = await editorPut(uploaded.id, { content: 'unguarded' });
             expect(status).toBe(200);
             expect(data?.conflict).toBe(true);
             expect((await editorGet(uploaded.id)).content).toBe('original');
@@ -237,24 +244,19 @@ describe('Editor', () => {
             expect(reloaded.content).toBe('forced');
         });
 
-        test('a Markdown save writes its content byte for byte, frontmatter and line endings included', async () => {
-            const uploaded = await uploadTextFile('fm-save.md', '---\ntitle: Test\n---\n# Hello', 'text/markdown');
+        // Frontmatter, a byte order mark and CRLF line endings are the file's own, so a save keeps them.
+        test.each([
+            {
+                name: 'fm-save.md',
+                mimeType: 'text/markdown',
+                content: '---\r\ntitle: Changed\r\n---\r\n* one\r\n+ two\r\n\n\n',
+            },
+            { name: 'bom-save.txt', mimeType: 'text/plain', content: `${BOM}first line\r\nsecond line\r\n` },
+        ])('a save of $name writes its content byte for byte', async ({ name, mimeType, content }) => {
+            const uploaded = await uploadTextFile(name, 'seed', mimeType);
             const initial = await editorGet(uploaded.id);
-            const content = '---\r\ntitle: Changed\r\n---\r\n* one\r\n+ two\r\n\n\n';
 
             const { data } = await editorPut(uploaded.id, { content, expectedEtag: initial.etag });
-            expect(data?.conflict).toBe(false);
-
-            expect(await download(uploaded.id)).toBe(Buffer.from(content).toString('hex'));
-        });
-
-        test('a save of what a read answered writes the same bytes, a BOM and CRLF line endings included', async () => {
-            const content = `${String.fromCharCode(0xfeff)}first line\r\nsecond line\r\n`;
-            const uploaded = await uploadTextFile('bom.txt', content);
-            const initial = await editorGet(uploaded.id);
-            expect(initial.content).toBe(content);
-
-            const { data } = await editorPut(uploaded.id, { content: initial.content, expectedEtag: initial.etag });
             expect(data?.conflict).toBe(false);
             expect(await download(uploaded.id)).toBe(Buffer.from(content).toString('hex'));
         });
