@@ -145,6 +145,16 @@ describe('a value against its rule', () => {
         expect(passes(ctx, rule, 'not a date')).toBe(false);
     });
 
+    // An imported or a collaborator's rule may hold its bounds high first, as the conditional formats may.
+    test.each([
+        ['between', [5, 11], [true, false]],
+        ['notBetween', [5, 11], [false, true]],
+    ] as const)('a %s rule reads its bounds in either order', (condition, values, passed) => {
+        const ctx = contextFactory() as SheetsContext;
+        const rule: DataValidationRule = { type: 'number', condition, values: [10, 1] };
+        expect(values.map((value) => passes(ctx, rule, value))).toEqual([...passed]);
+    });
+
     test('a list rule reads what the cell shows, a number rule its value', () => {
         const ctx = contextFactory() as SheetsContext;
         const number: DataValidationRule = { type: 'number', condition: 'lessThan', values: [1] };

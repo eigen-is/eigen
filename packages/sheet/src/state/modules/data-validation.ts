@@ -101,11 +101,12 @@ export function cellPassesRule(
 }
 
 function meetsCondition(n: number, condition: ValueCondition, [v1, v2 = v1]: readonly number[]): boolean {
+    const inside = n >= Math.min(v1, v2) && n <= Math.max(v1, v2);
     switch (condition) {
         case 'between':
-            return n >= v1 && n <= v2;
+            return inside;
         case 'notBetween':
-            return n < v1 || n > v2;
+            return !inside;
         case 'equal':
             return n === v1;
         case 'notEqual':
