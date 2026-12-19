@@ -286,7 +286,7 @@ describe('versions HTTP routes', () => {
             { method: 'POST' },
         );
         expect(res.status).toBe(200);
-        // The pre-restore snapshot pruned the version the restore read, as the regression needs.
+        // The pre-restore snapshot pruned the version the restore read, which is the case this test pins.
         const names = (await listVersions(token, ownerId, aliceMountId, doc.id)).map((version) => version.name);
         expect(names.includes(older.name)).toBe(false);
         expect(names).toContain(newer.name);

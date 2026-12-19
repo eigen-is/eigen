@@ -313,7 +313,7 @@ describe('Mail', () => {
         });
     });
 
-    describe('Regression: client-chosen draft and attachment ids', () => {
+    describe('client-chosen draft and attachment ids', () => {
         const putDraftRaw = (body: unknown) =>
             authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/draft`, {
                 method: 'PUT',

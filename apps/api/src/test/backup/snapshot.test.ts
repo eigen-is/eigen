@@ -562,7 +562,7 @@ describe('Backup snapshotHome under contention', () => {
         mountId = mounts[0].id;
     });
 
-    // The regression: falling back to a raw read of an open container's main file drops every commit
+    // Falling back to a raw read of an open container's main file drops every commit
     // still sitting in the WAL, and the journal-mode reset then makes that loss permanent.
     test('waits out a held container lock and keeps WAL-resident commits', async () => {
         const alice = owner;

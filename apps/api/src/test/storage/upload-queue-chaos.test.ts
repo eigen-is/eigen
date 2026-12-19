@@ -130,7 +130,7 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
 
         // The orphan(s) — every remaining parked PUT carries the older {1,2} bytes — now land
         // server-side, regressing the object. Their settlement logs loudly and re-uploads the
-        // retained {1,2,3} bytes through the guarded path, repairing the regression.
+        // retained {1,2,3} bytes through the guarded path, putting the newest bytes back.
         fault.parkWrites = false; // the repair PUT must go straight through
         const errorSpy = spyOn(console, 'error');
         await fault.landAllRemaining();
@@ -138,7 +138,7 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
         const errors = errorSpy.mock.calls.map((c) => String(c[0]));
         errorSpy.mockRestore();
         expect(errors.some((line) => line.includes('landed after a newer upload acked'))).toBe(true);
-        expect(await countBackingRows(mount, fault, dataDbId)).toBe(3); // regression repaired
+        expect(await countBackingRows(mount, fault, dataDbId)).toBe(3); // the newest bytes are back
 
         // "Restart": a fresh mount over the same metadata.db + object store. The repair already
         // acked, so reconcile finds nothing to replay and reopen serves the newest bytes.
