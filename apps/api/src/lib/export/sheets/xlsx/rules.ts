@@ -5,10 +5,12 @@ import { quoteSheetName, rangeToA1, toA1 } from '@workspace/formula/text';
 import type { DataValidationRule, RuleLook, ScaleStop, SingleRange } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
+    isValueCondition,
     MAX_RULE_RANGES,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
     rangesOverlap,
+    VALUE_COUNT,
 } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect, SheetRef, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { truncateText } from '@workspace/lib/validation';
@@ -17,7 +19,6 @@ import type { Sheet } from '@workspace/sheet/engine';
 import { rangeWithout } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import {
-    CF_CELL_IS_CONDITION,
     DUPLICATE_XLSX_RULE,
     MAX_FORMULA_LENGTH,
     MAX_FORMULA_STRING_LENGTH,
@@ -98,8 +99,8 @@ function cfRuleOf(rule: Readonly<ConditionalFormatRecord>, sheetName: GridContex
 
     const { conditionName: name, conditionValue: values } = rule;
     const fits = (cfRule: CfRule) => ((cfRule.formulas ?? []).every(fitsExcel) ? cfRule : undefined);
-    if (CF_CELL_IS_CONDITION.has(name)) {
-        const operands = values.slice(0, name === 'between' || name === 'notBetween' ? 2 : 1).map(String);
+    if (isValueCondition(name)) {
+        const operands = values.slice(0, VALUE_COUNT[name]).map(String);
         // A number as Excel holds it; anything else a quoted string, as the reader's parseCfLiteral reads them.
         const formulas = operands.map((value) => (NUMERIC.test(value) ? value : quoted(value)));
         return fits({ type: 'cellIs', attributes: ` operator="${name}"`, formulas });

@@ -10,17 +10,19 @@ import type {
     RuleLook,
     ScaleStop,
     SingleRange,
-    ValueCondition,
 } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
     columnLabelToIndex,
+    isValueCondition,
+    listOptions,
     MAX_CONDITIONAL_FORMATS,
     MAX_RULE_RANGES,
     MAX_VALIDATIONS,
     nextRuleOrder,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
+    VALUE_COUNT,
 } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { isWholeRecord } from '@workspace/lib/sheets/ops-validate';
@@ -311,7 +313,7 @@ function mapCfRule(
             );
         // The engine's comparisons hold literals only, so a reference compares in a formula.
         const tl = toA1(row, column);
-        if (operator === 'between' || operator === 'notBetween') {
+        if (VALUE_COUNT[operator] === 2) {
             if (formulas.length < 2) return undefined;
             const within = `AND(${tl}>=${formulas[0]},${tl}<=${formulas[1]})`;
             return formulaRule(operator === 'between' ? within : `NOT(${within})`);
@@ -382,23 +384,6 @@ function stopPlace(cfvo: XmlElement): ScaleStop['at'] | undefined {
 // makes it a calculation.
 const NUMBER_LITERAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/;
 
-// The comparisons a cellIs rule or a number, length or date validation makes, which OOXML names as the book does, and
-// how many values each takes.
-const VALUE_CONDITIONS: { readonly [C in ValueCondition]: number } = {
-    between: 2,
-    notBetween: 2,
-    equal: 1,
-    notEqual: 1,
-    greaterThan: 1,
-    greaterThanOrEqual: 1,
-    lessThan: 1,
-    lessThanOrEqual: 1,
-};
-
-function isValueCondition(word: string): word is ValueCondition {
-    return Object.hasOwn(VALUE_CONDITIONS, word);
-}
-
 // Excel's whole and decimal are a number rule, a whole one by its kind; Excel's decimal takes any number, as a number
 // rule without a kind does. A rule the book would refuse, such as a date before 1900, is left for the caller to drop.
 function mapDataValidation(
@@ -421,10 +406,7 @@ function mapDataValidation(
     if (type === 'list') {
         if (!formula1) return undefined;
         const literal = unquoteXlsxLiteral(formula1);
-        if (literal !== null) {
-            const options = [...new Set(literal.split(','))].filter((text) => text !== '').map((text) => ({ text }));
-            return { ...note, type, options };
-        }
+        if (literal !== null) return { ...note, type, options: listOptions(literal) };
         const range = parseRangeText(formula1.startsWith('=') ? formula1.slice(1) : formula1, findSheet);
         if (range === null) return undefined;
         const source = range.missing === undefined ? { sheet: range.sheet ?? id, rect: range.rect } : null;
@@ -444,7 +426,7 @@ function mapDataValidation(
         return type === 'decimal' ? value : Math.trunc(value);
     };
     const first = bound(formula1);
-    const second = VALUE_CONDITIONS[condition] === 2 ? bound(formula2) : null;
+    const second = VALUE_COUNT[condition] === 2 ? bound(formula2) : null;
     if (first === undefined || second === undefined) return undefined;
     const values: [number] | [number, number] = second === null ? [first] : [first, second];
     if (type === 'whole') return { ...note, type: 'number', kind: 'whole', condition, values };

@@ -128,8 +128,7 @@ export type SheetImage = SheetFloatingObject & { mediaName: string };
 // look is a canvas chart's own fields, each written apart and read through readChartLook.
 export type SheetChart = SheetFloatingObject & Partial<ChartLook> & Record<ChartSpecPartKey, string>;
 
-// The comparisons a number, length or date rule makes, in the conditional formats' words. A between takes two values,
-// the others one.
+// The comparisons a number, length or date rule makes, in the conditional formats' words, which OOXML uses too.
 export type ValueCondition = Extract<
     ConditionalFormatConditionName,
     | 'between'
@@ -141,6 +140,17 @@ export type ValueCondition = Extract<
     | 'lessThan'
     | 'lessThanOrEqual'
 >;
+// How many values each comparison takes.
+export const VALUE_COUNT: { readonly [C in ValueCondition]: 1 | 2 } = {
+    between: 2,
+    notBetween: 2,
+    equal: 1,
+    notEqual: 1,
+    greaterThan: 1,
+    greaterThanOrEqual: 1,
+    lessThan: 1,
+    lessThanOrEqual: 1,
+};
 type RuleValues = [number] | [number, number];
 export type ListOption = { text: string; color?: string };
 
@@ -260,6 +270,10 @@ export function freezesRows(frozen: Sheet['frozen']): boolean {
 export function freezesColumns(frozen: Sheet['frozen']): boolean {
     const type = frozen?.type;
     return type === 'column' || type === 'both' || type === 'rangeColumn' || type === 'rangeBoth';
+}
+
+export function isValueCondition(value: unknown): value is ValueCondition {
+    return typeof value === 'string' && Object.hasOwn(VALUE_COUNT, value);
 }
 
 // A list's options from one text, as written between commas with their spaces, the empty and repeated ones left out.

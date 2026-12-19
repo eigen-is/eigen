@@ -65,8 +65,8 @@ import type {
     ListOption,
     RuleLook,
     ScaleStop,
-    ValueCondition,
 } from './types';
+import { isValueCondition, VALUE_COUNT } from './types';
 
 type Check = (value: unknown) => boolean;
 // The fields of a type, each with its check and whether the type requires it, so a field the table misses or a wrong
@@ -816,17 +816,6 @@ const DEFAULT_RULE = table<DefaultRuleRecord>({
 });
 
 type RuleOf<T extends DataValidationRule['type']> = Extract<DataValidationRule, { type: T }>;
-const VALUE_COUNT: { readonly [C in ValueCondition]: number } = {
-    between: 2,
-    notBetween: 2,
-    equal: 1,
-    notEqual: 1,
-    greaterThan: 1,
-    greaterThanOrEqual: 1,
-    lessThan: 1,
-    lessThanOrEqual: 1,
-};
-const isCondition: Check = (value) => typeof value === 'string' && Object.hasOwn(VALUE_COUNT, value);
 const NOTE: Fields<Pick<DataValidationRule, 'help' | 'reject'>> = {
     help: [(value) => typeof value === 'string' && value.length <= MAX_HELP_TEXT, false],
     reject: [isOne, false],
@@ -851,20 +840,20 @@ const NUMBER_RULE = table<RuleOf<'number'>>({
     ...NOTE,
     type: [isOneOf(['number']), true],
     kind: [isOneOf(['whole', 'decimal']), false],
-    condition: [isCondition, true],
+    condition: [isValueCondition, true],
     values: [isValues(isFiniteNumber), true],
 });
 const LENGTH_RULE = table<RuleOf<'length'>>({
     ...NOTE,
     type: [isOneOf(['length']), true],
-    condition: [isCondition, true],
+    condition: [isValueCondition, true],
     values: [isValues((value) => isCount(value, Number.MAX_SAFE_INTEGER)), true],
 });
 // A date is a whole day's serial.
 const DATE_RULE = table<RuleOf<'date'>>({
     ...NOTE,
     type: [isOneOf(['date']), true],
-    condition: [isCondition, true],
+    condition: [isValueCondition, true],
     values: [isValues((value) => isCount(value, LAST_SERIAL)), true],
 });
 const TEXT_RULE = table<RuleOf<'text'>>({

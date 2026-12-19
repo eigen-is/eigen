@@ -11,7 +11,7 @@ import { MAX_HELP_TEXT, MAX_LIST_OPTIONS, MAX_SHORT_TEXT } from './limits';
 import { keepsRecord } from './ops';
 import { isCellLink, isWholeRecord } from './ops-validate';
 import type { CellLink, DataValidationRule, ListOption, ScaleStop, ValueCondition } from './types';
-import { listOptions } from './types';
+import { listOptions, VALUE_COUNT } from './types';
 
 type Find = ReturnType<typeof sheetFinder<{ id: string; name: string }>>;
 
@@ -112,7 +112,7 @@ function ruleOf(rule: unknown, own: string, find: Find): DataValidationRule | un
     }
     const condition = CONDITIONS.get(type2);
     if (condition === undefined) return undefined;
-    const two = condition === 'between' || condition === 'notBetween';
+    const two = VALUE_COUNT[condition] === 2;
     const values = (read: (text: string) => number): [number] | [number, number] =>
         two ? [read(value1), read(value2)] : [read(value1)];
     if (type === 'text_length') return { ...note, type: 'length', condition, values: values(numberOf) };

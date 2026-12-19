@@ -5,7 +5,8 @@
 
 import { dateSerial } from '@workspace/formula/text';
 import { isCalendarDay } from '@workspace/lib/date';
-import type { DataValidationRule, ValueCondition } from '@workspace/lib/sheets';
+import type { DataValidationRule } from '@workspace/lib/sheets';
+import { isValueCondition } from '@workspace/lib/sheets';
 import type { Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { isEqual } from 'es-toolkit';
 import { isRealNull } from '../../engine/validation';
@@ -234,21 +235,6 @@ function daySerial(text: string): number {
     const [year, month, day] = text.split('-').map(Number);
     const serial = dateSerial(year, month, day);
     return serial >= 0 ? serial : Number.NaN;
-}
-
-const VALUE_CONDITIONS: ReadonlySet<string> = new Set<ValueCondition>([
-    'between',
-    'notBetween',
-    'equal',
-    'notEqual',
-    'greaterThan',
-    'greaterThanOrEqual',
-    'lessThan',
-    'lessThanOrEqual',
-]);
-
-function isValueCondition(value: string): value is ValueCondition {
-    return VALUE_CONDITIONS.has(value);
 }
 
 function isTextMatch(value: string): value is TextMatch {
