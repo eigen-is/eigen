@@ -53,7 +53,7 @@ describe("a drop-down's source", () => {
 
         expect(sheet('s1').value(0, 3)).toBe('apple,pear,plum');
         const rule = getCellDataValidation(ctx, 0, 1);
-        expect(rule && [...dropdownItems(ctx, rule)]).toEqual(['apple', 'pear', 'plum']);
+        expect(rule && [...dropdownItems(ctx, rule).options.keys()]).toEqual(['apple', 'pear', 'plum']);
     });
 });
 

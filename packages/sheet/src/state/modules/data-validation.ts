@@ -1,7 +1,7 @@
 // What a data-validation rule does on the grid, such as a drop-down list, a tick box or a number condition. This
 // module checks a value against its rule, reads a list rule's items, picks the options a cell shows as pills and puts a
-// rule into words, such as the hint a selected cell shows. Its callers include the painter and the typing writer, which refuses a value a rule prohibits.
-// Which rule covers a cell is the book's to say.
+// rule into words, such as the hint a selected cell shows. Its callers include the painter and the typing writer, which
+// refuses a value a rule prohibits. Which rule covers a cell is the book's to say.
 
 import { serialDate } from '@workspace/formula/text';
 import { formatDateOnly } from '@workspace/lib/date';
@@ -20,17 +20,20 @@ type CellValueForValidation = string | number | boolean | null | undefined;
 type TickBoxRule = Extract<DataValidationRule, { type: 'tickBox' }>;
 type TextMatch = Extract<DataValidationRule, { type: 'text' }>['match'];
 
-// A list rule's items as text, read once for each version of the book, as the painter checks every validated cell it
-// paints. The rule keeps its object from version to version while nobody changes it.
-const lists = new WeakMap<DataValidationRule, { book: Book; items: ReadonlySet<string> }>();
+// A list rule's options by their text, and whether one has a color, so that its cells show pills.
+type ListItems = { options: ReadonlyMap<string, ListOption>; colored: boolean };
+
+// Read once for each version of the book, as the painter checks every validated cell it paints. The rule keeps its
+// object from version to version while nobody changes it.
+const lists = new WeakMap<DataValidationRule, ListItems & { book: Book }>();
 
 // The items of a list rule, its options or the texts its source's cells show, and none for a rule of another type.
-export function dropdownItems(ctx: Pick<Context, 'book'>, rule: DataValidationRule): ReadonlySet<string> {
+export function dropdownItems(ctx: Pick<Context, 'book'>, rule: DataValidationRule): ListItems {
     const kept = lists.get(rule);
-    if (kept?.book === ctx.book) return kept.items;
-    const items = new Set<string>();
+    if (kept?.book === ctx.book) return kept;
+    const options = new Map<string, ListOption>();
     if (rule.type === 'list' && 'options' in rule) {
-        for (const { text } of rule.options) items.add(text);
+        for (const option of rule.options) options.set(option.text, option);
     } else if (rule.type === 'list' && rule.source) {
         const range = shownRange(ctx.book, rule.source);
         const sheet = range && ctx.book.sheet(range.sheetId);
@@ -39,27 +42,27 @@ export function dropdownItems(ctx: Pick<Context, 'book'>, rule: DataValidationRu
             const held = [...sheet.values([range.row[0], range.column[0], range.row[1], range.column[1]])];
             for (const { r, c } of held.sort(byRow)) {
                 const value = sheet.scalar(r, c);
-                if (value !== null && value !== '') items.add(sheet.text(r, c) || String(value));
+                if (value === null || value === '') continue;
+                const text = sheet.text(r, c) || String(value);
+                options.set(text, { text });
             }
         }
     }
-    lists.set(rule, { book: ctx.book, items });
+    const items = { book: ctx.book, options, colored: [...options.values()].some(({ color }) => color !== undefined) };
+    lists.set(rule, items);
     return items;
 }
 
-// The typed options of a list that has a color by their text, and none for a list without one.
-const pillOptions = new WeakMap<DataValidationRule, ReadonlyMap<string, ListOption>>();
-
-// The options a cell shows as pills, left to right: each value of a typed list with a colored option, gray for an
-// option without one. None when a value is no option, which the cell shows as text with its invalid mark.
-export function cellPills(rule: DataValidationRule, display: string): readonly ListOption[] {
-    if (rule.type !== 'list' || !('options' in rule) || display === '') return [];
-    let options = pillOptions.get(rule);
-    if (!options) {
-        const colored = rule.options.some(({ color }) => color !== undefined);
-        options = new Map(colored ? rule.options.map((option) => [option.text, option]) : []);
-        pillOptions.set(rule, options);
-    }
+// The options a cell shows as pills, left to right: each value of a list with a colored option, gray for an option
+// without one. None when a value is no option, which the cell shows as text with its invalid mark.
+export function cellPills(
+    ctx: Pick<Context, 'book'>,
+    rule: DataValidationRule,
+    display: string,
+): readonly ListOption[] {
+    if (rule.type !== 'list' || display === '') return [];
+    const { options, colored } = dropdownItems(ctx, rule);
+    if (!colored) return [];
     const pills = (rule.several ? display.split(',') : [display]).map((value) => options.get(value));
     return pills.every((pill) => pill !== undefined) ? pills : [];
 }
@@ -74,9 +77,9 @@ export function cellPassesRule(
 ): boolean {
     switch (rule.type) {
         case 'list': {
-            const list = dropdownItems(ctx, rule);
+            const { options } = dropdownItems(ctx, rule);
             // A rule that allows several values stores them comma-separated, and each one must be on the list.
-            return rule.several ? display.split(',').every((picked) => list.has(picked)) : list.has(display);
+            return rule.several ? display.split(',').every((picked) => options.has(picked)) : options.has(display);
         }
         case 'tickBox': {
             if (isRealNull(value)) return true;

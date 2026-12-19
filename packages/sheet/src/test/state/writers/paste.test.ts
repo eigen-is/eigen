@@ -300,7 +300,7 @@ describe("the rules a paste of this tab's copy carries", () => {
         grid.ctx.currentSheetId = 's1';
         grid.paste('B2', { html });
         const [[, landed]] = [...grid.sheet().records('validation')];
-        expect([...dropdownItems(grid.ctx, landed.rule)]).toEqual(['x', 'y']);
+        expect([...dropdownItems(grid.ctx, landed.rule).options.keys()]).toEqual(['x', 'y']);
     });
 
     test('a rule under only the last cells of a copy lands with them', () => {

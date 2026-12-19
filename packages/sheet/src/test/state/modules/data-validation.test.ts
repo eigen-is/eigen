@@ -28,19 +28,19 @@ describe('dropdownItems', () => {
     test('reads the cells of its source, on whichever sheet the rule is', () => {
         const rule = sourceRule('s2', [1, 1, 3, 1]);
         const ctx = data();
-        expect([...dropdownItems(ctx, rule)]).toEqual(['Alpha', 'Beta']);
+        expect([...dropdownItems(ctx, rule).options.keys()]).toEqual(['Alpha', 'Beta']);
         ctx.currentSheetId = 's3';
-        expect([...dropdownItems({ ...ctx }, rule)]).toEqual(['Alpha', 'Beta']);
+        expect([...dropdownItems({ ...ctx }, rule).options.keys()]).toEqual(['Alpha', 'Beta']);
     });
 
     test('reads none from a source whose cells are gone, or whose sheet is', () => {
-        expect([...dropdownItems(data(), sourceRule('s2', null))]).toEqual([]);
-        expect([...dropdownItems(data(), sourceRule('gone', [1, 1, 3, 1]))]).toEqual([]);
+        expect([...dropdownItems(data(), sourceRule('s2', null)).options.keys()]).toEqual([]);
+        expect([...dropdownItems(data(), sourceRule('gone', [1, 1, 3, 1])).options.keys()]).toEqual([]);
     });
 
     test('takes typed options as they are', () => {
         const ctx = contextFactory() as SheetsContext;
-        expect([...dropdownItems(ctx, listRule(['Red', 'Green, light', ' Blue']))]).toEqual([
+        expect([...dropdownItems(ctx, listRule(['Red', 'Green, light', ' Blue'])).options.keys()]).toEqual([
             'Red',
             'Green, light',
             ' Blue',
@@ -49,19 +49,19 @@ describe('dropdownItems', () => {
 
     test('lists a range row by row, as the list shows it', () => {
         const ctx = bookContext(workbookOf({ cells: { B1: 'a', C1: 'b', B2: 'c', C2: 'd' } }));
-        expect([...dropdownItems(ctx, sourceRule('s1', [0, 1, 1, 2]))]).toEqual(['a', 'b', 'c', 'd']);
+        expect([...dropdownItems(ctx, sourceRule('s1', [0, 1, 1, 2])).options.keys()]).toEqual(['a', 'b', 'c', 'd']);
     });
 
     test('offers a source cell that holds 0 or FALSE, and passes it', () => {
         const ctx = bookContext(workbookOf({ cells: { A1: 0, A2: 1, A4: false, A5: 'x' } }));
         const rule = sourceRule('s1', [0, 0, 4, 0]);
-        expect([...dropdownItems(ctx, rule)]).toEqual(['0', '1', 'FALSE', 'x']);
+        expect([...dropdownItems(ctx, rule).options.keys()]).toEqual(['0', '1', 'FALSE', 'x']);
         expect(['0', 'FALSE'].map((display) => cellPassesRule(ctx, rule, display, display))).toEqual([true, true]);
     });
 
     test('a whole column reads to the end of the grid its sheet shows', () => {
         const ctx = bookContext(workbookOf({ cells: { A1: 'a', A5000: 'z' } }));
-        expect([...dropdownItems(ctx, sourceRule('s1', [0, 0, 1_048_575, 0]))]).toEqual(['a', 'z']);
+        expect([...dropdownItems(ctx, sourceRule('s1', [0, 0, 1_048_575, 0])).options.keys()]).toEqual(['a', 'z']);
     });
 
     // The painter checks every validated cell it paints, so a 1,000-item list over a column is read once a version.
@@ -111,7 +111,7 @@ describe('the pills of a list cell', () => {
         ['a list from a range', sourceRule('s2', [0, 0, 3, 0]), 'Open', []],
         ['a tick box', tickBox(), 'TRUE', []],
     ])('%s', (_, rule, display, pills) => {
-        expect(cellPills(rule, display)).toEqual(pills);
+        expect(cellPills(bookContext(workbookOf({})), rule, display)).toEqual(pills);
     });
 });
 

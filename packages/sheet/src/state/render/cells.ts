@@ -43,7 +43,7 @@ export function nullCellRender(
 ) {
     const { renderCtx, cfCompute, offsetLeft, offsetTop, validationAt, cellOverflowMap, colEnd, drawGridLines } = pass;
     const rule = validationAt(r, c);
-    fillCell(pass, look, checkCF(r, c, cfCompute)?.bg, startY, startX, endY, endX, isMerge);
+    fillCell(pass, withRuleLook(look, checkCF(r, c, cfCompute)), startY, startX, endY, endX, isMerge);
 
     const cardId = pass.commentAt(r, c);
     if (cardId) drawCommentIndicator(pass, cardId, startY, endX);
@@ -96,11 +96,11 @@ export function cellRender(
     const spaceWidth = 2;
     const spaceHeight = 2;
 
-    const checksCF = checkCF(r, c, cfCompute);
-    fillCell(pass, look, checksCF?.bg, startY, startX, endY, endX, isMerge);
+    const ruled = checkCF(r, c, cfCompute);
+    const shown = withRuleLook(look, ruled);
+    fillCell(pass, shown, startY, startX, endY, endX, isMerge);
 
     const invalid = rule != null && !cellPassesRule(sheetCtx, rule, pass.sheet.scalar(r, c), display);
-    const pills = rule ? cellPills(rule, display) : [];
     if (invalid) {
         drawCellIndicator(
             renderCtx,
@@ -140,44 +140,35 @@ export function cellRender(
         const tickBox = checkboxRect(box, look);
         drawTickBox(renderCtx, tickBox, isCheckboxChecked(rule, display));
         renderCtx.restore();
-    } else if (pills.length > 0) {
-        drawPills(renderCtx, pills, look, box);
     } else {
-        if (checksCF?.dataBar?.valueLen) {
-            drawDataBar(
-                renderCtx,
-                checksCF.dataBar,
-                startX + offsetLeft + spaceWidth,
-                startY + offsetTop + spaceHeight,
-                cellWidth - spaceWidth * 2,
-                cellHeight - spaceHeight * 2,
-            );
+        const pills = rule ? cellPills(sheetCtx, rule, display) : [];
+        if (pills.length > 0) {
+            drawPills(renderCtx, pills, look, box);
+        } else {
+            if (ruled?.dataBar?.valueLen) {
+                drawDataBar(
+                    renderCtx,
+                    ruled.dataBar,
+                    startX + offsetLeft + spaceWidth,
+                    startY + offsetTop + spaceHeight,
+                    cellWidth - spaceWidth * 2,
+                    cellHeight - spaceHeight * 2,
+                );
+            }
+
+            renderCtx.save();
+            renderCtx.beginPath();
+            renderCtx.rect(box.left, box.top, cellWidth, cellHeight);
+            renderCtx.clip();
+
+            const textInfo = getCellTextInfo({ ...cell, look: shown }, renderCtx, { cellWidth, cellHeight });
+            // A [Red] number format colors a negative number.
+            const red = look.fa?.includes('[Red]') && typeof value === 'number' && value < 0;
+            renderCtx.fillStyle = red ? NUMBER_FORMAT_RED : rgbToHex(shown.fc || DEFAULT_TEXT_COLOR);
+            cellTextRender(textInfo, renderCtx, { left: box.left, top: box.top, origin: pass.origin });
+
+            renderCtx.restore();
         }
-
-        renderCtx.save();
-        renderCtx.beginPath();
-        renderCtx.rect(box.left, box.top, cellWidth, cellHeight);
-        renderCtx.clip();
-
-        const textInfo = getCellTextInfo({ ...cell, look: withRuleLook(look, checksCF) }, renderCtx, {
-            cellWidth,
-            cellHeight,
-        });
-
-        renderCtx.fillStyle = rgbToHex(look.fc || DEFAULT_TEXT_COLOR);
-
-        if (checksCF?.fc) {
-            renderCtx.fillStyle = checksCF.fc;
-        }
-
-        // A [Red] number format colors a negative number.
-        if (look.fa?.includes('[Red]') && typeof value === 'number' && value < 0) {
-            renderCtx.fillStyle = NUMBER_FORMAT_RED;
-        }
-
-        cellTextRender(textInfo, renderCtx, { left: box.left, top: box.top, origin: pass.origin });
-
-        renderCtx.restore();
     }
 
     if (rule?.type === 'list') {
@@ -189,11 +180,10 @@ export function cellRender(
     }
 }
 
-// The cell's background: a rule's color over its own, white without either. A merge's fill stops a pixel short.
+// The cell's background in the look its rules give it, white without one. A merge's fill stops a pixel short.
 function fillCell(
     pass: RenderPass,
     look: Readonly<CellAttrs>,
-    ruleColor: string | null | undefined,
     startY: number,
     startX: number,
     endY: number,
@@ -201,7 +191,7 @@ function fillCell(
     isMerge: boolean,
 ) {
     const { renderCtx, offsetLeft, offsetTop } = pass;
-    renderCtx.fillStyle = (ruleColor ?? rgbToHex(look.bg ?? '')) || '#FFFFFF';
+    renderCtx.fillStyle = rgbToHex(look.bg ?? '') || '#FFFFFF';
     renderCtx.fillRect(
         startX + offsetLeft + BORDER_FIX[0],
         startY + offsetTop + BORDER_FIX[1],

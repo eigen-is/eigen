@@ -42,7 +42,7 @@ export function computeCellOverflowMap(
             (c, look) => {
                 const rule = validationAt(r, c);
                 const parts = textPartsAt(sheet, r, c, look);
-                if (rule?.type === 'tickBox' || (rule && cellPills(rule, parts.display).length > 0)) return 0;
+                if (rule?.type === 'tickBox' || (rule && cellPills(sheetCtx, rule, parts.display).length > 0)) return 0;
                 return getCellTextInfo(parts, renderCtx, {})?.textWidthAll ?? 0;
             },
         );

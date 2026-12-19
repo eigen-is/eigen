@@ -56,7 +56,7 @@ describe('a range on another sheet', () => {
             expect(referenceRange(ctx, label)).toEqual({ row: [0, 1], column: [0, 0], sheetId: 's2' });
             // A list's source on that sheet, read and shown in the editor again.
             const list = listOf(ctx, label);
-            expect([...dropdownItems(ctx, list)]).toEqual(['x', 'y']);
+            expect([...dropdownItems(ctx, list).options.keys()]).toEqual(['x', 'y']);
             expect(refText(ctx.book, list.source)).toBe(written);
             // The formula editor colours the range, and its highlight reads it.
             expect(functionHTMLGenerate(`=SUM(${label})`)).toContain('sheet-formula-functionrange-cell');
@@ -67,7 +67,7 @@ describe('a range on another sheet', () => {
         const ctx = contextWith('Лист1');
         expect(typedLink(ctx.book, 'range', 'Лист1!A1:B2', 's1')).toMatchObject({ ref: { sheet: 's2' } });
         expect(referenceRange(ctx, 'лист1!A1:A2')).toEqual({ row: [0, 1], column: [0, 0], sheetId: 's2' });
-        expect([...dropdownItems(ctx, listOf(ctx, 'Лист1!$A$1:$A$2'))]).toEqual(['x', 'y']);
+        expect([...dropdownItems(ctx, listOf(ctx, 'Лист1!$A$1:$A$2')).options.keys()]).toEqual(['x', 'y']);
     });
 
     test('a range the older writer quoted still reads', () => {

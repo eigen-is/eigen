@@ -239,12 +239,20 @@ describe('a list rule reads its source from the book', () => {
         );
 
     test('a range on another sheet gives each value once, as the grid shows it', () => {
-        expect([...dropdownItems(lists(), sourceRule('s2', [0, 0, 4, 0]))]).toEqual(['red', 'green', '50%']);
+        expect([...dropdownItems(lists(), sourceRule('s2', [0, 0, 4, 0])).options.keys()]).toEqual([
+            'red',
+            'green',
+            '50%',
+        ]);
     });
 
     test("a whole column stops at the sheet's used part, and typed values are the list itself", () => {
-        expect([...dropdownItems(lists(), sourceRule('s2', [0, 0, 1_048_575, 0]))]).toEqual(['red', 'green', '50%']);
-        expect([...dropdownItems(lists(), listRule(['a', 'b', 'c']))]).toEqual(['a', 'b', 'c']);
-        expect([...dropdownItems(lists(), sourceRule('gone', [0, 0, 4, 0]))]).toEqual([]);
+        expect([...dropdownItems(lists(), sourceRule('s2', [0, 0, 1_048_575, 0])).options.keys()]).toEqual([
+            'red',
+            'green',
+            '50%',
+        ]);
+        expect([...dropdownItems(lists(), listRule(['a', 'b', 'c'])).options.keys()]).toEqual(['a', 'b', 'c']);
+        expect([...dropdownItems(lists(), sourceRule('gone', [0, 0, 4, 0])).options.keys()]).toEqual([]);
     });
 });

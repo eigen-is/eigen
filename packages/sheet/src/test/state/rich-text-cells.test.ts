@@ -30,12 +30,12 @@ function sheetContext(data: CellMatrix, selection = selectionFactory([0, 0], [0,
 describe('readers of a rich cell', () => {
     test('a dropdown sourced from a range lists the rich cells', () => {
         const ctx = sheetContext([[rich('Alpha')], [plain('Beta')]]);
-        expect([...dropdownItems(ctx, sourceRule('id_1', [0, 0, 1, 0]))]).toEqual(['Alpha', 'Beta']);
+        expect([...dropdownItems(ctx, sourceRule('id_1', [0, 0, 1, 0])).options.keys()]).toEqual(['Alpha', 'Beta']);
     });
 
     test('a dropdown lists a cell whose display is empty by its value', () => {
         const ctx = sheetContext([[{ v: 5, m: '', ct: { fa: ';;;', t: 'n' } }], [plain('Beta')]]);
-        expect([...dropdownItems(ctx, sourceRule('id_1', [0, 0, 1, 0]))]).toEqual(['5', 'Beta']);
+        expect([...dropdownItems(ctx, sourceRule('id_1', [0, 0, 1, 0])).options.keys()]).toEqual(['5', 'Beta']);
     });
 
     test('conditional formats compare the text', () => {

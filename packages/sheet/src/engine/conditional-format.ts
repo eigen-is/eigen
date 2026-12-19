@@ -41,7 +41,7 @@ type CfFormulaRules = { evaluate: ConditionalFormatFormulaEvaluator; within: Rec
 
 // Excel resolves each style property by rule precedence, so a later rule that sets only a fill keeps the text color an
 // earlier rule gave the cell. A stop rule takes the cell from the rules before it.
-function applyCellStyle(map: ComputeMap, r: number, c: number, style: CellFormatStyle, stop: boolean) {
+function applyCellStyle(map: ComputeMap, r: number, c: number, style: CellFormatStyle, stop: RangeStyler['stop']) {
     const key = `${r}_${c}`;
     if (stop) map[key] = { ...style };
     else Object.assign((map[key] ??= {}), style);
@@ -106,7 +106,7 @@ function colorBetween(color1: string, color2: string, value1: number, value2: nu
 // rule asks every cell, an empty one too; any other only the cells that hold a value.
 export type RangeStyler = {
     everyCell: boolean;
-    stop: boolean;
+    stop?: true;
     style: (
         sheet: Sheet,
         r: number,
@@ -176,7 +176,6 @@ function dataBarStyler(sheet: Sheet, ranges: readonly Rect[], color: string): Ra
     const minusLen = min < 0 ? Math.round((Math.abs(min) / (max - min)) * 10) / 10 : 0;
     return {
         everyCell: false,
-        stop: false,
         style: (read, r, c, v) => {
             const n = countedNumber(read, r, c, v);
             if (n === null) return null;
@@ -222,7 +221,6 @@ function scaleStyler(sheet: Sheet, ranges: readonly Rect[], stops: readonly Scal
     };
     return {
         everyCell: false,
-        stop: false,
         style: (read, r, c, v) => {
             const n = countedNumber(read, r, c, v);
             return n === null ? null : { bg: colorOf(n) };
@@ -241,7 +239,7 @@ function percentile(sorted: readonly number[], percent: number): number {
 // duplicateValue, the rankings and the averages count one range at a time.
 function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: Rect): RangeStyler | null {
     const { conditionName, conditionValue, look } = rule;
-    const stop = rule.stop === 1;
+    const stop = rule.stop === 1 || undefined;
     const [first, second] = conditionValue;
     const where = (matches: (v: Scalar, sheet: Sheet, r: number, c: number) => boolean): RangeStyler => ({
         everyCell: false,

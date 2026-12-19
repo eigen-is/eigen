@@ -163,7 +163,7 @@ describe('the load', () => {
         const fixture = join(import.meta.dir, '../../../../../lib/src/test/fixtures/sheets/eigensheets-3.json');
         const ctx = bookContext(loaded(readFileSync(fixture, 'utf8'), []));
         const rule = ctx.book.sheet('s1')?.validation(0, 3)?.rule;
-        expect(rule && [...dropdownItems(ctx, rule)]).toEqual(['x', 'y', 'z']);
+        expect(rule && [...dropdownItems(ctx, rule).options.keys()]).toEqual(['x', 'y', 'z']);
     });
 });
 

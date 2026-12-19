@@ -27,7 +27,7 @@ export function DropdownList() {
         if (row == null || column == null) return null;
         const rule = getCellDataValidation(context, row, column);
         if (!rule) return null;
-        const list = [...dropdownItems(context, rule)];
+        const list = [...dropdownItems(context, rule).options.keys()];
         const allowsSeveral = rule.type === 'list' && rule.several === 1;
         const sheet = context.book.sheet(context.currentSheetId);
         const text = sheet ? scalarText(sheet, row, column) : '';
