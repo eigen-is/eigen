@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { member as memberSchema } from '../../../auth-schema';
 import { requireAdmin } from '../../lib/auth/access';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getOrgRole } from '../../lib/user';
 import { statusOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
@@ -18,9 +18,7 @@ describe('Org role privilege escalation: requireAdmin is scoped to the default o
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const config = getServerConfig();
-        if (!config) throw new Error('server config not set');
-        defaultOrgId = config.orgId;
+        defaultOrgId = getPublicConfig().orgId;
 
         // Throwaway attacker: a normal user, auto-joined to the default org as 'member'.
         const email = `attacker-${crypto.randomUUID()}@test.eigen.is`;

@@ -4,7 +4,7 @@ import { member as memberSchema, user as userSchema } from '../../../auth-schema
 import { requireMailEnabled } from '../../lib/auth/access';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getDemoPersonaPool } from '../../lib/auth/demo-persona-pool';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { sendMail } from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
@@ -27,9 +27,7 @@ describe('Demo mode', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const config = getServerConfig();
-        if (!config) throw new Error('server config not set');
-        orgId = config.orgId;
+        orgId = getPublicConfig().orgId;
     });
 
     // A leaked EIGEN_DEMO would 403 api-key creation and skip sendMail for the rest of the worker.

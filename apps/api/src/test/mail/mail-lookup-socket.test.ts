@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { TCPSocketListener } from 'bun';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import * as recipientLookup from '../../lib/mail/recipient-lookup';
 import { mailLookupSocket } from '../../routes/mail-lookup';
 import { restoreEnvAfterEach } from '../env-test-helpers';
@@ -100,7 +100,7 @@ describe('the mail lookup socket', () => {
     });
 
     test("answers an alias of a team mailbox with the team's main address", async () => {
-        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `Socket Desk ${crypto.randomUUID()}`);
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, `Socket Desk ${crypto.randomUUID()}`);
         const main = `desk-${crypto.randomUUID()}@test.eigen.is`;
         const extra = `press-${crypto.randomUUID()}@test.eigen.is`;
         getAuthDrizzleDb()

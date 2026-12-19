@@ -3,7 +3,7 @@ import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, utim
 import { basename, join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
-import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { LocalFilesystem } from '../../lib/core';
 import { openZip } from '../../lib/core/zip';
 import type { Home } from '../../lib/home';
@@ -172,7 +172,7 @@ async function setAddress(teamId: string, address: string, mailbox: boolean): Pr
 
 // A team with a mailbox of its own and `member` in it.
 async function teamMailbox(member: TestUser): Promise<{ teamId: string; ownerId: string; address: string }> {
-    const orgId = getServerConfig()?.orgId ?? '';
+    const orgId = getPublicConfig().orgId;
     const teamId = await createTeam(ctx, orgId, `Export ${crypto.randomUUID().slice(0, 8)}`);
     await addMember(ctx, teamId, member.id);
     const address = freshAddress('export');

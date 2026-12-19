@@ -5,7 +5,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import * as mailer from '../../lib/mailer/mailer';
 import { mailboxRows } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
@@ -64,7 +64,7 @@ describe('The From of a draft and a send', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        orgId = getServerConfig()?.orgId ?? '';
+        orgId = getPublicConfig().orgId;
         member = await freshUser('Member');
         support = freshAddress('support');
         press = freshAddress('press');

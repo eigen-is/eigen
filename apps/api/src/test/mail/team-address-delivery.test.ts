@@ -11,7 +11,7 @@ import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getTeamHomePath, PATHS } from '../../lib/config/paths';
-import { getMailDomain, getServerConfig } from '../../lib/config/server-config';
+import { getMailDomain, getPublicConfig } from '../../lib/config/server-config';
 import { evictHome, getTeamHome } from '../../lib/home';
 import * as mailer from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
@@ -91,7 +91,7 @@ let orgId: string;
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    orgId = getServerConfig()?.orgId ?? '';
+    orgId = getPublicConfig().orgId;
 });
 
 // A team of its own for each case, with alice and bob in it.

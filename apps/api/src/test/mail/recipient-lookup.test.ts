@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { mailAddress, teamMember } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { lookupRecipient } from '../../lib/mail/recipient-lookup';
 import { getUserById } from '../../lib/user';
 import { setMemberRole } from '../../lib/user/member';
@@ -61,7 +61,7 @@ describe('lookupRecipient', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        orgId = getServerConfig()?.orgId ?? '';
+        orgId = getPublicConfig().orgId;
         const domain = `sso-${crypto.randomUUID()}.com`;
         await updateServerConfig({ memberDomains: { [domain]: true } });
         jan = await createTestUser(`jan@${domain}`, 'testpassword123', 'Jan Elsewhere');

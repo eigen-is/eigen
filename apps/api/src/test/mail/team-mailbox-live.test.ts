@@ -9,7 +9,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import type { SSEvent, SSEventMail } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { evictHome, getTeamHome } from '../../lib/home';
 import { atHome } from '../../lib/home/get-home';
 import type { Mail } from '../../lib/mail/mail-domain';
@@ -50,7 +50,7 @@ async function makeTeam(members: TestUser[]): Promise<string> {
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    orgId = getServerConfig()?.orgId ?? '';
+    orgId = getPublicConfig().orgId;
     [actor, colleague] = [await freshUser('Actor'), await freshUser('Colleague')];
     teamId = await makeTeam([actor, colleague]);
     ownerId = teamOwnerId(teamId);

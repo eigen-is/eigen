@@ -46,7 +46,7 @@ import {
     SERVER_FILES,
     SERVER_RUNTIME_FILES,
 } from '../../lib/config/paths';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
 import { runUpdatePass } from '../../lib/home/update-pass';
 import { MAIL_DB_CONFIG } from '../../lib/mail/db-config';
@@ -440,7 +440,7 @@ beforeAll(async () => {
     alice = ctx.alice.user;
     for (const user of [ctx.alice.user, ctx.bob.user, ctx.charlie.user]) await getHome(user.id);
     teamName = `Restore CLI Team ${crypto.randomUUID()}`;
-    teamOwner = teamOwnerId(await createTeam(ctx, present(getServerConfig(), 'the server config').orgId, teamName));
+    teamOwner = teamOwnerId(await createTeam(ctx, getPublicConfig().orgId, teamName));
     await getHome(teamOwner);
     realShape = await realShapeHome();
 

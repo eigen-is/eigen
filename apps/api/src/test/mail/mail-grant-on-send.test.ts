@@ -6,7 +6,7 @@ import type { AddressObject, EmailDraft } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { ApiError } from '../../lib/core/errors';
 import { Drive } from '../../lib/drive/drive';
@@ -28,7 +28,6 @@ import {
     findOrFail,
     firstMountId,
     getTestContext,
-    present,
 } from '../setup';
 
 let ctx: TestContext;
@@ -44,7 +43,7 @@ beforeAll(async () => {
     ctx = await getTestContext();
     aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
     aliceRootId = (await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root')).id;
-    orgId = present(getServerConfig(), 'the server config').orgId;
+    orgId = getPublicConfig().orgId;
 });
 
 const startCapture = () => {

@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { AwayReply, TeamAddress } from '@workspace/lib/types/settings';
-import { getMailDomain, getServerConfig } from '../../lib/config/server-config';
+import { getMailDomain, getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getUserHome } from '../../lib/home';
 import { AWAY_TOLD_MAX } from '../../lib/mail/away-reply';
@@ -276,7 +276,7 @@ describe('an away reply on delivery', () => {
     });
 
     test("sends none for mail to a team's mailbox, though a member is away", async () => {
-        const orgId = getServerConfig()?.orgId ?? '';
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, `Away ${crypto.randomUUID().slice(0, 8)}`);
         await addMember(ctx, teamId, away.id);
         const address = `away-team-${crypto.randomUUID().slice(0, 8)}@${getMailDomain()}`;

@@ -7,8 +7,7 @@ import type { LandingLink } from '@workspace/lib/types/settings';
 import { eq, inArray } from 'drizzle-orm';
 import { ssoProvider } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import type { getPublicConfig } from '../../lib/config/server-config';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { restoreEnvAfterEach } from '../env-test-helpers';
@@ -162,7 +161,7 @@ describe('Public Routes', () => {
             const leaver = await freshUser('P');
             await deleteUserCompletely(leaver.id);
             const guest = await createTestGuest('Public Guest');
-            const team = `team_${getServerConfig()?.defaultTeamId}`;
+            const team = `team_${present(getPublicConfig().defaultTeamId, 'the default team')}`;
             const ids = [
                 ctx.alice.user.id,
                 leaver.id,
