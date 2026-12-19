@@ -10,7 +10,7 @@ import {
     startBackupJob,
     whenHomeSlotFree,
 } from '../../lib/backup/jobs';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core/errors';
 import * as homeRelay from '../../lib/home/home-relay';
 import { collectSSE, eventually, getTestContext } from '../setup';
@@ -71,8 +71,7 @@ describe('Backup job pokes', () => {
 
     test('pokes every admin, so a second one watching the same pane follows the job live', async () => {
         const ctx = await getTestContext();
-        const orgId = getServerConfig()?.orgId;
-        if (!orgId) throw new Error('server config not set');
+        const orgId = getPublicConfig().orgId;
 
         // A throwaway second admin. The role goes back to 'member' at the end: the auth database is
         // shared by the whole suite.

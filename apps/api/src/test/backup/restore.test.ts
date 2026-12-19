@@ -40,7 +40,7 @@ import { restoreHome, restoreSafetyCopy } from '../../lib/backup/restore';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
 import * as verifyModule from '../../lib/backup/verify';
 import { getAvatarsDir, getDataRoot, PATHS } from '../../lib/config/paths';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { avatarNameOf } from '../../lib/contacts/card-store';
 import { ApiError } from '../../lib/core';
 import type { Home } from '../../lib/home';
@@ -1344,7 +1344,7 @@ describe('Backup restore of a team home', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const orgId = present(getServerConfig(), 'the server config').orgId;
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, `Restore Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addTeamMount(ctx, teamId, 'Team Restore Files');
@@ -1399,7 +1399,7 @@ describe('Backup restore of a team home', () => {
 
     // The folder inside says this team and the manifest says another: one team's archive renamed for this one.
     test("another team's archive under this team's name is refused before the home is taken", async () => {
-        const orgId = present(getServerConfig(), 'the server config').orgId;
+        const orgId = getPublicConfig().orgId;
         const otherId = teamOwnerId(await createTeam(ctx, orgId, `Restore Other Team ${crypto.randomUUID()}`));
         const staging = mkdtempSync(join(TEST_DATA_DIR, 'restore-other-team-'));
         await snapshotHome(await getHome(otherId), staging);

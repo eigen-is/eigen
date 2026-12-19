@@ -7,7 +7,7 @@ import type { MountInfo } from '@workspace/lib/types/mount';
 import { SSEventType } from '@workspace/lib/types/sse';
 import * as Y from 'yjs';
 import * as enforcement from '../../lib/config/enforcement';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import { copySize } from '../../lib/mount/copy';
@@ -358,8 +358,7 @@ describe('Drive — /copy and /import-from-drive', () => {
             const token = () => ctx.alice.user.sessionToken;
 
             beforeAll(async () => {
-                const orgId = getServerConfig()?.orgId;
-                if (!orgId) throw new Error('the server has no org');
+                const orgId = getPublicConfig().orgId;
                 const teamId = await createTeam(ctx, orgId, `Copy Parity ${crypto.randomUUID()}`);
                 teamOwner = teamOwnerId(teamId);
                 await addMember(ctx, teamId, ctx.alice.user.id);

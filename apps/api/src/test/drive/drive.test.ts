@@ -12,7 +12,7 @@ import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveCopyResult } from '@workspace/lib/types/drive';
 import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
 import { comments } from '../../lib/chat/comment-schema';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { arePublicLinksEnabled, updateServerSettings } from '../../lib/config/server-settings';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
@@ -2872,8 +2872,7 @@ describe('Drive', () => {
         let teamRootId: string;
 
         beforeAll(async () => {
-            const config = getServerConfig();
-            const orgId = config!.orgId;
+            const orgId = getPublicConfig().orgId;
 
             teamId = await createTeam(ctx, orgId, 'Slides Sheets Team');
             teamOwner = teamOwnerId(teamId);
@@ -3309,8 +3308,7 @@ describe('Drive', () => {
         let teamMountId: string;
 
         beforeAll(async () => {
-            const config = getServerConfig();
-            const orgId = config!.orgId;
+            const orgId = getPublicConfig().orgId;
 
             const teamId = await createTeam(ctx, orgId, 'Mount Mime Team');
             teamOwner = teamOwnerId(teamId);
@@ -3477,8 +3475,7 @@ describe('Drive', () => {
         let teamRootId: string;
 
         beforeAll(async () => {
-            const config = getServerConfig();
-            const orgId = config!.orgId;
+            const orgId = getPublicConfig().orgId;
 
             const teamId = await createTeam(ctx, orgId, 'Copy Bridge Team');
             teamOwner = teamOwnerId(teamId);
@@ -3572,8 +3569,7 @@ describe('Drive', () => {
         let teamRootId: string;
 
         beforeAll(async () => {
-            const config = getServerConfig();
-            const orgId = config!.orgId;
+            const orgId = getPublicConfig().orgId;
 
             const teamId = await createTeam(ctx, orgId, 'Path Copy Route Team');
             teamOwner = teamOwnerId(teamId);

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { mailAddress, user as userSchema } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { addressOwner } from '../../lib/user/address-owner';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import type { TestContext } from '../setup';
@@ -15,7 +15,7 @@ async function giveTeam(
     address: string,
     row: { internalOnly?: boolean; mailbox?: boolean } = {},
 ): Promise<string> {
-    const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `Owner ${crypto.randomUUID()}`);
+    const teamId = await createTeam(ctx, getPublicConfig().orgId, `Owner ${crypto.randomUUID()}`);
     getAuthDrizzleDb()
         .insert(mailAddress)
         .values({ address, teamId, ...row })
@@ -161,7 +161,7 @@ describe('addressOwner', () => {
 
     // As a marked row left behind, which the save never writes.
     test('an alias of a team with no main address is free', async () => {
-        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `No Main Address ${crypto.randomUUID()}`);
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, `No Main Address ${crypto.randomUUID()}`);
         const extra = freshAddress('orphan');
         giveExtra(extra, teamId);
         expect(await addressOwner(extra)).toEqual({ kind: 'free' });

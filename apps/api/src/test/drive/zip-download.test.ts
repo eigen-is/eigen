@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { eventLoopTurn } from '../../lib/core';
 import { openZip } from '../../lib/core/zip';
@@ -468,7 +468,7 @@ describe('who gets what', () => {
     });
 
     test('a member of the team gets a folder of the team drive, and anyone else a 403', async () => {
-        const orgId = present(getServerConfig()?.orgId, 'the org');
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, `Zip ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addMember(ctx, teamId, ctx.bob.user.id);

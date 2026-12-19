@@ -16,7 +16,7 @@ import * as Y from 'yjs';
 import { member, session as sessionTable, teamMember, user as userTable } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { CollabDocument } from '../../lib/collab/collab-document';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { Drive } from '../../lib/drive';
 import { SharedDrive } from '../../lib/drive/shared-drive';
 import { getHome } from '../../lib/home/get-home';
@@ -56,9 +56,7 @@ let intervals: Mock<typeof setInterval>;
 beforeAll(async () => {
     intervals = spyOn(globalThis, 'setInterval');
     ctx = await getTestContext();
-    const config = getServerConfig();
-    if (!config) throw new Error('the server has no org');
-    orgId = config.orgId;
+    orgId = getPublicConfig().orgId;
     port = listenOnPort();
 });
 

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import type { TestContext } from '../setup';
 import {
@@ -43,7 +43,7 @@ describe('Aggregate mime endpoint with team fan-out', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const orgId = getServerConfig()!.orgId;
+        const orgId = getPublicConfig().orgId;
 
         // team1: alice + bob; team2: alice only (bob must never see team2 content).
         team1Id = await createTeam(ctx, orgId, 'Fanout Team 1');

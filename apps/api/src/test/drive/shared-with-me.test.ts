@@ -3,7 +3,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Notification } from '@workspace/lib/types/notification';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { and, eq } from 'drizzle-orm';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getSharedDatabase } from '../../lib/drive/shared';
 import { sharedPaths } from '../../lib/drive/shared-schema';
 import { getHome } from '../../lib/home/get-home';
@@ -237,8 +237,7 @@ describe('Shared with me and the drives a user is in', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const orgId = getServerConfig()?.orgId;
-        if (!orgId) throw new Error('the test server has no org');
+        const orgId = getPublicConfig().orgId;
         teamId = await createTeam(ctx, orgId, `Own shares ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addMember(ctx, teamId, ctx.bob.user.id);
@@ -295,7 +294,7 @@ describe('Shared with me and the drives a user is in', () => {
         const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, userId: member.id, organizationId: getServerConfig()?.orgId }),
+            body: JSON.stringify({ teamId, userId: member.id, organizationId: getPublicConfig().orgId }),
         });
         await assertJson(removed);
         await drainHomeDeliveries();
@@ -304,8 +303,7 @@ describe('Shared with me and the drives a user is in', () => {
     });
 
     test('someone who shares a team file with another of their teams gets no notice, and that team does', async () => {
-        const orgId = getServerConfig()?.orgId;
-        if (!orgId) throw new Error('the test server has no org');
+        const orgId = getPublicConfig().orgId;
         const otherTeam = await createTeam(ctx, orgId, `Other ${crypto.randomUUID()}`);
         const colleague = await freshUser('Colleague');
         for (const id of [ctx.alice.user.id, colleague.id]) await addMember(ctx, otherTeam, id);

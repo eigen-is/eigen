@@ -10,7 +10,7 @@ import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getBackupJob } from '../../lib/backup/jobs';
 import { buildServerArchiveName, freeArtifactName, getBackupsDir, serverSidecarPath } from '../../lib/backup/paths';
 import { getDataRoot, USER_HOMES_DIR } from '../../lib/config/paths';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
 import * as homeRelay from '../../lib/home/home-relay';
 import { restoreEnvAfterEach } from '../env-test-helpers';
@@ -27,7 +27,7 @@ describe('Server backup routes', () => {
     let send: ReturnType<typeof spyOn<typeof homeRelay, 'pushToHomes'>>;
 
     function membership(userId: string) {
-        const orgId = getServerConfig()?.orgId ?? '';
+        const orgId = getPublicConfig().orgId;
         return and(eq(memberSchema.userId, userId), eq(memberSchema.organizationId, orgId));
     }
 

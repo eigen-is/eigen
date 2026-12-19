@@ -3,7 +3,7 @@ import { teamOwnerId } from '@workspace/lib/types';
 import type { ChatMatch } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Notification } from '@workspace/lib/types/notification';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -81,7 +81,7 @@ describe('Chat wizard — chats folder', () => {
     });
 
     test('does not seed a chats folder in a team drive root', async () => {
-        const orgId = present(getServerConfig(), 'the server config').orgId;
+        const orgId = getPublicConfig().orgId;
 
         const teamId = await createTeam(ctx, orgId, `Chat Wizard Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
@@ -146,7 +146,7 @@ describe('Chat wizard — by-members matching', () => {
         rootId = root.id;
 
         // A real team so the team-ACL exclusion test uses a valid team entry.
-        const orgId = present(getServerConfig(), 'the server config').orgId;
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, `By-Members Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         teamAclId = teamOwnerId(teamId);
@@ -532,7 +532,7 @@ describe('Chat wizard — create with members', () => {
         // A team passes the share route, but a person chat takes people only.
         const res = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
             fileName: `Team member ${crypto.randomUUID()}`,
-            members: [teamOwnerId(getServerConfig()?.defaultTeamId ?? '')],
+            members: [teamOwnerId(getPublicConfig().defaultTeamId ?? '')],
         });
         expect(res.status).toBe(400);
 
@@ -594,7 +594,7 @@ describe('Chat wizard — team create', () => {
 
     // A team of its own with Alice as a member and a drive.
     async function newTeamDrive(): Promise<{ teamOwner: string; teamMountId: string; teamRootId: string }> {
-        const orgId = present(getServerConfig(), 'the server config').orgId;
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, `Team Create Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addTeamMount(ctx, teamId, 'Team Drive');

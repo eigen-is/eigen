@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { MAX_PUBLIC_USERS_PER_BATCH } from '@workspace/lib/constants/public';
 import { orgOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import type { TestContext, TestUser } from '../setup';
 import { assertJson, authedRequest, createTeam, createTestGuest, freshUser, getTestContext } from '../setup';
@@ -33,7 +33,7 @@ describe('POST /users/lookup', () => {
         guest = await createTestGuest('Lookup Guest');
         leaver = await freshUser('Anna Jansen');
         await deleteUserCompletely(leaver.id);
-        const orgId = getServerConfig()?.orgId ?? '';
+        const orgId = getPublicConfig().orgId;
         teamRef = teamOwnerId(await createTeam(ctx, orgId, teamName));
         const goneTeamId = await createTeam(ctx, orgId, `Gone Team ${crypto.randomUUID()}`);
         goneTeamRef = teamOwnerId(goneTeamId);
@@ -107,7 +107,7 @@ describe('POST /users/lookup', () => {
     });
 
     test("a deleted team's ref and the org's ref are nobody", async () => {
-        const orgRef = orgOwnerId(getServerConfig()?.orgId ?? '');
+        const orgRef = orgOwnerId(getPublicConfig().orgId);
         expect(await answers(ctx.bob.user.sessionToken, [goneTeamRef, orgRef])).toEqual({
             [goneTeamRef]: { kind: 'nobody' },
             [orgRef]: { kind: 'nobody' },

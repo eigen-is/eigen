@@ -15,7 +15,7 @@ import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { MAX_SYNC_STEP_1_BYTES } from '../../lib/collab/collab-document';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home/get-home';
 import { syncFrame } from '../collab-test-helpers';
@@ -114,9 +114,7 @@ async function newDocWith(body: Parameters<typeof putACL>[1]): Promise<DrivePath
 
 // A team with bob in it, for a document shared with a team.
 async function newTeamWithBob(): Promise<NonNullable<DriveACLDelta['add']>[number]> {
-    const config = getServerConfig();
-    if (!config) throw new Error('the server has no org');
-    const teamId = await createTeam(ctx, config.orgId, `Live ${crypto.randomUUID()}`);
+    const teamId = await createTeam(ctx, getPublicConfig().orgId, `Live ${crypto.randomUUID()}`);
     await addMember(ctx, teamId, bob.id);
     return { id: teamOwnerId(teamId), read: true, write: false };
 }

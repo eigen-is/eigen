@@ -4,7 +4,7 @@ import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
 import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { getTeamMemberIds } from '../../lib/team/team';
 import { getUserByEmail } from '../../lib/user';
@@ -48,7 +48,7 @@ describe('references', () => {
         leaver = await freshUser('Leaver');
         await deleteUserCompletely(leaver.id);
         lying = await lyingReferences();
-        defaultTeam = `team_${getServerConfig()?.defaultTeamId}`;
+        defaultTeam = `team_${getPublicConfig().defaultTeamId}`;
     });
 
     describe('acceptReference with a typed address', () => {
@@ -83,7 +83,7 @@ describe('references', () => {
 
         test("refuses a team's address with a sentence of its own", async () => {
             const address = `ref-team-${crypto.randomUUID()}@test.eigen.is`;
-            const teamId = getServerConfig()?.defaultTeamId ?? '';
+            const teamId = getPublicConfig().defaultTeamId ?? '';
             getAuthDrizzleDb().delete(mailAddress).where(eq(mailAddress.teamId, teamId)).run();
             getAuthDrizzleDb().insert(mailAddress).values({ address, teamId }).run();
             const error = await rejectionOf(acceptReference(address.toUpperCase(), ['person', 'team', 'email']));
@@ -140,7 +140,7 @@ describe('references', () => {
         const held = await freshUser('Held');
         await deleteUserCompletely(held.id);
         expect<string | null>(await stampForAddress(held.email)).toBe(held.id);
-        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `Stamp Team ${crypto.randomUUID()}`);
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, `Stamp Team ${crypto.randomUUID()}`);
         getAuthDrizzleDb().insert(mailAddress).values({ address: held.email, teamId }).run();
         expect(await stampForAddress(held.email)).toBeNull();
         expect(await stampForAddress(held.email.toUpperCase())).toBeNull();

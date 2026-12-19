@@ -4,7 +4,7 @@ import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { SSEvent, SSEventChat, SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { broadcastToOwnerAndMembers, buildDriveEvent } from '../../lib/drive/sse-events';
 import { atHome, evictHome } from '../../lib/home/get-home';
 import * as homeRelay from '../../lib/home/home-relay';
@@ -65,8 +65,7 @@ async function createFolder(token: string, ownerId: string, mountId: string, par
 beforeAll(async () => {
     sent = spyOn(homeRelay, 'broadcastToHomes');
     ctx = await getTestContext();
-    const orgId = getServerConfig()?.orgId;
-    if (!orgId) throw new Error('the server has no org');
+    const orgId = getPublicConfig().orgId;
     // Alice and Bob are members. Charlie never is, and the ex-member leaves before the tests run.
     teamId = await createTeam(ctx, orgId, 'SSE Fanout Team');
     teamOwner = teamOwnerId(teamId);
