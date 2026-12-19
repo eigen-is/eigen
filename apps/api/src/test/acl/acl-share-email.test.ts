@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 import type { Notification } from '@workspace/lib/types/notification';
 import { getHome } from '../../lib/home';
 import { drainHomeDeliveries, pushToHomes } from '../../lib/home/home-relay';
-import { catchMail } from '../mail-test-helpers';
+import { mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -63,63 +63,61 @@ describe('ACL share email', () => {
     afterEach(resetToggles);
 
     test('does not email Eigen user when userOnAclAdd is off', async () => {
-        const { spy, to } = catchMail();
+        await mailing(async ({ to }) => {
+            const doc = await createDoc('share-default-off');
+            await setAcl(doc.id, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
+            await drainHomeDeliveries();
 
-        const doc = await createDoc('share-default-off');
-        await setAcl(doc.id, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
-        await drainHomeDeliveries();
-
-        const calls = to(ctx.bob.user.email);
-        expect(calls.length).toBe(0);
-        spy.mockRestore();
+            const calls = to(ctx.bob.user.email);
+            expect(calls.length).toBe(0);
+        });
     });
 
     test('emails Eigen user when userOnAclAdd is on', async () => {
         await setEmailToggle('userOnAclAdd', true);
-        const { spy, to } = catchMail();
+        await mailing(async ({ to }) => {
+            const doc = await createDoc('share-toggle-on');
+            await setAcl(doc.id, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
+            await drainHomeDeliveries();
 
-        const doc = await createDoc('share-toggle-on');
-        await setAcl(doc.id, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
-        await drainHomeDeliveries();
-
-        const calls = to(ctx.bob.user.email);
-        expect(calls.length).toBe(1);
-        expect(calls[0][0].subject).toContain(ctx.alice.user.name);
-        spy.mockRestore();
+            const calls = to(ctx.bob.user.email);
+            expect(calls.length).toBe(1);
+            expect(calls[0].subject).toContain(ctx.alice.user.name);
+        });
     });
 
     test('does not email on permission upgrade (read → write)', async () => {
         await setEmailToggle('userOnAclAdd', true);
-        const { spy, to } = catchMail();
-        const doc = await createDoc('share-upgrade');
-        await setAcl(doc.id, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
-        await drainHomeDeliveries();
-        expect(to(ctx.bob.user.email)).toHaveLength(1);
-        spy.mockClear();
+        await mailing(async ({ spy, to }) => {
+            const doc = await createDoc('share-upgrade');
+            await setAcl(doc.id, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
+            await drainHomeDeliveries();
+            expect(to(ctx.bob.user.email)).toHaveLength(1);
+            spy.mockClear();
 
-        await setAcl(doc.id, { add: [{ id: ctx.bob.user.id, read: true, write: true }] });
-        await drainHomeDeliveries();
+            await setAcl(doc.id, { add: [{ id: ctx.bob.user.id, read: true, write: true }] });
+            await drainHomeDeliveries();
 
-        const calls = to(ctx.bob.user.email);
-        expect(calls.length).toBe(0);
-        spy.mockRestore();
+            const calls = to(ctx.bob.user.email);
+            expect(calls.length).toBe(0);
+        });
     });
 
     test('does not email on unshare', async () => {
         await setEmailToggle('userOnAclAdd', true);
-        const { spy, to } = catchMail();
-        const doc = await createDoc('share-unshare');
-        await setAcl(doc.id, { add: [{ id: ctx.bob.user.email, read: true, write: true }] });
-        await drainHomeDeliveries();
-        expect(to(ctx.bob.user.email)).toHaveLength(1);
-        spy.mockClear();
+        await mailing(async ({ spy, to }) => {
+            const doc = await createDoc('share-unshare');
+            await setAcl(doc.id, { add: [{ id: ctx.bob.user.email, read: true, write: true }] });
+            await drainHomeDeliveries();
+            expect(to(ctx.bob.user.email)).toHaveLength(1);
+            spy.mockClear();
 
-        await setAcl(doc.id, { remove: [ctx.bob.user.id] });
-        await drainHomeDeliveries();
+            await setAcl(doc.id, { remove: [ctx.bob.user.id] });
+            await drainHomeDeliveries();
 
-        const calls = to(ctx.bob.user.email);
-        expect(calls.length).toBe(0);
-        spy.mockRestore();
+            const calls = to(ctx.bob.user.email);
+            expect(calls.length).toBe(0);
+        });
     });
 
     test('persists share + unshare notifications with the actor display name', async () => {
@@ -187,67 +185,64 @@ describe('ACL share email', () => {
     // The route has no options param, so these drive the domain method directly.
     test("suppressShareEmail 'all' does not email an account-less address", async () => {
         const aliceHome = await getHome(ctx.alice.user.id);
-        const { spy, to } = catchMail();
+        await mailing(async ({ to }) => {
+            const noAccount = 'noaccount-all@external.example';
+            const doc = await createDoc('suppress-all-account-less');
+            await aliceHome.drive.updateACLDelta(
+                aliceMountId,
+                doc.id,
+                { add: [{ id: noAccount, read: true, write: false }] },
+                undefined,
+                undefined,
+                aliceHome.user,
+                { suppressShareEmail: 'all' },
+            );
+            await drainHomeDeliveries();
 
-        const noAccount = 'noaccount-all@external.example';
-        const doc = await createDoc('suppress-all-account-less');
-        await aliceHome.drive.updateACLDelta(
-            aliceMountId,
-            doc.id,
-            { add: [{ id: noAccount, read: true, write: false }] },
-            undefined,
-            undefined,
-            aliceHome.user,
-            { suppressShareEmail: 'all' },
-        );
-        await drainHomeDeliveries();
-
-        const calls = to(noAccount);
-        expect(calls.length).toBe(0);
-        spy.mockRestore();
+            const calls = to(noAccount);
+            expect(calls.length).toBe(0);
+        });
     });
 
     test("suppressShareEmail 'all' does not email a registered user", async () => {
         await setEmailToggle('userOnAclAdd', true);
         const aliceHome = await getHome(ctx.alice.user.id);
-        const { spy, to } = catchMail();
+        await mailing(async ({ to }) => {
+            const doc = await createDoc('suppress-all-registered');
+            await aliceHome.drive.updateACLDelta(
+                aliceMountId,
+                doc.id,
+                { add: [{ id: ctx.bob.user.email, read: true, write: false }] },
+                undefined,
+                undefined,
+                aliceHome.user,
+                { suppressShareEmail: 'all' },
+            );
+            await drainHomeDeliveries();
 
-        const doc = await createDoc('suppress-all-registered');
-        await aliceHome.drive.updateACLDelta(
-            aliceMountId,
-            doc.id,
-            { add: [{ id: ctx.bob.user.email, read: true, write: false }] },
-            undefined,
-            undefined,
-            aliceHome.user,
-            { suppressShareEmail: 'all' },
-        );
-        await drainHomeDeliveries();
-
-        const calls = to(ctx.bob.user.email);
-        expect(calls.length).toBe(0);
-        spy.mockRestore();
+            const calls = to(ctx.bob.user.email);
+            expect(calls.length).toBe(0);
+        });
     });
 
     test("suppressShareEmail 'registered' still emails an account-less address", async () => {
         const aliceHome = await getHome(ctx.alice.user.id);
-        const { spy, to } = catchMail();
+        await mailing(async ({ to }) => {
+            const noAccount = 'noaccount-true@external.example';
+            const doc = await createDoc('suppress-true-account-less');
+            await aliceHome.drive.updateACLDelta(
+                aliceMountId,
+                doc.id,
+                { add: [{ id: noAccount, read: true, write: false }] },
+                undefined,
+                undefined,
+                aliceHome.user,
+                { suppressShareEmail: 'registered' },
+            );
+            await drainHomeDeliveries();
 
-        const noAccount = 'noaccount-true@external.example';
-        const doc = await createDoc('suppress-true-account-less');
-        await aliceHome.drive.updateACLDelta(
-            aliceMountId,
-            doc.id,
-            { add: [{ id: noAccount, read: true, write: false }] },
-            undefined,
-            undefined,
-            aliceHome.user,
-            { suppressShareEmail: 'registered' },
-        );
-        await drainHomeDeliveries();
-
-        const calls = to(noAccount);
-        expect(calls.length).toBe(1);
-        spy.mockRestore();
+            const calls = to(noAccount);
+            expect(calls.length).toBe(1);
+        });
     });
 });

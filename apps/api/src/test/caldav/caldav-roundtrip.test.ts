@@ -59,11 +59,8 @@ function timeOf(component: ICAL.Component, name: string): ICAL.Time {
     return value;
 }
 
-const untilMailed = (sent: () => OutboundMail[], address: string) =>
-    eventually(
-        async () => sent().find((mail) => mail.to.some((to) => to.address === address)),
-        `the mail to ${address}`,
-    );
+const untilMailed = (to: (address: string) => OutboundMail[], address: string) =>
+    eventually(async () => to(address)[0], `the mail to ${address}`);
 
 describe('CalDAV round-trip fidelity', () => {
     let alice: TestUser;
@@ -172,9 +169,9 @@ describe('CalDAV round-trip fidelity', () => {
             );
 
             // The room hears of the rename after the save answers: a mail still on its way would reach the next test.
-            await mailing(async (sent) => {
+            await mailing(async ({ to }) => {
                 await webSave((await rowOf(uid)).id, { title: 'Kitchen sink, renamed' });
-                await untilMailed(sent, 'room42@x.com');
+                await untilMailed(to, 'room42@x.com');
             });
 
             const after = snapshot(masterIn(await getIcs(uid)));
@@ -291,9 +288,9 @@ describe('CalDAV round-trip fidelity', () => {
             ]);
             const before = await whenOf(uid);
 
-            const [updated, mail] = await mailing(async (sent) => [
+            const [updated, mail] = await mailing(async ({ to }) => [
                 await dialogSave(await rowOf(uid), 'Guest event (renamed)'),
-                await untilMailed(sent, guest),
+                await untilMailed(to, guest),
             ]);
 
             expect(await whenOf(uid)).toEqual(before);
@@ -316,9 +313,9 @@ describe('CalDAV round-trip fidelity', () => {
                 `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION:mailto:${guest}`,
             ]);
 
-            const [updated, mail] = await mailing(async (sent) => [
+            const [updated, mail] = await mailing(async ({ to }) => [
                 await dialogSave(await rowOf(uid), 'Guest event', { start: HOUR, end: HOUR }),
-                await untilMailed(sent, guest),
+                await untilMailed(to, guest),
             ]);
 
             expect(updated.sequence).toBe(5);
@@ -698,9 +695,9 @@ describe('CalDAV round-trip fidelity', () => {
             const uid = await stored(own('Design review', [guest]));
             const { id, sequence } = await rowOf(uid);
 
-            const [updated, mail] = await mailing(async (sent) => [
+            const [updated, mail] = await mailing(async ({ to }) => [
                 await webSave(id, { title: 'Design review (web)' }),
-                await untilMailed(sent, guest),
+                await untilMailed(to, guest),
             ]);
 
             expect(updated.title).toBe('Design review (web)');
@@ -717,9 +714,9 @@ describe('CalDAV round-trip fidelity', () => {
 
             // The edit dialog posts the whole event.data back with its attendee list; EventDataSchema
             // has no organizer, so the payload the route sees carries attendees only.
-            await mailing(async (sent) => {
+            await mailing(async ({ to }) => {
                 await webSave(id, { title: 'Design review (web, again)', data });
-                await untilMailed(sent, guests[1]);
+                await untilMailed(to, guests[1]);
             });
 
             const [served] = parseIcs(await getIcs(uid)).events;
@@ -775,14 +772,14 @@ describe('CalDAV round-trip fidelity', () => {
 
         test('a CalDAV PUT mails the guests nothing — invitations fan out from the web route only', async () => {
             const guest = newGuest();
-            await mailing(async (sent) => {
+            await mailing(async ({ sent, to }) => {
                 const uid = await stored(own('Quiet sync', [guest]));
                 expect(await putIcs(uid, veventOf(uid, own('Quiet sync (moved)', [guest])))).toBe(204);
 
                 // A device sync mails nobody, so there is nothing of its own to wait for. The control is a web
                 // edit of the same event, made second: it mails the guest through the path a PUT must not take.
                 await webSave((await rowOf(uid)).id, { title: 'Quiet sync (web)' });
-                await untilMailed(sent, guest);
+                await untilMailed(to, guest);
 
                 expect(sent().map((mail) => mail.subject)).toEqual(['Updated invitation: Quiet sync (web)']);
             });
@@ -791,12 +788,12 @@ describe('CalDAV round-trip fidelity', () => {
         test('the web route deletes it without composing a decline', async () => {
             const guest = newGuest();
             const uid = await stored(own('Design review', [guest]));
-            await mailing(async (sent) => {
+            await mailing(async ({ sent, to }) => {
                 const res = await call(alice, 'DELETE', webUrl((await rowOf(uid)).id));
                 expect(res.status).toBe(200);
                 // The organizer deleting cancels for the guests; a decline REPLY beside that mail would mean the
                 // event was read as someone else's invitation.
-                await untilMailed(sent, guest);
+                await untilMailed(to, guest);
                 expect(sent().map((mail) => mail.subject)).toEqual(['Canceled: Design review']);
             });
             const read = await davRequest('GET', davPath(`${uid}.ics`), { email: alice.email });
@@ -821,7 +818,7 @@ describe('CalDAV round-trip fidelity', () => {
         // whatever the stored resource carries.
         test('no outgoing iMIP message carries an X-EIGEN- line', async () => {
             const guest = newGuest();
-            const [created, mail] = await mailing(async (sent) => {
+            const [created, mail] = await mailing(async ({ to }) => {
                 const res = await call(alice, 'POST', webUrl(), {
                     title: 'Stamped locally',
                     startTime: '2026-05-20T09:00:00.000Z',
@@ -832,7 +829,7 @@ describe('CalDAV round-trip fidelity', () => {
                         attendees: [{ email: guest, status: 'pending', role: 'required' }],
                     },
                 });
-                return [await assertJson<CalendarEvent>(res), await untilMailed(sent, guest)];
+                return [await assertJson<CalendarEvent>(res), await untilMailed(to, guest)];
             });
             // The stored file does carry them — that is what makes the assertions below worth making.
             expect(await getIcs(created.uid)).toContain('X-EIGEN-');
