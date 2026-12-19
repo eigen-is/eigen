@@ -1,4 +1,4 @@
-// The save story of Drive's inline editors: Mod+S, the dirty state and the "Discard changes?" their Cancel
+// The save story of Drive's inline editor: Mod+S, the dirty state and the "Discard changes?" its Cancel
 // asks. Each save sends the etag the editor loaded, or the one its last save answered, so a file that
 // changed since answers a conflict, which opens the conflict dialog. `atRisk` says a close would lose work:
 // unsaved edits, or a save in flight, which may still fail. Cancel and the editor's leave guard ask while it holds.
@@ -17,7 +17,6 @@ type EditorSaveOptions = {
     pathId: string;
     etag: string;
     getContent: () => string;
-    getFrontmatter?: () => string | undefined;
     onCancel: () => void;
 };
 
@@ -32,15 +31,7 @@ type EditorSave = {
     discardDialog: ReactNode;
 };
 
-export function useEditorSave({
-    ownerId,
-    mountId,
-    pathId,
-    etag,
-    getContent,
-    getFrontmatter,
-    onCancel,
-}: EditorSaveOptions): EditorSave {
+export function useEditorSave({ ownerId, mountId, pathId, etag, getContent, onCancel }: EditorSaveOptions): EditorSave {
     const [saveState, setSaveState] = useState<SaveState>('saved');
     const [showConflict, setShowConflict] = useState(false);
     const etagRef = useRef(etag);
@@ -63,7 +54,6 @@ export function useEditorSave({
             try {
                 const result = await fileSave.mutateAsync({
                     content: getContent(),
-                    frontmatter: getFrontmatter?.(),
                     expectedEtag: etagRef.current,
                     force,
                 });
@@ -81,7 +71,7 @@ export function useEditorSave({
                 return false;
             }
         },
-        [unsaved, fileSave, getContent, getFrontmatter],
+        [unsaved, fileSave, getContent],
     );
 
     useHotkey('Mod+S', (e) => {

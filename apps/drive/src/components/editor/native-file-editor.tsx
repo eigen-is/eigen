@@ -1,6 +1,6 @@
 // Drive's inline view of a text file, such as a .txt, a .md or source code: a rendered preview under the
-// file's crumbs, and an Edit button that swaps in the Markdown or code editor. The edit route mounts it
-// for any file Drive edits in place, whichever list or link opened it.
+// file's crumbs, and an Edit button that swaps in the code editor on the file's raw text. The edit route
+// mounts it for any file Drive edits in place, whichever list or link opened it.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { TEXT_PREVIEW_MAX_BYTES } from '@workspace/lib/constants';
@@ -11,7 +11,6 @@ import { Column, ColumnLayout, ErrorState, LoadingState } from '@workspace/ui/co
 import { lazy, Suspense, useState } from 'react';
 import { ViewToolbar } from './editor-toolbar';
 
-const MarkdownEditor = lazy(() => import('./markdown-editor').then((m) => ({ default: m.MarkdownEditor })));
 const CodeEditor = lazy(() => import('./code-editor').then((m) => ({ default: m.CodeEditor })));
 
 type NativeFileEditorProps = {
@@ -82,30 +81,22 @@ export function NativeFileEditor({ path, onClose }: NativeFileEditorProps) {
 
     if (!data) return <LoadingState />;
 
-    const editorProps = {
-        content: data.content,
-        etag: data.etag,
-        ownerId: path.ownerId,
-        mountId: path.mountId,
-        pathId: path.id,
-        fileName: path.name,
-        canWrite,
-        onBack: onClose,
-        onCancel: exitEditMode,
-        onSaved: exitEditMode,
-        onReload: handleReload,
-    };
-
     return (
         <ColumnLayout>
             {/* The editor returns a find-bar provider wrapping its Column; this grows it in the row. */}
             <div className="flex-1 min-w-0 h-full">
                 <Suspense fallback={<LoadingState />}>
-                    {data.editMode === 'markdown' ? (
-                        <MarkdownEditor key={reloadKey} {...editorProps} frontmatter={data.frontmatter ?? null} />
-                    ) : (
-                        <CodeEditor key={reloadKey} {...editorProps} />
-                    )}
+                    <CodeEditor
+                        key={reloadKey}
+                        content={data.content}
+                        etag={data.etag}
+                        path={path}
+                        canWrite={canWrite}
+                        onBack={onClose}
+                        onCancel={exitEditMode}
+                        onSaved={exitEditMode}
+                        onReload={handleReload}
+                    />
                 </Suspense>
             </div>
         </ColumnLayout>

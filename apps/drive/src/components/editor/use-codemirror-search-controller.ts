@@ -1,28 +1,27 @@
+// Find and replace over Drive's CodeMirror editor: the controller the find bar and the command palette drive. It
+// matches the plain text with the shared buildSearchRegex, so a text file finds what a doc would, paints the matches
+// with the find bar's shared classes, and marks the active one by selecting it.
+
 import { EditorSelection, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView } from '@codemirror/view';
 import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
 import type { DocSearchController, DocSearchMatch } from '@workspace/lib/types/doc-search';
 import { useEffect, useMemo, useState } from 'react';
 
-// Same throttle cadence as the ProseMirror controller: republish n of m while the doc changes under
-// an open bar, without rebuilding per keystroke.
 const REPUBLISH_INTERVAL_MS = 300;
 const SNIPPET = 24;
 
-type Range = { from: number; to: number };
+type MatchRange = { from: number; to: number };
 
-// Ranges painted by highlightAll. The single source of truth all four editors share
-// (.eigen-search-match / -active in globals.css); the active one is the range equal to the selection,
-// which reveal() sets — so stepping needs only a selection change, no separate active effect.
-const setMatchesEffect = StateEffect.define<Range[]>();
+// The active match is the painted range equal to the selection, so stepping needs only a selection change.
+const setMatchesEffect = StateEffect.define<MatchRange[]>();
 
-const matchField = StateField.define<Range[]>({
+const matchField = StateField.define<MatchRange[]>({
     create: () => [],
     update(value, tr) {
         for (const effect of tr.effects) if (effect.is(setMatchesEffect)) return effect.value;
         if (!tr.docChanged || value.length === 0) return value;
-        // Map ranges through the edit so highlights follow until the next republish repaints.
-        const mapped: Range[] = [];
+        const mapped: MatchRange[] = [];
         for (const range of value) {
             const from = tr.changes.mapPos(range.from, 1);
             const to = tr.changes.mapPos(range.to, -1);
@@ -48,6 +47,14 @@ const matchDecorations = EditorView.decorations.compute([matchField, 'selection'
     return builder.finish();
 });
 
+// A match id is `from:to`, and an edit since the search can leave it out of range.
+function rangeOf(view: EditorView, id: string): MatchRange | null {
+    const [from, to] = id.split(':').map(Number);
+    if (!Number.isInteger(from) || !Number.isInteger(to)) return null;
+    if (from < 0 || to <= from || to > view.state.doc.length) return null;
+    return { from, to };
+}
+
 function findMatches(view: EditorView, regex: RegExp): DocSearchMatch[] {
     const text = view.state.doc.toString();
     const out: DocSearchMatch[] = [];
@@ -71,15 +78,10 @@ function findMatches(view: EditorView, regex: RegExp): DocSearchMatch[] {
     return out;
 }
 
-// DocSearchController over a CodeMirror 6 view. Uses the shared buildSearchRegex over the plain doc
-// string so txt/code and markdown-source match the same way as every other editor; a small
-// StateField paints highlightAll and reveal marks the active match via the selection.
 export function useCodeMirrorSearchController(view: EditorView | null, canWrite: boolean): DocSearchController {
     const [docVersion, setDocVersion] = useState(0);
 
-    // Install the decoration field + a throttled republish listener once the view exists (appended,
-    // since the view is created by CodeEditorView before this controller mounts). The view is
-    // destroyed on unmount / dark-mode swap, so the appended config never leaks across instances.
+    // Appended, because the editor creates the view before this hook sees it.
     useEffect(() => {
         if (!view) return;
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -103,7 +105,8 @@ export function useCodeMirrorSearchController(view: EditorView | null, canWrite:
     }, [view]);
 
     return useMemo<DocSearchController>(() => {
-        void docVersion; // new identity per (throttled) doc change — keeps n of m live
+        // A new controller per republish makes the provider search again.
+        void docVersion;
 
         return {
             search(query, opts) {
@@ -115,34 +118,26 @@ export function useCodeMirrorSearchController(view: EditorView | null, canWrite:
 
             highlightAll(matches) {
                 if (!view) return;
-                const len = view.state.doc.length;
-                const ranges: Range[] = [];
+                const ranges: MatchRange[] = [];
                 for (const match of matches) {
-                    const [from, to] = match.id.split(':').map(Number);
-                    if (Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to > from && to <= len) {
-                        ranges.push({ from, to });
-                    }
+                    const range = rangeOf(view, match.id);
+                    if (range) ranges.push(range);
                 }
                 view.dispatch({ effects: setMatchesEffect.of(ranges) });
             },
 
             reveal(matchId) {
                 if (!view) return;
-                const [from, to] = matchId.split(':').map(Number);
-                // Contract rule 2: ids go stale under edits — validate/clamp, never throw or focus.
-                if (!Number.isInteger(from) || !Number.isInteger(to)) return;
-                if (from < 0 || to <= from || to > view.state.doc.length) return;
+                const range = rangeOf(view, matchId);
+                if (!range) return;
                 view.dispatch({
-                    selection: EditorSelection.single(from, to),
-                    effects: EditorView.scrollIntoView(from, { y: 'center' }),
+                    selection: EditorSelection.single(range.from, range.to),
+                    effects: EditorView.scrollIntoView(range.from, { y: 'center' }),
                 });
             },
 
             canReplace: canWrite,
 
-            // The query is EXPLICIT (never a cached term); stale-verify the id against a fresh scan,
-            // then rewrite the one range. view.state updates synchronously after dispatch, so the
-            // returned list is the post-edit truth the provider adopts.
             replace(matchId, query, replacement, opts, preserveCase) {
                 if (!view || query === '') return [];
                 const regex = buildSearchRegex(query, opts);
@@ -157,7 +152,7 @@ export function useCodeMirrorSearchController(view: EditorView | null, canWrite:
                 return findMatches(view, regex);
             },
 
-            // One transaction (one undo). CodeMirror maps the non-overlapping change set itself.
+            // One transaction, so one undo step. CodeMirror maps the change set's ranges itself.
             replaceAll(query, replacement, opts, preserveCase) {
                 if (!view || query === '') return { replaced: 0, matches: [] };
                 const regex = buildSearchRegex(query, opts);

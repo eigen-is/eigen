@@ -9,7 +9,7 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
-type SaveParams = { content: string; frontmatter?: string; expectedEtag: string; force: boolean };
+type SaveParams = { content: string; expectedEtag: string; force: boolean };
 const openedEtag = '"opened"';
 const savedEtag = '"saved"';
 const answers: (EditorSaveResult | Error)[] = [];
@@ -54,7 +54,6 @@ async function renderSave() {
             pathId: 'file-1',
             etag: openedEtag,
             getContent: () => content,
-            getFrontmatter: () => 'title: Notes',
             onCancel: close,
         });
         return current.save.discardDialog;
@@ -97,8 +96,8 @@ test('a change saves against the opened version, and the next save against the s
         await save().doSave();
     });
     expect(fileSave.mutateAsync.mock.calls).toEqual([
-        [{ content: 'first draft', frontmatter: 'title: Notes', expectedEtag: openedEtag, force: false }],
-        [{ content: 'second draft', frontmatter: 'title: Notes', expectedEtag: savedEtag, force: false }],
+        [{ content: 'first draft', expectedEtag: openedEtag, force: false }],
+        [{ content: 'second draft', expectedEtag: savedEtag, force: false }],
     ]);
 });
 
@@ -120,7 +119,7 @@ test('a file changed elsewhere opens the conflict dialog and stays unsaved', asy
     });
     expect(saved).toBe(true);
     expect(fileSave.mutateAsync.mock.calls[1]).toEqual([
-        { content: 'first draft', frontmatter: 'title: Notes', expectedEtag: openedEtag, force: true },
+        { content: 'first draft', expectedEtag: openedEtag, force: true },
     ]);
 });
 

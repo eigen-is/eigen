@@ -2,6 +2,7 @@
 // edits, they are still unsaved, and Undo still takes them back.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { EditorSaveResult } from '@workspace/lib/types/file-kinds';
+import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -37,10 +38,7 @@ async function openEditor() {
             createElement(CodeEditor, {
                 content: 'first draft',
                 etag: '"opened"',
-                ownerId: 'owner-1',
-                mountId: 'mount-1',
-                pathId: 'file-1',
-                fileName: 'notes.txt',
+                path: drivePath({ name: 'notes.txt', mimeType: 'text/plain' }),
                 canWrite: true,
                 onBack: () => {},
                 onCancel: () => {},
