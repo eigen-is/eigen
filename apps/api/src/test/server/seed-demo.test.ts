@@ -607,7 +607,7 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             ).toBe(true);
             const dropdowns = budgetSheet.rules('validation').map(([, validation]) => validation);
             expect(dropdowns.map(({ ranges }) => ranges)).toEqual([[[3, 2, 6, 2]], [[10, 2, 15, 2]]]);
-            for (const { rule } of dropdowns) expect(rule.type).toBe('dropdown');
+            for (const { rule } of dropdowns) expect(rule.type).toBe('list');
             const chartsOf = (sheet: typeof budgetSheet) =>
                 [...sheet.records('chart').values()].map((chart) => readChartSpec(chart).spec);
             expect(chartsOf(budgetSheet).map((spec) => spec?.chart.type)).toEqual(['column']);

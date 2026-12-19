@@ -40,7 +40,7 @@ const ROW_STYLES: Record<NonNullable<SheetRowSpec['style']>, CellAttrs> = {
 // The editor's blue data-bar preset, and the light red fill with dark red text Google offers for a rule, both from
 // the Eigen palette as the editor's presets are.
 const DATA_BAR_COLOR = eigenColor('blue', 400);
-const BELOW_ZERO_FORMAT = { textColor: eigenColor('red', 700), cellColor: eigenColor('red', 100) };
+const BELOW_ZERO_LOOK = { fc: eigenColor('red', 700), bg: eigenColor('red', 100) };
 
 type FindSheet = (name: string) => { id: string } | undefined;
 
@@ -120,14 +120,14 @@ function rulesOf(spec: SheetSpec, sheet: string): Op[] {
         return order;
     };
     for (const a1 of spec.dataBars ?? []) {
-        format({ type: 'dataBar', ranges: [rectOf(a1)], order: nextOrder(), format: [DATA_BAR_COLOR] });
+        format({ type: 'dataBar', ranges: [rectOf(a1)], order: nextOrder(), color: DATA_BAR_COLOR });
     }
     for (const a1 of spec.redBelowZero ?? []) {
         format({
             type: 'default',
             ranges: [rectOf(a1)],
             order: nextOrder(),
-            format: BELOW_ZERO_FORMAT,
+            look: BELOW_ZERO_LOOK,
             conditionName: 'lessThan',
             conditionValue: [0],
         });
@@ -135,15 +135,7 @@ function rulesOf(spec: SheetSpec, sheet: string): Op[] {
     let validationOrder: string | null = null;
     for (const [i, { range, options }] of (spec.dropdowns ?? []).entries()) {
         validationOrder = generateKeyBetween(validationOrder, null);
-        const rule = {
-            type: 'dropdown' as const,
-            type2: '',
-            value1: options.join(','),
-            value2: '',
-            prohibitInput: false,
-            hintShow: false,
-            hintValue: '',
-        };
+        const rule = { type: 'list' as const, options: options.map((text) => ({ text })) };
         const set = { ranges: [rectOf(range)], order: validationOrder, rule };
         ops.push({ kind: 'record', sheet, type: 'validation', id: `${sheet}/validation-${i + 1}`, set, whole: 1 });
     }
