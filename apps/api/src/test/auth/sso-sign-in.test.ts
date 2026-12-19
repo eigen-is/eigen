@@ -13,7 +13,7 @@ import {
 import { app } from '../../app';
 import { APP_PASSWORD_FRESH_MS, auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
-import { getMailDomain, getServerConfig, updateServerConfig } from '../../lib/config/server-config';
+import { getMailDomain, getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getUserByEmail } from '../../lib/user';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
@@ -108,7 +108,7 @@ describe('signing in through a login system', () => {
         expect(created?.name).toBe('Jan Stub');
         // An account SSO made signs in by its login, so it needs no mark and gets none.
         expect(created?.emailVerified).toBe(false);
-        const defaultTeamId = getServerConfig()?.defaultTeamId ?? '';
+        const defaultTeamId = present(getPublicConfig().defaultTeamId, 'the default team');
         const joined = getAuthDrizzleDb()
             .select()
             .from(teamMember)
@@ -518,7 +518,7 @@ describe('signing in through a login system', () => {
         await register(mailProviderId, getMailDomain());
         await prove(mailProviderId, getMailDomain());
         try {
-            const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'SSO Sales');
+            const teamId = await createTeam(ctx, getPublicConfig().orgId, 'SSO Sales');
             const email = `sales-${crypto.randomUUID()}@${getMailDomain()}`;
             getAuthDrizzleDb().insert(mailAddress).values({ address: email, teamId }).run();
             const res = await signInAs(mailProviderId, { sub: crypto.randomUUID(), email, name: 'Sales Person' });

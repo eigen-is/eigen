@@ -7,7 +7,7 @@ import { and, eq } from 'drizzle-orm';
 import { member as memberSchema } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerDataPath, SERVER_FILES } from '../../lib/config/paths';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings } from '../../lib/config/server-settings';
 import { SECURITY_LOG_READ_MAX } from '../../lib/security-log/security-log';
 import { securityLogDayFile, securityLogLines, securityLogLinesSince, today } from '../security-log-test-helpers';
@@ -28,7 +28,7 @@ describe('reading a day of the security log', () => {
     const days: string[] = [];
 
     function membership(userId: string) {
-        const orgId = getServerConfig()?.orgId ?? '';
+        const orgId = getPublicConfig().orgId;
         return and(eq(memberSchema.userId, userId), eq(memberSchema.organizationId, orgId));
     }
 

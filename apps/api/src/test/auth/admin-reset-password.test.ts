@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { member as memberSchema, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { statusOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import { authedRequest, createTestUser, freshAddress, getTestContext, hasSession, signsIn } from '../setup';
@@ -69,7 +69,7 @@ describe('PUT /settings/user/:userId/password', () => {
 
     test("the owner's password is not another admin's to reset", async () => {
         const gil = await createTestUser(freshAddress('gil-admin-reset'), OLD_PASSWORD, 'Gil Reset');
-        const orgId = getServerConfig()?.orgId ?? '';
+        const orgId = getPublicConfig().orgId;
         const membership = and(eq(memberSchema.userId, gil.id), eq(memberSchema.organizationId, orgId));
         // The auth database is the whole suite's: the role goes back to 'member' at the end.
         await getAuthDrizzleDb().update(memberSchema).set({ role: 'admin' }).where(membership);

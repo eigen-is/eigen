@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { TeamAddress, TeamSettings, TeamSettingsRead } from '@workspace/lib/types/settings';
 import { getTeamHomePath, PATHS } from '../../lib/config/paths';
-import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getTeamHome } from '../../lib/home/get-home';
 import type { TestContext } from '../setup';
 import { addMember, assertJson, authedRequest, createTeam, createTestUser, getTestContext } from '../setup';
@@ -17,7 +17,7 @@ describe('Team settings', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const orgId = getServerConfig()?.orgId ?? '';
+        const orgId = getPublicConfig().orgId;
         teamId = await createTeam(ctx, orgId, `Settings Team ${crypto.randomUUID()}`);
         ownerId = teamOwnerId(teamId);
         await addMember(ctx, teamId, ctx.bob.user.id);
@@ -99,11 +99,7 @@ describe('Team settings', () => {
                 )
             ).noMemberMailbox;
         expect(await read(teamId)).toBe(false);
-        const outsiders = await createTeam(
-            ctx,
-            getServerConfig()?.orgId ?? '',
-            `Outsiders Team ${crypto.randomUUID()}`,
-        );
+        const outsiders = await createTeam(ctx, getPublicConfig().orgId, `Outsiders Team ${crypto.randomUUID()}`);
         expect(await read(outsiders)).toBe(true);
         const domain = `sso-${crypto.randomUUID()}.com`;
         await updateServerConfig({ memberDomains: { [domain]: true } });

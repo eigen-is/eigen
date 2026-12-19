@@ -9,7 +9,7 @@ import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { waitForHomeSlot } from '../../lib/backup/jobs';
 import { getTeamHomePath } from '../../lib/config/paths';
-import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { evictHome, getTeamHome } from '../../lib/home/get-home';
 import { getEigenDb } from '../../lib/share/db';
@@ -32,6 +32,7 @@ import {
     eventually,
     getTestContext,
     openMetadataFile,
+    present,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -122,8 +123,7 @@ describe('Delete team', () => {
     });
 
     test("the organization's default team can't be deleted: 403, and its files stay", async () => {
-        const defaultTeamId = getServerConfig()?.defaultTeamId;
-        if (!defaultTeamId) throw new Error('setup pins a default team');
+        const defaultTeamId = present(getPublicConfig().defaultTeamId, 'the default team setup pins');
         // A second team, so better-auth's own last-team guard (a 400) isn't what refuses.
         const sibling = await createTeam(ctx, orgId, `Sibling Team ${crypto.randomUUID()}`);
         const ownerId = teamOwnerId(defaultTeamId);
