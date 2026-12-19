@@ -6,7 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import { account, member as memberSchema, teamMember, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getOrgOwner, getOrgRole, getUserByEmail, getUserById } from '../../lib/user';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -16,6 +16,7 @@ import {
     createTestUser,
     getTestContext,
     hasSession,
+    present,
     sendJson,
     signsIn,
 } from '../setup';
@@ -71,7 +72,7 @@ describe('the member routes', () => {
 
     describe('POST /settings/users', () => {
         test('makes a member and an admin in one request each, in the default team, who sign in', async () => {
-            const defaultTeamId = getServerConfig()?.defaultTeamId ?? '';
+            const defaultTeamId = present(getPublicConfig().defaultTeamId, 'the default team');
             for (const role of ['member', 'admin'] as const) {
                 const email = address(`made-${role}`);
                 const res = await create(admin.sessionToken, { name: `Made ${role}`, email, password: PASSWORD, role });
@@ -287,7 +288,7 @@ describe('the member routes', () => {
             expect((await setRole(uwe.sessionToken, ctx.bob.user.id, { role: 'admin' })).status).toBe(403);
             const team = await sendJson(uwe.sessionToken, 'POST', '/auth/organization/create-team', {
                 name: 'Uwe team',
-                organizationId: getServerConfig()?.orgId,
+                organizationId: getPublicConfig().orgId,
             });
             expect(team.status).toBe(403);
             expect((await rowOf(uwe.id))?.role).toBe('member');
@@ -372,7 +373,7 @@ describe('the member routes', () => {
         });
 
         test('the organization routes Eigen uses still answer an admin', async () => {
-            const orgId = getServerConfig()?.orgId ?? '';
+            const orgId = getPublicConfig().orgId;
             const token = admin.sessionToken;
             expect(
                 (await sendJson(token, 'POST', '/auth/organization/set-active', { organizationId: orgId })).status,
@@ -407,7 +408,7 @@ describe('the member routes', () => {
     });
 
     test("a guest reads no team, no member and nobody's role", async () => {
-        const orgId = getServerConfig()?.orgId ?? '';
+        const orgId = getPublicConfig().orgId;
         const guest = await createTestGuest('Roster Guest');
         for (const path of [
             `/auth/organization/list-teams?organizationId=${orgId}`,

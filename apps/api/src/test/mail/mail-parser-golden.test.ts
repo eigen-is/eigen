@@ -1,7 +1,3 @@
-// Golden contract for the mail parser: parses every .eml in fixtures/mail-corpus and pins a
-// consumed-field projection (attachment bytes as SHA-256) against a committed .golden.json, so a
-// parser rewrite can be verified behavior-identical. Regenerate the goldens with UPDATE_GOLDEN=1.
-
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,6 +5,7 @@ import type { ParsedMail } from '@workspace/lib/types/mail';
 import { inlineCidImages, parseMail } from '../../lib/mail/mail-parser';
 
 const CORPUS_DIR = join(import.meta.dir, '../fixtures/mail-corpus');
+// A parser rewrite must keep every corpus mail's projection; regenerate the goldens with UPDATE_GOLDEN=1.
 const UPDATE = process.env['UPDATE_GOLDEN'] === '1';
 
 function projectAttachment(att: ParsedMail['attachments'][number]): unknown {

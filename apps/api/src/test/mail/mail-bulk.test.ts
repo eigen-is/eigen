@@ -1,8 +1,3 @@
-// A bulk move, delete or flag change acts on every message it names in one request: the lists and the folder counts
-// show all of them changed, an id already gone is skipped, a message whose file can't be changed is answered as a
-// failure while the rest still change, and every message still gets its own event, which other tabs read. A file an
-// IMAP client renamed before a sync saw it still changes. A select-all of a thousand rows used to send a request per
-// message, and the rate limit answered the rest, the session check included, with a 429.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
@@ -25,7 +20,7 @@ import {
     setMessageFlags,
 } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
-import { app, assertJson, authedRequest, collectSSE, ensureServer, freshUser } from '../setup';
+import { app, assertJson, authedRequest, collectSSE, ensureServer, findOrFail, freshUser } from '../setup';
 
 let user: TestUser;
 
@@ -92,8 +87,7 @@ async function counts(mailbox: string): Promise<{ total: number; unread: number 
     const boxes = await assertJson<MaildirMailbox[]>(
         await authedRequest(user.sessionToken, `/mail/${user.id}/mailboxes`),
     );
-    const box = boxes.find((b) => b.path === mailbox);
-    if (!box) throw new Error(`no ${mailbox}`);
+    const box = findOrFail(boxes, (b) => b.path === mailbox, `no ${mailbox}`);
     return { total: box.total, unread: box.unread };
 }
 

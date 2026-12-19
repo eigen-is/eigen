@@ -1,5 +1,3 @@
-// An admin reads one UTC day of the security log: each line that parses, with its time as a Date, the count of lines
-// that don't, and at most the last SECURITY_LOG_READ_MAX lines of the kind asked for. A read writes no line.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import type { SecurityLogDay } from '@workspace/lib/types/security-log';
@@ -7,7 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import { member as memberSchema } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerDataPath, SERVER_FILES } from '../../lib/config/paths';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings } from '../../lib/config/server-settings';
 import { SECURITY_LOG_READ_MAX } from '../../lib/security-log/security-log';
 import { securityLogDayFile, securityLogLines, securityLogLinesSince, today } from '../security-log-test-helpers';
@@ -28,7 +26,7 @@ describe('reading a day of the security log', () => {
     const days: string[] = [];
 
     function membership(userId: string) {
-        const orgId = getServerConfig()?.orgId ?? '';
+        const orgId = getPublicConfig().orgId;
         return and(eq(memberSchema.userId, userId), eq(memberSchema.organizationId, orgId));
     }
 

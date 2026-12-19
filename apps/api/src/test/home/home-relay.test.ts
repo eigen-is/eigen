@@ -50,12 +50,6 @@ let members: TestUser[];
 beforeAll(async () => {
     ctx = await getTestContext();
     const orgId = getPublicConfig().orgId;
-    // The team routes act on the session's active organization.
-    await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ organizationId: orgId }),
-    });
     const teamId = await createTeam(ctx, orgId, 'Relay Team');
     teamOwner = teamOwnerId(teamId);
     await addMember(ctx, teamId, ctx.alice.user.id);
@@ -469,7 +463,7 @@ describe('A get from many homes', () => {
         const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: deletedId }),
+            body: JSON.stringify({ teamId: deletedId, organizationId: getPublicConfig().orgId }),
         });
         expect(removed.status).toBe(200);
         const gone = [neverMade, teamOwnerId(deletedId)];

@@ -4,12 +4,12 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import { and, eq } from 'drizzle-orm';
 import { member as memberSchema, teamMember as teamMemberSchema, team as teamSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import * as mailer from '../../lib/mailer/mailer';
 import { getUserByEmail } from '../../lib/user';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, eventually, extractSessionToken, getTestContext } from '../setup';
+import { assertJson, authedRequest, eventually, extractSessionToken, getTestContext, present } from '../setup';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const PASSWORD = 'testpassword123';
@@ -22,7 +22,7 @@ describe('a new user joins the default team', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        orgId = getServerConfig()?.orgId ?? '';
+        orgId = getPublicConfig().orgId;
         // The test org has exactly the team setup made, named after it.
         const setupTeam = getAuthDrizzleDb()
             .select({ id: teamSchema.id })
@@ -63,7 +63,7 @@ describe('a new user joins the default team', () => {
     }
 
     test('setup pins the team it made', () => {
-        const pinned = getServerConfig()?.defaultTeamId ?? '';
+        const pinned = present(getPublicConfig().defaultTeamId, 'the default team');
         expect(pinned).toBe(setupTeamId);
         const team = getAuthDrizzleDb()
             .select({ name: teamSchema.name, organizationId: teamSchema.organizationId })
@@ -126,16 +126,10 @@ describe('a new user joins the default team', () => {
 
     test('a member removed from the default team stays out after signing in again', async () => {
         const user = await adminCreatesUser('removed');
-        const active = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: JSON_HEADERS,
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-        expect(active.status).toBe(200);
         const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
             method: 'POST',
             headers: JSON_HEADERS,
-            body: JSON.stringify({ teamId: setupTeamId, userId: user.id }),
+            body: JSON.stringify({ teamId: setupTeamId, userId: user.id, organizationId: orgId }),
         });
         expect(removed.status).toBe(200);
         expect(teamIdsOf(user.id)).toEqual([]);

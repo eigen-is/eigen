@@ -10,8 +10,9 @@ import { MailDB, readMailIndexSize } from '../../lib/mail/maildb';
 import * as schema from '../../lib/mail/schema';
 import { configAt } from '../db-test-helpers';
 import { ensureServer, freshUser } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mail-schema-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'mail-schema');
 
 // A WAL database its owner is not holding open has no -shm beside it, and a read-only open of one
 // fails outright. Read-write on purpose; only ever used for SELECTs and the v4 seed.

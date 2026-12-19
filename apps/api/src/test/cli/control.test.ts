@@ -61,7 +61,7 @@ import {
 import * as cli from '../cli-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { CLEARED_S3, DUMMY_S3 } from '../fault-storage-helpers';
-import { rejectionOf } from '../rejection-test-helpers';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import {
     collectSSE,
@@ -217,9 +217,7 @@ describe('POST /reset-password', () => {
         expect(await res.json()).toEqual({ email: dave.email });
 
         expect(await hasSession(dave.sessionToken)).toBe(false);
-        expect((await rejectionOf(verifyProtocolAuth(dave.email, appPassword.key, 'mail'))).message).toBe(
-            'Unauthorized',
-        );
+        expect(await statusOf(verifyProtocolAuth(dave.email, appPassword.key, 'mail'))).toBe(401);
         expect(await signsIn(dave.email, OLD_PASSWORD)).toBe(false);
         expect(await signsIn(dave.email, 'new-password-1')).toBe(true);
     });

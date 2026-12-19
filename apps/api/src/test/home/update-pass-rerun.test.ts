@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { runUpdatePass } from '../../lib/home/update-pass';
 import { NotConvertedError } from '../../lib/user/update-accounts';
@@ -54,7 +54,7 @@ describe('the update pass on an install that is converted already', () => {
             add: [share('jan@other.test')],
             visibility: 'private',
         });
-        const orgId = getServerConfig()?.orgId ?? '';
+        const orgId = getPublicConfig().orgId;
         const team = teamOwnerId(await createTeam(ctx, orgId, `Rerun ${crypto.randomUUID()}`));
         const calendar = await home.calendar.createCalendar({ name: 'Team plans', color: '#aabbcc' });
         await home.calendar.updateCalendar(calendar.id, { shares: [{ targetId: team, permission: 'read' }] });

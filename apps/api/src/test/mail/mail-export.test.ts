@@ -3,7 +3,7 @@ import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, utim
 import { basename, join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { LocalFilesystem } from '../../lib/core';
 import { openZip } from '../../lib/core/zip';
 import type { Home } from '../../lib/home';
@@ -172,8 +172,7 @@ async function setAddress(teamId: string, address: string, mailbox: boolean): Pr
 
 // A team with a mailbox of its own and `member` in it.
 async function teamMailbox(member: TestUser): Promise<{ teamId: string; ownerId: string; address: string }> {
-    const orgId = getServerConfig()?.orgId ?? '';
-    await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
+    const orgId = getPublicConfig().orgId;
     const teamId = await createTeam(ctx, orgId, `Export ${crypto.randomUUID().slice(0, 8)}`);
     await addMember(ctx, teamId, member.id);
     const address = freshAddress('export');
@@ -491,7 +490,11 @@ describe('a download and its access', () => {
         const ids = [];
         for (const body of BODIES) ids.push(await deliver(address, makeEml('Team', { body })));
         const remove = () =>
-            call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', { teamId, userId: member.id });
+            call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', {
+                teamId,
+                userId: member.id,
+                organizationId: getPublicConfig().orgId,
+            });
         const seen = onFirstMessage(ids, remove);
         const { sent, error } = await readUntilFailed(await download(member, ownerId));
         expect(error).toMatchObject({ status: 403, message: 'Not a member of this team' });

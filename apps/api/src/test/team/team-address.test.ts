@@ -5,14 +5,14 @@ import type { TeamAddress, TeamMail, TeamSettingsRead } from '@workspace/lib/typ
 import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getTeamHome } from '../../lib/home';
 import { setTeamAddress } from '../../lib/team/set-team-address';
 import { getTeamAddress, getTeamAliases } from '../../lib/team/team-address';
 import { addressOwner } from '../../lib/user/address-owner';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext } from '../setup';
-import { addMember, assertJson, authedRequest, createTeam, freshAddress, getTestContext } from '../setup';
+import { addMember, assertJson, authedRequest, createTeam, freshAddress, getTestContext, present } from '../setup';
 
 // An org admin gives a team one address on the mail domain, open to anyone unless it is internal only.
 describe("A team's mail address", () => {
@@ -22,13 +22,7 @@ describe("A team's mail address", () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        orgId = getServerConfig()?.orgId ?? '';
-        const active = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-        expect(active.status).toBe(200);
+        orgId = getPublicConfig().orgId;
     });
 
     // A new address keeps the old one as an alias, so each test starts from a team of its own.
@@ -221,7 +215,7 @@ describe("A team's mail address", () => {
     });
 
     test('the default team takes an open address like any other team', async () => {
-        const defaultTeamId = getServerConfig()?.defaultTeamId ?? '';
+        const defaultTeamId = present(getPublicConfig().defaultTeamId, 'the default team');
         const address = freshAddress('everyone');
         await assertJson<TeamMail>(await putAddress(defaultTeamId, { address, mailbox: false, internalOnly: false }));
         expect(await addressOwner(address)).toEqual({
@@ -309,12 +303,7 @@ describe("A team's aliases", () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        orgId = getServerConfig()?.orgId ?? '';
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+        orgId = getPublicConfig().orgId;
     });
 
     function put(

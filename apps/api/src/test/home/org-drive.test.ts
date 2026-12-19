@@ -36,13 +36,6 @@ describe('Team Drives', () => {
         ctx = await getTestContext();
         orgId = getPublicConfig().orgId;
 
-        // Set active org first
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-
         // Create a team
         teamId = await createTeam(ctx, orgId, 'Drive Test Team');
         teamOwner = teamOwnerId(teamId);
@@ -180,12 +173,6 @@ describe('Team ACL on personal drive', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         orgId = getPublicConfig().orgId;
-
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
 
         teamId = await createTeam(ctx, orgId, 'ACL Test Team');
 
@@ -356,12 +343,6 @@ describe('Redundant ACL filtering', () => {
     });
 
     test('team ACL on team-owned path is stripped (team already has access via ownership)', async () => {
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-
         const redundantTeamId = await createTeam(ctx, orgId, 'Redundant ACL Team');
         const tOwner = teamOwnerId(redundantTeamId);
 
@@ -390,12 +371,6 @@ describe('Redundant ACL filtering', () => {
     });
 
     test('team ACL on parent is inherited — child team ACL is stripped', async () => {
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-
         const inheritedTeamId = await createTeam(ctx, orgId, 'Inherited Team ACL');
 
         const parent = await drivePost(
@@ -476,12 +451,6 @@ describe('Team Drive Security Edge Cases', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         orgId = getPublicConfig().orgId;
-
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
 
         teamId = await createTeam(ctx, orgId, 'Security Test Team');
         teamOwner = teamOwnerId(teamId);
@@ -568,7 +537,7 @@ describe('Team Drive Security Edge Cases', () => {
             await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: ctx.bob.user.id }),
+                body: JSON.stringify({ teamId, userId: ctx.bob.user.id, organizationId: orgId }),
             }),
         );
 
@@ -597,12 +566,6 @@ describe('Cross-Team Access Edge Cases', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         orgId = getPublicConfig().orgId;
-
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
 
         // Create two teams
         team1Id = await createTeam(ctx, orgId, 'Cross Team 1');
@@ -812,12 +775,6 @@ describe('Team ACL Edge Cases with Personal Drives', () => {
         ctx = await getTestContext();
         orgId = getPublicConfig().orgId;
 
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-
         teamId = await createTeam(ctx, orgId, 'ACL Edge Team');
 
         // Add bob and charlie to team
@@ -949,7 +906,7 @@ describe('Team ACL Edge Cases with Personal Drives', () => {
             await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: ctx.bob.user.id }),
+                body: JSON.stringify({ teamId, userId: ctx.bob.user.id, organizationId: orgId }),
             }),
         );
 
@@ -1045,7 +1002,7 @@ describe('Team ACL Edge Cases with Personal Drives', () => {
                 await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ teamId: team2Id }),
+                    body: JSON.stringify({ teamId: team2Id, organizationId: orgId }),
                 }),
             );
         });
@@ -1071,7 +1028,7 @@ describe('Team ACL Edge Cases with Personal Drives', () => {
                 await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ teamId, userId: ctx.bob.user.id }),
+                    body: JSON.stringify({ teamId, userId: ctx.bob.user.id, organizationId: orgId }),
                 }),
             );
 

@@ -10,13 +10,14 @@ import { CONTACTS_DB_CONFIG } from '../../lib/contacts/db-config';
 import * as schema from '../../lib/contacts/schema';
 import { LocalFilesystem, ManagedDatabase } from '../../lib/core';
 import { rejectionOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-contacts-mig-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'contacts-migration');
 let counter = 0;
 const nextDbPath = () => join(TEST_DIR, `contacts-${counter++}.db`);
 
-// The v1 migration SQL copied verbatim from contacts/db-config.ts — the shape a pre-CardDAV
-// contacts.db carries on disk. The v2 migration drops it wholesale and rebuilds (Decision 2).
+// The v1 migration's SQL as it stands in the contacts db-config: the shape a pre-CardDAV contacts.db has on disk,
+// which the v2 migration drops whole and rebuilds.
 const V1_SQL = `
                 CREATE TABLE IF NOT EXISTS contacts (
                     id TEXT PRIMARY KEY,

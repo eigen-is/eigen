@@ -10,7 +10,7 @@ import nodemailer from 'nodemailer';
 import { member as memberSchema, organization as organizationSchema, team as teamSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getDataRoot } from '../../lib/config/paths';
-import { getDomain, getMailDomain, getOrgName, getPublicConfig, getServerConfig } from '../../lib/config/server-config';
+import { getDomain, getMailDomain, getOrgName, getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import type { ControlStatus } from '../../lib/config/server-status';
 import * as mailer from '../../lib/mailer/mailer';
@@ -37,7 +37,7 @@ describe('owner-only settings', () => {
     let admin: TestUser;
 
     function membership(userId: string) {
-        const orgId = getServerConfig()?.orgId ?? '';
+        const orgId = getPublicConfig().orgId;
         return and(eq(memberSchema.userId, userId), eq(memberSchema.organizationId, orgId));
     }
 
@@ -577,7 +577,7 @@ describe('owner-only settings', () => {
             const org = getAuthDrizzleDb()
                 .select({ name: organizationSchema.name })
                 .from(organizationSchema)
-                .where(eq(organizationSchema.id, getServerConfig()?.orgId ?? ''))
+                .where(eq(organizationSchema.id, getPublicConfig().orgId))
                 .get();
             expect(org?.name).toBe('Acme Renamed');
         });
@@ -587,8 +587,7 @@ describe('owner-only settings', () => {
                 ?.name;
 
         test('the pinned default team follows the rename, and a team named like the organization by hand keeps its name', async () => {
-            const config = getServerConfig();
-            const orgId = config?.orgId ?? '';
+            const { orgId, defaultTeamId } = getPublicConfig();
             const current = getAuthDrizzleDb()
                 .select({ name: organizationSchema.name })
                 .from(organizationSchema)
@@ -603,7 +602,7 @@ describe('owner-only settings', () => {
                     body: JSON.stringify({ name: 'Acme Teams' }),
                 });
                 expect(res.status).toBe(200);
-                expect(nameOf(config?.defaultTeamId ?? '')).toBe('Acme Teams');
+                expect(nameOf(present(defaultTeamId, 'the default team'))).toBe('Acme Teams');
                 expect(nameOf(named.id)).toBe(current?.name);
                 expect(nameOf(design.id)).toBe('Design');
             } finally {
@@ -615,7 +614,7 @@ describe('owner-only settings', () => {
         });
 
         test('a default team renamed by hand keeps its name', async () => {
-            const defaultTeamId = getServerConfig()?.defaultTeamId ?? '';
+            const defaultTeamId = present(getPublicConfig().defaultTeamId, 'the default team');
             getAuthDrizzleDb()
                 .update(teamSchema)
                 .set({ name: 'Everyone' })

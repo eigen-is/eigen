@@ -4,7 +4,7 @@ import { account, apikey } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getUserByEmail } from '../../lib/user';
-import { rejectionOf } from '../rejection-test-helpers';
+import { statusOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -52,9 +52,7 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
         expect(await res.json()).toEqual({ success: true });
 
         expect([await hasSession(dana.sessionToken), await hasSession(second.sessionToken)]).toEqual([false, false]);
-        expect((await rejectionOf(verifyProtocolAuth(dana.email, appPassword.key, 'mail'))).message).toBe(
-            'Unauthorized',
-        );
+        expect(await statusOf(verifyProtocolAuth(dana.email, appPassword.key, 'mail'))).toBe(401);
         expect(trustedDevices(dana.id)).toEqual([]);
         expect(twoFactorState(dana.id)).toEqual({ enabled: true, secrets: 1 });
         expect(await hasSession(admin.sessionToken)).toBe(true);

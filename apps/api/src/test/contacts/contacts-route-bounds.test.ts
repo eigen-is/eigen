@@ -1,5 +1,3 @@
-// A REST bound is never tighter than what a CardDAV PUT may store: the per-resource byte ceiling is the real
-// bound, and anything below it would make a card a device wrote uneditable in the web app forever.
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { Contact } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
@@ -9,6 +7,7 @@ import { assertJson, authedRequest, findOrFail, freshUser, getTestContext } from
 
 const LONG_TEXT = 'x'.repeat(713);
 
+// A bound below what a CardDAV PUT may store would make a card a device wrote uneditable in the web app.
 describe('the REST contact bounds against what a CardDAV PUT stores', () => {
     let user: TestUser;
     let stored: Contact;

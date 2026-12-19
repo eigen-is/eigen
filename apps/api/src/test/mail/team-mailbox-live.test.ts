@@ -1,6 +1,3 @@
-// A team mailbox changes live in its members' tabs. A team has no event stream, so each change goes to the streams of
-// the members whose Home is loaded, once, in the order the changes were made, and names the team. An event row holds
-// the sender and the subject, so nobody outside the team hears one, a member who left included.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { MAIL_PAGE_SIZE } from '@workspace/lib/constants/mail';
 import { MAILBOX_ARCHIVE, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
@@ -9,7 +6,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import type { SSEvent, SSEventMail } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { evictHome, getTeamHome } from '../../lib/home';
 import { atHome } from '../../lib/home/get-home';
 import type { Mail } from '../../lib/mail/mail-domain';
@@ -50,8 +47,7 @@ async function makeTeam(members: TestUser[]): Promise<string> {
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    orgId = getServerConfig()?.orgId ?? '';
-    await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
+    orgId = getPublicConfig().orgId;
     [actor, colleague] = [await freshUser('Actor'), await freshUser('Colleague')];
     teamId = await makeTeam([actor, colleague]);
     ownerId = teamOwnerId(teamId);
@@ -84,6 +80,7 @@ async function heardBy(users: TestUser[], change: () => Promise<unknown>): Promi
 
 const rowOf = (id: string): EmailSummary => present(mail.messageGetSummary(id), `a row for ${id}`);
 
+// A team has no event stream of its own, so each change goes to the streams of the members whose Home is loaded.
 describe("A team mailbox's change", () => {
     test('reaches each member once with its row and the team it belongs to, the one who made it too', async () => {
         const id = await deliver('Read by one');
@@ -182,7 +179,7 @@ describe("A team mailbox's events", () => {
 
         const guest = await createTestGuest('Live Guest');
         const heard = await heardBy([leaver, guest, ctx.alice.user], async () => {
-            const removal = { teamId, userId: leaver.id };
+            const removal = { teamId, userId: leaver.id, organizationId: orgId };
             const removed = await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', removal);
             expect(removed.status).toBe(200);
             await mail.messagesSetFlags([id], { read: false });

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { mailAddress, teamMember } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { lookupRecipient } from '../../lib/mail/recipient-lookup';
 import { getUserById } from '../../lib/user';
 import { setMemberRole } from '../../lib/user/member';
@@ -16,6 +16,7 @@ import {
     freshAddress,
     freshUser,
     getTestContext,
+    present,
 } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
 
@@ -61,12 +62,7 @@ describe('lookupRecipient', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        orgId = getServerConfig()?.orgId ?? '';
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+        orgId = getPublicConfig().orgId;
         const domain = `sso-${crypto.randomUUID()}.com`;
         await updateServerConfig({ memberDomains: { [domain]: true } });
         jan = await createTestUser(`jan@${domain}`, 'testpassword123', 'Jan Elsewhere');
@@ -90,7 +86,7 @@ describe('lookupRecipient', () => {
             const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: leaver.id }),
+                body: JSON.stringify({ teamId, userId: leaver.id, organizationId: orgId }),
             });
             expect(removed.status).toBe(200);
             const address = freshAddress('mixed');
@@ -116,8 +112,7 @@ describe('lookupRecipient', () => {
             setDeactivatedAt(away.id, new Date());
             expect(await lookupRecipient('alias', orders)).toBe(`OK ${away.email},${ctx.alice.user.email}`);
 
-            const awayUser = await getUserById(away.id);
-            if (!awayUser) throw new Error('test user missing');
+            const awayUser = present(await getUserById(away.id), 'the away user');
             await setMemberRole(awayUser, 'admin');
             try {
                 expect(await lookupRecipient('alias', orders)).toBe(`OK ${away.email},${ctx.alice.user.email}`);
@@ -130,8 +125,7 @@ describe('lookupRecipient', () => {
         });
 
         test('sends mail for a team with no member here to the admins who have a mailbox here', async () => {
-            const janUser = await getUserById(jan.id);
-            if (!janUser) throw new Error('test user missing');
+            const janUser = present(await getUserById(jan.id), 'jan');
             // The auth database is the whole file's: the role goes back to 'member' at the end.
             await setMemberRole(janUser, 'admin');
             try {

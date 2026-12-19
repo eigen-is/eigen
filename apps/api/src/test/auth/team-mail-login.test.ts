@@ -67,8 +67,6 @@ describe('Signing a mail app in to a team mailbox', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { orgId } = getPublicConfig();
-        await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
         member = await person('mia');
         appPassword = (await appPasswordOf(member)).key;
     });
@@ -153,7 +151,11 @@ describe('Signing a mail app in to a team mailbox', () => {
         const { key } = await appPasswordOf(fay);
         expect(await statusOf(key)).toBe(200);
         await assertJson(
-            await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', { teamId, userId: fay.id }),
+            await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', {
+                teamId,
+                userId: fay.id,
+                organizationId: getPublicConfig().orgId,
+            }),
         );
         expect(await statusOf(key)).toBe(401);
         expect(await statusOf(key, fay.email)).toBe(200);

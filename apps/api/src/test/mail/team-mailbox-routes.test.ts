@@ -7,7 +7,7 @@ import type { DraftAttachmentUpload, Email, EmailSummary } from '@workspace/lib/
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import type { MyTeam, TeamAddress } from '@workspace/lib/types/settings';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getTeamHome } from '../../lib/home';
 import { atHome, clearHomeRestoring, evictHome, markHomeRestoring } from '../../lib/home/get-home';
@@ -225,8 +225,7 @@ async function rowsOf(user: TestUser, ownerId: string, mailbox: string): Promise
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    orgId = getServerConfig()?.orgId ?? '';
-    await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
+    orgId = getPublicConfig().orgId;
     member = await freshUser('Member');
     address = freshAddress('support');
     teamId = await makeTeam(address, true, [member]);
@@ -287,7 +286,7 @@ describe('Every mail route and the mail search, on a team mailbox', () => {
         const mailboxes = `/mail/${teamOwnerId(teamId)}/mailboxes`;
         expect((await authedRequest(leaver.sessionToken, mailboxes)).status).toBe(200);
 
-        const removal = { teamId, userId: leaver.id };
+        const removal = { teamId, userId: leaver.id, organizationId: orgId };
         const removed = await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', removal);
 
         expect(removed.status).toBe(200);

@@ -14,7 +14,7 @@ import * as safetyCopies from '../../lib/backup/safety-copy';
 import * as serverArchives from '../../lib/backup/server-archives';
 import * as serverJob from '../../lib/backup/server-job';
 import * as uploadJob from '../../lib/backup/upload-job';
-import { getMailDomain, getOrgName, getServerConfig } from '../../lib/config/server-config';
+import { getMailDomain, getOrgName, getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home';
 import {
@@ -45,6 +45,7 @@ import {
     call,
     createTeam,
     createTestGuest,
+    findOrFail,
     freshUser,
     getTestContext,
     TEST_PNG_BYTES,
@@ -136,8 +137,7 @@ describe('the security log of admin actions', () => {
             }),
         );
         const entries = await assertJson<{ id: string; email: string }[]>(await as('GET', '/waitlist/entries'));
-        const entry = entries.find((row) => row.email === email);
-        if (!entry) throw new Error('the waitlist entry is missing');
+        const entry = findOrFail(entries, (row) => row.email === email, 'the waitlist entry is missing');
         return entry;
     }
 
@@ -467,7 +467,7 @@ describe('the security log of admin actions', () => {
         ctx = await getTestContext();
         owner = ctx.alice.user;
         stub = startLoginSystem();
-        orgId = getServerConfig()?.orgId ?? '';
+        orgId = getPublicConfig().orgId;
         await getHome(owner.id);
         await as('POST', '/auth/organization/set-active', { organizationId: orgId });
         teamId = await createTeam(ctx, orgId, 'Logged Team');

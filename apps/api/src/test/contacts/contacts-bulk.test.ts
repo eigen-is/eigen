@@ -10,14 +10,13 @@ import { getServerSettings, updateServerSettings } from '../../lib/config/server
 import { CARD_MAX_BYTES, CARDS_PER_CHUNK } from '../../lib/contacts/card-store';
 import type { Contacts } from '../../lib/contacts/contacts';
 import * as contactsSchema from '../../lib/contacts/schema';
-import { ApiError } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { createVCard } from '../../lib/vcard';
 import { avatarsDirOf, cardTextOf, makeContacts, stageAvatar, validContact } from '../contacts-test-helpers';
 import { breakTransaction } from '../db-test-helpers';
-import { rejectionOf } from '../rejection-test-helpers';
+import { statusOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, freshUser, getTestContext } from '../setup';
+import { assertJson, authedRequest, findOrFail, freshUser, getTestContext } from '../setup';
 
 // One import, which writes in chunked transactions, rather than an addContact per card: a book of hundreds
 // of cards is seeded in a fraction of the time.
@@ -49,8 +48,7 @@ const cardEvents = (broadcasts: { type: string }[]) =>
 const meId = async (contacts: Contacts) => (await contacts.getMe())?.id ?? '';
 
 async function labelId(contacts: Contacts, name: string): Promise<string> {
-    const label = (await contacts.getLabels()).find((l) => l.name === name);
-    if (!label) throw new Error(`no label ${name}`);
+    const label = findOrFail(await contacts.getLabels(), (l) => l.name === name, `no label ${name}`);
     return label.id;
 }
 
@@ -249,10 +247,7 @@ describe('a bulk label change', () => {
         const { instance: contacts } = await makeContacts();
         const ids = await addMany(contacts, 1, 'nolabel');
 
-        const error = await rejectionOf(contacts.setContactLabel(ids, 'no-such-label', true));
-
-        expect(error).toBeInstanceOf(ApiError);
-        expect(error instanceof ApiError && error.status).toBe(404);
+        expect(await statusOf(contacts.setContactLabel(ids, 'no-such-label', true))).toBe(404);
     });
 
     test('a card that cannot be read is reported, and the rest still get the label', async () => {

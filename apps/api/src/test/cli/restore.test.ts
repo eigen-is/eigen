@@ -46,7 +46,7 @@ import {
     SERVER_FILES,
     SERVER_RUNTIME_FILES,
 } from '../../lib/config/paths';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
 import { runUpdatePass } from '../../lib/home/update-pass';
 import { MAIL_DB_CONFIG } from '../../lib/mail/db-config';
@@ -204,8 +204,7 @@ async function backup(level: BackupLevel): Promise<string> {
     const started = await startServerBackup({ level, reason: 'manual' });
     const job = await waitForJob(started.id);
     expect(job.error).toBeUndefined();
-    if (!job.artifact) throw new Error('the server job names no archive');
-    return join(getBackupsDir(), job.artifact);
+    return join(getBackupsDir(), present(job.artifact, 'the archive the server job names'));
 }
 
 // A copy of `source` with its members changed: `replace` swaps a member's bytes for a file, `drop` leaves one out,
@@ -440,7 +439,7 @@ beforeAll(async () => {
     alice = ctx.alice.user;
     for (const user of [ctx.alice.user, ctx.bob.user, ctx.charlie.user]) await getHome(user.id);
     teamName = `Restore CLI Team ${crypto.randomUUID()}`;
-    teamOwner = teamOwnerId(await createTeam(ctx, present(getServerConfig(), 'the server config').orgId, teamName));
+    teamOwner = teamOwnerId(await createTeam(ctx, getPublicConfig().orgId, teamName));
     await getHome(teamOwner);
     realShape = await realShapeHome();
 

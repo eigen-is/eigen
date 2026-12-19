@@ -57,13 +57,6 @@ describe('home: my-teams', () => {
         ctx = await getTestContext();
         const orgId = getPublicConfig().orgId;
 
-        // Set active org
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-
         // Create a team
         teamId = await createTeam(ctx, orgId, 'Test Team');
 
@@ -190,8 +183,7 @@ describe('Home init', () => {
     test('the size route answers the same for an open home as for the same home read cold', async () => {
         const user = await freshUser('Live');
         const home = await getHome(user.id);
-        const root = await home.drive.getRootFolder('default');
-        if (!root) throw new Error('The default mount has no root folder');
+        const root = present(await home.drive.getRootFolder('default'), 'the default root folder');
         const kept = Buffer.from('kept bytes');
         await home.drive.createFileFromData('default', root.id, 'kept.txt', 'text/plain', kept, home.user);
         const trashed = await home.drive.createFileFromData(
@@ -216,8 +208,7 @@ describe('Home init', () => {
     test('a user home whose default mount is off still answers its size, files included', async () => {
         const user = await freshUser('Size');
         const home = await getHome(user.id);
-        const root = await home.drive.getRootFolder('default');
-        if (!root) throw new Error('The default mount has no root folder');
+        const root = present(await home.drive.getRootFolder('default'), 'the default root folder');
         await home.drive.createFileFromData(
             'default',
             root.id,
