@@ -3,6 +3,7 @@
 // the rule has marked, over its parts one by one. A scale's point stands where its type says, at the lowest or highest
 // value or at a number, a percent or a percentile typed in its box.
 
+import type { RuleLook } from '@workspace/lib/sheets';
 import { Button } from '@workspace/ui/components/button';
 import { Field, FieldError, FieldLabel, FieldTitle } from '@workspace/ui/components/field';
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
@@ -18,7 +19,7 @@ import type { LucideIcon } from 'lucide-react';
 import { ArrowLeftRight, Bold, Italic, Strikethrough, Underline } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { useId } from 'react';
-import type { ConditionDraft, RuleProblem, ScalePoint, ScalePointName, TextStyle } from '../../state';
+import type { RuleProblem, ScalePoint, ScalePointName } from '../../state';
 import {
     BAR_PRESETS,
     SCALE_POINT_NAMES,
@@ -30,18 +31,17 @@ import {
 import { scaleGradient } from './rule-summary';
 
 // The text style's toggles, with the toolbar's icons, in Google's order.
-const TEXT_STYLE_TOGGLES: readonly { style: TextStyle; label: string; icon: LucideIcon }[] = [
-    { style: 'bold', label: 'Bold', icon: Bold },
-    { style: 'italic', label: 'Italic', icon: Italic },
-    { style: 'underline', label: 'Underline', icon: Underline },
-    { style: 'strike', label: 'Strikethrough', icon: Strikethrough },
+const TEXT_STYLE_TOGGLES: readonly { key: Exclude<keyof RuleLook, 'fc' | 'bg'>; label: string; icon: LucideIcon }[] = [
+    { key: 'bl', label: 'Bold', icon: Bold },
+    { key: 'it', label: 'Italic', icon: Italic },
+    { key: 'un', label: 'Underline', icon: Underline },
+    { key: 'cl', label: 'Strikethrough', icon: Strikethrough },
 ];
 
-type Style = Pick<ConditionDraft, 'textColor' | 'cellColor' | TextStyle>;
-type StyleFieldProps = { draft: Style; onChange: (change: Partial<Style>) => void };
+type StyleFieldProps = { look: RuleLook; onChange: (look: RuleLook) => void };
 
-export function StyleField({ draft, onChange }: StyleFieldProps) {
-    const { textColor, cellColor } = draft;
+export function StyleField({ look, onChange }: StyleFieldProps) {
+    const { fc, bg, ...style } = look;
     return (
         <Field>
             <FieldTitle>Style</FieldTitle>
@@ -49,45 +49,39 @@ export function StyleField({ draft, onChange }: StyleFieldProps) {
                 label="Style"
                 className="grid-cols-6"
                 presets={STYLE_PRESETS}
-                isPicked={(preset) => preset.textColor === textColor && preset.cellColor === cellColor}
-                lookOf={(preset) => ({
-                    color: preset.textColor ?? undefined,
-                    backgroundColor: preset.cellColor ?? undefined,
-                })}
+                isPicked={(preset) => preset.look.fc === fc && preset.look.bg === bg}
+                lookOf={(preset) => ({ color: preset.look.fc, backgroundColor: preset.look.bg })}
                 text="Ab"
-                onPick={(preset) => onChange({ textColor: preset.textColor, cellColor: preset.cellColor })}
+                onPick={(preset) => onChange({ ...style, ...preset.look })}
             />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <ToggleGroup
                     type="multiple"
                     aria-label="Text style"
                     spacing={1}
-                    value={TEXT_STYLE_TOGGLES.filter(({ style }) => draft[style]).map(({ style }) => style)}
-                    onValueChange={(on) =>
-                        onChange({
-                            bold: on.includes('bold'),
-                            italic: on.includes('italic'),
-                            underline: on.includes('underline'),
-                            strike: on.includes('strike'),
-                        })
-                    }
+                    value={TEXT_STYLE_TOGGLES.filter(({ key }) => look[key]).map(({ key }) => key)}
+                    onValueChange={(on) => {
+                        const next: RuleLook = { ...(fc && { fc }), ...(bg && { bg }) };
+                        for (const { key } of TEXT_STYLE_TOGGLES) if (on.includes(key)) next[key] = 1;
+                        onChange(next);
+                    }}
                 >
-                    {TEXT_STYLE_TOGGLES.map(({ style, label, icon: Icon }) => (
-                        <ToggleGroupItem key={style} value={style} aria-label={label} title={label} className="px-2">
+                    {TEXT_STYLE_TOGGLES.map(({ key, label, icon: Icon }) => (
+                        <ToggleGroupItem key={key} value={key} aria-label={label} title={label} className="px-2">
                             <Icon />
                         </ToggleGroupItem>
                     ))}
                 </ToggleGroup>
                 <ColorChoice
                     label="Text color"
-                    value={textColor}
-                    onChange={(color) => onChange({ textColor: color || null })}
+                    value={fc}
+                    onChange={(color) => onChange({ ...style, ...(bg && { bg }), ...(color && { fc: color }) })}
                     allowNone
                 />
                 <ColorChoice
                     label="Fill"
-                    value={cellColor}
-                    onChange={(color) => onChange({ cellColor: color || null })}
+                    value={bg}
+                    onChange={(color) => onChange({ ...style, ...(fc && { fc }), ...(color && { bg: color }) })}
                     allowNone
                 />
             </div>
@@ -280,7 +274,7 @@ function PresetSwatches<Preset extends { label: string }>({
 
 type ColorChoiceProps = {
     label: string;
-    value: string | null;
+    value: string | undefined;
     onChange: (color: string) => void;
     allowNone?: boolean;
 };

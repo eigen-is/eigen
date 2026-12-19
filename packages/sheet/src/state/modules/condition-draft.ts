@@ -24,12 +24,7 @@ export type ConditionDraft = {
     condition: ConditionalFormatConditionName;
     value1: string;
     value2: string;
-    textColor: string | null;
-    cellColor: string | null;
-    bold: boolean;
-    italic: boolean;
-    underline: boolean;
-    strike: boolean;
+    look: RuleLook;
     // Stop if true: the rules before this one leave a cell it formats alone.
     stop: boolean;
     // A color scale's minpoint, midpoint and maxpoint.
@@ -57,28 +52,26 @@ const GREEN = eigenColor('emerald', 400);
 const BLUE = eigenColor('blue', 400);
 const WHITE = '#ffffff';
 
-type StylePreset = { label: string } & Pick<ConditionDraft, 'textColor' | 'cellColor'>;
+type StylePreset = { label: string; look: RuleLook };
 // A scale's colors, the lowest value's first.
 type ScalePreset = { label: string; colors: readonly string[] };
 type BarPreset = { label: string; color: string };
 
 const FIRST_STYLE: StylePreset = {
     label: 'Green fill with dark green text',
-    textColor: eigenColor('emerald', 800),
-    cellColor: eigenColor('emerald', 100),
+    look: { fc: eigenColor('emerald', 800), bg: eigenColor('emerald', 100) },
 };
 
 export const STYLE_PRESETS: readonly StylePreset[] = [
     FIRST_STYLE,
     {
         label: 'Orange fill with dark orange text',
-        textColor: eigenColor('amber', 800),
-        cellColor: eigenColor('amber', 100),
+        look: { fc: eigenColor('amber', 800), bg: eigenColor('amber', 100) },
     },
-    { label: 'Red fill with dark red text', textColor: eigenColor('red', 800), cellColor: eigenColor('red', 100) },
-    { label: 'Green text', textColor: eigenColor('emerald', 600), cellColor: null },
-    { label: 'Orange text', textColor: eigenColor('amber', 600), cellColor: null },
-    { label: 'Red text', textColor: eigenColor('red', 600), cellColor: null },
+    { label: 'Red fill with dark red text', look: { fc: eigenColor('red', 800), bg: eigenColor('red', 100) } },
+    { label: 'Green text', look: { fc: eigenColor('emerald', 600) } },
+    { label: 'Orange text', look: { fc: eigenColor('amber', 600) } },
+    { label: 'Red text', look: { fc: eigenColor('red', 600) } },
 ];
 
 // The Eigen colors closest to Excel's presets.
@@ -127,16 +120,6 @@ const KIND_DEFAULTS: Record<ConditionKind, Pick<ConditionDraft, 'condition' | 'v
     formula: { condition: 'formula', value1: '', value2: '' },
 };
 
-export type TextStyle = 'bold' | 'italic' | 'underline' | 'strike';
-
-// The text style's fields and the look key each stores.
-const TEXT_STYLES: readonly [TextStyle, Exclude<keyof RuleLook, 'fc' | 'bg'>][] = [
-    ['bold', 'bl'],
-    ['italic', 'it'],
-    ['underline', 'un'],
-    ['strike', 'cl'],
-];
-
 export const RANKING_CONDITIONS: readonly ConditionalFormatConditionName[] = [
     'top10',
     'top10_percent',
@@ -175,17 +158,11 @@ const VALUE_REFUSALS = {
 } as const;
 
 export function newConditionDraft(ranges: string): ConditionDraft {
-    const { textColor, cellColor } = FIRST_STYLE;
     return {
         ranges,
         kind: 'highlight',
         ...KIND_DEFAULTS.highlight,
-        textColor,
-        cellColor,
-        bold: false,
-        italic: false,
-        underline: false,
-        strike: false,
+        look: FIRST_STYLE.look,
         stop: false,
         points: DEFAULT_POINTS,
         barColor: BLUE,
@@ -216,12 +193,7 @@ export function conditionDraft(
         condition: conditionName,
         value1: conditionName === 'formula' ? ruleFormula({ book }, { ...rule, ranges }) : String(first),
         value2: String(second),
-        textColor: look.fc ?? null,
-        cellColor: look.bg ?? null,
-        bold: look.bl === 1,
-        italic: look.it === 1,
-        underline: look.un === 1,
-        strike: look.cl === 1,
+        look,
         stop: rule.stop === 1,
     };
 }
@@ -261,7 +233,7 @@ export function conditionRule(
     order: string,
     held?: Readonly<ConditionalFormatRecord>,
 ): ConditionalFormatRecord | RuleProblem {
-    const { kind, textColor, cellColor } = draft;
+    const { kind } = draft;
     const ranges = ruleRanges(draft.ranges);
     if (!ranges) return { field: 'ranges', message: NO_RANGE_MESSAGE };
     if (kind === 'scale') {
@@ -276,16 +248,11 @@ export function conditionRule(
         shown?.condition === draft.condition && shown.value1 === draft.value1 && shown.value2 === draft.value2;
     const condition = before && sameCondition ? before : typedCondition(book, draft, ranges[0]);
     if ('message' in condition) return condition;
-    const look: RuleLook = {
-        ...(textColor !== null && { fc: textColor }),
-        ...(cellColor !== null && { bg: cellColor }),
-    };
-    for (const [field, key] of TEXT_STYLES) if (draft[field]) look[key] = 1;
     return {
         type: 'default',
         ranges,
         order,
-        look,
+        look: draft.look,
         ...(draft.stop && { stop: 1 }),
         conditionName: condition.conditionName,
         conditionValue: condition.conditionValue,

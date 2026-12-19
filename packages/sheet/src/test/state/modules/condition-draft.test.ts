@@ -135,7 +135,7 @@ describe('an edit of a held rule', () => {
 
     test('of a color alone keeps a number a number, and a Top 5000 its count', () => {
         for (const held of [stored('greaterThanOrEqual', [5]), stored('top10', ['5000'])]) {
-            expect(edited(held, { cellColor: '#ffe2e2' })).toEqual({
+            expect(edited(held, { look: { bg: '#ffe2e2' } })).toEqual({
                 ...held,
                 look: { bg: '#ffe2e2' },
             });
@@ -147,28 +147,15 @@ describe('an edit of a held rule', () => {
         expect(edited(held, { value1: '6' })).toEqual({ ...held, conditionValue: ['6'] });
     });
 
-    test('of a color keeps its bold, underline and stop', () => {
+    test('reads its look and its stop as they are stored', () => {
         const held = { ...stored('equal', ['x'], { bl: 1, un: 1, fc: '#e7000b', bg: '#d0fae5' }), stop: 1 as const };
-        expect(conditionDraft(BOOK, held)).toMatchObject({
-            bold: true,
-            italic: false,
-            underline: true,
-            strike: false,
-            stop: true,
-        });
-        expect(edited(held, { textColor: null, cellColor: '#ffe2e2' })).toEqual({
-            ...held,
-            look: { bl: 1, un: 1, bg: '#ffe2e2' },
-        });
+        expect(conditionDraft(BOOK, held)).toMatchObject({ look: held.look, stop: true });
     });
 
-    test('of the text style and the stop stores what is on and drops what is off', () => {
+    test('of the stop alone drops it', () => {
         const held = { ...stored('equal', ['x'], { bl: 1, un: 1 }), stop: 1 as const };
         const { stop: _, ...going } = held;
-        expect(edited(held, { bold: false, italic: true, strike: true, stop: false })).toEqual({
-            ...going,
-            look: { it: 1, un: 1, cl: 1 },
-        });
+        expect(edited(held, { stop: false })).toEqual(going);
     });
 
     test("of a scale's colors keeps where its stops stand", () => {
@@ -359,12 +346,7 @@ describe('a new draft', () => {
             condition: 'greaterThan',
             value1: '',
             value2: '',
-            textColor: eigenColor('emerald', 800),
-            cellColor: eigenColor('emerald', 100),
-            bold: false,
-            italic: false,
-            underline: false,
-            strike: false,
+            look: { fc: eigenColor('emerald', 800), bg: eigenColor('emerald', 100) },
             stop: false,
             points: [
                 { type: 'min', value: '', color: '#ffffff' },
@@ -376,8 +358,8 @@ describe('a new draft', () => {
     });
 
     test('takes the defaults of the kind picked, and keeps its ranges and style', () => {
-        const typed = draftOf({ value1: '5', value2: '6', cellColor: null });
-        const kept = { ranges: 'B2:B6', cellColor: null, value2: '' };
+        const typed = draftOf({ value1: '5', value2: '6', look: { bl: 1 } });
+        const kept = { ranges: 'B2:B6', look: { bl: 1 }, value2: '' };
         expect(withKind(typed, 'ranking')).toMatchObject({ ...kept, condition: 'top10', value1: '10' });
         expect(withKind(typed, 'formula')).toMatchObject({ ...kept, condition: 'formula', value1: '' });
         expect(withKind(withKind(typed, 'ranking'), 'highlight')).toMatchObject({
@@ -388,11 +370,12 @@ describe('a new draft', () => {
     });
 
     test('stores its text style and its stop', () => {
-        expect(ruleOf({ value1: '5', bold: true, italic: true, underline: true, strike: true, stop: true })).toEqual({
+        const look = { fc: eigenColor('emerald', 800), bl: 1, it: 1, un: 1, cl: 1 } as const;
+        expect(ruleOf({ value1: '5', look, stop: true })).toEqual({
             type: 'default',
             ranges: [[1, 1, 5, 1]],
             order: 'a0',
-            look: { fc: eigenColor('emerald', 800), bg: eigenColor('emerald', 100), bl: 1, it: 1, un: 1, cl: 1 },
+            look,
             stop: 1,
             conditionName: 'greaterThan',
             conditionValue: ['5'],

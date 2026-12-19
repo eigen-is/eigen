@@ -196,7 +196,7 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
             {kind === 'bar' && <BarField color={fields.barColor} onChange={(barColor) => edit({ barColor })} />}
             {kind !== 'scale' && kind !== 'bar' && (
                 <>
-                    <StyleField draft={fields} onChange={edit} />
+                    <StyleField look={fields.look} onChange={(look) => edit({ look })} />
                     <CheckboxField label="Stop if true" checked={fields.stop} onChange={(stop) => edit({ stop })} />
                 </>
             )}

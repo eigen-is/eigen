@@ -2,6 +2,7 @@
 // nobody typed follows the stored rule, and a draft goes only once the person says so.
 
 import { expect, mock, test } from 'bun:test';
+import { eigenColor } from '@workspace/lib/constants/colors';
 import type { ScaleStop } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, ConditionalFormatRecord, Op, Rect } from '@workspace/lib/sheets/ops';
@@ -666,6 +667,16 @@ test('the text style and Stop if true are stored with the rule, and an edit read
     await act(async () => field('Stop if true').click());
     await panel.click('Done');
     expect(panel.rule('old')).toEqual({ ...IMPORTED, look: { bg: '#d0fae5', bl: 1, un: 1, cl: 1 } });
+});
+
+test('a ready style or a color leaves the text style as it is', async () => {
+    const panel = await mount({ old: IMPORTED, scale: SCALE });
+    await panel.open('equal to 5');
+    await panel.click('Bold');
+    await panel.click('Red fill with dark red text');
+    await panel.pickColor('Text color', 'None');
+    await panel.click('Done');
+    expect(panel.rule('old')).toEqual({ ...IMPORTED, look: { bg: eigenColor('red', 100), bl: 1 } });
 });
 
 test('a phone types its range, and its back goes to the list first', async () => {
