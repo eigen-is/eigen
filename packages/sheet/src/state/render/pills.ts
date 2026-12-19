@@ -1,10 +1,10 @@
 // Paints the options a list cell shows as pills, side by side from the left of the cell, as Google Sheets shows a
 // drop-down's colored options. The cell painter calls drawPills in place of the cell's text once cellPills has chosen
-// them. A pill's fill is its color at 14% over the paper and its text the color at 58% over black, both mixed in Oklab
-// as CSS's color-mix(in oklab, …) mixes them; an option with no color is gray.
+// them. A pill's fill is its color's soft tone over the paper, as a card's, and its text that tone's color at 58% over
+// black, mixed in Oklab as CSS's color-mix(in oklab, …) mixes it; an option with no color is gray.
 
-import { mixOklab } from '@workspace/lib/background';
-import { parseRgb } from '@workspace/lib/constants/colors';
+import { mixOklab, softHex } from '@workspace/lib/background';
+import { parseRgb, softTone } from '@workspace/lib/constants/colors';
 import type { ListOption } from '@workspace/lib/sheets';
 import { cellFontSize } from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
@@ -14,7 +14,6 @@ import type { PixelRect } from '../types';
 // A pill's text sits this far in from its ends, and a pill this far from the next.
 const PILL_PADDING = 7;
 const PILL_GAP = 3;
-const PAPER = '#ffffff';
 const BLACK = '#000000';
 const GRAY_PILL = { fill: '#f1f5f9', text: '#0f172a' };
 
@@ -54,5 +53,5 @@ export function drawPills(
 // A color the door let in that is no hex, such as an rgb(), is read as its hex.
 function pillColors(color: string): { fill: string; text: string } {
     const hex = parseRgb(color)?.hex ?? color;
-    return { fill: mixOklab(PAPER, hex, 0.14), text: mixOklab(BLACK, hex, 0.58) };
+    return { fill: softHex(hex), text: mixOklab(BLACK, softTone(hex).color, 0.58) };
 }

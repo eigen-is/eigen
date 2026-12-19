@@ -2,7 +2,6 @@
 // nobody typed follows the stored rule, and a draft goes only once the person says so.
 
 import { expect, mock, test } from 'bun:test';
-import { eigenColor } from '@workspace/lib/constants/colors';
 import type { ScaleStop } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, ConditionalFormatRecord, Op, Rect } from '@workspace/lib/sheets/ops';
@@ -11,6 +10,7 @@ import { expectFormContract, field, type } from '@workspace/ui/test/form-contrac
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { isMatch } from 'es-toolkit/compat';
+import { BAR_PRESETS, STYLE_PRESETS } from '../../../state/modules/condition-draft';
 import { workbookOf } from '../../book';
 import { documentOf } from '../../document';
 import { tickBox } from '../../state/factories/validations';
@@ -228,7 +228,7 @@ test('with no rule on the selection it starts a new one there, and Done adds it 
                     ranges: [[1, 1, 5, 1]],
                     // Right after the other conditional format, whatever order the validation rule holds.
                     order: nextRuleOrder({ old: IMPORTED }),
-                    look: { fc: '#006045', bg: '#d0fae5' },
+                    look: STYLE_PRESETS[0].look,
                     conditionName: 'greaterThan',
                     conditionValue: ['15'],
                 },
@@ -623,7 +623,7 @@ test('a scale names its points from the lowest, reverses them and takes a ready 
         type: 'dataBar',
         ranges: SCALE.ranges,
         order: SCALE.order,
-        color: '#00d492',
+        color: BAR_PRESETS[1].color,
     });
 });
 
@@ -704,7 +704,7 @@ test('a ready style or a color leaves the text style as it is', async () => {
     await panel.click('Red fill with dark red text');
     await panel.pickColor('Text color', 'None');
     await panel.click('Done');
-    expect(panel.rule('old')).toEqual({ ...IMPORTED, look: { bg: eigenColor('red', 100), bl: 1 } });
+    expect(panel.rule('old')).toEqual({ ...IMPORTED, look: { bg: STYLE_PRESETS[2].look.bg, bl: 1 } });
 });
 
 test('a phone types its range, and its back goes to the list first', async () => {
