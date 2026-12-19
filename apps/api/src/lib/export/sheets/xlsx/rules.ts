@@ -333,6 +333,8 @@ function validationOf(
     sheetName: GridContext['sheetName'],
 ): { type: string; operator?: string; formulas: string[] } | undefined {
     if (rule.type === 'list') {
+        // Excel splits a list's literal at every comma, so an option holding one would read as two.
+        if ('options' in rule && rule.options.some(({ text }) => text.includes(','))) return undefined;
         const source =
             'options' in rule
                 ? quoted(rule.options.map(({ text }) => text).join(','))
