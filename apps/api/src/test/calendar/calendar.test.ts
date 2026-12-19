@@ -1,5 +1,4 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { rmSync } from 'node:fs';
 import type {
     CalendarEvent,
     CalendarEventOccurrence,
@@ -15,7 +14,6 @@ import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import { parseIcs } from '../../lib/ical';
 import * as mailer from '../../lib/mailer/mailer';
 import {
-    CALENDAR_TEST_ROOT,
     defaultCalendarId,
     eventsUrl,
     makeCalendar,
@@ -1334,10 +1332,6 @@ test('a series-wide edit from a later occurrence moves every occurrence, the fir
 });
 
 describe('the calendar byte counter', () => {
-    beforeAll(() => {
-        rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('two concurrent attendee updates keep both answers, and the byte counter stays exact', async () => {
         const harness = await makeCalendar();
         const calendarId = await defaultCalendarId(harness);

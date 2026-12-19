@@ -1,5 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { describe, expect, test } from 'bun:test';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
 import { parseIcs } from '../../lib/ical';
@@ -7,7 +6,7 @@ import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { utcStampString } from '../../lib/ical/ical-parse';
 import type { User } from '../../lib/user';
 import { makeSyntheticUser } from '../../lib/user';
-import { CALENDAR_TEST_ROOT, ctagOf, makeCalendar, receiveMailed } from '../calendar-test-helpers';
+import { ctagOf, makeCalendar, receiveMailed } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import { findOrFail } from '../setup';
@@ -117,10 +116,6 @@ const relayed = (title: string, sequence: number, dtstamp: string): ParsedEvent 
 const relay = (calendar: Calendar, ...requested: ParsedEvent[]) => calendar.receiveRequest(requested, RELAY_LINK);
 
 describe('inbound message ordering', () => {
-    beforeAll(() => {
-        rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('iMIP: a REQUEST redelivered behind a newer one at the same SEQUENCE does not revert the title', async () => {
         const { calendar } = await seeded();
 

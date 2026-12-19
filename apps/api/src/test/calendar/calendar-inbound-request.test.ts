@@ -1,5 +1,4 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { describe, expect, spyOn, test } from 'bun:test';
 import type { Attendee } from '@workspace/lib/types/calendar';
 import ICAL from 'ical.js';
 import type { Calendar } from '../../lib/calendar/calendar';
@@ -7,14 +6,7 @@ import { parseIcs } from '../../lib/ical';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { icalTimeToInstant, parseResource, propTzid } from '../../lib/ical/ical-parse';
 import { makeSyntheticUser } from '../../lib/user';
-import {
-    CALENDAR_TEST_ROOT,
-    ctagOf,
-    makeCalendar,
-    receiveMailed,
-    resourceTextOf,
-    storedEvents,
-} from '../calendar-test-helpers';
+import { ctagOf, makeCalendar, receiveMailed, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { cpuClock } from '../cpu-time';
 import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
@@ -66,10 +58,6 @@ async function harnessWith(body?: string): Promise<{ harness: TestHome<Calendar>
 const NO_PRECONDITIONS = { ifMatch: null, ifNoneMatch: null };
 
 describe('inbound iMIP REQUEST', () => {
-    beforeAll(() => {
-        rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('the organizer a stored event names adopts it in place', async () => {
         const { calendar, id } = await harnessWith(stored(ORG));
         const before = storedEvents(calendar, id)[0];

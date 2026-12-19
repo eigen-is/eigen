@@ -1,10 +1,9 @@
 import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { rmSync } from 'node:fs';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import { sql } from 'drizzle-orm';
 import type { Calendar } from '../../lib/calendar/calendar';
-import { CALENDAR_TEST_ROOT, defaultCalendarId, makeCalendar, putResource } from '../calendar-test-helpers';
+import { defaultCalendarId, makeCalendar, putResource } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 
 const ev = (uid: string, lines: string[]): string[] => [
@@ -126,7 +125,6 @@ let calendar: Calendar;
 let calendarIds: string[];
 
 beforeAll(async () => {
-    rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
     ({ calendar, calendarIds } = await seeded());
 });
 

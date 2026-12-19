@@ -1,7 +1,5 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { describe, expect, spyOn, test } from 'bun:test';
 import {
-    CALENDAR_TEST_ROOT,
     ctagOf,
     defaultCalendarId,
     makeCalendar,
@@ -17,10 +15,6 @@ import { rejectionOf } from '../rejection-test-helpers';
 import { present } from '../setup';
 
 describe('calendar blob store', () => {
-    beforeAll(() => {
-        rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('a stored resource is the row’s bytes, and the index projects them', async () => {
         const harness = await makeCalendar();
         const calendarId = await defaultCalendarId(harness);

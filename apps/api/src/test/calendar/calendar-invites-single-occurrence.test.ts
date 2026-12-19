@@ -1,11 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { rmSync } from 'node:fs';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { makeSyntheticUser } from '../../lib/user';
-import { CALENDAR_TEST_ROOT, ctagOf, makeCalendar, receiveMailed, storedEvents } from '../calendar-test-helpers';
+import { ctagOf, makeCalendar, receiveMailed, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
@@ -23,7 +22,6 @@ describe('An invitation to one occurrence of a series the guest does not hold', 
     let bobCalendarId: string;
 
     beforeAll(async () => {
-        rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
         ctx = await getTestContext();
         aliceCalendarId = findOrFail(
             await assertJson<CalendarItem[]>(

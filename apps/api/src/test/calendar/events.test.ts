@@ -1,8 +1,6 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { describe, expect, test } from 'bun:test';
 import type { Calendar } from '../../lib/calendar/calendar';
 import {
-    CALENDAR_TEST_ROOT,
     ctagOf,
     defaultCalendarId,
     makeCalendar,
@@ -17,10 +15,6 @@ import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { findOrFail } from '../setup';
-
-beforeAll(() => {
-    rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
-});
 
 describe('a patch that changes nothing', () => {
     // A client's own spelling, which a rewrite through the store must not get a chance to disturb.

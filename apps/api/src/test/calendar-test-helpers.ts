@@ -15,9 +15,7 @@ import { openTestHome } from './home-test-helpers';
 import { testRef } from './reference-test-helpers';
 import type { TestUser } from './setup';
 import { ensureServer, present } from './setup';
-
-// One scratch root per test file.
-export const CALENDAR_TEST_ROOT = join(import.meta.dir, `../../../../data-test/test-calendar-${crypto.randomUUID()}`);
+import { TEST_DATA_DIR } from './test-env';
 
 // `reopen()` on what it returns simulates a restart.
 export async function makeCalendar(): Promise<TestHome<Calendar>> {
@@ -29,7 +27,7 @@ export async function makeCalendar(): Promise<TestHome<Calendar>> {
         .insert(userSchema)
         .values({ ...owner, emailVerified: true, createdAt: now, updatedAt: now })
         .run();
-    return openTestHome((home) => new Calendar(home), join(CALENDAR_TEST_ROOT, `home-${id}`), owner);
+    return openTestHome((home) => new Calendar(home), join(TEST_DATA_DIR, 'calendar', `home-${id}`), owner);
 }
 
 // The stored bytes of a resource, which are the truth every calendar assertion reads.

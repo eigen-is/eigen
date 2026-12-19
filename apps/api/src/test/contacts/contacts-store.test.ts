@@ -1,11 +1,10 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { rmSync } from 'node:fs';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { eq } from 'drizzle-orm';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import type { Contacts } from '../../lib/contacts/contacts';
 import * as contactsSchema from '../../lib/contacts/schema';
-import { CONTACTS_TEST_ROOT, cardTextOf, makeContacts, validContact } from '../contacts-test-helpers';
+import { cardTextOf, makeContacts, validContact } from '../contacts-test-helpers';
 import { breakTransaction } from '../db-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { ensureServer, present } from '../setup';
@@ -15,10 +14,6 @@ const rowOf = (db: Contacts['db'], id: string) =>
 const ctagOf = (db: Contacts['db']) => present(db.select().from(contactsSchema.book).get(), 'the book row').ctag;
 
 describe('a write that does not commit', () => {
-    beforeAll(() => {
-        rmSync(CONTACTS_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('an update whose transaction throws leaves the previous bytes, etag and byte count', async () => {
         const { instance: contacts } = await makeContacts();
         const db = contacts.db;

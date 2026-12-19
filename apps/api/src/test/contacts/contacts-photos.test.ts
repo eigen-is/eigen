@@ -1,6 +1,6 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { randomFillSync } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { cleanupAvatarImages, deriveCardPhotoCache } from '../../lib/contacts/avatars';
@@ -9,14 +9,7 @@ import * as contactsSchema from '../../lib/contacts/schema';
 import { computeResourceEtag } from '../../lib/core';
 import { createVCard, parseVCard } from '../../lib/vcard';
 import type { ParsedCardPhoto } from '../../lib/vcard/types';
-import {
-    avatarsDirOf,
-    CONTACTS_TEST_ROOT,
-    cardTextOf,
-    makeContacts,
-    stageAvatar,
-    validContact,
-} from '../contacts-test-helpers';
+import { avatarsDirOf, cardTextOf, makeContacts, stageAvatar, validContact } from '../contacts-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 
 // The avatar cache's files; the folder appears with the first write or the open's background sweep.
@@ -43,10 +36,6 @@ const cardBytesOf = (db: Contacts['db']) =>
 const photoBlock = (raw: string) => raw.match(/PHOTO[^\r\n]*(?:\r\n[ \t][^\r\n]*)*/)?.[0] ?? '';
 
 describe('Contacts inline PHOTO / derived avatar cache', () => {
-    beforeAll(() => {
-        rmSync(CONTACTS_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('addContact embeds a JPEG PHOTO and derives a hash-named webp cache', async () => {
         const { instance: contacts, user, dir } = await makeContacts();
         const staged = await stageAvatar(contacts);

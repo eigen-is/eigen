@@ -1,14 +1,7 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { describe, expect, test } from 'bun:test';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { Calendar } from '../../lib/calendar/calendar';
-import {
-    CALENDAR_TEST_ROOT,
-    defaultCalendarId,
-    makeCalendar,
-    putResource,
-    storedEvents,
-} from '../calendar-test-helpers';
+import { defaultCalendarId, makeCalendar, putResource, storedEvents } from '../calendar-test-helpers';
 import { waitFor } from '../fault-storage-helpers';
 import { vcal } from '../ics-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
@@ -46,10 +39,6 @@ function breakNthTransaction(calendar: Calendar, nth: number): () => void {
 }
 
 describe('calendar import', () => {
-    beforeAll(() => {
-        rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('a write that fails mid-file keeps the series that landed, and a retry finishes the file', async () => {
         const harness = await makeCalendar();
         const calendar = harness.instance;
