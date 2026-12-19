@@ -178,6 +178,12 @@ export function freshAddress(local: string): string {
     return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
 }
 
+// A client address no other test has used, for a limit or a log line that goes by the address a request came from.
+export function freshIp(): string {
+    const bytes = crypto.getRandomValues(new Uint8Array(3));
+    return `10.${bytes[0]}.${bytes[1]}.${bytes[2]}`;
+}
+
 // A signed-in user with an address no other test or run has used, and the password every test user has.
 export async function freshUser(name: string): Promise<TestUser> {
     await ensureServer();
