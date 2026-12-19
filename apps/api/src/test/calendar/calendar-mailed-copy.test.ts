@@ -2,13 +2,12 @@ import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
 import { processInboundImip } from '../../lib/calendar/imip';
-import { ApiError } from '../../lib/core';
 import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
 import * as relay from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
 import { testRef } from '../reference-test-helpers';
-import { rejectionOf } from '../rejection-test-helpers';
+import { statusOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, authedRequest, ensureServer, freshUser } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
@@ -288,7 +287,6 @@ describe('a CANCEL for the whole series', () => {
 
 describe('a mailbox', () => {
     test('has no Home', async () => {
-        const error = await rejectionOf(getHome('jan@other.org'));
-        expect(error instanceof ApiError && error.status).toBe(400);
+        expect(await statusOf(getHome('jan@other.org'))).toBe(400);
     });
 });
