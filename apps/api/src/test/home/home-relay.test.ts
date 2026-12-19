@@ -36,6 +36,7 @@ import {
     firstMountId,
     freshUser,
     getTestContext,
+    removeTeam,
 } from '../setup';
 import { eventually } from '../wait-test-helpers';
 
@@ -460,12 +461,7 @@ describe('A get from many homes', () => {
         const neverMade = teamOwnerId(crypto.randomUUID().replaceAll('-', ''));
         const deletedId = await createTeam(ctx, getPublicConfig().orgId, 'Deleted Relay Team');
         await getHomeModule.getHome(teamOwnerId(deletedId));
-        const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: deletedId, organizationId: getPublicConfig().orgId }),
-        });
-        expect(removed.status).toBe(200);
+        await removeTeam(ctx, deletedId);
         const gone = [neverMade, teamOwnerId(deletedId)];
         const errors = spyOn(console, 'error').mockImplementation(() => {});
 

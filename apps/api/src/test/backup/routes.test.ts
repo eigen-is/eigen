@@ -40,6 +40,7 @@ import {
     driveUpload,
     freshUser,
     getTestContext,
+    removeTeam,
     TEST_PNG_BYTES,
 } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
@@ -633,7 +634,7 @@ describe('Backup routes', () => {
         const backup = await startAndFinish(`/admin/backup/home/${ownerId}`);
         expect(backup.state).toBe('done');
         const name = backup.artifact ?? '';
-        expect((await adminJson('/auth/organization/remove-team', { teamId, organizationId })).status).toBe(200);
+        await removeTeam(ctx, teamId);
 
         const job = await startAndFinish(`/admin/backup/artifacts/${name}/restore`, { ownerId });
 

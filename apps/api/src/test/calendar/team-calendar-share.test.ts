@@ -14,7 +14,7 @@ import { clearHomeRestoring, markHomeRestoring } from '../../lib/home/get-home';
 import * as mailer from '../../lib/mailer/mailer';
 import { makeSyntheticUser } from '../../lib/user';
 import type { TestContext, TestUser } from '../setup';
-import { addMember, assertJson, call, createTeam, getTestContext, removeMember } from '../setup';
+import { addMember, assertJson, call, createTeam, getTestContext, removeMember, removeTeam } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
 
 let ctx: TestContext;
@@ -360,8 +360,7 @@ describe("A team that is no longer among the member's teams", () => {
         const { teamId, owner } = await newTeam([bob]);
         expect(await entriesOf(bob, owner)).toHaveLength(1);
 
-        const deleted = await call(alice, 'POST', '/auth/organization/remove-team', { teamId, organizationId: orgId });
-        expect(deleted.status).toBe(200);
+        await removeTeam(ctx, teamId);
 
         expect(await entriesOf(bob, owner)).toEqual([]);
     });

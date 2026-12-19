@@ -9,7 +9,7 @@ import { getFromHomes } from '../../lib/home/home-relay';
 import * as teamModule from '../../lib/team/team';
 import { getMemberships } from '../../lib/user';
 import type { TestContext } from '../setup';
-import { addMember, authedRequest, createTeam, firstMountId, getTestContext } from '../setup';
+import { addMember, authedRequest, createTeam, firstMountId, getTestContext, removeTeam } from '../setup';
 
 // A mount's cap belongs to the mount: the same mount meets the same cap, WebDAV reports the same quota,
 // whoever writes or looks.
@@ -245,12 +245,7 @@ describe('a team that is gone adds no override and fails no write', () => {
         await setHomeDataRaise(gone, 2000);
         await setHomeDataRaise(remaining, 1000);
         await getHome(teamOwnerId(gone));
-        const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: gone, organizationId: orgId }),
-        });
-        expect(removed.status).toBe(200);
+        await removeTeam(ctx, gone);
     });
 
     afterEach(() => {

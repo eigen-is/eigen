@@ -5,7 +5,15 @@ import type { Person } from '@workspace/lib/types/public';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, createTeam, createTestGuest, freshUser, getTestContext } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    createTeam,
+    createTestGuest,
+    freshUser,
+    getTestContext,
+    removeTeam,
+} from '../setup';
 
 function lookUp(sessionToken: string, ids: string[]): Promise<Response> {
     return authedRequest(sessionToken, '/users/lookup', {
@@ -37,12 +45,7 @@ describe('POST /users/lookup', () => {
         teamRef = teamOwnerId(await createTeam(ctx, orgId, teamName));
         const goneTeamId = await createTeam(ctx, orgId, `Gone Team ${crypto.randomUUID()}`);
         goneTeamRef = teamOwnerId(goneTeamId);
-        const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: goneTeamId, organizationId: orgId }),
-        });
-        expect(removed.status).toBe(200);
+        await removeTeam(ctx, goneTeamId);
     });
 
     test('a visitor without a session is refused', async () => {
