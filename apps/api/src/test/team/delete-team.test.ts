@@ -31,7 +31,7 @@ import {
     driveUpload,
     eventually,
     getTestContext,
-    openMountMetadata,
+    openMetadataFile,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -85,7 +85,7 @@ describe('Delete team', () => {
             await driveUpload(ctx.alice.user.sessionToken, ownerId, mountId, root.id, file);
         }
         await evictHome(ownerId);
-        const db = openMountMetadata(join(getTeamHomePath(teamId), 'mounts', bucket.id, 'metadata.db'));
+        const db = openMetadataFile(join(getTeamHomePath(teamId), 'mounts', bucket.id, 'metadata.db'));
         try {
             const keys = db
                 .query<{ file: string }, []>("SELECT file FROM paths WHERE type = 'file'")

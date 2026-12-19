@@ -84,7 +84,7 @@ import {
     firstMountId,
     getTestContext,
     listenOnPort,
-    openMountMetadata,
+    openMetadataFile,
     present,
     stopListening,
     TEST_DATA_DIR,
@@ -227,7 +227,7 @@ async function expectNotTaken(userId: string, before: Awaited<ReturnType<typeof 
 
 // Where a flat-key mount stores one row's object: `paths.file` (Mount.getStorageKey).
 function storageKeyIn(ownerId: string, mountId: string, pathId: string): string {
-    const db = openMountMetadata(join(TEST_DATA_DIR, 'home', ownerId, 'mounts', mountId, 'metadata.db'));
+    const db = openMetadataFile(join(TEST_DATA_DIR, 'home', ownerId, 'mounts', mountId, 'metadata.db'));
     try {
         const row = db.query<{ file: string }, [string]>('SELECT file FROM paths WHERE id = ?').get(pathId);
         return present(row, `the paths row of ${pathId}`).file;
@@ -1874,7 +1874,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
 
     // Trashed long ago, past any retention, so the purge at the restored home's first load would delete it.
     function trashLongAgo(homeDir: string): void {
-        const db = openMountMetadata(join(homeDir, 'mounts', mountId, 'metadata.db'));
+        const db = openMetadataFile(join(homeDir, 'mounts', mountId, 'metadata.db'));
         try {
             db.run('UPDATE paths SET trashedAt = 1000 WHERE id = ?', [trashedId]);
         } finally {
@@ -1883,7 +1883,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
     }
 
     function trashedAtIn(homeDir: string): number | null {
-        const db = openMountMetadata(join(homeDir, 'mounts', mountId, 'metadata.db'));
+        const db = openMetadataFile(join(homeDir, 'mounts', mountId, 'metadata.db'));
         try {
             const row = db
                 .query<{ trashedAt: number | null }, [string]>('SELECT trashedAt FROM paths WHERE id = ?')
@@ -2029,7 +2029,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
         await extractArtifact(join(getBackupsDir(), artifact), unpackDir);
         const { folder, manifest } = archiveModule.readUnpackedHome(unpackDir, user.id, artifact);
         const mountDir = join(folder, 'home', 'mounts', mountId);
-        const db = openMountMetadata(join(mountDir, 'metadata.db'));
+        const db = openMetadataFile(join(mountDir, 'metadata.db'));
         const count = 1200;
         try {
             db.run(`CREATE TEMP TABLE copied AS SELECT * FROM paths WHERE name = 'kept.txt'`);
@@ -2076,7 +2076,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
         const artifact = await backup(user.id, new Date(Date.now() + 100_000));
         await restoreHome(artifact, user.id, `restore-copy-newer-${crypto.randomUUID()}`);
         const [copy] = safetyCopies(user.id, PRE_RESTORE_SUFFIX);
-        const db = openMountMetadata(join(TEST_DATA_DIR, 'home', copy, 'mounts', mountId, 'metadata.db'));
+        const db = openMetadataFile(join(TEST_DATA_DIR, 'home', copy, 'mounts', mountId, 'metadata.db'));
         try {
             db.run('UPDATE __schema_version SET version = 999 WHERE id = 1');
         } finally {

@@ -76,7 +76,7 @@ import {
     findOrFail,
     freshUser,
     getTestContext,
-    openMountMetadata,
+    openMetadataFile,
     present,
     TEST_DATA_DIR,
 } from '../setup';
@@ -463,7 +463,7 @@ beforeAll(async () => {
     const deleted = await driveTrash(alice.sessionToken, alice.id, aliceMountId, [trashedId]);
     expect(await assertJson<BulkResult>(deleted)).toEqual({ failed: [] });
     // Trashed long ago, so a purge at the next boot would take it: the restore has to start its clock over.
-    const live = openMountMetadata(join((await getHome(alice.id)).homeDir, 'mounts', aliceMountId, 'metadata.db'));
+    const live = openMetadataFile(join((await getHome(alice.id)).homeDir, 'mounts', aliceMountId, 'metadata.db'));
     try {
         live.run('UPDATE paths SET trashedAt = 1000 WHERE id = ?', [trashedId]);
     } finally {

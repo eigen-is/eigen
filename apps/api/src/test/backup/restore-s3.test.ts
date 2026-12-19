@@ -24,7 +24,7 @@ import {
     driveUpload,
     freshUser,
     getTestContext,
-    openMountMetadata,
+    openMetadataFile,
     present,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
@@ -38,7 +38,7 @@ const TEXT_BYTES = new TextEncoder().encode('a restored plain file, not a databa
 type PendingRow = { storageKey: string; stagingPath: string; isDatabase: number };
 
 function pendingUploadsOf(metadataPath: string): PendingRow[] {
-    const db = openMountMetadata(metadataPath);
+    const db = openMetadataFile(metadataPath);
     try {
         return db.query<PendingRow, []>('SELECT storageKey, stagingPath, isDatabase FROM pending_uploads').all();
     } finally {
@@ -49,7 +49,7 @@ function pendingUploadsOf(metadataPath: string): PendingRow[] {
 // The key a restored row landed on. A restore onto a remote mount rekeys every row it carries
 // (lib/backup/restore.ts), so the keys this file checks only exist once the restore has run.
 function keyOf(metadataPath: string, pathId: string): string {
-    const db = openMountMetadata(metadataPath);
+    const db = openMetadataFile(metadataPath);
     try {
         const row = db.query<{ file: string }, [string]>('SELECT file FROM paths WHERE id = ?').get(pathId);
         return present(row, `the paths row of ${pathId}`).file;
@@ -59,7 +59,7 @@ function keyOf(metadataPath: string, pathId: string): string {
 }
 
 function fileKeysOf(metadataPath: string): string[] {
-    const db = openMountMetadata(metadataPath);
+    const db = openMetadataFile(metadataPath);
     try {
         // An s3 mount stores flat keys, so the key of a file row is its own `file` value.
         return db

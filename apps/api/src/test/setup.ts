@@ -612,9 +612,9 @@ export function chatGet<T = unknown>(token: string, ownerId: string, mountId: st
     return authedRequest(token, `/chat/${ownerId}/${mountId}/${path}`).then(assertJson<T>);
 }
 
-// Read-write although tests only read: a read-only open of a WAL database with no -shm beside it, as a closed home
-// leaves it, fails with SQLITE_CANTOPEN.
-export function openMountMetadata(metadataPath: string): Database {
+// A metadata.db file as it lies on disk, unmigrated. Read-write although tests only read: a read-only open of a WAL
+// database with no -shm beside it, as a closed home leaves it, fails with SQLITE_CANTOPEN.
+export function openMetadataFile(metadataPath: string): Database {
     return new Database(metadataPath, { readwrite: true, create: false });
 }
 

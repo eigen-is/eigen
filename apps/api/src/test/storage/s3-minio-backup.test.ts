@@ -19,7 +19,7 @@ import {
     driveUpload,
     extractSessionToken,
     getTestContext,
-    openMountMetadata,
+    openMetadataFile,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -60,7 +60,7 @@ const PASSWORD = 'testpassword123';
 const TEXT_BYTES = new TextEncoder().encode('a plain file that has to come back out of the bucket');
 
 function keyOf(metadataPath: string, pathId: string): string {
-    const db = openMountMetadata(metadataPath);
+    const db = openMetadataFile(metadataPath);
     try {
         return db.query<{ file: string }, [string]>('SELECT file FROM paths WHERE id = ?').get(pathId)!.file;
     } finally {
@@ -69,7 +69,7 @@ function keyOf(metadataPath: string, pathId: string): string {
 }
 
 function pendingKeys(metadataPath: string): string[] {
-    const db = openMountMetadata(metadataPath);
+    const db = openMetadataFile(metadataPath);
     try {
         return db
             .query<{ storageKey: string }, []>('SELECT storageKey FROM pending_uploads')
