@@ -349,7 +349,6 @@ test('the types and the conditions read as plain words', async () => {
         'Tick box',
         'Number',
         'Whole number',
-        'Decimal number',
         'Text',
         'Text length',
         'Date',

@@ -562,7 +562,7 @@ describe('an eigensheets/3 text', () => {
             decimal: {
                 order: 'a6',
                 ranges: [[12, 1, 12, 1]],
-                rule: { type: 'number', kind: 'decimal', condition: 'lessThanOrEqual', values: [2.5] },
+                rule: { type: 'number', condition: 'lessThanOrEqual', values: [2.5] },
             },
             exactly: { order: 'a9', ranges: [[15, 1, 15, 1]], rule: { type: 'text', match: 'exactly', text: 'Yes' } },
             length: {

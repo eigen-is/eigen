@@ -839,7 +839,7 @@ const SOURCE_LIST = table<Extract<RuleOf<'list'>, { source: unknown }>>({
 const NUMBER_RULE = table<RuleOf<'number'>>({
     ...NOTE,
     type: [isOneOf(['number']), true],
-    kind: [isOneOf(['whole', 'decimal']), false],
+    kind: [isOneOf(['whole']), false],
     condition: [isValueCondition, true],
     values: [isValues(isFiniteNumber), true],
 });

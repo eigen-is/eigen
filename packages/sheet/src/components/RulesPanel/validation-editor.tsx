@@ -86,7 +86,6 @@ const NUMBER: Comparison = {
 const COMPARISONS: Partial<Record<ValidationDraft['type'], Comparison>> = {
     number: NUMBER,
     whole: NUMBER,
-    decimal: NUMBER,
     length: NUMBER,
     text: {
         conditions: named(TEXT_CONDITION_NAMES, ['contains', 'notContains', 'exactly']),

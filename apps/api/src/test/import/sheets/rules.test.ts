@@ -668,7 +668,7 @@ describe('a data validation', () => {
         );
         expect(rules).toEqual({
             '0_0': { type: 'number', kind: 'whole', condition: 'between', values: [1, 10] },
-            // Excel's decimal takes any number, as a number rule without a kind does; a decimal kind refuses an integer.
+            // Excel's decimal takes any number, as a number rule without a kind does.
             '1_0': { type: 'number', condition: 'greaterThan', values: [2.5] },
             '2_0': { type: 'length', condition: 'lessThanOrEqual', values: [5] },
             '3_0': { type: 'date', condition: 'between', values: [45292, 45657] },

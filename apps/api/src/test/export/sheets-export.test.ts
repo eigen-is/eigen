@@ -941,7 +941,7 @@ describe('Sheets xlsx export — data validation', () => {
     test("exports number, length and date rules in Excel's types and operators, dates as serials", async () => {
         const rules: Record<string, DataValidationRule> = {
             '0_0': { type: 'number', kind: 'whole', condition: 'between', values: [1, 10] },
-            '1_0': { type: 'number', kind: 'decimal', condition: 'greaterThan', values: [2.5] },
+            '1_0': { type: 'number', condition: 'greaterThan', values: [2.5] },
             '2_0': { type: 'number', condition: 'notEqual', values: [0] },
             '3_0': { type: 'length', condition: 'lessThanOrEqual', values: [5] },
             '4_0': { type: 'date', condition: 'between', values: [45292, 45657] },
@@ -969,12 +969,7 @@ describe('Sheets xlsx export — data validation', () => {
         expect(written.get('A6')?.attributes).toMatchObject({ type: 'date', operator: 'lessThanOrEqual' });
         expect(written.get('A7')?.attributes).toMatchObject({ type: 'date', operator: 'lessThan' });
 
-        // A decimal rule reads back without its kind, the one form a number rule that takes any number has.
-        const rt = roundTrip(book);
-        expect(rulesByCell(rt[0].records.validation)).toEqual({
-            ...rules,
-            '1_0': { type: 'number', condition: 'greaterThan', values: [2.5] },
-        });
+        expect(rulesByCell(roundTrip(book)[0].records.validation)).toEqual(rules);
     });
 
     test('exports text rules as per-cell custom formulae', async () => {

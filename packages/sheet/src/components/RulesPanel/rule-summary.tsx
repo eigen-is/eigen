@@ -35,15 +35,14 @@ export const CONDITION_LABELS: Readonly<Record<ConditionalFormatConditionName, s
 // What a duplicateValue rule whose value is '1' formats instead.
 export const UNIQUE_VALUE_LABEL = 'Unique value';
 
-type ValidationKind = DataValidationRule['type'] | 'whole' | 'decimal';
+type ValidationKind = DataValidationRule['type'] | 'whole';
 
-// Keyed by the type of a rule, or of a number by its kind, as a validation draft names them.
+// Keyed by the type of a rule, a whole number by its kind, as a validation draft names them.
 export const VALIDATION_TYPES: Readonly<Record<ValidationKind, { label: string; icon: LucideIcon }>> = {
     list: { label: 'Drop-down', icon: SquareChevronDown },
     tickBox: { label: 'Tick box', icon: SquareCheck },
     number: { label: 'Number', icon: Hash },
     whole: { label: 'Whole number', icon: Hash },
-    decimal: { label: 'Decimal number', icon: Hash },
     text: { label: 'Text', icon: Type },
     length: { label: 'Text length', icon: Ruler },
     date: { label: 'Date', icon: Calendar },

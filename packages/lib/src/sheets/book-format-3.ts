@@ -82,10 +82,8 @@ const MATCHES: ReadonlyMap<string, 'contains' | 'notContains' | 'exactly'> = new
     ['exclude', 'notContains'],
     ['equal', 'exactly'],
 ]);
-const KINDS: ReadonlyMap<string, 'whole' | 'decimal'> = new Map([
-    ['number_integer', 'whole'],
-    ['number_decimal', 'decimal'],
-]);
+// The number types eigensheets/3 stored. Its decimal takes any number, as a number rule without a kind does.
+const NUMBER_TYPES = new Set(['number', 'number_integer', 'number_decimal']);
 
 // Hidden help text goes, as help now shows whenever a rule has it, and help past its bound is cut. A value that does not
 // read is NaN, which the guard refuses.
@@ -117,9 +115,9 @@ function ruleOf(rule: unknown, own: string, find: Find): DataValidationRule | un
         two ? [read(value1), read(value2)] : [read(value1)];
     if (type === 'text_length') return { ...note, type: 'length', condition, values: values(numberOf) };
     if (type === 'date') return { ...note, type: 'date', condition, values: values(serialOf) };
-    if (type !== 'number' && !KINDS.has(type)) return undefined;
-    const kind = KINDS.get(type);
-    return { ...note, type: 'number', ...(kind && { kind }), condition, values: values(numberOf) };
+    if (!NUMBER_TYPES.has(type)) return undefined;
+    const kind = type === 'number_integer' && { kind: 'whole' as const };
+    return { ...note, type: 'number', ...kind, condition, values: values(numberOf) };
 }
 
 // An option past its bound is left out, not cut, as a cut one would no longer match the cells that hold it.

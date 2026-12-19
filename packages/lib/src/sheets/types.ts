@@ -160,7 +160,7 @@ export type ListOption = { text: string; color?: string };
 export type DataValidationRule = { help?: string; reject?: 1 } & (
     | { type: 'list'; options: ListOption[]; several?: 1 }
     | { type: 'list'; source: SheetRef | null; several?: 1 }
-    | { type: 'number'; kind?: 'whole' | 'decimal'; condition: ValueCondition; values: RuleValues }
+    | { type: 'number'; kind?: 'whole'; condition: ValueCondition; values: RuleValues }
     | { type: 'length'; condition: ValueCondition; values: RuleValues }
     | { type: 'date'; condition: ValueCondition; values: RuleValues }
     | { type: 'text'; match: 'contains' | 'notContains' | 'exactly'; text: string }

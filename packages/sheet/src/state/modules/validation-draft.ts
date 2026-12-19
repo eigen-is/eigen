@@ -24,7 +24,7 @@ type TextMatch = Extract<DataValidationRule, { type: 'text' }>['match'];
 // The book, and the sheet the rule is on, which the grid may have left.
 type RuleSheet = Pick<Context, 'book' | 'currentSheetId'>;
 
-// `type` is a rule's type, but a list from a range is a 'range' and a number of a kind is its kind, `type2` a
+// `type` is a rule's type, but a list from a range is a 'range' and a whole number a 'whole', `type2` a
 // condition or a text match. A date is YYYY-MM-DD, as a date field holds it.
 export type ValidationDraft = {
     ranges: string;
@@ -216,7 +216,7 @@ function typedRule(ctx: RuleSheet, draft: ValidationDraft): DataValidationRule |
     if ('message' in values) return values;
     if (date) return { type: 'date', condition, values };
     if (length) return { type: 'length', condition, values };
-    return { type: 'number', ...((type === 'whole' || type === 'decimal') && { kind: type }), condition, values };
+    return { type: 'number', ...(type === 'whole' && { kind: type }), condition, values };
 }
 
 // The one or two values a rule compares with, or why the second falls before the first.

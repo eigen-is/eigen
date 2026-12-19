@@ -318,7 +318,7 @@ describe('a data validation', () => {
             { type: 'list', source: null },
             { type: 'list', source: { sheet: 'gone', rect: [0, 0, 2, 0] } },
             { type: 'number', kind: 'whole', condition: 'between', values: [1, 10] },
-            { type: 'number', kind: 'decimal', condition: 'greaterThan', values: [0.5] },
+            { type: 'number', condition: 'greaterThan', values: [0.5] },
             { type: 'number', condition: 'notEqual', values: [-1.5] },
             { type: 'length', condition: 'lessThanOrEqual', values: [12] },
             { type: 'date', condition: 'notBetween', values: [46027, 46387] },

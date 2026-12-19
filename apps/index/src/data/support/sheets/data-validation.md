@@ -26,7 +26,7 @@ The cell shows a small arrow at its right edge. Click it to open the list.
 ## Add a rule
 
 1. Select the cells and open **Data → Data validation**.
-2. Under **Criteria**, choose what the cells should hold: **Number**, **Whole number**, **Decimal number**, **Text**, **Text length**, or **Date**.
+2. Under **Criteria**, choose what the cells should hold: **Number**, **Whole number**, **Text**, **Text length**, or **Date**.
 3. Choose a **Condition**, such as **Between** or **Equal to**, and enter the values to compare with.
 4. Click **Done**.
 

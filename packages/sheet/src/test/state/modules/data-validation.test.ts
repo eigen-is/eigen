@@ -121,15 +121,15 @@ describe('a value against its rule', () => {
     });
 
     // As Excel's Decimal, which takes any number; Whole number takes whole ones only.
-    test('a decimal rule takes whole numbers too, and a whole rule only those', () => {
+    test('a number rule takes whole numbers too, and a whole rule only those', () => {
         const ctx = workbookContextFactory();
-        const rule = (kind: 'whole' | 'decimal'): DataValidationRule => ({
+        const rule = (kind?: 'whole'): DataValidationRule => ({
             type: 'number',
-            kind,
+            ...(kind && { kind }),
             condition: 'greaterThan',
             values: [0],
         });
-        expect([2, 2.5].map((value) => passes(ctx, rule('decimal'), value))).toEqual([true, true]);
+        expect([2, 2.5].map((value) => passes(ctx, rule(), value))).toEqual([true, true]);
         expect([2, 2.5].map((value) => passes(ctx, rule('whole'), value))).toEqual([true, false]);
     });
 

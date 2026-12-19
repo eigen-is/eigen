@@ -48,7 +48,7 @@ describe('validationRule(validationDraft)', () => {
         tickBox('Yes', 'No'),
         { type: 'number', condition: 'between', values: [1, 9] },
         { type: 'number', kind: 'whole', condition: 'greaterThan', values: [5] },
-        { type: 'number', kind: 'decimal', condition: 'notEqual', values: [0.5] },
+        { type: 'number', condition: 'notEqual', values: [0.5] },
         { type: 'text', match: 'contains', text: ' a, b ' },
         { type: 'length', condition: 'lessThanOrEqual', values: [12] },
         { type: 'date', condition: 'notBetween', values: [dateSerial(2026, 1, 1), dateSerial(2026, 12, 31)] },
@@ -105,11 +105,10 @@ describe('validationRule(validationDraft)', () => {
         });
     });
 
-    test('each kind of number is its own type', () => {
+    test('a whole number is its own type', () => {
         const kind = (rule: DataValidationRule) => validationDraft(context(), stored(rule)).type;
         expect(kind({ type: 'number', condition: 'equal', values: [1] })).toBe('number');
         expect(kind({ type: 'number', kind: 'whole', condition: 'equal', values: [1] })).toBe('whole');
-        expect(kind({ type: 'number', kind: 'decimal', condition: 'equal', values: [1] })).toBe('decimal');
     });
 });
 
@@ -209,7 +208,7 @@ describe('a refusal', () => {
         ['number', 'equal', 'abc', '', 'value1', NUMBER],
         ['number', 'equal', '5abc', '', 'value1', NUMBER],
         ['whole', 'between', '1', '', 'value2', NUMBER],
-        ['decimal', 'between', '5', '1', 'value2', ORDER],
+        ['number', 'between', '5', '1', 'value2', ORDER],
         ['text', 'contains', '', '', 'value1', 'Enter some text'],
         ['length', 'equal', '', '', 'value1', LENGTH],
         ['length', 'equal', '1.5', '', 'value1', LENGTH],

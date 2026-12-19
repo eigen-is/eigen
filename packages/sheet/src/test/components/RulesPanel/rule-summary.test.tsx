@@ -48,7 +48,6 @@ test.each<[DataValidationRule, string]>([
     [tickBox('Yes', 'No'), 'Tick box'],
     [{ type: 'number', condition: 'between', values: [1, 10] }, 'Number between 1 and 10'],
     [{ type: 'number', kind: 'whole', condition: 'greaterThan', values: [3] }, 'Whole number greater than 3'],
-    [{ type: 'number', kind: 'decimal', condition: 'notEqual', values: [0.5] }, 'Decimal number not equal to 0.5'],
     [{ type: 'text', match: 'contains', text: 'ACME' }, 'Text contains ACME'],
     [{ type: 'text', match: 'exactly', text: 'ACME' }, 'Text is exactly ACME'],
     [{ type: 'length', condition: 'equal', values: [5] }, 'Text length equal to 5'],

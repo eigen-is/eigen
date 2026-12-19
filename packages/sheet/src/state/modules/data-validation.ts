@@ -133,9 +133,6 @@ type HintKind = 'invalid' | 'prompt';
 // The card a validated cell shows: why its value was rejected, or what to type.
 type ValidationHint = { kind: HintKind; text: string; position: CellRect };
 
-// What a hint sentence calls each kind of number. A decimal takes any number, as in Excel.
-const NUMBER_NAMES = { whole: 'a whole number', decimal: 'a number' } as const;
-
 export const CONDITION_NAMES: Readonly<Record<ValueCondition, string>> = {
     between: 'between',
     notBetween: 'not between',
@@ -210,7 +207,7 @@ export function describeValidationRule(rule: DataValidationRule, kind: HintKind)
     // A rule's value comes from a collaborator or an imported file, and String.replace would read a `$&` or `$1` in it
     // as a pattern. replaceHtml puts the value in as plain text.
     return replaceHtml(frame, {
-        type: rule.type === 'number' ? NUMBER_NAMES[rule.kind ?? 'decimal'] : '',
+        type: rule.type === 'number' ? (rule.kind === 'whole' ? 'a whole number' : 'a number') : '',
         condition: conditionPhrase(rule),
         value: rule.type === 'text' ? rule.text : rule.type === 'tickBox' ? rule.checked : '',
         unchecked: rule.type === 'tickBox' ? rule.unchecked : '',
