@@ -6,6 +6,7 @@
 import type { app } from '@apps/api';
 import { treaty } from '@elysiajs/eden';
 import { MAILBOX_INBOX, mailboxRouteSegment } from '../constants/mailboxes';
+import { isInlineEditable } from '../constants/preview';
 import type { DriveItemRef, DrivePath } from '../types/drive';
 import {
     DRIVE_TYPE_CHAT,
@@ -17,7 +18,7 @@ import {
     isFolderType,
 } from '../types/drive';
 import type { DocumentImportOptions } from '../types/drive-convert';
-import { isImageMime, isInlineEditable } from '../types/file-kinds';
+import { isImageMime } from '../types/file-kinds';
 import { reviveTimestamp } from './revive-timestamp';
 
 // A relative VITE_API_HOST (e.g. "/eigen") gets prefixed with window.location.origin at module load, so the same bundle
@@ -25,12 +26,11 @@ import { reviveTimestamp } from './revive-timestamp';
 function resolveApiHost(): string {
     const raw = import.meta.env.VITE_API_HOST || '';
     if (/^https?:\/\//.test(raw)) return raw;
-    if (typeof window === 'undefined') {
-        // There is no window.origin in SSR or unit tests, so synthesize an absolute URL that module-load-time consumers
-        // (treaty, better-auth's URL validator) accept.
-        return `http://localhost${raw.startsWith('/') ? raw : raw ? `/${raw}` : ''}`;
-    }
-    return `${window.location.origin}${raw.startsWith('/') ? raw : raw ? `/${raw}` : ''}`;
+    const prefix = raw.startsWith('/') ? raw : raw ? `/${raw}` : '';
+    // There is no window.origin in SSR or unit tests, so synthesize an absolute URL that module-load-time consumers
+    // (treaty, better-auth's URL validator) accept.
+    if (typeof window === 'undefined') return `http://localhost${prefix}`;
+    return `${window.location.origin}${prefix}`;
 }
 
 export const API_HOST = resolveApiHost();

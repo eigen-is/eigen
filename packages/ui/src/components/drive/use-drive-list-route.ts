@@ -6,11 +6,11 @@
 import { useNavigate } from '@tanstack/react-router';
 import { openDocument } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
+import { isInlineEditable } from '@workspace/lib/constants/preview';
 import { subjectFromPath } from '@workspace/lib/file-subject';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isDocumentType, isFolderType } from '@workspace/lib/types/drive';
 import type { DriveCapabilities, DriveSearchParams } from '@workspace/lib/types/drive-view';
-import { isInlineEditable } from '@workspace/lib/types/file-kinds';
 import type { DetailHistoryOptions } from '../../hooks/use-detail-history';
 import { useDetailHistory } from '../../hooks/use-detail-history';
 import { useLayout } from '../layout/app/layout-context';

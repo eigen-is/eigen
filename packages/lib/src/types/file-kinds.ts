@@ -1,33 +1,6 @@
-// What kind of file a plain Drive file is, read from its MIME type and name: whether it opens in the inline text
-// editor, is code, is an image, or is a vCard, a saved message or a calendar that previews as its own content.
-// Uploaders lie about MIME types, so most readers also trust the extension. The inline editor's read and save
-// shapes sit here beside the test that decides which files it opens.
-
-import type { DrivePathType } from './drive';
-
-const INLINE_EDITABLE_MIMES = new Set([
-    'text/markdown',
-    'text/plain',
-    'text/csv',
-    'application/json',
-    'text/yaml',
-    'application/x-yaml',
-    'text/xml',
-    'application/xml',
-    'text/html',
-    'text/css',
-    'text/javascript',
-    'application/javascript',
-    'text/typescript',
-    'application/typescript',
-    'text/x-python',
-    'text/x-rust',
-    'text/x-sql',
-    'text/x-shellscript',
-    'application/x-sh',
-    'text/x-toml',
-    'application/toml',
-]);
+// What kind of file a plain Drive file is, read from its MIME type and name: whether it is code, an image, or a
+// vCard, a saved message or a calendar that previews as its own content. Uploaders lie about MIME types, so most
+// readers also trust the extension. The inline text editor's read and save shapes sit here too.
 
 export const CODE_EXTENSIONS = new Set([
     '.json',
@@ -87,25 +60,10 @@ export const CODE_EXTENSIONS = new Set([
     '.dart',
 ]);
 
-const INLINE_EDITABLE_EXTENSIONS = new Set([...CODE_EXTENSIONS, '.md', '.markdown', '.txt']);
-
 // A vCard, a calendar and a saved message are text, but the server previews them as the cards, events and
 // message they hold, not as their raw lines, and has no edit mode for them.
 export function isStructuredTextFile(mimeType: string, name: string): boolean {
     return isVCardFile(mimeType, name) || isIcsFile(mimeType, name) || isEmlFile(mimeType, name);
-}
-
-export function isInlineEditable(mimeType: string, name: string): boolean {
-    if (isStructuredTextFile(mimeType, name)) return false;
-    if (INLINE_EDITABLE_MIMES.has(mimeType)) return true;
-    const dot = name.lastIndexOf('.');
-    if (dot === -1) return false;
-    return INLINE_EDITABLE_EXTENSIONS.has(name.slice(dot).toLowerCase());
-}
-
-// A binary file, such as an image or a PDF, opens in the preview lightbox instead.
-export function isOpenable(path: { type: DrivePathType; mimeType: string; name: string }): boolean {
-    return path.type !== 'file' || isInlineEditable(path.mimeType, path.name);
 }
 
 // Every image picker takes the whole image/* family, so no caller spells the prefix test itself.
