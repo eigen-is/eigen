@@ -180,8 +180,7 @@ function readMerges(rest: XmlElement, context: WorksheetContext): Rect[] {
 }
 
 // A link lands on its ref's first cell, and of two on one cell the later wins, as Excel writes a range's new link after
-// the stale one. A location is a place in the workbook, or with an external relationship the target's fragment. A
-// relationship to `#` beside the location, as ExcelJS writes an internal link, is the location.
+// the stale one. A location is a place in the workbook, or with an external relationship the target's fragment.
 function readHyperlinks(rest: XmlElement, context: WorksheetContext, links: Worksheet['links']): void {
     const hyperlinks = xmlChild(rest, SML_NS, 'hyperlinks');
     for (const element of hyperlinks ? xmlChildren(hyperlinks, SML_NS, 'hyperlink') : []) {
@@ -190,6 +189,7 @@ function readHyperlinks(rest: XmlElement, context: WorksheetContext, links: Work
         const location = xmlAttr(element, '', 'location');
         const rel = context.rels.get(xmlAttr(element, R_NS, 'id') ?? '');
         const target = rel?.external ? rel.target : undefined;
+        // A relationship to `#` beside the location, as ExcelJS writes an internal link, is the location.
         const web = target !== undefined && !target.startsWith('#');
         const written = web ? `${target}${location ? `#${location}` : ''}` : (location ?? target)?.replace(/^#/, '');
         if (written === undefined || written.trim().length === 0) continue;

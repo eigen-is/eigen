@@ -149,10 +149,8 @@ export function readDxfs(styleSheet: XmlElement | undefined, palette: ThemePalet
     return dxfs ? xmlChildren(dxfs, SML_NS, 'dxf').map((dxf) => dxfLook(dxf, palette)) : [];
 }
 
-// What a conditional format paints: its font's color, bold, italic, underline and strike, and its fill. A rule's look
-// turns a key on, never off, so a dxf that turns one off keeps the rest. A dxf's solid fill names its color in
-// bgColor, as Excel writes it, or in both, as Google Sheets does; a pattern of none is a font-only dxf, and a gradient
-// paints nothing.
+// A rule's look turns a key on, never off, so a dxf that turns one off keeps the rest. A solid fill names its color in
+// bgColor, as Excel writes it, or in both, as Google Sheets does.
 export function dxfLook(dxf: XmlElement | undefined, palette: ThemePalette): RuleLook {
     const { fc, bl, it, un, cl } = fontLook(dxf && xmlChild(dxf, SML_NS, 'font'), palette);
     const fill = dxf && xmlChild(dxf, SML_NS, 'fill');
