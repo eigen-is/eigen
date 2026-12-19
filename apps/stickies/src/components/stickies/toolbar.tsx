@@ -4,11 +4,10 @@
 
 import { useYjsUndoState } from '@workspace/lib/collab';
 import type { useCommentFilter } from '@workspace/lib/comments';
-import { EIGEN_STICKIES_COLORS, softFill } from '@workspace/lib/constants/colors';
 import { useIsCompactToolbar } from '@workspace/lib/media';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
-import { CommentFilterMenuItems, FilterSummary } from '@workspace/ui/components/comments';
+import { CommentColorFilterRow, CommentFilterMenuItems, FilterSummary } from '@workspace/ui/components/comments';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import {
     AppBarMenu,
@@ -18,9 +17,7 @@ import {
     FileMenu,
 } from '@workspace/ui/components/layout/toolbar';
 import { Menubar } from '@workspace/ui/components/menubar';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
-import { cn } from '@workspace/ui/lib/utils';
-import { Check, Plus, SquareKanban } from 'lucide-react';
+import { Plus, SquareKanban } from 'lucide-react';
 import { useState } from 'react';
 import type * as Y from 'yjs';
 
@@ -83,26 +80,7 @@ export function Toolbar({
             center={
                 isCompact ? null : (
                     <div className="flex items-center gap-1.5">
-                        {EIGEN_STICKIES_COLORS[0].map((c) => {
-                            const active = filter.filter.colors?.has(c.value) ?? false;
-                            return (
-                                <Tooltip key={c.value}>
-                                    <TooltipTrigger asChild>
-                                        <button
-                                            className={cn(
-                                                'h-4 w-4 rounded-full border border-border/50 transition-transform hover:scale-125 flex items-center justify-center',
-                                                active && 'ring-2 ring-ring ring-offset-1',
-                                            )}
-                                            style={{ backgroundColor: softFill(c.value) }}
-                                            onClick={() => filter.toggleColor(c.value)}
-                                        >
-                                            {active && <Check className="h-2 w-2" />}
-                                        </button>
-                                    </TooltipTrigger>
-                                    <TooltipContent>Filter by {c.name.toLowerCase()}</TooltipContent>
-                                </Tooltip>
-                            );
-                        })}
+                        <CommentColorFilterRow filter={filter} />
                         {filter.isActive && <FilterSummary filter={filter} onClear={filter.clear} inline />}
                     </div>
                 )

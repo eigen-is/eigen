@@ -3,6 +3,7 @@ export { AssigneeMenuItems } from './assignee-menu-items';
 export { AssigneePicker } from './assignee-picker';
 export { CommentCardDialog } from './comment-card-dialog';
 export { CommentCardTile } from './comment-card-tile';
+export { CommentColorFilterRow } from './comment-color-filter-row';
 export { CommentContextMenu } from './comment-context-menu';
 export { CommentFilterMenuItems } from './comment-filter-menu-items';
 export { FilterSummary } from './comment-filter-summary';
