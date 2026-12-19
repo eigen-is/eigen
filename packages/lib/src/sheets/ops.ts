@@ -126,22 +126,22 @@ export type InputOp = {
     runs?: (readonly [rect: Rect, content: InputContent | null])[];
     cells?: Placed<InputContent | null>[];
 };
-export type FormatOp =
-    | {
-          kind: 'format';
-          sheet: string;
-          ranges: Rect[];
-          set?: CellAttrs & { link?: CellLink };
-          clear?: (CellAttrKey | 'link')[];
-      }
-    | {
-          kind: 'format';
-          sheet: string;
-          lines: 'rows' | 'columns';
-          spans: Span[];
-          set?: LineAttrs;
-          clear?: (keyof LineAttrs)[];
-      };
+export type CellFormatOp = {
+    kind: 'format';
+    sheet: string;
+    ranges: Rect[];
+    set?: CellAttrs & { link?: CellLink };
+    clear?: (CellAttrKey | 'link')[];
+};
+export type LineFormatOp = {
+    kind: 'format';
+    sheet: string;
+    lines: 'rows' | 'columns';
+    spans: Span[];
+    set?: LineAttrs;
+    clear?: (keyof LineAttrs)[];
+};
+export type FormatOp = CellFormatOp | LineFormatOp;
 // A record made whole, or some of its fields set with null clearing one, or deleted with no `set`. A rule changes only
 // whole, so its fields always agree with its kind, and a sheet's record is made only by a `sheet` op.
 type Make<T extends RecordType> = { kind: 'record'; sheet: string; type: T; id: string; set: Records[T]; whole: 1 };

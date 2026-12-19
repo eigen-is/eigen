@@ -17,6 +17,7 @@ import {
     transformLines,
 } from '@workspace/formula/text';
 import type {
+    CellFormatOp,
     FormatOp,
     InputContent,
     InputOp,
@@ -70,8 +71,6 @@ export function shiftOps(ops: readonly Op[], edit: LinesOp): Op[] | null {
     }
     return shifted.length > 0 ? shifted : null;
 }
-
-type CellFormat = Extract<FormatOp, { ranges: unknown }>;
 
 function onLines(rect: Rect, rows: boolean, [start, end]: Span): Rect {
     return rows ? [start, rect[1], end, rect[3]] : [rect[0], start, rect[2], end];
@@ -157,7 +156,7 @@ function formatAfter(op: FormatOp, map: LineMap): FormatOp | undefined {
 }
 
 // A format of cells that sets a link, the link where the edit leaves the cells it names: cleared when they are gone.
-function formatLinkAfter(op: CellFormat, map: LineMap): CellFormat {
+function formatLinkAfter(op: CellFormatOp, map: LineMap): CellFormatOp {
     const { set, clear = [] } = op;
     if (!set?.link) return op;
     const link = linkAfter(set.link, map);
