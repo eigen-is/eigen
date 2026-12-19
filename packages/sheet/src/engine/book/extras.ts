@@ -134,7 +134,7 @@ export class Extras {
     }
 
     // Puts what each cell holds in place of what it held, as `write` does, in one pass over the list however many cells
-    // are written, each once.
+    // are written. The cells name each place once, as a move's block and a line edit's links do.
     public writeAll(cells: readonly Placed<Extra>[]): void {
         const written = cells
             .map(([row, column, extra]): [number, Extra] => [placeOf(row, column), extra])

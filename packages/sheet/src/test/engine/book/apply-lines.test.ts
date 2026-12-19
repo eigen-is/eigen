@@ -604,7 +604,7 @@ describe('engine/book/apply-lines — a link to a range follows the lines it nam
 
     // Both deletes walk and rewrite every link; only the first empties their entries out of the sheet's list.
     test('a delete that drops many links costs what one that moves them does', async () => {
-        const COUNT = 60_000;
+        const COUNT = 100_000;
         const deleting = (row: number) => ({
             setup: () => {
                 const cells: ListedSheet['cells'] = [];
