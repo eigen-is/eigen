@@ -12,7 +12,6 @@ function partOf(spec: SheetSpec, options: { selected?: boolean; drawing?: string
     const [sheet] = book.sheets();
     const part = worksheetPart(sheet, {
         ...gridContext(book, (code) => lost.push(code)),
-        name: sheet.fields.name,
         selected: options.selected ?? false,
         drawing: options.drawing,
     });
@@ -118,17 +117,18 @@ describe('a worksheet part', () => {
         );
     });
 
-    test('links are a block of their own: web links by relationship, places in the workbook by location, the whole range kept; one it cannot write is counted', () => {
+    test('links are a block of their own: web links by relationship, places in the workbook by location from the name the sheet is written under, the whole range kept; one it cannot write is counted', () => {
         const { xml, relationships, lost } = partOf(
             {
                 cells: {
                     A1: linked('web', { type: 'webpage', address: 'https://example.com/a b' }),
                     A2: { f: '=SUM(B1:B3)', link: { type: 'webpage', address: 'https://example.com/x!B2' } },
-                    A3: linked('R&D "stuff"', { type: 'sheet', address: 'My/Sheet' }),
-                    A4: linked('range', { type: 'cellrange', address: 'Sheet2!B2:C3' }),
-                    A5: linked('', { type: 'cellrange', address: 'D4' }),
+                    A3: linked('R&D "stuff"', { type: 'sheet', sheet: 's2' }),
+                    A4: linked('range', { type: 'range', ref: { sheet: 's2', rect: [1, 1, 2, 2] } }),
+                    A5: linked('', { type: 'range', ref: { sheet: 's1', rect: [3, 3, 3, 3] } }),
                     A6: linked('', { type: 'webpage', address: 'javascript:alert(1)' }),
-                    A7: linked('', { type: 'cellrange', address: 'not a ref' }),
+                    A7: linked('', { type: 'range', ref: { sheet: 'gone', rect: [0, 0, 0, 0] } }),
+                    A8: linked('', { type: 'sheet', sheet: 'gone' }),
                 },
             },
             { others: [{ name: 'My/Sheet' }] },
@@ -139,8 +139,8 @@ describe('a worksheet part', () => {
                 '<hyperlink ref="A1" r:id="rId1"/>',
                 '<hyperlink ref="A2" r:id="rId2"/>',
                 '<hyperlink ref="A3" location="My_Sheet!A1" display="R&amp;D &quot;stuff&quot;"/>',
-                '<hyperlink ref="A4" location="Sheet2!B2:C3" display="range"/>',
-                '<hyperlink ref="A5" location="Sheet1!D4" display="D4"/>',
+                '<hyperlink ref="A4" location="My_Sheet!B2:C3" display="range"/>',
+                '<hyperlink ref="A5" location="Sheet1!D4" display="Sheet1!D4"/>',
                 '</hyperlinks>',
             ].join(''),
         );
@@ -148,7 +148,7 @@ describe('a worksheet part', () => {
             { type: `${R}/hyperlink`, target: 'https://example.com/a%20b', external: true },
             { type: `${R}/hyperlink`, target: 'https://example.com/x!B2', external: true },
         ]);
-        expect(lost).toEqual(['links-dropped', 'links-dropped']);
+        expect(lost).toEqual(['links-dropped', 'links-dropped', 'links-dropped']);
     });
 
     test.each([
@@ -156,15 +156,20 @@ describe('a worksheet part', () => {
         ['Q1', '&apos;Q1&apos;!A1'],
         ['R2D2', '&apos;R2D2&apos;!A1'],
     ])('a link to the sheet %s goes to %s', (name, location) => {
-        const { xml } = partOf({ cells: { A1: linked('', { type: 'sheet', address: name }) } }, { others: [{ name }] });
+        const { xml } = partOf({ cells: { A1: linked('', { type: 'sheet', sheet: 's2' }) } }, { others: [{ name }] });
         expect(xml).toContain(`<hyperlink ref="A1" location="${location}"`);
     });
 
-    test("a bare range's link names the sheet that holds it, the second as well as the first", () => {
+    test('a range link names its sheet as the workbook writes it, a repaired name too', () => {
         const bytes = exportXlsx(
-            bookOf({ cells: { A1: 'x' } }, { cells: { A1: linked('', { type: 'cellrange', address: 'D4' }) } }),
+            bookOf(
+                { name: 'History', cells: { A1: 'x' } },
+                { cells: { A1: linked('go', { type: 'range', ref: { sheet: 's1', rect: [3, 3, 3, 3] } }) } },
+            ),
         );
-        expect(writtenSheet(bytes, 2)).toContain('<hyperlink ref="A1" location="Sheet2!D4" display="D4"/>');
+        expect(writtenSheet(bytes, 2)).toContain(
+            '<hyperlink ref="A1" location="&apos;History (2)&apos;!D4" display="go"/>',
+        );
     });
 
     test('a drawing is the first relationship, the links after it', () => {
@@ -179,14 +184,17 @@ describe('a worksheet part', () => {
     });
 
     test("a peer's address and text can't break out of the XML", () => {
-        const location = '"/><evil a="';
-        const { xml } = partOf({ cells: { A1: linked('<evil/>', { type: 'sheet', address: location }) } });
+        const { xml } = partOf(
+            { cells: { A1: linked('<evil/>', { type: 'sheet', sheet: 's2' }) } },
+            { others: [{ name: '"><evil a="' }] },
+        );
         expect(xml).not.toContain('<evil');
     });
 
     test("past Excel's 65,530 links a sheet's further links are left out, counted", () => {
         const cells: Record<string, ReturnType<typeof linked>> = {};
-        for (let r = 1; r <= 65_532; r++) cells[`A${r}`] = linked(r, { type: 'cellrange', address: 'B1' });
+        for (let r = 1; r <= 65_532; r++)
+            cells[`A${r}`] = linked(r, { type: 'range', ref: { sheet: 's1', rect: [0, 1, 0, 1] } });
         const { xml, lost } = partOf({ cells });
         expect(xml.match(/<hyperlink /g)).toHaveLength(65_530);
         expect(lost).toEqual(['links-dropped', 'links-dropped']);
