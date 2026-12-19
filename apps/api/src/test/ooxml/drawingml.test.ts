@@ -17,13 +17,12 @@ import {
     themeXml,
 } from '../../lib/ooxml/drawingml';
 import { A_NS, parseOoxml, R_NS } from '../../lib/ooxml/ooxml';
+import { present } from '../wait-test-helpers';
 
 const STRICT_A = 'http://purl.oclc.org/ooxml/drawingml/main';
 
 function read(xml: string, ns = A_NS) {
-    const root = parseOoxml(`<a:x xmlns:a="${ns}">${xml}</a:x>`);
-    if (!root) throw new Error('no root');
-    return root;
+    return present(parseOoxml(`<a:x xmlns:a="${ns}">${xml}</a:x>`), 'the root');
 }
 
 const OFFICE_THEME = `<a:theme xmlns:a="${A_NS}" name="Office Theme"><a:themeElements><a:clrScheme name="Office">
@@ -211,8 +210,7 @@ describe('the placeholder colour', () => {
 describe('a colour map', () => {
     test("reads a clrMap's slots over the identity, ignoring what names no slot", () => {
         const [clrMap] = xmlElements(read('<a:clrMap bg1="dk1" tx1="lt1" bg2="dk2" tx2="lt2" accent1="nope"/>'));
-        if (!clrMap) throw new Error('no clrMap');
-        const map = readColorMap(clrMap);
+        const map = readColorMap(present(clrMap, 'the clrMap'));
         expect(map.get('bg1')).toBe('dk1');
         expect(map.get('tx1')).toBe('lt1');
         expect(map.get('accent1')).toBe('accent1');

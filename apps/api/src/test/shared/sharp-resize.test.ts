@@ -8,6 +8,7 @@ import { INTERLACED_PNG_MAX_PIXELS, sharpResize } from '../../lib/shared/sharp-r
 import type { WorkerInput } from '../../lib/shared/thumbnail-worker';
 import { cpuClock } from '../cpu-time';
 import { runSlow } from '../test-env';
+import { present } from '../wait-test-helpers';
 
 const TMP_DIR = join(tmpdir(), `eigen-sharp-resize-test-${crypto.randomUUID()}`);
 
@@ -175,8 +176,7 @@ describe('sharpResize of an animated source', () => {
     }
 
     async function framesOf(options: WorkerInput['options']): Promise<number | undefined> {
-        const result = await sharpResize(await twoFrameGif(), options);
-        if (!result) throw new Error('sharpResize gave no picture');
+        const result = present(await sharpResize(await twoFrameGif(), options), 'the picture');
         return (await sharp(result.data).metadata()).pages;
     }
 

@@ -38,6 +38,7 @@ import { sampleChartParts } from '../fixtures/chart-parts';
 import { embeddedSliceFiles, sliceFileOf } from '../fixtures/font-slices';
 import { corpusEquations, equation, seedBand, seedEigendoc } from '../fixtures/golden-documents';
 import { weasyPrintPython } from '../pdf-test-helpers';
+import { present } from '../wait-test-helpers';
 
 function seededDoc(json: JSONContent = { type: 'doc', content: [paragraph('Hello')] }): Y.Doc {
     const doc = new Y.Doc();
@@ -3057,8 +3058,7 @@ describe("doc export — a table of contents' look", () => {
         const nav = new JSDOM(await exported(format, doc)).window.document.querySelector(
             'nav[data-type="table-of-contents"]',
         );
-        if (!nav) throw new Error('no table of contents');
-        return nav;
+        return present(nav, 'the table of contents');
     };
     const entryStyles = (nav: Element) =>
         [...nav.querySelectorAll('[data-level]')].map((entry) => entry.getAttribute('style'));
