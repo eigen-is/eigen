@@ -12,6 +12,7 @@ import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory } from '../factories/context';
+import { listRule } from '../factories/validations';
 
 // 100px columns: the right edge of column c sits at (c + 1) * 100.
 const edges = (count: number) => Array.from({ length: count }, (_, c) => (c + 1) * 100);
@@ -135,6 +136,14 @@ describe('computeCellOverflowMap', () => {
             expect(spans({ 0: { v: 'Before September', look: { tb } } })).toBe(undefined);
         }
         expect(spans({ 0: { v: 'Before September', look: { tb: '1' } } })?.[0]?.edc).toBe(3);
+    });
+
+    test('an option a cell shows as a pill stays in its cell, and one of a list with no colors spills', () => {
+        const { pass } = passOf({ 0: 'Before September' });
+        const spill = (options: Parameters<typeof listRule>[0]) =>
+            computeCellOverflowMap({ ...pass, validationAt: () => listRule(options) }, [], 0, 9, 0, 0)[0];
+        expect(spill([{ text: 'Before September', color: '#2b7fff' }])).toBe(undefined);
+        expect(spill(['Before September'])?.[0]?.edc).toBe(3);
     });
 
     test('right-aligned text spills left, centred text both ways', () => {

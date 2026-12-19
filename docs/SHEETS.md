@@ -278,6 +278,8 @@ A `list` rule paints a chevron on every cell it covers, empty ones included (`re
 
 It overlays the cell text rather than reserving width, because reserving would reflow every validated column, and sits centred up and down whatever the cell's alignment, as it marks the cell and is not its content. Its color is the cell's own text color at 55% alpha, since real workbooks put list rules on dark fills that a fixed gray would vanish into.
 
+A typed list with at least one colored option shows each value of its cells as a pill in place of the text, left to right and clipped at the cell, an option without a color as a gray one (`cellPills` in `state/modules/data-validation.ts`, painted by `drawPills` in `state/render/pills.ts`). A list with no colors, and a list from a range, paint text as before, so an older workbook keeps its look, and a value that is no option paints as text with the invalid mark. The chevron stays at the cell's edge, so the press target doesn't change, and a pill never spills into the empty cells beside it. A pill's fill is its color at 14% over the paper and its text the color at 58% over black, mixed in Oklab as CSS's `color-mix(in oklab, …)` mixes them; the grid stays light in dark mode, so one pair serves both themes.
+
 Clicking the chevron opens the list, and a click anywhere else in the cell selects. A viewer sees the chevron but gets no list. A pick types the item into the cell through `typeCell`, so a rule that prohibits input checks it as it checks typing; a rule that allows several items keeps the list open and types the ticked ones in the list's order (`DropdownList`). The `#sheet-validation-list-anchor` element is only an invisible anchor for the portaled menu.
 
 ## The grid redraws whole when a font slice loads

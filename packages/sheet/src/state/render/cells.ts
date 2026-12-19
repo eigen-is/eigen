@@ -1,13 +1,14 @@
 // Draws one cell on the grid canvas: its background, its corner marks, such as a comment's, a tick box or a list
-// chevron, a data bar, its text and its grid lines. The grid's paint phases call cellRender for a cell with a value
-// and nullCellRender for one without, once per visible cell. The text layout is getCellTextInfo's.
+// chevron, a data bar, its text or the pills of its list, and its grid lines. The grid's paint phases call cellRender
+// for a cell with a value and nullCellRender for one without, once per visible cell. The text layout is
+// getCellTextInfo's.
 
 import { CELL_INDICATOR_SIZE, commentIndicatorColor, INDICATOR_RED } from '@workspace/lib/constants/comment-indicator';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { CellGlyphRect } from '../modules/cell-glyph';
 import { cellTextBox, checkboxRect, dropdownChevronRect } from '../modules/cell-glyph';
 import { checkCF } from '../modules/condition-format';
-import { cellPassesRule, isCheckboxChecked } from '../modules/data-validation';
+import { cellPassesRule, cellPills, isCheckboxChecked } from '../modules/data-validation';
 import { DEFAULT_TEXT_COLOR } from '../modules/inline-string';
 import type { CellTextParts } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
@@ -17,6 +18,7 @@ import { cellOverflowRender, cellTextRender } from './cell-text';
 import { drawDataBar } from './data-bar';
 import { BORDER_FIX, HALF_PIXEL } from './geometry';
 import { overflowAt } from './overflow';
+import { drawPills } from './pills';
 import type { RenderPass } from './types';
 
 // Gray rather than black, the way Google draws the box, and fixed, as the grid is paper and doesn't re-theme.
@@ -97,6 +99,7 @@ export function cellRender(
     fillCell(pass, look, checksCF?.bg, startY, startX, endY, endX, isMerge);
 
     const invalid = rule != null && !cellPassesRule(sheetCtx, rule, pass.sheet.scalar(r, c), display);
+    const pills = rule ? cellPills(rule, display) : [];
     if (invalid) {
         drawCellIndicator(
             renderCtx,
@@ -136,6 +139,8 @@ export function cellRender(
         const tickBox = checkboxRect(box, look);
         drawTickBox(renderCtx, tickBox, isCheckboxChecked(rule, display));
         renderCtx.restore();
+    } else if (pills.length > 0) {
+        drawPills(renderCtx, pills, look, box);
     } else {
         if (checksCF?.dataBar?.valueLen) {
             drawDataBar(

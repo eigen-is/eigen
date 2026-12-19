@@ -250,3 +250,48 @@ describe('the painter and a list rule', () => {
         expect(marks).toHaveLength(1);
     });
 });
+
+// A list with a color paints each option a cell shows as a pill: the color at 14% over the paper, its text the color
+// darkened, gray for an option with none. A value that is no option paints as text with the invalid mark.
+describe('the painter and a list with colors', () => {
+    test('paints a pill per pick, left to right, and a value that is no option as text', () => {
+        const LIST = listRule(
+            [{ text: 'Open', color: '#2b7fff' }, { text: 'Done', color: '#00c950' }, 'Waiting'],
+            true,
+        );
+        const ctx = contextFactory({
+            visibledatarow: [1, 2, 3, 4].map((row) => row * ROW_HEIGHT),
+            visibledatacolumn: [74, 148, 222],
+            devicePixelRatio: 1,
+        }) as SheetsContext;
+        ctx.book = bookOf(ctx, LIST, [[0, 1, 3, 1]], {
+            cells: { B1: 'Open', B2: 'Waiting', B3: 'Later', B4: 'Open,Done' },
+        });
+        const canvas = recordingCanvas();
+        new Canvas(canvas.element, ctx).drawMain({
+            scrollWidth: 0,
+            scrollHeight: 0,
+            drawWidth: 222,
+            drawHeight: 4 * ROW_HEIGHT - 1,
+            offsetLeft: 0,
+            offsetTop: 0,
+        });
+        const { calls } = canvas;
+        const pills = calls.filter(({ name }) => name === 'roundRect');
+        const fills = calls.filter(({ name }, i) => name === 'fill' && calls[i - 1]?.name === 'roundRect');
+        expect(fills.map(({ fillStyle }) => fillStyle)).toEqual(['#e2eeff', '#f1f5f9', '#e2eeff', '#e6f8e7']);
+        const texts = calls
+            .filter(({ name }) => name === 'fillText')
+            .map(({ args, fillStyle }) => [args[0], fillStyle]);
+        expect(texts).toEqual([
+            ['Open', '#0f397a'],
+            ['Waiting', '#0f172a'],
+            ['Later', expect.any(String)],
+            ['Open', '#0f397a'],
+            ['Done', '#005f22'],
+        ]);
+        const [, , first, second] = pills.map(({ args }) => args.map(Number));
+        expect(second[0]).toBe(first[0] + first[2] + 3);
+        expect(calls.filter((call) => call.name === 'fill' && call.fillStyle === INDICATOR_RED)).toHaveLength(1);
+    });
+});

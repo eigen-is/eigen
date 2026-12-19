@@ -1,11 +1,11 @@
 // What a data-validation rule does on the grid, such as a drop-down list, a tick box or a number condition. This
-// module checks a value against its rule, reads a list rule's items and puts a rule into words, such as the hint a
-// selected cell shows. Its callers include the painter and the typing writer, which refuses a value a rule prohibits.
+// module checks a value against its rule, reads a list rule's items, picks the options a cell shows as pills and puts a
+// rule into words, such as the hint a selected cell shows. Its callers include the painter and the typing writer, which refuses a value a rule prohibits.
 // Which rule covers a cell is the book's to say.
 
 import { serialDate } from '@workspace/formula/text';
 import { formatDateOnly } from '@workspace/lib/date';
-import type { ValueCondition } from '@workspace/lib/sheets';
+import type { ListOption, ValueCondition } from '@workspace/lib/sheets';
 import type { Book } from '../../engine/book/handle';
 import { booleanDisplay } from '../../engine/format';
 import { isRealNull, isRealNum } from '../../engine/validation';
@@ -45,6 +45,23 @@ export function dropdownItems(ctx: Pick<Context, 'book'>, rule: DataValidationRu
     }
     lists.set(rule, { book: ctx.book, items });
     return items;
+}
+
+// The typed options of a list that has a color by their text, and none for a list without one.
+const pillOptions = new WeakMap<DataValidationRule, ReadonlyMap<string, ListOption>>();
+
+// The options a cell shows as pills, left to right: each value of a typed list with a colored option, gray for an
+// option without one. None when a value is no option, which the cell shows as text with its invalid mark.
+export function cellPills(rule: DataValidationRule, display: string): readonly ListOption[] {
+    if (rule.type !== 'list' || !('options' in rule) || display === '') return [];
+    let options = pillOptions.get(rule);
+    if (!options) {
+        const colored = rule.options.some(({ color }) => color !== undefined);
+        options = new Map(colored ? rule.options.map((option) => [option.text, option]) : []);
+        pillOptions.set(rule, options);
+    }
+    const pills = (rule.several ? display.split(',') : [display]).map((value) => options.get(value));
+    return pills.every((pill) => pill !== undefined) ? pills : [];
 }
 
 // A cell's value against its rule, held or typed: a list rule checks `display`, the text the cell shows, any other rule

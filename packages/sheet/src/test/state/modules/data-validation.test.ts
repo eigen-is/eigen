@@ -6,6 +6,7 @@ import { applyOps } from '../../../engine/book/apply-ops';
 import { cellsOf, Sheet } from '../../../engine/book/handle';
 import {
     cellPassesRule,
+    cellPills,
     dropdownItems,
     getCellDataValidation,
     getValidationHint,
@@ -79,6 +80,31 @@ describe('dropdownItems', () => {
         } finally {
             reads.mockRestore();
         }
+    });
+});
+
+describe('the pills of a list cell', () => {
+    const OPEN = { text: 'Open', color: '#2b7fff' };
+    const DONE = { text: 'Done', color: '#00c950' };
+    const colored = listRule([OPEN, DONE, 'Waiting']);
+    test.each([
+        ['a list with no colors', listRule(['Open', 'Done']), 'Open', []],
+        ['a colored option', colored, 'Done', [DONE]],
+        ['an option with no color, a gray pill', colored, 'Waiting', [{ text: 'Waiting' }]],
+        ['a value that is no option', colored, 'Later', []],
+        ['an empty cell', colored, '', []],
+        [
+            'two picks of a several-pick list',
+            listRule([OPEN, DONE, 'Waiting'], true),
+            'Open,Waiting',
+            [OPEN, { text: 'Waiting' }],
+        ],
+        ['several picks, one no option', listRule([OPEN, DONE], true), 'Open,Later', []],
+        ['two picks where one may be picked', colored, 'Open,Done', []],
+        ['a list from a range', sourceRule('s2', [0, 0, 3, 0]), 'Open', []],
+        ['a tick box', tickBox(), 'TRUE', []],
+    ])('%s', (_, rule, display, pills) => {
+        expect(cellPills(rule, display)).toEqual(pills);
     });
 });
 
