@@ -54,15 +54,17 @@ export function CodeEditor({ content, etag, path, onBack, onDone, onReload }: Co
     const containerRef = useRef<HTMLDivElement>(null);
     const [view, setView] = useState<EditorView | null>(null);
     const [eol] = useState(() => lineEnding(content));
+    // A byte order mark stays out of the editor, where text typed at the start would land before it, and goes back on save.
+    const [bom] = useState(() => (content.startsWith(BOM) ? BOM : ''));
     const search = useCodeMirrorSearchController(view);
-    const getContent = () => (view ? view.state.doc.sliceString(0, undefined, eol) : content);
+    const getContent = () => (view ? bom + view.state.doc.sliceString(0, undefined, eol) : content);
     const editorSave = useEditorSave({ path, etag, getContent, onDone });
 
     useEffect(() => {
         if (!containerRef.current) return;
         const created = new EditorView({
             state: EditorState.create({
-                doc: content,
+                doc: content.slice(bom.length),
                 extensions: [
                     lineNumbers(),
                     highlightActiveLine(),
@@ -152,6 +154,8 @@ export function CodeEditor({ content, etag, path, onBack, onDone, onReload }: Co
         </ColumnLayout>
     );
 }
+
+const BOM = '\uFEFF';
 
 // A file keeps the line ending it has. One with mixed endings settles on CRLF when it has one, then on a lone CR.
 function lineEnding(text: string): string {

@@ -163,6 +163,13 @@ test('a file with CRLF endings keeps them, so one typed character is all a save 
     expect(server.sent.map(({ content }) => content)).toEqual(['xone\r\ntwo\r\n']);
 });
 
+test('a byte order mark stays first, so text typed at the start lands after it', async () => {
+    const editor = await openEditor('\uFEFFone\r\n');
+    await editor.type('x');
+    await editor.click('Save');
+    expect(server.sent.map(({ content }) => content)).toEqual(['\uFEFFxone\r\n']);
+});
+
 test('a conflict on Save keeps the edits, and Overwrite forces them through, then closes as Save would', async () => {
     server.answers.push({ conflict: true, currentEtag: '"theirs"' });
     const editor = await openEditor();
