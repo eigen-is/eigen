@@ -1,3 +1,6 @@
+// The query keys of Drive's inline editor, under the owner like every domain's, and the invalidation its Reload
+// asks for when the file changed on the server.
+
 import type { QueryClient } from '@tanstack/react-query';
 
 export const editorKeys = {
