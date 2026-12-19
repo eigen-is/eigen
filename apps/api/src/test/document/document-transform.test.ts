@@ -180,8 +180,10 @@ async function corruptNewestUpdate(mount: Mount, drivePath: DrivePath): Promise<
     const setNewestUpdate = async (updateData: Buffer): Promise<Buffer> => {
         const dataDb = present(await mount.getChildByName(drivePath.id, 'data.db'), 'data.db');
         return mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async (managedDb) => {
-            const last = managedDb.db.select().from(collabSchema.docUpdates).all().at(-1);
-            if (!last) throw new Error(`${drivePath.name}: no update to corrupt`);
+            const last = present(
+                managedDb.db.select().from(collabSchema.docUpdates).all().at(-1),
+                `an update of ${drivePath.name} to corrupt`,
+            );
             managedDb.db
                 .update(collabSchema.docUpdates)
                 .set({ updateData })
@@ -1118,8 +1120,7 @@ describe('document transform (eigendoc)', () => {
             files.map(([name]) => name),
         );
         try {
-            const mediaFolder = await doc.mount.getChildByName(doc.path.id, 'media');
-            if (!mediaFolder) throw new Error('no media folder');
+            const mediaFolder = present(await doc.mount.getChildByName(doc.path.id, 'media'), 'the media folder');
             const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>');
             for (const [name, mime, size] of files) {
                 const bytes = mime === 'image/svg+xml' ? svg : TEST_PNG_BYTES;
