@@ -386,6 +386,54 @@ describe('engine/book/apply-move — the inverse, part by part', () => {
     });
 });
 
+describe('engine/book/apply-move — a link to a range goes along with its cells', () => {
+    const linkTo = (rect: Rect, sheet = 'a'): CellLink => ({ type: 'range', ref: { sheet, rect } });
+    // On a, A2:A3 in the block A1:B4 and B4:B5 across its edge, linked from a cell in the block, one outside it and
+    // one on b; C9 lies where the block lands, which `landed` links to.
+    const content = () =>
+        bookOf(
+            sheetOf('a', {
+                cells: [
+                    [0, 1, { v: 'in', link: linkTo([1, 0, 2, 0]) }],
+                    [9, 0, { v: 'out', link: linkTo([3, 1, 4, 1]) }],
+                    [9, 1, { link: linkTo([8, 2, 8, 2]) }],
+                ],
+            }),
+            sheetOf('b', { cells: [[0, 0, { f: '=SUM([a]!R2C1:R3C1)', link: linkTo([1, 0, 2, 0]) }]] }),
+        );
+    const cells = (book: Workbook, sheet: string) => book.sheets.get(sheet)?.extras.cells([0, 0, 20, 20]);
+
+    test('cells wholly in the block take their links along, to another sheet too, and the move back brings them home', () => {
+        const book = new Workbook(content());
+        applyOps(book, [moveOf([0, 0, 3, 1], 6, 2, 'b')]);
+        expect(cells(book, 'a')).toEqual([
+            [9, 0, { link: linkTo([3, 1, 4, 1]) }],
+            [9, 1, { link: linkTo([8, 2, 8, 2]) }],
+        ]);
+        expect(cells(book, 'b')).toEqual([
+            [0, 0, { link: linkTo([7, 2, 8, 2], 'b') }],
+            [6, 3, { link: linkTo([7, 2, 8, 2], 'b') }],
+        ]);
+        const inverse = expectLaw2(content(), [moveOf([0, 0, 3, 1], 6, 2, 'b')]);
+        expect(inverse.filter((op) => op.kind === 'format')).toEqual([]);
+        expectLaw2(content(), [moveOf([0, 0, 3, 1], 1, 1)]);
+    });
+
+    test('a link to cells the block lands on stays, and undo puts it back after the move back', () => {
+        const op = moveOf([0, 0, 3, 1], 8, 2);
+        const book = new Workbook(content());
+        applyOps(book, [op]);
+        expect(cells(book, 'a')?.find(([row, column]) => row === 9 && column === 1)).toEqual([
+            9,
+            1,
+            { link: linkTo([8, 2, 8, 2]) },
+        ]);
+        expect(expectLaw2(content(), [op]).filter((back) => back.kind === 'format')).toEqual([
+            { kind: 'format', sheet: 'a', ranges: [[9, 1, 9, 1]], set: { link: linkTo([8, 2, 8, 2]) } },
+        ]);
+    });
+});
+
 describe('engine/book/apply-move — refusals leave the book as it was', () => {
     const LONG = `="${'a'.repeat(MAX_STORED_LENGTH - 22)}"&R1C1`;
     const ID = 'c'.repeat(60);

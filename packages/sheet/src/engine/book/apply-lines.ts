@@ -1,15 +1,15 @@
 // The applier of a `lines` op, which the frame calls for each op of a batch: spans of rows or columns of a sheet
 // inserted or deleted, all in one pass. Every part of the workbook follows through one map of the op: the engine's
-// cells and formulas, the looks, the line keys, what cells hold beyond a value, and the records of every sheet. An
-// insert that would push anything off the grid's end is refused, so its inverse is the delete. A delete's inverse
-// inserts the same spans, then writes back the looks, the keys, the cells and the formulas the edit could not keep.
+// cells and formulas, the looks, the line keys, what cells hold beyond a value, and the records and links of every
+// sheet. An insert that would push anything off the grid's end is refused, so its inverse is the delete. A delete's
+// inverse inserts the same spans, then writes back the looks, links, keys, cells and formulas the edit could not keep.
 
-import { GRID_COLUMNS, GRID_ROWS, mapIndex } from '@workspace/formula/text';
+import { GONE, GRID_COLUMNS, GRID_ROWS, mapIndex } from '@workspace/formula/text';
 import type { FormatOp, InputOp, LinesOp, RecordOp, Rect, Span } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
-import { wornLooks } from './apply-format';
+import { planLinks, wornLooks } from './apply-format';
 import { inputOfBlocks, lostInputs } from './apply-input';
-import { LineMap } from './record-lines';
+import { LineMap, linkAfter } from './record-lines';
 import type { Workbook } from './workbook';
 
 // `checked`, an insert of rows throws before a write when the cells it pushes down would leave the workbook over the
@@ -33,6 +33,16 @@ export function applyLines(book: Workbook, op: LinesOp, checked: boolean): (Line
     }
     const plan = book.records.planLines(map);
     if (plan === 'key-too-long') throw new Refusal(plan);
+    const links = planLinks(
+        book,
+        (link) => map.through(() => linkAfter(link, map)),
+        (on, here, row, column) => {
+            if (on !== sheet) return [here, row, column];
+            const line = mapIndex(axis, rows ? row : column);
+            if (line === GONE) return null;
+            return rows ? [here, line, column] : [here, row, line];
+        },
+    );
     if (checked && insert && rows) {
         let slots = 0;
         for (let column = book.engine.lastColumn(sheet); column >= 0; column -= 1) {
@@ -80,12 +90,17 @@ export function applyLines(book: Workbook, op: LinesOp, checked: boolean): (Line
     plan.commit();
 
     const back: LinesOp = { kind: 'lines', sheet, rows, insert: !insert, spans, ...(!insert && { like: 'before' }) };
+    // Lossy formulas are read with the links their cells held, as undo writes those cells back whole once the inverse
+    // edit has put the links back.
+    const lost = lostInputs(book, result, back);
+    links.commit();
     return [
         back,
         ...wornLooks(book, sheet, worn),
+        ...links.restore,
         ...keyed.values(),
         ...(content ? [content] : []),
         ...plan.restore,
-        ...lostInputs(book, result, back),
+        ...lost,
     ];
 }

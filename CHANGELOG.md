@@ -23,7 +23,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Typing after a link** — wherever you format text, such as in Docs, Mail, Stickies and Drive's Markdown editor, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
 - **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before
 - **Linking to cells in Sheets** — picking the range for a link only selects cells. It no longer ticks a tick box or opens a drop-down list on the way
-- **Renamed and moved cells in Sheets** — a drop-down list that takes its options from cells follows them when you rename their sheet, insert or delete rows and columns, or move them. A link to a sheet or a range follows a rename
+- **Renamed and moved cells in Sheets** — a drop-down list that takes its options from cells, and a link to a range, follow them when you rename their sheet, insert or delete rows and columns, or move them. A link to a sheet follows a rename
 
 ## [0.5.2] - 2026-12-18
 

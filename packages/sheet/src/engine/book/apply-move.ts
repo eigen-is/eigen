@@ -1,16 +1,16 @@
 // The applier of a `move` op, which the frame calls for each op of a batch: a block of cells moved, as a cut and
 // paste or a drag does it, on one sheet or to another. Its content, looks and extras go along, with its comments, the
-// merges wholly in it and the cells of its rules; formulas and charts that read it follow. What it lands on is
-// replaced, comments and rules included. Its inverse moves the block back, then writes back what the cells it landed
-// on outside it held, the records the move removed or changed, and the formulas it made lossy.
+// merges wholly in it and the cells of its rules; formulas, charts and links that read it follow. What it lands on is
+// replaced, comments and rules included. Its inverse moves the block back, then writes back the looks and links and
+// what the cells it landed on outside it held, the records the move removed or changed, and the formulas it made lossy.
 
 import type { FormatOp, InputOp, MoveOp, RecordOp, Rect, Span } from '@workspace/lib/sheets/ops';
 import { covers, intersect, outsideOf, within } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';
-import { wornLooks } from './apply-format';
+import { planLinks, wornLooks } from './apply-format';
 import type { Gathered } from './apply-input';
 import { inputOf, inputOfBlocks, lostInputs, named } from './apply-input';
-import { moveOf } from './records';
+import { moveOf, refMoved } from './records';
 import type { Workbook } from './workbook';
 
 // `checked`, it throws before a write when the block could leave the workbook over a limit inside a batch where it
@@ -30,6 +30,19 @@ export function applyMove(book: Workbook, op: MoveOp, checked: boolean): (MoveOp
     // Rule formulas and charts on any sheet may read the block, so the records plan before anything is written.
     const plan = book.records.planMove(op);
     if (typeof plan === 'string') throw new Refusal(plan);
+    const links = planLinks(
+        book,
+        (link) => {
+            const { moved, landed } = refMoved(op, link.ref.sheet, link.ref.rect);
+            return [moved ? { type: 'range', ref: moved } : link, !landed];
+        },
+        (sheet, here, row, column) => {
+            if (sheet === op.sheet && covers(op.from, row, column)) {
+                return [landing.extras, row + rowShift, column + columnShift];
+            }
+            return sheet === op.toSheet && covers(target, row, column) ? null : [here, row, column];
+        },
+    );
     if (checked) {
         const { engine } = book;
         let slots = 0;
@@ -66,10 +79,13 @@ export function applyMove(book: Workbook, op: MoveOp, checked: boolean): (MoveOp
             if (both) worn.push([look, both]);
         }
     }
-    inverse.push(...wornLooks(book, op.toSheet, worn));
+    inverse.push(...wornLooks(book, op.toSheet, worn), ...links.restore);
     if (held) inverse.push(held);
     inverse.push(...plan.restore);
+    // Lossy formulas are read with the links their cells held, as undo writes those cells back whole once the move
+    // back has put the links back.
     inverse.push(...movedBack(lostInputs(book, result), op, target));
+    links.commit();
     return inverse;
 }
 

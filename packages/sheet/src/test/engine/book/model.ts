@@ -47,6 +47,7 @@ import type {
     SheetContent,
     SheetFields,
     SheetOp,
+    SheetRef,
     Span,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
@@ -777,8 +778,26 @@ function applySpan(model: Model, op: OneSpan, hosts: Map<string, number>): Refus
             const source = rect ? { sheet: op.sheet, rect } : null;
             other.records.validation.set(id, { ...validation, rule: { ...rule, source } });
         }
+        // And a cell's link, which is gone with its cells.
+        relink(other, (ref) => {
+            if (ref.sheet !== op.sheet) return ref;
+            const [rect] = ranges([ref.rect]);
+            return rect && { sheet: op.sheet, rect };
+        });
     }
     return null;
+}
+
+// Every link to a range of a sheet's cells through `to`, a cell whose link is gone keeping what else it holds.
+function relink(sheet: ModelSheet, to: (ref: SheetRef) => SheetRef | null): void {
+    for (const [place, cell] of sheet.cells) {
+        if (cell.link?.type !== 'range') continue;
+        const ref = to(cell.link.ref);
+        const { link: _, ...rest } = cell;
+        if (ref) sheet.cells.set(place, { ...rest, link: { type: 'range', ref } });
+        else if (Object.keys(rest).length > 0) sheet.cells.set(place, rest);
+        else sheet.cells.delete(place);
+    }
 }
 
 // The formula of every rule through the lines edit, before the ranges move. A rule of the edited sheet is read at its
@@ -909,6 +928,10 @@ function applyMove(model: Model, op: MoveOp): RefusalKey | null {
             const source = { sheet: op.toSheet, rect: shifted(rule.source.rect) };
             sheet.records.validation.set(id, { ...validation, rule: { ...rule, source } });
         }
+        // So does a cell's link.
+        relink(sheet, (ref) =>
+            ref.sheet === op.sheet && within(ref.rect, block) ? { sheet: op.toSheet, rect: shifted(ref.rect) } : ref,
+        );
     }
     return null;
 }

@@ -8,6 +8,7 @@ import { GRID_ROWS } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_BATCH_JSON, MAX_SHORT_TEXT, MAX_TEXT_LENGTH } from '@workspace/lib/sheets/limits';
 import type { Batch, Op, Span } from '@workspace/lib/sheets/ops';
+import type { CellLink } from '@workspace/lib/sheets/types';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { generateNKeysBetween } from '@workspace/lib/vector';
@@ -527,6 +528,21 @@ describe('undo and redo', () => {
         old.press();
         expect([old.value(9, 0), old.value(12, 0)]).toEqual(['peer', null]);
         old.same();
+    });
+
+    test("a link a step set follows a peer's rows above its cells, and the press and its redo still take it", () => {
+        const tab = tabOf(spec);
+        const link = (top: number): CellLink => ({ type: 'range', ref: { sheet: 'S', rect: [top, 0, top + 2, 0] } });
+        const linkAt = () => tab.book.sheets.get('S')?.extras.at(0, 3)?.link;
+        tab.end(true, { kind: 'format', sheet: 'S', ranges: [[0, 3, 0, 3]], set: { link: link(4) } });
+        tab.end(false, linesOp(true, true, 1, 2));
+        expect(linkAt()).toEqual(link(6));
+        expect(tab.press().notice).toBeUndefined();
+        expect(linkAt()).toBeUndefined();
+        tab.same();
+        tab.press(true);
+        expect(linkAt()).toEqual(link(6));
+        tab.same();
     });
 
     test(`keeps the newest ${STACK_STEPS} steps`, () => {
