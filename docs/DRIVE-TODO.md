@@ -18,6 +18,8 @@ The backlog for Drive: its routes, the mount layer under them and the Drive app.
 
 - **A copy copies a folder's items one at a time** (S–M): `copyTree` (`apps/api/src/lib/mount/copy.ts`) writes each child in turn, each file through a temp copy, so a folder of many small files copies at the speed of one. Copy children at once under one bound for the whole tree, so a deep folder never opens thousands of streams.
 
+- **The Email collaborators dialog loads Tiptap on Drive's list route** (S): its message field is a `LightEditor` (`packages/ui/src/components/editor/light-editor.tsx`), and `DriveEmailCollaborators` is imported by `file-menu.tsx`, `drive-action-runner.tsx` and `drive-access-dialog.tsx`, so the 423 KB Tiptap chunk loads with every folder view though no Drive page edits rich text any more. Measure the route's chunks first, then load the editor lazily inside the dialog (a new seam).
+
 ## Bugs and small fixes
 
 - **Two quick Mod+S saves in a Drive text file can answer a conflict** (S): `doSave` (`apps/drive/src/components/editor/use-editor-save.ts`) sends the etag it loaded; a Mod+S after a keystroke while the first save is in flight sends the same etag, so the server answers a conflict and the user sees "File conflict" against their own save. Chain a save onto the one in flight, as Mail's `useDraft` does with its `inFlightRef`, so it sends the etag the first save got back.
