@@ -1,6 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { getHome } from '../../lib/home';
 import type { TestContext } from '../setup';
 import { driveGetList, drivePost, getTestContext } from '../setup';
 import { getDefaultMountId, runFolder, webdavRequest } from './setup';
@@ -32,9 +31,7 @@ describe('WebDAV writes inside a document', () => {
         mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const run = await runFolder(email(), ctx.alice.user.id, mountId);
         baseHref = run.href;
-        const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(mountId, run.path);
-        if (!folder) throw new Error('expected the run folder');
-        rootId = folder.id;
+        rootId = run.id;
         docName = await createDoc('GuardTest');
         docPath = `${baseHref}/${docName}`;
         expect((await webdavRequest(email(), 'PUT', `${baseHref}/outside.txt`, { body: 'out' })).status).toBe(201);

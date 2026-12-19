@@ -1,7 +1,11 @@
+// What the WebDAV suites share: a request as a client sends it, signed in by Basic auth, a folder of the test's own
+// in a mount, and a hold that makes concurrent requests all find a name missing before any creates it.
+
 import { expect, spyOn } from 'bun:test';
 import type { Drive } from '../../lib/drive/drive';
+import { getHome } from '../../lib/home';
 import { davRequest } from '../dav-test-helpers';
-import { authedRequest } from '../setup';
+import { authedRequest, present } from '../setup';
 
 export function webdavRequest(
     email: string,
@@ -46,14 +50,13 @@ export async function getDefaultMountId(sessionToken: string, ownerId: string): 
     return mounts[0].id;
 }
 
+export type RunFolder = { href: string; path: string; id: string };
+
 // A folder of the test's own in the mount, so a rerun or a test run before it never meets its names.
-export async function runFolder(
-    email: string,
-    ownerId: string,
-    mountId: string,
-): Promise<{ href: string; path: string }> {
+export async function runFolder(email: string, ownerId: string, mountId: string): Promise<RunFolder> {
     const name = `run-${crypto.randomUUID()}`;
     const href = `/webdav/${ownerId}/${mountId}/${name}`;
     expect((await webdavRequest(email, 'MKCOL', href)).status).toBe(201);
-    return { href, path: `/${name}` };
+    const folder = await (await getHome(ownerId)).drive.resolvePath(mountId, `/${name}`);
+    return { href, path: `/${name}`, id: present(folder, 'the run folder').id };
 }

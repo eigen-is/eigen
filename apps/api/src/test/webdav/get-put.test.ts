@@ -15,6 +15,7 @@ import {
     setMaxUploadSizeMB,
     TEST_PNG_BYTES,
 } from '../setup';
+import type { RunFolder } from './setup';
 import { getDefaultMountId, runFolder, webdavRequest, whenAllFindMissing } from './setup';
 
 describe('WebDAV GET/HEAD', () => {
@@ -91,7 +92,7 @@ describe('WebDAV GET/HEAD', () => {
 describe('WebDAV PUT', () => {
     let ctx: TestContext;
     let mountId: string;
-    let run: { href: string; path: string };
+    let run: RunFolder;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -130,9 +131,7 @@ describe('WebDAV PUT', () => {
         );
 
         expect(answers.map((answer) => answer.status).toSorted()).toEqual([201, 409]);
-        const root = await drive.resolvePath(mountId, run.path);
-        if (!root) throw new Error('expected the root');
-        const names = (await drive.getFolderContents(mountId, root.id)).map((path) => path.name);
+        const names = (await drive.getFolderContents(mountId, run.id)).map((path) => path.name);
         expect(names.filter((name) => name.startsWith('put-create-race'))).toEqual(['put-create-race.txt']);
         const winner = answers.find((answer) => answer.status === 201);
         expect(await (await webdavRequest(ctx.alice.user.email, 'GET', url)).text()).toBe(winner?.body ?? '');
@@ -409,16 +408,12 @@ describe('WebDAV hidden names', () => {
 describe('WebDAV PUT thumbnails', () => {
     let ctx: TestContext;
     let mountId: string;
-    let folderId: string;
-    let run: { href: string; path: string };
+    let run: RunFolder;
 
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         run = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId);
-        const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(mountId, run.path);
-        if (!folder) throw new Error('expected the run folder');
-        folderId = folder.id;
     });
 
     async function findChild(name: string): Promise<DrivePath> {
@@ -426,7 +421,7 @@ describe('WebDAV PUT thumbnails', () => {
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
-            `folder/${folderId}`,
+            `folder/${run.id}`,
         );
         const child = children.find((c) => c.name === name);
         if (!child) throw new Error(`No child '${name}' in the run folder`);
@@ -467,7 +462,7 @@ describe('WebDAV PUT thumbnails', () => {
         // The generic overwrite path (writeFileContent) — not just WebDAV —
         // must regenerate the thumbnail when bytes change.
         const file = new File(['placeholder'], 'overwrite-image.png', { type: 'image/png' });
-        const uploaded = await driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, folderId, file);
+        const uploaded = await driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, run.id, file);
         // Placeholder is non-image bytes labelled image/png — sharp won't
         // produce a thumbnail, so it stays null.
         const before = await driveGet<DrivePath>(
@@ -492,16 +487,12 @@ describe('WebDAV PUT thumbnails', () => {
 describe('WebDAV GET security headers', () => {
     let ctx: TestContext;
     let mountId: string;
-    let folderId: string;
-    let run: { href: string; path: string };
+    let run: RunFolder;
 
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         run = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId);
-        const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(mountId, run.path);
-        if (!folder) throw new Error('expected the run folder');
-        folderId = folder.id;
     });
 
     // Finding #14: a served upload must carry the same hardening REST serveFile applies, so a
@@ -509,7 +500,7 @@ describe('WebDAV GET security headers', () => {
     test('GET of an uploaded .html carries nosniff and the sandbox CSP', async () => {
         const html = '<html><body><script>alert(1)</script></body></html>';
         const file = new File([html], 'page.html', { type: 'text/html' });
-        await driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, folderId, file);
+        await driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, run.id, file);
 
         const res = await webdavRequest(ctx.alice.user.email, 'GET', `${run.href}/page.html`);
         expect(res.status).toBe(200);
@@ -519,7 +510,7 @@ describe('WebDAV GET security headers', () => {
 
     test('GET of a plain .txt carries nosniff but no CSP', async () => {
         const file = new File(['just text'], 'plain.txt', { type: 'text/plain' });
-        await driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, folderId, file);
+        await driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, run.id, file);
 
         const res = await webdavRequest(ctx.alice.user.email, 'GET', `${run.href}/plain.txt`);
         expect(res.status).toBe(200);
@@ -538,7 +529,7 @@ describe('WebDAV GET security headers', () => {
 
     test('GET of an upload typed text/xsl carries the sandbox CSP', async () => {
         const file = new File(['<x/>'], 'style.xsl', { type: 'text/xsl' });
-        await driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, folderId, file);
+        await driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, run.id, file);
         const res = await webdavRequest(ctx.alice.user.email, 'GET', `${run.href}/style.xsl`);
         expect(res.headers.get('Content-Security-Policy')).toBe("sandbox; default-src 'none'");
     });
