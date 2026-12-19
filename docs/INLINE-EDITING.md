@@ -6,7 +6,7 @@ A plain file is not an Eigen document. It has no Yjs document behind it ([COLLAB
 
 ## A file opens read-only, and Edit needs write access
 
-Drive opens a file at the inline-edit route when `isInlineEditable(mimeType, name)` accepts it (`getDriveItemUrl`). The page starts in view mode, which renders the server's text preview, the same body the Drive preview shows. The preview stops at 1 MiB ([PREVIEWS.md](PREVIEWS.md)) and the editor at 5 MiB, so a file between the two shows "This file is too large to preview." in view mode and still opens in Edit. The Edit button shows only when `useCheckPermissions` reports write access and `GET /editor/.../content` has answered. Edit mode mounts the editor on that content, and the editor loads lazily (`native-file-editor.tsx`).
+Drive opens a file at the inline-edit route when `isInlineEditable(mimeType, name)` accepts it (`getDriveItemUrl`). The page starts in view mode, which renders the server's text preview, the same body the Drive preview shows. The preview stops at 1 MiB ([PREVIEWS.md](PREVIEWS.md)) and the editor at 5 MiB, so a file between the two shows "This file is too large to preview." in view mode and still opens in Edit. The Edit button shows only when `useCheckPermissions` reports write access and `GET /editor/.../content` has answered. Edit mode mounts the editor on that content. The page is `TextFilePage` (`text-file-page.tsx`), and it loads the edit page, `CodeEditor` (`code-editor.tsx`), lazily on the first Edit.
 
 ## The crumbs read the file's own chain
 
@@ -28,7 +28,7 @@ The read decodes with strict UTF-8 (`TextDecoder` with `fatal: true`) and answer
 
 ## A Markdown file edits as text, byte for byte
 
-The read answers the file's whole text, a `---` frontmatter block included, and the save writes the text it gets as it is. So a save changes only what the user typed, down to the line endings and the final newline. CodeMirror highlights Markdown by the file's extension, and view mode shows it rendered. Accepted: no formatting toolbar for a `.md`. A rich editor over a text format turns the file into its own tree and writes the whole tree back on save: on 1,129 real Markdown files, this repo's docs and npm READMEs, one edit and a save through Tiptap and `tiptap-markdown` lost something in 713. Reopen only with an editor that writes back each block the user didn't touch as its own source lines.
+The read answers the file's whole text, a `---` frontmatter block included, and the save writes the text it gets as it is. So a save changes only what the user typed, down to the line endings and the final newline. CodeMirror keeps no line ending of its own, so the editor reads the file's from the text it opened, CRLF when the text holds one, else a lone CR, else LF, and writes every line break with it (`lineEnding`). A file with mixed endings settles on that one at its first save. CodeMirror highlights Markdown by the file's extension, its frontmatter as YAML (`yamlFrontmatter`) so the block's closing `---` doesn't read as a heading, and view mode shows it rendered. Accepted: no formatting toolbar for a `.md`. A rich editor over a text format turns the file into its own tree and writes the whole tree back on save: on 1,129 real Markdown files, this repo's docs and npm READMEs, one edit and a save through Tiptap and `tiptap-markdown` lost something in 713. Reopen only with an editor that writes back each block the user didn't touch as its own source lines.
 
 ## A save is guarded by the file's etag, not a lock
 
@@ -42,14 +42,19 @@ That first etag check only answers early. The one that decides runs again inside
 
 There is no auto-save: the file changes on disk only when the user saves. `use-editor-save.ts` owns the whole save story:
 
-- `Mod+S` saves and stays in edit mode. The toolbar's Save runs the same save, then returns to view mode.
-- A `LeaveGuard` asks while the buffer is unsaved before any navigation, the **‹ Files** back and a sidebar link alike, and before a reload or a closed tab.
-- Cancel leaves edit mode without navigating. While the buffer is unsaved it asks "Discard changes?" first (`cancel` from `useEditorSave`), and when it is clean it leaves at once.
-- A conflict response opens `ConflictDialog`.
+- `Mod+S` saves and stays in edit mode. The toolbar's Save runs the same save, then returns to view mode. `Mod+S` is off while a dialog is open ([LAYOUT.md](LAYOUT.md#document-keymaps-stand-down-while-a-dialog-is-open)), and does nothing while a save runs, so it never sends the etag the running save is about to replace.
+- A save that lands puts the text it sent and its new etag into the editor's content query (`useFileSave`), so Edit right after Save opens the saved text with no read of the file.
+- A `LeaveGuard` asks while the buffer is unsaved or a save runs before any navigation, the **‹ Files** back and a sidebar link alike, and before a reload or a closed tab.
+- Cancel leaves edit mode without navigating. While the buffer is unsaved it asks "Discard changes?" first, a `ConfirmDialog` with the shared wording, whose Keep editing puts the caret back in the text; when it is clean it leaves at once. Cancel stays live while a save runs, unlike a dialog's: the save is the toolbar's, not a form's, and a slow one shouldn't hold the user in the editor. It asks then too, since the save may still fail and the text would go with the editor.
+- A conflict response opens `ConflictDialog`. Its Overwrite ends where the save that met the conflict would have: after the toolbar's Save it returns to view mode, after `Mod+S` it stays.
 
 ## The editor hosts the find bar
 
-The editor implements the `DocSearchController` contract with `use-codemirror-search-controller.ts`, which matches the raw text with the same `buildSearchRegex` as the other editors. See [IN_DOCUMENT_SEARCH.md](IN_DOCUMENT_SEARCH.md).
+The editor implements the `DocSearchController` contract with `use-codemirror-search-controller.ts`, which matches the raw text with the same `buildSearchRegex` as the other editors. Its painting and its change listener are one extension the view is created with. See [IN_DOCUMENT_SEARCH.md](IN_DOCUMENT_SEARCH.md).
+
+## The editor draws in the theme's colors
+
+`CodeEditor` styles CodeMirror with `EditorView.theme` over the theme's CSS variables, such as `--background`, `--foreground`, `--muted-foreground` and `--selected`, and the code font `--font-mono`, so light and dark follow the app with no JavaScript. The highlighting keeps CodeMirror's default rules and swaps each of their colors for a token, such as `--destructive` for a keyword and `--success` for a string, because their tags come from `@lezer/highlight`, which Drive doesn't depend on. View mode's code blocks keep the preview's own colors, always dark (`eigen-prose.css`), so in light mode the two modes color code differently.
 
 ## See also
 

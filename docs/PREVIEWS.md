@@ -180,7 +180,7 @@ The other documents bring their own box. A deck and a drawing are compositor pag
 
 A board arrives with the Tailwind utilities `CardTile` and the board's `Column` use, so it needs no stylesheet of its own: Tailwind scans `apps/api` too (the `@source` lines in `globals.css`). A restyle of either is made in `eigenstickies-render.ts` as well. A card's colors and the classes that draw them are `surfaceColors` and `COLOR_SURFACE_CLASS` (`packages/lib/src/constants/colors.ts`), which the app's `colorSurface` uses too. The overlay scrolls sideways over a wide board, with the column headers stuck to the top and the truncation line in view, and the hero, at `CANVAS_PREVIEW_WIDTH`, shows its first columns.
 
-Drive's inline editor shows the same body read-only and loads CodeMirror only on Edit (`apps/drive/src/components/editor/native-file-editor.tsx`).
+Drive's inline editor shows the same body read-only and loads CodeMirror only on Edit (`apps/drive/src/components/editor/text-file-page.tsx`).
 
 ## A message body is never rewritten as text
 

@@ -12,7 +12,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Changed
 
-- **Markdown files in Drive** — **Edit** opens a `.md` file as plain text with highlighting, like other text files. A save no longer changes the parts you didn't edit
+- **Text files in Drive** — **Edit** opens a `.md` file as plain text with highlighting, like other text files, in the app's light or dark colors. A save changes only what you typed, line endings included
 
 ### Fixed
 

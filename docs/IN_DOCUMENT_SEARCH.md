@@ -6,7 +6,7 @@ Find runs in the browser, over the content the editor already holds. For the fiv
 
 ## A match is plain data, resolvable from its id alone
 
-A `DocSearchMatch` is an `id`, a `label` (the matched text or card title) and an optional `context` ("Sheet1 · B12", "Slide 3"). The id describes itself: `from:to` in docs, `sheetId:r:c` in sheets, the card or element id elsewhere. `reveal` resolves it from the string and never from a cached last search, because the palette and an open bar session interleave calls on the same controller. The comments in `doc-search.ts` spell out every rule of the contract.
+A `DocSearchMatch` is an `id`, a `label` (the matched text or card title) and an optional `context` ("Sheet1 · B12", "Slide 3"). The text editors, docs and Drive's, give the words around the match in its block or line (`matchContext`). The id describes itself: `from:to` in docs, `sheetId:r:c` in sheets, the card or element id elsewhere. `reveal` resolves it from the string and never from a cached last search, because the palette and an open bar session interleave calls on the same controller. The comments in `doc-search.ts` spell out every rule of the contract.
 
 ## search is pure, and painting is a separate call
 
@@ -30,7 +30,7 @@ A surface wraps its editor in `DocSearchProvider` and passes its controller. `�
 
 ## The count stays live while collaborators type
 
-A surface republishes its controller when its document changes, and the provider re-runs the open search so *n of m* stays current. The rerun is throttled, not debounced: slides and stickies republish on every Yjs transaction, and a steady stream of remote edits would reset a debounce forever. The rerun clamps the active index and does not reveal, so a remote edit never yanks the scroll. Because the active match is an index, a remote edit can shift it to another occurrence.
+A surface republishes its controller when its document changes, and the provider re-runs the open search so *n of m* stays current. The docs and Drive editors republish through `republishThrottle` (`packages/lib/src/doc-search/`), at most every 300 ms while edits stream in, so the editor around the controller doesn't draw again per keystroke. The rerun is throttled, not debounced: slides and stickies republish on every Yjs transaction, and a steady stream of remote edits would reset a debounce forever. The rerun clamps the active index and does not reveal, so a remote edit never yanks the scroll. Because the active match is an index, a remote edit can shift it to another occurrence.
 
 ## Every surface paints with the same classes
 
@@ -39,7 +39,7 @@ The highlight classes live in `packages/ui/src/styles/globals.css`, so a match l
 ## Each surface searches its own model
 
 - Docs uses `useProseMirrorSearchController` and its `SearchHighlight` extension (`apps/docs/src/components/docs/prosemirror-search-*.ts`), the only ProseMirror editor with a find bar. It matches text nodes only, so a docs figure's or chart's caption and a chart's titles, series and categories, which the search index finds ([SEARCH.md](SEARCH.md)), find nothing in the bar. A footnote's text sits inside its reference, so docs counts and replaces it as the body's. prosemirror-search pads an inline node with content by a space on each side, so a match never joins a note to the sentence around it. The body draws no note, so its decorations reach the open note's editor through the reference's node view, and a reveal that selects a match inside a note opens that note with the match selected and the focus left in the bar ([DOCS.md](DOCS.md#an-open-story-forwards-its-edits-by-diff-found-by-its-yjs-element-or-its-id)).
-- Drive's text editor uses `useCodeMirrorSearchController` (`apps/drive/src/components/editor/`), which matches with `buildSearchRegex`.
+- Drive's text editor uses `useCodeMirrorSearchController` (`apps/drive/src/components/editor/`), which matches the raw text with `buildSearchRegex`. It hands the editor an extension that paints the matches and hears each change, and the view is created with it.
 - Sheets adapts the engine's `collectMatches` (`packages/sheet`), which scans every visible tab in display order with one match per cell. The adapter is `apps/sheets/src/components/sheets/hooks/use-search-controller.ts`. The grid rings the active match and the other matches in the lines each pane shows, at most 1,000 a pane (`SearchMatches`), because a find can match a million cells and a line can be a pixel tall.
 - Stickies scans the column titles and the visible cards only, because a card the board's filter hides has no element for `reveal` to scroll to. `reveal` scrolls to the card and flashes it.
 - Slides and drawings share `useCanvasDocSearch` (`packages/ui/src/components/vector/hooks/`). It lives with the canvas engine because any canvas host mounts it.
