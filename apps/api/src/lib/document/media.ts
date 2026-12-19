@@ -4,6 +4,7 @@
 // imports nothing heavy, such as the preview cache and the sheet engine behind it.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { isImageMime } from '@workspace/lib/types/file-kinds';
 import type { VectorScene } from '@workspace/lib/vector';
 import { parseBackgroundFill } from '@workspace/lib/vector/fill';
 import { getPublicApiUrl } from '../config/env';
@@ -52,6 +53,19 @@ export async function buildPreviewUrlMap(mount: Mount, drivePath: DrivePath): Pr
             name,
             `${PUBLIC_API_URL}/drive/${drivePath.ownerId}/${drivePath.mountId}/file/${file.id}/preview`,
         ]),
+    );
+}
+
+// The same map for a board, whose cards show a cover: only the images that have a thumbnail, by its URL, so a PDF never
+// lands in an <img> and a cover costs no full-size preview.
+export async function buildCoverUrlMap(mount: Mount, drivePath: DrivePath): Promise<Map<string, string>> {
+    const media = await listDocumentMedia(mount, drivePath);
+    return new Map(
+        [...media].flatMap(([name, file]) =>
+            file.thumbnail && isImageMime(file.mimeType)
+                ? [[name, `${PUBLIC_API_URL}/drive/${drivePath.ownerId}/${drivePath.mountId}/thumb/${file.thumbnail}`]]
+                : [],
+        ),
     );
 }
 

@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2722 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2729 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -767,7 +767,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (530)
+## Types (533)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -804,6 +804,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `BundledFontFace` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `BytesTextPreviewMode` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `ColorChannels` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `ColorSurfaceTone` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `EigenColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `EigenFont` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `FallbackFont` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
@@ -1174,6 +1175,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SecurityLogLine` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `SettingChanges` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `SignInMethod` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
+| `BoardData` | `@workspace/lib/types/stickies` | packages/lib/src/types/stickies.ts |
+| `ColumnItem` | `@workspace/lib/types/stickies` | packages/lib/src/types/stickies.ts |
 | `Snapshot` | `@workspace/lib/types/versioning` | packages/lib/src/types/versioning.ts |
 | `HeldEtag` | `@workspace/lib/use-held-etag` | packages/lib/src/core/use-held-etag.ts |
 | `BackupMountSettings` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
@@ -1302,7 +1305,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1456)
+## Utilities & constants (1460)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1653,6 +1656,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getIdArrayRoot` | `@workspace/lib/collab` | packages/lib/src/core/collab/yjs-utils.ts |
 | `getItemMapRoot` | `@workspace/lib/collab` | packages/lib/src/core/collab/yjs-utils.ts |
 | `normalizeParentChildRefs` | `@workspace/lib/collab` | packages/lib/src/core/collab/normalize-refs.ts |
+| `readBoard` | `@workspace/lib/collab` | packages/lib/src/core/collab/yjs-utils.ts |
 | `restoreYjsDoc` | `@workspace/lib/collab` | packages/lib/src/core/collab/yjs-utils.ts |
 | `writeCardToDoc` | `@workspace/lib/collab` | packages/lib/src/core/collab/yjs-utils.ts |
 | `nameCollator` | `@workspace/lib/collator` | packages/lib/src/core/collator.ts |
@@ -1660,8 +1664,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `COMMENT_STATUS_FILTERS` | `@workspace/lib/comments` | packages/lib/src/core/comments/filter.ts |
 | `COMMENT_STATUS_LABELS` | `@workspace/lib/comments` | packages/lib/src/core/comments/filter.ts |
 | `findCardIdByChatName` | `@workspace/lib/comments` | packages/lib/src/core/comments/find-card-id-by-chat-name.ts |
-| `isCommentCard` | `@workspace/lib/comments` | packages/lib/src/core/comments/hooks/use-comment-cards.ts |
+| `isCommentCard` | `@workspace/lib/comments` | packages/lib/src/core/comments/read-card.ts |
 | `matchesCommentFilter` | `@workspace/lib/comments` | packages/lib/src/core/comments/filter.ts |
+| `readCard` | `@workspace/lib/comments/read-card` | packages/lib/src/core/comments/read-card.ts |
 | `APP_PASSWORD_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/auth.ts |
 | `APP_URLS` | `@workspace/lib/constants` | packages/lib/src/constants/app-urls.ts |
 | `AWAY_REPLY_HTML_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
@@ -1693,6 +1698,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `COLLAB_STORAGE_UNAVAILABLE_CLOSE` | `@workspace/lib/constants` | packages/lib/src/constants/collab.ts |
 | `COLLAB_STORAGE_UNAVAILABLE_REASON` | `@workspace/lib/constants` | packages/lib/src/constants/collab.ts |
 | `COLLAB_SYNC_MESSAGE` | `@workspace/lib/constants` | packages/lib/src/constants/collab.ts |
+| `COLOR_SURFACE_CLASS` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `commentIndicatorColor` | `@workspace/lib/constants` | packages/lib/src/constants/comment-indicator.ts |
 | `CONTAINER_CHAT_FOLDER` | `@workspace/lib/constants` | packages/lib/src/constants/container.ts |
 | `CONTAINER_MEDIA_FOLDER` | `@workspace/lib/constants` | packages/lib/src/constants/container.ts |
@@ -1806,6 +1812,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `STANDARD_MAILBOXES` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `STORAGE_TYPE_HINTS` | `@workspace/lib/constants` | packages/lib/src/constants/mount.ts |
 | `STORAGE_TYPE_LABELS` | `@workspace/lib/constants` | packages/lib/src/constants/mount.ts |
+| `surfaceColors` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `SWEEP_GRACE_DAYS` | `@workspace/lib/constants` | packages/lib/src/constants/sweep.ts |
 | `SWEEP_GRACE_MS` | `@workspace/lib/constants` | packages/lib/src/constants/sweep.ts |
 | `TEAM_ALIASES_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |

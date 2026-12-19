@@ -71,6 +71,7 @@
     "./collab/yjs-utils": "./src/core/collab/yjs-utils.ts",
     "./command-palette": "./src/core/command-palette/index.ts",
     "./comments": "./src/core/comments/index.ts",
+    "./comments/read-card": "./src/core/comments/read-card.ts",
     "./contacts": "./src/core/contacts/index.ts",
     "./docs": "./src/core/docs/index.ts",
     "./drive": "./src/core/drive/index.ts",
