@@ -15,7 +15,7 @@ import { rust } from '@codemirror/lang-rust';
 import { sql } from '@codemirror/lang-sql';
 import { xml } from '@codemirror/lang-xml';
 import { yaml, yamlFrontmatter } from '@codemirror/lang-yaml';
-import { bracketMatching, defaultHighlightStyle, HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { bracketMatching, HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import {
     drawSelection,
@@ -25,6 +25,7 @@ import {
     keymap,
     lineNumbers,
 } from '@codemirror/view';
+import { tags } from '@lezer/highlight';
 import { downloadBlob } from '@workspace/lib/download';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { Button } from '@workspace/ui/components/button';
@@ -176,25 +177,22 @@ const eigenTheme = EditorView.theme({
     '&.cm-focused .cm-matchingBracket': { backgroundColor: 'var(--selected-hover)' },
 });
 
-// CodeMirror's default highlighting with the theme's tokens for its colors, so it follows light and dark. Its tags come
-// from a package Drive doesn't depend on, so its rules are kept and only their colors change.
-const TOKEN_FOR_COLOR: Record<string, string> = {
-    '#708': 'var(--destructive)',
-    '#219': 'var(--link)',
-    '#164': 'var(--link)',
-    '#a11': 'var(--success)',
-    '#e40': 'var(--success)',
-    '#256': 'var(--link)',
-    '#940': 'var(--muted-foreground)',
-    '#404740': 'var(--muted-foreground)',
-    '#f00': 'var(--destructive)',
-};
-
-const eigenHighlightStyle = HighlightStyle.define(
-    defaultHighlightStyle.specs.map((spec) =>
-        typeof spec.color === 'string' ? { ...spec, color: TOKEN_FOR_COLOR[spec.color] ?? 'var(--foreground)' } : spec,
-    ),
-);
+// Syntax colors from the theme's tokens, so they follow light and dark. Names, types and properties keep the text color.
+const eigenHighlightStyle = HighlightStyle.define([
+    { tag: tags.meta, color: 'var(--muted-foreground)' },
+    { tag: tags.link, textDecoration: 'underline' },
+    { tag: tags.heading, textDecoration: 'underline', fontWeight: 'bold' },
+    { tag: tags.emphasis, fontStyle: 'italic' },
+    { tag: tags.strong, fontWeight: 'bold' },
+    { tag: tags.strikethrough, textDecoration: 'line-through' },
+    { tag: [tags.keyword, tags.invalid], color: 'var(--destructive)' },
+    {
+        tag: [tags.atom, tags.bool, tags.url, tags.contentSeparator, tags.labelName, tags.literal, tags.macroName],
+        color: 'var(--link)',
+    },
+    { tag: [tags.string, tags.regexp, tags.escape, tags.special(tags.string)], color: 'var(--success)' },
+    { tag: tags.comment, color: 'var(--muted-foreground)' },
+]);
 
 function languageFor(fileName: string) {
     switch (fileName.slice(fileName.lastIndexOf('.')).toLowerCase()) {
