@@ -437,9 +437,7 @@ export class BookRecords {
         const to = this.held(op.toSheet);
         const block = op.from;
         const [top, left] = block;
-        const rowShift = op.toRow - top;
-        const columnShift = op.toColumn - left;
-        const shifted = ([t, l, b, r]: Rect): Rect => [t + rowShift, l + columnShift, b + rowShift, r + columnShift];
+        const shifted = (rect: Rect) => movedBy(op, rect);
         const target = shifted(block);
         const move = moveOf(op);
         const home = { sheet: op.toSheet, toSheet: op.sheet, toRow: top, toColumn: left };
@@ -452,20 +450,12 @@ export class BookRecords {
         const comments = from.places.comment.meeting(block);
         const moving = new Set(comments.map(([id]) => id));
         const plan: CutPlan = { op, target, writes, restore };
-        // Cells a chart or a drop-down names wholly in the block go along, to another sheet too. Cells the block lands
-        // on stay, and as the move back would take them, undo puts back what names them.
-        const along = (sheet: string, range: Rect) => sheet === op.sheet && within(range, block);
-        const landedOn = (sheet: string, range: Rect) =>
-            sheet === op.toSheet && !along(sheet, range) && within(range, target);
-        const movedRef = (sheet: string, range: Rect): SheetRef | null =>
-            along(sheet, range) ? { sheet: op.toSheet, rect: shifted(range) } : null;
         // A rule with its source as the move leaves it, and whether the move back gives the source back.
         const sourced = (rule: ValidationRecord): readonly [ValidationRecord, boolean] => {
             const source = listSource(rule.rule);
             if (!source) return [rule, true];
-            const moved = movedRef(source.sheet, source.rect);
-            const next = moved ? { ...rule, rule: withSource(rule.rule, moved) } : rule;
-            return [next, !landedOn(source.sheet, source.rect)];
+            const { moved, landed } = refMoved(op, source.sheet, source.rect);
+            return [moved ? { ...rule, rule: withSource(rule.rule, moved) } : rule, !landed];
         };
         const rekey = (rule: Records['conditionalFormat'], [sheet, row, column]: Host, [back, r, c]: Host) =>
             formulaThrough(
@@ -495,9 +485,8 @@ export class BookRecords {
                 for (const [id, rect] of carried)
                     writes.push(() => this.replace('merge', to, id, { rect: shifted(rect) }));
                 for (const [id, [row, column]] of comments) {
-                    writes.push(() =>
-                        this.replace('comment', to, id, { row: row + rowShift, column: column + columnShift }),
-                    );
+                    const [toRow, toColumn] = shifted([row, column, row, column]);
+                    writes.push(() => this.replace('comment', to, id, { row: toRow, column: toColumn }));
                 }
             }
             // A rule the block neither cuts nor lands on is read from the top left of its first range, which stays.
@@ -526,8 +515,8 @@ export class BookRecords {
                 let landed = false;
                 const next = mapChartRefs(chart, (ref) => {
                     const range: Rect = [ref.row[0], ref.column[0], ref.row[1], ref.column[1]];
-                    landed ||= landedOn(ref.sheetId, range);
-                    const moved = movedRef(ref.sheetId, range);
+                    const { moved, landed: on } = refMoved(op, ref.sheetId, range);
+                    landed ||= on;
                     if (!moved) return ref;
                     const [t, l, b, r] = moved.rect;
                     return { ...ref, sheetId: moved.sheet, row: [t, b], column: [l, r] };
@@ -563,9 +552,7 @@ export class BookRecords {
             if (!on || !rule) continue;
             const goes = rule.ranges.flatMap((range): Rect[] => {
                 const both = on === from && intersect(range, block);
-                return both
-                    ? [[both[0] + rowShift, both[1] + columnShift, both[2] + rowShift, both[3] + columnShift]]
-                    : [];
+                return both ? [movedBy(op, both)] : [];
             });
             const cleared = [...(on === from ? [block] : []), ...(on === to ? [target] : [])];
             const pieces: [Held, string, Rect[]][] = [];
@@ -707,6 +694,22 @@ function restoreOp<T extends ChangedKind>(
     gone: boolean,
 ): RecordOp {
     return gone ? wholeOp(type, sheet, id, old) : CHANGE_OP[type]({ sheet, id, set: old });
+}
+
+// Cells on `sheet` that a chart, a drop-down or a link names, through a move: wholly in its block they go along, to
+// another sheet too, and stay otherwise. Cells the block lands on stay, and as the move back would take them, undo
+// puts back what names them.
+export function refMoved(op: MoveOp, sheet: string, rect: Rect): { moved: SheetRef | null; landed: boolean } {
+    if (sheet === op.sheet && within(rect, op.from))
+        return { moved: { sheet: op.toSheet, rect: movedBy(op, rect) }, landed: false };
+    return { moved: null, landed: sheet === op.toSheet && within(rect, movedBy(op, op.from)) };
+}
+
+// Where a rectangle of the op's block lands.
+function movedBy({ from: [top, left], toRow, toColumn }: MoveOp, [t, l, b, r]: Rect): Rect {
+    const rowShift = toRow - top;
+    const columnShift = toColumn - left;
+    return [t + rowShift, l + columnShift, b + rowShift, r + columnShift];
 }
 
 // The engine's move of the op's block.
