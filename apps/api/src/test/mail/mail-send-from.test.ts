@@ -65,7 +65,6 @@ describe('The From of a draft and a send', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         orgId = getServerConfig()?.orgId ?? '';
-        await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
         member = await freshUser('Member');
         support = freshAddress('support');
         press = freshAddress('press');

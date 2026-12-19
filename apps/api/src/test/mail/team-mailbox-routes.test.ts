@@ -226,7 +226,6 @@ async function rowsOf(user: TestUser, ownerId: string, mailbox: string): Promise
 beforeAll(async () => {
     ctx = await getTestContext();
     orgId = getServerConfig()?.orgId ?? '';
-    await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
     member = await freshUser('Member');
     address = freshAddress('support');
     teamId = await makeTeam(address, true, [member]);
@@ -287,7 +286,7 @@ describe('Every mail route and the mail search, on a team mailbox', () => {
         const mailboxes = `/mail/${teamOwnerId(teamId)}/mailboxes`;
         expect((await authedRequest(leaver.sessionToken, mailboxes)).status).toBe(200);
 
-        const removal = { teamId, userId: leaver.id };
+        const removal = { teamId, userId: leaver.id, organizationId: orgId };
         const removed = await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', removal);
 
         expect(removed.status).toBe(200);

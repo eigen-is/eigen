@@ -51,7 +51,6 @@ async function makeTeam(members: TestUser[]): Promise<string> {
 beforeAll(async () => {
     ctx = await getTestContext();
     orgId = getServerConfig()?.orgId ?? '';
-    await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
     [actor, colleague] = [await freshUser('Actor'), await freshUser('Colleague')];
     teamId = await makeTeam([actor, colleague]);
     ownerId = teamOwnerId(teamId);
@@ -182,7 +181,7 @@ describe("A team mailbox's events", () => {
 
         const guest = await createTestGuest('Live Guest');
         const heard = await heardBy([leaver, guest, ctx.alice.user], async () => {
-            const removal = { teamId, userId: leaver.id };
+            const removal = { teamId, userId: leaver.id, organizationId: orgId };
             const removed = await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', removal);
             expect(removed.status).toBe(200);
             await mail.messagesSetFlags([id], { read: false });

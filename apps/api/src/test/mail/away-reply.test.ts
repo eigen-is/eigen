@@ -277,7 +277,6 @@ describe('an away reply on delivery', () => {
 
     test("sends none for mail to a team's mailbox, though a member is away", async () => {
         const orgId = getServerConfig()?.orgId ?? '';
-        await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
         const teamId = await createTeam(ctx, orgId, `Away ${crypto.randomUUID().slice(0, 8)}`);
         await addMember(ctx, teamId, away.id);
         const address = `away-team-${crypto.randomUUID().slice(0, 8)}@${getMailDomain()}`;

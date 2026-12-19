@@ -38,12 +38,6 @@ async function makeTeam(name: string): Promise<Team> {
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ organizationId: getPublicConfig().orgId }),
-    });
-    expect(res.status).toBe(200);
     team = await makeTeam('Access Request Team');
 });
 

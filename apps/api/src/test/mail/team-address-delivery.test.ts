@@ -92,7 +92,6 @@ let orgId: string;
 beforeAll(async () => {
     ctx = await getTestContext();
     orgId = getServerConfig()?.orgId ?? '';
-    await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
 });
 
 // A team of its own for each case, with alice and bob in it.

@@ -62,11 +62,6 @@ describe('lookupRecipient', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         orgId = getServerConfig()?.orgId ?? '';
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         const domain = `sso-${crypto.randomUUID()}.com`;
         await updateServerConfig({ memberDomains: { [domain]: true } });
         jan = await createTestUser(`jan@${domain}`, 'testpassword123', 'Jan Elsewhere');
@@ -90,7 +85,7 @@ describe('lookupRecipient', () => {
             const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: leaver.id }),
+                body: JSON.stringify({ teamId, userId: leaver.id, organizationId: orgId }),
             });
             expect(removed.status).toBe(200);
             const address = freshAddress('mixed');

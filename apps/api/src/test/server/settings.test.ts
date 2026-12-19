@@ -221,11 +221,6 @@ describe('Team Mount Management', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: getPublicConfig().orgId }),
-        });
     });
 
     // An S3 config a local mount keeps beside its own storage, so no connection check stands in the way.

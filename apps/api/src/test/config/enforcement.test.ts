@@ -36,11 +36,6 @@ describe('a mount cap takes the team overrides of the mount owner', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: getPublicConfig().orgId }),
-        });
     });
 
     afterAll(async () => {
@@ -112,11 +107,6 @@ describe('a team that does not answer adds no override', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         const orgId = getPublicConfig().orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         raising = await createTeam(ctx, orgId, `Raising Team ${crypto.randomUUID()}`);
         restoring = await createTeam(ctx, orgId, `Restoring Team ${crypto.randomUUID()}`);
         for (const teamId of [raising, restoring]) await addMember(ctx, teamId, ctx.charlie.user.id);
@@ -188,11 +178,6 @@ describe('a user in two teams that both raise a limit gets the higher', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         const orgId = getPublicConfig().orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         higher = await createTeam(ctx, orgId, `Higher Override Team ${crypto.randomUUID()}`);
         lower = await createTeam(ctx, orgId, `Lower Override Team ${crypto.randomUUID()}`);
         for (const teamId of [higher, lower]) await addMember(ctx, teamId, ctx.charlie.user.id);
@@ -254,11 +239,6 @@ describe('a team that is gone adds no override and fails no write', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         const orgId = getPublicConfig().orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         gone = await createTeam(ctx, orgId, `Gone Override Team ${crypto.randomUUID()}`);
         remaining = await createTeam(ctx, orgId, `Remaining Override Team ${crypto.randomUUID()}`);
         for (const teamId of [gone, remaining]) await addMember(ctx, teamId, ctx.charlie.user.id);
@@ -268,7 +248,7 @@ describe('a team that is gone adds no override and fails no write', () => {
         const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: gone }),
+            body: JSON.stringify({ teamId: gone, organizationId: orgId }),
         });
         expect(removed.status).toBe(200);
     });
