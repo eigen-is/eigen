@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { TestContext } from '../setup';
-import { driveGetList, drivePost, getTestContext } from '../setup';
-import { getDefaultMountId, runFolder, webdavRequest } from './setup';
+import { driveGetList, drivePost, firstMountId, getTestContext } from '../setup';
+import { runFolder, webdavRequest } from './setup';
 
 // WebDAV follows the drive's rule for a document: a client may PUT or COPY a new file into its media/, and every other
 // write inside it is the drive's one 423.
@@ -28,7 +28,7 @@ describe('WebDAV writes inside a document', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const run = await runFolder(email(), ctx.alice.user.id, mountId);
         baseHref = run.href;
         rootId = run.id;

@@ -3,8 +3,8 @@ import type { BulkResult } from '@workspace/lib/types/bulk';
 import { LOCK_DEFAULT_TTL_MS } from '../../lib/drive/lock-manager';
 import { getHome } from '../../lib/home';
 import type { TestUser } from '../setup';
-import { assertJson, createTestUser, driveTrash, getTestContext } from '../setup';
-import { getDefaultMountId, webdavRequest } from './setup';
+import { assertJson, createTestUser, driveTrash, firstMountId, getTestContext } from '../setup';
+import { webdavRequest } from './setup';
 
 const USER_IDLE_MS = 5 * 60_000;
 
@@ -23,7 +23,7 @@ describe('a WebDAV lock holds its Home', () => {
         timeout: string,
         name = 'locked.txt',
     ): Promise<{ url: string; token: string }> {
-        const mountId = await getDefaultMountId(user.sessionToken, user.id);
+        const mountId = await firstMountId(user.sessionToken, user.id);
         const url = `/webdav/${user.id}/${mountId}/${name}`;
         expect((await webdavRequest(user.email, 'PUT', url, { body: 'v1' })).status).toBe(201);
         const lock = await webdavRequest(user.email, 'LOCK', url, {
@@ -84,7 +84,7 @@ describe('a WebDAV lock holds its Home', () => {
     type LockedFolder = { folderUrl: string; folderName: string; token: string };
 
     async function lockedFileInFolder(user: TestUser): Promise<LockedFolder> {
-        const mountId = await getDefaultMountId(user.sessionToken, user.id);
+        const mountId = await firstMountId(user.sessionToken, user.id);
         const folderName = `folder-${crypto.randomUUID()}`;
         const folderUrl = `/webdav/${user.id}/${mountId}/${folderName}`;
         expect((await webdavRequest(user.email, 'MKCOL', folderUrl)).status).toBe(201);
@@ -115,7 +115,7 @@ describe('a WebDAV lock holds its Home', () => {
         [
             'a trash of the folder in the web app',
             async (user, { folderName }) => {
-                const mountId = await getDefaultMountId(user.sessionToken, user.id);
+                const mountId = await firstMountId(user.sessionToken, user.id);
                 const folder = await (await getHome(user.id)).drive.resolvePath(mountId, `/${folderName}`);
                 if (!folder) throw new Error('folder not found');
                 const res = await driveTrash(user.sessionToken, user.id, mountId, [folder.id]);

@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { getHome } from '../../lib/home';
 import type { TestContext } from '../setup';
-import { drivePost, getTestContext } from '../setup';
+import { drivePost, firstMountId, getTestContext } from '../setup';
 import type { RunFolder } from './setup';
-import { getDefaultMountId, runFolder, webdavRequest } from './setup';
+import { runFolder, webdavRequest } from './setup';
 
 describe('WebDAV MKCOL/DELETE', () => {
     let ctx: TestContext;
@@ -12,7 +12,7 @@ describe('WebDAV MKCOL/DELETE', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         run = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId);
     });
 

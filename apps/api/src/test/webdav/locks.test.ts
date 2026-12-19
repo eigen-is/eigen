@@ -2,8 +2,8 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { parseXml, xmlChild } from '../../lib/core/xml';
 import { getHome } from '../../lib/home';
 import type { TestContext } from '../setup';
-import { driveMove, drivePut, driveTrash, getTestContext } from '../setup';
-import { getDefaultMountId, runFolder, webdavRequest, whenAllFindMissing } from './setup';
+import { driveMove, drivePut, driveTrash, firstMountId, getTestContext } from '../setup';
+import { runFolder, webdavRequest, whenAllFindMissing } from './setup';
 
 describe('WebDAV LOCK/UNLOCK', () => {
     let ctx: TestContext;
@@ -14,7 +14,7 @@ describe('WebDAV LOCK/UNLOCK', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         ({
             href: baseHref,
             path: runPath,
