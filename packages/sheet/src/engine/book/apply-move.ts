@@ -10,7 +10,7 @@ import { Refusal } from '@workspace/lib/sheets/refusal';
 import { planLinks, wornLooks } from './apply-format';
 import type { Gathered } from './apply-input';
 import { inputOf, inputOfBlocks, lostInputs, named } from './apply-input';
-import { moveOf, refMoved } from './records';
+import { movedBy, moveOf, refMoved, shiftOf } from './records';
 import type { Workbook } from './workbook';
 
 // `checked`, it throws before a write when the block could leave the workbook over a limit inside a batch where it
@@ -21,11 +21,18 @@ export function applyMove(book: Workbook, op: MoveOp, checked: boolean): (MoveOp
     // A peer may have deleted either sheet after the op was written: every reader skips the op alone.
     if (!source || !landing) return [];
     const [top, left, bottom, right] = op.from;
-    const rowShift = op.toRow - top;
-    const columnShift = op.toColumn - left;
+    const [rowShift, columnShift] = shiftOf(op);
     const oneSheet = op.sheet === op.toSheet;
     if (oneSheet && rowShift === 0 && columnShift === 0) return [];
-    const target: Rect = [op.toRow, op.toColumn, bottom + rowShift, right + columnShift];
+    const target = movedBy(op, op.from);
+    const back: MoveOp = {
+        kind: 'move',
+        sheet: op.toSheet,
+        from: target,
+        toSheet: op.sheet,
+        toRow: top,
+        toColumn: left,
+    };
 
     // Rule formulas and charts on any sheet may read the block, so the records plan before anything is written.
     const plan = book.records.planMove(op);
@@ -67,9 +74,7 @@ export function applyMove(book: Workbook, op: MoveOp, checked: boolean): (MoveOp
     landing.extras.move(op, source.extras);
     plan.commit();
 
-    const inverse: (MoveOp | FormatOp | InputOp | RecordOp)[] = [
-        { kind: 'move', sheet: op.toSheet, from: target, toSheet: op.sheet, toRow: top, toColumn: left },
-    ];
+    const inverse: (MoveOp | FormatOp | InputOp | RecordOp)[] = [back];
     // Each look the landed-on cells wore, put back whole over the cells that wore it.
     const worn: [look: number, rect: Rect][] = [];
     for (const { c0, c1, r0, r1, look } of covered) {
@@ -84,16 +89,14 @@ export function applyMove(book: Workbook, op: MoveOp, checked: boolean): (MoveOp
     inverse.push(...plan.restore);
     // Lossy formulas are read with the links their cells held, as undo writes those cells back whole once the move
     // back has put the links back.
-    inverse.push(...movedBack(lostInputs(book, result), op, target));
+    inverse.push(...movedBack(lostInputs(book, result), back));
     links.commit();
     return inverse;
 }
 
 // The lossy formulas are read where the move left them, and written back after the move back: those in the block go
 // back to where it came from, on its own sheet.
-function movedBack(ops: readonly InputOp[], op: MoveOp, target: Rect): InputOp[] {
-    const rowShift = op.toRow - op.from[0];
-    const columnShift = op.toColumn - op.from[1];
+function movedBack(ops: readonly InputOp[], back: MoveOp): InputOp[] {
     const bySheet = new Map<string, Gathered>();
     const of = (sheet: string) => {
         let gathered = bySheet.get(sheet);
@@ -106,17 +109,15 @@ function movedBack(ops: readonly InputOp[], op: MoveOp, target: Rect): InputOp[]
     for (const lost of ops) {
         const { sheet, runs = [], cells = [] } = lost;
         for (const [rect, content] of runs) {
-            const [t, l, b, r] = rect;
-            const stays = sheet !== op.toSheet || !within(rect, target);
-            const into = of(stays ? sheet : op.sheet);
-            const at: Rect = stays ? rect : [t - rowShift, l - columnShift, b - rowShift, r - columnShift];
-            into.runs.push([at, named(into.texts, lost, content)]);
+            const stays = sheet !== back.sheet || !within(rect, back.from);
+            const into = of(stays ? sheet : back.toSheet);
+            into.runs.push([stays ? rect : movedBy(back, rect), named(into.texts, lost, content)]);
         }
         for (const [row, column, content] of cells) {
-            const stays = sheet !== op.toSheet || !covers(target, row, column);
-            const into = of(stays ? sheet : op.sheet);
-            const written = named(into.texts, lost, content);
-            into.cells.push(stays ? [row, column, written] : [row - rowShift, column - columnShift, written]);
+            const stays = sheet !== back.sheet || !covers(back.from, row, column);
+            const into = of(stays ? sheet : back.toSheet);
+            const [toRow, toColumn] = stays ? [row, column] : movedBy(back, [row, column, row, column]);
+            into.cells.push([toRow, toColumn, named(into.texts, lost, content)]);
         }
     }
     return [...bySheet].flatMap(([sheet, gathered]) => inputOf(sheet, gathered) ?? []);

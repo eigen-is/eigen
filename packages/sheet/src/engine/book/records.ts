@@ -437,8 +437,7 @@ export class BookRecords {
         const to = this.held(op.toSheet);
         const block = op.from;
         const [top, left] = block;
-        const shifted = (rect: Rect) => movedBy(op, rect);
-        const target = shifted(block);
+        const target = movedBy(op, block);
         const move = moveOf(op);
         const home = { sheet: op.toSheet, toSheet: op.sheet, toRow: top, toColumn: left };
         const reverse = moveOf({ ...op, ...home, from: target });
@@ -483,9 +482,9 @@ export class BookRecords {
                     writes.push(() => this.replace('comment', to, id, undefined));
                 }
                 for (const [id, rect] of carried)
-                    writes.push(() => this.replace('merge', to, id, { rect: shifted(rect) }));
+                    writes.push(() => this.replace('merge', to, id, { rect: movedBy(op, rect) }));
                 for (const [id, [row, column]] of comments) {
-                    const [toRow, toColumn] = shifted([row, column, row, column]);
+                    const [toRow, toColumn] = movedBy(op, [row, column, row, column]);
                     writes.push(() => this.replace('comment', to, id, { row: toRow, column: toColumn }));
                 }
             }
@@ -541,8 +540,7 @@ export class BookRecords {
         const from = this.held(op.sheet);
         const to = this.held(op.toSheet);
         const block = op.from;
-        const rowShift = target[0] - block[0];
-        const columnShift = target[1] - block[1];
+        const [rowShift, columnShift] = shiftOf(op);
         const met = [...from.places[type].meeting(block), ...to.places[type].meeting(target)];
         const minted = new Set<string>();
         const cut = new Set<string>();
@@ -705,11 +703,15 @@ export function refMoved(op: MoveOp, sheet: string, rect: Rect): { moved: SheetR
     return { moved: null, landed: sheet === op.toSheet && within(rect, movedBy(op, op.from)) };
 }
 
+// How far the op moves its block, in rows and in columns.
+export function shiftOf({ from: [top, left], toRow, toColumn }: MoveOp): readonly [rows: number, columns: number] {
+    return [toRow - top, toColumn - left];
+}
+
 // Where a rectangle of the op's block lands.
-function movedBy({ from: [top, left], toRow, toColumn }: MoveOp, [t, l, b, r]: Rect): Rect {
-    const rowShift = toRow - top;
-    const columnShift = toColumn - left;
-    return [t + rowShift, l + columnShift, b + rowShift, r + columnShift];
+export function movedBy(op: MoveOp, [t, l, b, r]: Rect): Rect {
+    const [rows, columns] = shiftOf(op);
+    return [t + rows, l + columns, b + rows, r + columns];
 }
 
 // The engine's move of the op's block.

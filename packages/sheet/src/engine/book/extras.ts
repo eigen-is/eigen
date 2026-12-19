@@ -11,6 +11,7 @@ import { firstPushed, GONE, GRID_ROWS, mapIndex } from '@workspace/formula/text'
 import type { CellContent, MoveOp, Placed, Rect, Run } from '@workspace/lib/sheets/ops';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import type { LineMap } from './record-lines';
+import { movedBy, shiftOf } from './records';
 import { ColumnSweep } from './rect-index';
 
 export type Extra = Readonly<Pick<CellContent, 's' | 'link' | 'qp'>>;
@@ -177,11 +178,11 @@ export class Extras {
     }
 
     // The block leaves `source`, empty where it was, and lands here over what it covered.
-    public move({ from, toRow, toColumn }: MoveOp, source: Extras): void {
-        const [top, left, bottom, right] = from;
-        const block = source.take(from);
-        this.take([toRow, toColumn, toRow + bottom - top, toColumn + right - left]);
-        this.writeAll(block.map(([row, column, extra]) => [row + toRow - top, column + toColumn - left, extra]));
+    public move(op: MoveOp, source: Extras): void {
+        const [rows, columns] = shiftOf(op);
+        const block = source.take(op.from);
+        this.take(movedBy(op, op.from));
+        this.writeAll(block.map(([row, column, extra]) => [row + rows, column + columns, extra]));
     }
 
     // Whether the insert would push an entry off the grid's end.
