@@ -1,5 +1,5 @@
 // Asks what to do when a save finds the file changed on the server since the editor opened it: overwrite it, reload
-// the server's version or download the user's own. The text editors, such as the markdown editor, open it on a save.
+// the server's version or download the user's own. Drive's text editor opens it on a save.
 
 import { Button } from '@workspace/ui/components/button';
 import { DialogFooter } from '@workspace/ui/components/dialog';

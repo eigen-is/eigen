@@ -1,5 +1,5 @@
-// Replace and Replace all in Docs and Drive's Markdown editor: the new text keeps the formatting of the text it replaces,
-// a link included, as a link would otherwise end where the match ends with it.
+// Replace and Replace all in Docs: the new text keeps the formatting of the text it replaces, a link included, as a
+// link would otherwise end where the match ends with it.
 import { afterEach, expect, test } from 'bun:test';
 import { Editor } from '@tiptap/core';
 import { getDocExtensions } from '@workspace/lib/docs/eigendoc';

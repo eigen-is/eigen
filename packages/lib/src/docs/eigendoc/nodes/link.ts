@@ -1,6 +1,6 @@
-// The link mark of the rich-text editors: Docs', whose schema the server's export shares, the light editor's and Drive's
-// Markdown editor's. It links a URL once a space or Enter ends it, reading past a footnote's note, and it ends with its
-// text, so what is typed after a link is plain.
+// The link mark of the rich-text editors, such as Docs', whose schema the server's export shares, and the light
+// editor's. It links a URL once a space or Enter ends it, reading past a footnote's note, and it ends with its text, so
+// what is typed after a link is plain.
 
 import { combineTransactionSteps, getChangedRanges } from '@tiptap/core';
 import type { LinkOptions } from '@tiptap/extension-link';
