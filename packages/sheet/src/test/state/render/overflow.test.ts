@@ -9,9 +9,8 @@ import type { CellAttrs, Scalar } from '@workspace/lib/sheets/ops';
 import { clearMeasureTextCache } from '../../../state/modules/fonts';
 import { computeCellOverflowMap, OVERFLOW_REACH_COLUMNS, overflowAt } from '../../../state/render/overflow';
 import type { SheetSpec } from '../../book';
-import { reader, workbookOf } from '../../book';
-import type { SheetsContext } from '../factories/context';
-import { contextFactory } from '../factories/context';
+import { workbookOf } from '../../book';
+import { bookContext } from '../factories/book-context';
 import { listRule } from '../factories/validations';
 
 // 100px columns: the right edge of column c sits at (c + 1) * 100.
@@ -20,12 +19,12 @@ const at = (c: number, r = 0) => `${columnIndexToLabel(c)}${r + 1}`;
 // What the xlsx import writes into the empty cells of a styled range.
 const STYLED: CellAttrs = { fs: 11, ff: 'Inter', bg: '#FFFFFF', vt: 0 };
 // A long text is 350px wide: it covers its own column and reaches 2.5 more.
-const wide = (text: string): number => (text.length > 2 ? 350 : 10);
+const wide = (text: string, _font: string): number => (text.length > 2 ? 350 : 10);
 
 type Cells = Record<number, Scalar | { v?: Scalar; look?: CellAttrs }>;
 
-// A sheet of these cells on one row, its text as wide as `width` makes what the cell shows, measured on a canvas that
-// knows no other width, and the pass the painter would hand the overflow.
+// A sheet of these cells on one row, its text as wide as `width` makes what the cell shows in its font, measured on a
+// canvas that knows no other width, and the pass the painter would hand the overflow.
 function passOf(cells: Cells, { row = 0, count = 10, width = wide, more = {} as SheetSpec } = {}) {
     const spec: SheetSpec = { cells: {}, looks: [], ...more };
     const held: Record<string, Scalar> = {};
@@ -38,17 +37,19 @@ function passOf(cells: Cells, { row = 0, count = 10, width = wide, more = {} as 
             if (cell.look) looks.push([at(column, row), cell.look]);
         }
     }
-    const sheet = reader(workbookOf({ ...spec, cells: held, looks })).sheet('s1');
+    const sheetCtx = bookContext(workbookOf({ ...spec, cells: held, looks }));
+    sheetCtx.visibledatacolumn = edges(count);
+    const sheet = sheetCtx.book.sheet('s1');
     if (!sheet) throw new Error('No sheet');
     clearMeasureTextCache();
-    const measureText = (text: string) => ({
-        width: width(text),
-        actualBoundingBoxAscent: 8,
-        actualBoundingBoxDescent: 2,
-    });
     // A canvas the layout only measures on.
-    const renderCtx = { measureText } as unknown as CanvasRenderingContext2D;
-    const sheetCtx = contextFactory({ visibledatacolumn: edges(count) }) as SheetsContext;
+    const canvas = {
+        font: '',
+        measureText(text: string) {
+            return { width: width(text, this.font), actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 };
+        },
+    };
+    const renderCtx = canvas as unknown as CanvasRenderingContext2D;
     return { sheet, pass: { sheetCtx, sheet, validationAt: () => undefined, renderCtx } };
 }
 
@@ -144,6 +145,26 @@ describe('computeCellOverflowMap', () => {
             computeCellOverflowMap({ ...pass, validationAt: () => listRule(options) }, [], 0, 9, 0, 0)[0];
         expect(spill([{ text: 'Before September', color: '#2b7fff' }])).toBe(undefined);
         expect(spill(['Before September'])?.[0]?.edc).toBe(3);
+    });
+
+    test("a rule's bold is measured, so the text it widens spills as far as it paints", () => {
+        const bold = {
+            records: {
+                conditionalFormat: {
+                    f: {
+                        type: 'default',
+                        ranges: [[0, 0, 0, 0]],
+                        order: 'a0',
+                        look: { bl: 1 },
+                        conditionName: 'textContains',
+                        conditionValue: ['Sept'],
+                    },
+                },
+            },
+        } satisfies SheetSpec;
+        const width = (text: string, font: string) => (font.includes('bold') ? 350 : wide(text, font) / 7);
+        expect(spans({ 0: 'Before September' }, { width })).toBe(undefined);
+        expect(spans({ 0: 'Before September' }, { width, more: bold })?.[0]?.edc).toBe(3);
     });
 
     test('right-aligned text spills left, centred text both ways', () => {
