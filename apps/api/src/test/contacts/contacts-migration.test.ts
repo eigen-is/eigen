@@ -10,8 +10,9 @@ import { CONTACTS_DB_CONFIG } from '../../lib/contacts/db-config';
 import * as schema from '../../lib/contacts/schema';
 import { LocalFilesystem, ManagedDatabase } from '../../lib/core';
 import { rejectionOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-contacts-mig-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'contacts-migration');
 let counter = 0;
 const nextDbPath = () => join(TEST_DIR, `contacts-${counter++}.db`);
 
