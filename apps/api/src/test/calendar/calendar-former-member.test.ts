@@ -13,6 +13,7 @@ import { pushToHomes } from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
 import { getEntriesForTarget } from '../../lib/share';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
+import { eventsUrl } from '../calendar-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
@@ -43,7 +44,6 @@ afterEach(() => {
     sent.mockRestore();
 });
 
-const eventsUrl = () => `/calendar/${olivia.id}/calendars/${calendarId}/events`;
 const guest = (email: string) => ({ email, status: 'pending', role: 'required' });
 const mailsTo = (address: string) =>
     sent.mock.calls.filter(([mail]) => mail.to.some((to) => to.address.toLowerCase() === address)).length;
@@ -65,7 +65,7 @@ function teamAddress(): string {
 }
 
 function postEvent(title: string, emails: readonly string[]): Promise<Response> {
-    return authedRequest(olivia.sessionToken, eventsUrl(), {
+    return authedRequest(olivia.sessionToken, eventsUrl(olivia, calendarId), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -105,7 +105,7 @@ async function putPhoned(title: string, address: string, rrule?: string): Promis
 }
 
 async function saveEvent(event: CalendarEvent, body: object): Promise<Response> {
-    return authedRequest(olivia.sessionToken, `${eventsUrl()}/${event.id}`, {
+    return authedRequest(olivia.sessionToken, `${eventsUrl(olivia, calendarId)}/${event.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -206,7 +206,9 @@ describe('a guest whose account was deleted', () => {
         await deleteUserCompletely(bea.id);
         sent.mockClear();
 
-        const res = await authedRequest(olivia.sessionToken, `${eventsUrl()}/${watched.id}`, { method: 'DELETE' });
+        const res = await authedRequest(olivia.sessionToken, `${eventsUrl(olivia, calendarId)}/${watched.id}`, {
+            method: 'DELETE',
+        });
         expect(res.status).toBe(200);
         await controlMailed(watcher);
         expect(mailsTo(bea.email)).toBe(0);
@@ -291,7 +293,7 @@ describe('an own-domain address', () => {
     test('that a phone adds refuses the split of its series, which keeps every date', async () => {
         const address = `former-split-${crypto.randomUUID()}@test.eigen.is`;
         const phoned = await putPhoned('Weekly with nobody', address, 'FREQ=WEEKLY;COUNT=4');
-        const res = await authedRequest(olivia.sessionToken, eventsUrl(), {
+        const res = await authedRequest(olivia.sessionToken, eventsUrl(olivia, calendarId), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -394,7 +396,7 @@ describe('a write that copies the people of an event with a deleted guest', () =
 
     test('keeps her on the second half of a split, and the new holder gets nothing', async () => {
         const watcher = control();
-        const res = await authedRequest(olivia.sessionToken, eventsUrl(), {
+        const res = await authedRequest(olivia.sessionToken, eventsUrl(olivia, calendarId), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -446,7 +448,7 @@ describe('a write that copies the people of an event with a deleted guest', () =
     test('refuses a former member a browser picks for an address that was never theirs', async () => {
         const leaver = await freshUser('Leo');
         await deleteUserCompletely(leaver.id);
-        const res = await authedRequest(olivia.sessionToken, eventsUrl(), {
+        const res = await authedRequest(olivia.sessionToken, eventsUrl(olivia, calendarId), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

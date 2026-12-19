@@ -8,7 +8,7 @@ import { getServerSettings, updateServerSettings } from '../../lib/config/server
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { sizeHome, sizeUserHome } from '../../lib/home/home-jobs';
 import { pushToHomes } from '../../lib/home/home-relay';
-import { makeCalendar } from '../calendar-test-helpers';
+import { eventsUrl, makeCalendar } from '../calendar-test-helpers';
 import { davAuth } from '../dav-test-helpers';
 import { mailboxRows } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
@@ -138,7 +138,7 @@ const weeklyIcs = (uid: string, exdate: string | null) =>
 // Every edit below rewrites a resource the Home already stores, which the edit grace takes at any budget.
 // The create and the 2 KiB growth beside them are what proves the meter is still on.
 async function expectEditsFit(user: TestUser, calendarId: string, fill: () => Promise<void>): Promise<void> {
-    const eventsUrl = `/calendar/${user.id}/calendars/${calendarId}/events`;
+    const events = eventsUrl(user, calendarId);
     const davPut = async (body: string) =>
         app.handle(
             new Request(`http://localhost/dav/calendars/${user.id}/${calendarId}/dav-edit.ics`, {
@@ -151,7 +151,7 @@ async function expectEditsFit(user: TestUser, calendarId: string, fill: () => Pr
     const series = await assertJson<CalendarEvent>(
         await postEvent(user, calendarId, { ...eventBody('Weekly', 1.5 * MB), rrule: 'FREQ=WEEKLY;COUNT=8' }),
     );
-    const seriesUrl = `${eventsUrl}/${series.id}`;
+    const seriesUrl = `${events}/${series.id}`;
     const moved = await call(user, 'PUT', seriesUrl, {
         ...eventBody('Moved', 0),
         startTime: new Date('2026-05-11T12:00:00Z'),
@@ -170,7 +170,7 @@ async function expectEditsFit(user: TestUser, calendarId: string, fill: () => Pr
     expect((await call(user, 'PUT', seriesUrl, grown)).status).toBe(507);
 
     expect((await call(user, 'PUT', seriesUrl, { title: 'Weekly renamed' })).status).toBe(200);
-    expect((await call(user, 'PUT', `${eventsUrl}/${linked.id}/rsvp`, { status: 'accepted' })).status).toBe(200);
+    expect((await call(user, 'PUT', `${events}/${linked.id}/rsvp`, { status: 'accepted' })).status).toBe(200);
 
     const deleteAt = (url: string) => authedRequest(user.sessionToken, url, { method: 'DELETE' });
     // Deleting one occurrence of an own series: an EXDATE plus its stamp, a few bytes MORE on disk.
@@ -178,7 +178,7 @@ async function expectEditsFit(user: TestUser, calendarId: string, fill: () => Pr
     const cancelled = { status: 'cancelled', scope: 'this', occurrence: '2026-05-11' };
     expect((await call(user, 'PUT', seriesUrl, cancelled)).status).toBe(200);
 
-    const linkedUrl = `${eventsUrl}/${linked.id}`;
+    const linkedUrl = `${events}/${linked.id}`;
     expect((await deleteAt(`${linkedUrl}?scope=this&occurrence=2026-05-11`)).status).toBe(200);
     expect((await deleteAt(`${linkedUrl}?scope=this-and-following&occurrence=2026-05-18`)).status).toBe(200);
 
