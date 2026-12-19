@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { BulkResult } from '@workspace/lib/types/bulk';
@@ -13,14 +13,7 @@ import * as contactsSchema from '../../lib/contacts/schema';
 import { ApiError } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { createVCard } from '../../lib/vcard';
-import {
-    avatarsDirOf,
-    CONTACTS_TEST_ROOT,
-    cardTextOf,
-    makeContacts,
-    stageAvatar,
-    validContact,
-} from '../contacts-test-helpers';
+import { avatarsDirOf, cardTextOf, makeContacts, stageAvatar, validContact } from '../contacts-test-helpers';
 import { breakTransaction } from '../db-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
@@ -60,10 +53,6 @@ async function labelId(contacts: Contacts, name: string): Promise<string> {
     if (!label) throw new Error(`no label ${name}`);
     return label.id;
 }
-
-beforeAll(() => {
-    rmSync(CONTACTS_TEST_ROOT, { recursive: true, force: true });
-});
 
 describe('a bulk delete', () => {
     test('deletes every card it names and tombstones each, so a CardDAV sync sees them go', async () => {

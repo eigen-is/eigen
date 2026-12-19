@@ -10,11 +10,16 @@ describe('WebDAV LOCK/UNLOCK', () => {
     let mountId: string;
     let baseHref: string;
     let runPath: string;
+    let runFolderId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
-        ({ href: baseHref, path: runPath } = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId));
+        ({
+            href: baseHref,
+            path: runPath,
+            id: runFolderId,
+        } = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId));
     });
 
     // A LOCK on `url` in `scope` by Alice unless `email` names another user, naming `owner` if given.
@@ -516,13 +521,11 @@ describe('WebDAV LOCK/UNLOCK', () => {
             const [trashedId, trashedFileId] = await lockedIn('trashed-with-locks');
             const [movedId, movedFileId] = await lockedIn('moved-with-locks');
             const [besideId, besideFileId] = await lockedIn('beside-with-locks');
-            const root = await drive.resolvePath(mountId, runPath);
-            if (!root) throw new Error('expected the run folder');
 
             expect(
                 (await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [trashedId])).status,
             ).toBe(200);
-            await driveMove(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [movedId], root.id);
+            await driveMove(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [movedId], runFolderId);
 
             for (const id of [trashedId, trashedFileId, movedId, movedFileId]) {
                 expect(drive.lockManager.listForPath(id)).toHaveLength(0);
@@ -536,11 +539,10 @@ describe('WebDAV LOCK/UNLOCK', () => {
             lockTokenOf(await lockRequest(url));
             const drive = (await getHome(ctx.alice.user.id)).drive;
             const file = await drive.resolvePath(mountId, `${runPath}/lock-shared-with-bob/moved-in-app.docx`);
-            const root = await drive.resolvePath(mountId, runPath);
-            if (!file || !root) throw new Error('expected the file and the run folder');
+            if (!file) throw new Error('expected the file');
             expect(drive.lockManager.listForPath(file.id)).toHaveLength(1);
-            await driveMove(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [file.id], root.id);
-            expect((await drive.getPath(mountId, file.id))?.parentId).toBe(root.id);
+            await driveMove(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [file.id], runFolderId);
+            expect((await drive.getPath(mountId, file.id))?.parentId).toBe(runFolderId);
             expect(drive.lockManager.listForPath(file.id)).toHaveLength(0);
 
             lockTokenOf(await lockRequest(`${baseHref}/moved-in-app.docx`));

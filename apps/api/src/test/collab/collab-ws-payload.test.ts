@@ -1,12 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { connect } from 'node:net';
 import { constants, inflateRawSync } from 'node:zlib';
-import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import type { ServerWebSocket } from 'bun';
-import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 
+import { syncFrame } from '../collab-test-helpers';
 import { app } from '../setup';
 
 // Regression net for collab/Yjs audit finding #5 (deep-dive doc removed — see git history): app.ts
@@ -47,14 +46,7 @@ function sheetFlushFrame(jsonBytes: number): Uint8Array<ArrayBuffer> {
         doc.getMap('state').set('snapshot', 'c'.repeat(jsonBytes));
     });
     doc.destroy();
-    const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-    syncProtocol.writeUpdate(encoder, update);
-    const encoded = encoding.toUint8Array(encoder);
-    // Re-back on a plain ArrayBuffer: WebSocket.send wants BufferSource.
-    const frame = new Uint8Array(encoded.byteLength);
-    frame.set(encoded);
-    return frame;
+    return syncFrame((encoder) => syncProtocol.writeUpdate(encoder, update));
 }
 
 type WireResult = { delivered: number | null; closeCode: number | null };

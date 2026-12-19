@@ -4,16 +4,11 @@ import { createOTP } from '@better-auth/utils/otp';
 import { app } from '../../app';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestUser } from '../setup';
-import { createTestUser, ensureServer } from '../setup';
+import { createTestUser, ensureServer, freshIp } from '../setup';
 import type { Browser } from '../two-factor-test-helpers';
 import { cookiesOf, keepCookies, PASSWORD, setUpTotp, signedInBrowser } from '../two-factor-test-helpers';
 
 const BROWSER = 'Mozilla/5.0 (Macintosh) Safari/605.1.15';
-
-function freshIp(): string {
-    const bytes = crypto.getRandomValues(new Uint8Array(3));
-    return `10.${bytes[0]}.${bytes[1]}.${bytes[2]}`;
-}
 
 // A request from the person's own browser, which keeps the cookies better-auth sets.
 async function send(browser: Browser, path: string, body: object, ip = freshIp()): Promise<Response> {

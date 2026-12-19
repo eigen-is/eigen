@@ -6,15 +6,10 @@ import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, createTestUser, getTestContext, hasSession, signsIn } from '../setup';
+import { authedRequest, createTestUser, freshAddress, getTestContext, hasSession, signsIn } from '../setup';
 import { trustDevice, trustedDevices } from '../two-factor-test-helpers';
 
 const OLD_PASSWORD = 'old-password-1';
-
-// An address of the domain the suite's members have, unique to the run.
-function freshAddress(local: string): string {
-    return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-}
 
 describe('PUT /settings/user/:userId/password', () => {
     let ctx: TestContext;

@@ -1,30 +1,26 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { rmSync } from 'node:fs';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { eq } from 'drizzle-orm';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import type { Contacts } from '../../lib/contacts/contacts';
 import * as contactsSchema from '../../lib/contacts/schema';
-import { CONTACTS_TEST_ROOT, cardTextOf, makeContacts, validContact } from '../contacts-test-helpers';
+import { cardTextOf, makeContacts, validContact } from '../contacts-test-helpers';
 import { breakTransaction } from '../db-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { ensureServer, present } from '../setup';
 
 const rowOf = (db: Contacts['db'], id: string) =>
     present(db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get(), 'the row');
+const ctagOf = (db: Contacts['db']) => present(db.select().from(contactsSchema.book).get(), 'the book row').ctag;
 
 describe('a write that does not commit', () => {
-    beforeAll(() => {
-        rmSync(CONTACTS_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('an update whose transaction throws leaves the previous bytes, etag and byte count', async () => {
         const { instance: contacts } = await makeContacts();
         const db = contacts.db;
         const id = await contacts.addContact(validContact({ firstName: 'Before', email: ['before@example.com'] }));
         const before = rowOf(db, id);
         const bytesBefore = await contacts.size();
-        const ctagBefore = present(db.select().from(contactsSchema.book).get(), 'the row').ctag;
+        const ctagBefore = ctagOf(db);
 
         const restore = breakTransaction(contacts);
         try {
@@ -50,7 +46,7 @@ describe('a write that does not commit', () => {
         expect(await cardTextOf(contacts, before.uri)).not.toContain('never committed');
         expect(present(await contacts.getCard(before.uri), 'the card').etag).toBe(before.etag);
         expect(rowOf(db, id)).toEqual(before);
-        expect(present(db.select().from(contactsSchema.book).get(), 'the row').ctag).toBe(ctagBefore);
+        expect(ctagOf(db)).toBe(ctagBefore);
         // The delta is applied only once the transaction returns, so a rollback leaves no drift.
         expect(await contacts.size()).toBe(bytesBefore);
     });
@@ -109,12 +105,12 @@ describe('deleting a contact', () => {
         const id = await contacts.addContact(validContact({ firstName: 'Doomed', email: ['doomed@example.com'] }));
         const row = rowOf(db, id);
         const bytesBefore = await contacts.size();
-        const ctagBefore = present(db.select().from(contactsSchema.book).get(), 'the row').ctag;
+        const ctagBefore = ctagOf(db);
 
         await contacts.deleteContacts([id]);
 
         expect(await contacts.getCard(row.uri)).toBeNull();
-        expect(present(db.select().from(contactsSchema.book).get(), 'the row').ctag).toBeGreaterThan(ctagBefore);
+        expect(ctagOf(db)).toBeGreaterThan(ctagBefore);
         expect(
             db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get(),
         ).toBeUndefined();
@@ -133,7 +129,7 @@ describe('deleting a contact', () => {
         const db = contacts.db;
         const id = await contacts.addContact(validContact({ firstName: 'Keep', email: ['keep@example.com'] }));
         const row = rowOf(db, id);
-        const ctagBefore = present(db.select().from(contactsSchema.book).get(), 'the row').ctag;
+        const ctagBefore = ctagOf(db);
         const tombstonesBefore = db.select().from(contactsSchema.contactTombstones).all();
         const bytesBefore = await contacts.size();
 
@@ -148,7 +144,7 @@ describe('deleting a contact', () => {
 
         expect((await contacts.getCard(row.uri))?.etag).toBe(row.etag);
         expect(rowOf(db, id)).toEqual(row);
-        expect(present(db.select().from(contactsSchema.book).get(), 'the row').ctag).toBe(ctagBefore);
+        expect(ctagOf(db)).toBe(ctagBefore);
         expect(db.select().from(contactsSchema.contactTombstones).all()).toEqual(tombstonesBefore);
         expect(await contacts.size()).toBe(bytesBefore);
     });
@@ -160,7 +156,7 @@ describe('deleting a contact', () => {
         const row = rowOf(db, id);
 
         await contacts.deleteContacts([id]);
-        const ctagAfterDelete = present(db.select().from(contactsSchema.book).get(), 'the row').ctag;
+        const ctagAfterDelete = ctagOf(db);
         const tombstone = present(
             db
                 .select()
@@ -173,7 +169,7 @@ describe('deleting a contact', () => {
         // REST delete is idempotent, unlike the DAV one: an unknown id changes nothing at all.
         await contacts.deleteContacts([id]);
 
-        expect(present(db.select().from(contactsSchema.book).get(), 'the row').ctag).toBe(ctagAfterDelete);
+        expect(ctagOf(db)).toBe(ctagAfterDelete);
         expect(
             db
                 .select()

@@ -30,12 +30,12 @@ beforeAll(async () => {
     await assertJson(await call(alice, 'POST', '/auth/organization/set-active', { organizationId: orgId }));
 });
 
-interface TeamCalendar {
+type TeamCalendar = {
     teamId: string;
     owner: Reference;
     name: string;
     calendarId: string;
-}
+};
 
 const calendarsUrl = (owner: string) => `/calendar/${owner}/calendars`;
 

@@ -1,12 +1,11 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { eq } from 'drizzle-orm';
 import { CARD_MAX_BYTES } from '../../lib/contacts/card-store';
 import type { Contacts } from '../../lib/contacts/contacts';
 import * as contactsSchema from '../../lib/contacts/schema';
 import { computeResourceEtag, normalizeResourceUri } from '../../lib/core';
-import { CONTACTS_TEST_ROOT, cardTextOf, makeContacts } from '../contacts-test-helpers';
+import { cardTextOf, makeContacts } from '../contacts-test-helpers';
 
 // Minimal well-formed vCard 3.0 body — the bytes a DAV client PUTs, kept as CRLF text so the store writes
 // them verbatim.
@@ -39,10 +38,6 @@ const put = (
 ) => contacts.putCard(uri, body, { ifMatch: pre?.ifMatch ?? null, ifNoneMatch: pre?.ifNoneMatch ?? null });
 
 describe('putCard — create and read', () => {
-    beforeAll(() => {
-        rmSync(CONTACTS_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('a create returns created:true and an etag hashing the stored bytes', async () => {
         const { instance: contacts } = await makeContacts();
         const uid = crypto.randomUUID();

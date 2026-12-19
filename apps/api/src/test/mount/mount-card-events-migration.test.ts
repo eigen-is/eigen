@@ -1,12 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { MOUNT_DB_CONFIG } from '../../lib/mount/db-config';
-
-function migrateUpTo(db: Database, version: number): void {
-    for (const m of MOUNT_DB_CONFIG.migrations) {
-        if (m.version <= version) m.up(db);
-    }
-}
+import { migrateUpTo } from '../db-test-helpers';
 
 function eventTypes(db: Database): Record<string, string> {
     const rows = db.query<{ id: string; eventType: string }, []>('SELECT id, eventType FROM file_events').all();
@@ -16,7 +11,7 @@ function eventTypes(db: Database): Record<string, string> {
 describe('mount metadata v9 migration', () => {
     test('renames the stored sticky-* card events to card-* and leaves every other event alone', () => {
         const db = new Database(':memory:');
-        migrateUpTo(db, 8);
+        migrateUpTo(db, MOUNT_DB_CONFIG, 8);
         db.exec(
             `INSERT INTO paths (id, name, type, ownerId, mimeType) VALUES ('board', 'Board', 'stickies', 'o', 'x')`,
         );

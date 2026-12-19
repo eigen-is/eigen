@@ -1,5 +1,4 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { describe, expect, spyOn, test } from 'bun:test';
 import type { Attendee } from '@workspace/lib/types/calendar';
 import ICAL from 'ical.js';
 import type { Calendar } from '../../lib/calendar/calendar';
@@ -7,13 +6,7 @@ import { parseIcs } from '../../lib/ical';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { icalTimeToInstant, parseResource, propTzid } from '../../lib/ical/ical-parse';
 import { makeSyntheticUser } from '../../lib/user';
-import {
-    CALENDAR_TEST_ROOT,
-    makeCalendar,
-    receiveMailed,
-    resourceTextOf,
-    storedEvents,
-} from '../calendar-test-helpers';
+import { ctagOf, makeCalendar, receiveMailed, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { cpuClock } from '../cpu-time';
 import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
@@ -65,10 +58,6 @@ async function harnessWith(body?: string): Promise<{ harness: TestHome<Calendar>
 const NO_PRECONDITIONS = { ifMatch: null, ifNoneMatch: null };
 
 describe('inbound iMIP REQUEST', () => {
-    beforeAll(() => {
-        rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('the organizer a stored event names adopts it in place', async () => {
         const { calendar, id } = await harnessWith(stored(ORG));
         const before = storedEvents(calendar, id)[0];
@@ -494,12 +483,10 @@ describe('one REQUEST, one write', () => {
         return [master, ...exceptions];
     }
 
-    const ctagOf = async (calendar: Calendar, id: string) => (await calendar.getCalendarById(id))?.ctag;
-
     test('a guest added to a series with 30 exceptions gets one copy, one write and one notice', async () => {
         const { harness, calendar, id } = await harnessWith();
         const notify = spyOn(calendar.home, 'notify');
-        const before = await ctagOf(calendar, id);
+        const before = ctagOf(calendar, id);
         const broadcasts = harness.broadcasts.length;
 
         await calendar.receiveRequest(seriesRequest(harness.user.email, 30), LINK);
@@ -508,7 +495,7 @@ describe('one REQUEST, one write', () => {
         expect(rows).toHaveLength(31);
         expect(rows.filter((e) => e.status === 'cancelled')).toHaveLength(10);
         expect(rows.filter((e) => e.title.startsWith('Standup moved'))).toHaveLength(20);
-        expect(await ctagOf(calendar, id)).toBe((before ?? 0) + 1);
+        expect(ctagOf(calendar, id)).toBe(before + 1);
         expect(notify).toHaveBeenCalledTimes(1);
         expect(notify.mock.calls[0][0].type).toBe('calendar-invite');
         expect(harness.broadcasts).toHaveLength(broadcasts + 2);
@@ -518,12 +505,12 @@ describe('one REQUEST, one write', () => {
         const { harness, calendar, id } = await harnessWith();
         await calendar.receiveRequest(seriesRequest(harness.user.email, 30), LINK);
         const notify = spyOn(calendar.home, 'notify');
-        const before = await ctagOf(calendar, id);
+        const before = ctagOf(calendar, id);
         const broadcasts = harness.broadcasts.length;
 
         await calendar.receiveRequest(seriesRequest(harness.user.email, 30), LINK);
 
-        expect(await ctagOf(calendar, id)).toBe(before);
+        expect(ctagOf(calendar, id)).toBe(before);
         expect(notify).not.toHaveBeenCalled();
         expect(harness.broadcasts).toHaveLength(broadcasts);
     });
@@ -537,13 +524,13 @@ describe('one REQUEST, one write', () => {
         const renamed = [kept, { ...master, title: 'Standup v2' }];
 
         await calendar.receiveRequest(renamed, LINK);
-        const before = await ctagOf(calendar, id);
+        const before = ctagOf(calendar, id);
         await calendar.receiveRequest(renamed, LINK);
 
         const rows = storedEvents(calendar, id);
         expect(rows.find((e) => !e.parentEventId)?.title).toBe('Standup v2');
         expect(rows.find((e) => e.parentEventId)?.title).toBe('Standup');
-        expect(await ctagOf(calendar, id)).toBe(before);
+        expect(ctagOf(calendar, id)).toBe(before);
     });
 
     // The file names one occurrence twice: the later of two equal revisions stands, and the copy keeps it live.

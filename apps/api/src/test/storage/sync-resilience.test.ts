@@ -13,7 +13,6 @@ import {
     writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { ApiError, eventLoopTurn, ManagedDatabase } from '../../lib/core';
 import type { ContentExtractor } from '../../lib/mount/content-reindex-queue';
@@ -30,11 +29,13 @@ import {
     createFaultMount,
     createGetLocalDatabase,
     createS3MountConfig,
+    docSchema,
     FaultStorage,
     openFaultMount,
     passPutDeadline,
     pendingUploadCount,
     provisionDoc,
+    readItems,
     SETTLE_BOUND_MS,
     STALL_BOUND_MS,
     settlesWithin,
@@ -45,9 +46,6 @@ import { rejectionOf, statusOf } from '../rejection-test-helpers';
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-sync-resilience-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'sync-test-doc',
     currentVersion: 1,
@@ -66,11 +64,6 @@ const docConfigNoSnap: DatabaseConfig<typeof docSchema> = {
     synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
 };
-
-// The rows of a document database, read inside one withDatabase call.
-async function readItems(mount: Mount, config: DatabaseConfig<typeof docSchema>, dataDbId: string) {
-    return mount.withDatabase(config, dataDbId, async (managed) => managed.db.select().from(docSchema.items).all());
-}
 
 // Tracks mounts created via createS3Mount so afterEach can stop their self-scheduled retry timers.
 const createdMounts: Mount[] = [];

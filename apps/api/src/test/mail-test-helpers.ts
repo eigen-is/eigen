@@ -1,6 +1,7 @@
 // What the mail tests share when they reach past the API: the Maildir paths of a user's mail, messages and folders
-// written the way Dovecot or another delivery agent leaves them, the message routes that take a list of ids, and
-// waits that change a folder until an open tab hears it. Mail tests call them against the suite's own server.
+// written the way Dovecot or another delivery agent leaves them, the message routes that take a list of ids, waits
+// that change a folder until an open tab hears it, and the outbound mail a test catches instead of sending, such as a
+// share's or an invitation's. Tests call them against the suite's own server.
 
 import { afterAll, beforeAll, spyOn } from 'bun:test';
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
@@ -12,6 +13,8 @@ import { homeDirUnder } from '../lib/config/paths';
 import { mailTransformRunner } from '../lib/document/transform/runner';
 import { sanitizeForReader } from '../lib/mail/mail-sanitize';
 import { getMailIDfromFileName, maildirFolder } from '../lib/mail/mailutils';
+import type { OutboundMail } from '../lib/mailer/mailer';
+import * as mailer from '../lib/mailer/mailer';
 import type { SSECollector } from './setup';
 import { assertJson, authedRequest, findOrFail, TEST_DATA_DIR } from './setup';
 
@@ -158,3 +161,27 @@ export function fileUntilIndexed(tab: SSECollector, userId: string, mailbox: str
         (event, filedId) => event.type === SSEventType.MAIL_RECEIVED && event.email.id === filedId,
     );
 }
+
+// Catches every mail the server sends until the test calls spy.mockRestore(); to(address) lists the sends to it.
+export function catchMail() {
+    const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+    spy.mockClear();
+    return {
+        spy,
+        to: (address: string) => spy.mock.calls.filter(([mail]) => mail.to.some((t) => t.address === address)),
+    };
+}
+
+// Runs `run` with every mail caught instead of sent; `sent` reads what was caught so far.
+export async function mailing<T>(run: (sent: () => OutboundMail[]) => Promise<T>): Promise<T> {
+    const mail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+    mail.mockClear();
+    try {
+        return await run(() => mail.mock.calls.map(([sent]) => sent));
+    } finally {
+        mail.mockRestore();
+    }
+}
+
+export const mailsTo = (sent: () => OutboundMail[], address: string): OutboundMail[] =>
+    sent().filter((mail) => mail.to.some((to) => to.address === address));

@@ -77,6 +77,12 @@ export function configAt<S extends SchemaType>(config: DatabaseConfig<S>, versio
     };
 }
 
+// Runs a config's migrations up to `version` on an open database, as an older build left it, so a test can seed
+// rows in that shape and then run the next migration itself.
+export function migrateUpTo<S extends SchemaType>(db: Database, config: DatabaseConfig<S>, version: number): void {
+    for (const migration of configAt(config, version).migrations) migration.up(db);
+}
+
 // One statement straight on a database file, such as a stamp put back.
 export function runOn(filePath: string, statement: string): void {
     const db = new Database(filePath, { readwrite: true, create: false });

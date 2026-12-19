@@ -2,13 +2,18 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BunFile } from 'bun';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { computeEtag } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
 import { writeTempWithHash } from '../../lib/storage';
 import { LocalStorage } from '../../lib/storage/local-storage';
-import { createGetLocalDatabase, openMountMetadata, SETTLE_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
+import {
+    createGetLocalDatabase,
+    docSchema,
+    openMountMetadata,
+    SETTLE_BOUND_MS,
+    settlesWithin,
+} from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 
@@ -18,9 +23,6 @@ import { rejectionOf, statusOf } from '../rejection-test-helpers';
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-overwrite-ancestor-move-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'ancestor-move-doc',
     currentVersion: 1,

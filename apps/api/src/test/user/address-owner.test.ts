@@ -6,7 +6,7 @@ import { getServerConfig } from '../../lib/config/server-config';
 import { addressOwner } from '../../lib/user/address-owner';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import type { TestContext } from '../setup';
-import { createTeam, createTestGuest, createTestUser, getTestContext } from '../setup';
+import { createTeam, createTestGuest, createTestUser, freshAddress, freshUser, getTestContext } from '../setup';
 
 // A team's row stands in for the route that sets an address, so each case starts from the table as it would be. A
 // team has one main address, so each gets a team of its own.
@@ -27,8 +27,6 @@ function giveExtra(address: string, teamId: string): void {
     getAuthDrizzleDb().insert(mailAddress).values({ address, teamId, alias: true }).run();
 }
 
-const fresh = (name: string) => `${name}-${crypto.randomUUID()}@test.eigen.is`;
-
 // One answer to who owns an address: on the mail domain a team, an account, a role mailbox or nobody, in that order, and
 // off it an account or nobody.
 describe('addressOwner', () => {
@@ -44,8 +42,8 @@ describe('addressOwner', () => {
     });
 
     test("a team's address is the team's, with whether it is internal only", async () => {
-        const open = fresh('sales');
-        const internal = fresh('billing');
+        const open = freshAddress('sales');
+        const internal = freshAddress('billing');
         const openTeam = await giveTeam(ctx, open);
         const internalTeam = await giveTeam(ctx, internal, { internalOnly: true });
         expect(await addressOwner(open)).toEqual({
@@ -67,7 +65,7 @@ describe('addressOwner', () => {
     });
 
     test("a team mailbox's address says so", async () => {
-        const address = fresh('support');
+        const address = freshAddress('support');
         const teamId = await giveTeam(ctx, address, { mailbox: true });
         expect(await addressOwner(address)).toEqual({
             kind: 'team',
@@ -82,11 +80,11 @@ describe('addressOwner', () => {
     test('a role address is a role, and a reserved name nobody holds is free', async () => {
         expect(await addressOwner('Postmaster@test.eigen.is')).toEqual({ kind: 'role' });
         expect(await addressOwner('admin@test.eigen.is')).toEqual({ kind: 'free' });
-        expect(await addressOwner(fresh('anna'))).toEqual({ kind: 'free' });
+        expect(await addressOwner(freshAddress('anna'))).toEqual({ kind: 'free' });
     });
 
     test("a deleted member's address is free", async () => {
-        const leaver = await createTestUser(fresh('leaver'), 'testpassword123', 'Leaver');
+        const leaver = await freshUser('Leaver');
         await deleteUserCompletely(leaver.id);
         expect(await addressOwner(leaver.email)).toEqual({ kind: 'free' });
     });
@@ -112,7 +110,7 @@ describe('addressOwner', () => {
 
     // As an account made over the API before a person could no longer take the name.
     test('an account that already holds a reserved name keeps it', async () => {
-        const holder = await createTestUser(fresh('holder'), 'testpassword123', 'Holder');
+        const holder = await freshUser('Holder');
         const db = getAuthDrizzleDb();
         db.update(userSchema).set({ email: 'info@test.eigen.is' }).where(eq(userSchema.id, holder.id)).run();
         try {
@@ -124,7 +122,7 @@ describe('addressOwner', () => {
     });
 
     test('an account and a live team row on one address: the team owns it', async () => {
-        const holder = await createTestUser(fresh('late'), 'testpassword123', 'Late Holder');
+        const holder = await createTestUser(freshAddress('late'), 'testpassword123', 'Late Holder');
         const teamId = await giveTeam(ctx, holder.email);
         expect(await addressOwner(holder.email)).toEqual({
             kind: 'team',
@@ -139,8 +137,8 @@ describe('addressOwner', () => {
     test("an alias is its team's, with the main address and the main address's choices", async () => {
         const cases = [{}, { internalOnly: true }, { mailbox: true }];
         for (const row of cases) {
-            const main = fresh('support');
-            const extra = fresh('press');
+            const main = freshAddress('support');
+            const extra = freshAddress('press');
             const teamId = await giveTeam(ctx, main, row);
             giveExtra(extra, teamId);
             expect(await addressOwner(extra.toUpperCase())).toEqual({
@@ -155,8 +153,8 @@ describe('addressOwner', () => {
     });
 
     test('an account keeps its address beside an alias of a team', async () => {
-        const holder = await createTestUser(fresh('anna_b'), 'testpassword123', 'Extra Holder');
-        giveExtra(holder.email, await giveTeam(ctx, fresh('desk')));
+        const holder = await createTestUser(freshAddress('anna_b'), 'testpassword123', 'Extra Holder');
+        giveExtra(holder.email, await giveTeam(ctx, freshAddress('desk')));
         const owner = await addressOwner(holder.email);
         expect(owner.kind === 'user' && owner.user.id).toBe(holder.id);
     });
@@ -164,14 +162,14 @@ describe('addressOwner', () => {
     // As a marked row left behind, which the save never writes.
     test('an alias of a team with no main address is free', async () => {
         const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `No Main Address ${crypto.randomUUID()}`);
-        const extra = fresh('orphan');
+        const extra = freshAddress('orphan');
         giveExtra(extra, teamId);
         expect(await addressOwner(extra)).toEqual({ kind: 'free' });
     });
 
     test("an alias off the mail domain is nobody's", async () => {
         const extra = `press-${crypto.randomUUID()}@other.org`;
-        giveExtra(extra, await giveTeam(ctx, fresh('desk')));
+        giveExtra(extra, await giveTeam(ctx, freshAddress('desk')));
         expect(await addressOwner(extra)).toEqual({ kind: 'free' });
     });
 });

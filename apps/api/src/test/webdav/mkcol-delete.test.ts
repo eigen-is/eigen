@@ -2,24 +2,19 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { getHome } from '../../lib/home';
 import type { TestContext } from '../setup';
 import { drivePost, getTestContext } from '../setup';
+import type { RunFolder } from './setup';
 import { getDefaultMountId, runFolder, webdavRequest } from './setup';
 
 describe('WebDAV MKCOL/DELETE', () => {
     let ctx: TestContext;
     let mountId: string;
-    let run: { href: string; path: string };
+    let run: RunFolder;
 
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         run = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId);
     });
-
-    async function runFolderId(): Promise<string> {
-        const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(mountId, run.path);
-        if (!folder) throw new Error('expected the run folder');
-        return folder.id;
-    }
 
     test('MKCOL creates a folder', async () => {
         const url = `${run.href}/Reports/`;
@@ -36,7 +31,7 @@ describe('WebDAV MKCOL/DELETE', () => {
         // Reproduce the Cyberduck symptom: drive contains a folder with a real space
         // in its name (created via the web UI's createFolder), and the client
         // sends %20 in the WebDAV URL. Lookup must URL-decode before matching.
-        await drivePost(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `folder/${await runFolderId()}`, {
+        await drivePost(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `folder/${run.id}`, {
             folderName: 'My Documents',
         });
         const url = `${run.href}/My%20Documents/`;
@@ -71,7 +66,7 @@ describe('WebDAV MKCOL/DELETE', () => {
     test('MKCOL at depth 256 creates the folder, and at 257 → 400', async () => {
         const home = await getHome(ctx.alice.user.id);
         // The run folder is level 1.
-        let parentId = await runFolderId();
+        let parentId = run.id;
         const { mount } = await home.drive.resolveFile(mountId, parentId);
         const names: string[] = [];
         for (let depth = 2; depth <= 255; depth++) {

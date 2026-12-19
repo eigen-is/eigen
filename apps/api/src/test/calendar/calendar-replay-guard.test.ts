@@ -1,5 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { describe, expect, test } from 'bun:test';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
 import { parseIcs } from '../../lib/ical';
@@ -7,10 +6,10 @@ import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { utcStampString } from '../../lib/ical/ical-parse';
 import type { User } from '../../lib/user';
 import { makeSyntheticUser } from '../../lib/user';
-import { CALENDAR_TEST_ROOT, makeCalendar, receiveMailed } from '../calendar-test-helpers';
+import { ctagOf, makeCalendar, receiveMailed } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
-import { findOrFail, present } from '../setup';
+import { findOrFail } from '../setup';
 
 const ORG = 'organizer@external.com';
 const UID = 'replay-guard@external.com';
@@ -117,10 +116,6 @@ const relayed = (title: string, sequence: number, dtstamp: string): ParsedEvent 
 const relay = (calendar: Calendar, ...requested: ParsedEvent[]) => calendar.receiveRequest(requested, RELAY_LINK);
 
 describe('inbound message ordering', () => {
-    beforeAll(() => {
-        rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('iMIP: a REQUEST redelivered behind a newer one at the same SEQUENCE does not revert the title', async () => {
         const { calendar } = await seeded();
 
@@ -203,11 +198,11 @@ describe('inbound message ordering', () => {
 
     test('an identical redelivery writes nothing', async () => {
         const { calendar, calendarId } = await seeded();
-        const before = present(await calendar.getCalendarById(calendarId), 'the calendar').ctag;
+        const before = ctagOf(calendar, calendarId);
 
         await receiveMailed(calendar, parsedOf(request('Title A', 2, '20260401T100000Z')), ORG);
 
-        expect(present(await calendar.getCalendarById(calendarId), 'the calendar').ctag).toBe(before);
+        expect(ctagOf(calendar, calendarId)).toBe(before);
     });
 
     test('a series REQUEST with a moved and a cancelled occurrence, delivered twice, writes nothing the second time', async () => {
@@ -254,12 +249,12 @@ describe('inbound message ordering', () => {
             'cancelled',
             'confirmed',
         ]);
-        const ctag = (await calendar.getCalendarById(calendarId))?.ctag;
+        const ctag = ctagOf(calendar, calendarId);
         const broadcasts = harness.broadcasts.length;
 
         await deliver();
 
-        expect((await calendar.getCalendarById(calendarId))?.ctag).toBe(ctag);
+        expect(ctagOf(calendar, calendarId)).toBe(ctag);
         expect(harness.broadcasts.length).toBe(broadcasts);
     });
 

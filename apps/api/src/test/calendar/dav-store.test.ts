@@ -1,11 +1,10 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { describe, expect, test } from 'bun:test';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { eq, sql } from 'drizzle-orm';
 import type { Calendar } from '../../lib/calendar/calendar';
 import { EVENT_MAX_BYTES } from '../../lib/calendar/resource-store';
 import * as schema from '../../lib/calendar/schema';
-import { CALENDAR_TEST_ROOT, makeCalendar, resourceTextOf, storedEvents } from '../calendar-test-helpers';
+import { ctagOf, makeCalendar, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
@@ -29,10 +28,6 @@ async function defaultCalendarId(harness: TestHome<Calendar>): Promise<string> {
 }
 
 describe('putResource', () => {
-    beforeAll(() => {
-        rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('a write past the resource ceiling answers 413 and stores nothing', async () => {
         const harness = await makeCalendar();
         const calendarId = await defaultCalendarId(harness);
@@ -148,13 +143,13 @@ describe('putResource', () => {
         const calendarId = await defaultCalendarId(harness);
         await put(harness.instance, calendarId, 'same.ics', vcal(event('same@eigen', 'Same')));
         const stored = await resourceTextOf(harness.instance, calendarId, 'same.ics');
-        const ctag = present(await harness.instance.getCollection(calendarId), 'the collection').ctag;
+        const ctag = ctagOf(harness.instance, calendarId);
         harness.broadcasts.length = 0;
 
         const result = await put(harness.instance, calendarId, 'same.ics', stored);
 
         expect(result).toMatchObject({ ok: true, created: false, unchanged: true });
-        expect(present(await harness.instance.getCollection(calendarId), 'the collection').ctag).toBe(ctag);
+        expect(ctagOf(harness.instance, calendarId)).toBe(ctag);
         expect(harness.broadcasts).toEqual([]);
     });
 

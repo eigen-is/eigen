@@ -7,7 +7,7 @@ import { htmlToPdf } from '../../lib/export/weasyprint';
 import type { SheetSpec } from '../fixtures/sheets-book';
 import { bookOf } from '../fixtures/sheets-book';
 import type { Raster } from '../pdf-test-helpers';
-import { pageCount, pixelAt, rasterize, rasterizer, weasyPrintPython } from '../pdf-test-helpers';
+import { pageCount, pixelAt, rasterize, rasterizer, warmWeasyPrint, weasyPrintPython } from '../pdf-test-helpers';
 import { NO_MEDIA } from '../setup';
 
 // The page margin the export sets, in CSS px, and the points a CSS px prints at.
@@ -34,9 +34,8 @@ const weasyPrint = weasyPrintPython !== null;
 const suite = weasyPrint && rasterizer ? describe : describe.skip;
 
 (weasyPrint ? describe : describe.skip)('sheets PDF — rows print at their stored height', () => {
-    // The first render looks for WeasyPrint, which imports it once more.
     beforeAll(async () => {
-        await htmlToPdf('<p>x</p>');
+        await warmWeasyPrint();
     });
 
     const pdfOf = async (sheet: SheetSpec) => {

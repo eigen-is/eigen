@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
-import { COLLAB_AWARENESS_MESSAGE, COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
+import { COLLAB_AWARENESS_MESSAGE } from '@workspace/lib/constants/collab';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import * as encoding from 'lib0/encoding';
 import * as awarenessProtocol from 'y-protocols/awareness';
@@ -8,7 +8,7 @@ import * as Y from 'yjs';
 import { CollabDocument } from '../../lib/collab/collab-document';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
-import { makeSpyConn } from '../collab-test-helpers';
+import { makeSpyConn, syncFrame, syncUpdateMessage } from '../collab-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 
@@ -16,17 +16,10 @@ import { driveGet, drivePost, getTestContext } from '../setup';
 // the row alone, and an edit the 60 s throttle skipped is stamped at close with its own time.
 
 // A sync frame as a y-websocket client sends it.
-function syncFrame(write: (encoder: encoding.Encoder) => void): Uint8Array {
-    const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-    write(encoder);
-    return encoding.toUint8Array(encoder);
-}
-
 function updateFrame(value: string): Uint8Array {
     const edit = new Y.Doc();
     edit.getMap('modified-touch-test').set('k', value);
-    return syncFrame((encoder) => syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit)));
+    return syncUpdateMessage(edit);
 }
 
 describe('CollabDocument Modified touch', () => {

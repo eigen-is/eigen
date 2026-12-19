@@ -24,14 +24,12 @@ import {
     collectSSE,
     createTeam,
     createTestGuest,
-    createTestUser,
+    freshAddress,
+    freshUser,
     getTestContext,
     present,
     putDraft,
 } from '../setup';
-
-const fresh = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-const freshUser = (name: string) => createTestUser(fresh(name.toLowerCase()), 'testpassword123', name);
 
 let ctx: TestContext;
 let orgId: string;
@@ -45,7 +43,7 @@ let mail: Mail;
 async function makeTeam(members: TestUser[]): Promise<string> {
     const id = await createTeam(ctx, orgId, `Live ${crypto.randomUUID().slice(0, 8)}`);
     for (const user of members) await addMember(ctx, id, user.id);
-    const body: TeamAddress = { address: fresh('live'), mailbox: true, internalOnly: false };
+    const body: TeamAddress = { address: freshAddress('live'), mailbox: true, internalOnly: false };
     expect((await call(ctx.alice.user, 'PUT', `/team/${teamOwnerId(id)}/address`, body)).status).toBe(200);
     return id;
 }

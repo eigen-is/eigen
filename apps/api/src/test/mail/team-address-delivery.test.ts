@@ -27,12 +27,12 @@ import {
     createTeam,
     createTestGuest,
     createTestUser,
+    freshAddress,
+    freshUser,
     getTestContext,
     present,
 } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
-
-const fresh = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
 
 // As eigen-deliver hands a message over, with no login.
 function deliver(to: string, eml: string): Promise<Response> {
@@ -118,7 +118,7 @@ const maildirOf = (teamId: string) => join(getTeamHomePath(teamId), PATHS.MAIL.R
 describe('A team mailbox', () => {
     test("takes a message to the team's address once, and no member's inbox does", async () => {
         const teamId = await makeTeam();
-        const address = fresh('support');
+        const address = freshAddress('support');
         await setAddress(teamId, address, true);
 
         const subject = `For the team ${crypto.randomUUID()}`;
@@ -133,13 +133,13 @@ describe('A team mailbox', () => {
 
     test('starts empty, without the welcome mail a person gets', async () => {
         const teamId = await makeTeam();
-        await setAddress(teamId, fresh('empty'), true);
+        await setAddress(teamId, freshAddress('empty'), true);
         expect(await teamInbox(teamId)).toEqual([]);
     });
 
     test('rings no bell for new mail, and reading it clears none', async () => {
         const teamId = await makeTeam();
-        const address = fresh('quiet');
+        const address = freshAddress('quiet');
         await setAddress(teamId, address, true);
         const subject = `Quiet ${crypto.randomUUID()}`;
 
@@ -159,13 +159,13 @@ describe('A team mailbox', () => {
 
     test("writes from the team's address, also after the address changed", async () => {
         const teamId = await makeTeam();
-        const first = fresh('first');
+        const first = freshAddress('first');
         await setAddress(teamId, first, true);
         const home = await getTeamHome(teamOwnerId(teamId));
         const senderOf = async () => (await home.mail.messageHandleDraft({ subject: 'Answer' })).from?.value[0].address;
         expect(await senderOf()).toBe(first);
 
-        const second = fresh('second');
+        const second = freshAddress('second');
         await setAddress(teamId, second, true);
 
         expect(await senderOf()).toBe(second);
@@ -178,10 +178,10 @@ describe('A team mailbox', () => {
 
     test('writes from the main address, not from an alias', async () => {
         const teamId = await makeTeam();
-        const main = fresh('main');
+        const main = freshAddress('main');
         const db = getAuthDrizzleDb();
         db.insert(mailAddress)
-            .values({ address: fresh('press'), teamId, alias: true })
+            .values({ address: freshAddress('press'), teamId, alias: true })
             .run();
         db.insert(mailAddress).values({ address: main, teamId, mailbox: true }).run();
         const { mail } = await getTeamHome(teamOwnerId(teamId));
@@ -190,7 +190,7 @@ describe('A team mailbox', () => {
 
     test("saves a draft with a crafted From under the team's name, and refuses its send", async () => {
         const teamId = await makeTeam();
-        const address = fresh('answers');
+        const address = freshAddress('answers');
         await setAddress(teamId, address, true);
         const { mail, user } = await getTeamHome(teamOwnerId(teamId));
         const crafted = {
@@ -218,7 +218,7 @@ describe('A team mailbox', () => {
     // Between the write of the row and the close of a Home that was already open.
     test('switched on under an open Home takes mail only once the Home has opened again', async () => {
         const teamId = await makeTeam();
-        const address = fresh('switching');
+        const address = freshAddress('switching');
         await getTeamHome(teamOwnerId(teamId));
         getAuthDrizzleDb().insert(mailAddress).values({ address, teamId, mailbox: true }).run();
         const subject = `Switching ${crypto.randomUUID()}`;
@@ -235,7 +235,7 @@ describe('A team mailbox', () => {
 
     test('keeps each message once when its Home closes under the deliveries', async () => {
         const teamId = await makeTeam();
-        const address = fresh('busy');
+        const address = freshAddress('busy');
         await setAddress(teamId, address, true);
         const subjects = Array.from({ length: 20 }, () => `Busy ${crypto.randomUUID()}`);
         const { mail } = await getTeamHome(teamOwnerId(teamId));
@@ -257,7 +257,7 @@ describe('A team mailbox', () => {
 
     test('refuses a message that reaches it after its Home closed, and writes no file', async () => {
         const teamId = await makeTeam();
-        const address = fresh('late');
+        const address = freshAddress('late');
         await setAddress(teamId, address, true);
         const { mail } = await getTeamHome(teamOwnerId(teamId));
         await evictHome(teamOwnerId(teamId));
@@ -269,7 +269,7 @@ describe('A team mailbox', () => {
 
     test('switched off under an open Home bounces mail at once', async () => {
         const teamId = await makeTeam();
-        const address = fresh('closing');
+        const address = freshAddress('closing');
         await setAddress(teamId, address, true);
         expect(await teamInbox(teamId)).toEqual([]);
         const rows = getAuthDrizzleDb();
@@ -281,7 +281,7 @@ describe('A team mailbox', () => {
 
     test('that is turned off keeps its mail and its size, and shows it when it is turned on again', async () => {
         const teamId = await makeTeam();
-        const address = fresh('paused');
+        const address = freshAddress('paused');
         await setAddress(teamId, address, true);
         const subject = `Kept ${crypto.randomUUID()}`;
         expect((await deliver(address, makeEml(subject))).status).toBe(200);
@@ -297,14 +297,14 @@ describe('A team mailbox', () => {
         await setAddress(teamId, null, false);
         expect(await sizeOf()).toBe(size);
 
-        await setAddress(teamId, fresh('resumed'), true);
+        await setAddress(teamId, freshAddress('resumed'), true);
         expect((await teamInbox(teamId)).map((mail) => mail.subject)).toEqual([subject]);
         expect(await sizeOf()).toBe(size);
     });
 
     test('that is turned off leaves the files it keeps as they are', async () => {
         const teamId = await makeTeam();
-        const address = fresh('untouched');
+        const address = freshAddress('untouched');
         await setAddress(teamId, address, true);
         expect(await teamInbox(teamId)).toEqual([]);
         await setAddress(teamId, address, false);
@@ -324,7 +324,7 @@ describe('A team mailbox', () => {
 
         test('makes no mail folder', async () => {
             const teamId = await makeTeam();
-            await setAddress(teamId, fresh('off'), true);
+            await setAddress(teamId, freshAddress('off'), true);
             process.env['MAIL_ENABLED'] = '0';
             expect((await getTeamHome(teamOwnerId(teamId))).mailAddress).toBe('');
             expect(existsSync(maildirOf(teamId))).toBe(false);
@@ -335,7 +335,7 @@ describe('A team mailbox', () => {
 describe('Delivery to an address that is no team mailbox', () => {
     test("a copy-mode team's address answers 404, and the team gets no mail folder or index", async () => {
         const teamId = await makeTeam();
-        const address = fresh('copies');
+        const address = freshAddress('copies');
         await setAddress(teamId, address, false);
 
         const subject = `Copies ${crypto.randomUUID()}`;
@@ -349,7 +349,7 @@ describe('Delivery to an address that is no team mailbox', () => {
     // As after a sign-up raced the admin's save: the team's row lands beside the account.
     for (const mailbox of [true, false]) {
         test(`an account beside a ${mailbox ? 'team mailbox' : 'copy-mode team'} does not get the team's mail`, async () => {
-            const clash = fresh('clash');
+            const clash = freshAddress('clash');
             const account = await createTestUser(clash, 'testpassword123', 'Clash');
             const teamId = await makeTeam();
             getAuthDrizzleDb().insert(mailAddress).values({ address: clash, teamId, mailbox }).run();
@@ -371,7 +371,7 @@ describe('Delivery to an address that is no team mailbox', () => {
 // Postfix refuses a deactivated person's address at RCPT, but a copy-mode team's mail is expanded to them after that.
 describe('Delivery to a deactivated member', () => {
     test('lands mail Postfix hands over for a deactivated account in its Inbox', async () => {
-        const away = await createTestUser(fresh('away'), 'testpassword123', 'Away');
+        const away = await freshUser('Away');
         const subject = `Team copy ${crypto.randomUUID()}`;
         setDeactivatedAt(away.id, new Date());
         expect((await deliver(away.email, makeEml(subject))).status).toBe(200);
@@ -410,7 +410,7 @@ describe('Calendar mail to a team mailbox', () => {
     beforeAll(async () => {
         const { user } = ctx.alice;
         teamId = await makeTeam();
-        address = fresh('planning');
+        address = freshAddress('planning');
         const owner = teamOwnerId(teamId);
         await call(user, 'PUT', `/team/${owner}/settings`, { calendar: { enabled: true } });
         await setAddress(teamId, address, true);

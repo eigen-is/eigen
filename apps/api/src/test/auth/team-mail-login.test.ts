@@ -19,6 +19,8 @@ import {
     createTeam,
     createTestGuest,
     createTestUser,
+    freshAddress,
+    freshIp,
     getTestContext,
     newDomain,
 } from '../setup';
@@ -33,7 +35,6 @@ describe('Signing a mail app in to a team mailbox', () => {
     let member: TestUser;
     let appPassword: string;
 
-    const freshAddress = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
     const person = (name: string) => createTestUser(freshAddress(name), PASSWORD, name);
 
     async function teammate(name: string): Promise<TestUser> {
@@ -61,11 +62,6 @@ describe('Signing a mail app in to a team mailbox', () => {
     }
 
     const statusOf = async (password: string, login = address) => (await verify(login, password)).status;
-
-    // An IP's count of failures lasts as long as the process, so a test that fills one makes its own.
-    function freshIp(): string {
-        return `2001:db8::${crypto.randomUUID().slice(0, 4)}:${crypto.randomUUID().slice(0, 4)}`;
-    }
 
     restoreEnvAfterEach(['MAIL_ENABLED', 'MAIL_DOMAIN']);
 

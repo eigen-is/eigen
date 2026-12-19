@@ -30,7 +30,7 @@ import {
     findOrFail,
     freshUser,
     getTestContext,
-    openMountMetadata,
+    openMetadataFile,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -327,7 +327,7 @@ describe("Delete user: the home's bucket objects", () => {
     }
 
     function fileKeysOf(metadataPath: string): string[] {
-        const db = openMountMetadata(metadataPath);
+        const db = openMetadataFile(metadataPath);
         try {
             return db
                 .query<{ file: string }, []>("SELECT file FROM paths WHERE type = 'file'")
@@ -341,7 +341,7 @@ describe("Delete user: the home's bucket objects", () => {
     // A copy of the folder `source` whose file rows all name `key`, an object only this copy points at.
     async function copyNaming(source: string, target: string, metadataPath: string, key: string): Promise<void> {
         cpSync(source, target, { recursive: true });
-        const db = openMountMetadata(metadataPath);
+        const db = openMetadataFile(metadataPath);
         try {
             db.run("UPDATE paths SET file = ? WHERE type = 'file'", [key]);
         } finally {

@@ -11,7 +11,6 @@ import { openZip } from '../../lib/core/zip';
 import type { DocumentTransformResponse } from '../../lib/document/transform/protocol';
 import { documentTransformRunner } from '../../lib/document/transform/runner';
 import { EXPORT_CSP } from '../../lib/export/sanitize';
-import { htmlToPdf } from '../../lib/export/weasyprint';
 import { getHome } from '../../lib/home/get-home';
 import {
     buildGoldenDeckScene,
@@ -24,9 +23,9 @@ import {
     seedEigendoc,
 } from '../fixtures/golden-documents';
 import { sheetsDocOf } from '../fixtures/sheets-book';
-import { weasyPrintPython } from '../pdf-test-helpers';
+import { warmWeasyPrint, weasyPrintPython } from '../pdf-test-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, driveGet, drivePost, driveUpload, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { driveGet, drivePost, driveUpload, exportRequest, getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // Response contract of GET /drive/:ownerId/:mountId/file/:pathId/export/:format for
 // eigendoc and eigenslides: content types, filenames, Content-Disposition, and error
@@ -86,17 +85,9 @@ beforeAll(async () => {
     await seedDocumentMedia(hatchedDeck.mount, hatchedDeck.path, GOLDEN_MEDIA_NAME, TEST_PNG_BYTES);
 });
 
-function exportRequest(pathId: string, format: string, signal?: AbortSignal) {
-    return authedRequest(
-        ctx.alice.user.sessionToken,
-        `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/export/${format}`,
-        { signal },
-    );
-}
-
 describe('Eigendoc export route — response contract', () => {
     test('html export serves a standalone document as an attachment', async () => {
-        const res = await exportRequest(docPath.id, 'html');
+        const res = await exportRequest(ctx.alice.user, mountId, docPath.id, 'html');
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
         expect(res.headers.get('content-disposition')).toBe('attachment; filename="Doc Contract.html"');
@@ -116,7 +107,7 @@ describe('Eigendoc export route — response contract', () => {
     });
 
     test('docx export serves a zip workbook with the wordprocessing content type', async () => {
-        const res = await exportRequest(docPath.id, 'docx');
+        const res = await exportRequest(ctx.alice.user, mountId, docPath.id, 'docx');
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe(
             'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -132,7 +123,7 @@ describe('Eigendoc export route — response contract', () => {
     });
 
     test.each(['xlsx', 'pptx'])('an unsupported format, %s, is rejected with 400', async (format) => {
-        const res = await exportRequest(docPath.id, format);
+        const res = await exportRequest(ctx.alice.user, mountId, docPath.id, format);
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('not supported');
     });
@@ -151,7 +142,7 @@ describe('Eigendoc export route — response contract', () => {
             return job;
         });
         try {
-            await exportRequest(docPath.id, 'docx', controller.signal);
+            await exportRequest(ctx.alice.user, mountId, docPath.id, 'docx', { signal: controller.signal });
             expect(await Promise.all(exports)).toEqual([
                 { ok: false, error: expect.objectContaining({ code: 'canceled' }) },
             ]);
@@ -163,7 +154,7 @@ describe('Eigendoc export route — response contract', () => {
 
 describe('Eigenslides export route — response contract', () => {
     test('html export serves a standalone deck as an attachment', async () => {
-        const res = await exportRequest(deckPath.id, 'html');
+        const res = await exportRequest(ctx.alice.user, mountId, deckPath.id, 'html');
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
         expect(res.headers.get('content-disposition')).toBe('attachment; filename="Deck Contract.html"');
@@ -182,7 +173,7 @@ describe('Eigenslides export route — response contract', () => {
     });
 
     test('pptx export serves a presentation with the presentationml content type', async () => {
-        const res = await exportRequest(deckPath.id, 'pptx');
+        const res = await exportRequest(ctx.alice.user, mountId, deckPath.id, 'pptx');
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe(
             'application/vnd.openxmlformats-officedocument.presentationml.presentation',
@@ -203,13 +194,13 @@ describe('Eigenslides export route — response contract', () => {
     });
 
     test('a pptx that draws a fill simpler says so in its summary header', async () => {
-        const res = await exportRequest(hatchedDeckPath.id, 'pptx');
+        const res = await exportRequest(ctx.alice.user, mountId, hatchedDeckPath.id, 'pptx');
         expect(res.status).toBe(200);
         expect(decodeURIComponent(res.headers.get(EXPORT_SUMMARY_HEADER) ?? '')).toBe('1 fill was simplified.');
     });
 
     test('an unsupported format is rejected with 400', async () => {
-        const res = await exportRequest(deckPath.id, 'docx');
+        const res = await exportRequest(ctx.alice.user, mountId, deckPath.id, 'docx');
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('not supported');
     });
@@ -230,7 +221,7 @@ describe('Export route — a plain file wearing an eigen mime', () => {
         );
         expect(spoofed.type).toBe('file');
 
-        const res = await exportRequest(spoofed.id, 'pdf');
+        const res = await exportRequest(ctx.alice.user, mountId, spoofed.id, 'pdf');
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('not supported');
     });
@@ -239,13 +230,12 @@ describe('Export route — a plain file wearing an eigen mime', () => {
 const suite = weasyPrintPython ? describe : describe.skip;
 
 suite('Document export routes — PDF (WeasyPrint end-to-end)', () => {
-    // The first render looks for WeasyPrint, which imports it once more.
     beforeAll(async () => {
-        await htmlToPdf('<p>x</p>');
+        await warmWeasyPrint();
     });
 
     test('eigendoc pdf export serves a rendered PDF as an attachment', async () => {
-        const res = await exportRequest(docPath.id, 'pdf');
+        const res = await exportRequest(ctx.alice.user, mountId, docPath.id, 'pdf');
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe('application/pdf');
         expect(res.headers.get('content-disposition')).toBe('attachment; filename="Doc Contract.pdf"');
@@ -276,7 +266,7 @@ suite('Document export routes — PDF (WeasyPrint end-to-end)', () => {
             content: [{ type: 'paragraph', content: [equation(writeMathml(row, 'Q'), true)] }],
         });
 
-        const res = await exportRequest(path.id, 'pdf');
+        const res = await exportRequest(ctx.alice.user, mountId, path.id, 'pdf');
         expect(res.status).toBe(200);
         const pdf = Buffer.from(await res.arrayBuffer());
         const text = pdf.toString('latin1');
@@ -311,7 +301,7 @@ suite('Document export routes — PDF (WeasyPrint end-to-end)', () => {
         }
         const { mount, path } = await home.drive.resolveFile(mountId, created.id);
         await seedDocumentMedia(mount, path, name, bytes, mimeType);
-        const res = await exportRequest(created.id, 'pdf');
+        const res = await exportRequest(ctx.alice.user, mountId, created.id, 'pdf');
         expect(res.status).toBe(200);
         const pdf = Buffer.from(await res.arrayBuffer()).toString('latin1');
         const images = [...pdf.matchAll(/\/Subtype \/Image(.*?)>>\s*stream/gs)].map(([, image]) => image);
@@ -353,7 +343,7 @@ suite('Document export routes — PDF (WeasyPrint end-to-end)', () => {
     });
 
     test('eigenslides pdf export serves a rendered PDF as an attachment', async () => {
-        const res = await exportRequest(deckPath.id, 'pdf');
+        const res = await exportRequest(ctx.alice.user, mountId, deckPath.id, 'pdf');
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe('application/pdf');
         expect(res.headers.get('content-disposition')).toBe('attachment; filename="Deck Contract.pdf"');

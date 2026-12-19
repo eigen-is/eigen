@@ -1,8 +1,7 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { describe, expect, test } from 'bun:test';
 import type { Calendar } from '../../lib/calendar/calendar';
 import {
-    CALENDAR_TEST_ROOT,
+    ctagOf,
     defaultCalendarId,
     makeCalendar,
     putResource,
@@ -15,11 +14,7 @@ import { breakTransaction } from '../db-test-helpers';
 import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { findOrFail, present } from '../setup';
-
-beforeAll(() => {
-    rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
-});
+import { findOrFail } from '../setup';
 
 describe('a patch that changes nothing', () => {
     // A client's own spelling, which a rewrite through the store must not get a chance to disturb.
@@ -44,7 +39,7 @@ describe('a patch that changes nothing', () => {
         ]);
         await putResource(calendar, calendarId, 'same.ics', body);
         const event = storedEvents(calendar, calendarId)[0];
-        return { calendar, calendarId, event, ctag: (await calendar.getCollection(calendarId))?.ctag };
+        return { calendar, calendarId, event, ctag: ctagOf(calendar, calendarId) };
     };
 
     test('a save restating the stored event leaves the row and the bytes alone', async () => {
@@ -61,7 +56,7 @@ describe('a patch that changes nothing', () => {
         });
 
         expect(saved.etag).toBe(event.etag);
-        expect((await calendar.getCollection(calendarId))?.ctag).toBe(ctag);
+        expect(ctagOf(calendar, calendarId)).toBe(ctag);
         expect(resourceRowOf(calendar, calendarId, 'same.ics').ics).toEqual(row.ics);
     });
 
@@ -70,7 +65,7 @@ describe('a patch that changes nothing', () => {
 
         await calendar.receiveAttendeeStatus(event.id, { email: 'g@example.com' }, 'tentative');
 
-        expect((await calendar.getCollection(calendarId))?.ctag).toBe(ctag);
+        expect(ctagOf(calendar, calendarId)).toBe(ctag);
         expect(storedEvents(calendar, calendarId)[0].etag).toBe(event.etag);
     });
 });
@@ -370,8 +365,8 @@ describe('moveEvent', () => {
         const target = (await calendar.createCalendar({ name: 'Target', color: '#2563eb' })).id;
         const moved = await seriesOf(harness, source, 'move-5@eigen', 'rolled-back.ics');
         const before = resourceRowOf(calendar, source, 'rolled-back.ics');
-        const sourceCtag = present(await calendar.getCollection(source), 'the collection').ctag;
-        const targetCtag = present(await calendar.getCollection(target), 'the collection').ctag;
+        const sourceCtag = ctagOf(calendar, source);
+        const targetCtag = ctagOf(calendar, target);
 
         const restore = breakTransaction(calendar);
         try {
@@ -384,8 +379,8 @@ describe('moveEvent', () => {
 
         expect(resourceRowOf(calendar, source, 'rolled-back.ics')).toEqual(before);
         expect(await calendar.listResources(target)).toHaveLength(0);
-        expect(present(await calendar.getCollection(source), 'the collection').ctag).toBe(sourceCtag);
-        expect(present(await calendar.getCollection(target), 'the collection').ctag).toBe(targetCtag);
+        expect(ctagOf(calendar, source)).toBe(sourceCtag);
+        expect(ctagOf(calendar, target)).toBe(targetCtag);
         expect(await calendar.getDeletedResourcesSince(source, 0)).toEqual([]);
     });
 });

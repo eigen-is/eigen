@@ -2,7 +2,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystem
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { MountConfig, S3Config } from '@workspace/lib/types';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { CONTENT_REINDEX_CAP_SECONDS } from '../../lib/mount/content-reindex-queue';
@@ -19,6 +18,7 @@ import { FakeS3Server } from '../fake-s3-server';
 import {
     createGetLocalDatabase,
     createS3MountConfig,
+    docSchema,
     openFaultMount,
     passStorageDeadline,
     provisionDoc,
@@ -38,9 +38,6 @@ import { getTestContext } from '../setup';
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-slow-download-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'slow-download-doc',
     currentVersion: 1,

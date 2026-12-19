@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { eventLoopTurn } from '../../lib/core';
 import type { Mount } from '../../lib/mount/mount';
@@ -11,9 +10,11 @@ import type { FaultStorage } from '../fault-storage-helpers';
 import {
     countBackingRows,
     createFaultMount,
+    docSchema,
     passPutDeadline,
     pendingUploadCount,
     provisionDoc,
+    readItems,
     SETTLE_BOUND_MS,
     settlesWithin,
     waitFor,
@@ -28,9 +29,6 @@ import {
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-uq-failure-injection-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 // No snapshot config — a close-time version enqueue would just be noise here.
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'uq-chaos-doc',
@@ -39,11 +37,6 @@ const docConfig: DatabaseConfig<typeof docSchema> = {
     synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
 };
-
-// The rows of a document database, read inside one withDatabase call.
-async function readItems(mount: Mount, config: DatabaseConfig<typeof docSchema>, dataDbId: string) {
-    return mount.withDatabase(config, dataDbId, async (managed) => managed.db.select().from(docSchema.items).all());
-}
 
 const createdMounts: Mount[] = [];
 

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { MountInfo, OrgTeam } from '@workspace/lib/types';
+import type { MountInfo } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { TextPreviewResult } from '@workspace/lib/types/preview';
 import { getPublicConfig } from '../../lib/config/server-config';
@@ -8,6 +8,7 @@ import {
     addMember,
     assertJson,
     authedRequest,
+    createTeam,
     driveGet,
     driveGetPermission,
     drivePost,
@@ -43,13 +44,7 @@ describe('Team Drives', () => {
         });
 
         // Create a team
-        const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Drive Test Team', organizationId: orgId }),
-        });
-        const team = await assertJson<OrgTeam>(teamRes);
-        teamId = team.id;
+        teamId = await createTeam(ctx, orgId, 'Drive Test Team');
         teamOwner = teamOwnerId(teamId);
 
         // Add alice to the team
@@ -192,13 +187,7 @@ describe('Team ACL on personal drive', () => {
             body: JSON.stringify({ organizationId: orgId }),
         });
 
-        const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'ACL Test Team', organizationId: orgId }),
-        });
-        const team = await assertJson<OrgTeam>(teamRes);
-        teamId = team.id;
+        teamId = await createTeam(ctx, orgId, 'ACL Test Team');
 
         // Add bob to the team
         await addMember(ctx, teamId, ctx.bob.user.id);
@@ -373,18 +362,13 @@ describe('Redundant ACL filtering', () => {
             body: JSON.stringify({ organizationId: orgId }),
         });
 
-        const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Redundant ACL Team', organizationId: orgId }),
-        });
-        const team = await assertJson<OrgTeam>(teamRes);
-        const tOwner = teamOwnerId(team.id);
+        const redundantTeamId = await createTeam(ctx, orgId, 'Redundant ACL Team');
+        const tOwner = teamOwnerId(redundantTeamId);
 
         // Add alice to the team so she can access the team drive
-        await addMember(ctx, team.id, ctx.alice.user.id);
+        await addMember(ctx, redundantTeamId, ctx.alice.user.id);
 
-        await addTeamMount(ctx.alice.user.sessionToken, team.id);
+        await addTeamMount(ctx.alice.user.sessionToken, redundantTeamId);
 
         const tmRes = await authedRequest(ctx.alice.user.sessionToken, `/drive/${tOwner}/mounts`);
         const teamMounts = await assertJson<MountInfo[]>(tmRes);
@@ -397,7 +381,7 @@ describe('Redundant ACL filtering', () => {
 
         // Set ACL for the SAME team on a path inside team drive (redundant)
         await drivePut(ctx.alice.user.sessionToken, tOwner, teamMountId, `path/${folder.id}/acl`, {
-            add: [{ id: `team_${team.id}`, read: true, write: true }],
+            add: [{ id: `team_${redundantTeamId}`, read: true, write: true }],
             visibility: 'private',
         });
 
@@ -412,12 +396,7 @@ describe('Redundant ACL filtering', () => {
             body: JSON.stringify({ organizationId: orgId }),
         });
 
-        const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Inherited Team ACL', organizationId: orgId }),
-        });
-        const team = await assertJson<OrgTeam>(teamRes);
+        const inheritedTeamId = await createTeam(ctx, orgId, 'Inherited Team ACL');
 
         const parent = await drivePost(
             ctx.alice.user.sessionToken,
@@ -428,7 +407,7 @@ describe('Redundant ACL filtering', () => {
         );
 
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${parent.id}/acl`, {
-            add: [{ id: `team_${team.id}`, read: true, write: true }],
+            add: [{ id: `team_${inheritedTeamId}`, read: true, write: true }],
             visibility: 'private',
         });
 
@@ -441,7 +420,7 @@ describe('Redundant ACL filtering', () => {
         );
 
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${child.id}/acl`, {
-            add: [{ id: `team_${team.id}`, read: true, write: false }],
+            add: [{ id: `team_${inheritedTeamId}`, read: true, write: false }],
             visibility: 'private',
         });
 
@@ -504,13 +483,7 @@ describe('Team Drive Security Edge Cases', () => {
             body: JSON.stringify({ organizationId: orgId }),
         });
 
-        const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Security Test Team', organizationId: orgId }),
-        });
-        const team = await assertJson<OrgTeam>(teamRes);
-        teamId = team.id;
+        teamId = await createTeam(ctx, orgId, 'Security Test Team');
         teamOwner = teamOwnerId(teamId);
 
         // Add alice and bob to team
@@ -632,20 +605,10 @@ describe('Cross-Team Access Edge Cases', () => {
         });
 
         // Create two teams
-        const team1Res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Cross Team 1', organizationId: orgId }),
-        });
-        team1Id = (await assertJson<OrgTeam>(team1Res)).id;
+        team1Id = await createTeam(ctx, orgId, 'Cross Team 1');
         team1Owner = teamOwnerId(team1Id);
 
-        const team2Res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Cross Team 2', organizationId: orgId }),
-        });
-        team2Id = (await assertJson<OrgTeam>(team2Res)).id;
+        team2Id = await createTeam(ctx, orgId, 'Cross Team 2');
         team2Owner = teamOwnerId(team2Id);
 
         // Add alice to both teams, bob only to team1, charlie only to team2
@@ -855,12 +818,7 @@ describe('Team ACL Edge Cases with Personal Drives', () => {
             body: JSON.stringify({ organizationId: orgId }),
         });
 
-        const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'ACL Edge Team', organizationId: orgId }),
-        });
-        teamId = (await assertJson<OrgTeam>(teamRes)).id;
+        teamId = await createTeam(ctx, orgId, 'ACL Edge Team');
 
         // Add bob and charlie to team
         await addMember(ctx, teamId, ctx.bob.user.id);
@@ -1041,12 +999,7 @@ describe('Team ACL Edge Cases with Personal Drives', () => {
 
         test('team additive model: multiple teams with overlapping permissions', async () => {
             // Create second team
-            const team2Res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Additive Team 2', organizationId: orgId }),
-            });
-            const team2Id = (await assertJson<OrgTeam>(team2Res)).id;
+            const team2Id = await createTeam(ctx, orgId, 'Additive Team 2');
 
             // Add Charlie to second team
             await addMember(ctx, team2Id, ctx.charlie.user.id);

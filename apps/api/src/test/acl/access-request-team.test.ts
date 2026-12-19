@@ -1,10 +1,10 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { Notification } from '@workspace/lib/types/notification';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { eventLoopTurn } from '../../lib/core';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
-import * as mailer from '../../lib/mailer/mailer';
+import { catchMail } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -86,15 +86,6 @@ async function requestSettled(): Promise<void> {
     await eventLoopTurn();
 }
 
-function catchMail() {
-    const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-    spy.mockClear();
-    return {
-        spy,
-        to: (user: TestUser) => spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === user.email)),
-    };
-}
-
 describe('An access request on a team drive', () => {
     test('a team without the setting notifies and mails every member', async () => {
         const settings = await assertJson<Record<string, unknown>>(
@@ -106,15 +97,17 @@ describe('An access request on a team drive', () => {
         const doc = await createTeamDoc('team-request-on');
         expect((await requestAccess(doc.id, ctx.bob.user)).status).toBe(200);
         // The mails go out after the rows, so they mark the fan-out done.
-        await eventually(async () => (to(ctx.alice.user).length && to(ctx.charlie.user).length ? true : undefined));
+        await eventually(async () =>
+            to(ctx.alice.user.email).length && to(ctx.charlie.user.email).length ? true : undefined,
+        );
 
         const tag = tagFor(doc.id, ctx.bob.user);
         expect(await rowsTagged(ctx.alice.user, tag)).toHaveLength(1);
         expect(await rowsTagged(ctx.charlie.user, tag)).toHaveLength(1);
         expect(await rowsTagged(ctx.bob.user, tag)).toHaveLength(0);
-        expect(to(ctx.alice.user)).toHaveLength(1);
-        expect(to(ctx.charlie.user)).toHaveLength(1);
-        expect(to(ctx.bob.user)).toHaveLength(0);
+        expect(to(ctx.alice.user.email)).toHaveLength(1);
+        expect(to(ctx.charlie.user.email)).toHaveLength(1);
+        expect(to(ctx.bob.user.email)).toHaveLength(0);
         spy.mockRestore();
     });
 
@@ -122,13 +115,13 @@ describe('An access request on a team drive', () => {
         const { spy, to } = catchMail();
         const doc = await createTeamDoc('team-request-self');
         await requestAccess(doc.id, ctx.alice.user);
-        await eventually(async () => (to(ctx.charlie.user).length ? true : undefined));
+        await eventually(async () => (to(ctx.charlie.user.email).length ? true : undefined));
 
         const tag = tagFor(doc.id, ctx.alice.user);
         expect(await rowsTagged(ctx.alice.user, tag)).toHaveLength(0);
         expect(await rowsTagged(ctx.charlie.user, tag)).toHaveLength(1);
-        expect(to(ctx.alice.user)).toHaveLength(0);
-        expect(to(ctx.charlie.user)).toHaveLength(1);
+        expect(to(ctx.alice.user.email)).toHaveLength(0);
+        expect(to(ctx.charlie.user.email)).toHaveLength(1);
         spy.mockRestore();
     });
 
@@ -142,11 +135,13 @@ describe('An access request on a team drive', () => {
         });
         const doc = await createTeamDoc('team-request-retry');
         await requestAccess(doc.id, ctx.bob.user);
-        await eventually(async () => (to(ctx.alice.user).length && to(ctx.charlie.user).length ? true : undefined));
+        await eventually(async () =>
+            to(ctx.alice.user.email).length && to(ctx.charlie.user.email).length ? true : undefined,
+        );
         await requestAccess(doc.id, ctx.bob.user);
 
-        await eventually(async () => (to(ctx.alice.user).length === 2 ? true : undefined), "Alice's retry");
-        expect(to(ctx.charlie.user)).toHaveLength(1);
+        await eventually(async () => (to(ctx.alice.user.email).length === 2 ? true : undefined), "Alice's retry");
+        expect(to(ctx.charlie.user.email)).toHaveLength(1);
         spy.mockRestore();
     });
 

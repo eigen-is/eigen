@@ -27,10 +27,11 @@ describe('WebDAV MOVE/COPY', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
-        ({ href: baseHref, path: runPath } = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId));
-        const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(mountId, runPath);
-        if (!folder) throw new Error('expected the run folder');
-        runFolderId = folder.id;
+        ({
+            href: baseHref,
+            path: runPath,
+            id: runFolderId,
+        } = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId));
     });
 
     test('MOVE renames in place', async () => {

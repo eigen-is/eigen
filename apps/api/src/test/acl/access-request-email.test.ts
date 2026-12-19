@@ -8,7 +8,7 @@ import { getPublicConfig } from '../../lib/config/server-config';
 import { eventLoopTurn } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
-import * as mailer from '../../lib/mailer/mailer';
+import { catchMail } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -67,28 +67,21 @@ async function requestSettled(): Promise<void> {
     await eventLoopTurn();
 }
 
-// sendMail stubbed; `toAlice()` lists the mails it was handed for Alice.
-function catchMail() {
-    const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-    spy.mockClear();
-    return {
-        spy,
-        toAlice: () => spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === ctx.alice.user.email)),
-    };
-}
-
 describe('Access-request email', () => {
     // The server settings outlive a test, so each starts from and leaves the default.
     beforeEach(() => setToggle(true));
     afterEach(() => setToggle(true));
 
     test('emails owner when toggle on', async () => {
-        const { spy, toAlice } = catchMail();
+        const { spy, to } = catchMail();
 
         const doc = await createDoc('access-request-on');
         await requestAccess(doc.id, { message: 'Please' });
 
-        const calls = await eventually(async () => (toAlice().length > 0 ? toAlice() : undefined), 'the mail');
+        const calls = await eventually(
+            async () => (to(ctx.alice.user.email).length > 0 ? to(ctx.alice.user.email) : undefined),
+            'the mail',
+        );
         expect(calls.length).toBe(1);
         expect(calls[0][0].subject).toContain(ctx.bob.user.name);
         expect(calls[0][0].html).toContain('Please');
@@ -108,7 +101,7 @@ describe('Access-request email', () => {
     test.each(['doc', 'chat'])(
         'a request for a part of a %s asks for all of it, which is what the owner can share',
         async (type) => {
-            const { spy, toAlice } = catchMail();
+            const { spy, to } = catchMail();
             const { sessionToken, id } = ctx.alice.user;
             const name = `access-request-part-${type}`;
             const whole = await drivePost(sessionToken, id, aliceMountId, `folder/${aliceRootId}/create/${type}`, {
@@ -117,7 +110,10 @@ describe('Access-request email', () => {
             const parts = await driveGetList(sessionToken, id, aliceMountId, `folder/${whole.id}`);
             await requestAccess(present(parts[0], 'a part').id);
 
-            await eventually(async () => (toAlice().length > 0 ? toAlice() : undefined), 'the mail');
+            await eventually(
+                async () => (to(ctx.alice.user.email).length > 0 ? to(ctx.alice.user.email) : undefined),
+                'the mail',
+            );
             spy.mockRestore();
             const notifs = await assertJson<Notification[]>(await authedRequest(sessionToken, `/notifications/${id}`));
             const asked = notifs.find(
@@ -128,7 +124,7 @@ describe('Access-request email', () => {
     );
 
     test('still mails the owner when their home refuses the notification', async () => {
-        const { spy, toAlice } = catchMail();
+        const { spy, to } = catchMail();
         const refusal = spyOn(await getHome(ctx.alice.user.id), 'notify').mockImplementation(() => {
             throw new Error('This home refuses the notification');
         });
@@ -137,9 +133,12 @@ describe('Access-request email', () => {
             const doc = await createDoc('access-request-refused-bell');
             await requestAccess(doc.id);
 
-            expect(await eventually(async () => (toAlice().length ? toAlice() : undefined), 'the mail')).toHaveLength(
-                1,
-            );
+            expect(
+                await eventually(
+                    async () => (to(ctx.alice.user.email).length ? to(ctx.alice.user.email) : undefined),
+                    'the mail',
+                ),
+            ).toHaveLength(1);
             const logged = errors.mock.calls.map((call) => String(call[0]));
             expect(logged.some((line) => line.includes(`notification to ${ctx.alice.user.id}`))).toBe(true);
         } finally {
@@ -151,7 +150,7 @@ describe('Access-request email', () => {
 
     // The notification folds a repeat on its tag; the mail must not go out once per click either.
     test('a repeated request mails the owner once, while a request for another file still mails', async () => {
-        const { spy, toAlice } = catchMail();
+        const { spy, to } = catchMail();
 
         const doc = await createDoc('access-request-repeat');
         const other = await createDoc('access-request-repeat-other');
@@ -159,13 +158,16 @@ describe('Access-request email', () => {
         await requestAccess(other.id);
 
         expect(
-            await eventually(async () => (toAlice().length >= 2 ? toAlice() : undefined), 'both mails'),
+            await eventually(
+                async () => (to(ctx.alice.user.email).length >= 2 ? to(ctx.alice.user.email) : undefined),
+                'both mails',
+            ),
         ).toHaveLength(2);
         spy.mockRestore();
     });
 
     test('a failed send leaves the next request free to mail again', async () => {
-        const { spy, toAlice } = catchMail();
+        const { spy, to } = catchMail();
         spy.mockResolvedValueOnce(false);
 
         const doc = await createDoc('access-request-failed-send');
@@ -174,24 +176,24 @@ describe('Access-request email', () => {
             await requestSettled();
         }
 
-        expect(toAlice().length).toBe(2);
+        expect(to(ctx.alice.user.email).length).toBe(2);
         spy.mockRestore();
     });
 
     test('does not email when toggle off', async () => {
         await setToggle(false);
-        const { spy, toAlice } = catchMail();
+        const { spy, to } = catchMail();
 
         const doc = await createDoc('access-request-off');
         await requestAccess(doc.id);
         await requestSettled();
 
-        expect(toAlice().length).toBe(0);
+        expect(to(ctx.alice.user.email).length).toBe(0);
         spy.mockRestore();
     });
 
     test('a missing or trashed path answers 200 and notifies and mails nobody', async () => {
-        const { spy, toAlice } = catchMail();
+        const { spy, to } = catchMail();
         const doc = await createDoc('access-request-trashed');
         await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [doc.id]);
 
@@ -199,7 +201,7 @@ describe('Access-request email', () => {
         expect((await requestAccess(doc.id)).status).toBe(200);
         await requestSettled();
 
-        expect(toAlice().length).toBe(0);
+        expect(to(ctx.alice.user.email).length).toBe(0);
         const notifs = await assertJson<Notification[]>(
             await authedRequest(ctx.alice.user.sessionToken, `/notifications/${ctx.alice.user.id}`),
         );

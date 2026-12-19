@@ -18,6 +18,7 @@ import { MAX_SYNC_STEP_1_BYTES } from '../../lib/collab/collab-document';
 import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home/get-home';
+import { syncFrame } from '../collab-test-helpers';
 import { waitFor } from '../fault-storage-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -162,13 +163,6 @@ async function newPublicDoc(): Promise<DrivePath> {
 // A copy on a plain ArrayBuffer, which is what WebSocket.send takes.
 function frameOf(encoder: encoding.Encoder): Uint8Array<ArrayBuffer> {
     return new Uint8Array(encoding.toUint8Array(encoder));
-}
-
-function syncFrame(write: (encoder: encoding.Encoder) => void): Uint8Array<ArrayBuffer> {
-    const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-    write(encoder);
-    return frameOf(encoder);
 }
 
 // What a client that holds nothing sends, so the answer is the whole document.

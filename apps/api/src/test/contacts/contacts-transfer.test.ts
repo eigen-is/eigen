@@ -1,5 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { describe, expect, test } from 'bun:test';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { eq } from 'drizzle-orm';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
@@ -7,7 +6,7 @@ import * as contactsSchema from '../../lib/contacts/schema';
 import { VCARD_IMPORT_MAX_CARDS } from '../../lib/core/transfer';
 import { getHome } from '../../lib/home';
 import { parseVCard, splitVCards } from '../../lib/vcard';
-import { CONTACTS_TEST_ROOT, makeContacts, stageAvatar, validContact } from '../contacts-test-helpers';
+import { makeContacts, stageAvatar, validContact } from '../contacts-test-helpers';
 import { waitFor } from '../fault-storage-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { freshUser, getTestContext, present } from '../setup';
@@ -44,10 +43,6 @@ const card40 = (fn: string, email: string, uid: string) =>
     ].join('\n')}\n`;
 
 describe('Contacts export', () => {
-    beforeAll(() => {
-        rmSync(CONTACTS_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('export of two ids returns two cards in id order, FN and PHOTO preserved', async () => {
         const { instance: contacts } = await makeContacts();
         const staged = await stageAvatar(contacts);

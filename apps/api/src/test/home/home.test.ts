@@ -65,13 +65,7 @@ describe('home: my-teams', () => {
         });
 
         // Create a team
-        const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Test Team', organizationId: orgId }),
-        });
-        const teamData = await assertJson<{ id: string }>(teamRes);
-        teamId = teamData.id;
+        teamId = await createTeam(ctx, orgId, 'Test Team');
 
         // Add alice and bob to team
         await addMember(ctx, teamId, ctx.alice.user.id);

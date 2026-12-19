@@ -3,8 +3,6 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Sharp } from 'sharp';
 import sharp from 'sharp';
-import type { DatabaseConfig, SchemaType } from '../../lib/core';
-import { ManagedDatabase } from '../../lib/core';
 import { MAX_DECOMPRESSED_BYTES } from '../../lib/core/zip';
 import type { ExportMedia } from '../../lib/document/transform/protocol';
 import { collectExportMedia } from '../../lib/export/media';
@@ -12,21 +10,11 @@ import { Mount } from '../../lib/mount/mount';
 import * as previewCache from '../../lib/preview/preview-cache';
 import { SVG_INLINE_MAX_BYTES } from '../../lib/preview/svg-media-inline';
 import * as thumbnails from '../../lib/shared/thumbnails';
+import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 
 const dir = join(import.meta.dir, `../../../../../data-test/test-export-media-${crypto.randomUUID()}`);
-
-function createGetLocalDatabase(baseDir: string) {
-    return async <S extends SchemaType>(
-        config: DatabaseConfig<S>,
-        relativePath: string,
-    ): Promise<ManagedDatabase<S>> => {
-        const db = new ManagedDatabase(config, join(baseDir, relativePath));
-        await db.open(0);
-        return db;
-    };
-}
 
 // Fully transparent, so a JPEG's black would show in the first pixel.
 const clear = () =>

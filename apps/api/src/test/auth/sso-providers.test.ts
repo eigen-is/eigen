@@ -16,12 +16,12 @@ import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
-    authedRequest,
     createTestUser,
     extractSessionToken,
     freshUser,
     getTestContext,
     hasSession,
+    sendJson,
 } from '../setup';
 import {
     LOGIN_PAGE,
@@ -47,13 +47,6 @@ function input(domain: string, issuer = SSO_STUB_ORIGIN): SsoProviderInput {
     return { domain, issuer, clientId: 'eigen', clientSecret: SECRET };
 }
 
-function send(sessionToken: string, method: string, path: string, body?: object): Promise<Response> {
-    return authedRequest(sessionToken, path, {
-        method,
-        ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
-    });
-}
-
 function unreadable(issuer: string): string {
     return `Eigen could not read the login system's settings at ${issuer}/.well-known/openid-configuration: `;
 }
@@ -71,7 +64,7 @@ describe('the owner routes for sign-in providers', () => {
     let stub: ReturnType<typeof Bun.serve>;
 
     const owner = (method: string, path: string, body?: object) =>
-        send(ctx.alice.user.sessionToken, method, path, body);
+        sendJson(ctx.alice.user.sessionToken, method, path, body);
 
     async function add(domain: string): Promise<SsoProvider> {
         return assertJson<SsoProvider>(await owner('POST', PROVIDERS, input(domain)));
@@ -133,7 +126,7 @@ describe('the owner routes for sign-in providers', () => {
                 ['GET', `${PROVIDERS}/sso-x-com/dns-record`, undefined],
                 ['POST', `${PROVIDERS}/sso-x-com/dns-record/check`],
             ] as const) {
-                const res = await send(caller.sessionToken, method, path, body);
+                const res = await sendJson(caller.sessionToken, method, path, body);
                 expect({ method, path, status: res.status }).toEqual({ method, path, status: 403 });
             }
         }
@@ -347,7 +340,7 @@ describe('the owner routes for sign-in providers', () => {
         const piaProfile = { sub: crypto.randomUUID(), email: pia.email, name: 'Pia' };
         expect(refusal(await signInAs(providerId, piaProfile))).toBe('account not linked');
 
-        expect((await send(admin.sessionToken, 'PUT', MARK, { userIds: [pia.id, pim.id] })).status).toBe(200);
+        expect((await sendJson(admin.sessionToken, 'PUT', MARK, { userIds: [pia.id, pim.id] })).status).toBe(200);
         expect([marked(pia.id), marked(pim.id)]).toEqual([true, true]);
         expect((await signInAs(providerId, piaProfile)).headers.get('location')).toBe(LOGIN_PAGE);
         expect(loginsOf(pia.id).map((login) => login.providerId)).toContain(providerId);
@@ -355,7 +348,7 @@ describe('the owner routes for sign-in providers', () => {
         const pat = await createTestUser(`pat-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pat');
         expect((await owner('PUT', MARK, { userIds: [pat.id] })).status).toBe(200);
         expect(marked(pat.id)).toBe(true);
-        expect((await send(ctx.bob.user.sessionToken, 'PUT', MARK, { userIds: [pat.id] })).status).toBe(403);
+        expect((await sendJson(ctx.bob.user.sessionToken, 'PUT', MARK, { userIds: [pat.id] })).status).toBe(403);
 
         const marks = () =>
             getAuthDrizzleDb().select({ id: userSchema.id, marked: userSchema.emailVerified }).from(userSchema).all();
