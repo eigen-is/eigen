@@ -17,7 +17,7 @@ Link a cell to a web page, to a range of cells, or to another sheet tab in the s
 3. In **Display text**, type what the cell should show. Left empty, the cell shows the address.
 4. Pick where the link goes from **Link type**:
    - **Webpages**: type the address in **Link address**.
-   - **Cell range**: select the cells on the grid, or type a range such as `Sheet1!A1:C8`, and click **Select**.
+   - **Cell range**: the **Select cell range** box opens at once. Select the cells on the grid, or type a range such as `Sheet1!A1:C8`, and click **Select**. Back in the dialog, you can change the range in the **Cell range** field, or click the grid button beside it to pick again.
    - **Sheet**: choose a tab from the **Worksheet** list.
 5. Click **Apply**.
 
