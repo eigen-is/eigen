@@ -1,13 +1,13 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import ICAL from 'ical.js';
 import type { Calendar } from '../../lib/calendar/calendar';
 import { getHome } from '../../lib/home/get-home';
 import { parseIcs, parseResource, serializeEventForImip } from '../../lib/ical';
 import type { OutboundMail } from '../../lib/mailer/mailer';
-import * as mailer from '../../lib/mailer/mailer';
 import { davRequest } from '../dav-test-helpers';
 import { VTIMEZONE_NEW_YORK, vcal, veventOf } from '../ics-test-helpers';
+import { mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
@@ -56,17 +56,6 @@ function timeOf(component: ICAL.Component, name: string): ICAL.Time {
     const value = component.getFirstPropertyValue(name);
     if (!(value instanceof ICAL.Time)) throw new Error(`${name} is not a time: ${value}`);
     return value;
-}
-
-// Runs `run` with every mail caught instead of sent; `sent` reads what was caught so far.
-async function mailing<T>(run: (sent: () => OutboundMail[]) => Promise<T>): Promise<T> {
-    const mail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-    mail.mockClear();
-    try {
-        return await run(() => mail.mock.calls.map(([sent]) => sent));
-    } finally {
-        mail.mockRestore();
-    }
 }
 
 const untilMailed = (sent: () => OutboundMail[], address: string) =>

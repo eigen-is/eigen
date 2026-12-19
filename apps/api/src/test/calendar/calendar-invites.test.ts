@@ -15,6 +15,7 @@ import { buildMailOptions } from '../../lib/mailer/mailer';
 import { ctagOf, eventsUrl, receiveMailed, resourceTextOf } from '../calendar-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import { mailing, mailsTo } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -54,20 +55,6 @@ beforeAll(async () => {
     [alice, bob, charlie] = [ctx.alice.user, ctx.bob.user, ctx.charlie.user];
     [aliceCalendarId, bobCalendarId] = [await defaultCalendarOf(alice), await defaultCalendarOf(bob)];
 });
-
-// Runs `run` with every mail caught instead of sent; `sent` reads what was caught so far.
-async function mailing<T>(run: (sent: () => OutboundMail[]) => Promise<T>): Promise<T> {
-    const mail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-    mail.mockClear();
-    try {
-        return await run(() => mail.mock.calls.map(([sent]) => sent));
-    } finally {
-        mail.mockRestore();
-    }
-}
-
-const mailsTo = (sent: () => OutboundMail[], address: string) =>
-    sent().filter((mail) => mail.to.some((to) => to.address === address));
 
 // Bob's answer to the copy he holds.
 const answerAsBob = (copyId: string, body: object) =>

@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 import type { Notification } from '@workspace/lib/types/notification';
 import { getHome } from '../../lib/home';
 import { drainHomeDeliveries, pushToHomes } from '../../lib/home/home-relay';
-import * as mailer from '../../lib/mailer/mailer';
+import { catchMail } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -35,13 +35,6 @@ async function setEmailToggle(key: 'guestOnAclAdd' | 'userOnAclAdd', value: bool
         body: JSON.stringify({ notifications: { email: { [key]: value } } }),
     });
     expect(res.status).toBe(200);
-}
-
-// sendMail stubbed; `to(address)` lists the mails it was handed for that address.
-function catchMail() {
-    const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-    spy.mockClear();
-    return { spy, to: (address: string) => spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === address)) };
 }
 
 async function createDoc(name: string): Promise<{ id: string }> {
