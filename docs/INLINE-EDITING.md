@@ -44,7 +44,7 @@ There is no auto-save: the file changes on disk only when the user saves. `use-e
 
 - `Mod+S` saves and stays in edit mode. The toolbar's Save runs the same save, then returns to view mode.
 - A `LeaveGuard` asks while the buffer is unsaved before any navigation, the **‹ Files** back and a sidebar link alike, and before a reload or a closed tab.
-- `confirmClose` gates Cancel, which leaves edit mode without navigating, behind a discard dialog when the buffer is dirty, and passes straight through when it is clean.
+- Cancel leaves edit mode without navigating. While the buffer is unsaved it asks "Discard changes?" first (`cancel` from `useEditorSave`), and when it is clean it leaves at once.
 - A conflict response opens `ConflictDialog`.
 
 ## The editor hosts the find bar
