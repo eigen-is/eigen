@@ -77,9 +77,12 @@ async function mount(rules: Record<string, ValidationRecord> = {}, cells?: Sheet
         // A button of one option's row.
         clickAt: (row: number, name: string) => press(button(name, optionRows()[row])),
         tick: (label: string) => press(field(label)),
+        // Radix gives the focus back to the swatch a task after its palette is gone, as a person's next press would.
+        // A palette opened before that closes again, as the focus leaves it.
         pickColor: async (label: string, color: string) => {
             await press(button(label));
             await act(async () => document.querySelector<HTMLElement>(`[title="${color}"]`)?.click());
+            await act(() => new Promise((resolve) => setTimeout(resolve)));
         },
         options: () => optionRows().map((row) => row.querySelector('input')?.value),
         optionError: (row: number) => optionRows()[row].querySelector('[data-slot="field-error"]')?.textContent,
