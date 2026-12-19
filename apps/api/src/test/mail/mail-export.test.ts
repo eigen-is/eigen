@@ -15,7 +15,17 @@ import { STALL_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
 import { boxDir, mailboxRows, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { addMember, app, authedRequest, call, createTeam, freshAddress, freshUser, getTestContext } from '../setup';
+import {
+    addMember,
+    app,
+    authedRequest,
+    call,
+    createTeam,
+    freshAddress,
+    freshUser,
+    getTestContext,
+    removeMember,
+} from '../setup';
 import { eventually, present } from '../wait-test-helpers';
 
 const STANDARD_DIRS = ['', '.Sent', '.Drafts', '.Trash', '.Junk', '.Archive'];
@@ -479,12 +489,7 @@ describe('a download and its access', () => {
         const { teamId, ownerId, address } = await teamMailbox(member);
         const ids = [];
         for (const body of BODIES) ids.push(await deliver(address, makeEml('Team', { body })));
-        const remove = () =>
-            call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', {
-                teamId,
-                userId: member.id,
-                organizationId: getPublicConfig().orgId,
-            });
+        const remove = () => removeMember(ctx, teamId, member.id);
         const seen = onFirstMessage(ids, remove);
         const { sent, error } = await readUntilFailed(await download(member, ownerId));
         expect(error).toMatchObject({ status: 403, message: 'Not a member of this team' });

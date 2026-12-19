@@ -10,13 +10,14 @@ import {
     driveGet,
     drivePut,
     driveUpload,
+    firstMountId,
     getTestContext,
     setMaxUploadSizeMB,
     TEST_PNG_BYTES,
 } from '../setup';
 import { eventually, present } from '../wait-test-helpers';
 import type { RunFolder } from './setup';
-import { getDefaultMountId, runFolder, webdavRequest, whenAllFindMissing } from './setup';
+import { runFolder, webdavRequest, whenAllFindMissing } from './setup';
 
 describe('WebDAV GET/HEAD', () => {
     let ctx: TestContext;
@@ -27,7 +28,7 @@ describe('WebDAV GET/HEAD', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
 
         const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
         const file = new File([testFileContent], 'webdav-test.txt', { type: 'text/plain' });
@@ -96,7 +97,7 @@ describe('WebDAV PUT', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         run = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId);
     });
 
@@ -377,7 +378,7 @@ describe('WebDAV hidden names', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
+        const mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         baseHref = (await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId)).href;
     });
 
@@ -409,7 +410,7 @@ describe('WebDAV PUT thumbnails', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         run = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId);
     });
 
@@ -490,7 +491,7 @@ describe('WebDAV GET security headers', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         run = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId);
     });
 

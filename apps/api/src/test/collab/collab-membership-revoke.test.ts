@@ -25,7 +25,6 @@ import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
-    assertJson,
     authedRequest,
     createTeam,
     createTestGuest,
@@ -36,6 +35,7 @@ import {
     firstMountId,
     getTestContext,
     listenOnPort,
+    removeMember,
     stopListening,
 } from '../setup';
 import { eventually } from '../wait-test-helpers';
@@ -179,23 +179,13 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const staysSocket = await openSocket(stays, owner.id, mountId, docId);
         const directSocket = await openSocket(direct, owner.id, mountId, docId);
 
-        const first = await post('/auth/organization/remove-team-member', {
-            teamId,
-            userId: removed.id,
-            organizationId: orgId,
-        });
-        expect(first.status).toBe(200);
+        await removeMember(ctx, teamId, removed.id);
         await tick();
         expect(await removedSocket.closed).toEqual(REVOKED);
         await expectStillReceiving(staysSocket, owner.id, mountId, docId);
 
         // Still read through the entry that names them.
-        const second = await post('/auth/organization/remove-team-member', {
-            teamId,
-            userId: direct.id,
-            organizationId: orgId,
-        });
-        expect(second.status).toBe(200);
+        await removeMember(ctx, teamId, direct.id);
         await tick();
         await expectStillReceiving(directSocket, owner.id, mountId, docId);
         await expectStillReceiving(staysSocket, owner.id, mountId, docId);
@@ -215,9 +205,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const removedSocket = await openSocket(removed, ownerId, mountId, doc.id);
         const staysSocket = await openSocket(stays, ownerId, mountId, doc.id);
 
-        await assertJson(
-            await post('/auth/organization/remove-team-member', { teamId, userId: removed.id, organizationId: orgId }),
-        );
+        await removeMember(ctx, teamId, removed.id);
         await tick();
 
         expect(await removedSocket.closed).toEqual(REVOKED);
@@ -327,9 +315,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const removedSocket = await openSocket(removed, owner.id, mountId, doc.id);
         const ownerSocket = await openSocket(owner, owner.id, mountId, doc.id);
 
-        await assertJson(
-            await post('/auth/organization/remove-team-member', { teamId, userId: removed.id, organizationId: orgId }),
-        );
+        await removeMember(ctx, teamId, removed.id);
         await tick();
 
         expect(await removedSocket.closed).toEqual(REVOKED);
@@ -623,12 +609,7 @@ describe('an open that is still loading the document', () => {
         const doc = await docSharedWith(ctx.alice.user, teamId);
 
         const socket = await revokeDuringLoad(removed, doc, syncStep1Frame(), async () => {
-            const res = await post('/auth/organization/remove-team-member', {
-                teamId,
-                userId: removed.id,
-                organizationId: orgId,
-            });
-            expect(res.status).toBe(200);
+            await removeMember(ctx, teamId, removed.id);
         });
 
         expect(contentFrames(socket)).toEqual([]);

@@ -469,7 +469,7 @@ describe('write-behind upload pipeline', () => {
     });
 });
 
-describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery', () => {
+describe("the freshest bytes survive a copy, a data-dir move and a restart's temp sweep", () => {
     test('copying a doc container with a pending (un-acked) data.db upload copies the fresh staged bytes, not the stale storage object', async () => {
         const { mount, fault } = await createS3Mount('copy-pending');
         await mount.init();
@@ -902,7 +902,7 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
     });
 });
 
-describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-timer race, PUT timeout)', () => {
+describe("a hung reindex or PUT never stalls a mount's close or its upload queue", () => {
     // closeAllDatabases must await the reindex drain before its close sweep. A late
     // extract reads a doc DB with mount.withDatabase, which leaves it open for the idle close; if
     // teardown returns before that open, the DB lands in the cache after the sweep and leaks forever.

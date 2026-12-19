@@ -32,6 +32,7 @@ import {
     getTestContext,
     hasSession,
     newDomain,
+    removeMember,
     signsIn,
 } from '../setup';
 import {
@@ -414,8 +415,7 @@ describe('ending access to a team mailbox kicks its address', () => {
     });
 
     test('removing a member, once the row is gone, and adding one kicks nothing', async () => {
-        const body = { teamId, userId: mia.id, organizationId: getPublicConfig().orgId };
-        await assertJson(await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', body));
+        await removeMember(ctx, teamId, mia.id);
         expect(masks()).toEqual([mailbox]);
         expect(kicks[0]?.seen).toBe(false);
         kicks = [];
@@ -426,8 +426,7 @@ describe('ending access to a team mailbox kicks its address', () => {
     test('removing a member of a team on copies kicks nothing', async () => {
         await setAddress({ address: mailbox, mailbox: false, internalOnly: false });
         kicks = [];
-        const body = { teamId, userId: mia.id, organizationId: getPublicConfig().orgId };
-        await assertJson(await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', body));
+        await removeMember(ctx, teamId, mia.id);
         expect(kicks).toEqual([]);
     });
 

@@ -3346,8 +3346,7 @@ describe('Drive', () => {
         });
 
         test('non-member gets 403 on team mount list', async () => {
-            // Regression for the previously-unguarded SharedDrive.listMounts(): a non-member must
-            // not be able to enumerate a team's mounts (ids, names, storage types, byte counts).
+            // A non-member must not enumerate a team's mounts: their ids, names, storage types and sizes.
             const res = await authedRequest(ctx.bob.user.sessionToken, `/drive/${teamOwner}/mounts`);
             expect(res.status).toBe(403);
         });

@@ -2,8 +2,8 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { getHome } from '../../lib/home';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext } from '../setup';
-import { driveGet, drivePost, getTestContext } from '../setup';
-import { getDefaultMountId, webdavRequest } from './setup';
+import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
+import { webdavRequest } from './setup';
 
 describe('WebDAV resource PROPFIND', () => {
     let ctx: TestContext;
@@ -11,7 +11,7 @@ describe('WebDAV resource PROPFIND', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
     });
 
     test('Depth 1 lists every lock on the row of its own child, with many locks on the drive', async () => {

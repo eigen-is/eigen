@@ -4,7 +4,7 @@ import type { Notification } from '@workspace/lib/types/notification';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { eventLoopTurn } from '../../lib/core';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
-import { catchMail } from '../mail-test-helpers';
+import { mailing } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -87,70 +87,70 @@ describe('An access request on a team drive', () => {
         );
         expect(settings['notifyMembers']).toBeUndefined();
 
-        const { spy, to } = catchMail();
-        const doc = await createTeamDoc('team-request-on');
-        expect((await requestAccess(doc.id, ctx.bob.user)).status).toBe(200);
-        // The mails go out after the rows, so they mark the fan-out done.
-        await eventually(async () =>
-            to(ctx.alice.user.email).length && to(ctx.charlie.user.email).length ? true : undefined,
-        );
+        await mailing(async ({ to }) => {
+            const doc = await createTeamDoc('team-request-on');
+            expect((await requestAccess(doc.id, ctx.bob.user)).status).toBe(200);
+            // The mails go out after the rows, so they mark the fan-out done.
+            await eventually(async () =>
+                to(ctx.alice.user.email).length && to(ctx.charlie.user.email).length ? true : undefined,
+            );
 
-        const tag = tagFor(doc.id, ctx.bob.user);
-        expect(await rowsTagged(ctx.alice.user, tag)).toHaveLength(1);
-        expect(await rowsTagged(ctx.charlie.user, tag)).toHaveLength(1);
-        expect(await rowsTagged(ctx.bob.user, tag)).toHaveLength(0);
-        expect(to(ctx.alice.user.email)).toHaveLength(1);
-        expect(to(ctx.charlie.user.email)).toHaveLength(1);
-        expect(to(ctx.bob.user.email)).toHaveLength(0);
-        spy.mockRestore();
+            const tag = tagFor(doc.id, ctx.bob.user);
+            expect(await rowsTagged(ctx.alice.user, tag)).toHaveLength(1);
+            expect(await rowsTagged(ctx.charlie.user, tag)).toHaveLength(1);
+            expect(await rowsTagged(ctx.bob.user, tag)).toHaveLength(0);
+            expect(to(ctx.alice.user.email)).toHaveLength(1);
+            expect(to(ctx.charlie.user.email)).toHaveLength(1);
+            expect(to(ctx.bob.user.email)).toHaveLength(0);
+        });
     });
 
     test('a member who asks is not told about their own request', async () => {
-        const { spy, to } = catchMail();
-        const doc = await createTeamDoc('team-request-self');
-        await requestAccess(doc.id, ctx.alice.user);
-        await eventually(async () => (to(ctx.charlie.user.email).length ? true : undefined));
+        await mailing(async ({ to }) => {
+            const doc = await createTeamDoc('team-request-self');
+            await requestAccess(doc.id, ctx.alice.user);
+            await eventually(async () => (to(ctx.charlie.user.email).length ? true : undefined));
 
-        const tag = tagFor(doc.id, ctx.alice.user);
-        expect(await rowsTagged(ctx.alice.user, tag)).toHaveLength(0);
-        expect(await rowsTagged(ctx.charlie.user, tag)).toHaveLength(1);
-        expect(to(ctx.alice.user.email)).toHaveLength(0);
-        expect(to(ctx.charlie.user.email)).toHaveLength(1);
-        spy.mockRestore();
+            const tag = tagFor(doc.id, ctx.alice.user);
+            expect(await rowsTagged(ctx.alice.user, tag)).toHaveLength(0);
+            expect(await rowsTagged(ctx.charlie.user, tag)).toHaveLength(1);
+            expect(to(ctx.alice.user.email)).toHaveLength(0);
+            expect(to(ctx.charlie.user.email)).toHaveLength(1);
+        });
     });
 
     test("a member's failed mail is retried for that member alone", async () => {
-        const { spy, to } = catchMail();
-        let aliceFailed = false;
-        spy.mockImplementation(async (mail) => {
-            if (aliceFailed || !mail.to.some((t) => t.address === ctx.alice.user.email)) return true;
-            aliceFailed = true;
-            return false;
-        });
-        const doc = await createTeamDoc('team-request-retry');
-        await requestAccess(doc.id, ctx.bob.user);
-        await eventually(async () =>
-            to(ctx.alice.user.email).length && to(ctx.charlie.user.email).length ? true : undefined,
-        );
-        await requestAccess(doc.id, ctx.bob.user);
+        await mailing(async ({ spy, to }) => {
+            let aliceFailed = false;
+            spy.mockImplementation(async (mail) => {
+                if (aliceFailed || !mail.to.some((t) => t.address === ctx.alice.user.email)) return true;
+                aliceFailed = true;
+                return false;
+            });
+            const doc = await createTeamDoc('team-request-retry');
+            await requestAccess(doc.id, ctx.bob.user);
+            await eventually(async () =>
+                to(ctx.alice.user.email).length && to(ctx.charlie.user.email).length ? true : undefined,
+            );
+            await requestAccess(doc.id, ctx.bob.user);
 
-        await eventually(async () => to(ctx.alice.user.email).length === 2, "Alice's retry");
-        expect(to(ctx.charlie.user.email)).toHaveLength(1);
-        spy.mockRestore();
+            await eventually(async () => to(ctx.alice.user.email).length === 2, "Alice's retry");
+            expect(to(ctx.charlie.user.email)).toHaveLength(1);
+        });
     });
 
     test('with the setting off nobody gets a row or a mail', async () => {
         const quiet = await makeTeam('Quiet Team');
         expect((await setNotifyMembers(quiet, false)).status).toBe(200);
-        const { spy } = catchMail();
-        const doc = await createTeamDoc('team-request-off', quiet);
-        expect((await requestAccess(doc.id, ctx.bob.user, quiet)).status).toBe(200);
-        await requestSettled();
+        await mailing(async ({ spy }) => {
+            const doc = await createTeamDoc('team-request-off', quiet);
+            expect((await requestAccess(doc.id, ctx.bob.user, quiet)).status).toBe(200);
+            await requestSettled();
 
-        const tag = tagFor(doc.id, ctx.bob.user, quiet);
-        expect(await rowsTagged(ctx.alice.user, tag)).toHaveLength(0);
-        expect(await rowsTagged(ctx.charlie.user, tag)).toHaveLength(0);
-        expect(spy).not.toHaveBeenCalled();
-        spy.mockRestore();
+            const tag = tagFor(doc.id, ctx.bob.user, quiet);
+            expect(await rowsTagged(ctx.alice.user, tag)).toHaveLength(0);
+            expect(await rowsTagged(ctx.charlie.user, tag)).toHaveLength(0);
+            expect(spy).not.toHaveBeenCalled();
+        });
     });
 });

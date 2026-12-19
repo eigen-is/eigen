@@ -26,9 +26,8 @@ import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 import { eventually } from '../wait-test-helpers';
 
-// Regression net for the open/close serialization in docs/SYNC.md: every open, create and close of
-// one pathId queues on its mount.documentDbs slot, and tick/close snapshots never park on the
-// container lock (the H→F→C deadlock).
+// Every open, create and close of one pathId queues on its mount.documentDbs slot, and tick/close snapshots never
+// park on the container lock (the H→F→C deadlock).
 
 const TEST_DIR = join(TEST_DATA_DIR, 'docdb-open-close-race');
 const OWNER_ID = 'test-owner-id';

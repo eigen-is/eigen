@@ -5,7 +5,6 @@ import { expect, spyOn } from 'bun:test';
 import type { Drive } from '../../lib/drive/drive';
 import { getHome } from '../../lib/home';
 import { davRequest } from '../dav-test-helpers';
-import { authedRequest } from '../setup';
 import { present } from '../wait-test-helpers';
 
 export function webdavRequest(
@@ -40,15 +39,6 @@ export async function whenAllFindMissing<T>(
         allMissing.resolve();
         spy.mockRestore();
     }
-}
-
-// /webdav/<ownerId>/ lists no mounts, so this fetches them through the regular drive API.
-export async function getDefaultMountId(sessionToken: string, ownerId: string): Promise<string> {
-    const res = await authedRequest(sessionToken, `/drive/${ownerId}/mounts`);
-    expect(res.status).toBe(200);
-    const mounts = (await res.json()) as { id: string }[];
-    if (!mounts.length) throw new Error(`No mounts for owner ${ownerId}`);
-    return mounts[0].id;
 }
 
 export type RunFolder = { href: string; path: string; id: string };

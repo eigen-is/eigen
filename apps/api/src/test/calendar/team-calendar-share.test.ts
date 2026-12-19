@@ -14,7 +14,7 @@ import { clearHomeRestoring, markHomeRestoring } from '../../lib/home/get-home';
 import * as mailer from '../../lib/mailer/mailer';
 import { makeSyntheticUser } from '../../lib/user';
 import type { TestContext, TestUser } from '../setup';
-import { addMember, assertJson, call, createTeam, getTestContext } from '../setup';
+import { addMember, assertJson, call, createTeam, getTestContext, removeMember } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
 
 let ctx: TestContext;
@@ -345,14 +345,7 @@ describe('Team calendar administration', () => {
 });
 
 describe("A team that is no longer among the member's teams", () => {
-    const removeBob = async (teamId: string) =>
-        assertJson(
-            await call(alice, 'POST', '/auth/organization/remove-team-member', {
-                teamId,
-                userId: bob.id,
-                organizationId: orgId,
-            }),
-        );
+    const removeBob = (teamId: string) => removeMember(ctx, teamId, bob.id);
 
     test("a member removed from a team no longer lists the team's calendars", async () => {
         const { teamId, owner } = await newTeam([bob]);

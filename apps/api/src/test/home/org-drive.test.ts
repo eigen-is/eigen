@@ -6,6 +6,7 @@ import { getPublicConfig } from '../../lib/config/server-config';
 import type { PermissionResult, TestContext } from '../setup';
 import {
     addMember,
+    addTeamMount,
     assertJson,
     authedRequest,
     createTeam,
@@ -15,16 +16,9 @@ import {
     drivePut,
     driveUpload,
     getTestContext,
+    removeMember,
     TEST_PNG_BYTES,
 } from '../setup';
-
-async function addTeamMount(sessionToken: string, teamId: string, name = 'Team Drive') {
-    return authedRequest(sessionToken, `/team/${teamOwnerId(teamId)}/mount`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, storageType: 'local', maxSizeMB: 500 }),
-    });
-}
 
 describe('Team Drives', () => {
     let ctx: TestContext;
@@ -46,7 +40,7 @@ describe('Team Drives', () => {
         // Add bob to the team
         await addMember(ctx, teamId, ctx.bob.user.id);
 
-        await addTeamMount(ctx.alice.user.sessionToken, teamId);
+        await addTeamMount(ctx, teamId, 'Team Drive');
     });
 
     test('team drive has root folder with team owner ID', async () => {
@@ -349,7 +343,7 @@ describe('Redundant ACL filtering', () => {
         // Add alice to the team so she can access the team drive
         await addMember(ctx, redundantTeamId, ctx.alice.user.id);
 
-        await addTeamMount(ctx.alice.user.sessionToken, redundantTeamId);
+        await addTeamMount(ctx, redundantTeamId, 'Team Drive');
 
         const tmRes = await authedRequest(ctx.alice.user.sessionToken, `/drive/${tOwner}/mounts`);
         const teamMounts = await assertJson<MountInfo[]>(tmRes);
@@ -460,7 +454,7 @@ describe('Team Drive Security Edge Cases', () => {
 
         await addMember(ctx, teamId, ctx.bob.user.id);
 
-        await addTeamMount(ctx.alice.user.sessionToken, teamId);
+        await addTeamMount(ctx, teamId, 'Team Drive');
 
         const tmRes = await authedRequest(ctx.alice.user.sessionToken, `/drive/${teamOwner}/mounts`);
         const teamMounts = await assertJson<MountInfo[]>(tmRes);
@@ -533,13 +527,7 @@ describe('Team Drive Security Edge Cases', () => {
 
     test('removing team member revokes team drive access', async () => {
         // Remove bob from team
-        await assertJson(
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: ctx.bob.user.id, organizationId: orgId }),
-            }),
-        );
+        await removeMember(ctx, teamId, ctx.bob.user.id);
 
         // Bob can no longer access team drive
         const res = await authedRequest(ctx.bob.user.sessionToken, `/drive/${teamOwner}/${teamMountId}/root`);
@@ -583,8 +571,8 @@ describe('Cross-Team Access Edge Cases', () => {
 
         await addMember(ctx, team2Id, ctx.charlie.user.id);
 
-        await addTeamMount(ctx.alice.user.sessionToken, team1Id, 'Cross Team 1 Drive');
-        await addTeamMount(ctx.alice.user.sessionToken, team2Id, 'Cross Team 2 Drive');
+        await addTeamMount(ctx, team1Id, 'Cross Team 1 Drive');
+        await addTeamMount(ctx, team2Id, 'Cross Team 2 Drive');
 
         const t1Res = await authedRequest(ctx.alice.user.sessionToken, `/drive/${team1Owner}/mounts`);
         team1MountId = (await assertJson<MountInfo[]>(t1Res))[0].id;
@@ -902,13 +890,7 @@ describe('Team ACL Edge Cases with Personal Drives', () => {
         expect(bobRead.canRead).toBe(true);
 
         // Remove bob from team
-        await assertJson(
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: ctx.bob.user.id, organizationId: orgId }),
-            }),
-        );
+        await removeMember(ctx, teamId, ctx.bob.user.id);
 
         // Bob should still have read access via individual ACL
         const bobReadAfter = await driveGetPermission(
@@ -1024,13 +1006,7 @@ describe('Team ACL Edge Cases with Personal Drives', () => {
             expect(bobWriteA.canWrite).toBe(true);
 
             // Remove Bob from team
-            await assertJson(
-                await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ teamId, userId: ctx.bob.user.id, organizationId: orgId }),
-                }),
-            );
+            await removeMember(ctx, teamId, ctx.bob.user.id);
 
             // Bob should lose access to A
             const bobWriteAAfter = await driveGetPermission(

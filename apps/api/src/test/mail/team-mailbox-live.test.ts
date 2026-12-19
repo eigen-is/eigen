@@ -25,6 +25,7 @@ import {
     freshUser,
     getTestContext,
     putDraft,
+    removeMember,
 } from '../setup';
 import { present } from '../wait-test-helpers';
 
@@ -179,9 +180,7 @@ describe("A team mailbox's events", () => {
 
         const guest = await createTestGuest('Live Guest');
         const heard = await heardBy([leaver, guest, ctx.alice.user], async () => {
-            const removal = { teamId, userId: leaver.id, organizationId: orgId };
-            const removed = await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', removal);
-            expect(removed.status).toBe(200);
+            await removeMember(ctx, teamId, leaver.id);
             await mail.messagesSetFlags([id], { read: false });
             await mail.messagesMove([id], MAILBOX_ARCHIVE);
             await mail.messagesDelete([id]);

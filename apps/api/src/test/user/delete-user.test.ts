@@ -121,7 +121,6 @@ describe('Delete user', () => {
 
     test('active organization survives user deletion', async () => {
         const orgId = getPublicConfig().orgId;
-        expect(orgId).toBe(getPublicConfig().orgId);
         const aliceHeaders = new Headers({ cookie: `better-auth.session_token=${ctx.alice.user.sessionToken}` });
 
         // Set active org on admin session (like the frontend does)

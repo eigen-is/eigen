@@ -9,13 +9,13 @@ import { setMemberRole } from '../../lib/user/member';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
-    authedRequest,
     createTeam,
     createTestGuest,
     createTestUser,
     freshAddress,
     freshUser,
     getTestContext,
+    removeMember,
 } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
 import { present } from '../wait-test-helpers';
@@ -83,12 +83,7 @@ describe('lookupRecipient', () => {
             // A guest is never added to a team; the row stands in for one that got there anyway.
             const guest = await createTestGuest('Team Guest');
             getAuthDrizzleDb().insert(teamMember).values({ id: crypto.randomUUID(), teamId, userId: guest.id }).run();
-            const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: leaver.id, organizationId: orgId }),
-            });
-            expect(removed.status).toBe(200);
+            await removeMember(ctx, teamId, leaver.id);
             const address = freshAddress('mixed');
             giveTeam(address, teamId);
             expect(await lookupRecipient('alias', address)).toBe(`OK ${ctx.bob.user.email}`);

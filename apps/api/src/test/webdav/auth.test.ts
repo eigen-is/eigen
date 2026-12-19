@@ -1,15 +1,14 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { basicAuth, davAuth } from '../dav-test-helpers';
 import type { TestContext } from '../setup';
-import { app, getTestContext } from '../setup';
-import { getDefaultMountId } from './setup';
+import { app, firstMountId, getTestContext } from '../setup';
 
 describe('WebDAV auth', () => {
     let ctx: TestContext;
     let mountUrl: string;
     beforeAll(async () => {
         ctx = await getTestContext();
-        const mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
+        const mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         mountUrl = `http://localhost/webdav/${ctx.alice.user.id}/${mountId}/`;
     });
 

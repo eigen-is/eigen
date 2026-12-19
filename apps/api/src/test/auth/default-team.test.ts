@@ -9,7 +9,7 @@ import { getServerSettings, updateServerSettings } from '../../lib/config/server
 import * as mailer from '../../lib/mailer/mailer';
 import { getUserByEmail } from '../../lib/user';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, extractSessionToken, getTestContext } from '../setup';
+import { assertJson, authedRequest, extractSessionToken, getTestContext, removeMember } from '../setup';
 import { eventually, present } from '../wait-test-helpers';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -127,12 +127,7 @@ describe('a new user joins the default team', () => {
 
     test('a member removed from the default team stays out after signing in again', async () => {
         const user = await adminCreatesUser('removed');
-        const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
-            method: 'POST',
-            headers: JSON_HEADERS,
-            body: JSON.stringify({ teamId: setupTeamId, userId: user.id, organizationId: orgId }),
-        });
-        expect(removed.status).toBe(200);
+        await removeMember(ctx, setupTeamId, user.id);
         expect(teamIdsOf(user.id)).toEqual([]);
 
         await auth.api.signInEmail({ body: { email: user.email, password: PASSWORD } });

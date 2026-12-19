@@ -41,9 +41,7 @@ export function writeDatabaseAt<S extends SchemaType>(
         db.exec(
             'CREATE TABLE __schema_version (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL DEFAULT 0)',
         );
-        for (const migration of config.migrations) {
-            if (migration.version <= version) migration.up(db);
-        }
+        migrateUpTo(db, config, version);
         db.run('INSERT INTO __schema_version (id, version) VALUES (1, ?)', [version]);
         seed?.(db);
     } finally {

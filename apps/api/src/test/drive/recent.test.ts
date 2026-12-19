@@ -33,6 +33,7 @@ import {
     freshUser,
     getTestContext,
     listenOnPort,
+    removeMember,
     stopListening,
 } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
@@ -591,12 +592,7 @@ describe('Recent lists', () => {
         await waitForRow(viewer, teamFile);
         expect(await listedIds(viewer)).toContain(teamFile.id);
 
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: parseOwnerId(team).id, userId: viewer.id, organizationId: orgId }),
-        });
-        expect(res.status).toBe(200);
+        await removeMember(ctx, parseOwnerId(team).id, viewer.id);
         expect(await listedIds(viewer)).not.toContain(teamFile.id);
     });
 

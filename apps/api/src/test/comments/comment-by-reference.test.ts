@@ -1,4 +1,3 @@
-import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -10,10 +9,10 @@ import { updateServerSettings } from '../../lib/config/server-settings';
 import { propagateAssignment } from '../../lib/drive/assignment-propagation';
 import { getHome } from '../../lib/home';
 import * as homeRelay from '../../lib/home/home-relay';
-import * as mailer from '../../lib/mailer/mailer';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { getUserById } from '../../lib/user/user';
 import { lyingReferences } from '../lying-references';
+import { mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -39,10 +38,7 @@ beforeAll(async () => {
     rootId = (await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root')).id;
 });
 
-let mailSpy: Mock<typeof mailer.sendMail> | undefined;
 afterEach(async () => {
-    mailSpy?.mockRestore();
-    mailSpy = undefined;
     await updateServerSettings({ notifications: { email: { guestOnAssign: true, userOnAssign: false } } });
 });
 
@@ -101,10 +97,6 @@ async function cardNoticesFor(user: TestUser): Promise<Notification[]> {
     return all.filter((notification) => notification.type !== 'share');
 }
 
-function mailsTo(address: string): number {
-    return (mailSpy?.mock.calls ?? []).filter(([mail]) => mail.to.some((to) => to.address === address)).length;
-}
-
 async function annaAndHerSuccessor(): Promise<{ oldAnna: TestUser; newAnna: () => Promise<TestUser> }> {
     const email = `anna-${crypto.randomUUID()}@test.eigen.is`;
     const oldAnna = await createTestUser(email, 'testpassword123', 'Anna Jansen');
@@ -146,11 +138,12 @@ describe('New Anna gets nothing of old Anna on a card', () => {
         const anna = await newAnna();
         await share(card.docId, anna.email);
 
-        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        expect((await assign(card.docId, card.chatName, anna.id)).status).toBe(200);
-        expect((await rowOf(card.docId, card.chatName)).assignee).toBe(testRef(anna.id));
-        expect(mailsTo(anna.email)).toBe(1);
-        expect((await cardNoticesFor(anna)).map((n) => n.type)).toEqual(['assigned']);
+        await mailing(async ({ to }) => {
+            expect((await assign(card.docId, card.chatName, anna.id)).status).toBe(200);
+            expect((await rowOf(card.docId, card.chatName)).assignee).toBe(testRef(anna.id));
+            expect(to(anna.email).length).toBe(1);
+            expect((await cardNoticesFor(anna)).map((n) => n.type)).toEqual(['assigned']);
+        });
     });
 });
 
@@ -161,24 +154,26 @@ describe('An assignee is stored by reference', () => {
         const first = await docWithCard(member.email);
         const second = await docWithCard(member.email);
 
-        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        expect((await assign(first.docId, first.chatName, member.email.toUpperCase())).status).toBe(200);
-        expect((await assign(second.docId, second.chatName, member.id)).status).toBe(200);
-        expect((await rowOf(first.docId, first.chatName)).assignee).toBe(testRef(member.id));
-        expect((await rowOf(second.docId, second.chatName)).assignee).toBe(testRef(member.id));
-        expect(mailsTo(member.email)).toBe(2);
+        await mailing(async ({ to }) => {
+            expect((await assign(first.docId, first.chatName, member.email.toUpperCase())).status).toBe(200);
+            expect((await assign(second.docId, second.chatName, member.id)).status).toBe(200);
+            expect((await rowOf(first.docId, first.chatName)).assignee).toBe(testRef(member.id));
+            expect((await rowOf(second.docId, second.chatName)).assignee).toBe(testRef(member.id));
+            expect(to(member.email).length).toBe(2);
+        });
     });
 
     test("a guest is stored by address, given by address, and never by the guest's account id", async () => {
         const guest = await createTestGuest('Assigned Guest');
         const card = await docWithCard(guest.email);
 
-        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        expect((await assign(card.docId, card.chatName, guest.email)).status).toBe(200);
-        expect((await rowOf(card.docId, card.chatName)).assignee).toBe(testRef(guest.email));
-        expect(mailsTo(guest.email)).toBe(1);
-        expect((await assign(card.docId, card.chatName, guest.id)).status).toBe(400);
-        expect((await rowOf(card.docId, card.chatName)).assignee).toBe(testRef(guest.email));
+        await mailing(async ({ to }) => {
+            expect((await assign(card.docId, card.chatName, guest.email)).status).toBe(200);
+            expect((await rowOf(card.docId, card.chatName)).assignee).toBe(testRef(guest.email));
+            expect(to(guest.email).length).toBe(1);
+            expect((await assign(card.docId, card.chatName, guest.id)).status).toBe(400);
+            expect((await rowOf(card.docId, card.chatName)).assignee).toBe(testRef(guest.email));
+        });
     });
 
     test('the stored assignee is kept as it is when picked again, a former member included', async () => {
@@ -229,16 +224,17 @@ describe('An assignee is stored by reference', () => {
         const actor = await getUserById(alice().id);
         if (!actor) throw new Error('alice has no account');
 
-        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        const relay = spyOn(homeRelay, 'pushToHomes');
-        try {
-            await propagateAssignment(path, card.chatName, testRef(oldAnna.id), actor, 'Old');
-            await propagateAssignment(path, card.chatName, testRef(anna.email), actor, 'Old');
-            expect(mailSpy.mock.calls).toEqual([]);
-            expect(relay.mock.calls).toEqual([]);
-        } finally {
-            relay.mockRestore();
-        }
+        await mailing(async ({ sent }) => {
+            const relay = spyOn(homeRelay, 'pushToHomes');
+            try {
+                await propagateAssignment(path, card.chatName, testRef(oldAnna.id), actor, 'Old');
+                await propagateAssignment(path, card.chatName, testRef(anna.email), actor, 'Old');
+                expect(sent()).toEqual([]);
+                expect(relay.mock.calls).toEqual([]);
+            } finally {
+                relay.mockRestore();
+            }
+        });
     });
 });
 

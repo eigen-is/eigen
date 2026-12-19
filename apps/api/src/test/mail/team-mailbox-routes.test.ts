@@ -31,6 +31,7 @@ import {
     freshUser,
     getTestContext,
     putDraft,
+    removeMember,
     TEST_PNG_BYTES,
 } from '../setup';
 import { findOrFail } from '../wait-test-helpers';
@@ -286,10 +287,8 @@ describe('Every mail route and the mail search, on a team mailbox', () => {
         const mailboxes = `/mail/${teamOwnerId(teamId)}/mailboxes`;
         expect((await authedRequest(leaver.sessionToken, mailboxes)).status).toBe(200);
 
-        const removal = { teamId, userId: leaver.id, organizationId: orgId };
-        const removed = await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', removal);
+        await removeMember(ctx, teamId, leaver.id);
 
-        expect(removed.status).toBe(200);
         expect(await walk(leaver, teamOwnerId(teamId), teamBox)).toEqual(everyRoute(`403 ${NOT_A_MEMBER}`));
     });
 

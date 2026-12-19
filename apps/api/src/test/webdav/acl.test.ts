@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { TestContext } from '../setup';
-import { driveGet, drivePost, drivePut, getTestContext } from '../setup';
-import { getDefaultMountId, webdavRequest } from './setup';
+import { driveGet, drivePost, drivePut, firstMountId, getTestContext } from '../setup';
+import { webdavRequest } from './setup';
 
 describe('WebDAV ACL', () => {
     let ctx: TestContext;
@@ -10,7 +10,7 @@ describe('WebDAV ACL', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        aliceMount = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
+        aliceMount = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         baseHrefAlice = `/webdav/${ctx.alice.user.id}/${aliceMount}`;
     });
 

@@ -1,3 +1,4 @@
+import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { CommentEntry, DrivePath } from '@workspace/lib/types';
 import type { FileEvent } from '@workspace/lib/types/file-history';
@@ -461,13 +462,8 @@ describe('Assignment email', () => {
     let otherGuest: TestUser;
     let teamOwner: string;
     let teamMountId: string;
-    let mail: ReturnType<typeof catchMail>;
-
-    function catchMail() {
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear();
-        return spy;
-    }
+    // Some tests here make a send fail or hang through the spy, so the whole block keeps one rather than mailing().
+    let mail: Mock<typeof mailer.sendMail>;
 
     function assignMailsTo(address: string): OutboundMail[] {
         return mail.mock.calls
@@ -575,7 +571,8 @@ describe('Assignment email', () => {
 
     beforeEach(async () => {
         await setFlags({ guestOnAssign: true, userOnAssign: false });
-        mail = catchMail();
+        mail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        mail.mockClear();
     });
 
     afterEach(async () => {
