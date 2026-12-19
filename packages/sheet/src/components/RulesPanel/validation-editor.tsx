@@ -9,7 +9,6 @@ import { MAX_HELP_TEXT, MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
 import type { Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { useFollowedFields } from '@workspace/lib/use-followed-fields';
 import { Button } from '@workspace/ui/components/button';
-import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Field, FieldError, FieldLabel, FieldTitle } from '@workspace/ui/components/field';
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
 import { Input } from '@workspace/ui/components/input';
@@ -45,7 +44,7 @@ import { saveValidation } from '../../state/writers/rules';
 import { OptionsField } from './options-field';
 import { RangeField } from './range-field';
 import type { RuleFormHost } from './rule-form';
-import { RuleForm } from './rule-form';
+import { CheckboxField, RuleForm } from './rule-form';
 import { VALIDATION_TYPES } from './rule-summary';
 
 const CRITERIA = Object.entries(VALIDATION_TYPES).flatMap(([value, { label }]) =>
@@ -303,20 +302,6 @@ function ValuesField({ draft, onChange, problem }: ValuesFieldProps) {
                 </div>
             )}
             {refused && <FieldError id={`${id}-error`}>{refused.message}</FieldError>}
-        </Field>
-    );
-}
-
-type CheckboxFieldProps = { label: string; checked: boolean; onChange: (checked: boolean) => void };
-
-function CheckboxField({ label, checked, onChange }: CheckboxFieldProps) {
-    const id = useId();
-    return (
-        <Field orientation="horizontal">
-            <Checkbox id={id} checked={checked} onCheckedChange={(next) => onChange(next === true)} />
-            <FieldLabel htmlFor={id} className="font-normal">
-                {label}
-            </FieldLabel>
         </Field>
     );
 }
