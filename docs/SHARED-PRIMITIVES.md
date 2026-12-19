@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2739 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2741 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (345)
+## Components (346)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -90,6 +90,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `AssigneePicker` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/assignee-picker.tsx |
 | `CommentCardDialog` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-card-dialog.tsx |
 | `CommentCardTile` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-card-tile.tsx |
+| `CommentColorFilterRow` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-color-filter-row.tsx |
 | `CommentContextMenu` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-context-menu.tsx |
 | `CommentFilterMenuItems` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-filter-menu-items.tsx |
 | `CommentHoverCard` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-hover-card.tsx |
@@ -1312,7 +1313,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1463)
+## Utilities & constants (1464)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1814,6 +1815,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SMALL_FONT_SIZE` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `snapFontSize` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `softFill` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `softMark` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `softTone` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `specialMailboxFromFlags` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `STALE_TIME` | `@workspace/lib/constants` | packages/lib/src/constants/stale-time.ts |
