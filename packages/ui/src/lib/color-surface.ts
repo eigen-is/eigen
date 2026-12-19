@@ -1,8 +1,8 @@
 // A block in a color a person picked, such as a card or a calendar event, drawn one way everywhere: the color's soft
-// fill over the background, with a 2px stripe at its left edge in the soft tone's color, halfway toward the fill in
-// light mode. A caller merges its own classes, such as an event state, after these with cn.
+// fill over the background, with a 2px stripe at its left edge in its soft mark, halfway toward the fill in light
+// mode. A caller merges its own classes, such as an event state, after these with cn.
 
-import { softFill, softTone } from '@workspace/lib/constants/colors';
+import { softFill, softMark } from '@workspace/lib/constants/colors';
 import type { CSSProperties } from 'react';
 
 type ColorSurfaceStyle = CSSProperties & Record<'--surface-bg' | '--surface-indicator', string>;
@@ -15,6 +15,6 @@ const COLOR_SURFACE_CLASS =
 export function colorSurface(color: string): { className: string; style: ColorSurfaceStyle } {
     return {
         className: COLOR_SURFACE_CLASS,
-        style: { '--surface-bg': softFill(color), '--surface-indicator': softTone(color).color },
+        style: { '--surface-bg': softFill(color), '--surface-indicator': softMark(color) },
     };
 }

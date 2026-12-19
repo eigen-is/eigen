@@ -1,10 +1,10 @@
 // Paints the options a list cell shows as pills, side by side from the left of the cell, as Google Sheets shows a
 // drop-down's colored options. The cell painter calls drawPills in place of the cell's text once cellPills has chosen
-// them. A pill's fill is its color's soft tone over the paper, as a card's, and its text that tone's color at 58% over
+// them. A pill's fill is its color's soft fill over the paper, as a card's, and its text its soft mark at 58% over
 // black, mixed in Oklab as CSS's color-mix(in oklab, …) mixes it; an option with no color is gray.
 
 import { mixOklab, softHex } from '@workspace/lib/background';
-import { parseRgb, softTone } from '@workspace/lib/constants/colors';
+import { parseRgb, softMark } from '@workspace/lib/constants/colors';
 import type { ListOption } from '@workspace/lib/sheets';
 import { cellFontSize } from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
@@ -53,5 +53,5 @@ export function drawPills(
 // A color the door let in that is no hex, such as an rgb(), is read as its hex.
 function pillColors(color: string): { fill: string; text: string } {
     const hex = parseRgb(color)?.hex ?? color;
-    return { fill: softHex(hex), text: mixOklab(BLACK, softTone(hex).color, 0.58) };
+    return { fill: softHex(hex), text: mixOklab(BLACK, softMark(hex), 0.58) };
 }

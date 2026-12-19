@@ -4,7 +4,7 @@
 // names the one it has open.
 
 import { dayEvents, toLocalDateString, useMyCalendarPerson } from '@workspace/lib/calendar';
-import { softTone } from '@workspace/lib/constants/colors';
+import { softMark } from '@workspace/lib/constants/colors';
 import { dateFormatter, formatMonth, formatTime } from '@workspace/lib/date';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { EmptyState } from '@workspace/ui/components/layout/app';
@@ -60,7 +60,7 @@ export function ScheduleView({ days, events, calendars, sharedCalendars, onEvent
                                             eventSurfaceClasses('dot', state),
                                             openRing(key, openKey),
                                         )}
-                                        style={{ '--surface-indicator': softTone(state.color).color }}
+                                        style={{ '--surface-indicator': softMark(state.color) }}
                                         data-focus-key={key}
                                         onClick={(e) => onEventClick(event, e)}
                                     >

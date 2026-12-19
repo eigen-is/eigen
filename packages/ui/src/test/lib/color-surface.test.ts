@@ -10,6 +10,18 @@ describe('colorSurface', () => {
         expect(style['--surface-indicator']).toBe(eigenColor('blue', 500));
     });
 
+    test('every color a person picks keeps its own stripe, and a pale step, such as a card, stripes in its 500', () => {
+        for (const step of [300, 400, 500, 600, 800] as const) {
+            expect(colorSurface(eigenColor('blue', step)).style['--surface-indicator']).toBe(eigenColor('blue', step));
+        }
+        for (const { value } of EIGEN_ACCENT_COLORS) {
+            expect(colorSurface(value).style['--surface-indicator']).toBe(value);
+        }
+        for (const step of [50, 100, 200] as const) {
+            expect(colorSurface(eigenColor('blue', step)).style['--surface-indicator']).toBe(eigenColor('blue', 500));
+        }
+    });
+
     test('a card and a calendar event of one family are one color', () => {
         for (const [index, { value }] of EIGEN_STICKIES_COLORS[0].entries()) {
             const accent = EIGEN_ACCENT_COLORS[2 * index + 1].value;

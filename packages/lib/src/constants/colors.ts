@@ -1,5 +1,5 @@
 // Eigen's color palette, based on Tailwind's colors, with the pink column's accent row as Eigen's accent, the color
-// math every color surface and mark shares, such as a card's soft tone, and the one reader of a written
+// math every color surface and mark shares, such as a card's soft fill and mark, and the one reader of a written
 // color. Readers such as a sheet cell's fill, a doc's text color and the Office exports check a hex with isHexColor,
 // read a stored #rrggbb with readHexColor, read its channels with hexChannels and read an rgb() with parseRgb, so they
 // agree on what a color is.
@@ -308,21 +308,31 @@ export const EIGEN_STICKIES_COLORS = [[1, 3, 5, 7, 9, 11, 13, 15].map((ci) => EI
 export const DEFAULT_CARD_COLOR = EIGEN_STICKIES_COLORS[0][1].value;
 
 // Each palette color's family, its column of steps.
-const EIGEN_COLOR_FAMILY: Map<string, readonly string[]> = new Map(
+const EIGEN_COLOR_FAMILY: ReadonlyMap<string, readonly string[]> = new Map(
     EIGEN_COLORS_MAP.flatMap((family) => family.map((hex) => [hex, family])),
 );
 
-// Yellow's 500 mixes to cream, so a soft yellow starts from its 300 and takes a little more of it, to read as lemon.
-const SOFT_YELLOW = { color: eigenColor('yellow', 300), percent: 18 };
+// The 50, 100 and 200 steps are too pale to mark with; they mark in their family's 500.
+const LAST_PALE_ROW = 2;
+// Yellow's 500 mixes to cream, so a soft yellow up to its 500 starts from its 300 and takes a little more of it, to read
+// as lemon.
+const LEMON_YELLOWS: ReadonlySet<string> = new Set(
+    EIGEN_COLORS_MAP[EIGEN_COLOR_NAMES.indexOf('yellow')].slice(0, EIGEN_ACCENT_COLOR_ROW + 1),
+);
+const LEMON = { color: eigenColor('yellow', 300), percent: 18 };
 
-// What a soft surface, such as a card, a calendar event or a drop-down pill, mixes over its background in Oklab, and
-// how much: a palette color up to its 500 step reads as its family's 500, and a darker step or a color outside the
-// palette as itself. The color is also the surface's stripe and mark.
+// The color a soft surface, such as a card, a calendar event or a drop-down pill, marks itself with in its stripe, dot
+// or comment corner: the color picked, but a pale palette step, such as a card's, marks in its family's 500.
+export function softMark(color: string): string {
+    const hex = color.toLowerCase();
+    const family = EIGEN_COLOR_FAMILY.get(hex);
+    return family && family.indexOf(hex) <= LAST_PALE_ROW ? family[EIGEN_ACCENT_COLOR_ROW] : color;
+}
+
+// What a soft surface's fill mixes over its background in Oklab, and how much: its mark at 14%, or the lemon.
 export function softTone(color: string): Readonly<{ color: string; percent: number }> {
-    const family = EIGEN_COLOR_FAMILY.get(color);
-    if (!family || family.indexOf(color) > EIGEN_ACCENT_COLOR_ROW) return { color, percent: 14 };
-    if (family.includes(SOFT_YELLOW.color)) return SOFT_YELLOW;
-    return { color: family[EIGEN_ACCENT_COLOR_ROW], percent: 14 };
+    if (LEMON_YELLOWS.has(color.toLowerCase())) return LEMON;
+    return { color: softMark(color), percent: 14 };
 }
 
 // A soft surface's fill as CSS over the theme's background, so dark mode follows.
