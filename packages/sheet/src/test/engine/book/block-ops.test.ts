@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import type { DataValidationRule } from '@workspace/lib/sheets';
 import { MAX_RULE_RANGES } from '@workspace/lib/sheets';
 import type { Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { applyOps } from '../../../engine/book/apply-ops';
@@ -16,9 +15,10 @@ import {
 } from '../../../engine/book/block-ops';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
+import { listRule } from '../../state/factories/validations';
 
 const KINDS = ['conditionalFormat', 'validation'] as const;
-const RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+const RULE = listRule(['a', 'b']);
 const validation = (ranges: Rect[], order = 'a0') => ({ ranges, order, rule: RULE });
 const colored = (ranges: Rect[], order = 'a0'): NonNullable<SheetContent['records']['conditionalFormat']>[string] => ({
     type: 'default',
@@ -26,7 +26,7 @@ const colored = (ranges: Rect[], order = 'a0'): NonNullable<SheetContent['record
     ranges,
     order,
     conditionValue: [1],
-    format: { cellColor: '#ff0000' },
+    look: { bg: '#ff0000' },
 });
 
 function sheetsOf(...specs: SheetSpec[]) {

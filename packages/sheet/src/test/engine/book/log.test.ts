@@ -6,7 +6,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import { MAX_BATCH_JSON, MAX_TEXT_LENGTH } from '@workspace/lib/sheets/limits';
+import { MAX_BATCH_JSON, MAX_SHORT_TEXT, MAX_TEXT_LENGTH } from '@workspace/lib/sheets/limits';
 import type { Batch, Op, Span } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { countCalls } from '@workspace/lib/test/count-calls';
@@ -17,6 +17,7 @@ import { Log } from '../../../engine/book/log';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
+import { listRule } from '../../state/factories/validations';
 import { linesOp, randomOf } from './book-fixtures';
 import { bytes } from './bytes';
 
@@ -89,23 +90,24 @@ const STACK_WEIGHT = 32 * 1024 * 1024;
 
 const spec: SheetSpec = { id: 'S', cells: { A1: 'old', B1: '=NOW()', C1: '=RAND()' } };
 
-// A sheet of `count` dropdown rules, one a row, each listing what `list` gives its row, and the change of rule `row`
-// to one whose list is `value1`.
-const RULE = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
-function rulesOf(count: number, list = (_row: number) => RULE.value1): SheetSpec {
+// A sheet of `count` list rules, one a row, each listing what `list` gives its row, and the change of rule `row`
+// to one whose list is `options`.
+function rulesOf(count: number, list = (_row: number) => ['a', 'b']): SheetSpec {
     const keys = generateNKeysBetween(null, null, count);
     const rules = keys.map((order, row) => [
         `v${row}`,
-        { ranges: [[row, 5, row, 5]], order, rule: { ...RULE, value1: list(row) } },
+        { ranges: [[row, 5, row, 5]], order, rule: listRule(list(row)) },
     ]);
     return { id: 'S', records: { validation: Object.fromEntries(rules) } };
 }
-const ruleSet = (row: number, value1: string): Op => ({
+// As many options as weigh the longest text a cell may hold.
+const heavy = (row: number) => Array.from({ length: 512 }, (_, i) => `${row}.${i}`.padEnd(MAX_SHORT_TEXT, 'x'));
+const ruleSet = (row: number, options: string[]): Op => ({
     kind: 'record',
     sheet: 'S',
     type: 'validation',
     id: `v${row}`,
-    set: { rule: { ...RULE, value1 } },
+    set: { rule: listRule(options) },
 });
 
 describe('entries the log gained', () => {
@@ -322,7 +324,7 @@ describe('undo and redo', () => {
     });
 
     test('a move that cuts rules, to its sheet and another, and its redo return the bytes; a peer between keeps every reader one book', () => {
-        const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+        const list = listRule(['a', 'b']);
         const rules: SheetSpec['records'] = {
             validation: { v: { ranges: [[0, 0, 5, 1]], order: 'a0', rule: list } },
             conditionalFormat: {
@@ -332,7 +334,7 @@ describe('undo and redo', () => {
                     ranges: [[0, 0, 9, 0]],
                     order: 'a0',
                     conditionValue: ['=RC[1]>1'],
-                    format: { cellColor: '#ff0000' },
+                    look: { bg: '#ff0000' },
                 },
             },
         };
@@ -811,13 +813,12 @@ describe('a held gesture', () => {
     });
 
     test('a press that drops its joined step as too large to send ends the join, so the next write joins no older step', () => {
-        const long = 'x'.repeat(MAX_TEXT_LENGTH - 8);
-        const tab = tabOf(rulesOf(130, (row) => `${row}${long}`));
+        const tab = tabOf(rulesOf(130, heavy));
         tab.end(true, typed([0, 3], 'older'));
         // Each write's inverse names one long list; the joined step's names them all.
-        for (let row = 0; row < 130; row += 1) tab.joins(1, ruleSet(row, 'c,d'));
+        for (let row = 0; row < 130; row += 1) tab.joins(1, ruleSet(row, ['c', 'd']));
         expect(tab.press().notice).toBe('step-too-large');
-        tab.joins(1, ruleSet(0, 'e,f'));
+        tab.joins(1, ruleSet(0, ['e', 'f']));
         expect(tab.log.steps()).toEqual([2, 0]);
     }, 60_000);
 
@@ -1024,12 +1025,12 @@ describe('the weights', () => {
         const fit = Math.floor(STACK_WEIGHT / JSON.stringify(fill(0)).length);
         for (let row = 0; row < fit; row += 1) tab.end(true, fill(row));
         // Each write weighs one long text, and the gesture's step all of them: more than the room the fills left.
-        for (let row = 0; row < 62; row += 1) tab.joins(1, ruleSet(row, `${row}${long}`));
+        for (let row = 0; row < 62; row += 1) tab.joins(1, ruleSet(row, heavy(row)));
         expect(tab.log.steps()).toEqual([fit, 0]);
-        const last = () => reader(tab.book).sheet('S')?.records('validation').get('v61')?.rule.value1;
-        expect(last()).toBe(`61${long}`);
+        const last = () => reader(tab.book).sheet('S')?.records('validation').get('v61')?.rule;
+        expect(last()).toEqual(listRule(heavy(61)));
         tab.press();
-        expect(last()).toBe('a,b');
+        expect(last()).toEqual(listRule(['a', 'b']));
     }, 60_000);
 
     test('a step a press took and the redo steps an edit ended weigh nothing more', () => {

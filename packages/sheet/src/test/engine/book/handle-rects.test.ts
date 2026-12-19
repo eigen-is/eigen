@@ -6,16 +6,17 @@ import { GRID_ROWS } from '@workspace/formula/text';
 import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../../engine/book/handle';
 import { reader, workbookOf } from '../../book';
+import { tickBox } from '../../state/factories/validations';
 
 const LAST_ROW = GRID_ROWS - 1;
-const TICK = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
+const TICK = tickBox();
 
 const validation = (order: string, ...ranges: Rect[]): ValidationRecord => ({ ranges, order, rule: TICK });
 const format = (order: string, ...ranges: Rect[]): ConditionalFormatRecord => ({
     type: 'dataBar',
     ranges,
     order,
-    format: ['#ff0000'],
+    color: '#ff0000',
 });
 
 // Ids as the bridge gives them: scoped by their sheet on every sheet, so two sheets each hold a `format-1`.

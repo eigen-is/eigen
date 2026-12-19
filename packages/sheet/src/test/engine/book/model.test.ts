@@ -11,6 +11,7 @@ import { LineMap } from '../../../engine/book/record-lines';
 import { BookRecords } from '../../../engine/book/records';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
+import { listRule } from '../../state/factories/validations';
 import { batchOf, randomBookContent, randomLinesOp, randomMoveOp, randomOp, randomRecordOp } from './batches';
 import type { Book } from './book-fixtures';
 import { canonical, randomOf } from './book-fixtures';
@@ -272,7 +273,7 @@ describe('engine/book — the model, rule by rule', () => {
         const cells: ListedSheet['cells'] = [
             [0, 0, { s: [{ v: 'a', bl: 1 }] }],
             [1, 0, { v: 'typed', qp: 1 }],
-            [2, 0, { v: 3, link: { type: 'sheet', address: 's1' } }],
+            [2, 0, { v: 3, link: { type: 'sheet', sheet: 's1' } }],
         ];
         const set: Op = { kind: 'format', sheet: 'a', ranges: [[0, 0, 3, 0]], set: { link } };
         const [linked] = sheetsAfter([sheetOf('a', {}, { cells })], set);
@@ -331,7 +332,7 @@ describe('engine/book — the model, rule by rule', () => {
     // them included.
     test('a range, a comment and filtered rows under a line edit cover the cells their lines went to', () => {
         const LINES = 12;
-        const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+        const rule = listRule(['a', 'b']);
         let checked = 0;
         for (const rows of [true, false]) {
             const last = (rows ? GRID_ROWS : GRID_COLUMNS) - 1;

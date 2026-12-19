@@ -9,6 +9,7 @@ import { applyOps } from '../../../engine/book/apply-ops';
 import { shiftOps } from '../../../engine/book/shift-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
+import { tickBox } from '../../state/factories/validations';
 import type { Book } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
@@ -108,7 +109,7 @@ const FULL = () =>
                     v: {
                         ranges: [[1, 3, 11, 3]],
                         order: 'a0',
-                        rule: { type: 'checkbox', type2: '', value1: '1', value2: '0' },
+                        rule: tickBox('1', '0'),
                     },
                 },
             },

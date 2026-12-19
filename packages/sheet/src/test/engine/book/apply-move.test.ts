@@ -22,6 +22,7 @@ import { bookFrom, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
+import { listRule } from '../../state/factories/validations';
 import {
     batchOf,
     chartRefsOn,
@@ -43,7 +44,7 @@ import { formulaRule } from './records-fixtures';
 const LAST_ROW = GRID_ROWS - 1;
 const LAST_COLUMN = GRID_COLUMNS - 1;
 const LINK: CellLink = { type: 'webpage', address: 'https://eigen.is' };
-const OTHER: CellLink = { type: 'cellrange', address: 'A1:B2' };
+const OTHER: CellLink = { type: 'range', ref: { sheet: 'a', rect: [0, 0, 1, 1] } };
 const RICH = [
     { v: 'bold ', bl: 1 },
     { v: 'red', fc: '#ff0000' },
@@ -111,7 +112,7 @@ function refusalOf(book: Workbook, ops: readonly Op[]): RefusalKey | undefined {
 const V: ValidationRecord = {
     ranges: [[4, 1, 4, 1]],
     order: 'a0',
-    rule: { type: 'dropdown', type2: '', value1: 'a', value2: '' },
+    rule: listRule(['a']),
 };
 const A = sheetOf('a', {
     cells: [

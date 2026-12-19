@@ -124,7 +124,7 @@ export function formulaRule(ranges: Records['conditionalFormat']['ranges'], key:
         ranges,
         order: 'a0',
         conditionValue: [key],
-        format: { cellColor: '#ff0000' },
+        look: { bg: '#ff0000' },
     };
 }
 

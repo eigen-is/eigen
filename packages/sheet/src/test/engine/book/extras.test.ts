@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Placed, Rect } from '@workspace/lib/sheets/ops';
 import { meets, WHOLE_GRID } from '@workspace/lib/sheets/rect';
+import type { CellLink } from '@workspace/lib/sheets/types';
 import type { Extra } from '../../../engine/book/extras';
 import { Extras, textOf } from '../../../engine/book/extras';
 import { ColumnSweep } from '../../../engine/book/rect-index';
@@ -10,7 +11,7 @@ import { below, lineMap, moveOp, randomOf } from './book-fixtures';
 
 const LINK: Extra = { link: { type: 'webpage', address: 'https://eigen.is' } };
 const QUOTED: Extra = { qp: 1 };
-const RICH: Extra = { s: [{ v: 'a', bl: 1 }, { v: 'b' }], link: { type: 'sheet', address: 's1' } };
+const RICH: Extra = { s: [{ v: 'a', bl: 1 }, { v: 'b' }], link: { type: 'sheet', sheet: 's1' } };
 const LAST_ROW = GRID_ROWS - 1;
 const LAST_COLUMN = GRID_COLUMNS - 1;
 
@@ -159,7 +160,7 @@ describe('engine/book/extras — Extras', () => {
     });
 
     test('a link over a block sets every cell’s link, keeping its runs and mark, and a clear keeps the rest', () => {
-        const other = { type: 'cellrange', address: 'A1' } as const;
+        const other = { type: 'range', ref: { sheet: 's1', rect: [0, 0, 0, 0] } } satisfies CellLink;
         const extras = extrasOf([
             [1, 0, QUOTED],
             [0, 1, RICH],

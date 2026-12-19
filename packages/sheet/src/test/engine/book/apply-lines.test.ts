@@ -22,6 +22,7 @@ import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
+import { listRule } from '../../state/factories/validations';
 import {
     batchOf,
     randomBookContent,
@@ -140,7 +141,7 @@ describe('engine/book/apply-lines — an insert', () => {
                         v: {
                             ranges: [[0, 0, LAST_ROW, 0]],
                             order: 'a',
-                            rule: { type: 'dropdown', type2: '', value1: 'a,b', value2: '' },
+                            rule: listRule(['a', 'b']),
                         },
                     },
                 },
@@ -635,7 +636,7 @@ const LANDING: readonly Op[] = [
 ];
 const TRAILING: RecordOp = { kind: 'record', sheet: 'a', type: 'sheet', id: 'a', set: { color: '#ff0000' } };
 
-const DROPDOWN = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+const DROPDOWN = listRule(['a', 'b']);
 // A formula as long as a cell stores, made of one term. A row inserted between a cell and the row it reads nine rows
 // up grows every such term by a character, and rows inserted above a row that is named grow its number.
 function longOf(term: string): string {

@@ -57,10 +57,10 @@ describe('engine/book/workbook — a load and the walk back', () => {
             [7, 0, { f: '=R[-7]C' }],
             [8, 0, { v: '#N/A', e: 1, f: '=NA()' }],
             [0, 1, { qp: 1 }],
-            [1, 1, { s: [{ v: 'a', bl: 1 }, { v: 'b' }], link: { type: 'sheet', address: 'a' } }],
+            [1, 1, { s: [{ v: 'a', bl: 1 }, { v: 'b' }], link: { type: 'sheet', sheet: 'a' } }],
             [2, 1, { v: 'typed', qp: 1 }],
             [9, 1, { qp: 1 }],
-            [4, 3, { link: { type: 'cellrange', address: 'A1' } }],
+            [4, 3, { link: { type: 'range', ref: { sheet: 'a', rect: [0, 0, 0, 0] } } }],
         ];
         const book = new Workbook(bookOf(sheetOf('a', { cells })));
         expect(listedBook(book.content()).sheets[0].cells).toEqual(cells);
