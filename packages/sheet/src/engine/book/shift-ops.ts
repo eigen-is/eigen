@@ -152,7 +152,7 @@ function recordAfter(op: RecordOp, map: LineMap): RecordOp | undefined | null {
         case 'comment':
             return here ? withSet(op, (set) => commentAfter(set, map)) : op;
         case 'validation':
-            return here ? withSet(op, (set) => validationAfter(set, map)) : op;
+            return withSet(op, (set) => validationAfter(set, map, op.sheet));
         case 'conditionalFormat': {
             if (!op.set) return op;
             const rule = ruleAfter(op.set, map, op.sheet);

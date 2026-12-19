@@ -18,6 +18,7 @@ import type {
     Rect,
     SheetContent,
     SheetFields,
+    SheetRef,
     ValidationRecord,
 } from '@workspace/lib/sheets/ops';
 import { intersect, outsideOf, sameRect, within } from '@workspace/lib/sheets/rect';
@@ -30,11 +31,13 @@ import {
     filterColumnAfter,
     formulaThrough,
     lineSpan,
+    listSource,
     mergeAfter,
     namesSheet,
     ruleAfter,
     sheetAfter,
     validationAfter,
+    withSource,
 } from './record-lines';
 import { RectIndex } from './rect-index';
 
@@ -353,7 +356,7 @@ export class BookRecords {
     }
 
     // Lines inserted or deleted on one sheet: there every range, place and the frozen panes move; on every sheet, a
-    // rule's formula and a chart's refs follow the lines they name.
+    // rule's formula, a drop-down's source and a chart's refs follow the lines they name.
     public planLines(map: LineMap): Planned | 'key-too-long' {
         const { edit } = map;
         const held = this.held(edit.sheet);
@@ -400,10 +403,16 @@ export class BookRecords {
         for (const [id, comment] of stored.comment) {
             settle('comment', held, id, comment, ...map.through(() => commentAfter(comment, map)));
         }
-        for (const [id, validation] of stored.validation) {
-            settle('validation', held, id, validation, ...map.through(() => validationAfter(validation, map)));
-        }
         for (const on of this.sheets.values()) {
+            for (const [id, validation] of on.stored.validation) {
+                settle(
+                    'validation',
+                    on,
+                    id,
+                    validation,
+                    ...map.through(() => validationAfter(validation, map, on.sheet)),
+                );
+            }
             for (const [id, rule] of on.stored.conditionalFormat) {
                 const [next, kept] = map.through(() => ruleAfter(rule, map, on.sheet));
                 if (next === 'key-too-long') return next;
@@ -420,9 +429,9 @@ export class BookRecords {
         return planned(restore, writes);
     }
 
-    // A block moved on one sheet or to another: its comments, the merges and the chart refs wholly in it go along,
-    // and the cells of its rules. A merge or a comment it lands on goes, the cells it lands on leave their rules, and a
-    // merge it cuts anywhere refuses.
+    // A block moved on one sheet or to another: its comments, the merges, the chart refs and drop-down sources wholly
+    // in it go along, and the cells of its rules. A merge or a comment it lands on goes, the cells it lands on leave
+    // their rules, and a merge it cuts anywhere refuses.
     public planMove(op: MoveOp): Planned | 'merge-cut' | 'key-too-long' | 'too-many-records' {
         const from = this.held(op.sheet);
         const to = this.held(op.toSheet);
@@ -443,22 +452,31 @@ export class BookRecords {
         const comments = from.places.comment.meeting(block);
         const moving = new Set(comments.map(([id]) => id));
         const plan: CutPlan = { op, target, writes, restore };
+        // Cells a chart or a drop-down names wholly in the block go along, to another sheet too. Cells the block lands
+        // on stay, and as the move back would take them, undo puts back what names them.
+        const along = (sheet: string, range: Rect) => sheet === op.sheet && within(range, block);
+        const landedOn = (sheet: string, range: Rect) =>
+            sheet === op.toSheet && !along(sheet, range) && within(range, target);
+        const movedRef = (sheet: string, range: Rect): SheetRef | null =>
+            along(sheet, range) ? { sheet: op.toSheet, rect: shifted(range) } : null;
+        // A rule with its source as the move leaves it, and whether the move back gives the source back.
+        const sourced = (rule: ValidationRecord): readonly [ValidationRecord, boolean] => {
+            const source = listSource(rule.rule);
+            if (!source) return [rule, true];
+            const moved = movedRef(source.sheet, source.rect);
+            const next = moved ? { ...rule, rule: withSource(rule.rule, moved) } : rule;
+            return [next, !landedOn(source.sheet, source.rect)];
+        };
         const rekey = (rule: Records['conditionalFormat'], [sheet, row, column]: Host, [back, r, c]: Host) =>
             formulaThrough(
                 rule,
                 (tree) => transformMove(tree, move, sheet, row, column).tree,
                 (tree) => transformMove(tree, reverse, back, r, c).tree,
             );
-        const kept = (rule: Records['validation']) => [rule, true] as const;
-        const cut = this.planCut('conditionalFormat', plan, rekey);
-        if (typeof cut === 'string') return cut;
-        const refusal = this.planCut('validation', plan, kept);
-        if (typeof refusal === 'string') return refusal;
-        // A chart's ref wholly in the block goes along, to another sheet too; one the block lands on stays, and as
-        // the move back would take it, undo puts it back.
-        const along = (sheet: string, range: Rect) => sheet === op.sheet && within(range, block);
-        const landedOn = (sheet: string, range: Rect) =>
-            sheet === op.toSheet && !along(sheet, range) && within(range, target);
+        const formatsCut = this.planCut('conditionalFormat', plan, rekey);
+        if (typeof formatsCut === 'string') return formatsCut;
+        const validationsCut = this.planCut('validation', plan, sourced);
+        if (typeof validationsCut === 'string') return validationsCut;
         // The sheet the block leaves plans first and the one it lands on next: a refusal's key is the first found.
         for (const on of new Set([from, to, ...this.sheets.values()])) {
             if (on === to) {
@@ -486,7 +504,7 @@ export class BookRecords {
             for (const [id, rule] of on.stored.conditionalFormat) {
                 // From a third sheet a formula reads the block's sheets only by their ids.
                 const reads = on === from || on === to || namesSheet(rule, op.sheet) || namesSheet(rule, op.toSheet);
-                if (cut.has(id) || !reads) continue;
+                if (formatsCut.has(id) || !reads) continue;
                 const [[row, column]] = rule.ranges;
                 const through = formulaThrough(
                     rule,
@@ -498,14 +516,21 @@ export class BookRecords {
                 if (formula !== rule) writes.push(() => this.replace('conditionalFormat', on, id, formula));
                 if (!returned) restore.push(wholeOp('conditionalFormat', on.sheet, id, rule));
             }
+            for (const [id, validation] of on.stored.validation) {
+                if (validationsCut.has(id)) continue;
+                const [next, returned] = sourced(validation);
+                if (next !== validation) writes.push(() => this.replace('validation', on, id, next));
+                if (!returned) restore.push(restoreOp('validation', on.sheet, id, validation, false));
+            }
             for (const [id, chart] of on.stored.chart) {
                 let landed = false;
                 const next = mapChartRefs(chart, (ref) => {
                     const range: Rect = [ref.row[0], ref.column[0], ref.row[1], ref.column[1]];
                     landed ||= landedOn(ref.sheetId, range);
-                    if (!along(ref.sheetId, range)) return ref;
-                    const [t, l, b, r] = shifted(range);
-                    return { ...ref, sheetId: op.toSheet, row: [t, b], column: [l, r] };
+                    const moved = movedRef(ref.sheetId, range);
+                    if (!moved) return ref;
+                    const [t, l, b, r] = moved.rect;
+                    return { ...ref, sheetId: moved.sheet, row: [t, b], column: [l, r] };
                 });
                 if (next !== chart && exceedsChartSpecBytes(next)) return 'key-too-long';
                 if (next !== chart) writes.push(() => this.replace('chart', on, id, next));

@@ -33,6 +33,7 @@ import type { CellLink } from '@workspace/lib/sheets/types';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { inputOp } from '../../book';
+import { listRule, sourceRule } from '../../state/factories/validations';
 import type { Book, Random } from './book-fixtures';
 import { below, FORMULAS, randomBook, randomSheet } from './book-fixtures';
 import { decoded, fold } from './bytes';
@@ -49,7 +50,7 @@ const ORDERS = ['a0', 'a1', 'a2', 'a3', 'a1V'];
 // A name as long as a name may be: a sheet added with it in use takes a suffix within the same 31 characters.
 const LONG_NAME = 'Quarterly results by region (b)';
 const LINK: CellLink = { type: 'webpage', address: 'https://eigen.is' };
-const OTHER_LINK: CellLink = { type: 'cellrange', address: 'A1:B2' };
+const OTHER_LINK: CellLink = { type: 'range', ref: { sheet: 's0', rect: [0, 0, 1, 1] } };
 // Runs that disagree on bold, color and size; runs that agree with a plain look; runs that agree with each other only.
 const RICH: Run[] = [
     { v: 'bold ', bl: 1 },
@@ -453,13 +454,24 @@ export function randomRecordOp(random: Random, model: Model): RecordOp {
         }
         case 7: {
             const id = idOf('validation', 'v');
-            const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
             if (mode === 0) return { kind: 'record', sheet, type: 'validation', id };
             if (mode === 1) {
                 const set = random() < 0.5 ? { order: pick(random, ORDERS) } : { ranges: [reaching()] };
                 return { kind: 'record', sheet, type: 'validation', id, set };
             }
-            const set = { ranges: [reaching()], order: pick(random, ORDERS), rule };
+            const ranges = [reaching()];
+            const order = pick(random, ORDERS);
+            // Typed options, or a source on this sheet or another, gone now and then. The rule is read off what was
+            // drawn, so every seed draws the batches it drew before sources were added.
+            const elsewhere = [...model.sheets.keys()].find((other) => other !== held.id) ?? held.id;
+            const rules = [
+                listRule(['a', 'b']),
+                listRule(['a']),
+                sourceRule(held.id, ranges[0]),
+                sourceRule(elsewhere, ranges[0]),
+                sourceRule(held.id, null),
+            ];
+            const set = { ranges, order, rule: rules[ORDERS.indexOf(order)] };
             return { kind: 'record', sheet, type: 'validation', id, set, whole: 1 };
         }
         case 8: {
@@ -511,7 +523,7 @@ export function randomEndOp(random: Random, model: Model): InputOp | FormatOp | 
     const { id: sheet, records } = someSheet(random, model);
     const row = GRID_ROWS - 1 - below(random, 3);
     const column = GRID_COLUMNS - 1 - below(random, 3);
-    const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+    const rule = sourceRule(sheet, [row, 0, row, 1]);
     const filter = [...records.filter.keys()][0] ?? 'nofilter';
     return pick<() => InputOp | FormatOp | RecordOp>(random, [
         () => ({ kind: 'input', sheet, cells: [[row, below(random, 4), random() < 0.5 ? { link: LINK } : { qp: 1 }]] }),

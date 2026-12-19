@@ -746,6 +746,14 @@ function applySpan(model: Model, op: OneSpan): RefusalKey | null {
             if (exceedsChartSpecBytes(next)) return 'key-too-long';
             other.records.chart.set(id, next);
         }
+        // So does a drop-down's source, which is gone when the edit takes all its cells.
+        for (const [id, validation] of other.records.validation) {
+            const { rule } = validation;
+            if (!('source' in rule) || rule.source?.sheet !== op.sheet) continue;
+            const [rect] = ranges([rule.source.rect]);
+            const source = rect ? { sheet: op.sheet, rect } : null;
+            other.records.validation.set(id, { ...validation, rule: { ...rule, source } });
+        }
     }
     return null;
 }
@@ -870,6 +878,15 @@ function applyMove(model: Model, op: MoveOp): RefusalKey | null {
     // Each rule the block cut or landed on is its pieces now, wherever its id was.
     for (const { type, before } of cuts) for (const held of model.sheets.values()) held.records[type].delete(before);
     for (const { type, sheet, id, record } of cuts) if (record) setRule(sheet, type, id, record);
+    // A drop-down's source wholly in the block reads its cells where they landed, the cut pieces' too.
+    for (const sheet of model.sheets.values()) {
+        for (const [id, validation] of sheet.records.validation) {
+            const { rule } = validation;
+            if (!('source' in rule) || rule.source?.sheet !== op.sheet || !within(rule.source.rect, block)) continue;
+            const source = { sheet: op.toSheet, rect: shifted(rule.source.rect) };
+            sheet.records.validation.set(id, { ...validation, rule: { ...rule, source } });
+        }
+    }
     return null;
 }
 
@@ -1057,7 +1074,11 @@ function copySheet(model: Model, op: Extract<SheetOp, { copy: unknown }>): Refus
         if (through === 'key-too-long') return through;
         if (copied.conditionalFormat) copied.conditionalFormat[id] = through;
     }
-    copied.validation = minted('validation', records.validation);
+    copied.validation = minted('validation', records.validation, (validation) => {
+        const { rule } = validation;
+        if (!('source' in rule) || rule.source?.sheet !== op.copy) return validation;
+        return { ...validation, rule: { ...rule, source: { ...rule.source, sheet: op.id } } };
+    });
     copied.image = minted('image', records.image);
     copied.chart = minted('chart', records.chart, (chart) =>
         mapChartRefs(chart, (ref) => (ref.sheetId === op.copy ? { ...ref, sheetId: op.id } : ref)),

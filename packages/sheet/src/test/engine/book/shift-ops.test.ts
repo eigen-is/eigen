@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
-import type { InputOp, LinesOp, Op, RecordOp } from '@workspace/lib/sheets/ops';
+import type { InputOp, LinesOp, Op, RecordOp, Rect } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom } from '@workspace/lib/test/sheet-runs';
@@ -10,6 +10,7 @@ import { shiftOps } from '../../../engine/book/shift-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { InputParts } from '../../book';
 import { inputOp } from '../../book';
+import { sourceRule } from '../../state/factories/validations';
 import {
     randomBookContent,
     randomFormatOp,
@@ -424,6 +425,31 @@ describe('engine/book/shift-ops — shiftOps', () => {
             );
             expectSame(twoSheets(), [rule('=[a]!R5C1>0', 2), chart([4, 8])], lines(true, true, 3, 2));
             expectSame(twoSheets(), [rule('=[a]!R5C1>0', 2), chart([4, 8])], lines(true, false, 5, 2));
+        });
+
+        test('a drop-down’s source follows the edited lines from any sheet, with or without the ranges in the op', () => {
+            const made = (rows: [number, number]): RecordOp => ({
+                kind: 'record',
+                sheet: 'b',
+                type: 'validation',
+                id: 'v',
+                set: { ranges: [[0, 2, 3, 2]], order: 'a0', rule: sourceRule('a', [rows[0], 0, rows[1], 0]) },
+                whole: 1,
+            });
+            const changed = (source: Rect | null): RecordOp => ({
+                kind: 'record',
+                sheet: 'a',
+                type: 'validation',
+                id: 'w',
+                set: { rule: sourceRule('a', source) },
+            });
+            expect(shiftOps([made([4, 8]), changed([4, 0, 8, 0])], lines(true, true, 3, 2))).toEqual([
+                made([6, 10]),
+                changed([6, 0, 10, 0]),
+            ]);
+            expect(shiftOps([changed([4, 0, 8, 0])], lines(true, false, 0, 9))).toEqual([changed(null)]);
+            expectSame(twoSheets(), [made([4, 8])], lines(true, true, 3, 2));
+            expectSame(twoSheets(), [made([4, 8])], lines(true, false, 5, 2));
         });
     });
 

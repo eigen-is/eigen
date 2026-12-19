@@ -13,7 +13,7 @@ import { MAX_SHEET_NAME_LENGTH } from '@workspace/lib/sheets/sheet-name';
 import { truncateText } from '@workspace/lib/validation';
 import { mapChartRefs } from '../chart-data';
 import { lostInputs } from './apply-input';
-import { keyThrough, namesSheet } from './record-lines';
+import { keyThrough, listSource, namesSheet, withSource } from './record-lines';
 import type { Workbook } from './workbook';
 
 export function applySheet(book: Workbook, op: SheetOp, checked: boolean): (SheetOp | InputOp)[] {
@@ -55,8 +55,8 @@ export function applySheet(book: Workbook, op: SheetOp, checked: boolean): (Shee
 
 // The copy as this book builds it, none when the sheet it copies is gone. Its records take ids from the copy's, counted
 // in the order the snapshot lists them, so every reader mints the same; a filter's columns name the new filter, a
-// formula, a formula rule or a range chart reads the copy where it read the sheet copied, and comments stay with the
-// cells they were put on.
+// formula, a formula rule, a drop-down's source or a range chart reads the copy where it read the sheet copied, and
+// comments stay with the cells they were put on.
 function copied(
     book: Workbook,
     { copy, id, order }: Extract<SheetOp, { copy: unknown }>,
@@ -96,7 +96,14 @@ function copied(
                 : rule,
         );
     }
-    if (validation) records.validation = minted(validation);
+    if (validation) {
+        records.validation = minted(validation, (record) => {
+            const source = listSource(record.rule);
+            return source?.sheet === copy
+                ? { ...record, rule: withSource(record.rule, { ...source, sheet: id }) }
+                : record;
+        });
+    }
     if (image) records.image = minted(image);
     if (chart) {
         records.chart = minted(chart, (record) =>

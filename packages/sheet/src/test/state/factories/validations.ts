@@ -1,5 +1,6 @@
 import type { ConditionalFormatRule, DataValidationRule, SheetValidation } from '@workspace/lib/sheets';
 import { parseCellKey } from '@workspace/lib/sheets';
+import type { Rect } from '@workspace/lib/sheets/ops';
 import { generateNKeysBetween } from '@workspace/lib/vector';
 
 type Unordered<R> = R extends unknown ? Omit<R, 'order'> : never;
@@ -10,9 +11,20 @@ export function formatsOf(rules: readonly Unordered<ConditionalFormatRule>[]): R
     return Object.fromEntries(rules.map((rule, i) => [`f${i + 1}`, { ...rule, order: orders[i] }]));
 }
 
-// A list rule over `value1`, a range or comma-separated items, which lets one item be picked or, with `several`, many.
-export function listRule(value1: string, several = false): DataValidationRule {
-    return { type: 'dropdown', type2: several ? 'true' : '', value1, value2: '' };
+// A list rule of typed options, which lets one be picked or, with `several`, many.
+export function listRule(options: readonly string[], several = false): DataValidationRule {
+    const rule: DataValidationRule = { type: 'list', options: options.map((text) => ({ text })) };
+    return several ? { ...rule, several: 1 } : rule;
+}
+
+// A list rule whose options are the cells of `rect` on `sheet`, or a source whose cells are gone with no rect.
+export function sourceRule(sheet: string, rect: Rect | null, several = false): DataValidationRule {
+    const rule: DataValidationRule = { type: 'list', source: rect && { sheet, rect } };
+    return several ? { ...rule, several: 1 } : rule;
+}
+
+export function tickBox(checked = 'TRUE', unchecked = 'FALSE'): DataValidationRule {
+    return { type: 'tickBox', checked, unchecked };
 }
 
 // A sheet's validation rules given per cell: each cell its own rule, under the cell's key as its id.
