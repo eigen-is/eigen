@@ -13,12 +13,12 @@ import { ViewToolbar } from './editor-toolbar';
 
 const CodeEditor = lazy(() => import('./code-editor').then((m) => ({ default: m.CodeEditor })));
 
-type NativeFileEditorProps = {
+type TextFilePageProps = {
     path: DrivePath;
     onClose: () => void;
 };
 
-export function NativeFileEditor({ path, onClose }: NativeFileEditorProps) {
+export function TextFilePage({ path, onClose }: TextFilePageProps) {
     const [editing, setEditing] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
     const { data, isLoading, error } = useFileContent(path.ownerId, path.mountId, path.id);

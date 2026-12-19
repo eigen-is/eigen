@@ -8,7 +8,7 @@ import { AppError } from '@workspace/lib/api-error';
 import { useBreadcrumb, usePathInfo } from '@workspace/lib/drive';
 import { DRIVE_ROOT_ALIAS, sharedChainHead } from '@workspace/lib/types/drive';
 import { RequestAccessView } from '@workspace/ui/components/layout/app';
-import { NativeFileEditor } from '../components/editor/native-file-editor';
+import { TextFilePage } from '../components/editor/text-file-page';
 
 export const Route = createFileRoute('/edit/$ownerId/$mountId/$pathId')({
     beforeLoad: ({ context, params: { ownerId, mountId, pathId } }) => {
@@ -46,5 +46,5 @@ function EditRoute() {
         }
     };
 
-    return <NativeFileEditor path={path} onClose={handleClose} />;
+    return <TextFilePage path={path} onClose={handleClose} />;
 }

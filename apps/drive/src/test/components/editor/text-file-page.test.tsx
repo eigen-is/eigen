@@ -50,7 +50,7 @@ afterAll(() => {
 const { act, createElement } = await import('react');
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
 const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = await import('@tanstack/react-router');
-const { NativeFileEditor } = await import('../../../components/editor/native-file-editor');
+const { TextFilePage } = await import('../../../components/editor/text-file-page');
 
 let unmount = async () => {};
 afterEach(async () => {
@@ -61,7 +61,7 @@ afterEach(async () => {
 async function editFile(name: string) {
     const path = drivePath({ name, mimeType: 'text/plain' });
     const rootRoute = createRootRoute({
-        component: () => createElement(NativeFileEditor, { path, onClose: () => {} }),
+        component: () => createElement(TextFilePage, { path, onClose: () => {} }),
     });
     const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/'] }) });
     await router.load();
