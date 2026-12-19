@@ -14,7 +14,6 @@ import {
     addMember,
     app,
     assertJson,
-    authedRequest,
     call,
     createTeam,
     createTestGuest,
@@ -24,6 +23,7 @@ import {
     getTestContext,
     newDomain,
     removeMember,
+    removeTeam,
 } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
 
@@ -297,12 +297,7 @@ describe('Signing a mail app in to a team mailbox', () => {
             }),
         );
         expect(await statusOf(appPassword, login)).toBe(200);
-        const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: doomed, organizationId: orgId }),
-        });
-        expect(removed.status).toBe(200);
+        await removeTeam(ctx, doomed);
         expect(await statusOf(appPassword, login)).toBe(401);
     });
 });

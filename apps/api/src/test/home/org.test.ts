@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { member, organization, team, teamMember } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
-import { addMember, assertJson, authedRequest, createTeam, getTestContext, removeMember } from '../setup';
+import { addMember, assertJson, authedRequest, createTeam, getTestContext, removeMember, removeTeam } from '../setup';
 import { findOrFail, present } from '../wait-test-helpers';
 
 // The org as the database holds it, since its get-full-organization route is closed.
@@ -79,13 +79,7 @@ describe('Organization Infrastructure', () => {
             expect(team.name).toBe('Engineering');
 
             // cleanup
-            await assertJson(
-                await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ teamId: team.id, organizationId: orgId }),
-                }),
-            );
+            await removeTeam(ctx, team.id);
         });
     });
 

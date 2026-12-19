@@ -17,6 +17,7 @@ import { arePublicLinksEnabled, updateServerSettings } from '../../lib/config/se
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { getUserById } from '../../lib/user';
+import { mailing } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -276,7 +277,7 @@ describe('Drive', () => {
 
             expect(data.name).toBe('test-image.png');
             // An upload gets its thumbnail in the background.
-            const thumbnail = await eventually(
+            const { thumbnail } = await eventually(
                 async () => {
                     const path = await driveGet(
                         ctx.alice.user.sessionToken,
@@ -284,7 +285,7 @@ describe('Drive', () => {
                         aliceMountId,
                         `path/${data.id}`,
                     );
-                    return path.thumbnail ?? undefined;
+                    return path.thumbnail === null ? undefined : path;
                 },
                 'the thumbnail of the uploaded image',
                 4_000,
@@ -2815,7 +2816,7 @@ describe('Drive', () => {
             await rename(file.id, 'photo.png');
             expect((await read(file.id)).mimeType).toBe('image/png');
             expect(await imageIds()).toContain(file.id);
-            await eventually(async () => (await read(file.id)).thumbnail ?? undefined, 'the thumbnail');
+            await eventually(async () => (await read(file.id)).thumbnail !== null, 'the thumbnail');
         });
 
         test('a WebDAV MOVE that renames takes the type too', async () => {
@@ -3362,107 +3363,102 @@ describe('Drive', () => {
 
     describe('emailCollaborators', () => {
         test('sends HTML mail with body and link, and names who it did not reach', async () => {
-            const mailer = await import('../../lib/mailer/mailer');
-            // The mail server takes the mail to Bob and refuses the copy to Alice herself.
-            const spy = spyOn(mailer, 'sendMail').mockImplementation(async ({ to }) =>
-                to.every(({ address }) => address !== ctx.alice.user.email),
-            );
-            spy.mockClear(); // spyOn returns a shared mock; reset call history per test
+            await mailing(async ({ spy, to: mailsTo }) => {
+                // The mail server takes the mail to Bob and refuses the copy to Alice herself.
+                spy.mockImplementation(async ({ to }) => to.every(({ address }) => address !== ctx.alice.user.email));
 
-            const doc = await drivePost(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${runFolderId}/create/doc`,
-                { fileName: 'collab-mail-test' },
-            );
+                const doc = await drivePost(
+                    ctx.alice.user.sessionToken,
+                    ctx.alice.user.id,
+                    aliceMountId,
+                    `folder/${runFolderId}/create/doc`,
+                    { fileName: 'collab-mail-test' },
+                );
 
-            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${doc.id}/acl`, {
-                add: [{ id: ctx.bob.user.email, read: true, write: false }],
-                visibility: 'private',
+                await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${doc.id}/acl`, {
+                    add: [{ id: ctx.bob.user.email, read: true, write: false }],
+                    visibility: 'private',
+                });
+
+                const res = await authedRequest(
+                    ctx.alice.user.sessionToken,
+                    `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/email-collaborators`,
+                    {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            subject: 'Custom subject',
+                            // As long as the form lets a message be, in paragraphs of ten characters.
+                            message: `<p>Take a look</p>${'<p>0123456789</p>'.repeat(SHARE_MESSAGE_MAX_LENGTH / 10 - 2)}`,
+                            sendCopyToSelf: true,
+                        }),
+                    },
+                );
+                expect(await assertJson(res)).toEqual({ failedRecipients: [ctx.alice.user.email] });
+
+                const calls = mailsTo(ctx.bob.user.email);
+                expect(calls.length).toBe(1);
+                const mail = calls[0];
+                expect(mail.subject).toBe('Custom subject');
+                expect(mail.html).toContain('Take a look');
+                expect(mail.html).toContain('Open collab-mail-test');
+                expect(mail.text).toContain('Take a look');
+                // Plain-text fallback carries the path-derived URL.
+                expect(mail.text).toMatch(/\/doc\//);
             });
-
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/email-collaborators`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        subject: 'Custom subject',
-                        // As long as the form lets a message be, in paragraphs of ten characters.
-                        message: `<p>Take a look</p>${'<p>0123456789</p>'.repeat(SHARE_MESSAGE_MAX_LENGTH / 10 - 2)}`,
-                        sendCopyToSelf: true,
-                    }),
-                },
-            );
-            expect(await assertJson(res)).toEqual({ failedRecipients: [ctx.alice.user.email] });
-
-            const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === ctx.bob.user.email));
-            expect(calls.length).toBe(1);
-            const mail = calls[0][0];
-            expect(mail.subject).toBe('Custom subject');
-            expect(mail.html).toContain('Take a look');
-            expect(mail.html).toContain('Open collab-mail-test');
-            expect(mail.text).toContain('Take a look');
-            // Plain-text fallback carries the path-derived URL.
-            expect(mail.text).toMatch(/\/doc\//);
-            spy.mockRestore();
         });
 
         test('fails when the mail reached nobody, so the form keeps the message', async () => {
-            const mailer = await import('../../lib/mailer/mailer');
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(false);
-            const doc = await drivePost(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${runFolderId}/create/doc`,
-                { fileName: 'refused-mail-test' },
-            );
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/email-collaborators`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message: 'hello', sendCopyToSelf: true }),
-                },
-            );
-            expect(res.status).toBe(500);
-            expect(await res.text()).toContain(`Delivery to ${ctx.alice.user.email} failed`);
-            spy.mockRestore();
+            await mailing(async ({ spy }) => {
+                spy.mockResolvedValue(false);
+                const doc = await drivePost(
+                    ctx.alice.user.sessionToken,
+                    ctx.alice.user.id,
+                    aliceMountId,
+                    `folder/${runFolderId}/create/doc`,
+                    { fileName: 'refused-mail-test' },
+                );
+                const res = await authedRequest(
+                    ctx.alice.user.sessionToken,
+                    `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/email-collaborators`,
+                    {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ message: 'hello', sendCopyToSelf: true }),
+                    },
+                );
+                expect(res.status).toBe(500);
+                expect(await res.text()).toContain(`Delivery to ${ctx.alice.user.email} failed`);
+            });
         });
 
         // A guest may not mail people through the server, as a guest may not share.
         test('refuses a guest editor', async () => {
-            const mailer = await import('../../lib/mailer/mailer');
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-            spy.mockClear();
-            const guest = await createTestGuest('Mail Guest');
-            const doc = await drivePost(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${runFolderId}/create/doc`,
-                { fileName: 'guest-mail-test' },
-            );
-            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${doc.id}/acl`, {
-                add: [{ id: guest.email, read: true, write: true }],
-            });
+            await mailing(async ({ sent }) => {
+                const guest = await createTestGuest('Mail Guest');
+                const doc = await drivePost(
+                    ctx.alice.user.sessionToken,
+                    ctx.alice.user.id,
+                    aliceMountId,
+                    `folder/${runFolderId}/create/doc`,
+                    { fileName: 'guest-mail-test' },
+                );
+                await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${doc.id}/acl`, {
+                    add: [{ id: guest.email, read: true, write: true }],
+                });
 
-            const res = await authedRequest(
-                guest.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/email-collaborators`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message: 'hello from a guest', sendCopyToSelf: true }),
-                },
-            );
-            expect(res.status).toBe(403);
-            expect(spy.mock.calls.some((c) => c[0].text?.includes('hello from a guest'))).toBe(false);
-            spy.mockRestore();
+                const res = await authedRequest(
+                    guest.sessionToken,
+                    `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/email-collaborators`,
+                    {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ message: 'hello from a guest', sendCopyToSelf: true }),
+                    },
+                );
+                expect(res.status).toBe(403);
+                expect(sent().some((mail) => mail.text?.includes('hello from a guest'))).toBe(false);
+            });
         });
     });
 

@@ -477,7 +477,7 @@ export async function createTeam(ctx: TestContext, orgId: string, name: string):
     return (await assertJson<OrgTeam>(res)).id;
 }
 
-// Adding and removing a member name the org, so neither needs an active organization on alice's session.
+// Adding and removing a member, and removing a team, name the org, so neither needs an active organization on alice's session.
 export async function addMember(ctx: TestContext, teamId: string, userId: string): Promise<void> {
     const res = await sendJson(ctx.alice.user.sessionToken, 'POST', '/auth/organization/add-team-member', {
         teamId,
@@ -491,6 +491,14 @@ export async function removeMember(ctx: TestContext, teamId: string, userId: str
     const res = await sendJson(ctx.alice.user.sessionToken, 'POST', '/auth/organization/remove-team-member', {
         teamId,
         userId,
+        organizationId: getPublicConfig().orgId,
+    });
+    await assertJson(res);
+}
+
+export async function removeTeam(ctx: TestContext, teamId: string): Promise<void> {
+    const res = await sendJson(ctx.alice.user.sessionToken, 'POST', '/auth/organization/remove-team', {
+        teamId,
         organizationId: getPublicConfig().orgId,
     });
     await assertJson(res);

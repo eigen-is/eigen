@@ -17,6 +17,7 @@ import {
     driveUpload,
     getTestContext,
     removeMember,
+    removeTeam,
     TEST_PNG_BYTES,
 } from '../setup';
 
@@ -980,13 +981,7 @@ describe('Team ACL Edge Cases with Personal Drives', () => {
             expect(bobWriteB.canWrite).toBe(false);
 
             // Cleanup
-            await assertJson(
-                await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ teamId: team2Id, organizationId: orgId }),
-                }),
-            );
+            await removeTeam(ctx, team2Id);
         });
 
         test('team additive model: team member removed loses team ACL access', async () => {

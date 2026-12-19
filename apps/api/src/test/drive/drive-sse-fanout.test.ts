@@ -42,11 +42,8 @@ let sent: Mock<typeof homeRelay.broadcastToHomes>;
 
 // An event reaches the owner's home at once and the members' homes once their references resolve, each through one
 // broadcastToHomes call. Its second call means every reader the event is for has it, so a test may look for absences.
-function relayed(match: (event: SSEvent) => boolean, what: string): Promise<number> {
-    return eventually(async () => {
-        const calls = sent.mock.calls.filter(([, event]) => match(event)).length;
-        return calls >= 2 ? calls : undefined;
-    }, what);
+function relayed(match: (event: SSEvent) => boolean, what: string): Promise<true> {
+    return eventually(async () => sent.mock.calls.filter(([, event]) => match(event)).length >= 2, what);
 }
 
 function driveEvent(type: SSEventDrive['type'], pathId: string): (event: SSEvent) => event is SSEventDrive {

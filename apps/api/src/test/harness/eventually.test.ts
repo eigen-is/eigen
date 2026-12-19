@@ -44,6 +44,6 @@ describe('eventually', () => {
     });
 
     test('a value found on the first read is returned at once', async () => {
-        expect(await eventually(async () => 'found')).toBe('found');
+        expect(await eventually(async () => ({ found: 1 }))).toEqual({ found: 1 });
     });
 });

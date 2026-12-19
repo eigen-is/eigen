@@ -2,6 +2,8 @@ import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { DATA_LOCK_FILE } from '../lib/config/data-lock';
+import { SERVER_DIR } from '../lib/config/paths';
 import { TEST_DATA_DIR } from './test-env';
 
 const DATA_ROOT = join(TEST_DATA_DIR, 'instance-lock');
@@ -38,7 +40,7 @@ setInterval(() => {}, 1000);
 
 function spawnRacer(dataRoot: string) {
     return Bun.spawn([process.execPath, '-e', RACER_SCRIPT], {
-        env: { ...process.env, EIGEN_DATA_ROOT: dataRoot, LOCK_FILE: join(dataRoot, 'server/instance.lock') },
+        env: { ...process.env, EIGEN_DATA_ROOT: dataRoot, LOCK_FILE: join(dataRoot, SERVER_DIR, DATA_LOCK_FILE) },
         stdin: 'pipe',
         stdout: 'pipe',
         stderr: 'pipe',
@@ -113,8 +115,8 @@ setInterval(() => {}, 1000);
     // rarely hit that window, so this holds the SHARED lock a racing peer would.
     test('a process that is only reading the lock file does not keep the lock from being taken', async () => {
         const dataRoot = join(DATA_ROOT, 'reader');
-        mkdirSync(join(dataRoot, 'server'), { recursive: true });
-        const reader = new Database(join(dataRoot, 'server/instance.lock'), { create: true });
+        mkdirSync(join(dataRoot, SERVER_DIR), { recursive: true });
+        const reader = new Database(join(dataRoot, SERVER_DIR, DATA_LOCK_FILE), { create: true });
         try {
             reader.run('BEGIN;');
             reader.query('SELECT count(*) FROM sqlite_master').get();
@@ -130,7 +132,7 @@ setInterval(() => {}, 1000);
     // Spawns alone rarely line that up, so each racer holds the read open until both have it, then both take the lock.
     test('two processes started at the same moment leave exactly one holder', async () => {
         const dataRoot = join(DATA_ROOT, 'race');
-        mkdirSync(join(dataRoot, 'server'), { recursive: true });
+        mkdirSync(join(dataRoot, SERVER_DIR), { recursive: true });
         const racers = [spawnRacer(dataRoot), spawnRacer(dataRoot)];
         try {
             const lines = racers.map((racer) => racer.stdout.getReader());

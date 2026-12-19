@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { getHome } from '../../lib/home';
+import { eventsUrl } from '../calendar-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, getTestContext } from '../setup';
+import { assertJson, authedRequest, call, getTestContext } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
 
 const SERIES_START = '2029-04-02T09:00:00Z';
@@ -26,21 +27,14 @@ describe('Cancellations reaching the guest', () => {
     const guests = () => [{ email: ctx.bob.user.email, name: 'Bob', status: 'pending' as const, role: 'required' }];
 
     async function post(body: Record<string, unknown>): Promise<CalendarEvent> {
-        const res = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events`,
-            { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+        return assertJson<CalendarEvent>(
+            await call(ctx.alice.user, 'POST', eventsUrl(ctx.alice.user, aliceCalendarId), body),
         );
-        return assertJson<CalendarEvent>(res);
     }
 
     async function put(id: string, body: Record<string, unknown>): Promise<CalendarEvent> {
-        const res = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${id}`,
-            { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
-        );
-        return assertJson<CalendarEvent>(res);
+        const url = `${eventsUrl(ctx.alice.user, aliceCalendarId)}/${id}`;
+        return assertJson<CalendarEvent>(await call(ctx.alice.user, 'PUT', url, body));
     }
 
     async function bobOccurrences(uid: string): Promise<CalendarEventOccurrence[]> {

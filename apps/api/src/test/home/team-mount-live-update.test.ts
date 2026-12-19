@@ -89,7 +89,8 @@ describe('Changing a team mount', () => {
             const { ownerId, home } = await newTeam();
             const mount = await home.addMount({ name: 'Bucket', storageType: 's3', s3Config: bucketA });
             await upload(ownerId, mount.id, 'before.png');
-            const inA = await eventually(async () => objectCount(backings[0]) || undefined, 'the first upload');
+            await eventually(async () => objectCount(backings[0]) > 0, 'the first upload');
+            const inA = objectCount(backings[0]);
 
             const updated = await home.updateMount(mount.id, { s3Config: bucketB });
 

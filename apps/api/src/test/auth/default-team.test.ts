@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { and, eq } from 'drizzle-orm';
@@ -6,8 +6,8 @@ import { member as memberSchema, teamMember as teamMemberSchema, team as teamSch
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
-import * as mailer from '../../lib/mailer/mailer';
 import { getUserByEmail } from '../../lib/user';
+import { mailing } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, extractSessionToken, getTestContext, removeMember } from '../setup';
 import { eventually, present } from '../wait-test-helpers';
@@ -138,35 +138,33 @@ describe('a new user joins the default team', () => {
     test('a guest gets no team row', async () => {
         const openSignup = getServerSettings().guests.openSignup;
         await updateServerSettings({ guests: { openSignup: true } });
-        const send = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         try {
-            const email = `guest-${crypto.randomUUID()}@external.com`;
-            const requested = await ctx.app.handle(
-                new Request('http://localhost/guest-auth/request-otp', {
-                    method: 'POST',
-                    headers: JSON_HEADERS,
-                    body: JSON.stringify({ email }),
-                }),
-            );
-            expect(requested.status).toBe(200);
-            const otp = send.mock.calls
-                .find((c) => c[0].to.some((t) => t.address === email))?.[0]
-                .text.match(/\b(\d{6})\b/)?.[1];
-            const verified = await ctx.app.handle(
-                new Request('http://localhost/guest-auth/verify-otp', {
-                    method: 'POST',
-                    headers: JSON_HEADERS,
-                    body: JSON.stringify({ email, otp }),
-                }),
-            );
-            expect(verified.status).toBe(200);
+            await mailing(async ({ to }) => {
+                const email = `guest-${crypto.randomUUID()}@external.com`;
+                const requested = await ctx.app.handle(
+                    new Request('http://localhost/guest-auth/request-otp', {
+                        method: 'POST',
+                        headers: JSON_HEADERS,
+                        body: JSON.stringify({ email }),
+                    }),
+                );
+                expect(requested.status).toBe(200);
+                const otp = to(email)[0]?.text.match(/\b(\d{6})\b/)?.[1];
+                const verified = await ctx.app.handle(
+                    new Request('http://localhost/guest-auth/verify-otp', {
+                        method: 'POST',
+                        headers: JSON_HEADERS,
+                        body: JSON.stringify({ email, otp }),
+                    }),
+                );
+                expect(verified.status).toBe(200);
 
-            const guest = await getUserByEmail(email);
-            expect(guest?.role).toBe('guest');
-            expect(isOrgMember(guest?.id ?? '')).toBe(false);
-            expect(teamIdsOf(guest?.id ?? '')).toEqual([]);
+                const guest = await getUserByEmail(email);
+                expect(guest?.role).toBe('guest');
+                expect(isOrgMember(guest?.id ?? '')).toBe(false);
+                expect(teamIdsOf(guest?.id ?? '')).toEqual([]);
+            });
         } finally {
-            send.mockRestore();
             await updateServerSettings({ guests: { openSignup } });
         }
     });

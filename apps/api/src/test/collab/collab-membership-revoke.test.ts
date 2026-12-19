@@ -36,6 +36,7 @@ import {
     getTestContext,
     listenOnPort,
     removeMember,
+    removeTeam,
     stopListening,
 } from '../setup';
 import { eventually } from '../wait-test-helpers';
@@ -73,15 +74,6 @@ afterAll(async () => {
 // Runs every keepalive once and waits for its checks.
 async function tick(): Promise<void> {
     await Promise.all(intervals.mock.calls.filter(([, ms]) => ms === 15_000).map(([keepalive]) => keepalive()));
-}
-
-// As alice, who owns the org.
-function post(path: string, body: Record<string, unknown>): Promise<Response> {
-    return authedRequest(ctx.alice.user.sessionToken, path, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
 }
 
 function deleteUser(userId: string): Promise<Response> {
@@ -237,9 +229,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const memberSocket = await openSocket(member, owner.id, mountId, docId);
         const directSocket = await openSocket(direct, owner.id, mountId, docId);
 
-        const res = await post('/auth/organization/remove-team', { teamId, organizationId: orgId });
-
-        expect(res.status).toBe(200);
+        await removeTeam(ctx, teamId);
         await tick();
         expect(await memberSocket.closed).toEqual(REVOKED);
         await expectStillReceiving(directSocket, owner.id, mountId, docId);

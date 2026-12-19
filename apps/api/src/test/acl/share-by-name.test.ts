@@ -1,9 +1,9 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveAccessCheckResult } from '@workspace/lib/types/drive-access';
 import { getPublicConfig } from '../../lib/config/server-config';
-import * as mailer from '../../lib/mailer/mailer';
+import { mailing } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import {
     addMember,
@@ -205,14 +205,11 @@ describe('changing sharing, moving and mailing collaborators need write held by 
         });
 
         test('cannot mail the people the item is shared with', async () => {
-            const sendMail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-            try {
+            await mailing(async ({ sent }) => {
                 const open = await openFolder('Mail Refused');
                 expect((await emailCollaborators(ctx.bob.user.sessionToken, open.id, 'from bob')).status).toBe(403);
-                expect(sendMail.mock.calls.some(([mail]) => mail.text?.includes('from bob'))).toBe(false);
-            } finally {
-                sendMail.mockRestore();
-            }
+                expect(sent().some((mail) => mail.text?.includes('from bob'))).toBe(false);
+            });
         });
     });
 
@@ -259,19 +256,14 @@ describe('changing sharing, moving and mailing collaborators need write held by 
         });
 
         test('may mail the people the item is shared with', async () => {
-            const sendMail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-            try {
+            await mailing(async ({ to }) => {
                 const paths = await sharers('Mails');
                 for (const [token, path] of paths) {
                     expect((await emailCollaborators(token, path.id, 'from a sharer')).status).toBe(200);
                 }
-                const toReader = sendMail.mock.calls.filter(
-                    ([mail]) => mail.text?.includes('from a sharer') && mail.to.some((t) => t.address === READER.id),
-                );
+                const toReader = to(READER.id).filter((mail) => mail.text?.includes('from a sharer'));
                 expect(toReader).toHaveLength(paths.length);
-            } finally {
-                sendMail.mockRestore();
-            }
+            });
         });
 
         test('is refused once the owner restricts sharing, unless it is the owner', async () => {

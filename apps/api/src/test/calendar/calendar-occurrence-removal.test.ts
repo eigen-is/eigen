@@ -2,10 +2,11 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import * as propagation from '../../lib/calendar/invite-propagation';
 import { getHome } from '../../lib/home';
+import { eventsUrl } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, getTestContext } from '../setup';
+import { assertJson, authedRequest, call, getTestContext } from '../setup';
 import { findOrFail } from '../wait-test-helpers';
 
 const FROM = Math.floor(Date.parse('2030-01-01T00:00:00Z') / 1000);
@@ -27,15 +28,9 @@ describe('Removing one occurrence of a series', () => {
         ).id;
     });
 
-    const eventsUrl = () => `/calendar/${ctx.alice.user.id}/calendars/${calendarId}/events`;
-
     async function post(body: Record<string, unknown>): Promise<CalendarEvent> {
         return assertJson<CalendarEvent>(
-            await authedRequest(ctx.alice.user.sessionToken, eventsUrl(), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body),
-            }),
+            await call(ctx.alice.user, 'POST', eventsUrl(ctx.alice.user, calendarId), body),
         );
     }
 
@@ -51,9 +46,9 @@ describe('Removing one occurrence of a series', () => {
 
     // The series' date `occurrence` written at `this`: saved with `fields`, or deleted.
     const atDate = (seriesId: string, occurrence: string) =>
-        `${eventsUrl()}/${seriesId}?scope=this&occurrence=${occurrence}`;
+        `${eventsUrl(ctx.alice.user, calendarId)}/${seriesId}?scope=this&occurrence=${occurrence}`;
     const saveDate = (seriesId: string, occurrence: string, fields: Record<string, unknown>) =>
-        authedRequest(ctx.alice.user.sessionToken, `${eventsUrl()}/${seriesId}`, {
+        authedRequest(ctx.alice.user.sessionToken, `${eventsUrl(ctx.alice.user, calendarId)}/${seriesId}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ ...fields, scope: 'this', occurrence }),

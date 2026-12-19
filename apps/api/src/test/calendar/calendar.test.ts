@@ -1141,10 +1141,7 @@ describe('Event move across calendars', () => {
             expect(removed.status).toBe(200);
             const mailsTo = (address: string) =>
                 sent.mock.calls.filter(([mail]) => mail.to.some((to) => to.address === address));
-            await eventually(
-                async () => mailsTo('control@example.com').length || undefined,
-                "the control delete's decline",
-            );
+            await eventually(async () => mailsTo('control@example.com').length > 0, "the control delete's decline");
             expect(mailsTo('org@example.com')).toEqual([]);
         } finally {
             sent.mockRestore();

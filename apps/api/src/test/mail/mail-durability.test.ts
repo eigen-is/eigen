@@ -216,7 +216,7 @@ describe('Maildir write durability', () => {
 
             await eventually(async () => {
                 await home.mail.mailboxGet(MAILBOX_DRAFTS);
-                return draftFiles(draft.id).length === 1 || undefined;
+                return draftFiles(draft.id).length === 1;
             }, 'the stray removed');
 
             expect(draftFiles(draft.id)).toEqual([file]);
@@ -255,7 +255,7 @@ describe('Maildir write durability', () => {
 
             await eventually(async () => {
                 await home.mail.mailboxGet(MAILBOX_DRAFTS);
-                return draftFiles(draft.id).length === 1 || undefined;
+                return draftFiles(draft.id).length === 1;
             }, 'one file left');
             await home.mail.messagesDelete([draft.id]);
             await home.mail.mailboxGet(MAILBOX_DRAFTS);

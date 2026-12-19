@@ -98,11 +98,9 @@ describe('Collab WS payload limits', () => {
         expect(result.delivered).toBe(frame.byteLength);
     });
 
-    // The finding itself: a ~150k-cell sheet's whole-workbook frame (>16 MB)
-    // must survive the app websocket config. Under Bun's 16 MB default this
-    // killed the socket (abnormal 1006 close) and the update was lost — RED
-    // until app.ts set maxPayloadLength sized for the documented ~48 MB worst
-    // case (128 MB).
+    // A ~150k-cell sheet's whole-workbook frame (>16 MB) must survive the app websocket config. Under Bun's
+    // 16 MB default the socket closes (abnormal 1006) and the update is lost, so app.ts sizes maxPayloadLength
+    // for the documented ~48 MB worst case (128 MB).
     test('a large sheet flush frame (20 MB) must survive the app websocket config', async () => {
         const frame = sheetFlushFrame(20 * 1024 * 1024);
         const result = await throughWebSocket(appWsOptions, frame, 'c2s');

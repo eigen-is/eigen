@@ -157,9 +157,12 @@ describe('Upload of server archives', () => {
 
         abort.abort(new Error('Eigen is stopping'));
         // While the bucket still holds the part: the upload does not wait for it to settle.
-        expect(await eventually(async () => outcome, 'the upload to fail while its part is held')).toEqual(
-            new Error('Eigen is stopping'),
-        );
+        expect(
+            await eventually(
+                async () => (outcome === undefined ? undefined : { outcome }),
+                'the upload to fail while its part is held',
+            ),
+        ).toEqual({ outcome: new Error('Eigen is stopping') });
         fake.heal();
         await eventually(() => fake.abortedUploads > 0, 'the abort of the held upload', 10_000);
         expect(fake.openUploads.size).toBe(0);

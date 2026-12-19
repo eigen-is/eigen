@@ -124,7 +124,7 @@ async function createEvent(title: string, attendees: readonly string[]): Promise
 
 // Gus is the last guest on every event, so once his mail went out, the fan-out has decided for everyone before him.
 async function gusMailedAgain(since: number): Promise<void> {
-    await eventually(async () => mailsTo(gus.email, since) || undefined, 'the mail to Gus');
+    await eventually(async () => mailsTo(gus.email, since) > 0, 'the mail to Gus');
 }
 
 const createDoc = (fileName: string) =>

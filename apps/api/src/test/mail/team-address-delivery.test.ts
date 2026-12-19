@@ -15,7 +15,7 @@ import { getMailDomain, getPublicConfig } from '../../lib/config/server-config';
 import { evictHome, getTeamHome } from '../../lib/home';
 import * as mailer from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
-import { mailboxRows, makeEml } from '../mail-test-helpers';
+import { mailboxRows, mailing, makeEml } from '../mail-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -389,8 +389,7 @@ describe('Calendar mail to a team mailbox', () => {
 
     // An event of the team's calendar with the guest invited and not yet answered, and the route that reads it.
     async function guestInvited(): Promise<{ event: CalendarEvent; url: string }> {
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        try {
+        return mailing(async () => {
             const invited = await assertJson<CalendarEvent>(
                 await call(ctx.alice.user, 'POST', `${calendarUrl}/events`, {
                     title: 'Planning call',
@@ -401,9 +400,7 @@ describe('Calendar mail to a team mailbox', () => {
                 }),
             );
             return { event: invited, url: `${calendarUrl}/events/${invited.id}` };
-        } finally {
-            sent.mockRestore();
-        }
+        });
     }
 
     beforeAll(async () => {

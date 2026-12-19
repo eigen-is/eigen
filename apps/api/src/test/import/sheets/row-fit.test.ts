@@ -1,7 +1,3 @@
-// The import fits a row by the rule the editor's row fit shares: its lines in `fittedRowHeight` at the cell's largest
-// font size, a merge one row tall across its columns, and a merge over several rows or a cell a merge covers for
-// nothing. The editor's side of the same shapes is pinned in the sheet package's writer tests.
-
 import { describe, expect, test } from 'bun:test';
 import { fittedRowHeight } from '@workspace/lib/sheets';
 import { importedSheets } from '../../fixtures/imported-sheets';
@@ -36,6 +32,9 @@ function imported() {
     return (row: number) => sheet.rows.find(([[top, bottom]]) => top <= row && row <= bottom)?.[1].size;
 }
 
+// The import fits a row by the rule the editor's row fit shares: its lines in `fittedRowHeight` at the cell's largest
+// font size, a merge one row tall across its columns, and a merge over several rows or a cell a merge covers for
+// nothing. The editor's side of the same shapes is pinned in the sheet package's writer tests.
 describe('the import fits a row by the shared rule', () => {
     test('one, two and three lines of 11 pt, one under the default', () => {
         const size = imported();

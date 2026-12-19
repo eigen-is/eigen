@@ -3,7 +3,7 @@ import type { CalendarEvent, CalendarEventOccurrence } from '@workspace/lib/type
 import type { Calendar } from '../../lib/calendar/calendar';
 import { getHome } from '../../lib/home/get-home';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
-import { receiveMailed } from '../calendar-test-helpers';
+import { eventsUrl, receiveMailed } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
@@ -63,11 +63,9 @@ describe('CalDAV client sync on web-created events', () => {
         return occurrences.filter((o) => o.uid === uid).map((o) => o.startTime.toISOString().slice(0, 10));
     }
 
-    const eventsUrl = () => `/calendar/${alice.id}/calendars/${calendarId}/events`;
-
     // Half an hour at noon in Amsterdam, every week unless the body says otherwise.
     async function createWebEvent(day: string, body: object): Promise<CalendarEvent> {
-        const res = await call(alice, 'POST', eventsUrl(), {
+        const res = await call(alice, 'POST', eventsUrl(alice, calendarId), {
             startTime: `${day}T10:00:00.000Z`,
             endTime: `${day}T10:30:00.000Z`,
             allDay: false,
@@ -82,7 +80,7 @@ describe('CalDAV client sync on web-created events', () => {
         const ev = await createWebEvent('2026-07-06', { title: 'Weekly standup' });
 
         // "This event" moves the 13 July date a day later.
-        const moved = await call(alice, 'PUT', `${eventsUrl()}/${ev.id}`, {
+        const moved = await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${ev.id}`, {
             startTime: '2026-07-14T10:00:00.000Z',
             endTime: '2026-07-14T10:30:00.000Z',
             scope: 'this',
@@ -124,9 +122,10 @@ describe('CalDAV client sync on web-created events', () => {
         expect(await september()).toEqual(['2026-09-07', '2026-09-14', '2026-09-21', '2026-09-28']);
 
         // "Delete this" on the 14 September date.
-        expect((await call(alice, 'DELETE', `${eventsUrl()}/${ev.id}?scope=this&occurrence=2026-09-14`)).status).toBe(
-            200,
-        );
+        expect(
+            (await call(alice, 'DELETE', `${eventsUrl(alice, calendarId)}/${ev.id}?scope=this&occurrence=2026-09-14`))
+                .status,
+        ).toBe(200);
         expect(await september()).toEqual(['2026-09-07', '2026-09-21', '2026-09-28']);
 
         // Served as an override, the deletion would be gone with the client's next PUT, which replaces the whole
@@ -269,7 +268,7 @@ describe('CalDAV client sync on web-created events', () => {
             const before = await syncToken();
 
             const at = 'scope=this-and-following&occurrence=2026-05-18';
-            expect((await call(alice, 'DELETE', `${eventsUrl()}/${eventId}?${at}`)).status).toBe(200);
+            expect((await call(alice, 'DELETE', `${eventsUrl(alice, calendarId)}/${eventId}?${at}`)).status).toBe(200);
 
             expect(await davSync(before)).toContain(uri);
             expect((await davGet(uri)).ics).toContain('UNTIL=');

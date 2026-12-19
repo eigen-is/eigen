@@ -33,6 +33,7 @@ import {
     hasSession,
     newDomain,
     removeMember,
+    removeTeam,
     signsIn,
 } from '../setup';
 import {
@@ -457,8 +458,7 @@ describe('ending access to a team mailbox kicks its address', () => {
         await getHome(teamOwnerId(teamId));
         const homePath = getTeamHomePath(teamId);
         atKick = async () => existsSync(homePath);
-        const body = { teamId, organizationId: getPublicConfig().orgId };
-        await assertJson(await call(ctx.alice.user, 'POST', '/auth/organization/remove-team', body));
+        await removeTeam(ctx, teamId);
         expect(masks()).toEqual([mailbox]);
         expect(kicks[0]?.seen).toBe(true);
         expect(existsSync(homePath)).toBe(false);

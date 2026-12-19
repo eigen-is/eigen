@@ -15,9 +15,11 @@ export function findOrFail<T>(arr: T[], pred: (t: T) => boolean, msg?: string): 
     return result;
 }
 
-// Polls `read` until it answers neither undefined nor false. Work that spawns a child, such as a document transform,
-// needs a longer `timeoutMs`, and `diagnostics`, such as the child's log, goes into the error.
-export async function eventually<T>(
+// Polls `read` until it answers neither undefined nor false. It answers true or an object, never a promise: a read
+// that could answer 0, '' or null would end the wait at once, so it does not compile; a count reads as a comparison.
+// Work that spawns a child, such as a document transform, needs a longer `timeoutMs`, and `diagnostics`, such as the
+// child's log, goes into the error.
+export async function eventually<T extends (object & { then?: never }) | true>(
     read: () => T | false | undefined | Promise<T | false | undefined>,
     what = 'the expected state',
     timeoutMs = 2_000,
@@ -43,25 +45,9 @@ export async function eventually<T>(
 }
 
 // Counts event-loop turns with a setImmediate chain rather than time, so a slow disk or a busy machine changes nothing.
-export function countLoopTurns(): { read: () => number; stop: () => void } {
+// `longestGap` is the longest wait between two turns so far, the one still open included.
+export function countLoopTurns(): { read: () => number; longestGap: () => number; stop: () => void } {
     let turns = 0;
-    let running = true;
-    const turn = () => {
-        if (!running) return;
-        turns++;
-        setImmediate(turn);
-    };
-    setImmediate(turn);
-    return {
-        read: () => turns,
-        stop: () => {
-            running = false;
-        },
-    };
-}
-
-// The longest wait between two event-loop turns so far, the one still open included, from a setImmediate chain.
-export function longestLoopGap(): { read: () => number; stop: () => void } {
     let longest = 0;
     let lastTurnAt = performance.now();
     let running = true;
@@ -70,11 +56,13 @@ export function longestLoopGap(): { read: () => number; stop: () => void } {
         const now = performance.now();
         longest = Math.max(longest, now - lastTurnAt);
         lastTurnAt = now;
+        turns++;
         setImmediate(turn);
     };
     setImmediate(turn);
     return {
-        read: () => Math.max(longest, performance.now() - lastTurnAt),
+        read: () => turns,
+        longestGap: () => Math.max(longest, performance.now() - lastTurnAt),
         stop: () => {
             running = false;
         },

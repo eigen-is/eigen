@@ -640,7 +640,7 @@ describe('Who hears an answer', () => {
             // Deleted second, so its decline is composed behind whatever the first act owed.
             const control = await mailed('Control meeting', bob.email, CONTROL);
             expect((await removeEvent(control.id)).status).toBe(200);
-            await eventually(async () => to(CONTROL).length || undefined, "the control delete's decline");
+            await eventually(async () => to(CONTROL).length > 0, "the control delete's decline");
             return to(organizer).length;
         });
 
@@ -878,7 +878,7 @@ describe('A save and the guests who hear it', () => {
 
             // Absence only counts behind what IS expected: a rename, made second, takes the path the first save must not.
             expect((await save({ title: 'Stored bare renamed' })).status).toBe(200);
-            await eventually(async () => to(bare).length || undefined, 'the rename to reach the guest');
+            await eventually(async () => to(bare).length > 0, 'the rename to reach the guest');
             expect(to(bare).map((mail) => mail.subject)).toEqual(['Updated invitation: Stored bare renamed']);
         });
     });

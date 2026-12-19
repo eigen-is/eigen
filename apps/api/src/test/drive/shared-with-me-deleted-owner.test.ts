@@ -21,6 +21,7 @@ import {
     firstMountId,
     freshUser,
     getTestContext,
+    removeTeam,
 } from '../setup';
 import { eventually } from '../wait-test-helpers';
 
@@ -54,14 +55,6 @@ describe('Shared with me leaves out the items of a deleted owner', () => {
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addTeamMount(ctx, teamId, 'Drive');
         return { teamId, ownerId: teamOwnerId(teamId) };
-    }
-
-    function deleteTeam(teamId: string): Promise<Response> {
-        return authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, organizationId: orgId }),
-        });
     }
 
     // Answers once the recipient's home has the row, which a fan-out delivers a moment after the save.
@@ -121,7 +114,7 @@ describe('Shared with me leaves out the items of a deleted owner', () => {
         expect(await sharedIds(bob.user)).toContain(path.id);
         const bellBefore = await bell(bob.user);
 
-        expect((await deleteTeam(teamId)).status).toBe(200);
+        await removeTeam(ctx, teamId);
 
         expect(await sharedIds(bob.user)).not.toContain(path.id);
         expect(await bell(bob.user)).toEqual(bellBefore);
@@ -136,7 +129,7 @@ describe('Shared with me leaves out the items of a deleted owner', () => {
         expect(await mimeIds(charlie.user)).toEqual(expect.arrayContaining([ofUser.id, ofTeam.id]));
 
         expect((await deleteUser(owner)).status).toBe(200);
-        expect((await deleteTeam(teamId)).status).toBe(200);
+        await removeTeam(ctx, teamId);
 
         const listed = await mimeIds(charlie.user);
         expect(listed).not.toContain(ofUser.id);
@@ -159,7 +152,7 @@ describe('Shared with me leaves out the items of a deleted owner', () => {
         ];
 
         expect((await deleteUser(doomed)).status).toBe(200);
-        expect((await deleteTeam(doomedTeam.teamId)).status).toBe(200);
+        await removeTeam(ctx, doomedTeam.teamId);
 
         const listed = await sharedIds(bob.user);
         expect(listed).toEqual(expect.arrayContaining(kept.map((path) => path.id)));
