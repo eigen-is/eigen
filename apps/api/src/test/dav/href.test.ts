@@ -2,9 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { normalizeResourceUri } from '../../lib/core';
 import { MULTIGET_HREF_LIMIT, parseCollectionPath, principalHref, resolveMultigetHrefs } from '../../lib/dav/href';
 
-// The path and href rules both DAV surfaces route on. A divergence here is a misroute or a duplicated
-// multiget row on one protocol only, which is exactly what a per-protocol copy used to hide.
-
 describe('parseCollectionPath', () => {
     test('splits a wildcard into the collection and its optional resource', () => {
         expect(parseCollectionPath('contacts/ann.vcf')).toEqual({

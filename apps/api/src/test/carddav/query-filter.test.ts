@@ -1,6 +1,3 @@
-// The addressbook-query matcher (src/lib/carddav/query-filter.ts): the prop-filter, param-filter and
-// text-match semantics a CardDAV client's REPORT leans on. Parsing the XML into these types is covered by
-// the carddav integration suite.
 import { describe, expect, test } from 'bun:test';
 import type { ParamFilter, PropFilter, QueryFilter, TextMatch } from '../../lib/carddav/query-filter';
 import { matchCard } from '../../lib/carddav/query-filter';

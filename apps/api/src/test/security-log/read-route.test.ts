@@ -1,5 +1,3 @@
-// An admin reads one UTC day of the security log: each line that parses, with its time as a Date, the count of lines
-// that don't, and at most the last SECURITY_LOG_READ_MAX lines of the kind asked for. A read writes no line.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import type { SecurityLogDay } from '@workspace/lib/types/security-log';

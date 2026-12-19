@@ -427,8 +427,6 @@ describe('Waitlist', () => {
         }
     });
 
-    // -- HTML body escaping (regression for HTML-injection in templated tokens) --
-
     test('buildInviteEmail HTML-escapes substituted tokens in the body', async () => {
         // A waitlist address is validated, but the substitution escapes anyway, as an org name may hold HTML too.
         const { body } = getServerSettings().onboarding.inviteEmail;

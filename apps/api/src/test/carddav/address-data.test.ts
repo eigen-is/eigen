@@ -1,5 +1,3 @@
-// The address-data partial projection (src/lib/carddav/address-data.ts): a REPORT that asks for a subset of
-// properties gets those lines back verbatim, plus the mandatory skeleton, and nothing else.
 import { describe, expect, test } from 'bun:test';
 import { projectAddressData } from '../../lib/carddav/address-data';
 import { parseVCardLines } from '../../lib/vcard';
