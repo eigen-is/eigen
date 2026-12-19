@@ -12,11 +12,11 @@ import type { TestContext, TestUser } from '../setup';
 import {
     app,
     assertJson,
-    authedRequest,
     createTestGuest,
     createTestUser,
     getTestContext,
     hasSession,
+    sendJson,
     signsIn,
 } from '../setup';
 import { setOrgRole } from '../sso-test-helpers';
@@ -27,14 +27,6 @@ const NEEDS_PASSWORD = 'An admin signs in only with a password, so make this per
 
 function address(local: string): string {
     return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-}
-
-function send(sessionToken: string, method: string, path: string, body?: object): Promise<Response> {
-    return authedRequest(sessionToken, path, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        ...(body && { body: JSON.stringify(body) }),
-    });
 }
 
 function signedOut(method: string, path: string, body: object): Promise<Response> {
@@ -68,12 +60,12 @@ describe('the member routes', () => {
         setOrgRole(admin.id, 'admin');
     });
 
-    const create = (sessionToken: string, body: object) => send(sessionToken, 'POST', '/settings/users', body);
+    const create = (sessionToken: string, body: object) => sendJson(sessionToken, 'POST', '/settings/users', body);
     const setRole = (sessionToken: string, userId: string, body: object) =>
-        send(sessionToken, 'PUT', `/settings/user/${userId}/role`, body);
+        sendJson(sessionToken, 'PUT', `/settings/user/${userId}/role`, body);
 
     async function rowOf(userId: string): Promise<AdminUserRow | undefined> {
-        const rows = await assertJson<AdminUserRow[]>(await send(admin.sessionToken, 'GET', '/settings/users'));
+        const rows = await assertJson<AdminUserRow[]>(await sendJson(admin.sessionToken, 'GET', '/settings/users'));
         return rows.find((row) => row.id === userId);
     }
 
@@ -160,17 +152,17 @@ describe('the member routes', () => {
     describe('PUT /settings/user/:userId/role', () => {
         test('makes a member an admin and back; requireAdmin follows and user.role is untouched', async () => {
             const max = await createTestUser(address('max'), PASSWORD, 'Max');
-            expect((await send(max.sessionToken, 'GET', '/settings/users')).status).toBe(403);
+            expect((await sendJson(max.sessionToken, 'GET', '/settings/users')).status).toBe(403);
 
             const promoted = await setRole(admin.sessionToken, max.id, { role: 'admin' });
             expect(await assertJson<{ success: boolean }>(promoted)).toEqual({ success: true });
             expect(await getOrgRole(max.id)).toBe('admin');
             expect((await getUserById(max.id))?.role).toBe('user');
-            expect((await send(max.sessionToken, 'GET', '/settings/users')).status).toBe(200);
+            expect((await sendJson(max.sessionToken, 'GET', '/settings/users')).status).toBe(200);
 
             expect((await setRole(admin.sessionToken, max.id, { role: 'member' })).status).toBe(200);
             expect(await getOrgRole(max.id)).toBe('member');
-            expect((await send(max.sessionToken, 'GET', '/settings/users')).status).toBe(403);
+            expect((await sendJson(max.sessionToken, 'GET', '/settings/users')).status).toBe(403);
         });
 
         test("is an admin's: a member's call is 403 and no session is 401", async () => {
@@ -291,9 +283,9 @@ describe('the member routes', () => {
         test("a member whose user.role is 'admin' gains nothing", async () => {
             const uwe = await createTestUser(address('uwe'), PASSWORD, 'Uwe');
             getAuthDrizzleDb().update(userSchema).set({ role: 'admin' }).where(eq(userSchema.id, uwe.id)).run();
-            expect((await send(uwe.sessionToken, 'GET', '/settings/users')).status).toBe(403);
+            expect((await sendJson(uwe.sessionToken, 'GET', '/settings/users')).status).toBe(403);
             expect((await setRole(uwe.sessionToken, ctx.bob.user.id, { role: 'admin' })).status).toBe(403);
-            const team = await send(uwe.sessionToken, 'POST', '/auth/organization/create-team', {
+            const team = await sendJson(uwe.sessionToken, 'POST', '/auth/organization/create-team', {
                 name: 'Uwe team',
                 organizationId: getServerConfig()?.orgId,
             });
@@ -304,7 +296,7 @@ describe('the member routes', () => {
         test("an org role list such as 'admin,member' is no admin", async () => {
             const vera = await createTestUser(address('vera'), PASSWORD, 'Vera');
             setOrgRole(vera.id, 'admin,member');
-            expect((await send(vera.sessionToken, 'GET', '/settings/users')).status).toBe(403);
+            expect((await sendJson(vera.sessionToken, 'GET', '/settings/users')).status).toBe(403);
             expect((await setRole(vera.sessionToken, ctx.bob.user.id, { role: 'admin' })).status).toBe(403);
         });
     });
@@ -320,7 +312,12 @@ describe('the member routes', () => {
                 ['POST', '/auth/admin/set-user-password'],
                 ['POST', '/auth/admin/impersonate-user'],
             ]) {
-                const res = await send(ctx.alice.user.sessionToken, method, path, method === 'POST' ? {} : undefined);
+                const res = await sendJson(
+                    ctx.alice.user.sessionToken,
+                    method,
+                    path,
+                    method === 'POST' ? {} : undefined,
+                );
                 expect({ path, status: res.status }).toEqual({ path, status: 404 });
             }
         });
@@ -330,7 +327,7 @@ describe('the member routes', () => {
             const guest = await createTestGuest('Renaming Guest');
             for (const person of [wim, guest]) {
                 const before = await getUserById(person.id);
-                const res = await send(person.sessionToken, 'POST', '/auth/update-user', {
+                const res = await sendJson(person.sessionToken, 'POST', '/auth/update-user', {
                     name: 'x'.repeat(MEMBER_NAME_MAX_LENGTH + 1),
                 });
                 expect(res.status).toBe(404);
@@ -363,7 +360,7 @@ describe('the member routes', () => {
                     `/auth//organization/${route}`,
                     `/auth/organization/${route?.toUpperCase()}`,
                 ]) {
-                    const res = await send(
+                    const res = await sendJson(
                         ctx.alice.user.sessionToken,
                         method ?? '',
                         path,
@@ -377,18 +374,18 @@ describe('the member routes', () => {
         test('the organization routes Eigen uses still answer an admin', async () => {
             const orgId = getServerConfig()?.orgId ?? '';
             const token = admin.sessionToken;
-            expect((await send(token, 'POST', '/auth/organization/set-active', { organizationId: orgId })).status).toBe(
-                200,
-            );
+            expect(
+                (await sendJson(token, 'POST', '/auth/organization/set-active', { organizationId: orgId })).status,
+            ).toBe(200);
             for (const path of [
                 `/auth/organization/list-members?organizationId=${orgId}`,
                 `/auth/organization/get-active-member-role?organizationId=${orgId}`,
                 `/auth/organization/list-teams?organizationId=${orgId}`,
             ]) {
-                expect({ path, status: (await send(token, 'GET', path)).status }).toEqual({ path, status: 200 });
+                expect({ path, status: (await sendJson(token, 'GET', path)).status }).toEqual({ path, status: 200 });
             }
             const team = await assertJson<{ id: string }>(
-                await send(token, 'POST', '/auth/organization/create-team', {
+                await sendJson(token, 'POST', '/auth/organization/create-team', {
                     name: 'Open team',
                     organizationId: orgId,
                 }),
@@ -401,7 +398,10 @@ describe('the member routes', () => {
                 ['/auth/organization/remove-team-member', { teamId, userId }],
                 ['/auth/organization/remove-team', { teamId, organizationId: orgId }],
             ] as const) {
-                expect({ path, status: (await send(token, 'POST', path, body)).status }).toEqual({ path, status: 200 });
+                expect({ path, status: (await sendJson(token, 'POST', path, body)).status }).toEqual({
+                    path,
+                    status: 200,
+                });
             }
         });
     });
@@ -414,7 +414,7 @@ describe('the member routes', () => {
             `/auth/organization/list-members?organizationId=${orgId}`,
             `/auth/organization/get-active-member-role?organizationId=${orgId}&userId=${ctx.alice.user.id}`,
         ]) {
-            expect({ path, status: (await send(guest.sessionToken, 'GET', path)).status }).toEqual({
+            expect({ path, status: (await sendJson(guest.sessionToken, 'GET', path)).status }).toEqual({
                 path,
                 status: 403,
             });
