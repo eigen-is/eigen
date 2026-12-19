@@ -5,7 +5,7 @@
 // the link's sheet.
 
 import { describe, expect, mock, test } from 'bun:test';
-import type { CellLinkType } from '@workspace/lib/sheets';
+import type { CellLink, CellLinkType } from '@workspace/lib/sheets';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
@@ -16,6 +16,7 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const { renderSheetDialog } = await import('../sheet-dialog');
 const { LinkEditCard } = await import('../../../components/LinkEditCard');
+const { showLinkCard } = await import('../../../state');
 
 const gridMouseDown = mock(() => {});
 
@@ -24,10 +25,7 @@ const SHEETS = [
     { id: 'id_2', name: 'Sheet2', order: 1, config: {}, data: [[null, null]] },
 ];
 
-const linkedSheet = (type: CellLinkType, address: string) => ({
-    ...SHEETS[0],
-    data: [[{ v: 'go', link: { type, address } }, null]],
-});
+const linkedSheet = (link: CellLink) => ({ ...SHEETS[0], data: [[{ v: 'go', link }, null]] });
 
 // The link card on A1, inside a stand-in for the grid that listens as cellArea does: editing for Insert link, or the
 // hover card of a link already there.
@@ -36,17 +34,20 @@ const openCard = async ({
     originType = 'webpage',
     originAddress = '',
     scrolling = false,
+    held = { type: 'webpage', address: originAddress },
 }: {
     isEditing?: boolean;
     originType?: CellLinkType;
     originAddress?: string;
     scrolling?: boolean;
+    held?: CellLink;
 } = {}) => {
     gridMouseDown.mockClear();
     const dialog = await renderSheetDialog(
         () => {},
         {
-            sheets: isEditing ? SHEETS : [linkedSheet(originType, originAddress), SHEETS[1]],
+            // Its own first sheet, as a test may write into the cells.
+            sheets: [isEditing ? { ...SHEETS[0], data: [[null, null]] } : linkedSheet(held), SHEETS[1]],
             scrolling,
             linkCard: {
                 sheetId: 'id_1',
@@ -251,6 +252,25 @@ test('the pencil on the hover card opens Edit link on the link as it is', async 
 });
 
 // A rendered context is a version the grid may still read, so the pencil writes a new card.
+test("a link to a range shows its sheet's name, and Apply saves it by the sheet's id", async () => {
+    const dialog = await openCard({
+        isEditing: false,
+        originType: 'range',
+        held: { type: 'range', ref: { sheet: 'id_2', rect: [1, 1, 2, 1] } },
+    });
+    await dialog.setContext((ctx) => {
+        ctx.linkCard = undefined;
+        showLinkCard(ctx, 0, 0);
+    });
+    expect(shownCard()?.textContent).toContain('Go to Sheet2!B2:B3');
+    await clickLabelled('Edit link');
+    await settle();
+    expect(dialog.field('Cell range').value).toBe('Sheet2!B2:B3');
+    await dialog.type('Cell range', 'C4');
+    await dialog.click('Apply');
+    expect(saved(dialog.applied())).toEqual({ type: 'range', ref: { sheet: 'id_1', rect: [3, 2, 3, 2] } });
+});
+
 test('the pencil leaves the card of the context before it as it was', async () => {
     const dialog = await openCard({ isEditing: false, originAddress: 'https://eigen.is' });
     const before = dialog.context().linkCard;
@@ -316,7 +336,7 @@ type Picker = Awaited<ReturnType<typeof openCard>>;
 describe('the range picker', () => {
     // Edit link on a link to B1, its display text typed, and the grid button pressed.
     const openPicker = async () => {
-        const dialog = await openCard({ originType: 'cellrange', originAddress: 'Sheet1!B1' });
+        const dialog = await openCard({ originType: 'range', originAddress: 'Sheet1!B1' });
         await dialog.type('Display text', 'Totals');
         await clickLabelled('Select cell range');
         expect(dialog.title()).toBe('Select cell range');
@@ -389,6 +409,6 @@ describe('the range picker', () => {
         await dialog.click('Select');
         expect(dialog.context().currentSheetId).toBe('id_1');
         await dialog.click('Apply');
-        expect(saved(dialog.applied())).toEqual({ type: 'cellrange', address: 'Sheet2!A1' });
+        expect(saved(dialog.applied())).toEqual({ type: 'range', ref: { sheet: 'id_2', rect: [0, 0, 0, 0] } });
     });
 });

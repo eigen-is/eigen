@@ -1,6 +1,7 @@
 // The range picker keeps the dialog contract where a picker can: it opens on its field, and Enter or Cmd+Enter selects
 // the range. It has no X, and Esc and Cancel open its opener again rather than close, so the opener's tests cover
-// those. Select waits until there is a range, and a typed range Sheets can't read says why under the field.
+// those. Select waits until there is a range, and a typed range Sheets can't read, or one on a sheet the book lacks,
+// says why under the field.
 
 import { expect, mock, test } from 'bun:test';
 import { expectFormContract, type } from '@workspace/ui/test/form-contract';
@@ -38,7 +39,7 @@ test('the range picker keeps the dialog contract', async () => {
         submitLabel: 'Select',
         firstField: RANGE,
         onSubmit: select,
-        makeChanged: () => type(RANGE, 'Sheet1!A1:B2'),
+        makeChanged: () => type(RANGE, 'sheet!A1:B2'),
         makeInvalid: () => type(RANGE, 'A1:'),
         invalidField: RANGE,
         savesAtOnce: true,
@@ -55,10 +56,19 @@ test('Select waits until there is a range, and Enter hands the opener what was t
     const dialog = await renderSheetDialog(openPicker);
     expect(dialog.footer()).toEqual(['Cancel', 'Select']);
     expect(dialog.button('Select')?.disabled).toBe(true);
-    await dialog.type(RANGE, 'Sheet1!B2');
+    await dialog.type(RANGE, 'sheet!B2');
     await act(async () => pressEnter(dialog.field(RANGE)));
-    expect(select.mock.calls).toEqual([['Sheet1!B2']]);
+    expect(select.mock.calls).toEqual([['sheet!B2']]);
     expect(document.body.textContent).toContain('The opener');
+});
+
+test('a range on a sheet the book lacks says why, and Enter keeps the picker', async () => {
+    select.mockClear();
+    const dialog = await renderSheetDialog(openPicker);
+    await dialog.type(RANGE, 'Nowhere!B2');
+    expect(dialog.field(RANGE).getAttribute('aria-invalid')).toBe('true');
+    await act(async () => pressEnter(dialog.field(RANGE)));
+    expect(select).not.toHaveBeenCalled();
 });
 
 test('the grid knows of the pick while the picker is open, and no longer once its opener is back', async () => {

@@ -10,9 +10,12 @@ import { FormShell } from '@workspace/ui/components/form-shell';
 import { InputGroupButton } from '@workspace/ui/components/input-group';
 import { TextField } from '@workspace/ui/components/text-field';
 import { Grid3x3 } from 'lucide-react';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { WorkbookContext } from '../../context';
 import { usePickingRange } from '../../hooks/usePickingRange';
-import { isLinkValid } from '../../state';
+import { typedRef } from '../../state';
+
+export const BAD_RANGE_MESSAGE = 'Please enter a valid cell range, such as Sheet1!A1:C8';
 
 type CellRangeDialogProps = {
     value: string;
@@ -21,12 +24,14 @@ type CellRangeDialogProps = {
 };
 
 export function CellRangeDialog({ value, onConfirm, onCancel }: CellRangeDialogProps) {
+    const { context } = useContext(WorkbookContext);
     const [rangeText, setRangeText] = useState(value);
     // Without a sheet of its own, as a link is followed from any sheet, so its text always names the sheet.
     usePickingRange({ picking: true, several: false, onPick: setRangeText });
 
     // Only a typed range can be malformed, never one picked on the grid.
-    const validity = isLinkValid('cellrange', rangeText);
+    const error =
+        rangeText && !typedRef(context.book, rangeText, context.currentSheetId) ? BAD_RANGE_MESSAGE : undefined;
 
     return (
         <>
@@ -36,7 +41,7 @@ export function CellRangeDialog({ value, onConfirm, onCancel }: CellRangeDialogP
             <FormShell
                 className="flex flex-col gap-4"
                 onSubmit={() => {
-                    if (!validity.isValid) return false;
+                    if (error) return false;
                     onConfirm(rangeText);
                 }}
             >
@@ -47,7 +52,7 @@ export function CellRangeDialog({ value, onConfirm, onCancel }: CellRangeDialogP
                     placeholder="Select cells using the cursor or enter directly"
                     value={rangeText}
                     onChange={setRangeText}
-                    error={validity.tooltip}
+                    error={error}
                 />
                 <FormFooter pending={false} onCancel={onCancel} canSubmit={!!rangeText} submitLabel="Select" />
             </FormShell>

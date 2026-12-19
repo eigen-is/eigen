@@ -3,6 +3,7 @@
 
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { tickBox } from '../../state/factories/validations';
 
 installHappyDom();
 
@@ -31,7 +32,7 @@ const SPECS: SheetSpec[] = [
                         d,
                     ]),
                     order: 'a0',
-                    rule: { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' },
+                    rule: tickBox(),
                 },
             },
         },
@@ -48,7 +49,7 @@ const NEW_LINK = createElement(LinkEditDialog, {
         c: 0,
         rc: '0_0',
         originText: '',
-        originType: 'cellrange',
+        originType: 'range',
         originAddress: '',
         position: { left: 0, top: 0, right: 74, bottom: 20 },
         isEditing: true,
