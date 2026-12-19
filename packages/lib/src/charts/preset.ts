@@ -88,9 +88,13 @@ export function chartSeriesTypeChange(spec: ChartSpec, id: string, type: ChartTy
     );
 }
 
-export function chartSeriesAxisChange(spec: ChartSpec, id: string, axis: ChartValueAxisId): ChartSpecChange {
-    const series = { ...spec.series, [id]: { ...chartSeriesStyle(spec, id), yAxis: axis } };
-    return settledChange(spec, { ...spec, series });
+export function chartSeriesAxisChange(
+    spec: ChartSpec,
+    ids: readonly string[],
+    axis: ChartValueAxisId,
+): ChartSpecChange {
+    const moved = ids.map((id) => [id, { ...chartSeriesStyle(spec, id), yAxis: axis }]);
+    return settledChange(spec, { ...spec, series: { ...spec.series, ...Object.fromEntries(moved) } });
 }
 
 export function chartStackingChange(spec: ChartSpec, stacking: ChartStacking): ChartSpecChange {

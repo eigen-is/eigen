@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, charts, graphs]
 related: [sheets/get-started, sheets/export-spreadsheet]
 order: 147
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 Turn a table of numbers into a chart that floats over the grid. The chart reads its cells, so it changes as soon as you change a value.
@@ -27,7 +27,7 @@ Click a chart to select it and open its panel. In the **Chart** section you pick
 - **Data range** shows the cells the chart reads, such as `A1:D10`. Type another range and press Enter to chart other cells.
 - **Switch rows/columns** makes each row a series instead of each column.
 
-Further down you set the axis titles, the gridlines, and a color for each series. **Data labels**, in the **Series** section, writes each value on the chart. To change one series on its own, pick it in the **Series** list. **Sketch** sets how rough the chart looks, from **Architect** (clean) to **Cartoonist**.
+Further down you set the axis titles, the gridlines, and a color for each series. **Data labels**, in the **Series** section, writes each value on the chart. For lines, **Points** puts a dot on each value and **Smooth** draws curves. To change one series on its own, pick it in the **Series** list. **Sketch** sets how rough the chart looks, from **Architect** (clean) to **Cartoonist**.
 
 Click a cell to deselect the chart and close the panel.
 
@@ -44,7 +44,7 @@ A combo chart shows some series as columns and others as lines or areas, such as
 Give a series an axis of its own when its numbers are on another scale, such as a percentage beside an amount.
 
 1. Click the chart and go to the **Series** section. If the chart has more than one series, pick one in the **Series** list.
-2. Set **Axis** to **Right axis**.
+2. Set **Axis** to **Right axis**. Under **All series**, this moves every series.
 
 The new axis appears at the right of the chart. You set its title, **Min**, **Max**, and gridlines under **Right vertical axis**. To go back to one axis, set the series to **Left axis**.
 

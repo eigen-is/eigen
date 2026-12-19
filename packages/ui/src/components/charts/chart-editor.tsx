@@ -8,6 +8,7 @@ import {
     chartColor,
     chartGridlines,
     chartGridlinesChange,
+    chartMarkers,
     chartPointColor,
     chartPresetChange,
     chartPresetOf,
@@ -29,6 +30,7 @@ import {
 } from '@workspace/lib/charts';
 import type {
     ChartLook,
+    ChartSeriesStyle,
     ChartSpec,
     ChartSpecChange,
     ChartSpecOp,
@@ -131,8 +133,10 @@ export function ChartEditor({
             : [{ id, name: seriesNames?.[i] || (typeof name === 'string' && name) || `Series ${i + 1}`, index: i }],
     );
     const picked = drawn.length > 1 ? drawn.find(({ id }) => id === pickedId) : undefined;
-    // One series alone has no select to pick it in, so its own choices show beside the chart's.
-    const single = drawn.length === 1 ? drawn[0] : picked;
+    // The series the section's rows edit. One series alone has no select to pick it in, so its Type shows beside the
+    // chart's rows.
+    const shown = picked ? [picked] : drawn;
+    const ids = shown.map(({ id }) => id);
 
     // The look each series draws in, a line's own width in place of the chart's.
     const looks = drawn.map(({ id }) => ({
@@ -284,21 +288,20 @@ export function ChartEditor({
                             onChange={setPickedId}
                         />
                     )}
-                    {single && !horizontal && <SeriesPlotRows spec={spec} id={single.id} onChange={onChange} />}
+                    {/* A bar chart has one type and one value axis, so its series have no choice of either. */}
+                    {!horizontal && ids.length > 0 && <SeriesPlotRows spec={spec} ids={ids} onChange={onChange} />}
                     {picked ? (
                         <>
                             {chartSeriesType(spec, picked.id) === 'line' && (
                                 <SeriesWidthRow spec={spec} {...picked} look={look} onChange={onChange} />
                             )}
                             <SeriesColorRow spec={spec} {...picked} label="Color" onChange={onChange} />
-                            <DataLabelsRow spec={spec} ids={[picked.id]} onChange={onChange} />
+                            <SeriesBoxes spec={spec} ids={ids} onChange={onChange} />
                         </>
                     ) : (
                         <>
                             <SeriesLookRows charts={looks.length > 0 ? looks : [look]} onChange={setSeriesLook} />
-                            {drawn.length > 0 && (
-                                <DataLabelsRow spec={spec} ids={drawn.map(({ id }) => id)} onChange={onChange} />
-                            )}
+                            <SeriesBoxes spec={spec} ids={ids} onChange={onChange} />
                             {drawn.map((series) => (
                                 <SeriesColorRow
                                     key={series.id}
@@ -388,22 +391,26 @@ function ValueAxisRows({ spec, axis, name, onChange }: SpecRowsProps & { axis: C
 const ownLineWidth = (spec: ChartSpec, id: string) =>
     chartSeriesType(spec, id) === 'column' ? null : chartSeriesStyle(spec, id).line.widthPx;
 
-// What one series draws as, and on which axis. A bar chart has one of each, so its series have no choice of either.
-function SeriesPlotRows({ spec, id, onChange }: SpecRowsProps & { id: string }) {
+type SeriesIdsProps = SpecRowsProps & { ids: string[] };
+
+// The Type of one series, where several have the chart's, and the axis they all draw on.
+function SeriesPlotRows({ spec, ids, onChange }: SeriesIdsProps) {
     return (
         <>
-            <MergedSelect
-                label="Type"
-                aria-label="Series type"
-                value={chartSeriesType(spec, id)}
-                options={SERIES_TYPE_OPTIONS}
-                onChange={(type) => onChange(chartSeriesTypeChange(spec, id, type))}
-            />
+            {ids.length === 1 && (
+                <MergedSelect
+                    label="Type"
+                    aria-label="Series type"
+                    value={chartSeriesType(spec, ids[0])}
+                    options={SERIES_TYPE_OPTIONS}
+                    onChange={(type) => onChange(chartSeriesTypeChange(spec, ids[0], type))}
+                />
+            )}
             <MergedSelect
                 label="Axis"
-                value={chartSeriesAxis(spec, id)}
+                value={getMergedValue(ids, (id) => chartSeriesAxis(spec, id))}
                 options={SERIES_AXIS_OPTIONS}
-                onChange={(axis) => onChange(chartSeriesAxisChange(spec, id, axis))}
+                onChange={(axis) => onChange(chartSeriesAxisChange(spec, ids, axis))}
             />
         </>
     );
@@ -439,15 +446,43 @@ function SeriesColorRow({ spec, id, name, index, label, onChange }: SeriesRowPro
     );
 }
 
-function DataLabelsRow({ spec, ids, onChange }: SpecRowsProps & { ids: string[] }) {
-    const visible = getMergedValue(ids, (id) => chartSeriesStyle(spec, id).labels.visible) ?? false;
+// Only a line draws points or curves, so the boxes for those leave every other series out.
+function SeriesBoxes({ spec, ids, onChange }: SeriesIdsProps) {
+    const lineIds = ids.filter((id) => chartSeriesType(spec, id) === 'line');
     return (
-        <PropertyCheckbox
-            label="Data labels"
-            checked={visible}
-            onCheckedChange={() =>
-                onChange(ids.map((id) => set(['series', id, 'labels', 'visible'], visible !== true)))
-            }
-        />
+        <>
+            <SeriesBox
+                label="Points"
+                styles={lineIds.map((id) => chartSeriesStyle(spec, id))}
+                isOn={chartMarkers}
+                // Off is the automatic value, which stores null.
+                onChange={(on) => onChange(lineIds.map((id) => set(['series', id, 'marker', 'visible'], on || null)))}
+            />
+            <SeriesBox
+                label="Smooth"
+                styles={lineIds.map((id) => chartSeriesStyle(spec, id))}
+                isOn={({ line }) => line.smooth}
+                onChange={(on) => onChange(lineIds.map((id) => set(['series', id, 'line', 'smooth'], on)))}
+            />
+            <SeriesBox
+                label="Data labels"
+                styles={ids.map((id) => chartSeriesStyle(spec, id))}
+                isOn={({ labels }) => labels.visible}
+                onChange={(on) => onChange(ids.map((id) => set(['series', id, 'labels', 'visible'], on)))}
+            />
+        </>
     );
+}
+
+type SeriesBoxProps = {
+    label: string;
+    styles: ChartSeriesStyle[];
+    isOn: (style: ChartSeriesStyle) => boolean;
+    onChange: (on: boolean) => void;
+};
+
+function SeriesBox({ label, styles, isOn, onChange }: SeriesBoxProps) {
+    if (styles.length === 0) return null;
+    const checked = getMergedValue(styles, isOn) ?? false;
+    return <PropertyCheckbox label={label} checked={checked} onCheckedChange={() => onChange(checked !== true)} />;
 }
