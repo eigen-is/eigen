@@ -15,7 +15,7 @@ import { APP_PASSWORD_FRESH_MS, auth, getAuthDrizzleDb } from '../../lib/auth/au
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getMailDomain, getServerConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getUserByEmail } from '../../lib/user';
-import { rejectionOf } from '../rejection-test-helpers';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -359,9 +359,7 @@ describe('signing in through a login system', () => {
         expect(await hasSession(token)).toBe(false);
         expect(loginsOf(leaId).filter((login) => login.providerId === providerId)).toHaveLength(0);
         expect((await getUserByEmail(email))?.emailVerified).toBe(false);
-        expect((await rejectionOf(verifyProtocolAuth(email, appPassword.key, 'mail'))).message).toContain(
-            'Unauthorized',
-        );
+        expect(await statusOf(verifyProtocolAuth(email, appPassword.key, 'mail'))).toBe(401);
         expect(await signsIn(email, 'new-password-1')).toBe(true);
         // Marked, the account would link again, so it is the admin guard that refuses it.
         mark(leaId);
@@ -385,9 +383,7 @@ describe('signing in through a login system', () => {
         });
         expect(reset.status).toBe(200);
         expect(await hasSession(token)).toBe(false);
-        expect((await rejectionOf(verifyProtocolAuth(email, appPassword.key, 'mail'))).message).toContain(
-            'Unauthorized',
-        );
+        expect(await statusOf(verifyProtocolAuth(email, appPassword.key, 'mail'))).toBe(401);
         expect(loginsOf(ivoId).map((login) => login.providerId)).toEqual(['credential']);
         expect((await getUserByEmail(email))?.emailVerified).toBe(false);
         expect(refusal(await signInAs(providerId, { sub, email, name: 'Ivo' }))).toBe('account not linked');
