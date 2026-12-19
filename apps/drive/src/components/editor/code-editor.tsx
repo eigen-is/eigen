@@ -26,6 +26,7 @@ import {
     lineNumbers,
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
+import { getExtension } from '@workspace/lib/constants/preview';
 import { downloadBlob } from '@workspace/lib/download';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { Button } from '@workspace/ui/components/button';
@@ -199,7 +200,7 @@ const eigenHighlightStyle = HighlightStyle.define([
 ]);
 
 function languageFor(fileName: string) {
-    switch (fileName.slice(fileName.lastIndexOf('.')).toLowerCase()) {
+    switch (getExtension(fileName)) {
         case '.json':
             return json();
         case '.yaml':

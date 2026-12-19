@@ -5,7 +5,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { TEXT_PREVIEW_MAX_BYTES } from '@workspace/lib/constants';
+import { TEXT_PREVIEW_MAX_BYTES } from '@workspace/lib/constants/preview';
 import { useBreadcrumb, useCheckPermissions, useTextPreview } from '@workspace/lib/drive';
 import { invalidateEditorContent, useFileContent } from '@workspace/lib/editor';
 import type { DrivePath } from '@workspace/lib/types/drive';
