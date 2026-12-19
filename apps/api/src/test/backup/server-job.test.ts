@@ -40,7 +40,7 @@ import * as alerts from '../../lib/user/alert-owner';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { seedFile } from '../mount-test-helpers';
-import { rejectionOf } from '../rejection-test-helpers';
+import { refusal, rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import { countLoopTurns, createTeam, eventually, findOrFail, freshUser, getTestContext, present } from '../setup';
 import type { RealShapeHome } from './backup-test-helpers';
@@ -62,13 +62,6 @@ const packFolder = archive.packFolder;
 const createServerArchiveWriter = archive.createServerArchiveWriter;
 const alertOwner = alerts.alertOwner;
 const freeServerArchiveAt = paths.freeServerArchiveAt;
-
-// The status and message of the ApiError a start or a slot refuses with.
-async function refusal(promise: Promise<unknown>): Promise<{ status: number; message: string }> {
-    const error = await rejectionOf(promise);
-    if (!(error instanceof ApiError)) throw error;
-    return { status: error.status, message: error.message };
-}
 
 async function runJob(
     options: { level?: BackupLevel; reason?: BackupReason } = {},
