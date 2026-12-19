@@ -52,7 +52,7 @@ The editor implements the `DocSearchController` contract with `use-codemirror-se
 
 ## The editor draws in the theme's colors
 
-`CodeEditor` styles CodeMirror with `EditorView.theme` over the theme's CSS variables, such as `--background`, `--foreground`, `--muted-foreground` and `--selected`, and the code font `--font-mono` at the app's 14px text size (`text-sm`), so light and dark follow the app with no JavaScript. The highlighting is a `HighlightStyle` over `@lezer/highlight`'s tags, colored with tokens, such as `--destructive` for a keyword and `--success` for a string; names, types and properties keep the text color. View mode's code blocks keep the preview's own colors, always dark (`eigen-prose.css`), so in light mode the two modes color code differently.
+`CodeEditor` styles CodeMirror with `EditorView.theme` over the theme's CSS variables, such as `--background`, `--foreground`, `--muted-foreground` and `--selected`, and the code font `--font-mono` at the size view mode and the quick preview draw a file's code (`CODE_FONT_SIZE`, 11pt × 0.85, about 12.5px), so light and dark follow the app with no JavaScript. The highlighting is a `HighlightStyle` over `@lezer/highlight`'s tags, colored with tokens, such as `--destructive` for a keyword and `--success` for a string; names, types and properties keep the text color. View mode's code blocks keep the preview's own colors, always dark (`eigen-prose.css`), so in light mode the two modes color code differently.
 
 ## See also
 

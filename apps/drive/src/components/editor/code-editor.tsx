@@ -123,7 +123,7 @@ export function CodeEditor({ content, etag, path, onBack, onDone, onReload }: Co
             <div className="flex-1 min-w-0 h-full">
                 <DocSearchProvider controller={search.controller} onUndo={handleUndo} onRedo={handleRedo}>
                     <Column id="editor" width="flex" toolbar={toolbar}>
-                        <div ref={containerRef} className="h-full overflow-hidden text-sm" />
+                        <div ref={containerRef} className="h-full overflow-hidden" />
                         <ConflictDialog
                             open={editorSave.conflictOpen}
                             onOpenChange={editorSave.closeConflict}
@@ -164,9 +164,12 @@ function lineEnding(text: string): string {
     return text.includes('\r') ? '\r' : '\n';
 }
 
+// The size view mode and the quick preview draw a file's code at: eigen-prose.css's 11pt text, and 0.85em in a <pre>.
+const CODE_FONT_SIZE = 'calc(11pt * 0.85)';
+
 const eigenTheme = EditorView.theme({
     '&': { height: '100%', color: 'var(--foreground)', backgroundColor: 'var(--background)' },
-    '.cm-scroller': { overflow: 'auto', fontFamily: 'var(--font-mono)' },
+    '.cm-scroller': { overflow: 'auto', fontFamily: 'var(--font-mono)', fontSize: CODE_FONT_SIZE },
     '.cm-content': { padding: 'var(--app-gutter-y) 0', caretColor: 'var(--foreground)' },
     '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--foreground)' },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
