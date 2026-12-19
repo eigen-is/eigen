@@ -2,8 +2,9 @@
 // columns, the filter's span, the merges, the rules, the links and the drawing, in the order CT_Worksheet sets, since
 // Excel repairs a file that breaks it.
 
-import { parseA1Range, quoteSheetName, toA1 } from '@workspace/formula/text';
+import { quoteSheetName, toA1 } from '@workspace/formula/text';
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
+import type { CellLink } from '@workspace/lib/sheets';
 import {
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
@@ -22,15 +23,13 @@ import { uriReference } from '../../../ooxml/opc';
 import { MAX_SHEET_LINKS, pxToColumnWidth } from '../../../ooxml/spreadsheetml';
 import { trackLength } from '../cell-style';
 import type { GridContext } from './cells';
-import { rectToA1, respelled, sheetGrid, splitAtSheet } from './cells';
+import { rectToA1, sheetGrid } from './cells';
 import type { LookColumns } from './looks';
 import { rulesXml } from './rules';
 import type { StyleRegistry } from './styles';
 import { argbOf } from './styles';
 
 export type WorksheetContext = GridContext & {
-    // The name the workbook writes this sheet under, which a link to a bare range names.
-    name: string;
     selected: boolean;
     // The drawing relationship's target, when the sheet floats anything.
     drawing?: string;
@@ -141,47 +140,35 @@ function mergesXml(sheet: Sheet): string {
 }
 
 // A link is independent of its cell's value: a web address is an external relationship, a place in the workbook a
-// location, labeled by the cell's text as Excel and Google label one. A sheet the workbook renamed is named as written;
-// a `sheet` link to a name no sheet holds is a defined name's, as the import reads a location without a cell.
+// location from the name its sheet is written under, labeled by the cell's text as Excel and Google label one.
 function linksXml(sheet: Sheet, context: WorksheetContext, relationships: Relationship[]): string {
     const items: string[] = [];
     for (const { row: r, column: c, link } of sheet.links(WHOLE_GRID)) {
-        const { type, address } = link;
         const ref = toA1(r, c);
-        const found = type === 'sheet' ? context.findSheet(address) : undefined;
-        const sheetName = found && context.sheetName(found.id);
-        const location =
-            type === 'sheet'
-                ? sheetName !== undefined
-                    ? `${quoteSheetName(sheetName)}!A1`
-                    : address
-                : type === 'cellrange'
-                  ? cellrangeLocation(address, context)
-                  : undefined;
-        const target = type === 'webpage' ? resolveWebLink(address) : null;
-        // An address no editor opens, a script's among them, or a range that is none.
-        if ((location === undefined && target === null) || items.length >= MAX_SHEET_LINKS) {
+        const target = link.type === 'webpage' ? resolveWebLink(link.address) : null;
+        const location = link.type === 'webpage' ? undefined : locationOf(link, context.sheetName);
+        if (items.length >= MAX_SHEET_LINKS) {
             context.lost('links-dropped');
-            continue;
-        }
-        if (target !== null) {
+        } else if (target !== null) {
             relationships.push({ type: `${R_NS}/hyperlink`, target: uriReference(target), external: true });
             items.push(`<hyperlink ref="${ref}" r:id="rId${relationships.length}"/>`);
+        } else if (location !== undefined) {
+            const shown = sheet.text(r, c) || location;
+            items.push(`<hyperlink ref="${ref}" location="${escapeXml(location)}" display="${escapeXml(shown)}"/>`);
         } else {
-            const shown = sheet.text(r, c);
-            items.push(
-                `<hyperlink ref="${ref}" location="${escapeXml(location ?? '')}" display="${escapeXml(shown || address)}"/>`,
-            );
+            // An address no editor opens, a script's among them, or a sheet that is gone.
+            context.lost('links-dropped');
         }
     }
     return items.length > 0 ? `<hyperlinks>${items.join('')}</hyperlinks>` : '';
 }
 
-// Stored as written in the editor or the file: a sheet's prefix, quoted or bare, and a cell or a range; a bare ref is the
-// sheet's own.
-function cellrangeLocation(address: string, context: WorksheetContext): string | undefined {
-    const { prefix, ref } = splitAtSheet(address);
-    const range = parseA1Range(ref);
-    if (!range || range.sheet !== undefined) return undefined;
-    return prefix === undefined ? `${quoteSheetName(context.name)}!${ref}` : respelled(address, context);
+// A link to a sheet goes to its first cell, as the import reads a location without one as a defined name's.
+function locationOf(
+    link: Exclude<CellLink, { type: 'webpage' }>,
+    sheetName: WorksheetContext['sheetName'],
+): string | undefined {
+    const name = sheetName(link.type === 'sheet' ? link.sheet : link.ref.sheet);
+    if (name === undefined) return undefined;
+    return `${quoteSheetName(name)}!${link.type === 'sheet' ? 'A1' : rectToA1(link.ref.rect)}`;
 }
