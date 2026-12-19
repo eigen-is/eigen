@@ -1,5 +1,6 @@
 // The editor of one conditional format, a new one or one the sheet holds, in the rule panel's form. It shows the fields
-// of the rule's kind: a condition with its values and colors, a formula, a color scale's stops or a data bar's color.
+// of the rule's kind: a condition or a formula with its style and Stop if true, a color scale's points or a data bar's
+// color.
 // A field nobody touched follows the stored rule, so a row inserted meanwhile moves the range along, unless a formula
 // was typed over it. The grid shows the rule while it is typed, a moment behind, as a draft in the context. Done writes
 // it as one edit, a new one after the sheet's other conditional formats, so it wins.
@@ -42,7 +43,7 @@ import {
 import { saveConditionRule } from '../../state/writers/rules';
 import { BarField, ScaleField, StyleField } from './condition-looks';
 import type { RuleFormHost } from './rule-form';
-import { RuleForm } from './rule-form';
+import { CheckboxField, RuleForm } from './rule-form';
 import { CONDITION_LABELS, UNIQUE_VALUE_LABEL } from './rule-summary';
 
 const KINDS: readonly { kind: ConditionKind; label: string; icon: LucideIcon }[] = [
@@ -189,9 +190,16 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
                     problem={problem?.field === 'value1' && problem.message}
                 />
             )}
-            {kind === 'scale' && <ScaleField colors={fields.colors} onChange={(colors) => edit({ colors })} />}
-            {kind === 'bar' && <BarField colors={fields.colors} onChange={(colors) => edit({ colors })} />}
-            {kind !== 'scale' && kind !== 'bar' && <StyleField draft={fields} onChange={edit} />}
+            {kind === 'scale' && (
+                <ScaleField points={fields.points} onChange={(points) => edit({ points })} problem={problem} />
+            )}
+            {kind === 'bar' && <BarField color={fields.barColor} onChange={(barColor) => edit({ barColor })} />}
+            {kind !== 'scale' && kind !== 'bar' && (
+                <>
+                    <StyleField draft={fields} onChange={edit} />
+                    <CheckboxField label="Stop if true" checked={fields.stop} onChange={(stop) => edit({ stop })} />
+                </>
+            )}
         </RuleForm>
     );
 }

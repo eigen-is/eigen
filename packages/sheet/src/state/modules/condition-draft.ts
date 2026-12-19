@@ -5,12 +5,12 @@
 
 import { parseA1, parseStored, printA1, sheetFinder, storedKey, toA1 } from '@workspace/formula/text';
 import { eigenColor } from '@workspace/lib/constants/colors';
-import type { ConditionalFormatConditionName, ScaleStop } from '@workspace/lib/sheets';
+import type { ConditionalFormatConditionName, RuleLook, ScaleStop } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
 import type { Book } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import { resolveCellRange } from '../../engine/formula-utils';
-import { isRealNum } from '../../engine/validation';
+import { isPlainNumber, isRealNum } from '../../engine/validation';
 import type { Context } from '../context';
 import { TOO_LONG } from '../writers/typing';
 import { NO_RANGE_MESSAGE, rangesText, ruleRanges } from './rule-ranges';
@@ -26,11 +26,28 @@ export type ConditionDraft = {
     value2: string;
     textColor: string | null;
     cellColor: string | null;
-    // A scale's colors, the lowest value's first, or a bar's one color.
-    colors: readonly string[];
+    bold: boolean;
+    italic: boolean;
+    underline: boolean;
+    strike: boolean;
+    // Stop if true: the rules before this one leave a cell it formats alone.
+    stop: boolean;
+    // A color scale's minpoint, midpoint and maxpoint.
+    points: readonly ScalePoint[];
+    barColor: string;
 };
 
-export type RuleProblem = { field: 'ranges' | 'value1' | 'value2'; message: string };
+// Where a scale's point stands, with the value its type takes and its color. A midpoint of type none is left out, its
+// color kept for when it comes back.
+export type ScalePoint = {
+    type: 'none' | 'min' | 'max' | 'number' | 'percent' | 'percentile';
+    value: string;
+    color: string;
+};
+
+export type ScalePointName = 'minpoint' | 'midpoint' | 'maxpoint';
+
+export type RuleProblem = { field: 'ranges' | 'value1' | 'value2' | ScalePointName; message: string };
 
 type Condition = Pick<DefaultRuleRecord, 'conditionName' | 'conditionValue'>;
 
@@ -41,7 +58,9 @@ const BLUE = eigenColor('blue', 400);
 const WHITE = '#ffffff';
 
 type StylePreset = { label: string } & Pick<ConditionDraft, 'textColor' | 'cellColor'>;
-type ColorsPreset = { label: string } & Pick<ConditionDraft, 'colors'>;
+// A scale's colors, the lowest value's first.
+type ScalePreset = { label: string; colors: readonly string[] };
+type BarPreset = { label: string; color: string };
 
 const FIRST_STYLE: StylePreset = {
     label: 'Green fill with dark green text',
@@ -63,7 +82,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
 ];
 
 // The Eigen colors closest to Excel's presets.
-export const SCALE_PRESETS: readonly ColorsPreset[] = [
+export const SCALE_PRESETS: readonly ScalePreset[] = [
     { label: 'Green to yellow to red', colors: [GREEN, YELLOW, RED] },
     { label: 'Red to yellow to green', colors: [RED, YELLOW, GREEN] },
     { label: 'Green to white to red', colors: [GREEN, WHITE, RED] },
@@ -79,22 +98,44 @@ export const SCALE_PRESETS: readonly ColorsPreset[] = [
 ];
 
 // A negative value's bar is red whatever the color.
-export const BAR_PRESETS: readonly ColorsPreset[] = [
-    { label: 'Blue data bar', colors: [BLUE] },
-    { label: 'Green data bar', colors: [GREEN] },
-    { label: 'Red data bar', colors: [RED] },
-    { label: 'Orange data bar', colors: [eigenColor('amber', 400)] },
-    { label: 'Light blue data bar', colors: [eigenColor('blue', 300)] },
-    { label: 'Purple data bar', colors: [eigenColor('violet', 400)] },
+export const BAR_PRESETS: readonly BarPreset[] = [
+    { label: 'Blue data bar', color: BLUE },
+    { label: 'Green data bar', color: GREEN },
+    { label: 'Red data bar', color: RED },
+    { label: 'Orange data bar', color: eigenColor('amber', 400) },
+    { label: 'Light blue data bar', color: eigenColor('blue', 300) },
+    { label: 'Purple data bar', color: eigenColor('violet', 400) },
 ];
 
-const KIND_DEFAULTS: Record<ConditionKind, Pick<ConditionDraft, 'condition' | 'value1' | 'value2' | 'colors'>> = {
-    highlight: { condition: 'greaterThan', value1: '', value2: '', colors: [] },
-    ranking: { condition: 'top10', value1: '10', value2: '', colors: [] },
-    scale: { condition: 'greaterThan', value1: '', value2: '', colors: [WHITE, GREEN] },
-    bar: { condition: 'greaterThan', value1: '', value2: '', colors: [BLUE] },
-    formula: { condition: 'formula', value1: '', value2: '', colors: [] },
+export const SCALE_POINT_NAMES: readonly ScalePointName[] = ['minpoint', 'midpoint', 'maxpoint'];
+
+// A scale from white at the lowest value to green at the highest, its midpoint yellow once it has one, as in Excel.
+const DEFAULT_POINTS: readonly ScalePoint[] = [
+    { type: 'min', value: '', color: WHITE },
+    { type: 'none', value: '', color: YELLOW },
+    { type: 'max', value: '', color: GREEN },
+];
+
+// Where a midpoint stands that a ready scale of three colors brings.
+const MEDIAN: Pick<ScalePoint, 'type' | 'value'> = { type: 'percentile', value: '50' };
+
+const KIND_DEFAULTS: Record<ConditionKind, Pick<ConditionDraft, 'condition' | 'value1' | 'value2'>> = {
+    highlight: { condition: 'greaterThan', value1: '', value2: '' },
+    ranking: { condition: 'top10', value1: '10', value2: '' },
+    scale: { condition: 'greaterThan', value1: '', value2: '' },
+    bar: { condition: 'greaterThan', value1: '', value2: '' },
+    formula: { condition: 'formula', value1: '', value2: '' },
 };
+
+export type TextStyle = 'bold' | 'italic' | 'underline' | 'strike';
+
+// The text style's fields and the look key each stores.
+const TEXT_STYLES: readonly [TextStyle, Exclude<keyof RuleLook, 'fc' | 'bg'>][] = [
+    ['bold', 'bl'],
+    ['italic', 'it'],
+    ['underline', 'un'],
+    ['strike', 'cl'],
+];
 
 export const RANKING_CONDITIONS: readonly ConditionalFormatConditionName[] = [
     'top10',
@@ -129,11 +170,26 @@ const VALUE_REFUSALS = {
     date: 'Select a date',
     count: 'Enter a whole number from 1 to 1000',
     formula: 'Enter a formula, such as =$A1>10',
+    point: 'Enter a number',
+    percent: 'Enter a number from 0 to 100',
 } as const;
 
 export function newConditionDraft(ranges: string): ConditionDraft {
     const { textColor, cellColor } = FIRST_STYLE;
-    return { ranges, kind: 'highlight', ...KIND_DEFAULTS.highlight, textColor, cellColor };
+    return {
+        ranges,
+        kind: 'highlight',
+        ...KIND_DEFAULTS.highlight,
+        textColor,
+        cellColor,
+        bold: false,
+        italic: false,
+        underline: false,
+        strike: false,
+        stop: false,
+        points: DEFAULT_POINTS,
+        barColor: BLUE,
+    };
 }
 
 export function withKind(draft: ConditionDraft, kind: ConditionKind): ConditionDraft {
@@ -147,9 +203,10 @@ export function conditionDraft(
     ranges = rule.ranges,
 ): ConditionDraft {
     const draft = newConditionDraft(rangesText(ranges));
-    if (rule.type === 'dataBar') return { ...withKind(draft, 'bar'), colors: [rule.color] };
+    if (rule.type === 'dataBar') return { ...withKind(draft, 'bar'), barColor: rule.color };
     if (rule.type === 'colorGradation') {
-        return { ...withKind(draft, 'scale'), colors: rule.stops.map(({ color }) => color) };
+        const [min, mid, max] = rule.stops.map(scalePoint);
+        return { ...withKind(draft, 'scale'), points: max ? [min, mid, max] : [min, DEFAULT_POINTS[1], mid] };
     }
     const { conditionName, conditionValue, look } = rule;
     const [first = '', second = ''] = conditionValue;
@@ -161,7 +218,28 @@ export function conditionDraft(
         value2: String(second),
         textColor: look.fc ?? null,
         cellColor: look.bg ?? null,
+        bold: look.bl === 1,
+        italic: look.it === 1,
+        underline: look.un === 1,
+        strike: look.cl === 1,
+        stop: rule.stop === 1,
     };
+}
+
+// A scale's points with a ready scale's colors: three colors bring a midpoint at the median unless it stands
+// elsewhere, and two leave it out.
+export function withScaleColors(points: readonly ScalePoint[], colors: readonly string[]): readonly ScalePoint[] {
+    const [min, mid, max] = points;
+    const middle: ScalePoint =
+        colors.length === 3
+            ? { ...mid, ...(mid.type === 'none' && MEDIAN), color: colors[1] }
+            : { ...mid, type: 'none' };
+    return [{ ...min, color: colors[0] }, middle, { ...max, color: colors[colors.length - 1] }];
+}
+
+// The colors a scale's points paint, the lowest value's first.
+export function scaleColors(points: readonly ScalePoint[]): readonly string[] {
+    return points.filter(({ type }) => type !== 'none').map(({ color }) => color);
 }
 
 // A formula rule's formula, with its =, as it reads at the rule's first cell. Text that never parsed is as it was
@@ -176,27 +254,21 @@ export function ruleFormula(
     return 'reason' in tree ? key.slice(1) : printA1(tree, row, column, (id) => book.sheet(id)?.fields.name);
 }
 
-// The rule a draft makes, or why it can't be saved. `held` is the rule the draft edits: its stops stay while the
-// scale keeps as many colors, and its stop and the look keys the draft has no field for stay too.
+// The rule a draft makes, or why it can't be saved. `held` is the rule the draft edits.
 export function conditionRule(
     book: Book,
     draft: ConditionDraft,
     order: string,
     held?: Readonly<ConditionalFormatRecord>,
 ): ConditionalFormatRecord | RuleProblem {
-    const { kind, colors, textColor, cellColor } = draft;
+    const { kind, textColor, cellColor } = draft;
     const ranges = ruleRanges(draft.ranges);
     if (!ranges) return { field: 'ranges', message: NO_RANGE_MESSAGE };
     if (kind === 'scale') {
-        const stops = held?.type === 'colorGradation' && held.stops.length === colors.length ? held.stops : undefined;
-        return {
-            type: 'colorGradation',
-            ranges,
-            order,
-            stops: colors.map((color, at) => ({ color, at: stopAt(at, colors.length, stops) })),
-        };
+        const stops = scaleStops(draft.points);
+        return 'message' in stops ? stops : { type: 'colorGradation', ranges, order, stops };
     }
-    if (kind === 'bar') return { type: 'dataBar', ranges, order, color: colors[0] };
+    if (kind === 'bar') return { type: 'dataBar', ranges, order, color: draft.barColor };
 
     const before = held?.type === 'default' ? held : undefined;
     const shown = before && conditionDraft(book, before, ranges);
@@ -204,13 +276,17 @@ export function conditionRule(
         shown?.condition === draft.condition && shown.value1 === draft.value1 && shown.value2 === draft.value2;
     const condition = before && sameCondition ? before : typedCondition(book, draft, ranges[0]);
     if ('message' in condition) return condition;
-    const { fc, bg, ...kept } = before?.look ?? {};
+    const look: RuleLook = {
+        ...(textColor !== null && { fc: textColor }),
+        ...(cellColor !== null && { bg: cellColor }),
+    };
+    for (const [field, key] of TEXT_STYLES) if (draft[field]) look[key] = 1;
     return {
         type: 'default',
         ranges,
         order,
-        look: { ...kept, ...(textColor !== null && { fc: textColor }), ...(cellColor !== null && { bg: cellColor }) },
-        ...(before?.stop && { stop: 1 }),
+        look,
+        ...(draft.stop && { stop: 1 }),
         conditionName: condition.conditionName,
         conditionValue: condition.conditionValue,
     };
@@ -221,11 +297,30 @@ export function valueProblem(message: string, at = 0): RuleProblem {
     return { field: at === 0 ? 'value1' : 'value2', message };
 }
 
-// Where a scale's stop at `at` of `count` stands: where the held scale had it, else at an end or, between them, the
-// median.
-function stopAt(at: number, count: number, held: readonly ScaleStop[] | undefined): ScaleStop['at'] {
-    if (held) return held[at].at;
-    return at === 0 ? 'min' : at === count - 1 ? 'max' : { percentile: 50 };
+function scalePoint({ color, at }: ScaleStop): ScalePoint {
+    if (typeof at === 'string') return { type: at, value: '', color };
+    if ('number' in at) return { type: 'number', value: String(at.number), color };
+    if ('percent' in at) return { type: 'percent', value: String(at.percent), color };
+    return { type: 'percentile', value: String(at.percentile), color };
+}
+
+// A scale's stops, the lowest first, or why a point's value is refused.
+function scaleStops(points: readonly ScalePoint[]): ScaleStop[] | RuleProblem {
+    const stops: ScaleStop[] = [];
+    for (const [at, { type, value, color }] of points.entries()) {
+        if (type === 'none') continue;
+        if (type === 'min' || type === 'max') {
+            stops.push({ color, at: type });
+            continue;
+        }
+        const n = Number(value);
+        const field = SCALE_POINT_NAMES[at];
+        if (!isPlainNumber(value)) return { field, message: VALUE_REFUSALS.point };
+        if (type === 'number') stops.push({ color, at: { number: n } });
+        else if (n < 0 || n > 100) return { field, message: VALUE_REFUSALS.percent };
+        else stops.push({ color, at: type === 'percent' ? { percent: n } : { percentile: n } });
+    }
+    return stops;
 }
 
 function kindOf(condition: ConditionalFormatConditionName): ConditionKind {

@@ -142,9 +142,9 @@ async function mount(rules: Record<string, ConditionalFormatRecord> = {}) {
                 const rows = [...grid.container.querySelectorAll<HTMLElement>('li button')];
                 rows.find(({ textContent }) => textContent?.includes(summary))?.click();
             }),
-        // Picks a condition from the list "Format cells if" opens.
-        choose: async (label: string) => {
-            await act(async () => field('Format cells if').click());
+        // Picks an option from the list a select opens, the condition's when it names none.
+        choose: async (label: string, from = 'Format cells if') => {
+            await act(async () => field(from).click());
             const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
             const option = options.find(({ textContent }) => textContent === label);
             if (!option) throw new Error(`no ${label} among ${options.map(({ textContent }) => textContent)}`);
@@ -591,20 +591,30 @@ test('the colors of a highlight may each be none', async () => {
     expect(panel.rule('old')).toEqual({ ...IMPORTED, look: {} });
 });
 
-test('a scale names its stops from the lowest, reverses them and takes a ready one, and a bar has one color', async () => {
+test('a scale names its points from the lowest, reverses them and takes a ready one, and a bar has one color', async () => {
     const panel = await mount({ scale: SCALE });
     await panel.open('Color scale');
-    const stops = () => ['Lowest', 'Middle', 'Highest'].map((label) => panel.button(label).style.backgroundColor);
-    expect(stops()).toEqual(['#111111', '#222222', '#333333']);
+    const colors = () =>
+        ['Minpoint color', 'Midpoint color', 'Maxpoint color'].map(
+            (label) => panel.button(label).style.backgroundColor,
+        );
+    expect(colors()).toEqual(['#111111', '#222222', '#333333']);
+    expect(['Minpoint', 'Midpoint', 'Midpoint value', 'Maxpoint'].map(panel.value)).toEqual([
+        'Min value',
+        'Percentile',
+        '50',
+        'Max value',
+    ]);
     await panel.click('Reverse');
-    expect(stops()).toEqual(['#333333', '#222222', '#111111']);
-    await panel.pickColor('Middle', '#000000');
+    expect(colors()).toEqual(['#333333', '#222222', '#111111']);
+    await panel.pickColor('Midpoint color', '#000000');
     await panel.click('Done');
     expect(panel.rule('scale')).toEqual({ ...SCALE, stops: stopsOf('#333333', '#000000', '#111111') });
     await panel.open('Color scale');
     await panel.click('Red to white');
-    expect(() => panel.button('Middle')).toThrow();
-    expect(panel.button('Highest').style.backgroundColor).toBe('#ffffff');
+    expect(() => panel.button('Midpoint color')).toThrow();
+    expect(panel.value('Midpoint')).toBe('None');
+    expect(panel.button('Maxpoint color').style.backgroundColor).toBe('#ffffff');
     await panel.click('Data bar');
     await panel.click('Green data bar');
     await panel.click('Done');
@@ -614,6 +624,48 @@ test('a scale names its stops from the lowest, reverses them and takes a ready o
         order: SCALE.order,
         color: '#00d492',
     });
+});
+
+test("a scale's point takes a type and its value, and a value box refuses what is no number", async () => {
+    const panel = await mount({ scale: SCALE });
+    await panel.open('Color scale');
+    await panel.choose('Number', 'Minpoint');
+    await panel.click('Done');
+    expect(panel.errors()).toEqual(['Enter a number']);
+    expect(field('Minpoint value').getAttribute('aria-invalid')).toBe('true');
+    expect(panel.focused()).toBe('Minpoint value');
+    await type('Minpoint value', '3');
+    await panel.choose('Percent', 'Maxpoint');
+    await type('Maxpoint value', '120');
+    expect(panel.errors()).toEqual(['Enter a number from 0 to 100']);
+    await type('Maxpoint value', '80');
+    await panel.choose('None', 'Midpoint');
+    expect(() => field('Midpoint value')).toThrow();
+    await panel.click('Done');
+    expect(panel.rule('scale')).toEqual({
+        ...SCALE,
+        stops: [
+            { color: '#111111', at: { number: 3 } },
+            { color: '#333333', at: { percent: 80 } },
+        ],
+    });
+    expect(panel.batches).toHaveLength(1);
+});
+
+test('the text style and Stop if true are stored with the rule, and an edit reads them back', async () => {
+    const panel = await mount({ old: IMPORTED, scale: SCALE });
+    await panel.open('equal to 5');
+    for (const style of ['Bold', 'Italic', 'Underline', 'Strikethrough']) await panel.click(style);
+    await act(async () => field('Stop if true').click());
+    await panel.click('Done');
+    expect(panel.rule('old')).toEqual({ ...IMPORTED, look: { bg: '#d0fae5', bl: 1, it: 1, un: 1, cl: 1 }, stop: 1 });
+    await panel.open('equal to 5');
+    expect(panel.button('Bold').getAttribute('aria-pressed')).toBe('true');
+    expect(field('Stop if true').getAttribute('aria-checked')).toBe('true');
+    await panel.click('Italic');
+    await act(async () => field('Stop if true').click());
+    await panel.click('Done');
+    expect(panel.rule('old')).toEqual({ ...IMPORTED, look: { bg: '#d0fae5', bl: 1, un: 1, cl: 1 } });
 });
 
 test('a phone types its range, and its back goes to the list first', async () => {

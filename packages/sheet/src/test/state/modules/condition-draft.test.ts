@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { eigenColor } from '@workspace/lib/constants/colors';
 import type { ConditionalFormatConditionName, RuleLook, ScaleStop } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';
-import type { ConditionDraft } from '../../../state/modules/condition-draft';
+import type { ConditionDraft, RuleProblem, ScalePoint } from '../../../state/modules/condition-draft';
 import {
     BAR_PRESETS,
     conditionDraft,
@@ -70,7 +70,23 @@ const ROUND_TRIPS: [string, ConditionalFormatRecord][] = [
     ['a look with a text color alone', stored('greaterThan', ['5'], { fc: '#e7000b' })],
     ['a look with no colors', stored('formula', ['=RC>1'], {})],
     ['a bold look that stops the rules before it', { ...stored('equal', ['x'], { bl: 1, cl: 1 }), stop: 1 }],
+    ['an italic underlined look', stored('formula', ['=RC>1'], { it: 1, un: 1, fc: '#e7000b' })],
     ['a color scale', scaleOf(STOPS)],
+    [
+        'a color scale from the lowest to the highest value',
+        scaleOf([
+            { color: '#ffffff', at: 'min' },
+            { color: '#00ff00', at: 'max' },
+        ]),
+    ],
+    [
+        'a color scale between two numbers, the middle at a percentile',
+        scaleOf([
+            { color: '#f00', at: { number: -2.5 } },
+            { color: '#ffffff', at: { percentile: 50 } },
+            { color: '#00ff00', at: { number: 1e6 } },
+        ]),
+    ],
     ['a data bar', { type: 'dataBar', ranges: RANGES, order: 'a3', color: '#60a5fa' }],
 ];
 
@@ -105,6 +121,8 @@ describe('conditionRule(conditionDraft)', () => {
         ]);
         expect(kinds.filter(([, kind]) => kind === 'scale' || kind === 'bar')).toEqual([
             ['a color scale', 'scale'],
+            ['a color scale from the lowest to the highest value', 'scale'],
+            ['a color scale between two numbers, the middle at a percentile', 'scale'],
             ['a data bar', 'bar'],
         ]);
     });
@@ -129,29 +147,38 @@ describe('an edit of a held rule', () => {
         expect(edited(held, { value1: '6' })).toEqual({ ...held, conditionValue: ['6'] });
     });
 
-    test('of a color keeps the look keys the draft has no field for, and the stop', () => {
+    test('of a color keeps its bold, underline and stop', () => {
         const held = { ...stored('equal', ['x'], { bl: 1, un: 1, fc: '#e7000b', bg: '#d0fae5' }), stop: 1 as const };
+        expect(conditionDraft(BOOK, held)).toMatchObject({
+            bold: true,
+            italic: false,
+            underline: true,
+            strike: false,
+            stop: true,
+        });
         expect(edited(held, { textColor: null, cellColor: '#ffe2e2' })).toEqual({
             ...held,
             look: { bl: 1, un: 1, bg: '#ffe2e2' },
         });
     });
 
-    test("of a scale's colors keeps where its stops stand, and one of more colors stands at the ends and the median", () => {
-        const recolored = (held: ConditionalFormatRecord) =>
-            conditionRule(BOOK, { ...conditionDraft(BOOK, held), colors: ['#000', '#111', '#222'] }, 'a3', held);
-        expect(recolored(scaleOf(STOPS))).toMatchObject({
+    test('of the text style and the stop stores what is on and drops what is off', () => {
+        const held = { ...stored('equal', ['x'], { bl: 1, un: 1 }), stop: 1 as const };
+        const { stop: _, ...going } = held;
+        expect(edited(held, { bold: false, italic: true, strike: true, stop: false })).toEqual({
+            ...going,
+            look: { it: 1, un: 1, cl: 1 },
+        });
+    });
+
+    test("of a scale's colors keeps where its stops stand", () => {
+        const draft = conditionDraft(BOOK, scaleOf(STOPS));
+        const points = draft.points.map((point, at) => ({ ...point, color: ['#000', '#111', '#222'][at] }));
+        expect(conditionRule(BOOK, { ...draft, points }, 'a3', scaleOf(STOPS))).toMatchObject({
             stops: [
                 { color: '#000', at: { number: 10 } },
                 { color: '#111', at: { percent: 40 } },
                 { color: '#222', at: { percentile: 90 } },
-            ],
-        });
-        expect(recolored(scaleOf(STOPS.slice(0, 2)))).toMatchObject({
-            stops: [
-                { color: '#000', at: 'min' },
-                { color: '#111', at: { percentile: 50 } },
-                { color: '#222', at: 'max' },
             ],
         });
     });
@@ -174,6 +201,73 @@ describe('an edit of a held rule', () => {
         expect(edited(stored('top10', ['5000']), { condition: 'last10' })).toEqual(
             refused('Enter a whole number from 1 to 1000'),
         );
+    });
+});
+
+describe("a scale's points", () => {
+    const scaleDraft = (...points: ScalePoint[]) => draftOf({ kind: 'scale', points });
+    const point = (type: ScalePoint['type'], value = '', color = '#ffffff'): ScalePoint => ({ type, value, color });
+
+    test('stand where their types say, lowest first, and a midpoint of none is left out', () => {
+        const made = conditionRule(
+            BOOK,
+            scaleDraft(point('number', '-3', '#f00'), point('none', '', '#ff0'), point('percent', '90', '#0f0')),
+            'a0',
+        );
+        expect(made).toMatchObject({
+            stops: [
+                { color: '#f00', at: { number: -3 } },
+                { color: '#0f0', at: { percent: 90 } },
+            ],
+        });
+        const middle = conditionRule(
+            BOOK,
+            scaleDraft(point('min'), point('percentile', '25', '#ff0'), point('max')),
+            'a0',
+        );
+        expect(middle).toMatchObject({
+            stops: [
+                { color: '#ffffff', at: 'min' },
+                { color: '#ff0', at: { percentile: 25 } },
+                { color: '#ffffff', at: 'max' },
+            ],
+        });
+    });
+
+    test("of a two-color scale read in hold the midpoint's color for when it comes back", () => {
+        const { points } = conditionDraft(BOOK, scaleOf(STOPS.slice(0, 2)));
+        expect(points.map(({ type }) => type)).toEqual(['number', 'none', 'percent']);
+        expect(points[1].color).toBe(eigenColor('yellow', 200));
+    });
+
+    const NUMBER = 'Enter a number';
+    const PERCENT = 'Enter a number from 0 to 100';
+    const refusals: [string, ScalePoint[], RuleProblem][] = [
+        ['an empty number', [point('number'), point('none'), point('max')], { field: 'minpoint', message: NUMBER }],
+        [
+            'text for a number',
+            [point('min'), point('number', 'abc'), point('max')],
+            { field: 'midpoint', message: NUMBER },
+        ],
+        [
+            'a percent past 100',
+            [point('min'), point('none'), point('percent', '101')],
+            { field: 'maxpoint', message: PERCENT },
+        ],
+        [
+            'a percentile below 0',
+            [point('percentile', '-1'), point('none'), point('max')],
+            { field: 'minpoint', message: PERCENT },
+        ],
+    ];
+    test.each(refusals)('refuse %s under the point', (_what, points, problem) => {
+        expect(conditionRule(BOOK, scaleDraft(...points), 'a0')).toEqual(problem);
+    });
+
+    test('take a value of the midpoint of none as nothing', () => {
+        expect(conditionRule(BOOK, scaleDraft(point('min'), point('none', 'abc'), point('max')), 'a0')).toMatchObject({
+            type: 'colorGradation',
+        });
     });
 });
 
@@ -267,7 +361,17 @@ describe('a new draft', () => {
             value2: '',
             textColor: eigenColor('emerald', 800),
             cellColor: eigenColor('emerald', 100),
-            colors: [],
+            bold: false,
+            italic: false,
+            underline: false,
+            strike: false,
+            stop: false,
+            points: [
+                { type: 'min', value: '', color: '#ffffff' },
+                { type: 'none', value: '', color: eigenColor('yellow', 200) },
+                { type: 'max', value: '', color: eigenColor('emerald', 400) },
+            ],
+            barColor: eigenColor('blue', 400),
         });
     });
 
@@ -280,6 +384,18 @@ describe('a new draft', () => {
             ...kept,
             condition: 'greaterThan',
             value1: '',
+        });
+    });
+
+    test('stores its text style and its stop', () => {
+        expect(ruleOf({ value1: '5', bold: true, italic: true, underline: true, strike: true, stop: true })).toEqual({
+            type: 'default',
+            ranges: [[1, 1, 5, 1]],
+            order: 'a0',
+            look: { fc: eigenColor('emerald', 800), bg: eigenColor('emerald', 100), bl: 1, it: 1, un: 1, cl: 1 },
+            stop: 1,
+            conditionName: 'greaterThan',
+            conditionValue: ['5'],
         });
     });
 
