@@ -17,7 +17,7 @@ type DetailItemBlockProps = {
 };
 
 export function DetailItemBlock({ title, color, onClick, children }: DetailItemBlockProps) {
-    const surface = color ? colorSurface(color, 'panel') : undefined;
+    const surface = color ? colorSurface(color) : undefined;
     return (
         <div
             className={cn(

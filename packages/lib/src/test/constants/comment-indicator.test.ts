@@ -3,8 +3,8 @@ import { eigenColor } from '../../constants/colors';
 import { commentIndicatorColor, INDICATOR_RED } from '../../constants/comment-indicator';
 
 describe('commentIndicatorColor', () => {
-    test('a stickies palette colour paints in its stronger indicator tone', () => {
-        expect(commentIndicatorColor(eigenColor('orange', 100))).toBe(eigenColor('orange', 400));
+    test("a stickies palette colour paints in its soft tone's color", () => {
+        expect(commentIndicatorColor(eigenColor('orange', 100))).toBe(eigenColor('orange', 500));
     });
 
     test('any other colour paints as given', () => {

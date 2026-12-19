@@ -4,7 +4,7 @@
 
 import { useYjsUndoState } from '@workspace/lib/collab';
 import type { useCommentFilter } from '@workspace/lib/comments';
-import { EIGEN_STICKIES_COLORS, readableTextColor } from '@workspace/lib/constants/colors';
+import { EIGEN_STICKIES_COLORS, softFill } from '@workspace/lib/constants/colors';
 import { useIsCompactToolbar } from '@workspace/lib/media';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
@@ -93,15 +93,10 @@ export function Toolbar({
                                                 'h-4 w-4 rounded-full border border-border/50 transition-transform hover:scale-125 flex items-center justify-center',
                                                 active && 'ring-2 ring-ring ring-offset-1',
                                             )}
-                                            style={{ backgroundColor: c.value }}
+                                            style={{ backgroundColor: softFill(c.value) }}
                                             onClick={() => filter.toggleColor(c.value)}
                                         >
-                                            {active && (
-                                                <Check
-                                                    className="h-2 w-2"
-                                                    style={{ color: readableTextColor(c.value) }}
-                                                />
-                                            )}
+                                            {active && <Check className="h-2 w-2" />}
                                         </button>
                                     </TooltipTrigger>
                                     <TooltipContent>Filter by {c.name.toLowerCase()}</TooltipContent>

@@ -3,7 +3,7 @@
 // its groups.
 
 import { useMyReference } from '@workspace/lib/auth';
-import { EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
+import { EIGEN_STICKIES_COLORS, softFill } from '@workspace/lib/constants/colors';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
@@ -88,7 +88,7 @@ export function CommentMenuItems({
                             <>
                                 <span
                                     className="h-4 w-4 shrink-0 rounded-full border border-border/50"
-                                    style={{ backgroundColor: c.value }}
+                                    style={{ backgroundColor: softFill(c.value) }}
                                 />
                                 {c.label}
                             </>

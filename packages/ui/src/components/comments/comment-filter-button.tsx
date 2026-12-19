@@ -3,7 +3,7 @@
 
 import type { useCommentFilter } from '@workspace/lib/comments';
 import { COMMENT_STATUS_FILTERS, COMMENT_STATUS_LABELS } from '@workspace/lib/comments';
-import { EIGEN_STICKIES_COLORS, readableTextColor } from '@workspace/lib/constants/colors';
+import { EIGEN_STICKIES_COLORS, softFill } from '@workspace/lib/constants/colors';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import { Button } from '@workspace/ui/components/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
@@ -69,15 +69,10 @@ export function CommentFilterButton({ filter, members }: CommentFilterButtonProp
                                                 'flex h-4 w-4 items-center justify-center rounded-full border border-border/50 transition-transform hover:scale-125',
                                                 active && 'ring-2 ring-ring ring-offset-1',
                                             )}
-                                            style={{ backgroundColor: c.value }}
+                                            style={{ backgroundColor: softFill(c.value) }}
                                             onClick={() => filter.toggleColor(c.value)}
                                         >
-                                            {active && (
-                                                <Check
-                                                    className="h-2 w-2"
-                                                    style={{ color: readableTextColor(c.value) }}
-                                                />
-                                            )}
+                                            {active && <Check className="h-2 w-2" />}
                                         </button>
                                     </TooltipTrigger>
                                     <TooltipContent>{c.name}</TooltipContent>
