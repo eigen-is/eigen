@@ -26,6 +26,7 @@ import {
     SCALE_PRESETS,
     STYLE_PRESETS,
     scaleColors,
+    withPointType,
     withScaleColors,
 } from '../../state';
 import { scaleGradient } from './rule-summary';
@@ -112,43 +113,40 @@ type ScaleFieldProps = {
 };
 
 export function ScaleField({ points, onChange, problem }: ScaleFieldProps) {
-    const id = useId();
-    const submitted = useFormSubmitted();
     const colors = scaleColors(points);
-    const refused = submitted && problem?.field !== 'ranges' ? problem : undefined;
     return (
-        <Field>
-            <div className="flex items-center justify-between">
-                <FieldTitle>Colors</FieldTitle>
-                <Button
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => onChange(withScaleColors(points, colors.toReversed()))}
-                >
-                    <ArrowLeftRight />
-                    Reverse
-                </Button>
-            </div>
-            <PresetSwatches
-                label="Colors"
-                className="grid-cols-4"
-                presets={SCALE_PRESETS}
-                isPicked={(preset) => isEqual(preset.colors, colors)}
-                lookOf={(preset) => ({ background: scaleGradient(preset.colors) })}
-                onPick={(preset) => onChange(withScaleColors(points, preset.colors))}
-            />
+        <>
+            <Field>
+                <div className="flex items-center justify-between">
+                    <FieldTitle>Colors</FieldTitle>
+                    <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => onChange(withScaleColors(points, colors.toReversed()))}
+                    >
+                        <ArrowLeftRight />
+                        Reverse
+                    </Button>
+                </div>
+                <PresetSwatches
+                    label="Colors"
+                    className="grid-cols-4"
+                    presets={SCALE_PRESETS}
+                    isPicked={(preset) => isEqual(preset.colors, colors)}
+                    lookOf={(preset) => ({ background: scaleGradient(preset.colors) })}
+                    onPick={(preset) => onChange(withScaleColors(points, preset.colors))}
+                />
+            </Field>
             {points.map((point, at) => (
-                <PointRow
+                <PointField
                     key={SCALE_POINT_NAMES[at]}
                     name={SCALE_POINT_NAMES[at]}
                     point={point}
-                    onChange={(change) => onChange(points.with(at, { ...point, ...change }))}
-                    invalid={refused?.field === SCALE_POINT_NAMES[at]}
-                    errorId={`${id}-error`}
+                    onChange={(changed) => onChange(points.with(at, changed))}
+                    problem={problem?.field === SCALE_POINT_NAMES[at] ? problem.message : undefined}
                 />
             ))}
-            {refused && <FieldError id={`${id}-error`}>{refused.message}</FieldError>}
-        </Field>
+        </>
     );
 }
 
@@ -173,55 +171,58 @@ export function BarField({ color, onChange }: BarFieldProps) {
     );
 }
 
-type PointRowProps = {
+type PointFieldProps = {
     name: ScalePointName;
     point: ScalePoint;
-    onChange: (change: Partial<ScalePoint>) => void;
-    invalid: boolean;
-    errorId: string;
+    onChange: (point: ScalePoint) => void;
+    problem?: string;
 };
 
-// One point of a scale: its type, the value the type takes, and its color.
-function PointRow({ name, point: { type, value, color }, onChange, invalid, errorId }: PointRowProps) {
+// One point of a scale: its type, the value the type takes, and its color. A wrong value shows its problem at once, and
+// an empty one once Done was pressed.
+function PointField({ name, point, onChange, problem }: PointFieldProps) {
     const id = useId();
+    const submitted = useFormSubmitted();
+    const { type, value, color } = point;
     const label = upperFirst(name);
-    const typed = type === 'number' || type === 'percent' || type === 'percentile';
+    const error = (submitted || value !== '') && problem;
+    const errorId = `${id}-error`;
     return (
-        <div className="flex items-center gap-2">
-            <FieldLabel htmlFor={id} className="w-20 shrink-0 font-normal">
-                {label}
-            </FieldLabel>
-            <OptionSelect
-                id={id}
-                className="min-w-0 flex-1"
-                value={type}
-                onChange={(picked) => onChange({ type: picked })}
-                options={POINT_TYPES[name]}
-            />
-            {typed && (
-                <Input
-                    {...NO_AUTOFILL}
-                    className="w-20 shrink-0"
-                    inputMode="decimal"
-                    aria-label={`${label} value`}
-                    aria-invalid={invalid || undefined}
-                    aria-describedby={invalid ? errorId : undefined}
-                    spellCheck={false}
-                    value={value}
-                    onChange={(event) => onChange({ value: event.target.value })}
+        <Field>
+            <FieldLabel htmlFor={id}>{label}</FieldLabel>
+            <div className="flex items-center gap-2">
+                <OptionSelect
+                    id={id}
+                    className="min-w-0 flex-1"
+                    value={type}
+                    onChange={(picked) => onChange(withPointType(point, picked))}
+                    options={POINT_TYPES[name]}
                 />
-            )}
-            <div className="w-10 shrink-0">
-                {type !== 'none' && (
-                    <ColorPickerSwatch
-                        aria-label={`${label} color`}
-                        value={color}
-                        className="h-6 w-10"
-                        onChange={(picked) => onChange({ color: picked })}
+                {VALUE_TYPES.some((option) => option.value === type) && (
+                    <Input
+                        {...NO_AUTOFILL}
+                        type="number"
+                        className="w-20 shrink-0"
+                        aria-label={`${label} value`}
+                        aria-invalid={!!error || undefined}
+                        aria-describedby={error ? errorId : undefined}
+                        value={value}
+                        onChange={(event) => onChange({ ...point, value: event.target.value })}
                     />
                 )}
+                <div className="w-10 shrink-0">
+                    {type !== 'none' && (
+                        <ColorPickerSwatch
+                            aria-label={`${label} color`}
+                            value={color}
+                            className="h-6 w-10"
+                            onChange={(picked) => onChange({ ...point, color: picked })}
+                        />
+                    )}
+                </div>
             </div>
-        </div>
+            {error && <FieldError id={errorId}>{error}</FieldError>}
+        </Field>
     );
 }
 

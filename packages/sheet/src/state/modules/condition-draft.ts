@@ -34,11 +34,10 @@ export type ConditionDraft = {
 
 // Where a scale's point stands, with the value its type takes and its color. A midpoint of type none is left out, its
 // color kept for when it comes back.
-export type ScalePoint = {
-    type: 'none' | 'min' | 'max' | 'number' | 'percent' | 'percentile';
-    value: string;
-    color: string;
-};
+export type ScalePoint = { type: 'none' | PlaceType; value: string; color: string };
+
+// A stop's place by name: 'min' or 'max', or the key of the value it holds, such as 'percent'.
+type PlaceType<Place = ScaleStop['at']> = Place extends string ? Place : keyof Place;
 
 export type ScalePointName = 'minpoint' | 'midpoint' | 'maxpoint';
 
@@ -207,6 +206,12 @@ export function withScaleColors(points: readonly ScalePoint[], colors: readonly 
             ? { ...mid, ...(mid.type === 'none' && MEDIAN), color: colors[1] }
             : { ...mid, type: 'none' };
     return [{ ...min, color: colors[0] }, middle, { ...max, color: colors[colors.length - 1] }];
+}
+
+// A point of another type, without the value typed for the old one. A midpoint back from none at a percentile stands
+// at the median, as a ready scale of three colors puts it.
+export function withPointType(point: ScalePoint, type: ScalePoint['type']): ScalePoint {
+    return { ...point, type, value: point.type === 'none' && type === MEDIAN.type ? MEDIAN.value : '' };
 }
 
 // The colors a scale's points paint, the lowest value's first.

@@ -653,6 +653,34 @@ test("a scale's point takes a type and its value, and a value box refuses what i
     expect(panel.batches).toHaveLength(1);
 });
 
+test("a scale point's wrong value shows under it at once, and an empty one waits for Done", async () => {
+    const panel = await mount({ scale: SCALE });
+    await panel.open('Color scale');
+    const errorOf = (label: string) => {
+        const box = field(label);
+        const error = box.closest('[data-slot="field"]')?.querySelector('[data-slot="field-error"]');
+        return error && box.getAttribute('aria-describedby') === error.id ? error.textContent : undefined;
+    };
+    await panel.choose('Percent', 'Maxpoint');
+    expect([field('Maxpoint value').getAttribute('type'), panel.errors()]).toEqual(['number', []]);
+    await type('Maxpoint value', '120');
+    expect(errorOf('Maxpoint value')).toBe('Enter a number from 0 to 100');
+    await type('Maxpoint value', '');
+    expect(panel.errors()).toEqual([]);
+    await panel.click('Done');
+    expect(errorOf('Maxpoint value')).toBe('Enter a number');
+});
+
+test("a scale point's new type clears its value, and a midpoint back from none stands at the median", async () => {
+    const panel = await mount({ scale: SCALE });
+    await panel.open('Color scale');
+    await panel.choose('Number', 'Midpoint');
+    expect(panel.value('Midpoint value')).toBe('');
+    await panel.choose('None', 'Midpoint');
+    await panel.choose('Percentile', 'Midpoint');
+    expect(panel.value('Midpoint value')).toBe('50');
+});
+
 test('the text style and Stop if true are stored with the rule, and an edit reads them back', async () => {
     const panel = await mount({ old: IMPORTED, scale: SCALE });
     await panel.open('equal to 5');
