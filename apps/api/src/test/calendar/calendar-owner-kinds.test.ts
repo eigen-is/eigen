@@ -21,12 +21,6 @@ let ctx: TestContext;
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    // Creating a team and adding a member both act on alice's active organization.
-    await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ organizationId: getPublicConfig().orgId }),
-    });
 });
 
 async function createUserWithoutSignIn(role: 'user' | 'guest'): Promise<string> {

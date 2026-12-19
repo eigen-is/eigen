@@ -27,8 +27,6 @@ beforeAll(async () => {
     ctx = await getTestContext();
     orgId = getPublicConfig().orgId;
     [alice, bob, charlie] = [ctx.alice.user, ctx.bob.user, ctx.charlie.user];
-    // Removing a team or a member reads the active organization of Alice's session.
-    await assertJson(await call(alice, 'POST', '/auth/organization/set-active', { organizationId: orgId }));
 });
 
 type TeamCalendar = {
@@ -348,7 +346,13 @@ describe('Team calendar administration', () => {
 
 describe("A team that is no longer among the member's teams", () => {
     const removeBob = async (teamId: string) =>
-        assertJson(await call(alice, 'POST', '/auth/organization/remove-team-member', { teamId, userId: bob.id }));
+        assertJson(
+            await call(alice, 'POST', '/auth/organization/remove-team-member', {
+                teamId,
+                userId: bob.id,
+                organizationId: orgId,
+            }),
+        );
 
     test("a member removed from a team no longer lists the team's calendars", async () => {
         const { teamId, owner } = await newTeam([bob]);
