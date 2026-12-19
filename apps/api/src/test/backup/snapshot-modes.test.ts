@@ -21,7 +21,13 @@ import type { Mount } from '../../lib/mount/mount';
 import { saveThumbnail } from '../../lib/shared/thumbnails';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import type { FaultStorage } from '../fault-storage-helpers';
-import { createHomeFaultMount, provisionDoc, registerFaultMount, unregisterFaultMount } from '../fault-storage-helpers';
+import {
+    createHomeFaultMount,
+    docSchema,
+    provisionDoc,
+    registerFaultMount,
+    unregisterFaultMount,
+} from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
@@ -38,7 +44,7 @@ import {
 } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
 import { findOrFail, present } from '../wait-test-helpers';
-import { MARKER_DB_CONFIG, MARKER_SCHEMA, readMarkers, snapshotInto } from './backup-test-helpers';
+import { MARKER_DB_CONFIG, readMarkers, snapshotInto } from './backup-test-helpers';
 
 const S3_MOUNT_ID = 'modes-s3';
 // A flat-key mount on local disk: remote in its key shape, local in where its bytes live.
@@ -360,7 +366,7 @@ describe('Backup capture modes', () => {
         const managed = await s3Mount.createDatabase(MARKER_DB_CONFIG, dataDbId);
         try {
             // Never flushed: only the open handle holds it until the capture flushes.
-            managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'a second ago' }).run();
+            managed.db.insert(docSchema.items).values({ id: 1, data: 'a second ago' }).run();
             const storageKey = await s3Mount.getStorageKey(dataDbId);
 
             const { manifest, folder } = await snapshotInto(home, 'full');

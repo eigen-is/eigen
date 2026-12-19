@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import type { Mount } from '../../lib/mount/mount';
 import { LocalStorage } from '../../lib/storage/local-storage';
@@ -12,6 +11,7 @@ import { FakeS3Server } from '../fake-s3-server';
 import {
     createGetLocalDatabase,
     createS3MountConfig,
+    docSchema,
     openFaultMount,
     provisionDoc,
     settleContainer,
@@ -24,7 +24,6 @@ import { TEST_DATA_DIR } from '../test-env';
 const TEST_DIR = join(TEST_DATA_DIR, 'version-snapshot-failure');
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = { items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }) };
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'version-snapshot-failure-doc',
     currentVersion: 1,

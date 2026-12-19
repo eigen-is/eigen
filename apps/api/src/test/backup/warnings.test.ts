@@ -18,7 +18,7 @@ import { paths } from '../../lib/mount/schema';
 import { readTotalSize } from '../../lib/mount/sizes';
 import { saveThumbnail } from '../../lib/shared/thumbnails';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
-import { provisionDoc } from '../fault-storage-helpers';
+import { docSchema, provisionDoc } from '../fault-storage-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
 import {
@@ -31,7 +31,7 @@ import {
     TEST_PNG_BYTES,
 } from '../setup';
 import { findOrFail, present } from '../wait-test-helpers';
-import { MARKER_DB_CONFIG, MARKER_SCHEMA, snapshotInto, waitForJob } from './backup-test-helpers';
+import { MARKER_DB_CONFIG, snapshotInto, waitForJob } from './backup-test-helpers';
 
 const ORPHAN_WARNING = "entries that do not reach the drive's root, left out:";
 const UNUSABLE_WARNING = 'entries with a name no path can hold, left out';
@@ -387,7 +387,7 @@ describe('Backup of a drive that holds no object at all', () => {
             for (const name of ['a.png', 'b.png']) await upload(user, id, root.id, name, TEST_PNG_BYTES);
             const { dataDbId } = await provisionDoc(mount);
             const managed = await mount.createDatabase(MARKER_DB_CONFIG, dataDbId);
-            managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'open' }).run();
+            managed.db.insert(docSchema.items).values({ id: 1, data: 'open' }).run();
             expect(mount.documentDbs.get(dataDbId)?.db).toBe(managed);
         }
         for (const id of [mountId, BY_NAME_MOUNT_ID]) {

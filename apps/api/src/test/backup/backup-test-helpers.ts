@@ -10,7 +10,6 @@ import type { BackupJob, BackupLevel, BackupManifest, BackupReason } from '@work
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { SERVER_ARCHIVE_PREFIX } from '@workspace/lib/validation';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { getBackupJob } from '../../lib/backup/jobs';
 import { buildHomeFolderName, getBackupsDir, serverSidecarPath } from '../../lib/backup/paths';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
@@ -22,6 +21,7 @@ import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home/get-home';
 import * as homeJobs from '../../lib/home/home-jobs';
 import type * as homeRelay from '../../lib/home/home-relay';
+import { docSchema } from '../fault-storage-helpers';
 import type { TestUser } from '../setup';
 import {
     assertJson,
@@ -148,11 +148,10 @@ export async function holdLock(
 
 // A container database of one table, a row per marker, so which copy a capture took reads back by its markers. No
 // snapshot config: a close-time version would be noise.
-export const MARKER_SCHEMA = { items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }) };
-export const MARKER_DB_CONFIG: DatabaseConfig<typeof MARKER_SCHEMA> = {
+export const MARKER_DB_CONFIG: DatabaseConfig<typeof docSchema> = {
     name: 'backup-marker-doc',
     currentVersion: 1,
-    schema: MARKER_SCHEMA,
+    schema: docSchema,
     synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
 };
