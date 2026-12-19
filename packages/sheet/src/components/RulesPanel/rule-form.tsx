@@ -1,15 +1,18 @@
 // The form a rule is made or changed in, in place of the panel's list: the column with its back and its X, the rule's
 // range, the fields of its kind, which the host draws, and Cancel and Done. A new rule opens on its range, which then
 // follows the grid. The ranges are outlined on the grid while the form shows. Back, Esc, the X and a menu that asks for
-// the other kind of rule ask "Discard changes?" once something is typed; Cancel drops it without asking.
+// the other kind of rule ask "Discard changes?" once something is typed; Cancel drops it without asking. Beside it is
+// the checkbox an editor asks a yes or no with, such as Stop if true.
 
+import { Checkbox } from '@workspace/ui/components/checkbox';
+import { Field, FieldLabel } from '@workspace/ui/components/field';
 import { FormFooter } from '@workspace/ui/components/form-dialog';
 import { FormShell } from '@workspace/ui/components/form-shell';
 import { DetailColumn } from '@workspace/ui/components/layout/app';
 import { isTypingTarget } from '@workspace/ui/hooks/is-typing-target';
 import { useDiscardChanges } from '@workspace/ui/hooks/use-discard-changes';
 import type { ReactNode } from 'react';
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent, useId, useRef } from 'react';
 import { useRuleOutline } from '../../hooks/useRuleOutline';
 import type { RuleProblem, RulesKind } from '../../state';
 import { RangeField } from './range-field';
@@ -134,5 +137,19 @@ export function RuleForm({
             </DetailColumn>
             {discard.dialog}
         </>
+    );
+}
+
+type CheckboxFieldProps = { label: string; checked: boolean; onChange: (checked: boolean) => void };
+
+export function CheckboxField({ label, checked, onChange }: CheckboxFieldProps) {
+    const id = useId();
+    return (
+        <Field orientation="horizontal">
+            <Checkbox id={id} checked={checked} onCheckedChange={(next) => onChange(next === true)} />
+            <FieldLabel htmlFor={id} className="font-normal">
+                {label}
+            </FieldLabel>
+        </Field>
     );
 }

@@ -1,10 +1,11 @@
-// A rule in one line and one small picture, as a list of rules shows it: "Greater than 15" beside its colors, or
+// A rule in one line and one small picture, as a list of rules shows it: "Greater than 15" beside its look, or
 // "Drop-down: Open, Done" beside an icon of its type. It also names every type of validation and every
 // condition a conditional format can hold, so the list and whatever picks one show the same words.
 
 import { formatDateOnly, isCalendarDay } from '@workspace/lib/date';
 import type { ConditionalFormatConditionName, DataValidationRule } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';
+import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
 import { Calendar, Hash, Ruler, SquareCheck, SquareChevronDown, Type } from 'lucide-react';
 import type { Context } from '../../state';
@@ -100,11 +101,16 @@ const SWATCH_CLASS = 'flex h-6 w-8 shrink-0 items-center rounded border border-b
 
 export function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }) {
     if (rule.type === 'default') {
-        const { fc, bg } = rule.look;
+        const { fc, bg, bl, it, un, cl } = rule.look;
         return (
             <div
-                className={`${SWATCH_CLASS} justify-center text-2xs font-medium`}
-                style={{ backgroundColor: bg, color: fc }}
+                className={cn(`${SWATCH_CLASS} justify-center text-2xs font-medium`, bl && 'font-bold', it && 'italic')}
+                // Two Tailwind classes would each set the line, so the style holds both.
+                style={{
+                    backgroundColor: bg,
+                    color: fc,
+                    textDecorationLine: `${un ? 'underline' : ''} ${cl ? 'line-through' : ''}`.trim() || undefined,
+                }}
             >
                 Ab
             </div>

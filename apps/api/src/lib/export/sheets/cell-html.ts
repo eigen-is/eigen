@@ -9,7 +9,7 @@ import type { CellBorderSides } from '@workspace/lib/sheets';
 import { borderSidesToCss, cellFontName, cellFontSize } from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { CellFormatStyle, DataBar, Literal } from '@workspace/sheet/engine';
-import { horizontalAlign, verticalAlign, wrapsText } from '@workspace/sheet/engine';
+import { horizontalAlign, verticalAlign, withRuleLook, wrapsText } from '@workspace/sheet/engine';
 import { cssColorToHex, isTransparentCssColor } from '../../document/colors';
 import { HORIZONTAL_ALIGN, isNumericRotation, VERTICAL_ALIGN } from './cell-style';
 
@@ -60,14 +60,17 @@ export function clipToRows(content: string, height: number, valign: VerticalAlig
     return `<div ${styleAttr(styles, clip)}><div ${styleAttr(styles, text)}>${content}</div></div>`;
 }
 
+// The cell's declarations, its conditional format's look over its own, as on the canvas.
 export function buildCellStyle(
-    { look, value }: HtmlCell,
+    cell: HtmlCell,
     borders: CellBorderSides | undefined,
     showGrid: boolean,
     cfStyle: CellFormatStyle | undefined,
     forStylesheet: boolean,
     clipped: boolean,
 ): string {
+    const { value } = cell;
+    const look = withRuleLook(cell.look, cfStyle);
     const parts: string[] = [];
     const rotated = isNumericRotation(look);
     const family = cellFontName(look.ff);
@@ -79,10 +82,9 @@ export function buildCellStyle(
     if (look.bl === 1) parts.push('font-weight:bold');
     if (look.it === 1) parts.push('font-style:italic');
     if (look.fs !== undefined) parts.push(`font-size:${cellFontSize(look.fs)}pt`);
-    // A rule's colors win over the cell's own, as on the canvas.
-    const textColor = cssColor(cfStyle?.fc || look.fc);
+    const textColor = cssColor(look.fc);
     if (textColor) parts.push(`color:${textColor}`);
-    const cellColor = cssColor(cfStyle?.bg || look.bg);
+    const cellColor = cssColor(look.bg);
     if (cellColor) parts.push(`background:${cellColor}`);
     // A rotated cell's span is placed absolutely, so no alignment acts on it. Any other writes its own or Excel's
     // General, except what the td already says: left and the default vertical alignment.

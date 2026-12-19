@@ -5,6 +5,7 @@
 
 import { CELL_INDICATOR_SIZE, commentIndicatorColor, INDICATOR_RED } from '@workspace/lib/constants/comment-indicator';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
+import { withRuleLook } from '../../engine/conditional-format';
 import type { CellGlyphRect } from '../modules/cell-glyph';
 import { cellTextBox, checkboxRect, dropdownChevronRect } from '../modules/cell-glyph';
 import { checkCF } from '../modules/condition-format';
@@ -158,7 +159,10 @@ export function cellRender(
         renderCtx.rect(box.left, box.top, cellWidth, cellHeight);
         renderCtx.clip();
 
-        const textInfo = getCellTextInfo(cell, renderCtx, { cellWidth, cellHeight });
+        const textInfo = getCellTextInfo({ ...cell, look: withRuleLook(look, checksCF) }, renderCtx, {
+            cellWidth,
+            cellHeight,
+        });
 
         renderCtx.fillStyle = rgbToHex(look.fc || DEFAULT_TEXT_COLOR);
 

@@ -440,6 +440,25 @@ describe('Sheets HTML export — conditional formatting', () => {
         expect(useCount(out, cls[0])).toBe(1);
     });
 
+    test("a rule's bold, italic, underline and strikethrough style its cells over their own look", () => {
+        const read = bookOf({
+            cells: { A1: 5, B1: 50 },
+            looks: [['A1:B1', { it: 1 }]],
+            records: rulesOf({
+                type: 'default',
+                ranges: [[0, 0, 0, 1]],
+                look: { bl: 1, un: 1, cl: 1 },
+                conditionName: 'greaterThan',
+                conditionValue: [10],
+            }),
+        });
+        const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
+        const styled = classesFor(out, 'font-weight:bold;font-style:italic');
+        expect(styled.length).toBe(1);
+        expect(out.css).toContain('text-decoration:underline line-through');
+        expect(useCount(out, styled[0])).toBe(1);
+    });
+
     test('dataBar rule renders an absolutely-positioned bar div', () => {
         const read = bookOf({
             cells: { A1: 10, A2: 20, A3: 30 },
