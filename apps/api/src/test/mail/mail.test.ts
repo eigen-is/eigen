@@ -496,7 +496,7 @@ describe('Mail', () => {
             // Simulate the .eml being unreadable on disk (disk EIO / missing file) for the read
             // messageGet performs — a genuine fault, not a cache-miss.
             const spy = spyOn(MaildirStore.prototype, 'getMessageFile').mockReturnValue(
-                Bun.file('/nonexistent/eigen-p2-9-missing.eml'),
+                Bun.file('/nonexistent/missing.eml'),
             );
             try {
                 const res = await authedRequest(
