@@ -8,7 +8,8 @@ import type { Home } from '../../lib/home/home';
 import type { Mount } from '../../lib/mount';
 import { IDLE_CLOSE_MS } from '../../lib/mount/document-db';
 import type { TestContext } from '../setup';
-import { chatPost, driveGet, drivePost, getTestContext, present } from '../setup';
+import { chatPost, driveGet, drivePost, getTestContext } from '../setup';
+import { present } from '../wait-test-helpers';
 
 // A reader, such as the content reindex, holds a container's data.db only while it reads. Once it lets
 // go, the database closes after the idle window, unless an open collab document still holds it.

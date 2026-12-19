@@ -9,7 +9,8 @@ import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail } from '../setup';
+import { assertJson, authedRequest, createTestUser, ensureServer } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 // One mailbox, as people read it and as a mail server spells it.
 const READABLE = 'zoe@münchen.de';

@@ -17,7 +17,7 @@ import {
 } from '../../lib/document/transform/runner';
 import { exportBytes, importSnapshot, previewBody } from '../fixtures/transform-results';
 import { rejectionOf } from '../rejection-test-helpers';
-import { eventually } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // Runner behavior suite, driven through the scriptable test child so no document
 // code runs. The real preview operation is covered in document-transform.test.ts.

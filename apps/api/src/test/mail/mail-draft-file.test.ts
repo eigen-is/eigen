@@ -17,15 +17,8 @@ import { cutDraftReferences } from '../../lib/mail/reference-links';
 import * as mailer from '../../lib/mailer/mailer';
 import { boxDir, cleanMailInProcess, fileNameOf, mailboxRows, mailRootOf, seedMaildirFile } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
-import {
-    assertJson,
-    authedRequest,
-    ensureServer,
-    eventually,
-    freshUser,
-    putDraft,
-    uploadDraftAttachment,
-} from '../setup';
+import { assertJson, authedRequest, ensureServer, freshUser, putDraft, uploadDraftAttachment } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 cleanMailInProcess();
 

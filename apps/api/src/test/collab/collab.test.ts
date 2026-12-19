@@ -16,12 +16,12 @@ import {
     authedRequest,
     driveGet,
     drivePost,
-    eventually,
     firstMountId,
     getTestContext,
     listenOnPort,
     stopListening,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 function awarenessMessage(awareness: awarenessProtocol.Awareness, clientId: number): Uint8Array {
     const encoder = encoding.createEncoder();

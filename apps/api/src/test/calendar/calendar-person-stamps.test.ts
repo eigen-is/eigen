@@ -9,7 +9,8 @@ import * as mailer from '../../lib/mailer/mailer';
 import { vcal } from '../ics-test-helpers';
 import { lyingReferences } from '../lying-references';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail } from '../setup';
+import { assertJson, authedRequest, createTestUser, ensureServer } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const slug = crypto.randomUUID().slice(0, 8);
 const unfold = (ics: string) => ics.replace(/\r\n[ \t]/g, '');

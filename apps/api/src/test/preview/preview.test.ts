@@ -43,12 +43,11 @@ import {
     driveGet,
     drivePost,
     driveUpload,
-    eventually,
     getTestContext,
-    present,
     TEST_PNG_BYTES,
 } from '../setup';
 import { runSlow } from '../test-env';
+import { eventually, present } from '../wait-test-helpers';
 
 // The cache's own tests read as a member's request: a miss runs in the foreground.
 const foreground = async (): Promise<TransformPriority> => 'foreground';

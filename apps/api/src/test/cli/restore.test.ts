@@ -72,14 +72,11 @@ import {
     createTeam,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     freshUser,
     getTestContext,
     openMetadataFile,
-    present,
-    TEST_DATA_DIR,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 import {
     ageMountToV9,
     ageNotificationsToV2,
@@ -88,6 +85,7 @@ import {
     share,
     sharesIn,
 } from '../update-pass-test-helpers';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 // ./eigen restore as the launcher runs it: `restore <archive> --stage` as uid 1000 while Eigen runs, on the data
 // root the API uses, then `restore --swap` as root in the install folder with Eigen stopped. Both run here as

@@ -29,14 +29,13 @@ import {
     driveRestore,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
     listenOnPort,
     stopListening,
 } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 // Opens are recorded after the response, so a test that expects no row first waits for a later open's row.
 

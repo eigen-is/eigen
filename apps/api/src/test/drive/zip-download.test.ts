@@ -32,7 +32,6 @@ import {
     assertJson,
     authedRequest,
     capUserDrive,
-    countLoopTurns,
     createTeam,
     createTestGuest,
     createTestUserOnStorage,
@@ -44,14 +43,11 @@ import {
     drivePut,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     firstMountId,
     getTestContext,
-    present,
-    TEST_DATA_DIR,
 } from '../setup';
-import { runSlow } from '../test-env';
+import { runSlow, TEST_DATA_DIR } from '../test-env';
+import { countLoopTurns, eventually, findOrFail, present } from '../wait-test-helpers';
 
 const NOTE = 'Not in this zip.txt';
 const AN_EIGEN_DOCUMENT = 'an Eigen document. Open it and use Download to save it as a file.';

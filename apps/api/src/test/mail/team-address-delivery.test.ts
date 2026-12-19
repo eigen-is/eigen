@@ -30,9 +30,9 @@ import {
     freshAddress,
     freshUser,
     getTestContext,
-    present,
 } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
+import { present } from '../wait-test-helpers';
 
 // As eigen-deliver hands a message over, with no login.
 function deliver(to: string, eml: string): Promise<Response> {

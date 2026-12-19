@@ -3,7 +3,8 @@ import type { Email } from '@workspace/lib/types/mail';
 import { getMailDomain } from '../../lib/config/server-config';
 import { mailboxRows } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, getTestContext } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 let ctx: TestContext;
 

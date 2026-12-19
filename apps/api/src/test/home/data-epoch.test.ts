@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { getServerDataPath, SERVER_RUNTIME_FILES } from '../../lib/config/paths';
 import { LocalFilesystem } from '../../lib/core/local-filesystem';
 import { restoreEnvAfterEach } from '../env-test-helpers';
-import { eventually } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // The per-home half of the data epoch is one small JSON file in data/server/, read once per process. A stream announces
 // it on every keepalive, so a file that no longer parses must cost a reload, never every stream and collab open.

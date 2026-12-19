@@ -10,7 +10,8 @@ import * as mailer from '../../lib/mailer/mailer';
 import { testRef } from '../reference-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, ensureServer, eventually, findOrFail, freshUser } from '../setup';
+import { assertJson, authedRequest, ensureServer, freshUser } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const VERIFIED = { verified: true, reason: 'dkim=pass' };
 

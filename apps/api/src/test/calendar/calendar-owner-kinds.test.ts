@@ -14,7 +14,8 @@ import { pushToHomes } from '../../lib/home/home-relay';
 import { createMember } from '../../lib/user/member';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
-import { addMember, assertJson, authedRequest, createTeam, findOrFail, freshUser, getTestContext } from '../setup';
+import { addMember, assertJson, authedRequest, createTeam, freshUser, getTestContext } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 let ctx: TestContext;
 

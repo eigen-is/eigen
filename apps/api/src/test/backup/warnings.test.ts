@@ -27,11 +27,10 @@ import {
     createTestUser,
     drivePost,
     driveUpload,
-    findOrFail,
     getTestContext,
-    present,
     TEST_PNG_BYTES,
 } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 import { MARKER_DB_CONFIG, MARKER_SCHEMA, snapshotInto, waitForJob } from './backup-test-helpers';
 
 const ORPHAN_WARNING = "entries that do not reach the drive's root, left out:";

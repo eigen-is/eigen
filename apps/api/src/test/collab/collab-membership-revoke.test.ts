@@ -33,13 +33,13 @@ import {
     createTestUser,
     driveGet,
     drivePost,
-    eventually,
     extractSessionToken,
     firstMountId,
     getTestContext,
     listenOnPort,
     stopListening,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // Read is checked when a collab socket opens and again on its 15 s keepalive, along with its session. So a socket that
 // lost read or whose session ended closes at the next tick, whichever way the row went. Needs a real listening server.

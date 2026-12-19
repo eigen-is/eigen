@@ -6,7 +6,8 @@ import { readChatContent } from '../../lib/document/chat';
 import { getHome } from '../../lib/home';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
-import { driveGet, drivePost, firstMountId, getTestContext, present } from '../setup';
+import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
+import { present } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let mountId: string;

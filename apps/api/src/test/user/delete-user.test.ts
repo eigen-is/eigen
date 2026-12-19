@@ -26,14 +26,13 @@ import {
     createTeam,
     createTestUserOnStorage,
     driveUpload,
-    eventually,
-    findOrFail,
     freshUser,
     getTestContext,
     openMetadataFile,
-    TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 // list-members answers a page of 100, and one sequential run of the suite holds more users than that.
 const EVERY_MEMBER = 100_000;

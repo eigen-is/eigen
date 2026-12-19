@@ -12,7 +12,8 @@ import { snapshotServer } from '../../lib/backup/snapshot-server';
 import { getDataRoot, getTeamHomePath, getUserHomePath, SERVER_DATABASES } from '../../lib/config/paths';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { evictHome, getHome } from '../../lib/home/get-home';
-import { createTeam, createTestUser, getTestContext, TEST_DATA_DIR } from '../setup';
+import { createTeam, createTestUser, getTestContext } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 describe('Backup enumerateHomes', () => {
     const stamp = Date.now();

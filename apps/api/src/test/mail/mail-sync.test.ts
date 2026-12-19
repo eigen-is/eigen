@@ -35,18 +35,8 @@ import {
     seedMaildirFolder,
 } from '../mail-test-helpers';
 import type { SSECollector, TestUser } from '../setup';
-import {
-    app,
-    assertJson,
-    authedRequest,
-    collectSSE,
-    createTestUser,
-    ensureServer,
-    eventually,
-    findOrFail,
-    freshUser,
-    present,
-} from '../setup';
+import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer, freshUser } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 // createTestUser hits the auth DB directly, so the setup wizard (which creates the auth schema and
 // configures the org) must have run first. Under --parallel each file boots its own server; gate on it.

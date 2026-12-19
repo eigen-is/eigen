@@ -10,7 +10,8 @@ import * as mailer from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { cleanMailInProcess, fileNameOf, makeEml } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, eventually, findOrFail, getTestContext, present } from '../setup';
+import { assertJson, authedRequest, getTestContext } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 cleanMailInProcess();
 

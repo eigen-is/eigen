@@ -12,16 +12,9 @@ import { updateServerSettings } from '../../lib/config/server-settings';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import {
-    assertJson,
-    authedRequest,
-    createTestGuest,
-    freshUser,
-    getTestContext,
-    present,
-    TEST_PNG_BYTES,
-} from '../setup';
+import { assertJson, authedRequest, createTestGuest, freshUser, getTestContext, TEST_PNG_BYTES } from '../setup';
 import { registerProvider } from '../sso-test-helpers';
+import { present } from '../wait-test-helpers';
 
 // All /p/* routes are intentionally PUBLIC (unauthenticated) — that is what the /p/ prefix means.
 // Do not gate them (see routes/public.ts).

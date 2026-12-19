@@ -42,7 +42,8 @@ import { createGetLocalDatabase, FaultStorage, openMountMetadata, waitFor } from
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR, withFailingWrite } from '../mount-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
-import { present, TEST_DATA_DIR } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { present } from '../wait-test-helpers';
 
 const TEST_DIR = join(TEST_DATA_DIR, 'mount');
 const OWNER_ID = 'test-owner-id';

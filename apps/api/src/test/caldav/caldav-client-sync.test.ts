@@ -7,7 +7,8 @@ import { receiveMailed } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, call, findOrFail, getTestContext, present } from '../setup';
+import { assertJson, call, getTestContext } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 // Real clients PUT the resources the web app made, and do not send a STATUS:CANCELLED override back: a deleted
 // occurrence has to be served as an EXDATE on the master.

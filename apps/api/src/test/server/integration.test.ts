@@ -3,7 +3,8 @@ import type { ChatMessage } from '@workspace/lib/types';
 import type { CollabDocumentInfo } from '@workspace/lib/types/collab';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, driveGet, drivePost, driveUpload, getTestContext, present } from '../setup';
+import { assertJson, authedRequest, driveGet, drivePost, driveUpload, getTestContext } from '../setup';
+import { present } from '../wait-test-helpers';
 
 describe('Cross-Domain Integration', () => {
     let ctx: TestContext;

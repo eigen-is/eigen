@@ -1,6 +1,7 @@
 import { auth } from '../lib/auth/auth';
 import { getUserByEmail } from '../lib/user';
-import { app, present } from './setup';
+import { app } from './setup';
+import { present } from './wait-test-helpers';
 
 export const basicAuth = (email: string, password: string): string => `Basic ${btoa(`${email}:${password}`)}`;
 

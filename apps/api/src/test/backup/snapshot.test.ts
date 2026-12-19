@@ -34,14 +34,12 @@ import {
     drivePost,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     freshUser,
     getTestContext,
-    present,
-    TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 const LOCAL_MOUNT_ID = 'backup-local';
 const PROBE_TEXT = 'backup-probe';

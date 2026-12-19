@@ -30,8 +30,9 @@ import { FakeS3Server } from '../fake-s3-server';
 import { CLEARED_S3, DUMMY_S3, waitFor } from '../fault-storage-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { eventually, findOrFail, getTestContext, present } from '../setup';
+import { getTestContext } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 import {
     alertTitlesTo,
     holdCaptures,

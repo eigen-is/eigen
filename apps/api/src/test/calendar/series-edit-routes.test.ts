@@ -8,7 +8,8 @@ import { getHome } from '../../lib/home/get-home';
 import { sizeHome } from '../../lib/home/home-jobs';
 import { davRequest } from '../dav-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { addMember, assertJson, call, createTeam, eventually, findOrFail, freshUser, getTestContext } from '../setup';
+import { addMember, assertJson, call, createTeam, freshUser, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const MB = 1024 * 1024;
 

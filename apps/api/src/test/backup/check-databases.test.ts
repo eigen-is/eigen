@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { checkDatabases, UnopenableDatabaseError } from '../../lib/backup/materialize-mount';
 import { SHARE_REGISTRY_DB_CONFIG } from '../../lib/share/db-config';
 import { rejectionOf } from '../rejection-test-helpers';
-import { countLoopTurns, TEST_DATA_DIR } from '../setup';
-import { runSlow } from '../test-env';
+import { runSlow, TEST_DATA_DIR } from '../test-env';
+import { countLoopTurns } from '../wait-test-helpers';
 import { holdLock } from './backup-test-helpers';
 
 const dir = mkdtempSync(join(TEST_DATA_DIR, 'check-databases-'));

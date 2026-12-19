@@ -5,7 +5,7 @@ import type { CreateEventRequest, EventPatchRequest } from '../../lib/calendar/t
 import type { User } from '../../lib/user';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
-import { findOrFail } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const TZ = 'Europe/Amsterdam';
 

@@ -19,12 +19,11 @@ import {
     drivePost,
     driveTrash,
     driveUpload,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
-    present,
 } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 async function createChat(
     token: string,

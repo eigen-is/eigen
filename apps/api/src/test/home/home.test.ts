@@ -18,11 +18,10 @@ import {
     authedRequest,
     createTeam,
     createTestGuest,
-    findOrFail,
     freshUser,
     getTestContext,
-    present,
 } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 describe('Home', () => {
     let ctx: TestContext;

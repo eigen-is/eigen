@@ -6,7 +6,8 @@ import { eventsUrl, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { VTIMEZONE_NEW_YORK, vcal, veventOf } from '../ics-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, call, eventually, findOrFail, getTestContext, present } from '../setup';
+import { assertJson, call, getTestContext } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 let alice: TestUser;
 let bob: TestUser;

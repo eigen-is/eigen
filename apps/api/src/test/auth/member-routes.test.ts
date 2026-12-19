@@ -16,11 +16,11 @@ import {
     createTestUser,
     getTestContext,
     hasSession,
-    present,
     sendJson,
     signsIn,
 } from '../setup';
 import { setOrgRole } from '../sso-test-helpers';
+import { present } from '../wait-test-helpers';
 
 const PASSWORD = 'testpassword123';
 const NEW_PASSWORD = 'new-password-1';

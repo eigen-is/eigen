@@ -23,7 +23,8 @@ import { MaildirStore } from '../../lib/mail/maildir-store';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { boxDir, mailboxRows, moveMessages } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
-import { app, assertJson, authedRequest, collectSSE, ensureServer, eventually, freshUser } from '../setup';
+import { app, assertJson, authedRequest, collectSSE, ensureServer, freshUser } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 const RSPAMD = 'http://rspamd:11334';
 const PASSWORD = 'test-rspamd-password';

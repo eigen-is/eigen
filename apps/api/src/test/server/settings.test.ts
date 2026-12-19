@@ -37,11 +37,10 @@ import {
     createTeam,
     driveGet,
     driveUpload,
-    findOrFail,
     freshUser,
     getTestContext,
-    present,
 } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 // A new mount answers with its id. A list or an update answers with the settings alone.
 type AddedMount = { id: string } & MountSettingsView;

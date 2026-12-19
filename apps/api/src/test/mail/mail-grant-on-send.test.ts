@@ -25,10 +25,10 @@ import {
     drivePost,
     drivePut,
     driveTrash,
-    findOrFail,
     firstMountId,
     getTestContext,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let aliceMountId: string;

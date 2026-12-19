@@ -33,11 +33,11 @@ import {
     drivePost,
     drivePut,
     driveUpload,
-    eventually,
     firstMountId,
     freshUser,
     getTestContext,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // The cap tests need a few more cold homes than the relay opens at once.
 const MEMBER_COUNT = HOME_OPENS_AT_ONCE + 3;

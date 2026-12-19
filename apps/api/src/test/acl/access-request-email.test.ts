@@ -18,11 +18,10 @@ import {
     driveGetList,
     drivePost,
     driveTrash,
-    eventually,
     firstMountId,
     getTestContext,
-    present,
 } from '../setup';
+import { eventually, present } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let aliceMountId: string;

@@ -9,7 +9,8 @@ import { parseVCard, splitVCards } from '../../lib/vcard';
 import { makeContacts, stageAvatar, validContact } from '../contacts-test-helpers';
 import { waitFor } from '../fault-storage-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
-import { freshUser, getTestContext, present } from '../setup';
+import { freshUser, getTestContext } from '../setup';
+import { present } from '../wait-test-helpers';
 
 // The fixtures are built as text, LF-terminated, the way every desktop client writes an export — the
 // importer's own transcode/normalization is what the tests are pinning. The domain takes the file's

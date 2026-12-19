@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { MountInfo } from '@workspace/lib/types/mount';
 import { apiFetch, completeSetup, json, killSpawnedApis, signIn, startApi, waitForExit } from '../api-process-helpers';
-import { eventually, TEST_DATA_DIR } from '../setup';
-import { runSlow } from '../test-env';
+import { runSlow, TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // What a graceful shutdown does with the requests and streams still open when the signal lands. Each test spawns
 // `bun src/index.ts` on a data root of its own, which takes seconds, past bun's 5 s on a busy machine, so the file runs

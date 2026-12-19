@@ -21,7 +21,8 @@ import {
     setMessageFlags,
 } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, collectSSE, eventually, findOrFail, freshUser, getTestContext } from '../setup';
+import { assertJson, authedRequest, collectSSE, freshUser, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 let ctx: TestContext;
 

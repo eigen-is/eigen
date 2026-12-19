@@ -9,7 +9,8 @@ import * as mailer from '../../lib/mailer/mailer';
 import type { User } from '../../lib/user';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { testRef } from '../reference-test-helpers';
-import { eventually, findOrFail, freshUser, getTestContext } from '../setup';
+import { freshUser, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const TZ = 'Europe/Amsterdam';
 const HOUR = 3600_000;

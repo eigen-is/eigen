@@ -22,8 +22,8 @@ import {
     firstMountId,
     freshUser,
     getTestContext,
-    present,
 } from '../setup';
+import { present } from '../wait-test-helpers';
 
 describe('Drive content-index', () => {
     let ctx: TestContext;

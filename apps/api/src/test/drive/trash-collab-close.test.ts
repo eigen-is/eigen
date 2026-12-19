@@ -13,9 +13,9 @@ import {
     driveGet,
     drivePost,
     driveTrash,
-    eventually,
     getTestContext,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 const mountId = 'default';
 

@@ -10,12 +10,11 @@ import {
     driveGet,
     drivePut,
     driveUpload,
-    eventually,
     getTestContext,
-    present,
     setMaxUploadSizeMB,
     TEST_PNG_BYTES,
 } from '../setup';
+import { eventually, present } from '../wait-test-helpers';
 import type { RunFolder } from './setup';
 import { getDefaultMountId, runFolder, webdavRequest, whenAllFindMissing } from './setup';
 

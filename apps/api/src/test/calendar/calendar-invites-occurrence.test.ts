@@ -8,7 +8,8 @@ import { utcStampString } from '../../lib/ical/ical-parse';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const SERIES_START = '2027-02-02T09:00:00Z';
 const SERIES_END = '2027-02-02T10:00:00Z';

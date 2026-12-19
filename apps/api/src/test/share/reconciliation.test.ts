@@ -23,15 +23,13 @@ import {
     createTeam,
     createTestUser,
     driveGet,
-    eventually,
     extractSessionToken,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
     guestSessionToken,
-    present,
 } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 describe('share reconciliation', () => {
     let ctx: TestContext;

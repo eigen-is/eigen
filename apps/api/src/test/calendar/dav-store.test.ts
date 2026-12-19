@@ -8,7 +8,7 @@ import { ctagOf, makeCalendar, resourceTextOf, storedEvents } from '../calendar-
 import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
-import { findOrFail, present } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 const event = (uid: string, summary: string, extra: string[] = []): string[] => [
     'BEGIN:VEVENT',

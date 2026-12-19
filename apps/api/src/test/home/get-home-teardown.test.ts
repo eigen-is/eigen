@@ -11,7 +11,8 @@ import { Drive } from '../../lib/drive';
 import { SHARED_DB_CONFIG } from '../../lib/drive/db-config';
 import { atHome, evictHome, getHome, getUserHome } from '../../lib/home/get-home';
 import { rejectionOf } from '../rejection-test-helpers';
-import { eventually, freshUser, getTestContext } from '../setup';
+import { freshUser, getTestContext } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // getHome must not open a replacement Home on the same database files while the outgoing home is
 // still closing them. It awaits close() before installing the replacement, and close() runs once, so

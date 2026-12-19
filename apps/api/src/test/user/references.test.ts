@@ -21,7 +21,8 @@ import type { LyingReference } from '../lying-references';
 import { lyingReferences } from '../lying-references';
 import { refusal, rejectionOf, statusOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { createTeam, createTestGuest, createTestUser, freshUser, getTestContext, present } from '../setup';
+import { createTeam, createTestGuest, createTestUser, freshUser, getTestContext } from '../setup';
+import { present } from '../wait-test-helpers';
 
 const NO_ACCOUNT = 'No account with this address yet. Ask an admin to create it, or share with a team.';
 

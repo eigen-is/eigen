@@ -3,7 +3,8 @@ import type { CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import * as userModule from '../../lib/user/user';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, eventually, findOrFail, freshUser, getTestContext } from '../setup';
+import { assertJson, authedRequest, freshUser, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const GUEST_COUNT = 5;
 

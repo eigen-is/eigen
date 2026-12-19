@@ -3,7 +3,8 @@ import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@work
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, findOrFail, freshUser, getTestContext } from '../setup';
+import { assertJson, authedRequest, freshUser, getTestContext } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 // A legal RRULE nothing bounds: an ordinal BYDAY list for a yearly rule runs past 500 characters.
 const LONG_RRULE = `FREQ=YEARLY;BYDAY=${Array.from({ length: 53 }, (_, i) => `${i + 1}MO,${i + 1}TU`).join(',')}`;

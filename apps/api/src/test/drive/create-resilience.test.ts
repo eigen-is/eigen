@@ -20,7 +20,9 @@ import {
 } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
-import { collectSSE, findOrFail, getTestContext, TEST_DATA_DIR } from '../setup';
+import { collectSSE, getTestContext } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { findOrFail } from '../wait-test-helpers';
 
 // Drive.create over a FaultStorage mount: a provisioning failure must leave no container row, since a
 // surviving row occupies the name and 503s on every later open. A failed upload leaves no temp behind.

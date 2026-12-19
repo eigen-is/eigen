@@ -13,17 +13,8 @@ import { davAuth } from '../dav-test-helpers';
 import { mailboxRows } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import {
-    addMember,
-    app,
-    assertJson,
-    authedRequest,
-    call,
-    createTeam,
-    createTestUser,
-    findOrFail,
-    getTestContext,
-} from '../setup';
+import { addMember, app, assertJson, authedRequest, call, createTeam, createTestUser, getTestContext } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const MB = 1024 * 1024;
 

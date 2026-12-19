@@ -13,7 +13,8 @@ import {
 import { getPublicConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core/errors';
 import * as homeRelay from '../../lib/home/home-relay';
-import { collectSSE, eventually, getTestContext } from '../setup';
+import { collectSSE, getTestContext } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 type Poke = { jobId: string; ownerId: string };
 

@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JsonStore, LocalFilesystem } from '../../lib/core';
 import { rejectionOf } from '../rejection-test-helpers';
-import { TEST_DATA_DIR } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 const TEST_DIR = join(TEST_DATA_DIR, 'json-store');
 

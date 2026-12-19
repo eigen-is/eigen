@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildSetupCopyName, listSetupCopies, parseSetupCopyName } from '../../lib/config/setup-copies';
 import { restoreEnvAfterEach } from '../env-test-helpers';
-import { TEST_DATA_DIR } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 // The copies in a data root of their own, so no other test's server folder is listed.
 function listIn(names: string[]): ReturnType<typeof listSetupCopies> {

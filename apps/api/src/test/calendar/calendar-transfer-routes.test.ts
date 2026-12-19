@@ -29,14 +29,13 @@ import {
     driveGet,
     drivePost,
     driveUpload,
-    eventually,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
     testServer,
 } from '../setup';
 import { importFromDriveRequest, importRaw } from '../transfer-test-helpers';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const vevent = (uid: string, summary: string, start: string, end: string, extra: string[] = []) => [
     'BEGIN:VEVENT',

@@ -19,15 +19,9 @@ import type { FakeS3Server } from '../fake-s3-server';
 import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount, settleContainer } from '../fault-storage-helpers';
 import type { TestContext } from '../setup';
-import {
-    assertJson,
-    authedRequest,
-    getTestContext,
-    listenOnPort,
-    present,
-    stopListening,
-    TEST_DATA_DIR,
-} from '../setup';
+import { assertJson, authedRequest, getTestContext, listenOnPort, stopListening } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { present } from '../wait-test-helpers';
 
 // Any server-side (5xx) failure closes the collab WS with 1013 'storage-unavailable', unreachable storage
 // or a local one, a stored object that is gone with 4410 'storage-gone', every other failed open with 1008.

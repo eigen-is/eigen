@@ -12,12 +12,12 @@ import {
     authedRequest,
     driveGet,
     drivePost,
-    eventually,
     firstMountId,
     getTestContext,
     listenOnPort,
     stopListening,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // The frame a client sends for an edit that sets `value`, in a buffer of its own as a socket sends it.
 function editFrame(value: string): Uint8Array<ArrayBuffer> {

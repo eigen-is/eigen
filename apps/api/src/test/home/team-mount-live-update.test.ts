@@ -19,12 +19,11 @@ import {
     authedRequest,
     createTeam,
     driveUpload,
-    eventually,
     getTestContext,
-    present,
-    TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, present } from '../wait-test-helpers';
 
 // A team mount's storage change or on/off switch saves the settings and unloads the team's home, so the next request
 // opens it on the new settings. A name or quota change reaches the live mount and keeps the home.

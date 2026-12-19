@@ -19,11 +19,11 @@ import {
     driveRestore,
     driveTrash,
     driveUpload,
-    eventually,
     firstMountId,
     getTestContext,
     TEST_PNG_BYTES,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // A request with no cookie: a visitor.
 function visit(path: string, init?: RequestInit): Promise<Response> {

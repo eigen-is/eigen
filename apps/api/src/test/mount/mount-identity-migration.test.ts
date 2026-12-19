@@ -7,7 +7,7 @@ import { MOUNT_DB_CONFIG, mountDbConfig } from '../../lib/mount/db-config';
 import { accountsFrom, NotConvertedError } from '../../lib/user/update-accounts';
 import { readRows, schemaVersionAt, writeDatabaseAt } from '../db-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { TEST_DATA_DIR } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 const DIR = join(TEST_DATA_DIR, 'mount-identity-migration');
 mkdirSync(DIR, { recursive: true });

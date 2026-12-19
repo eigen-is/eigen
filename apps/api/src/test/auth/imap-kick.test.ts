@@ -32,7 +32,6 @@ import {
     getTestContext,
     hasSession,
     newDomain,
-    present,
     signsIn,
 } from '../setup';
 import {
@@ -44,6 +43,7 @@ import {
     trustDevice,
     trustedDevices,
 } from '../two-factor-test-helpers';
+import { present } from '../wait-test-helpers';
 
 const DOVECOT = 'http://dovecot:8080';
 const KEY = 'test-doveadm-key';

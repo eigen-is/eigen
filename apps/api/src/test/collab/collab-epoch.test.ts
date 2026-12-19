@@ -17,15 +17,8 @@ import { getDataEpoch, rotateHomeDataEpoch } from '../../lib/home/data-epoch';
 import { clearHomeRestoring, evictHome, markHomeRestoring } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
 import type { TestContext } from '../setup';
-import {
-    driveGet,
-    drivePost,
-    firstMountId,
-    getTestContext,
-    listenOnPort,
-    stopListening,
-    TEST_DATA_DIR,
-} from '../setup';
+import { driveGet, drivePost, firstMountId, getTestContext, listenOnPort, stopListening } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 // A tab that loaded a document before ./eigen restore holds state the restored data lacks, and its sync would merge it
 // back. The epoch tells such a tab from one that was only offline: the open hands it out, and a reconnect that names

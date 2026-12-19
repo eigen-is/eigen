@@ -19,7 +19,6 @@ import {
     assertJson,
     authedRequest,
     chatPost,
-    countLoopTurns,
     createTestUserOnStorage,
     driveDeleteForever,
     driveGetList,
@@ -28,9 +27,8 @@ import {
     drivePut,
     driveTrash,
     driveUpload,
-    findOrFail,
-    present,
 } from '../setup';
+import { countLoopTurns, findOrFail, present } from '../wait-test-helpers';
 import { snapshotInto, waitForJob } from './backup-test-helpers';
 
 const M = 'default';

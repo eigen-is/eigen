@@ -18,8 +18,8 @@ import {
     drivePut,
     firstMountId,
     getTestContext,
-    present,
 } from '../setup';
+import { present } from '../wait-test-helpers';
 
 // Delete history: an owner of the drive deletes every version of a document and of its comment threads.
 describe('DELETE .../file/:pathId/versions', () => {

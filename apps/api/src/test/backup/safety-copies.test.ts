@@ -51,15 +51,14 @@ import {
     createTestUserOnStorage,
     driveGetList,
     driveUpload,
-    eventually,
     extractSessionToken,
     firstMountId,
     getTestContext,
     openMetadataFile,
-    present,
-    TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, present } from '../wait-test-helpers';
 
 const MOUNT_ID = 'safety-s3';
 const PASSWORD = 'testpassword123';

@@ -7,7 +7,8 @@ import { getPublicConfig } from '../../lib/config/server-config';
 import { getOrgRole } from '../../lib/user';
 import { statusOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, extractSessionToken, getTestContext, present } from '../setup';
+import { authedRequest, extractSessionToken, getTestContext } from '../setup';
+import { present } from '../wait-test-helpers';
 
 describe('Org role privilege escalation: requireAdmin is scoped to the default org', () => {
     let ctx: TestContext;

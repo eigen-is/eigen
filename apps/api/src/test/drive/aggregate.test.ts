@@ -18,12 +18,11 @@ import {
     driveGet,
     drivePut,
     driveUpload,
-    eventually,
     firstMountId,
     freshUser,
     getTestContext,
-    present,
 } from '../setup';
+import { eventually, present } from '../wait-test-helpers';
 
 // A distinctive type and name, so these lists hold only this file's uploads.
 const MIME = 'application/x-eigen-aggregate';

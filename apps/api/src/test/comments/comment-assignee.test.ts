@@ -25,12 +25,11 @@ import {
     driveGet,
     drivePost,
     drivePut,
-    eventually,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
 } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 function patchAssignee(
     token: string,

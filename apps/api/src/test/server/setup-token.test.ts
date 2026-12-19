@@ -17,8 +17,8 @@ import { runCli } from '../cli-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { FakeS3Server } from '../fake-s3-server';
 import { rejectionOf } from '../rejection-test-helpers';
-import { eventually, present, TEST_DATA_DIR } from '../setup';
-import { runSlow } from '../test-env';
+import { runSlow, TEST_DATA_DIR } from '../test-env';
+import { eventually, present } from '../wait-test-helpers';
 
 const RUN_DIR = join(TEST_DATA_DIR, 'setup-token');
 const DOMAIN = 'setup-token.test';

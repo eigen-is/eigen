@@ -14,10 +14,10 @@ import {
     createTeam,
     driveGet,
     drivePost,
-    eventually,
     firstMountId,
     getTestContext,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 type Team = { owner: string; mountId: string; rootId: string };
 

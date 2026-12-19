@@ -10,17 +10,8 @@ import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import * as userModule from '../../lib/user/user';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import {
-    assertJson,
-    authedRequest,
-    collectSSE,
-    createTestUser,
-    eventually,
-    findOrFail,
-    getTestContext,
-    present,
-    sessionIdOf,
-} from '../setup';
+import { assertJson, authedRequest, collectSSE, createTestUser, getTestContext, sessionIdOf } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 describe('SSE', () => {
     let ctx: TestContext;

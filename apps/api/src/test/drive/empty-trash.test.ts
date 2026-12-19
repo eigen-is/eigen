@@ -15,7 +15,8 @@ import { LocalStorage } from '../../lib/storage/local-storage';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { FakeS3Server } from '../fake-s3-server';
 import { rejectionOf } from '../rejection-test-helpers';
-import { createTestUserOnStorage, TEST_DATA_DIR } from '../setup';
+import { createTestUserOnStorage } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 // Emptying the trash deletes item after item, and an item can be gone or restored by the time its
 // turn comes. That item is skipped, and the rest still goes.

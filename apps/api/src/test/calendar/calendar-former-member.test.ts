@@ -17,7 +17,8 @@ import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail, freshUser } from '../setup';
+import { assertJson, authedRequest, createTestUser, ensureServer, freshUser } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const PASSWORD = 'testpassword123';
 

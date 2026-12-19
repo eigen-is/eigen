@@ -28,7 +28,6 @@ import {
     freshUser,
     getTestContext,
     hasSession,
-    present,
     signsIn,
 } from '../setup';
 import {
@@ -48,6 +47,7 @@ import {
     startSignIn,
 } from '../sso-test-helpers';
 import { SSO_STUB_ORIGIN } from '../test-env';
+import { present } from '../wait-test-helpers';
 
 describe('signing in through a login system', () => {
     let ctx: TestContext;

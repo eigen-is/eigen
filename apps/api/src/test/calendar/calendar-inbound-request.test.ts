@@ -11,7 +11,7 @@ import { cpuClock } from '../cpu-time';
 import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
-import { findOrFail } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const ORG = 'organizer@external.com';
 const OTHER = 'someone.else@external.com';

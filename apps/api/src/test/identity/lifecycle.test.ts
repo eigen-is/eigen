@@ -25,11 +25,10 @@ import {
     createTestUser,
     driveGet,
     drivePost,
-    eventually,
-    findOrFail,
     firstMountId,
     getTestContext,
 } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const PASSWORD = 'testpassword123';
 

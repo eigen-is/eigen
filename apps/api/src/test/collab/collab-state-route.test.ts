@@ -31,12 +31,12 @@ import {
     drivePost,
     driveTrash,
     driveUpload,
-    eventually,
     firstMountId,
     getTestContext,
     listenOnPort,
     stopListening,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // The state route: a document's state as one Yjs update, for a reader who gets no socket. A member's edits arrive over
 // a real socket, so the tests need a listening server. A visitor is a request with no cookie.

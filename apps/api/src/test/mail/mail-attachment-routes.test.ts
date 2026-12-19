@@ -9,15 +9,8 @@ import { getHome } from '../../lib/home';
 import { mailboxRows, setMessageFlags } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import {
-    assertJson,
-    authedRequest,
-    createTestGuest,
-    findOrFail,
-    getTestContext,
-    putDraft,
-    uploadDraftAttachment,
-} from '../setup';
+import { assertJson, authedRequest, createTestGuest, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const SUBJECT = 'Attachment route fixture';
 const RANGED_BODY = '0123456789';

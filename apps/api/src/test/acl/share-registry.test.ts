@@ -25,11 +25,11 @@ import {
     drivePost,
     drivePut,
     extractSessionToken,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 describe('Share Registry', () => {
     let ctx: TestContext;

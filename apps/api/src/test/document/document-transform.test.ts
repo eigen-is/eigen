@@ -99,12 +99,11 @@ import {
     driveGetList,
     drivePost,
     driveUpload,
-    eventually,
     getTestContext,
     NO_MEDIA,
-    present,
     TEST_PNG_BYTES,
 } from '../setup';
+import { eventually, present } from '../wait-test-helpers';
 
 // End-to-end validation of the off-thread eigensheets preview and exports: Worker
 // output must equal the same pipeline executed on the main thread, corruption and

@@ -14,7 +14,7 @@ import { breakTransaction } from '../db-test-helpers';
 import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { findOrFail } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 describe('a patch that changes nothing', () => {
     // A client's own spelling, which a rewrite through the store must not get a chance to disturb.

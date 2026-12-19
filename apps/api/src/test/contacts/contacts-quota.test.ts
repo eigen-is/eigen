@@ -5,7 +5,8 @@ import { getServerSettings, updateServerSettings } from '../../lib/config/server
 import { getHome } from '../../lib/home';
 import { avatarsDirOf } from '../contacts-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { getTestContext, TEST_DATA_DIR, TEST_PNG_BYTES } from '../setup';
+import { getTestContext, TEST_PNG_BYTES } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 // A card's vCard bytes are metered against the Home's one data budget, the same budget mail and calendar
 // share. makeContacts homes are deliberately unmetered (never registered, so atHome is false), so every

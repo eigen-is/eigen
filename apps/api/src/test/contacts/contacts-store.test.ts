@@ -7,7 +7,8 @@ import * as contactsSchema from '../../lib/contacts/schema';
 import { cardTextOf, makeContacts, validContact } from '../contacts-test-helpers';
 import { breakTransaction } from '../db-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { ensureServer, present } from '../setup';
+import { ensureServer } from '../setup';
+import { present } from '../wait-test-helpers';
 
 const rowOf = (db: Contacts['db'], id: string) =>
     present(db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get(), 'the row');

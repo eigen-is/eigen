@@ -15,10 +15,10 @@ import {
     driveMove,
     drivePost,
     drivePut,
-    findOrFail,
     firstMountId,
     getTestContext,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const BOB_EMAIL = 'bob@test.eigen.is';
 const CHARLIE_EMAIL = 'charlie@test.eigen.is';

@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import { getPublicConfig } from '../../lib/config/server-config';
 import type { TestContext } from '../setup';
-import { addMember, assertJson, authedRequest, createTeam, getTestContext, present } from '../setup';
+import { addMember, assertJson, authedRequest, createTeam, getTestContext } from '../setup';
+import { present } from '../wait-test-helpers';
 
 describe('Team routes take a team owner id', () => {
     let ctx: TestContext;

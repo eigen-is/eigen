@@ -42,7 +42,8 @@ import { restoreEnvAfterEach } from '../env-test-helpers';
 import { seedFile } from '../mount-test-helpers';
 import { refusal, rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { countLoopTurns, createTeam, eventually, findOrFail, freshUser, getTestContext, present } from '../setup';
+import { createTeam, freshUser, getTestContext } from '../setup';
+import { countLoopTurns, eventually, findOrFail, present } from '../wait-test-helpers';
 import type { RealShapeHome } from './backup-test-helpers';
 import {
     alertTitlesTo,

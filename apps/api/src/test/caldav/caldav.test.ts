@@ -11,7 +11,8 @@ import { davRequest } from '../dav-test-helpers';
 import { vcal, veventOf } from '../ics-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { app, assertJson, call, findOrFail, freshUser, getTestContext, present } from '../setup';
+import { app, assertJson, call, freshUser, getTestContext } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 describe('CalDAV', () => {
     let alice: TestUser;

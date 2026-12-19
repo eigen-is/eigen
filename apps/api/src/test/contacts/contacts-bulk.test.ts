@@ -16,7 +16,8 @@ import { avatarsDirOf, cardTextOf, makeContacts, stageAvatar, validContact } fro
 import { breakTransaction } from '../db-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, findOrFail, freshUser, getTestContext } from '../setup';
+import { assertJson, authedRequest, freshUser, getTestContext } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 // One import, which writes in chunked transactions, rather than an addContact per card: a book of hundreds
 // of cards is seeded in a fraction of the time.

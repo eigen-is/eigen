@@ -15,18 +15,8 @@ import { STALL_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
 import { boxDir, mailboxRows, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import {
-    addMember,
-    app,
-    authedRequest,
-    call,
-    createTeam,
-    eventually,
-    freshAddress,
-    freshUser,
-    getTestContext,
-    present,
-} from '../setup';
+import { addMember, app, authedRequest, call, createTeam, freshAddress, freshUser, getTestContext } from '../setup';
+import { eventually, present } from '../wait-test-helpers';
 
 const STANDARD_DIRS = ['', '.Sent', '.Drafts', '.Trash', '.Junk', '.Archive'];
 

@@ -31,7 +31,8 @@ import {
 } from '../fault-storage-helpers';
 import { seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { getTestContext, TEST_DATA_DIR } from '../setup';
+import { getTestContext } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 // A mount whose real S3Storage talks to a FakeS3Server that stalls, fails or cuts its reads.
 

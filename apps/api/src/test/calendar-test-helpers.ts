@@ -14,8 +14,9 @@ import type { TestHome } from './home-test-helpers';
 import { openTestHome } from './home-test-helpers';
 import { testRef } from './reference-test-helpers';
 import type { TestUser } from './setup';
-import { ensureServer, present } from './setup';
+import { ensureServer } from './setup';
 import { TEST_DATA_DIR } from './test-env';
+import { present } from './wait-test-helpers';
 
 // `reopen()` on what it returns simulates a restart.
 export async function makeCalendar(): Promise<TestHome<Calendar>> {

@@ -18,11 +18,11 @@ import {
     driveGet,
     drivePut,
     driveUpload,
-    eventually,
     firstMountId,
     freshUser,
     getTestContext,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // A distinctive type, so the type listing holds only this file's shares. The route swaps the first hyphen only.
 const MIME = 'application/x-eigen-deleted-owner';

@@ -25,12 +25,10 @@ import {
     collectSSE,
     createTeam,
     createTestUser,
-    eventually,
-    findOrFail,
     freshAddress,
     getTestContext,
-    present,
 } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let alice: TestUser;

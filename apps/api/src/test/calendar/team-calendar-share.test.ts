@@ -14,7 +14,8 @@ import { clearHomeRestoring, markHomeRestoring } from '../../lib/home/get-home';
 import * as mailer from '../../lib/mailer/mailer';
 import { makeSyntheticUser } from '../../lib/user';
 import type { TestContext, TestUser } from '../setup';
-import { addMember, assertJson, call, createTeam, eventually, findOrFail, getTestContext } from '../setup';
+import { addMember, assertJson, call, createTeam, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let orgId: string;

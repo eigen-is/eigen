@@ -23,11 +23,11 @@ import {
     createTestUser,
     driveGet,
     drivePost,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let mountId: string;

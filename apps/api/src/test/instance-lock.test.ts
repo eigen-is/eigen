@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { TEST_DATA_DIR } from './setup';
+import { TEST_DATA_DIR } from './test-env';
 
 const DATA_ROOT = join(TEST_DATA_DIR, 'instance-lock');
 const LOCK_MODULE = resolve(import.meta.dir, '../instance-lock.ts');

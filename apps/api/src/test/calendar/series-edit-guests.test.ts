@@ -9,7 +9,8 @@ import * as mailer from '../../lib/mailer/mailer';
 import type { User } from '../../lib/user';
 import { defaultCalendarId, makeCalendar, storedEvents } from '../calendar-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
-import { eventually, findOrFail, getTestContext } from '../setup';
+import { getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const TZ = 'Europe/Amsterdam';
 const SERIES_GUEST = 'series@else.test';

@@ -21,9 +21,9 @@ import {
     drivePost,
     drivePut,
     driveTrash,
-    findOrFail,
     getTestContext,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const MOUNT = 'default';
 
