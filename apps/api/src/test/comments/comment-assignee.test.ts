@@ -462,7 +462,7 @@ describe('Assignment email', () => {
     let otherGuest: TestUser;
     let teamOwner: string;
     let teamMountId: string;
-    // Every test here reads the mail it caused, so the block's hooks hold one spy for each test rather than a mailing().
+    // assignMailsTo reads one spy the whole block shares, so the hooks set it up for each test rather than a mailing().
     let mail: Mock<typeof mailer.sendMail>;
 
     function assignMailsTo(address: string): OutboundMail[] {
