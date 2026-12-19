@@ -18,8 +18,9 @@ export const MAX_INLINE_EDIT_SIZE = 5 * 1024 * 1024;
 export async function getEditableContent(mount: Mount, path: DrivePath): Promise<FileEditorContent> {
     if (path.type !== DRIVE_TYPE_FILE) throw new ApiError(404, 'File not found');
 
-    if (!getBytesTextPreviewMode(path.mimeType, path.name))
+    if (!getBytesTextPreviewMode(path.mimeType, path.name)) {
         throw new ApiError(400, 'File type not supported for inline editing');
+    }
     if (path.size > MAX_INLINE_EDIT_SIZE) throw payloadTooLarge();
 
     const bytes = await mount.readBytes(path.id);
@@ -27,7 +28,8 @@ export async function getEditableContent(mount: Mount, path: DrivePath): Promise
 
     let content: string;
     try {
-        content = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        // A leading byte order mark stays in the text, so a save writes it back.
+        content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
     } catch {
         throw new ApiError(400, 'File contains invalid UTF-8 encoding');
     }
@@ -54,10 +56,7 @@ export async function saveEditableContent(
     // The same cap as getEditableContent, or the next read of the file would refuse it.
     if (data.length > MAX_INLINE_EDIT_SIZE) throw payloadTooLarge();
 
-    // Without force a save needs the etag it loaded. A tab opened before the editor sent one has none, and
-    // gets the conflict dialog, whose Download and Overwrite keep its edits. The etag is compared before the
-    // quota and again by the write, under the file's lock, where two saves can't both pass. The write access
-    // is checked first too, so a reader gets a 403 and a stale save a conflict even on a full mount.
+    // Checked before the quota, so a stale save on a full mount is a conflict; the write checks again under the lock.
     const etag = computeEtag(path);
     if (!save.force && save.expectedEtag !== etag) return { conflict: true, currentEtag: etag };
     await enforceMountQuota(ownerId, mountId, data.length, path.size);
