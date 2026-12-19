@@ -26,10 +26,7 @@ import { gridContext } from '../../../fixtures/xlsx';
 const rectOf = ({ row, column }: SingleRange): Rect => [row[0], column[0], row[1], column[1]];
 
 function formatRecord(rule: ConditionalFormatRule): ConditionalFormatRecord {
-    const ranges = rule.ranges.map(rectOf);
-    if (rule.type !== 'default') return { ...rule, ranges };
-    const { conditionRange: _, ...kept } = rule;
-    return { ...kept, ranges };
+    return { ...rule, ranges: rule.ranges.map(rectOf) };
 }
 
 const OTHER: SheetSpec = { id: 's2', name: "Q1 'plan' data" };
@@ -92,7 +89,6 @@ const condition = (
     ranges,
     look,
     conditionName,
-    conditionRange: [],
     conditionValue,
 });
 

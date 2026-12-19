@@ -26,7 +26,6 @@ import {
 } from './limits';
 import type {
     Batch,
-    CellAttrs,
     CellContent,
     CellRecord,
     ChartRecord,
@@ -43,14 +42,11 @@ import type {
     RecordOp,
     Records,
     RecordType,
-    Rect,
     ReorderOp,
     Run,
-    RunStyle,
     SheetContent,
     SheetFields,
     SheetOp,
-    SheetRef,
 } from './ops';
 import { keepsRecord } from './ops';
 import { MAX_RULE_RANGES } from './range-rules';
@@ -58,13 +54,17 @@ import { disjoint } from './rect';
 import { isSheetName } from './sheet-name';
 import type {
     BorderSide,
+    CellAttrs,
     CellLink,
     CellLinkType,
     ConditionalFormatConditionName,
     DataValidationRule,
     ListOption,
+    Rect,
     RuleLook,
+    RunStyle,
     ScaleStop,
+    SheetRef,
 } from './types';
 import { isValueCondition, VALUE_COUNT } from './types';
 
@@ -463,14 +463,18 @@ function isValidationRule(value: unknown): boolean {
             if ('source' in value) return isOf(value, SOURCE_LIST);
             return isOf(value, OPTION_LIST) && (value.several === undefined || value.options.every(hasNoComma));
         case 'number':
-            return isOf(value, NUMBER_RULE) && value.values.length === VALUE_COUNT[value.condition];
+            if (!isOf(value, NUMBER_RULE)) return false;
+            break;
         case 'length':
-            return isOf(value, LENGTH_RULE) && value.values.length === VALUE_COUNT[value.condition];
+            if (!isOf(value, LENGTH_RULE)) return false;
+            break;
         case 'date':
-            return isOf(value, DATE_RULE) && value.values.length === VALUE_COUNT[value.condition];
+            if (!isOf(value, DATE_RULE)) return false;
+            break;
         default:
             return isOfType(value, { text: TEXT_RULE, tickBox: TICK_BOX });
     }
+    return value.values.length === VALUE_COUNT[value.condition];
 }
 
 function hasNoComma({ text }: ListOption): boolean {

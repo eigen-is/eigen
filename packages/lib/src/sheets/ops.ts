@@ -1,17 +1,13 @@
 // The ops of the workbook model: seven kinds of edit, such as typing into cells, a format over a range, a record made
-// or changed, rows inserted or a range sorted, and the cell, look and record shapes they carry. A writer builds them,
+// or changed, rows inserted or a range sorted, and the cell and record shapes they carry. A writer builds them,
 // the log holds them in batches, and every reader applies them in order to the same state. They live in lib so the
 // sheet engine, the editor and the server share one vocabulary without React.
 
 import type { ChartLook, ChartSpecPartKey } from '../types/chart';
-import type {
-    BorderSide,
-    CellLink,
-    ConditionalFormatConditionName,
-    DataValidationRule,
-    RuleLook,
-    ScaleStop,
-} from './types';
+import type { CellAttrs, CellLink, ConditionalFormat, DataValidationRule, Rect, RunStyle } from './types';
+
+// The leaf shapes an op carries, so a writer of ops finds their whole vocabulary here.
+export type { CellAttrs, Rect, RunStyle, SheetRef } from './types';
 
 export type Scalar = number | string | boolean;
 // What an op says a cell holds: `v` with `e: 1` is an error literal, `f` the stored key with its `=`, `s` with neither.
@@ -26,21 +22,7 @@ export type CellContent<F extends string | number = string> = {
     qp?: 1;
 };
 export type InputContent = CellContent<number>;
-export type RunStyle = { bl?: 1; it?: 1; ff?: number | string; fs?: number; fc?: string; cl?: 1; un?: 1 };
 export type Run = RunStyle & { v: string };
-export type CellAttrs = RunStyle & {
-    fa?: string;
-    ht?: number;
-    vt?: number;
-    tb?: string;
-    bg?: string;
-    rt?: number | 'vertical';
-    bdt?: BorderSide;
-    bdb?: BorderSide;
-    bdl?: BorderSide;
-    bdr?: BorderSide;
-    bdd?: BorderSide;
-};
 export type CellAttrKey = keyof CellAttrs;
 // The keys of a look that style the runs of a rich cell too, held whole by the mapped type.
 const RUN_KEY: { readonly [K in keyof RunStyle]-?: K } = {
@@ -78,10 +60,7 @@ export type RunCell = Scalar | [f: number] | [f: number, v: Scalar] | [f: number
 // A column's cells on consecutive rows from `row`.
 export type CellRun = [column: number, row: number, ...cells: RunCell[]];
 export type Placed<T> = readonly [row: number, column: number, cell: T];
-export type Rect = readonly [top: number, left: number, bottom: number, right: number];
 export type Span = readonly [first: number, last: number];
-// Cells on a sheet named by its id, as a drop-down's source and a link to a range hold them, so a rename keeps them.
-export type SheetRef = { sheet: string; rect: Rect };
 
 export type SheetFields = {
     name: string;
@@ -105,18 +84,8 @@ export type FilterColumnRecord = {
 export type CommentRecord = { row: number; column: number };
 // `order` sorts a sheet's rules of one kind as a fractional key, and the last rule over a cell has it.
 type RuleRecord = { ranges: Rect[]; order: string };
-// `stop` keeps the rules before it in order from styling a cell it styles. A scale's stops stand lowest first.
-export type DefaultRuleRecord = RuleRecord & {
-    type: 'default';
-    look: RuleLook;
-    stop?: 1;
-    conditionName: ConditionalFormatConditionName;
-    conditionValue: (string | number)[];
-};
-export type ConditionalFormatRecord =
-    | (RuleRecord & { type: 'dataBar'; color: string })
-    | (RuleRecord & { type: 'colorGradation'; stops: ScaleStop[] })
-    | DefaultRuleRecord;
+export type ConditionalFormatRecord = RuleRecord & ConditionalFormat;
+export type DefaultRuleRecord = Extract<ConditionalFormatRecord, { type: 'default' }>;
 export type ValidationRecord = RuleRecord & { rule: DataValidationRule };
 type Floating = { index: string; x: number; y: number; width: number; height: number; angle?: number };
 export type ImageRecord = Floating & { mediaName: string };

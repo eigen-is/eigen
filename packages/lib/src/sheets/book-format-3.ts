@@ -1,8 +1,8 @@
 // The reading of a workbook stored as `eigensheets/3`, from before a drop-down's source and a link named their cells by
-// sheet id and before a rule held one shape per type. `decodeBook` runs it on such a text's sheets before its guard,
-// so every reader, such as a load, a version restore or the media sweep, opens an old snapshot, and the next fold
-// writes the new format. It never throws: a rule or link that does not convert is left out and the book opens, and
-// whatever is no book is left for the guard to refuse.
+// sheet id and before a rule held one shape per type. The snapshot decoder runs it on such a text's sheets before its
+// guard, so every reader, such as a load, a version restore or the media sweep, opens an old snapshot, and the next
+// fold writes the new format. It never throws: a rule or link that does not convert is left out and the book opens,
+// and whatever is no book is left for the guard to refuse.
 
 import { dateSerial, parseRangeText, serialDate, sheetFinder } from '@workspace/formula/text';
 import { isRecord } from '../core/guards';

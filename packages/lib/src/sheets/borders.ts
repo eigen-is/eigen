@@ -3,8 +3,7 @@
 // such as the editor's canvas, the exports and the xlsx reader and writer share it, so none of them disagrees about a
 // border.
 
-import type { CellAttrs, Rect } from './ops';
-import type { BorderStyleName, CellBorderSides } from './types';
+import type { BorderStyleName, CellAttrs, CellBorderSides, Rect } from './types';
 
 const BORDER_SIDE_CSS = [
     ['l', 'left'],
