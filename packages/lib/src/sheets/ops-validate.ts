@@ -42,6 +42,7 @@ import type {
     Op,
     RecordOp,
     Records,
+    RecordType,
     Rect,
     ReorderOp,
     Run,
@@ -119,6 +120,11 @@ export function isGeneration(value: unknown): value is number {
 
 export function isNow(value: unknown): value is number {
     return isFiniteNumber(value) && value >= 0 && value < LAST_SERIAL + 1;
+}
+
+// A record of a type made whole, as a make sets it and a snapshot holds it.
+export function isWholeRecord(type: Exclude<RecordType, 'sheet'>, value: unknown): boolean {
+    return RECORD_KINDS[type].whole(value);
 }
 
 // The name of a file in the sheet's media folder an image record refers to, never a path.

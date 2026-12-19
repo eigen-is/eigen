@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ERROR_LITERALS, GRID_COLUMNS, GRID_ROWS, LAST_SERIAL } from '@workspace/formula/text';
 import { isRecord } from '../../core/guards';
 import type { BookContent } from '../../sheets/book-codec';
@@ -284,7 +286,7 @@ describe('law 4: a round trip', () => {
 describe('the encoded form', () => {
     test('is the tag, the generation, the clock, computed, the formulas and the sheets, in that order', () => {
         expect(Object.keys(parsed())).toEqual(['f', 'g', 'now', 'seed', 'computed', 'formulas', 'sheets']);
-        expect(TEXT.startsWith('{"f":"eigensheets/3","g":3,"now":46000.25,"seed":-7,"computed":true,')).toBe(true);
+        expect(TEXT.startsWith('{"f":"eigensheets/4","g":3,"now":46000.25,"seed":-7,"computed":true,')).toBe(true);
     });
 
     test('lists each formula once, in order of first use walking sheets then cells', () => {
@@ -371,12 +373,12 @@ describe('canonical', () => {
 });
 
 describe('refusal', () => {
-    test('of another tag, today’s eigensheets/2 included', () => {
+    test('of another tag, eigensheets/2 and a later one included', () => {
         const old =
             '{"f":"eigensheets/2","computed":true,"styles":[],"borders":[],"sheets":[{"id":"s1","name":"Sheet1","order":0,"cells":[[0,0,-1,{"v":1}]]}]}';
         expect(decodeBook(old)).toBeNull();
         expect(decodeBook(old.replace('eigensheets/2', 'eigensheets/3'))).toBeNull();
-        for (const tag of [undefined, 'eigensheets/2', 'eigensheets/4', 'eigensheets/3 ', 3]) {
+        for (const tag of [undefined, 'eigensheets/2', 'eigensheets/5', 'eigensheets/4 ', 4]) {
             expect(edited((book) => Object.assign(book, { f: tag }))).toBeNull();
         }
         expect(edited((book) => delete book['f'])).toBeNull();
@@ -527,6 +529,184 @@ describe('refusal', () => {
     });
 });
 
+// A workbook as v0.5.2 stored it, with every kind of rule and link that format held.
+const FIXTURE = readFileSync(join(import.meta.dir, '../fixtures/sheets/eigensheets-3.json'), 'utf8');
+// The fixture with one text in it written anew, decoded.
+const fixtureWith = (from: string, to: string) => {
+    expect(FIXTURE).toContain(from);
+    return decodeBook(FIXTURE.replace(from, to));
+};
+
+describe('an eigensheets/3 text', () => {
+    test('opens with every rule converted, field by field', () => {
+        const main = decodeBook(FIXTURE)?.sheets[0];
+        expect(main?.records.validation).toEqual({
+            date: {
+                order: 'aA',
+                ranges: [[16, 1, 16, 1]],
+                rule: { type: 'date', condition: 'greaterThanOrEqual', values: [45322] },
+            },
+            dates: {
+                order: 'aB',
+                ranges: [[17, 1, 17, 1]],
+                rule: { type: 'date', condition: 'between', values: [1, 47848] },
+            },
+            decimal: {
+                order: 'a6',
+                ranges: [[12, 1, 12, 1]],
+                rule: { type: 'number', kind: 'decimal', condition: 'lessThanOrEqual', values: [2.5] },
+            },
+            exactly: { order: 'a9', ranges: [[15, 1, 15, 1]], rule: { type: 'text', match: 'exactly', text: 'Yes' } },
+            length: {
+                order: 'a7',
+                ranges: [[13, 1, 13, 1]],
+                rule: { type: 'length', condition: 'notBetween', values: [2, 8] },
+            },
+            list: {
+                order: 'a0',
+                ranges: [[0, 1, 9, 1]],
+                rule: {
+                    type: 'list',
+                    options: [{ text: 'Red' }, { text: 'Green' }, { text: ' Blue' }],
+                    help: 'Pick a color',
+                    reject: 1,
+                },
+            },
+            local: {
+                order: 'a3',
+                ranges: [[0, 4, 9, 4]],
+                rule: { type: 'list', source: { sheet: 's1', rect: [0, 5, 2, 5] } },
+            },
+            number: {
+                order: 'a4',
+                ranges: [[10, 1, 10, 1]],
+                rule: { type: 'number', condition: 'between', values: [1.5, 10] },
+            },
+            range: {
+                order: 'a2',
+                ranges: [[0, 3, 9, 3]],
+                rule: { type: 'list', source: { sheet: 's2', rect: [0, 0, 2, 0] } },
+            },
+            several: {
+                order: 'a1',
+                ranges: [[0, 2, 9, 2]],
+                rule: { type: 'list', options: [{ text: 'a' }, { text: 'b' }], several: 1 },
+            },
+            text: { order: 'a8', ranges: [[14, 1, 14, 1]], rule: { type: 'text', match: 'contains', text: 'ACME' } },
+            tick: { order: 'aC', ranges: [[18, 1, 18, 1]], rule: { type: 'tickBox', checked: 'Yes', unchecked: 'No' } },
+            whole: {
+                order: 'a5',
+                ranges: [[11, 1, 11, 1]],
+                rule: { type: 'number', kind: 'whole', condition: 'greaterThan', values: [5] },
+            },
+        });
+        expect(main?.records.conditionalFormat).toEqual({
+            bar: { order: 'a1', ranges: [[0, 6, 9, 6]], type: 'dataBar', color: '#638ec6' },
+            high: {
+                order: 'a0',
+                ranges: [[0, 5, 9, 5]],
+                type: 'default',
+                look: { fc: '#9c0006' },
+                conditionName: 'greaterThan',
+                conditionValue: ['3'],
+            },
+            three: {
+                order: 'a3',
+                ranges: [[0, 8, 9, 8]],
+                type: 'colorGradation',
+                stops: [
+                    { color: '#f8696b', at: 'min' },
+                    { color: '#ffeb84', at: { percentile: 50 } },
+                    { color: '#63be7b', at: 'max' },
+                ],
+            },
+            two: {
+                order: 'a2',
+                ranges: [[0, 7, 9, 7]],
+                type: 'colorGradation',
+                stops: [
+                    { color: '#ffffff', at: 'min' },
+                    { color: '#63be7b', at: 'max' },
+                ],
+            },
+        });
+    });
+
+    test('opens with every link naming its sheet by id, and a link to a sheet that is gone left out, its value kept', () => {
+        expect(decodeBook(FIXTURE)?.sheets[0].cells).toEqual([
+            [
+                0,
+                0,
+                { link: { type: 'webpage', address: 'https://eigen.is' }, v: 'Web' },
+                { link: { type: 'sheet', sheet: 's2' }, v: 'Sheet' },
+                { link: { type: 'range', ref: { sheet: 's2', rect: [1, 1, 3, 2] } }, v: 'Range' },
+                { link: { type: 'range', ref: { sheet: 's1', rect: [4, 3, 4, 3] } }, v: 'Here' },
+                'Gone',
+                5,
+            ],
+        ]);
+    });
+
+    test('re-encodes as eigensheets/4, which decodes to the same book', () => {
+        const book = decodeBook(FIXTURE);
+        expect(book).not.toBeNull();
+        if (book === null) return;
+        const text = encodeBook(book);
+        expect(text.startsWith('{"f":"eigensheets/4"')).toBe(true);
+        expect(decodeBook(text)).toEqual(book);
+    });
+
+    test('reads a range with no sheet on the sheet of its rule or cell, wherever that sheet stands', () => {
+        const book = JSON.parse(FIXTURE);
+        book.sheets.reverse();
+        const [, main] = decodeBook(JSON.stringify(book))?.sheets ?? [];
+        expect(main?.records.validation?.['local']?.rule).toEqual({
+            type: 'list',
+            source: { sheet: 's1', rect: [0, 5, 2, 5] },
+        });
+        expect(main?.cells[0][5]).toEqual({
+            link: { type: 'range', ref: { sheet: 's1', rect: [4, 3, 4, 3] } },
+            v: 'Here',
+        });
+    });
+
+    test('keeps a list whose source is on a sheet that is gone, as one with no cells, its help and reject kept', () => {
+        const main = fixtureWith('"Red,Green, Blue"', '"Nowhere!A1:A3"')?.sheets[0];
+        expect(main?.records.validation?.['list']?.rule).toEqual({
+            type: 'list',
+            source: null,
+            help: 'Pick a color',
+            reject: 1,
+        });
+    });
+
+    test('leaves out a link to a range on a sheet that is gone, and a cell that held only that link', () => {
+        const range = fixtureWith("'Q1 ''plan'' data'!B2:C4", 'Nowhere!B2:C4')?.sheets[0].cells[0];
+        expect(range?.[4]).toBe('Range');
+        const bare = fixtureWith(', "v": "Gone" }', ' }')?.sheets[0].cells;
+        expect(bare?.map((run) => run.slice(0, 2))).toEqual([
+            [0, 0],
+            [0, 5],
+        ]);
+        expect(bare?.[1]).toEqual([0, 5, 5]);
+    });
+
+    test.each([
+        ['a date that is no date', '"2024-01-31"', '"soon"', 'validation', 'date'],
+        ['a day the calendar does not have', '"2024-01-31"', '"2024-02-30"', 'validation', 'date'],
+        ['a bound that is no number', '"value1": "1.5"', '"value1": "abc"', 'validation', 'number'],
+        ['a comparison no build knows', '"moreThanThe"', '"nearly"', 'validation', 'whole'],
+        ['a type no build knows', '"type": "checkbox"', '"type": "custom"', 'validation', 'tick'],
+        ['a color that is no color', '"textColor": "#9c0006"', '"textColor": "red"', 'conditionalFormat', 'high'],
+        ['a bar with no color', '"format": ["#638ec6"]', '"format": []', 'conditionalFormat', 'bar'],
+    ] as const)('with %s opens without that rule alone', (_, from, to, type, id) => {
+        const records = fixtureWith(from, to)?.sheets[0].records[type] ?? {};
+        const before = decodeBook(FIXTURE)?.sheets[0].records[type] ?? {};
+        expect(Object.keys(before)).toContain(id);
+        expect(Object.keys(records)).toEqual(Object.keys(before).filter((key) => key !== id));
+    });
+});
+
 // JSON texts of values no book holds, such as a number past a double or a prototype key.
 const ODD: string[] = [
     ...['null', 'true', '0', '-0', '-1', '1.5', '1e400', String(2 ** 53)],
@@ -566,6 +746,27 @@ function nodesOf(value: unknown, into: Node[] = []): Node[] {
     return into;
 }
 
+// Changes one random object or array inside a value in one of four ways, and says whether it added a key no part lists.
+function mutate(next: () => number, value: unknown): boolean {
+    const node = pick(next, nodesOf(value));
+    const keys: (number | string)[] = Array.isArray(node) ? node.map((_, index) => index) : Object.keys(node);
+    const key = pick(next, keys);
+    const mutation = below(next, 4);
+    const write = (item: unknown) => {
+        if (Array.isArray(node)) node[Number(key ?? 0)] = item;
+        else node[String(key ?? 'x')] = item;
+    };
+    if (mutation === 0 && !Array.isArray(node)) {
+        node['zz'] = 1;
+        return true;
+    }
+    if (mutation === 1) write(JSON.parse(randomJson(next, 2)));
+    else if (mutation === 2) write(below(next, 3) - 1);
+    else if (Array.isArray(node)) node.splice(Number(key ?? 0), 1);
+    else delete node[String(key)];
+    return false;
+}
+
 describe('never throws', () => {
     test('on thousands of random JSON texts and random strings', () => {
         const next = random(3);
@@ -589,24 +790,10 @@ describe('never throws', () => {
         let refused = 0;
         for (let round = 0; round < 20_000; round += 1) {
             const book: unknown = JSON.parse(encodeBook(randomBook(next)));
-            const nodes = nodesOf(book);
-            const node = pick(next, nodes);
-            const keys: (number | string)[] = Array.isArray(node) ? node.map((_, index) => index) : Object.keys(node);
-            const key = pick(next, keys);
-            const mutation = below(next, 4);
-            const write = (value: unknown) => {
-                if (Array.isArray(node)) node[Number(key ?? 0)] = value;
-                else node[String(key ?? 'x')] = value;
-            };
-            if (mutation === 0 && !Array.isArray(node)) node['zz'] = 1;
-            else if (mutation === 1) write(JSON.parse(randomJson(next, 2)));
-            else if (mutation === 2) write(below(next, 3) - 1);
-            else if (Array.isArray(node)) node.splice(Number(key ?? 0), 1);
-            else delete node[String(key)];
-            const text = JSON.stringify(book);
-            const decoded = decodeBook(text);
+            const added = mutate(next, book);
+            const decoded = decodeBook(JSON.stringify(book));
             // A key no part lists is never valid.
-            if (mutation === 0 && !Array.isArray(node)) expect(decoded).toBeNull();
+            if (added) expect(decoded).toBeNull();
             if (decoded === null) {
                 refused += 1;
                 continue;
@@ -615,5 +802,17 @@ describe('never throws', () => {
             expect(decodeBook(encodeBook(decoded))).toEqual(decoded);
         }
         expect(refused).toBeGreaterThan(5_000);
+    });
+
+    test('on eigensheets/3 books with one random mutation, which are refused or read as sheets the guard holds', () => {
+        const next = random(5);
+        for (let round = 0; round < 5_000; round += 1) {
+            const book: unknown = JSON.parse(FIXTURE);
+            mutate(next, book);
+            const decoded = decodeBook(JSON.stringify(book));
+            if (decoded === null) continue;
+            expect(isSheetList(decoded.sheets, new Uint8Array(decoded.formulas.length))).toBe(true);
+            expect(decodeBook(encodeBook(decoded))).toEqual(decoded);
+        }
     });
 });

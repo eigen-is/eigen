@@ -253,7 +253,7 @@ export function runCell(cell: CellContent, texts: Map<string, number>): RunCell 
 
 // Whether a cell stands in a run as its record, as no bare value or formula says it: rich text, a link, the mark of a
 // leading quote, a spill, or an error value with no formula. The guard holds a sheet's records to it.
-export function keepsRecord({ e, f, s, link, qp, spill }: CellContent<string | number> & { spill?: 1 }): boolean {
+export function keepsRecord({ e, f, s, link, qp, spill }: { readonly [K in keyof CellRecord]?: unknown }): boolean {
     return (
         s !== undefined ||
         link !== undefined ||
