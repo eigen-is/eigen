@@ -126,16 +126,10 @@ describe('a new user joins the default team', () => {
 
     test('a member removed from the default team stays out after signing in again', async () => {
         const user = await adminCreatesUser('removed');
-        const active = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: JSON_HEADERS,
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-        expect(active.status).toBe(200);
         const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
             method: 'POST',
             headers: JSON_HEADERS,
-            body: JSON.stringify({ teamId: setupTeamId, userId: user.id }),
+            body: JSON.stringify({ teamId: setupTeamId, userId: user.id, organizationId: orgId }),
         });
         expect(removed.status).toBe(200);
         expect(teamIdsOf(user.id)).toEqual([]);

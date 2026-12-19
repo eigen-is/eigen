@@ -45,12 +45,6 @@ describe('Delete team', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         orgId = getPublicConfig().orgId;
-        const active = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-        expect(active.status).toBe(200);
         fake = new FakeS3Server(new LocalStorage(backing));
         await updateServerSettings({ defaults: { mount: { s3Config: await fake.start() } } });
     });

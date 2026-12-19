@@ -23,12 +23,6 @@ describe("A team's mail address", () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         orgId = getServerConfig()?.orgId ?? '';
-        const active = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-        expect(active.status).toBe(200);
     });
 
     // A new address keeps the old one as an alias, so each test starts from a team of its own.
@@ -310,11 +304,6 @@ describe("A team's aliases", () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         orgId = getServerConfig()?.orgId ?? '';
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
     });
 
     function put(

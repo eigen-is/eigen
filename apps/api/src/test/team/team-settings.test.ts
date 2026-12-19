@@ -18,11 +18,6 @@ describe('Team settings', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         const orgId = getServerConfig()?.orgId ?? '';
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         teamId = await createTeam(ctx, orgId, `Settings Team ${crypto.randomUUID()}`);
         ownerId = teamOwnerId(teamId);
         await addMember(ctx, teamId, ctx.bob.user.id);

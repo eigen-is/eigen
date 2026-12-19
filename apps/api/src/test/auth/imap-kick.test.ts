@@ -346,7 +346,6 @@ describe('ending access to a team mailbox kicks its address', () => {
 
     beforeEach(async () => {
         const { orgId } = getPublicConfig();
-        await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
         teamId = await createTeam(ctx, orgId, 'Kicked Team');
         mailbox = address('kick-team');
         await setAddress({ address: mailbox, mailbox: true, internalOnly: false });
@@ -415,7 +414,7 @@ describe('ending access to a team mailbox kicks its address', () => {
     });
 
     test('removing a member, once the row is gone, and adding one kicks nothing', async () => {
-        const body = { teamId, userId: mia.id };
+        const body = { teamId, userId: mia.id, organizationId: getPublicConfig().orgId };
         await assertJson(await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', body));
         expect(masks()).toEqual([mailbox]);
         expect(kicks[0]?.seen).toBe(false);
@@ -427,7 +426,7 @@ describe('ending access to a team mailbox kicks its address', () => {
     test('removing a member of a team on copies kicks nothing', async () => {
         await setAddress({ address: mailbox, mailbox: false, internalOnly: false });
         kicks = [];
-        const body = { teamId, userId: mia.id };
+        const body = { teamId, userId: mia.id, organizationId: getPublicConfig().orgId };
         await assertJson(await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', body));
         expect(kicks).toEqual([]);
     });
