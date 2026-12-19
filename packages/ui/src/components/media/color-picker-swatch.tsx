@@ -14,6 +14,7 @@ type ColorPickerSwatchProps = {
     onChange: (color: string) => void;
     // Offers None, which picks ''.
     allowNone?: boolean;
+    // Rows other than the default grid, such as IDENTITY_COLORS.
     colors?: EigenColor[][];
     className?: string;
     'aria-label'?: string;

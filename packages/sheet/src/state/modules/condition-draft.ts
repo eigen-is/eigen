@@ -52,8 +52,6 @@ const RED = dullHex(eigenColor('red', 600));
 const YELLOW = dullHex(eigenColor('yellow', 600));
 const GREEN = dullHex(eigenColor('emerald', 600));
 const BLUE = dullHex(eigenColor('blue', 600));
-// How much of a family's 600, or amber's 400, a data bar mixes over white.
-const BAR_STRENGTH = 0.55;
 
 type StylePreset = { label: string; look: RuleLook };
 // A scale's colors, the lowest value's first.
@@ -95,13 +93,18 @@ export const SCALE_PRESETS: readonly ScalePreset[] = [
 
 // A negative value's bar is red whatever the color.
 export const BAR_PRESETS: readonly BarPreset[] = [
-    { label: 'Blue data bar', color: mixOklab(WHITE, eigenColor('blue', 600), BAR_STRENGTH) },
-    { label: 'Green data bar', color: mixOklab(WHITE, eigenColor('emerald', 600), BAR_STRENGTH) },
-    { label: 'Red data bar', color: mixOklab(WHITE, eigenColor('red', 600), BAR_STRENGTH) },
-    { label: 'Orange data bar', color: mixOklab(WHITE, eigenColor('amber', 400), BAR_STRENGTH) },
+    { label: 'Blue data bar', color: barFill(eigenColor('blue', 600)) },
+    { label: 'Green data bar', color: barFill(eigenColor('emerald', 600)) },
+    { label: 'Red data bar', color: barFill(eigenColor('red', 600)) },
+    { label: 'Orange data bar', color: barFill(eigenColor('amber', 400)) },
     { label: 'Light blue data bar', color: BLUE },
-    { label: 'Purple data bar', color: mixOklab(WHITE, eigenColor('violet', 600), BAR_STRENGTH) },
+    { label: 'Purple data bar', color: barFill(eigenColor('violet', 600)) },
 ];
+
+// A data bar mixes a family's 600, or amber's 400, at 55% over white.
+function barFill(color: string): string {
+    return mixOklab(WHITE, color, 0.55);
+}
 
 export const SCALE_POINT_NAMES: readonly ScalePointName[] = ['minpoint', 'midpoint', 'maxpoint'];
 

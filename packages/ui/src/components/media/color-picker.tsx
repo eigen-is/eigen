@@ -20,6 +20,8 @@ type ColorPickerProps = {
     soft?: boolean;
 };
 
+// The step a dull swatch mixes from, the 600.
+const DULL_SOURCE_ROW = 6;
 const FAMILIES = [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15].map((ci) => EIGEN_COLORS[ci]);
 const DEFAULT_COLUMNS = FAMILIES.length;
 const GRAY_ROW = Array.from({ length: DEFAULT_COLUMNS }, (_, i) => {
@@ -33,7 +35,7 @@ const [ACCENT_ROW, ...STEP_ROWS] = [EIGEN_ACCENT_COLOR_ROW, 3, 4, 6, 8, 10].map(
 // The fill a card in each color gets, and the dull one from the 600, as hex over white so a cell can store it.
 const SOFT_ROWS = [
     (family: EigenColor[]) => softHex(family[EIGEN_ACCENT_COLOR_ROW].value),
-    (family: EigenColor[]) => dullHex(family[6].value),
+    (family: EigenColor[]) => dullHex(family[DULL_SOURCE_ROW].value),
 ].map((mix) =>
     FAMILIES.map((family) => {
         const value = mix(family);
@@ -79,7 +81,7 @@ export function ColorPicker({
                 </button>
             )}
             {colors.map((row, rowIdx) => (
-                <div key={rowIdx} className={`grid gap-1`} style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
+                <div key={rowIdx} className="grid gap-1" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
                     {row.map((color) => (
                         <button
                             key={color.value}
