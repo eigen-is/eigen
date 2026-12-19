@@ -16,10 +16,10 @@ import * as icalParse from '../../lib/ical/ical-parse';
 import { verifyImipSender } from '../../lib/mail/imip-auth';
 import type { OutboundMail } from '../../lib/mailer/mailer';
 import * as mailer from '../../lib/mailer/mailer';
-import { receiveMailed, storedEvents } from '../calendar-test-helpers';
+import { ctagOf, receiveMailed, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
-import { vcal } from '../ics-test-helpers';
+import { VTIMEZONE_NEW_YORK, vcal, veventOf } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
 import {
@@ -303,7 +303,7 @@ describe('iMIP Outbound Email Composition', () => {
         expect(mail.icalEvent?.content).toContain('METHOD:CANCEL');
     });
 
-    test('composeRsvpReply uses METHOD:REPLY with correct PARTSTAT', () => {
+    test('an accepted RSVP mails the organizer a METHOD:REPLY that says ACCEPTED', () => {
         const mail = composeRsvpReply(MOCK_EVENT, 'bob@external.com', 'Bob', 'accepted');
         expect(mail.to[0].address).toBe('alice@eigen.example');
         expect(mail.subject).toContain('Accepted');
@@ -456,13 +456,7 @@ beforeAll(async () => {
 
 const ORG = 'organizer@external.com';
 
-const vevent = (uid: string, lines: string[]) => [
-    'BEGIN:VEVENT',
-    `UID:${uid}`,
-    'DTSTAMP:20260101T000000Z',
-    ...lines,
-    'END:VEVENT',
-];
+const vevent = (uid: string, lines: string[]) => veventOf(uid, ['DTSTAMP:20260101T000000Z', ...lines]);
 const message = (method: ImipMethod, ...vevents: string[][]) => vcal([`METHOD:${method}`, ...vevents.flat()]);
 
 // The lines that make a VEVENT an invitation from `organizer` to this guest.
@@ -793,7 +787,7 @@ describe('What one verified mail writes', () => {
             rrule,
             data: { attendees: [{ email: guest, status: 'pending', role: 'required' }] },
         });
-        const ctag = () => present(calendar.calendarRow(calendarId), 'the calendar').ctag;
+        const ctag = () => ctagOf(calendar, calendarId);
         return { uid, guest, ctag };
     }
 
@@ -1006,26 +1000,6 @@ describe('A forged calendar mail', () => {
     });
 });
 
-const VTIMEZONE_NY = [
-    'BEGIN:VTIMEZONE',
-    'TZID:America/New_York',
-    'BEGIN:DAYLIGHT',
-    'TZOFFSETFROM:-0500',
-    'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU',
-    'DTSTART:20070311T020000',
-    'TZNAME:EDT',
-    'TZOFFSETTO:-0400',
-    'END:DAYLIGHT',
-    'BEGIN:STANDARD',
-    'TZOFFSETFROM:-0400',
-    'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU',
-    'DTSTART:20071104T020000',
-    'TZNAME:EST',
-    'TZOFFSETTO:-0500',
-    'END:STANDARD',
-    'END:VTIMEZONE',
-];
-
 // What mailboxDeliver does with a message that carries a calendar part: read our MTA's verdict out of
 // the headers it delivered, then hand mail and verdict to the calendar.
 async function receive(who: TestUser, from: string, method: ImipMethod, ics: string): Promise<void> {
@@ -1064,7 +1038,7 @@ describe('A message about one occurrence of a series', () => {
         const send = (method: ImipMethod, lines: string[]) => {
             const stamp = `DTSTAMP:20260102T00${String(minute++).padStart(2, '0')}00Z`;
             const event = ['BEGIN:VEVENT', `UID:${uid}`, stamp, ...lines, 'END:VEVENT'];
-            return receive(alice, ORG, method, vcal([`METHOD:${method}`, ...VTIMEZONE_NY, ...event]));
+            return receive(alice, ORG, method, vcal([`METHOD:${method}`, ...VTIMEZONE_NEW_YORK, ...event]));
         };
         await send('REQUEST', [
             'SUMMARY:Weekly',
@@ -1234,7 +1208,7 @@ describe('A REPLY for one occurrence of a series', () => {
             'REPLY',
             vcal([
                 'METHOD:REPLY',
-                ...VTIMEZONE_NY,
+                ...VTIMEZONE_NEW_YORK,
                 ...vevent(uid, [
                     'RECURRENCE-ID;TZID=America/New_York:20260408T100000',
                     'DTSTART;TZID=America/New_York:20260408T100000',

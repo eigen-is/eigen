@@ -17,6 +17,7 @@ import * as mailer from '../../lib/mailer/mailer';
 import {
     CALENDAR_TEST_ROOT,
     defaultCalendarId,
+    eventsUrl,
     makeCalendar,
     putResource,
     receiveMailed,
@@ -61,7 +62,6 @@ const ONE_HOUR = {
 const later = (time: Date, ms: number) => new Date(time.getTime() + ms);
 
 const calendarsUrl = (owner: TestUser) => `/calendar/${owner.id}/calendars`;
-const eventsUrl = (owner: TestUser, calendarId: string) => `${calendarsUrl(owner)}/${calendarId}/events`;
 
 const calendarsOf = async (owner: TestUser) =>
     assertJson<CalendarItem[]>(await call(owner, 'GET', calendarsUrl(owner)));

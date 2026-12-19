@@ -13,6 +13,7 @@ import type { ParsedEvent } from '../lib/ical/ical-parse';
 import type { TestHome } from './home-test-helpers';
 import { openTestHome } from './home-test-helpers';
 import { testRef } from './reference-test-helpers';
+import type { TestUser } from './setup';
 import { ensureServer, present } from './setup';
 
 // One scratch root per test file.
@@ -57,6 +58,10 @@ export const vevent = (uid: string, summary: string, extra: string[] = []): stri
     'END:VEVENT',
 ];
 
+// The route a calendar's events are listed, created and changed under.
+export const eventsUrl = (user: TestUser, calendarId: string): string =>
+    `/calendar/${user.id}/calendars/${calendarId}/events`;
+
 // A DAV PUT carrying no precondition — the shortest way to store a resource.
 export const putResource = (calendar: Calendar, calendarId: string, uri: string, body: string) =>
     calendar.putResource(calendarId, uri, body, { ifMatch: null, ifNoneMatch: null });
@@ -74,6 +79,10 @@ export const resourceRowOf = (calendar: Calendar, calendarId: string, uri: strin
             .get(),
         `the row of ${calendarId}/${uri}`,
     );
+
+// The calendar's ctag, the counter a client's sync compares, read from its row.
+export const ctagOf = (calendar: Calendar, calendarId: string): number =>
+    present(calendar.calendarRow(calendarId), `the calendar ${calendarId}`).ctag;
 
 // The bytes the rows really hold, which the running counter must agree with.
 export const storedBytes = (calendar: Calendar): number =>

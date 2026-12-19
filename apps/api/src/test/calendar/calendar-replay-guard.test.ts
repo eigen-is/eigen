@@ -7,10 +7,10 @@ import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { utcStampString } from '../../lib/ical/ical-parse';
 import type { User } from '../../lib/user';
 import { makeSyntheticUser } from '../../lib/user';
-import { CALENDAR_TEST_ROOT, makeCalendar, receiveMailed } from '../calendar-test-helpers';
+import { CALENDAR_TEST_ROOT, ctagOf, makeCalendar, receiveMailed } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
-import { findOrFail, present } from '../setup';
+import { findOrFail } from '../setup';
 
 const ORG = 'organizer@external.com';
 const UID = 'replay-guard@external.com';
@@ -203,11 +203,11 @@ describe('inbound message ordering', () => {
 
     test('an identical redelivery writes nothing', async () => {
         const { calendar, calendarId } = await seeded();
-        const before = present(await calendar.getCalendarById(calendarId), 'the calendar').ctag;
+        const before = ctagOf(calendar, calendarId);
 
         await receiveMailed(calendar, parsedOf(request('Title A', 2, '20260401T100000Z')), ORG);
 
-        expect(present(await calendar.getCalendarById(calendarId), 'the calendar').ctag).toBe(before);
+        expect(ctagOf(calendar, calendarId)).toBe(before);
     });
 
     test('a series REQUEST with a moved and a cancelled occurrence, delivered twice, writes nothing the second time', async () => {
@@ -254,12 +254,12 @@ describe('inbound message ordering', () => {
             'cancelled',
             'confirmed',
         ]);
-        const ctag = (await calendar.getCalendarById(calendarId))?.ctag;
+        const ctag = ctagOf(calendar, calendarId);
         const broadcasts = harness.broadcasts.length;
 
         await deliver();
 
-        expect((await calendar.getCalendarById(calendarId))?.ctag).toBe(ctag);
+        expect(ctagOf(calendar, calendarId)).toBe(ctag);
         expect(harness.broadcasts.length).toBe(broadcasts);
     });
 

@@ -3,7 +3,6 @@ import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { SSEventType } from '@workspace/lib/types/sse';
-import type { Calendar } from '../../lib/calendar/calendar';
 import { getMailDomain, getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import * as homeRelay from '../../lib/home/home-relay';
@@ -13,7 +12,7 @@ import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import type { OutboundMail } from '../../lib/mailer/mailer';
 import * as mailer from '../../lib/mailer/mailer';
 import { buildMailOptions } from '../../lib/mailer/mailer';
-import { receiveMailed, resourceTextOf } from '../calendar-test-helpers';
+import { ctagOf, eventsUrl, receiveMailed, resourceTextOf } from '../calendar-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
@@ -42,7 +41,6 @@ const START = new Date('2026-06-01T10:00:00Z');
 const WEEK = 7 * 86400_000;
 const at = (offset: number) => new Date(START.getTime() + offset);
 
-const eventsUrl = (who: TestUser, calendarId: string) => `/calendar/${who.id}/calendars/${calendarId}/events`;
 const guest = (email: string) => ({ email, status: 'pending', role: 'required' });
 
 async function defaultCalendarOf(who: TestUser): Promise<string> {
@@ -304,8 +302,6 @@ describe('An invitation between two Homes', () => {
             organizerUserId: testRef(organizerUserId),
             createByUserId: testRef(organizerUserId),
         });
-        const ctagOf = async (calendar: Calendar) =>
-            present(await calendar.getCalendarById(bobCalendarId), "Bob's calendar").ctag;
 
         // A deleted copy is no record of an answer, so the organizer's next save files it again, as a mailed one does.
         test("the organizer's next save files a deleted copy again, under a fresh name", async () => {
@@ -314,7 +310,7 @@ describe('An invitation between two Homes', () => {
             const { calendar } = await getHome(bob.id);
             const first = findOrFail(await calendar.listResources(bobCalendarId), (r) => r.uid === created.uid);
             // The client's sync token, captured after the first receive and before the delete and the re-receive.
-            const preCtag = await ctagOf(calendar);
+            const preCtag = ctagOf(calendar, bobCalendarId);
 
             await calendar.deleteEvent(bobCalendarId, firstId);
             await save(created, { title: 'Re-received Invite, renamed' });
@@ -336,7 +332,7 @@ describe('An invitation between two Homes', () => {
             const { calendar } = await getHome(bob.id);
             const uid = `collide-${crypto.randomUUID()}`;
             await calendar.receiveRequest([relayed(uid, 'Colliding Invite', alice.email)], linkOf(`org-a-${uid}`));
-            const preCtag = await ctagOf(calendar);
+            const preCtag = ctagOf(calendar, bobCalendarId);
 
             // The same uid under another organizer key; the calendar already holds that UID, so the invitation is
             // dropped instead of throwing on the unique index, and it leaves no phantom ctag bump for every client
@@ -345,7 +341,7 @@ describe('An invitation between two Homes', () => {
                 [relayed(uid, 'Colliding Invite', alice.email, 1)],
                 linkOf(`org-b-${uid}`, charlie.id),
             );
-            expect(await ctagOf(calendar)).toBe(preCtag);
+            expect(ctagOf(calendar, bobCalendarId)).toBe(preCtag);
             expect(await calendar.getEventsByUid(uid)).toHaveLength(1);
         });
 
@@ -794,7 +790,7 @@ describe('A save and the guests who hear it', () => {
         await untilMailed(`Invitation: ${title}`);
         const save = async (body: object) =>
             assertJson<CalendarEvent>(await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${event.id}`, body));
-        const ctag = async () => present(await calendar.getCollection(calendarId), title).ctag;
+        const ctag = () => ctagOf(calendar, calendarId);
         const subjects = () => sent().map((mail) => mail.subject);
         return { event, save, ctag, untilMailed, subjects };
     }
@@ -1034,7 +1030,6 @@ describe('The organizer a team event names', () => {
         const alias = fresh('events');
         const team = await teamCalendar(mailbox(address));
         expect((await send(alice, `/team/${team.owner}/address`, { add: alias }, 'PUT')).status).toBe(200);
-        const mailer = await import('../../lib/mailer/mailer');
         const outbound = spyOn(mailer, 'trySendMail').mockResolvedValue({ sent: true, refused: [] });
         try {
             const to = { value: [{ address: outsider(), name: '' }], text: 'guest' };
