@@ -20,6 +20,7 @@ import { FakeS3Server } from '../fake-s3-server';
 import { createGetLocalDatabase, docSchema, pendingUploadCount } from '../fault-storage-helpers';
 import { overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
 // Live-S3 suite (audit test-gap 1): pins the network-touching S3Storage surface and the S3-mount
 // trash lifecycle against a real S3 — the scripts/s3-local MinIO harness. Opt-in: set
@@ -51,7 +52,7 @@ if (!endpoint) {
     }
 }
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-s3-minio-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 's3-minio');
 const OWNER_ID = 'test-owner-id';
 
 const docConfig: DatabaseConfig<typeof docSchema> = {
@@ -333,10 +334,7 @@ describe('hardenS3Bucket reason mapping', () => {
 // S3 namespace, others in none or their own (GCS), and Go's encoder (MinIO) writes an apostrophe as `&#39;`.
 const S3_XMLNS = 'http://s3.amazonaws.com/doc/2006-03-01/';
 const GCS_XMLNS = 'http://doc.s3.amazonaws.com/2006-03-01';
-const BUCKET_CONFIG_DIR = join(
-    import.meta.dir,
-    `../../../../../data-test/test-s3-bucket-config-${crypto.randomUUID()}`,
-);
+const BUCKET_CONFIG_DIR = join(TEST_DATA_DIR, 's3-bucket-config');
 
 function ourRule(prefix: string, days = 30): string {
     return (

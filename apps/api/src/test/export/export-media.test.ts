@@ -13,8 +13,9 @@ import * as thumbnails from '../../lib/shared/thumbnails';
 import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-const dir = join(import.meta.dir, `../../../../../data-test/test-export-media-${crypto.randomUUID()}`);
+const dir = join(TEST_DATA_DIR, 'export-media');
 
 // Fully transparent, so a JPEG's black would show in the first pixel.
 const clear = () =>

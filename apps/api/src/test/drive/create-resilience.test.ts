@@ -20,12 +20,12 @@ import {
 } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
-import { collectSSE, findOrFail, getTestContext } from '../setup';
+import { collectSSE, findOrFail, getTestContext, TEST_DATA_DIR } from '../setup';
 
 // Drive.create over a FaultStorage mount: a provisioning failure must leave no container row, since a
 // surviving row occupies the name and 503s on every later open. A failed upload leaves no temp behind.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-create-resilience-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'create-resilience');
 const MOUNT_ID = 'fault-create';
 
 let drive: Drive;

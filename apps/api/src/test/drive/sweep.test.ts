@@ -18,7 +18,7 @@ import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount } from '../fault-storage-helpers';
 import { buildGoldenDeckScene, seedEigendoc, seedVectorDoc } from '../fixtures/golden-documents';
 import { flushContentReindex, seedFile } from '../mount-test-helpers';
-import { createTestUserOnStorage } from '../setup';
+import { createTestUserOnStorage, TEST_DATA_DIR } from '../setup';
 
 const M = 'default';
 // Older than the three days a fresh upload is spared.
@@ -472,7 +472,7 @@ describe('a copy', () => {
 });
 
 describe('the sweep on s3', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-sweep-s3-${crypto.randomUUID()}`);
+    const TEST_DIR = join(TEST_DATA_DIR, 'sweep-s3');
     const S3_MOUNT = 'sweep-s3';
     let s3: FakeS3Mount;
 

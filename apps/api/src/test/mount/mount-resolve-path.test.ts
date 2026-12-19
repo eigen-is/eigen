@@ -5,8 +5,9 @@ import { Mount } from '../../lib/mount/mount';
 import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-resolve-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'resolve');
 const OWNER_ID = 'test-owner-resolve';
 
 beforeAll(() => {

@@ -19,6 +19,7 @@ import {
     settlesWithin,
     waitFor,
 } from '../fault-storage-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
 // Failure-injection pass over the write-behind upload queue (docs/SYNC.md, upload-queue.ts):
 // process death mid-drain, corrupted staged bytes, and the orphaned-PUT class — a PUT that
@@ -26,7 +27,7 @@ import {
 // after a newer PUT for the same key already landed. Pins the orphan-tracking repair
 // (trackOrphan) and the staged-copy integrity check. Sibling of sync-resilience.test.ts.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-uq-failure-injection-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'uq-failure-injection');
 const OWNER_ID = 'test-owner-id';
 
 // No snapshot config — a close-time version enqueue would just be noise here.

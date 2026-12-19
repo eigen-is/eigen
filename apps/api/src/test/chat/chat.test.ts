@@ -33,6 +33,7 @@ import {
     findOrFail,
     firstMountId,
     getTestContext,
+    TEST_DATA_DIR,
 } from '../setup';
 
 // The chat notifications are delivered after the post answers, so wait until the list has what the test needs.
@@ -1025,7 +1026,7 @@ const V1_SQL = `
             `;
 
 describe('Chat room-db schema migrations', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-chat-mig-${crypto.randomUUID()}`);
+    const TEST_DIR = join(TEST_DATA_DIR, 'chat-mig');
     let counter = 0;
     const nextDbPath = () => join(TEST_DIR, `chatroom-${counter++}.db`);
 

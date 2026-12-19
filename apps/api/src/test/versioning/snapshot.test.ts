@@ -6,8 +6,9 @@ import type { Mount } from '../../lib/mount/mount';
 import { replaceContainerDataDb } from '../../lib/versioning/snapshot';
 import { MARKER_DB_CONFIG, MARKER_SCHEMA, readMarkers } from '../backup/backup-test-helpers';
 import { createFaultMount, provisionDoc } from '../fault-storage-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-versioning-snapshot-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'versioning-snapshot');
 const OWNER_ID = 'test-owner-id';
 
 // Closed after each test so no mount's upload-queue retry timer outlives it.

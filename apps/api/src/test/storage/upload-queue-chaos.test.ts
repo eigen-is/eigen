@@ -15,6 +15,7 @@ import {
     readItems,
     waitFor,
 } from '../fault-storage-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
 // Chaos verification for the "orphaned PUT lands after a newer PUT and regresses the object" class
 // (performUpload's Promise.race timeout; repaired in-process via trackOrphan). A PUT that stalls
@@ -23,7 +24,7 @@ import {
 // with a storage stub that captures each PUT body up-front and lets the test choose WHEN (and in
 // what order) each PUT "lands" server-side, and pin the settlement repair.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-chaos-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'upload-queue-chaos');
 const OWNER_ID = 'test-owner-id';
 
 const docConfig: DatabaseConfig<typeof docSchema> = {

@@ -21,9 +21,9 @@ import { NO_ACCOUNTS } from '../../lib/user/update-accounts';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
 import { WAITLIST_DB_CONFIG } from '../../lib/waitlist/db-config';
 import { rejectionOf } from '../rejection-test-helpers';
-import { eventually } from '../setup';
+import { eventually, TEST_DATA_DIR } from '../setup';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-managed-db-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'managed-db');
 const items = sqliteTable('items', { id: integer('id').primaryKey({ autoIncrement: true }), v: text('v') });
 type Schema = { items: typeof items };
 

@@ -42,8 +42,9 @@ import {
 } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-sync-resilience-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'sync-resilience');
 const OWNER_ID = 'test-owner-id';
 
 const docConfig: DatabaseConfig<typeof docSchema> = {

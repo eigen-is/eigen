@@ -19,13 +19,21 @@ import type { FakeS3Server } from '../fake-s3-server';
 import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount, settleContainer } from '../fault-storage-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, getTestContext, listenOnPort, present, stopListening } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    getTestContext,
+    listenOnPort,
+    present,
+    stopListening,
+    TEST_DATA_DIR,
+} from '../setup';
 
 // Any server-side (5xx) failure closes the collab WS with 1013 'storage-unavailable', unreachable storage
 // or a local one, a stored object that is gone with 4410 'storage-gone', every other failed open with 1008.
 // The mount's real S3Storage talks to a FakeS3Server. Needs a real listening server: app.handle() never completes the upgrade.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-collab-unavailable-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'collab-unavailable');
 const MOUNT_ID = 'fault-collab';
 
 type CollabClient = { frames: number[]; closed: Promise<{ code: number; reason: string }> };

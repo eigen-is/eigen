@@ -14,11 +14,12 @@ import { S3Storage } from '../../lib/storage/s3-storage';
 import { FakeS3Server } from '../fake-s3-server';
 import { STALL_BOUND_MS, settlesWithin, waitFor } from '../fault-storage-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
 // The real S3Storage against a fake S3 that answers 503 SlowDown, as Hetzner does under load. Bun's S3Client never
 // retries a read itself.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-s3-read-retry-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 's3-read-retry');
 const BYTES = new Uint8Array(4096).fill(7);
 
 let fake: FakeS3Server;

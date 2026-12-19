@@ -18,10 +18,11 @@ import {
     waitFor,
 } from '../fault-storage-helpers';
 import { overwriteFile, seedFile } from '../mount-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
 // Shutdown drain, further edits and direct (non-queued) PUTs while one PUT is parked on the wire.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-stall-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'upload-queue-stall');
 const OWNER_ID = 'test-owner-id';
 
 const docConfig: DatabaseConfig<typeof docSchema> = {

@@ -12,8 +12,9 @@ import {
     provisionDoc,
 } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-document-db-size-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'document-db-size');
 const OWNER_ID = 'test-owner-id';
 
 // No snapshot config: a close-time version enqueue would be noise here.

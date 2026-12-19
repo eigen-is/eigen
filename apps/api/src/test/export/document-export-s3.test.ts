@@ -9,11 +9,11 @@ import { createFakeS3Mount, removeFakeS3Mount } from '../fault-storage-helpers';
 import { buildGoldenDocJson, GOLDEN_MEDIA_NAME, seedDocumentMedia, seedEigendoc } from '../fixtures/golden-documents';
 import { warmWeasyPrint, weasyPrintPython } from '../pdf-test-helpers';
 import type { TestContext } from '../setup';
-import { exportRequest, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { exportRequest, getTestContext, TEST_DATA_DIR, TEST_PNG_BYTES } from '../setup';
 
 // A doc export whose embedded image comes over Bun's real S3 client from a fake S3.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-document-export-s3-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'document-export-s3');
 const MOUNT_ID = 'export-s3';
 
 let ctx: TestContext;

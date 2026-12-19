@@ -16,11 +16,12 @@ import {
 } from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
 // On `local` a key is its folder path: a key-derived write racing an ancestor rename, trash or a
 // delete must land at the key the row ends up with, never rebuild the old tree.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-overwrite-ancestor-move-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'overwrite-ancestor-move');
 const OWNER_ID = 'test-owner-id';
 
 const docConfig: DatabaseConfig<typeof docSchema> = {
