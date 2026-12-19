@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { SHARE_MESSAGE_MAX_LENGTH } from '@workspace/lib/constants/mail';
-import type { DrivePath, MountInfo, OrgTeam } from '@workspace/lib/types';
+import type { DrivePath, MountInfo } from '@workspace/lib/types';
 import {
     DRIVE_TYPE_DOC,
     DRIVE_TYPE_SHEETS,
@@ -25,6 +25,7 @@ import {
     assertJson,
     authedRequest,
     bulkFailures,
+    createTeam,
     createTestGuest,
     driveCopy,
     driveDeleteForever,
@@ -2880,13 +2881,7 @@ describe('Drive', () => {
                 body: JSON.stringify({ organizationId: orgId }),
             });
 
-            const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Slides Sheets Team', organizationId: orgId }),
-            });
-            const team = (await teamRes.json()) as OrgTeam;
-            teamId = team.id;
+            teamId = await createTeam(ctx, orgId, 'Slides Sheets Team');
             teamOwner = teamOwnerId(teamId);
 
             await addMember(ctx, teamId, ctx.alice.user.id);
@@ -3329,15 +3324,10 @@ describe('Drive', () => {
                 body: JSON.stringify({ organizationId: orgId }),
             });
 
-            const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Mount Mime Team', organizationId: orgId }),
-            });
-            const team = (await teamRes.json()) as OrgTeam;
-            teamOwner = teamOwnerId(team.id);
+            const teamId = await createTeam(ctx, orgId, 'Mount Mime Team');
+            teamOwner = teamOwnerId(teamId);
 
-            await addMember(ctx, team.id, ctx.alice.user.id);
+            await addMember(ctx, teamId, ctx.alice.user.id);
 
             await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwner}/mount`, {
                 method: 'POST',
@@ -3508,15 +3498,10 @@ describe('Drive', () => {
                 body: JSON.stringify({ organizationId: orgId }),
             });
 
-            const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Copy Bridge Team', organizationId: orgId }),
-            });
-            const team = (await teamRes.json()) as OrgTeam;
-            teamOwner = teamOwnerId(team.id);
+            const teamId = await createTeam(ctx, orgId, 'Copy Bridge Team');
+            teamOwner = teamOwnerId(teamId);
 
-            await addMember(ctx, team.id, ctx.alice.user.id);
+            await addMember(ctx, teamId, ctx.alice.user.id);
 
             await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwner}/mount`, {
                 method: 'POST',
@@ -3614,15 +3599,10 @@ describe('Drive', () => {
                 body: JSON.stringify({ organizationId: orgId }),
             });
 
-            const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Path Copy Route Team', organizationId: orgId }),
-            });
-            const team = (await teamRes.json()) as OrgTeam;
-            teamOwner = teamOwnerId(team.id);
+            const teamId = await createTeam(ctx, orgId, 'Path Copy Route Team');
+            teamOwner = teamOwnerId(teamId);
 
-            await addMember(ctx, team.id, ctx.alice.user.id);
+            await addMember(ctx, teamId, ctx.alice.user.id);
 
             await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwner}/mount`, {
                 method: 'POST',

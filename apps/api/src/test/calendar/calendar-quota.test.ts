@@ -13,7 +13,16 @@ import { davAuth } from '../dav-test-helpers';
 import { mailboxRows } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { addMember, app, assertJson, authedRequest, createTestUser, findOrFail, getTestContext } from '../setup';
+import {
+    addMember,
+    app,
+    assertJson,
+    authedRequest,
+    createTeam,
+    createTestUser,
+    findOrFail,
+    getTestContext,
+} from '../setup';
 
 const MB = 1024 * 1024;
 
@@ -670,20 +679,14 @@ describe('Team calendar storage quota', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ organizationId: orgId }),
         });
-        const team = await assertJson<{ id: string }>(
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Calendar Quota Team', organizationId: orgId }),
-            }),
-        );
-        const ownerId = teamOwnerId(team.id);
+        const teamId = await createTeam(ctx, orgId, 'Calendar Quota Team');
+        const ownerId = teamOwnerId(teamId);
         await authedRequest(ctx.alice.user.sessionToken, `/team/${ownerId}/settings`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ calendar: { enabled: true } }),
         });
-        await addMember(ctx, team.id, ctx.alice.user.id);
+        await addMember(ctx, teamId, ctx.alice.user.id);
 
         const calendars = await assertJson<CalendarItem[]>(
             await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ownerId}/calendars`),
