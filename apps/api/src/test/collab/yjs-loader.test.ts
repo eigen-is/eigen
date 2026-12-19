@@ -13,6 +13,7 @@ import {
     readYjsStatePayload,
 } from '../../lib/collab/yjs-loader';
 import { ManagedDatabase } from '../../lib/core';
+import { present } from '../wait-test-helpers';
 
 // Unit tests for the capture/materialize split. The capture
 // transaction only SELECTs and copies blobs; materialization decompresses and
@@ -73,8 +74,7 @@ describe('readYjsStatePayload', () => {
         const { managedDb } = await makeCollabDb();
         const payload = readYjsStatePayload(managedDb);
 
-        const { snapshot } = payload;
-        if (!snapshot) throw new Error('Expected the snapshot');
+        const snapshot = present(payload.snapshot, 'the snapshot');
         const base = new Y.Doc();
         Y.applyUpdate(base, decompressBlob(new Uint8Array(snapshot.data)));
         expect(base.getMap('state').get('snapshot')).toBe(JSON.stringify([{ id: 'sheet-1', name: 'Base' }]));

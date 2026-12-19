@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { rejectionOf } from '../rejection-test-helpers';
-import { eventually } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 afterEach(() => setSystemTime());
 
@@ -35,6 +35,12 @@ describe('eventually', () => {
             ),
         );
         expect(error.message).toBe('Timed out after 50ms waiting for the child:\nthe child log');
+    });
+
+    test('false is not yet, like undefined', async () => {
+        let reads = 0;
+        expect(await eventually(() => ++reads === 3)).toBe(true);
+        expect(reads).toBe(3);
     });
 
     test('a value found on the first read is returned at once', async () => {

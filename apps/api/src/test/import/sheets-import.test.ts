@@ -45,9 +45,9 @@ import {
     driveUpload,
     getTestContext,
     listVersions,
-    present,
     setMaxUploadSizeMB,
 } from '../setup';
+import { present } from '../wait-test-helpers';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 

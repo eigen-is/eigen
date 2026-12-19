@@ -27,11 +27,11 @@ import {
     driveRestore,
     driveTrash,
     driveUpload,
-    eventually,
     firstMountId,
     freshUser,
     getTestContext,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let teamId: string;

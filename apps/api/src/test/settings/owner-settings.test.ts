@@ -21,8 +21,9 @@ import { FakeS3Server } from '../fake-s3-server';
 import { CLEARED_S3 } from '../fault-storage-helpers';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, freshUser, getTestContext, present } from '../setup';
+import { assertJson, authedRequest, freshUser, getTestContext } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
+import { present } from '../wait-test-helpers';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 

@@ -63,18 +63,15 @@ import { rejectionOf } from '../rejection-test-helpers';
 import {
     assertJson,
     authedRequest,
-    countLoopTurns,
     createTeam,
     drivePost,
     driveUpload,
-    findOrFail,
     freshUser,
     getTestContext,
-    longestLoopGap,
-    present,
-    TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { countLoopTurns, findOrFail, longestLoopGap, present } from '../wait-test-helpers';
 
 const DOC_PROBE = 'pack-verify-probe';
 const EMPTY_DIR = 'home/eigen.mail/Maildir/.Empty/cur';

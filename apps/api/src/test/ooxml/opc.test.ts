@@ -18,14 +18,14 @@ import {
     writePackage,
 } from '../../lib/ooxml/opc';
 import { build, deflated } from '../fixtures/raw-zip';
+import { present } from '../wait-test-helpers';
 
 const MESSAGES = { passwordProtected: 'Locked', tooLarge: 'Too large' };
 const IMAGE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
 
 function rels(relationships: string, partPath = 'word/document.xml') {
     const root = parseOoxml(`<Relationships xmlns="${PACKAGE_RELATIONSHIPS_NS}">${relationships}</Relationships>`);
-    if (!root) throw new Error('no root');
-    return relationshipsOf(root, partPath);
+    return relationshipsOf(present(root, 'the root'), partPath);
 }
 
 const targetOf = (target: string, partPath?: string) =>

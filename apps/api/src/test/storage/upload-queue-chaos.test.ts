@@ -13,9 +13,9 @@ import {
     pendingUploadCount,
     provisionDoc,
     readItems,
-    waitFor,
 } from '../fault-storage-helpers';
 import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // Chaos verification for the "orphaned PUT lands after a newer PUT and regresses the object" class
 // (performUpload's Promise.race timeout; repaired in-process via trackOrphan). A PUT that stalls
@@ -121,7 +121,7 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
         await managed.flush();
         const newest = await parkedWithRows(fault, 3);
         await newest.land();
-        await waitFor(() => pendingUploadCount(mount) === 0);
+        await eventually(() => pendingUploadCount(mount) === 0, 'the upload queue to empty');
         expect(await countBackingRows(mount, fault, dataDbId)).toBe(3); // newest write confirmed on "S3"
 
         // Doc closes cleanly: final sync is clean, so cleanupTemp deletes the local working copy.
@@ -134,7 +134,7 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
         fault.parkWrites = false; // the repair PUT must go straight through
         const errorSpy = spyOn(console, 'error');
         await fault.landAllRemaining();
-        await waitFor(() => pendingUploadCount(mount) === 0);
+        await eventually(() => pendingUploadCount(mount) === 0, 'the repair to empty the queue');
         const errors = errorSpy.mock.calls.map((c) => String(c[0]));
         errorSpy.mockRestore();
         expect(errors.some((line) => line.includes('landed after a newer upload acked'))).toBe(true);
@@ -174,7 +174,10 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
         // that repair PUT to finish before reading — otherwise the read races its overwrite.
         const writesBefore = fault.writeCount;
         await fault.landAllRemaining();
-        await waitFor(() => fault.writeCount > writesBefore && pendingUploadCount(mount) === 0);
+        await eventually(
+            () => fault.writeCount > writesBefore && pendingUploadCount(mount) === 0,
+            'the repair PUT to finish',
+        );
         expect(await countBackingRows(mount, fault, dataDbId)).toBe(1);
     });
 
@@ -204,7 +207,7 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
         // The orphan lands after the delete, resurrecting the object — its settlement re-issues
         // the delete (invariant 7), so deleted bytes must not survive in the bucket.
         await fault.landAllRemaining();
-        await waitFor(async () => !(await fault.inner.exists(key)));
+        await eventually(async () => !(await fault.inner.exists(key)), 'the re-issued delete');
         expect(await fault.inner.exists(key)).toBe(false);
     });
 
@@ -246,7 +249,7 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
         expect(await countBackingRows(mount, fault, dataDbId)).toBe(2); // regressed
         fault.parkWrites = false; // the re-PUT must go straight through
         newest.respond();
-        await waitFor(() => pendingUploadCount(mount) === 0);
+        await eventually(() => pendingUploadCount(mount) === 0, 'the re-PUT to empty the queue');
         expect(await countBackingRows(mount, fault, dataDbId)).toBe(3); // newest bytes re-asserted
     });
 });

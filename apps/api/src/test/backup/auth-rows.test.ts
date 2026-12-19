@@ -21,7 +21,9 @@ import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
 import { refusal } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { authedRequest, createTeam, createTestUser, getTestContext, present, TEST_DATA_DIR } from '../setup';
+import { authedRequest, createTeam, createTestUser, getTestContext } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { present } from '../wait-test-helpers';
 
 const PASSWORD = 'testpassword123';
 const PLANTED_ID = 'plantedattackerrowAAAAAAAAAAAAAA';

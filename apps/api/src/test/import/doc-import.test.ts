@@ -38,14 +38,13 @@ import {
     drivePost,
     drivePut,
     driveUpload,
-    findOrFail,
     getTestContext,
     listVersions,
-    present,
     restoreVersion,
     setMaxUploadSizeMB,
     TEST_PNG_BYTES,
 } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 const REPLACE: DocumentImportOptions = { mode: 'replace' };
 

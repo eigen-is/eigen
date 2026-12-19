@@ -18,11 +18,11 @@ import {
     driveGet,
     drivePut,
     driveUpload,
-    eventually,
     firstMountId,
     freshUser,
     getTestContext,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // A distinctive type, so the type listing holds only this file's shares. The route swaps the first hyphen only.
 const MIME = 'application/x-eigen-deleted-owner';
@@ -73,7 +73,7 @@ describe('Shared with me leaves out the items of a deleted owner', () => {
         await drivePut(token, ownerId, mountId, `path/${path.id}/acl`, {
             add: [{ id: recipient.email, read: true, write: false }],
         });
-        await eventually(async () => ((await sharedRows(recipient, ownerId)).length > 0 ? true : undefined), 'the row');
+        await eventually(async () => (await sharedRows(recipient, ownerId)).length > 0, 'the row');
         return path;
     }
 

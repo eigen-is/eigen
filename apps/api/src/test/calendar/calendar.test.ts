@@ -27,16 +27,8 @@ import {
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import {
-    assertJson,
-    call,
-    createTestGuest,
-    eventually,
-    findOrFail,
-    freshUser,
-    getTestContext,
-    present,
-} from '../setup';
+import { assertJson, call, createTestGuest, freshUser, getTestContext } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let alice: TestUser;

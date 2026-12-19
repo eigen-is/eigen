@@ -18,7 +18,8 @@ import {
     setMessageFlags,
 } from '../mail-test-helpers';
 import type { SSECollector, TestUser } from '../setup';
-import { app, assertJson, authedRequest, collectSSE, ensureServer, findOrFail, freshUser } from '../setup';
+import { app, assertJson, authedRequest, collectSSE, ensureServer, freshUser } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 let user: TestUser;
 

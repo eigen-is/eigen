@@ -9,7 +9,7 @@ import { makeSyntheticUser } from '../../lib/user';
 import { ctagOf, makeCalendar, receiveMailed } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
-import { findOrFail } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const ORG = 'organizer@external.com';
 const UID = 'replay-guard@external.com';

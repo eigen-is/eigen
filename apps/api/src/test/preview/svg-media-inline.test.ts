@@ -12,17 +12,9 @@ import { inlineSvgMediaRefs, SVG_INLINE_MAX_BYTES } from '../../lib/preview/svg-
 import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { embeddedSliceFiles, sliceFileOf } from '../fixtures/font-slices';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
-import {
-    authedRequest,
-    driveGet,
-    drivePost,
-    driveUpload,
-    findOrFail,
-    getTestContext,
-    present,
-    TEST_DATA_DIR,
-    TEST_PNG_BYTES,
-} from '../setup';
+import { authedRequest, driveGet, drivePost, driveUpload, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { findOrFail, present } from '../wait-test-helpers';
 
 const TEST_DIR = join(TEST_DATA_DIR, 'svg-inline');
 const OWNER_ID = 'test-owner-id';

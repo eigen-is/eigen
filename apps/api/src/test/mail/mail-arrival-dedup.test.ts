@@ -21,7 +21,8 @@ import {
     setMessageFlags,
 } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, collectSSE, eventually, findOrFail, freshUser, getTestContext } from '../setup';
+import { assertJson, authedRequest, collectSSE, freshUser, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 let ctx: TestContext;
 
@@ -108,10 +109,7 @@ describe('Mail-arrival notification read state', () => {
         const cur = join(boxDir(user.id, MAILBOX_INBOX), 'cur');
         const file = fileNameOf(user.id, MAILBOX_INBOX, mail.id);
         renameSync(join(cur, file), join(cur, `${file}S`));
-        await eventually(
-            async () => ((await unreadInbox(user)).length === 0 ? true : undefined),
-            'the Seen flag indexed',
-        );
+        await eventually(async () => (await unreadInbox(user)).length === 0, 'the Seen flag indexed');
         expect(await mailNewIsRead(user)).toBe(true);
     });
 
@@ -143,7 +141,7 @@ describe('Mail read in bulk by another mail app', () => {
         // Each list syncs the inbox, which nothing watches, in the background.
         const inbox = async (): Promise<EmailSummary[]> =>
             mailboxRows(await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/inbox?limit=500`));
-        await eventually(async () => ((await inbox()).length > count ? true : undefined), 'the files indexed');
+        await eventually(async () => (await inbox()).length > count, 'the files indexed');
 
         const cur = join(boxDir(user.id, MAILBOX_INBOX), 'cur');
         for (const name of readdirSync(cur)) {
@@ -151,10 +149,7 @@ describe('Mail read in bulk by another mail app', () => {
         }
         const marks = spyOn(NotificationCenter.prototype, 'markReadByTag');
         try {
-            await eventually(
-                async () => ((await inbox()).every((m) => m.isRead) ? true : undefined),
-                'the reads indexed',
-            );
+            await eventually(async () => (await inbox()).every((m) => m.isRead), 'the reads indexed');
             const rows = await assertJson<Notification[]>(
                 await authedRequest(user.sessionToken, `/notifications/${user.id}`),
             );

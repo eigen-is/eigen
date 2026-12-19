@@ -63,20 +63,10 @@ import { restoreEnvAfterEach } from '../env-test-helpers';
 import { CLEARED_S3, DUMMY_S3 } from '../fault-storage-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
-import {
-    collectSSE,
-    createTestUser,
-    ensureServer,
-    eventually,
-    freshAddress,
-    getTestContext,
-    hasSession,
-    present,
-    signsIn,
-    TEST_DATA_DIR,
-} from '../setup';
-import { runSlow } from '../test-env';
+import { collectSSE, createTestUser, ensureServer, freshAddress, getTestContext, hasSession, signsIn } from '../setup';
+import { runSlow, TEST_DATA_DIR } from '../test-env';
 import { turnOnTwoFactor, twoFactorState } from '../two-factor-test-helpers';
+import { eventually, present } from '../wait-test-helpers';
 
 const FIXTURE_CERT = join(import.meta.dir, '../fixtures/control/expires-2036.crt');
 // Short: a Unix socket path is capped at 104 bytes on macOS.
@@ -973,7 +963,7 @@ describe('the server backup on the control socket', () => {
                 if (first) {
                     first = false;
                     const seen = polls;
-                    await eventually(async () => (polls > seen ? true : undefined), 'the CLI to poll the job');
+                    await eventually(async () => polls > seen, 'the CLI to poll the job');
                 }
                 return pull(...args);
             });

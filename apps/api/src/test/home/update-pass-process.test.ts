@@ -20,8 +20,7 @@ import {
     waitForExit,
 } from '../api-process-helpers';
 import { runOn, schemaVersionAt } from '../db-test-helpers';
-import { eventually, TEST_DATA_DIR } from '../setup';
-import { runSlow } from '../test-env';
+import { runSlow, TEST_DATA_DIR } from '../test-env';
 import {
     ageMountToV9,
     mountDbPath,
@@ -32,6 +31,7 @@ import {
     writeAccounts,
     writeOldMount,
 } from '../update-pass-test-helpers';
+import { eventually } from '../wait-test-helpers';
 
 // What only the server's own start can show of the update pass: where it sits in the boot, that a start it refuses
 // exits 1 without listening, and that a kill halfway loses nothing. Each test spawns `bun src/index.ts` on a data

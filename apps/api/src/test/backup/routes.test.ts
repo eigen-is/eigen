@@ -38,14 +38,12 @@ import {
     createTeam,
     driveGetList,
     driveUpload,
-    eventually,
-    findOrFail,
     freshUser,
     getTestContext,
-    present,
-    TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 import { waitForJob } from './backup-test-helpers';
 
 type ArtifactList = { artifacts: BackupArtifact[]; safetyCopies: BackupSafetyCopy[] };

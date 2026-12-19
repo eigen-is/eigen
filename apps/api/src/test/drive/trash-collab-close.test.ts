@@ -13,9 +13,9 @@ import {
     driveGet,
     drivePost,
     driveTrash,
-    eventually,
     getTestContext,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 const mountId = 'default';
 
@@ -97,8 +97,7 @@ for (const storage of ['local-id', 'local-fullnames'] as const) {
                 collab.doc.getMap('state').set('during', 'typed');
                 activeSpy.mockImplementationOnce(async (id) => {
                     await eventually(
-                        async () =>
-                            closeSpy.mock.calls.some(([, closedId]) => closedId === closedDoc.id) ? true : undefined,
+                        async () => closeSpy.mock.calls.some(([, closedId]) => closedId === closedDoc.id),
                         'the trash closing the document',
                     );
                     return getActivePath(id);

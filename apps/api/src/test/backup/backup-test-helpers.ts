@@ -31,9 +31,9 @@ import {
     driveRestore,
     driveTrash,
     driveUpload,
-    eventually,
-    TEST_DATA_DIR,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // Under CI's 30 s test timeout, so a job that hangs fails here, naming its last progress.
 export function waitForJob(id: string): Promise<BackupJob> {

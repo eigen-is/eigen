@@ -23,10 +23,10 @@ import type { Home } from '../../lib/home/home';
 import { importIntoDocument } from '../../lib/import/import-document';
 import * as snapshot from '../../lib/versioning/snapshot';
 import { makeSpyConn, syncFrame } from '../collab-test-helpers';
-import { waitFor } from '../fault-storage-helpers';
 import { rowsXml, xlsxFixture } from '../fixtures/xlsx';
 import type { TestContext } from '../setup';
 import { driveGet, freshUser, getTestContext } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // A workbook's log folds into its snapshot when the close timer fires: the server lands the log's entries in the
 // transform process and swaps the result in, unless anything touched the entries it folded meanwhile.
@@ -1096,7 +1096,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             expect(stub.runs).toHaveLength(1);
             expect(ownerHome.closing).toBe(false);
             succeed(stub.runs[0]);
-            await waitFor(() => ownerHome.closing, 10_000);
+            await eventually(() => ownerHome.closing, "the owner's Home to close", 10_000);
             expect(opsAtClose).toEqual([0]);
         } finally {
             jest.useRealTimers();

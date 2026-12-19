@@ -8,7 +8,8 @@ import { evictHome } from '../../lib/home/get-home';
 import { eventsUrl } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail } from '../setup';
+import { assertJson, authedRequest, createTestUser, ensureServer } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const slug = crypto.randomUUID().slice(0, 8);
 

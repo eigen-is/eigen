@@ -3,7 +3,8 @@ import type { Contact } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
 import { davRequest } from '../dav-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, findOrFail, freshUser, getTestContext } from '../setup';
+import { assertJson, authedRequest, freshUser, getTestContext } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const LONG_TEXT = 'x'.repeat(713);
 

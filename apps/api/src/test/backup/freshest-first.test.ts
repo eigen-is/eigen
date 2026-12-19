@@ -27,7 +27,9 @@ import {
 } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { findOrFail, freshUser, getTestContext, present, TEST_DATA_DIR, TEST_PNG_BYTES } from '../setup';
+import { freshUser, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { findOrFail, present } from '../wait-test-helpers';
 import { MARKER_DB_CONFIG, MARKER_SCHEMA, readMarkers, snapshotInto } from './backup-test-helpers';
 
 const STALE_MOUNT_ID = 'backup-s3-stale';

@@ -21,7 +21,8 @@ import { NO_ACCOUNTS } from '../../lib/user/update-accounts';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
 import { WAITLIST_DB_CONFIG } from '../../lib/waitlist/db-config';
 import { rejectionOf } from '../rejection-test-helpers';
-import { eventually, TEST_DATA_DIR } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 const TEST_DIR = join(TEST_DATA_DIR, 'managed-db');
 const items = sqliteTable('items', { id: integer('id').primaryKey({ autoIncrement: true }), v: text('v') });

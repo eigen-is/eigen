@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { processInboundImip } from '../../lib/calendar/imip';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home';
 import { pushToHomes } from '../../lib/home/home-relay';
@@ -17,7 +17,8 @@ import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail, freshUser } from '../setup';
+import { assertJson, authedRequest, createTestUser, ensureServer, freshUser } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 const PASSWORD = 'testpassword123';
 
@@ -56,7 +57,7 @@ async function controlMailed(address: string): Promise<void> {
 // A fresh address the default team holds, in place of the one it had.
 function teamAddress(): string {
     const address = `former-team-${crypto.randomUUID()}@test.eigen.is`;
-    const teamId = getServerConfig()?.defaultTeamId ?? '';
+    const teamId = present(getPublicConfig().defaultTeamId, 'the default team');
     const db = getAuthDrizzleDb();
     db.delete(mailAddress).where(eq(mailAddress.teamId, teamId)).run();
     db.insert(mailAddress).values({ address, teamId }).run();

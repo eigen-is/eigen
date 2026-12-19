@@ -35,18 +35,8 @@ import {
     seedMaildirFolder,
 } from '../mail-test-helpers';
 import type { SSECollector, TestUser } from '../setup';
-import {
-    app,
-    assertJson,
-    authedRequest,
-    collectSSE,
-    createTestUser,
-    ensureServer,
-    eventually,
-    findOrFail,
-    freshUser,
-    present,
-} from '../setup';
+import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer, freshUser } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 // createTestUser hits the auth DB directly, so the setup wizard (which creates the auth schema and
 // configures the org) must have run first. Under --parallel each file boots its own server; gate on it.
@@ -376,7 +366,7 @@ describe('Only the delivered message is new', () => {
         renameSync(sameName, join(inboxNew, basename(sameName).split(':')[0]));
         renameSync(newName, join(inboxNew, basename(newName).split(':')[0].replace('.old', '.renamed')));
         await eventually(
-            async () => ((await mail.mailboxGet(from)).emails.length === 0 ? true : undefined),
+            async () => (await mail.mailboxGet(from)).emails.length === 0,
             'the rows dropped from the folder the files left',
         );
 

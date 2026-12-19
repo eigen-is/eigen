@@ -10,7 +10,8 @@ import {
     writeTempWithHash,
 } from '../../lib/storage/deadline';
 import { rejectionOf } from '../rejection-test-helpers';
-import { countLoopTurns, TEST_DATA_DIR } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { countLoopTurns } from '../wait-test-helpers';
 
 const dir = mkdtempSync(join(TEST_DATA_DIR, 'deadline-'));
 const SIZE = 8 * 1024 * 1024;

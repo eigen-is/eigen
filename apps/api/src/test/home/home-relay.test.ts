@@ -33,11 +33,11 @@ import {
     drivePost,
     drivePut,
     driveUpload,
-    eventually,
     firstMountId,
     freshUser,
     getTestContext,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // The cap tests need a few more cold homes than the relay opens at once.
 const MEMBER_COUNT = HOME_OPENS_AT_ONCE + 3;
@@ -137,7 +137,7 @@ async function stillRunning(work: Promise<unknown>, started: () => boolean): Pro
             settled = true;
         },
     );
-    await eventually(async () => started() || undefined, 'the held delivery');
+    await eventually(async () => started(), 'the held delivery');
     for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
     return !settled;
 }
@@ -275,13 +275,13 @@ describe('A fan-out to many homes', () => {
         try {
             await aliceChangesAccess(file, { add: [{ id: members[0].email, read: true, write: false }] });
             await aliceChangesAccess(file, { remove: [members[0].id] });
-            await eventually(async () => held.peak() >= 1 || undefined, 'the first delivery held');
+            await eventually(async () => held.peak() >= 1, 'the first delivery held');
             for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
             expect(held.peak()).toBe(1);
 
             // To another member: a second delivery to the first would wait on that member's open, whatever its path.
             await aliceChangesAccess(other, { add: [{ id: members[1].email, read: true, write: false }] });
-            await eventually(async () => held.reached.has(members[1].id) || undefined, 'the other path delivered');
+            await eventually(async () => held.reached.has(members[1].id), 'the other path delivered');
             for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
             expect(held.peak()).toBe(2);
         } finally {
@@ -305,7 +305,7 @@ describe('A fan-out to many homes', () => {
                     notification: { type: 'admin-alert', title: 'Capped', tag },
                 });
             }
-            await eventually(async () => held.peak() >= HOME_OPENS_AT_ONCE || undefined, 'every slot taken');
+            await eventually(async () => held.peak() >= HOME_OPENS_AT_ONCE, 'every slot taken');
             for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
             expect(held.peak()).toBe(HOME_OPENS_AT_ONCE);
         } finally {
@@ -582,7 +582,7 @@ describe('A get from many homes', () => {
         const waiting = Array.from({ length: HOME_OPENS_AT_ONCE }, () => watchesOf([hung]));
         let answers: Map<string, DrivePath[]>;
         try {
-            await eventually(async () => held.peak() > 0 || undefined, 'the open of the hung home');
+            await eventually(async () => held.peak() > 0, 'the open of the hung home');
             for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
             answers = await watchesOf([healthy]);
         } finally {
@@ -619,7 +619,7 @@ describe('A get from many homes', () => {
         }
         let answers: Map<string, DrivePath[]>;
         try {
-            await eventually(async () => waitingOnClose >= HOME_OPENS_AT_ONCE || undefined, 'every push at its close');
+            await eventually(async () => waitingOnClose >= HOME_OPENS_AT_ONCE, 'every push at its close');
             answers = await watchesOf([closed]);
         } finally {
             release();
@@ -637,7 +637,7 @@ describe('A get from many homes', () => {
         const waiting = watchesOf(cold);
         let answers: Map<string, DrivePath[]>;
         try {
-            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE || undefined, 'every slot taken');
+            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE, 'every slot taken');
             answers = await watchesOf([ctx.alice.user]);
         } finally {
             held.release();
@@ -657,7 +657,7 @@ describe('A get from many homes', () => {
         const waiting = watchesOf(cold);
         let landed: boolean;
         try {
-            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE || undefined, 'every slot taken');
+            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE, 'every slot taken');
             landed = await answersFirst(
                 pushToHomes([loaded.id], {
                     type: 'notification',
@@ -682,7 +682,7 @@ describe('A get from many homes', () => {
         let relayed: Promise<unknown>;
         let routeFirst: boolean;
         try {
-            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE || undefined, 'every slot taken');
+            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE, 'every slot taken');
             relayed = getHomeModule.getHomeInTurn(queued.id);
             routeFirst = await answersFirst(getHomeModule.getHome(queued.id));
         } finally {
@@ -719,10 +719,7 @@ describe('An answer that is slow to come', () => {
         );
         let answers: Map<string, DrivePath[]>;
         try {
-            await eventually(
-                async () => asked.mock.calls.length === HOME_OPENS_AT_ONCE || undefined,
-                'every slow answer running',
-            );
+            await eventually(async () => asked.mock.calls.length === HOME_OPENS_AT_ONCE, 'every slow answer running');
             answers = await getFromHomes([closed.id], 'drive:watches', { user: quickAsker });
         } finally {
             release();
@@ -863,7 +860,7 @@ describe('A graceful shutdown', () => {
             const firstPush = pushToHomes([first.id], alert('First'));
             const drain = drainHomeDeliveries();
             pushToHomes([late.id], alert('Late'));
-            await eventually(async () => reached.has(late.id) || undefined, 'the late delivery held');
+            await eventually(async () => reached.has(late.id), 'the late delivery held');
             gates.get(first.id)?.resolve();
             await firstPush;
             waited = await stillRunning(drain, () => true);
@@ -919,7 +916,7 @@ describe('A relay open that waits for a slot', () => {
         const building = Promise.allSettled(cold.map((owner) => getHomeModule.getHomeInTurn(owner.id)));
         let ended: Promise<number | undefined>;
         try {
-            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE || undefined, 'every slot taken');
+            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE, 'every slot taken');
             ended = getHomeModule.getHomeInTurn(queued.id).then(
                 () => undefined,
                 (err) => (err instanceof ApiError ? err.status : undefined),

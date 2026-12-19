@@ -4,7 +4,8 @@ import { and, eq } from 'drizzle-orm';
 import { member, organization, team, teamMember } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
-import { addMember, assertJson, authedRequest, createTeam, findOrFail, getTestContext, present } from '../setup';
+import { addMember, assertJson, authedRequest, createTeam, getTestContext } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 // The org as the database holds it, since its get-full-organization route is closed.
 function getFullOrganization(orgId: string) {

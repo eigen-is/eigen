@@ -8,9 +8,9 @@ import {
 import type { DrivePath } from '@workspace/lib/types/drive';
 import * as decoding from 'lib0/decoding';
 import { evictHome, getHome } from '../../lib/home/get-home';
-import { waitFor } from '../fault-storage-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { driveGet, drivePost, driveTrash, freshUser, getTestContext, listenOnPort, stopListening } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // An open collab socket holds the Home of the document's owner, so the Home never goes idle under an editor. A Home
 // that closes anyway, such as for a restore or a deletion, closes the socket with the retry close, and the tab
@@ -71,7 +71,7 @@ function openSocket(sessionToken = user.sessionToken, socketUrl = url) {
 describe('a collab socket holds its Home', () => {
     test('the Home stays open past the idle with no keepalive tick, and its close closes the socket with 1013', async () => {
         const socket = openSocket();
-        await waitFor(socket.synced, 10_000);
+        await eventually(socket.synced, 'the socket to sync', 10_000);
         const home = await getHome(user.id);
 
         jest.useFakeTimers();
@@ -92,14 +92,18 @@ describe('a collab socket holds its Home', () => {
     // The document lingers after the last socket leaves, and it holds the Home until the linger ends.
     test('a socket that leaves lets its Home go idle once its document closes', async () => {
         const socket = openSocket();
-        await waitFor(socket.synced, 10_000);
+        await eventually(socket.synced, 'the socket to sync', 10_000);
         const home = await getHome(user.id);
         const logs = spyOn(console, 'log');
         try {
             socket.ws.close();
             await socket.closed;
             // The route logs the close once it has cleaned up the session, its hold included.
-            await waitFor(() => logs.mock.calls.some(([line]) => String(line).startsWith('[collab] close ')), 10_000);
+            await eventually(
+                () => logs.mock.calls.some(([line]) => String(line).startsWith('[collab] close ')),
+                'the close log line',
+                10_000,
+            );
         } finally {
             logs.mockRestore();
         }
@@ -140,7 +144,7 @@ describe('a collab socket holds its Home', () => {
             fileName: 'Trash probe',
         });
         const socket = openSocket(user.sessionToken, `${socketBase}/${doc.id}`);
-        await waitFor(socket.synced, 10_000);
+        await eventually(socket.synced, 'the socket to sync', 10_000);
 
         await driveTrash(user.sessionToken, user.id, 'default', [doc.id]);
 

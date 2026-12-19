@@ -29,13 +29,11 @@ import {
     drivePut,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     firstMountId,
     getTestContext,
-    present,
-    TEST_DATA_DIR,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 // The chat notifications are delivered after the post answers, so wait until the list has what the test needs.
 async function notificationsWhen(

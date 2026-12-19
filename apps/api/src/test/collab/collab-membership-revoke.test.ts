@@ -21,7 +21,6 @@ import { Drive } from '../../lib/drive';
 import { SharedDrive } from '../../lib/drive/shared-drive';
 import { getHome } from '../../lib/home/get-home';
 import { syncFrame, syncUpdateMessage } from '../collab-test-helpers';
-import { waitFor } from '../fault-storage-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -33,13 +32,13 @@ import {
     createTestUser,
     driveGet,
     drivePost,
-    eventually,
     extractSessionToken,
     firstMountId,
     getTestContext,
     listenOnPort,
     stopListening,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // Read is checked when a collab socket opens and again on its 15 s keepalive, along with its session. So a socket that
 // lost read or whose session ended closes at the next tick, whichever way the row went. Needs a real listening server.
@@ -157,7 +156,7 @@ type Doc = Awaited<ReturnType<typeof newDoc>>;
 // Resolves once the server's sync step 1 arrived, so the socket is subscribed.
 async function openSocket(user: TestUser, ownerId: string, mountId: string, docId: string): Promise<Socket> {
     const socket = connect(user, ownerId, mountId, docId);
-    await waitFor(() => socket.syncFrames.includes(syncProtocol.messageYjsSyncStep1), 10_000);
+    await eventually(() => socket.syncFrames.includes(syncProtocol.messageYjsSyncStep1), 'the sync step 1', 10_000);
     return socket;
 }
 
@@ -167,7 +166,7 @@ async function expectStillReceiving(socket: Socket, ownerId: string, mountId: st
     const before = socket.frames();
     const document = await (await getHome(ownerId)).drive.getCollabDocument(mountId, docId);
     document.doc.getMap('probe').set('edit', crypto.randomUUID());
-    await waitFor(() => socket.frames() > before, 5_000);
+    await eventually(() => socket.frames() > before, 'the edit to reach the socket', 5_000);
 }
 
 describe('a membership that goes closes the sockets that lost read at the next tick', () => {
@@ -484,7 +483,7 @@ describe('a share that goes', () => {
         const document = await drive.getCollabDocument(mountId, docId);
         const probe = document.doc.getMap('probe');
         shareeSocket.ws.send(editFrame('while shared'));
-        await waitFor(() => probe.has('while shared'), 5_000);
+        await eventually(() => probe.has('while shared'), 'the edit while shared', 5_000);
 
         await drive.updateACLDelta(
             mountId,
@@ -494,10 +493,7 @@ describe('a share that goes', () => {
         const handled = spyOn(document, 'handleMessage');
         try {
             shareeSocket.ws.send(editFrame('refused'));
-            await eventually(
-                async () => (handled.mock.calls.length === 1 ? true : undefined),
-                'the edit to reach the document',
-            );
+            await eventually(async () => handled.mock.calls.length === 1, 'the edit to reach the document');
             await handled.mock.results[0]?.value;
         } finally {
             handled.mockRestore();
@@ -601,7 +597,7 @@ describe('an open that is still loading the document', () => {
             await new Promise((resolve) => {
                 socket.ws.onopen = resolve;
             });
-            await waitFor(() => inits.mock.calls.length === 1, 10_000);
+            await eventually(() => inits.mock.calls.length === 1, 'one document init', 10_000);
             socket.ws.send(new Uint8Array(frame));
             await revoke();
             loading.resolve();

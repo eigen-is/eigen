@@ -32,7 +32,6 @@ import {
     assertJson,
     authedRequest,
     capUserDrive,
-    countLoopTurns,
     createTeam,
     createTestGuest,
     createTestUserOnStorage,
@@ -44,14 +43,11 @@ import {
     drivePut,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     firstMountId,
     getTestContext,
-    present,
-    TEST_DATA_DIR,
 } from '../setup';
-import { runSlow } from '../test-env';
+import { runSlow, TEST_DATA_DIR } from '../test-env';
+import { countLoopTurns, eventually, findOrFail, present } from '../wait-test-helpers';
 
 const NOTE = 'Not in this zip.txt';
 const AN_EIGEN_DOCUMENT = 'an Eigen document. Open it and use Download to save it as a file.';
@@ -982,7 +978,7 @@ describe('on an s3 drive', () => {
         s3.fake.faults.set(key, 'stall-body');
         const downloads = countDownloads(home);
         const compressing = place.compress([folder]);
-        await eventually(async () => s3.fake.heldCount > 0 || undefined, 'the read to hang');
+        await eventually(async () => s3.fake.heldCount > 0, 'the read to hang');
         home.endHolders();
         expect((await compressing).status).toBe(503);
         expect(downloads).toEqual({ open: 0, taken: 1 });
@@ -995,7 +991,7 @@ describe('on an s3 drive', () => {
         expect(downloads.open).toBe(1);
         await body.cancel();
         expect(downloads.open).toBe(0);
-        await eventually(async () => s3.fake.abandoned === 1 || undefined, 'the GET to close');
+        await eventually(async () => s3.fake.abandoned === 1, 'the GET to close');
     });
 });
 
@@ -1113,11 +1109,7 @@ describe('a download and the Home it holds', () => {
         }
 
         const letGo = (timeoutMs?: number) =>
-            eventually(
-                async () => (downloads.taken === 1 && downloads.open === 0) || undefined,
-                'the download to let go',
-                timeoutMs,
-            );
+            eventually(async () => downloads.taken === 1 && downloads.open === 0, 'the download to let go', timeoutMs);
 
         test('a client that left before the answer lets go', async () => {
             const gate = Promise.withResolvers<void>();
@@ -1133,7 +1125,7 @@ describe('a download and the Home it holds', () => {
                 const client = silentClient(server.port);
                 await asked.promise;
                 client.destroy();
-                await eventually(async () => server.pendingRequests === 0 || undefined, 'the server to see it leave');
+                await eventually(async () => server.pendingRequests === 0, 'the server to see it leave');
                 gate.resolve();
                 await letGo();
             } finally {
@@ -1145,7 +1137,7 @@ describe('a download and the Home it holds', () => {
             const server = serve(10);
             try {
                 const client = silentClient(server.port);
-                await eventually(async () => downloads.open === 1 || undefined, 'the download to start');
+                await eventually(async () => downloads.open === 1, 'the download to start');
                 client.destroy();
                 await letGo();
             } finally {
@@ -1158,7 +1150,7 @@ describe('a download and the Home it holds', () => {
             const server = serve(10);
             const client = silentClient(server.port);
             try {
-                await eventually(async () => downloads.open === 1 || undefined, 'the download to start');
+                await eventually(async () => downloads.open === 1, 'the download to start');
                 await letGo(28_000);
             } finally {
                 client.destroy();

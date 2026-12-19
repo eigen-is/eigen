@@ -16,7 +16,9 @@ import { getMailIDfromFileName, maildirFolder } from '../lib/mail/mailutils';
 import type { OutboundMail } from '../lib/mailer/mailer';
 import * as mailer from '../lib/mailer/mailer';
 import type { SSECollector } from './setup';
-import { assertJson, authedRequest, findOrFail, TEST_DATA_DIR } from './setup';
+import { assertJson, authedRequest } from './setup';
+import { TEST_DATA_DIR } from './test-env';
+import { findOrFail } from './wait-test-helpers';
 
 // One spelling of the mail layout for every mail test that reaches past the API and touches the files.
 export const mailRootOf = (ownerId: string) => join(homeDirUnder(TEST_DATA_DIR, ownerId), 'eigen.mail');

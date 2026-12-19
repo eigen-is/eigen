@@ -53,8 +53,8 @@
     "apps/api/src/test/preview/ics-preview.test.ts": 2,
     "apps/api/src/test/scripts/docx-audit.test.ts": 2,
     "apps/api/src/test/scripts/xlsx-audit.test.ts": 2,
-    "apps/api/src/test/setup.ts": 3,
     "apps/api/src/test/transform-benchmark.ts": 10,
+    "apps/api/src/test/wait-test-helpers.ts": 3,
     "apps/docs/src/test/fixtures/browser-frames.ts": 1,
     "packages/formula/src/test/eval/banded.test.ts": 4,
     "packages/formula/src/test/eval/criteria.test.ts": 4,
@@ -79,7 +79,7 @@
   "test-wait": {
     "apps/api/src/test/cli/control.test.ts": 1,
     "apps/api/src/test/fake-s3-server.ts": 1,
-    "apps/api/src/test/fault-storage-helpers.ts": 3,
+    "apps/api/src/test/fault-storage-helpers.ts": 2,
     "apps/api/src/test/fixtures/transform-test-child.ts": 2,
     "apps/api/src/test/harness/eventually.test.ts": 1,
     "apps/api/src/test/mail-test-helpers.ts": 1,

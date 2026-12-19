@@ -21,17 +21,8 @@ import {
 // before './setup' sets EIGEN_DATA_ROOT. Dynamic-import it inside the test instead.
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import {
-    app,
-    assertJson,
-    authedRequest,
-    collectSSE,
-    eventually,
-    findOrFail,
-    getTestContext,
-    listenOnPort,
-    stopListening,
-} from '../setup';
+import { app, assertJson, authedRequest, collectSSE, getTestContext, listenOnPort, stopListening } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 describe('Mail', () => {
     let ctx: TestContext;
@@ -647,7 +638,7 @@ describe('Mail', () => {
                 expect(signal?.aborted).toBe(false);
                 reader.abort();
                 expect((await rejectionOf(response)).name).toBe('AbortError');
-                await eventually(async () => signal?.aborted || undefined, 'the request to be aborted on the server');
+                await eventually(async () => signal?.aborted, 'the request to be aborted on the server');
             } finally {
                 run.mockRestore();
                 await stopListening();

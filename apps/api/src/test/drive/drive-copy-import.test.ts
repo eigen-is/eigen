@@ -33,14 +33,12 @@ import {
     drivePost,
     drivePut,
     driveUpload,
-    eventually,
-    findOrFail,
     freshUser,
     getTestContext,
-    present,
     setMaxUploadSizeMB,
     TEST_PNG_BYTES,
 } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 function copyFile(
     sessionToken: string,

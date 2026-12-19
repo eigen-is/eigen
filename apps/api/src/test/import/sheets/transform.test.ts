@@ -14,6 +14,7 @@ import { lookAt } from '../../fixtures/imported-sheets';
 import { PIXEL_PNG } from '../../fixtures/pptx';
 import { build, stored } from '../../fixtures/raw-zip';
 import { exportXlsx, rowsXml, styleSheet, xlsxFixture } from '../../fixtures/xlsx';
+import { present } from '../../wait-test-helpers';
 
 const JOB: SheetsImportJob = {
     kind: 'import',
@@ -218,9 +219,10 @@ describe('an inserting import', () => {
         entries: [],
     });
     const insert = (data: ArrayBuffer, workbook: SheetsInsertJob['workbook']) => {
-        const batch = readBatch(new TextDecoder().decode(insertXlsxBatch(data, { ...JOB, workbook }).batch));
-        if (!batch) throw new Error('no batch');
-        return batch;
+        return present(
+            readBatch(new TextDecoder().decode(insertXlsxBatch(data, { ...JOB, workbook }).batch)),
+            'the batch',
+        );
     };
     const addOf = (batch: ReturnType<typeof insert>) => {
         const [op] = batch.ops;

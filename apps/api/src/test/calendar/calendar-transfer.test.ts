@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { Calendar } from '../../lib/calendar/calendar';
 import { defaultCalendarId, makeCalendar, putResource, storedEvents } from '../calendar-test-helpers';
-import { waitFor } from '../fault-storage-helpers';
 import { vcal } from '../ics-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
+import { eventually } from '../wait-test-helpers';
 
 const series = (uid: string, summary: string): string[] => [
     'BEGIN:VEVENT',
@@ -97,12 +97,12 @@ describe('calendar import', () => {
         const gate = Promise.withResolvers<void>();
         const held = calendar.writeLock.run(() => gate.promise);
         const imported = calendar.importEvents(calendarId, new TextEncoder().encode(FILE));
-        await waitFor(() => calendar.writeLock.waiting === 1);
+        await eventually(() => calendar.writeLock.waiting === 1, 'the import to queue on the write lock');
         const other = calendar.putResource(calendarId, 'other.ics', vcal(series('other@other', 'Other request')), {
             ifMatch: null,
             ifNoneMatch: '*',
         });
-        await waitFor(() => calendar.writeLock.waiting === 2);
+        await eventually(() => calendar.writeLock.waiting === 2, 'the other request to queue behind it');
         gate.resolve();
         await held;
 

@@ -6,7 +6,8 @@ import { getHome } from '../../lib/home';
 import { makeEml } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, createTestUser, eventually, getTestContext } from '../setup';
+import { assertJson, authedRequest, createTestUser, getTestContext } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // Only mail that arrived after the member's account was made names them, so old mail from a deleted member never
 // shows the address's new holder.

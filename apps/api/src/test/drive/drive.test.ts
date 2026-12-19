@@ -38,13 +38,11 @@ import {
     driveRestore,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     firstMountId,
     getTestContext,
-    present,
     TEST_PNG_BYTES,
 } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 import { webdavRequest } from '../webdav/setup';
 
 const BOB_EMAIL = 'bob@test.eigen.is';

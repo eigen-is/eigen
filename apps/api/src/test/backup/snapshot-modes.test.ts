@@ -32,13 +32,12 @@ import {
     createTeam,
     drivePost,
     driveUpload,
-    findOrFail,
     freshUser,
     getTestContext,
-    present,
-    TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { findOrFail, present } from '../wait-test-helpers';
 import { MARKER_DB_CONFIG, MARKER_SCHEMA, readMarkers, snapshotInto } from './backup-test-helpers';
 
 const S3_MOUNT_ID = 'modes-s3';

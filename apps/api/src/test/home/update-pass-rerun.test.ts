@@ -9,7 +9,8 @@ import { NotConvertedError } from '../../lib/user/update-accounts';
 import { readRows, schemaVersionAt } from '../db-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { createTeam, drivePut, freshUser, getTestContext, TEST_DATA_DIR } from '../setup';
+import { createTeam, drivePut, freshUser, getTestContext } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 import {
     addOldHistoryRow,
     ageMountToV9,

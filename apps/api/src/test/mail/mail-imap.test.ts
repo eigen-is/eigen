@@ -32,7 +32,8 @@ import {
     setMessageFlags,
 } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, createTestUser, eventually, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, createTestUser, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const curDir = (userId: string, mailbox: string) => join(boxDir(userId, mailbox), 'cur');
 const newDir = (userId: string, mailbox: string) => join(boxDir(userId, mailbox), 'new');

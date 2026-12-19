@@ -11,7 +11,8 @@ import { mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, call, eventually, findOrFail, getTestContext, present } from '../setup';
+import { assertJson, call, getTestContext } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 const zone = (tzid: string, daylight: string[], standard: string[]) => [
     'BEGIN:VTIMEZONE',

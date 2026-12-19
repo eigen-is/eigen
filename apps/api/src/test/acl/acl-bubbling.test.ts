@@ -12,10 +12,10 @@ import {
     driveGetList,
     drivePost,
     drivePut,
-    findOrFail,
     firstMountId,
     getTestContext,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 function invite(token: string, ownerId: string, mountId: string, chatId: string, member: string) {
     return authedRequest(token, `/chat/${ownerId}/${mountId}/${chatId}/invite`, {

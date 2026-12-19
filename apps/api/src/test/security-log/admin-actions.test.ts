@@ -45,7 +45,6 @@ import {
     call,
     createTeam,
     createTestGuest,
-    findOrFail,
     freshUser,
     getTestContext,
     TEST_PNG_BYTES,
@@ -53,6 +52,7 @@ import {
 import { startLoginSystem } from '../sso-test-helpers';
 import { SSO_STUB_ORIGIN } from '../test-env';
 import { turnOnTwoFactor } from '../two-factor-test-helpers';
+import { findOrFail } from '../wait-test-helpers';
 
 type Action = { res: Response; line: Record<string, unknown> };
 

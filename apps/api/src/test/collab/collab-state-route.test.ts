@@ -31,12 +31,12 @@ import {
     drivePost,
     driveTrash,
     driveUpload,
-    eventually,
     firstMountId,
     getTestContext,
     listenOnPort,
     stopListening,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // The state route: a document's state as one Yjs update, for a reader who gets no socket. A member's edits arrive over
 // a real socket, so the tests need a listening server. A visitor is a request with no cookie.
@@ -183,7 +183,7 @@ function watchAccessReads(pathId: string) {
     });
     return {
         settled: async (count: number) => {
-            await eventually(async () => (reads.length >= count ? true : undefined), `${count} access reads`);
+            await eventually(async () => reads.length >= count, `${count} access reads`);
             await Promise.all(reads);
             await eventLoopTurn();
         },
@@ -440,12 +440,9 @@ describe('one version is built once and then served from its file', () => {
         const held = holdStateJobs('background');
         try {
             const visitor = visit(doc.id);
-            await eventually(async () => (held.started('background') === 1 ? true : undefined));
+            await eventually(async () => held.started('background') === 1);
             const owner = authedRequest(alice.sessionToken, stateUrl(doc.id));
-            await eventually(
-                async () => (held.started('foreground') === 1 ? true : undefined),
-                "the owner's own build",
-            );
+            await eventually(async () => held.started('foreground') === 1, "the owner's own build");
             // The visitor's build is still held, so only the owner's own build can answer it.
             const owned = await owner;
             expect(held.started('foreground')).toBe(1);
@@ -468,7 +465,7 @@ describe('one version is built once and then served from its file', () => {
         const reads = watchAccessReads(doc.id);
         try {
             const first = authedRequest(alice.sessionToken, stateUrl(doc.id));
-            await eventually(async () => (held.started('foreground') === 1 ? true : undefined));
+            await eventually(async () => held.started('foreground') === 1);
             const second = authedRequest(charlie.sessionToken, stateUrl(doc.id));
             const visitor = visit(doc.id);
             await reads.settled(3);
@@ -491,9 +488,9 @@ describe('one version is built once and then served from its file', () => {
         const reads = watchAccessReads(doc.id);
         try {
             const visitor = visit(doc.id);
-            await eventually(async () => (held.started('background') === 1 ? true : undefined));
+            await eventually(async () => held.started('background') === 1);
             const owner = authedRequest(alice.sessionToken, stateUrl(doc.id));
-            await eventually(async () => (held.started('foreground') === 1 ? true : undefined));
+            await eventually(async () => held.started('foreground') === 1);
             held.fail('background');
             expect((await visitor).status).toBe(500);
             const late = authedRequest(charlie.sessionToken, stateUrl(doc.id));

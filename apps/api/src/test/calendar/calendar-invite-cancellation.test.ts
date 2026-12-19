@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { getHome } from '../../lib/home';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const SERIES_START = '2029-04-02T09:00:00Z';
 const SERIES_END = '2029-04-02T10:00:00Z';

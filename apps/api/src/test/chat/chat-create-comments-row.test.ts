@@ -13,10 +13,10 @@ import {
     driveGet,
     drivePost,
     drivePut,
-    findOrFail,
     firstMountId,
     getTestContext,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 describe('Comment lifecycle via chat-create', () => {
     let ctx: TestContext;

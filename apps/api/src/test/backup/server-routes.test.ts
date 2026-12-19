@@ -15,7 +15,9 @@ import { getHome } from '../../lib/home/get-home';
 import * as homeRelay from '../../lib/home/home-relay';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { authedRequest, eventually, freshUser, getTestContext, present, TEST_DATA_DIR } from '../setup';
+import { authedRequest, freshUser, getTestContext } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, present } from '../wait-test-helpers';
 import { holdCaptures, removeServerRecords, serverRecords, waitForJob, writeServerRecord } from './backup-test-helpers';
 
 describe('Server backup routes', () => {

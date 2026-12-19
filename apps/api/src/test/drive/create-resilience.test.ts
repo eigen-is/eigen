@@ -11,16 +11,12 @@ import * as tempFiles from '../../lib/mount/temp-files';
 import type { User } from '../../lib/user';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import type { FaultStorage } from '../fault-storage-helpers';
-import {
-    createFaultMount,
-    registerFaultMount,
-    settleContainer,
-    unregisterFaultMount,
-    waitFor,
-} from '../fault-storage-helpers';
+import { createFaultMount, registerFaultMount, settleContainer, unregisterFaultMount } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
-import { collectSSE, findOrFail, getTestContext, TEST_DATA_DIR } from '../setup';
+import { collectSSE, getTestContext } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 // Drive.create over a FaultStorage mount: a provisioning failure must leave no container row, since a
 // surviving row occupies the name and 503s on every later open. A failed upload leaves no temp behind.
@@ -152,7 +148,7 @@ describe('Version restore under degraded storage', () => {
         // The version's PUT is the only write; retries are held (FaultMount), so it stays a staged copy.
         fault.failNextWrites = 1;
         const saved = await drive.saveVersion(MOUNT_ID, doc.id);
-        await waitFor(() => fault.failNextWrites === 0);
+        await eventually(() => fault.failNextWrites === 0, 'the failed write');
         const versions = (await mount.getChildByName(doc.id, VERSIONS_FOLDER_NAME))!;
         const versionKey = await mount.getStorageKey((await mount.getChildByName(versions.id, saved.name))!.id);
         expect(await fault.inner.exists(versionKey)).toBe(false);
@@ -174,7 +170,7 @@ describe('Version restore under degraded storage', () => {
 
         fault.failNextWrites = 1;
         const saved = await drive.saveVersion(MOUNT_ID, doc.id);
-        await waitFor(() => fault.failNextWrites === 0);
+        await eventually(() => fault.failNextWrites === 0, 'the failed write');
 
         const document = await drive.getCollabDocument(MOUNT_ID, doc.id);
         document.doc.getMap('meta').set('marker', 'later');

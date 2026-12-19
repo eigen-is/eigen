@@ -32,6 +32,7 @@ import { writeDocx } from '../../lib/export/doc/docx/to-docx';
 import { W_NS } from '../../lib/ooxml/ooxml';
 import { codeBlockStyle, headingStyleName, STYLE_NAMES, tocStyleName } from '../../lib/ooxml/wordml';
 import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../fixtures/golden-documents';
+import { present } from '../wait-test-helpers';
 
 const zip = openZip(
     writeDocx(
@@ -42,9 +43,7 @@ const zip = openZip(
 
 function part(path: string): XmlElement {
     const data = zip.read(path);
-    const root = data === undefined ? null : parseXml(new TextDecoder().decode(data));
-    if (!root) throw new Error(`${path} missing or blank`);
-    return root;
+    return present(data && parseXml(new TextDecoder().decode(data)), `the XML of ${path}`);
 }
 
 const styles = new Map(

@@ -9,7 +9,9 @@ import { sizeUserHome } from '../../lib/home/home-jobs';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { authedRequest, eventually, freshUser, getTestContext, TEST_DATA_DIR } from '../setup';
+import { authedRequest, freshUser, getTestContext } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // Enough files that a delete of the folder spans many turns of the event loop, few enough to stay fast.
 const FILES = 3_000;

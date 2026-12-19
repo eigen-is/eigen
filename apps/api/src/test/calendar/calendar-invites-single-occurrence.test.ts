@@ -9,7 +9,8 @@ import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const SERIES_START = '2028-03-06T09:00:00Z';
 const SERIES_END = '2028-03-06T10:00:00Z';

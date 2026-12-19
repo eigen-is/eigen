@@ -19,16 +19,9 @@ import { getOrgRole, getUserByEmail } from '../../lib/user';
 import { testRef } from '../reference-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestContext } from '../setup';
-import {
-    assertJson,
-    authedRequest,
-    createTestGuest,
-    extractSessionToken,
-    getTestContext,
-    hasSession,
-    present,
-} from '../setup';
+import { assertJson, authedRequest, createTestGuest, extractSessionToken, getTestContext, hasSession } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
+import { present } from '../wait-test-helpers';
 
 describe('Guest Auth', () => {
     let ctx: TestContext;

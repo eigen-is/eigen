@@ -7,10 +7,11 @@ import type { Mount } from '../../lib/mount/mount';
 import { paths, pendingUploads } from '../../lib/mount/schema';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { FakeS3Server } from '../fake-s3-server';
-import { createGetLocalDatabase, createS3MountConfig, openFaultMount, waitFor } from '../fault-storage-helpers';
+import { createGetLocalDatabase, createS3MountConfig, openFaultMount } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // A folder's delete and an emptied trash remove their objects in batches: one DeleteObjects per thousand keys on S3,
 // one statement for the pending uploads of every key, and a thumbnail only where a row names one.
@@ -180,7 +181,7 @@ describe('Batch delete on S3', () => {
             mount.runInBackground('delete for good', async () => {
                 await mount.deletePath(folderId);
             });
-            await waitFor(() => fake.heldCount > 0);
+            await eventually(() => fake.heldCount > 0, 'the delete to hang');
             const closing = mount.closeAllDatabases();
             fake.heal();
             await closing;

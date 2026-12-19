@@ -29,14 +29,13 @@ import {
     driveGet,
     drivePost,
     driveUpload,
-    eventually,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
     testServer,
 } from '../setup';
 import { importFromDriveRequest, importRaw } from '../transfer-test-helpers';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const vevent = (uid: string, summary: string, start: string, end: string, extra: string[] = []) => [
     'BEGIN:VEVENT',
@@ -247,7 +246,7 @@ describe('Calendar transfer routes', () => {
 
             const control = await controlCancellation();
             await eventually(
-                async () => spy.mock.calls.some((c) => c[0].subject === control) || undefined,
+                async () => spy.mock.calls.some((c) => c[0].subject === control),
                 "the control delete's cancellation mail",
             );
 
@@ -371,7 +370,7 @@ describe('Calendar transfer routes', () => {
 
             const control = await controlCancellation();
             await eventually(
-                async () => spy.mock.calls.some((c) => c[0].subject === control) || undefined,
+                async () => spy.mock.calls.some((c) => c[0].subject === control),
                 "the control delete's cancellation mail",
             );
 
@@ -1434,7 +1433,7 @@ describe('Calendar transfer routes', () => {
             expect(result.imported).toBe(1);
 
             await eventually(
-                async () => (sse.events.some((e) => e.type === SSEventType.CALENDAR_EVENTS_CHANGED) ? true : undefined),
+                async () => sse.events.some((e) => e.type === SSEventType.CALENDAR_EVENTS_CHANGED),
                 "the sharee's tabs to hear about the import",
             );
         } finally {

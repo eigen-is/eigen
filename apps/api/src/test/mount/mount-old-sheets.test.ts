@@ -18,7 +18,7 @@ import {
     settlesWithin,
 } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
-import { TEST_DATA_DIR } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 import { ageMountToV9 } from '../update-pass-test-helpers';
 
 const DIR = join(TEST_DATA_DIR, 'mount-old-sheets');

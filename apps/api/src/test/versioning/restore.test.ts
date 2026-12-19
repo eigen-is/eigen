@@ -22,16 +22,8 @@ import type { User } from '../../lib/user';
 import * as snapshot from '../../lib/versioning/snapshot';
 import { refusal, statusOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import {
-    authedRequest,
-    chatGet,
-    chatPost,
-    createTestUserOnStorage,
-    driveGet,
-    drivePost,
-    findOrFail,
-    present,
-} from '../setup';
+import { authedRequest, chatGet, chatPost, createTestUserOnStorage, driveGet, drivePost } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 const M = 'default';
 

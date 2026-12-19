@@ -26,7 +26,6 @@ import {
     createTestGuest,
     driveGet,
     driveUpload,
-    findOrFail,
     firstMountId,
     freshAddress,
     freshUser,
@@ -34,6 +33,7 @@ import {
     putDraft,
     TEST_PNG_BYTES,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const MB = 1024 * 1024;
 const CUSTOMER = { value: [{ address: 'customer@external.com', name: '' }], text: 'customer@external.com' };

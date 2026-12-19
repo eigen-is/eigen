@@ -9,8 +9,9 @@ import { sendMail } from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, extractSessionToken, getTestContext, present } from '../setup';
+import { assertJson, authedRequest, extractSessionToken, getTestContext } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
+import { present } from '../wait-test-helpers';
 
 async function resolveUserId(res: Response): Promise<string> {
     const token = extractSessionToken(res.headers);

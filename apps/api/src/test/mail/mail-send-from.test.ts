@@ -15,12 +15,12 @@ import {
     call,
     createTeam,
     createTestUser,
-    findOrFail,
     freshAddress,
     freshUser,
     getTestContext,
     putDraft,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const CUSTOMER = { value: [{ address: 'customer@external.com', name: '' }], text: 'customer@external.com' };
 const fromOf = (address: string): AddressObject => ({ value: [{ address, name: '' }], text: address });

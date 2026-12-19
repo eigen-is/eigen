@@ -73,7 +73,6 @@ import {
     addTeamMount,
     assertJson,
     authedRequest,
-    countLoopTurns,
     createTeam,
     createTestUser,
     driveGetList,
@@ -85,12 +84,12 @@ import {
     getTestContext,
     listenOnPort,
     openMetadataFile,
-    present,
     stopListening,
-    TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 import { ageMountToV9, ageMountToV11, ageNotificationsToV2 } from '../update-pass-test-helpers';
+import { countLoopTurns, present } from '../wait-test-helpers';
 import { expectRealShape, expectRealShapeServed, realShapeHome, waitForJob } from './backup-test-helpers';
 
 const PASSWORD = 'testpassword123';

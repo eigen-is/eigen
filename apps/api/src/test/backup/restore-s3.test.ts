@@ -25,10 +25,10 @@ import {
     freshUser,
     getTestContext,
     openMetadataFile,
-    present,
-    TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { present } from '../wait-test-helpers';
 
 const MOUNT_ID = 'restore-s3';
 // The fake bucket, outside the home so a restore of the home folder never touches it.

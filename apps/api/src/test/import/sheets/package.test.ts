@@ -11,6 +11,7 @@ import {
 } from '../../../lib/import/sheets/package';
 import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS } from '../../../lib/ooxml/opc';
 import { OFFICE_COLORS, SML, sheetXml, xlsxFixture } from '../../fixtures/xlsx';
+import { present } from '../../wait-test-helpers';
 
 // The workbook part through the package's relationships, and a part's children read a batch at a time.
 
@@ -212,9 +213,9 @@ describe("a part's children, a batch at a time", () => {
         expect(rows).toHaveLength(COUNT);
         expect(rows.at(-1)).toBe(String(COUNT));
         expect(rows.every((r, index) => r === String(index + 1))).toBe(true);
-        if (!rest) throw new Error('no rest');
-        expect(xmlElements(rest).map((element) => element.local)).toEqual(['dimension', 'sheetData', 'mergeCells']);
-        expect(rest && xmlChild(rest, SML, 'sheetData')?.children).toEqual([]);
+        const part = present(rest, 'the part without its rows');
+        expect(xmlElements(part).map((element) => element.local)).toEqual(['dimension', 'sheetData', 'mergeCells']);
+        expect(xmlChild(part, SML, 'sheetData')?.children).toEqual([]);
     });
 
     test("reads a prefixed part, and the container's own declarations bind in every batch", () => {

@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { Notification } from '@workspace/lib/types/notification';
 import { getHome } from '../../lib/home';
 import { getOrgOwner } from '../../lib/user';
-import { app, ensureServer, findOrFail, present } from '../setup';
+import { app, ensureServer } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 function queueAlert(queued: unknown, headers: Record<string, string> = {}): Promise<Response> {
     return app.handle(

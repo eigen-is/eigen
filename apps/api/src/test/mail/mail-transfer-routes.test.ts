@@ -20,12 +20,12 @@ import {
     driveGet,
     drivePost,
     driveUpload,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
     testServer,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 // A saved message the way a mail client writes one to disk: CRLF, a body, and nothing Eigen minted.
 const message = (subject: string, parts: string[] = ['Saved from another client.']) =>

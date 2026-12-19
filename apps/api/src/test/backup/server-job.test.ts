@@ -42,7 +42,8 @@ import { restoreEnvAfterEach } from '../env-test-helpers';
 import { seedFile } from '../mount-test-helpers';
 import { refusal, rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { countLoopTurns, createTeam, eventually, findOrFail, freshUser, getTestContext, present } from '../setup';
+import { createTeam, freshUser, getTestContext } from '../setup';
+import { countLoopTurns, eventually, findOrFail, present } from '../wait-test-helpers';
 import type { RealShapeHome } from './backup-test-helpers';
 import {
     alertTitlesTo,
@@ -181,7 +182,7 @@ describe('Server backup job', () => {
 
         const server = await startServerBackup({ level: 'full', reason: 'manual' });
         const archivePath = join(getBackupsDir(), present(server.artifact, 'the archive name'));
-        await eventually(async () => (waitingOnTarget ? true : undefined), 'the job to wait on the per-home job');
+        await eventually(async () => waitingOnTarget, 'the job to wait on the per-home job');
         expect(getBackupJob(server.id)?.state).toBe('running');
         expect(perHomeStateAtCapture).toBeUndefined();
         expect((await readServerSidecar(archivePath))?.state).toBe('running');

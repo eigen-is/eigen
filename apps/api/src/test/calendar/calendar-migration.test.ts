@@ -12,8 +12,9 @@ import { LocalFilesystem, ManagedDatabase, openLocalDatabase } from '../../lib/c
 import { handleSyncCollection } from '../../lib/dav/sync-collection';
 import { formatSyncToken } from '../../lib/dav/sync-token';
 import { configAt, readRows, schemaVersionAt, writeDatabaseAt } from '../db-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-calendar-mig-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'calendar-migration');
 let counter = 0;
 const nextDbPath = () => join(TEST_DIR, `calendar-${counter++}.db`);
 

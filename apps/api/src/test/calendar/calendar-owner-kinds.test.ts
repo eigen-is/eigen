@@ -14,18 +14,13 @@ import { pushToHomes } from '../../lib/home/home-relay';
 import { createMember } from '../../lib/user/member';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
-import { addMember, assertJson, authedRequest, createTeam, findOrFail, freshUser, getTestContext } from '../setup';
+import { addMember, assertJson, authedRequest, createTeam, freshUser, getTestContext } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 let ctx: TestContext;
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    // Creating a team and adding a member both act on alice's active organization.
-    await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ organizationId: getPublicConfig().orgId }),
-    });
 });
 
 async function createUserWithoutSignIn(role: 'user' | 'guest'): Promise<string> {

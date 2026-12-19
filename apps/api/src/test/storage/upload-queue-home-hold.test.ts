@@ -21,7 +21,9 @@ import {
     STALL_BOUND_MS,
     settlesWithin,
 } from '../fault-storage-helpers';
-import { createTestUser, eventually, getTestContext, TEST_DATA_DIR } from '../setup';
+import { createTestUser, getTestContext } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // An upload on its way is a user of its Home, so the upload queue holds the Home while a PUT is on the
 // wire. An idle close then never meets a PUT and never waits for one. An eviction, such as for a
@@ -136,7 +138,7 @@ describe('an upload on its way holds its Home', () => {
             const writesAtRequest = fault.writeCount;
             release();
 
-            await eventually(async () => home.closing || undefined, 'the idle Home to close', 5 * idleMs);
+            await eventually(async () => home.closing, 'the idle Home to close', 5 * idleMs);
             expect(home.closing).toBe(true);
             // It closed once its idle time after the request was up, with the queue retrying all along.
             expect(Date.now() - requestedAt).toBeGreaterThanOrEqual(idleMs - 20);

@@ -30,11 +30,9 @@ import {
     driveTrash,
     driveUpload,
     driveUploadMultiple,
-    eventually,
-    findOrFail,
     getTestContext,
-    present,
 } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 function fileEventTag(ownerId: string, mountId: string, pathId: string): string {
     return `file-event:${ownerId}:${mountId}:${pathId}`;

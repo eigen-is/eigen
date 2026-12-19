@@ -24,6 +24,7 @@ import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../../fixture
 import type { DocxParts } from '../../fixtures/golden-docx';
 import { importDocxBody, marksOfType, nodesOfType } from '../../fixtures/golden-docx';
 import { runSlow } from '../../test-env';
+import { present } from '../../wait-test-helpers';
 
 // Eigen → docx → Eigen loses nothing the schema holds, except exactly what the list below names.
 
@@ -460,8 +461,7 @@ describe("the math package's corpus equations", () => {
             { title: 'Equations', media: [], publicOrigin: ORIGIN, lost: () => {} },
         );
         const document = parseOoxml(openZip(new Uint8Array(docx)).read('word/document.xml') ?? '');
-        const body = document && xmlChild(document, W_NS, 'body');
-        if (!body) throw new Error('no w:body');
+        const body = present(document && xmlChild(document, W_NS, 'body'), 'the w:body');
         const written = xmlChildren(body, W_NS, 'p').flatMap((paragraph) =>
             xmlElements(paragraph)
                 .filter((math) => math.ns === M_NS)

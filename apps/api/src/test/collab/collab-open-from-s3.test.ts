@@ -9,9 +9,11 @@ import type { Mount } from '../../lib/mount/mount';
 import type { User } from '../../lib/user';
 import type { FakeS3Server } from '../fake-s3-server';
 import type { FakeS3Mount } from '../fault-storage-helpers';
-import { createFakeS3Mount, removeFakeS3Mount, settleContainer, waitFor } from '../fault-storage-helpers';
+import { createFakeS3Mount, removeFakeS3Mount, settleContainer } from '../fault-storage-helpers';
 import type { TestContext } from '../setup';
-import { getTestContext, listenOnPort, present, stopListening, TEST_DATA_DIR } from '../setup';
+import { getTestContext, listenOnPort, stopListening } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, present } from '../wait-test-helpers';
 
 // Collab opens whose data.db comes over Bun's real S3 client from a fake S3; needs a listening server (app.handle() never upgrades).
 
@@ -87,13 +89,13 @@ describe('a stalled download', () => {
         fakeS3.faults.set(dataKey, 'stall-body');
         const client = openCollabClient(docId);
         try {
-            await waitFor(() => fakeS3.heldCount > 0);
-            await waitFor(() => client.frames.length > 0);
+            await eventually(() => fakeS3.heldCount > 0, 'the GET to hang');
+            await eventually(() => client.frames.length > 0, 'the first frame');
             expect(client.frames).toEqual([COLLAB_AWARENESS_MESSAGE]);
             expect(client.ws.readyState).toBe(WebSocket.OPEN);
 
             fakeS3.heal();
-            await waitFor(() => client.frames.includes(COLLAB_SYNC_MESSAGE));
+            await eventually(() => client.frames.includes(COLLAB_SYNC_MESSAGE), 'the sync message');
             expect(client.frames.slice(0, 3)).toEqual([
                 COLLAB_AWARENESS_MESSAGE,
                 COLLAB_EPOCH_MESSAGE,
@@ -112,7 +114,7 @@ describe('a stalled download', () => {
         fakeS3.faults.set(dataKey, 'stall-body');
         const first = drive.getCollabDocument(MOUNT_ID, docId);
         try {
-            await waitFor(() => fakeS3.heldCount > 0);
+            await eventually(() => fakeS3.heldCount > 0, 'the GET to hang');
             const second = drive.getCollabDocument(MOUNT_ID, docId);
             fakeS3.heal();
             expect(await second).toBe(await first);

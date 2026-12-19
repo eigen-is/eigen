@@ -17,11 +17,11 @@ import {
     driveGet,
     drivePost,
     drivePut,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const BOB_EMAIL = 'bob@test.eigen.is';
 

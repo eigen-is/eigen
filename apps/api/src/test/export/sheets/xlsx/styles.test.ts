@@ -8,6 +8,7 @@ import { defaultFontDigitWidth, readDxfs, readLooks } from '../../../../lib/impo
 import { parseOoxml } from '../../../../lib/ooxml/ooxml';
 import { bookOf } from '../../../fixtures/sheets-book';
 import { exportXlsx } from '../../../fixtures/xlsx';
+import { present } from '../../../wait-test-helpers';
 
 function registryOf() {
     const lost: CountedWarningCode[] = [];
@@ -15,9 +16,7 @@ function registryOf() {
 }
 
 function styleSheet(xml: string) {
-    const root = parseOoxml(xml);
-    if (!root) throw new Error('no styleSheet');
-    return root;
+    return present(parseOoxml(xml), 'the styleSheet');
 }
 
 describe('the style registry', () => {

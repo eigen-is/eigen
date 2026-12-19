@@ -19,7 +19,6 @@ import {
     authedRequest,
     bulkFailures,
     capUserDrive,
-    countLoopTurns,
     createTeam,
     createTestUser,
     createTestUserOnStorage,
@@ -36,8 +35,8 @@ import {
     firstMountId,
     freshUser,
     getTestContext,
-    present,
 } from '../setup';
+import { countLoopTurns, present } from '../wait-test-helpers';
 
 const MOUNT = 'default';
 

@@ -24,9 +24,9 @@ import {
     freshAddress,
     freshUser,
     getTestContext,
-    present,
     putDraft,
 } from '../setup';
+import { present } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let orgId: string;

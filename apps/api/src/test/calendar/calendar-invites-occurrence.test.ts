@@ -8,7 +8,8 @@ import { utcStampString } from '../../lib/ical/ical-parse';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const SERIES_START = '2027-02-02T09:00:00Z';
 const SERIES_END = '2027-02-02T10:00:00Z';
@@ -426,7 +427,7 @@ describe('Occurrence edits of an invited series', () => {
             // Absence only counts behind what IS expected: a later invitation reaches both guests the path a CANCEL takes.
             await createSeries('Weekly After The Delete', [...guests(), carol]);
             await mail.to(CAROL, 'Invitation: Weekly After The Delete');
-            await eventually(async () => relayed.mock.calls.length > 0 || undefined, 'the invitation to reach Bob');
+            await eventually(async () => relayed.mock.calls.length > 0, 'the invitation to reach Bob');
             expect(mail.sent(CAROL)).toHaveLength(1);
             expect(relayed.mock.calls.map(([, message]) => message.type)).toEqual(['calendar:request']);
         } finally {
@@ -1357,8 +1358,9 @@ describe('Occurrence edits of an invited series', () => {
         expect(await aliceVEvents(series.uid)).toHaveLength(1);
 
         await untilBob(following.uid, (occ) => occ.length === 3);
-        await eventually(async () =>
-            (await bobStored(series.uid)).master.rrule?.includes('UNTIL') ? true : undefined,
+        await eventually(
+            async () => (await bobStored(series.uid)).master.rrule?.includes('UNTIL'),
+            "Bob's series to end",
         );
         expect(await dates(bobOccurrences)).toEqual(all);
         expect((await bobStored(series.uid)).overrides).toEqual([]);

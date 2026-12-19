@@ -26,9 +26,9 @@ import {
     driveUpload,
     getTestContext,
     listVersions,
-    present,
     restoreVersion,
 } from '../setup';
+import { present } from '../wait-test-helpers';
 
 const INSERT: DocumentImportOptions = { mode: 'insert' };
 

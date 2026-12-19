@@ -22,17 +22,8 @@ import { restoreEnvAfterEach } from '../env-test-helpers';
 import { VTIMEZONE_NEW_YORK, vcal, veventOf } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
-import {
-    assertJson,
-    authedRequest,
-    call,
-    collectSSE,
-    eventually,
-    findOrFail,
-    freshUser,
-    getTestContext,
-    present,
-} from '../setup';
+import { assertJson, authedRequest, call, collectSSE, freshUser, getTestContext } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 // Inbound iMIP acts only on a message our verifying MTA authenticated. This stands in for the
 // Authentication-Results header OpenDKIM would prepend: a DKIM pass aligned with the sender's domain.

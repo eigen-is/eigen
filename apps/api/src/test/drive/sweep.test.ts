@@ -18,7 +18,9 @@ import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount } from '../fault-storage-helpers';
 import { buildGoldenDeckScene, seedEigendoc, seedVectorDoc } from '../fixtures/golden-documents';
 import { flushContentReindex, seedFile } from '../mount-test-helpers';
-import { createTestUserOnStorage, present, TEST_DATA_DIR } from '../setup';
+import { createTestUserOnStorage } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { present } from '../wait-test-helpers';
 
 const M = 'default';
 // Older than the three days a fresh upload is spared.

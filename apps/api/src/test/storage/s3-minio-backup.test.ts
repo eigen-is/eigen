@@ -20,9 +20,9 @@ import {
     extractSessionToken,
     getTestContext,
     openMetadataFile,
-    TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 // The backup round trip against a real bucket, the one thing FaultStorage cannot answer: that the
 // archive carries an s3 mount's objects by path, that a fresh extract verifies, and that a restore

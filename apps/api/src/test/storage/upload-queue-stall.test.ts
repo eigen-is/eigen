@@ -15,10 +15,10 @@ import {
     SETTLE_BOUND_MS,
     STALL_BOUND_MS,
     settlesWithin,
-    waitFor,
 } from '../fault-storage-helpers';
 import { overwriteFile, seedFile } from '../mount-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // Shutdown drain, further edits and direct (non-queued) PUTs while one PUT is parked on the wire.
 
@@ -157,7 +157,7 @@ describe('edits while a PUT is stalled', () => {
         const { mount, land } = await editBehindParkedPut('stalled-supersede-leak');
         // The in-flight copy and the newest one; the two between were superseded. A superseded copy is
         // unlinked best-effort off the enqueue path, so wait for it rather than count at once.
-        await waitFor(() => readdirSync(mount.stagingDir).length === 2);
+        await eventually(() => readdirSync(mount.stagingDir).length === 2, 'the superseded copies to be unlinked');
         expect(readdirSync(mount.stagingDir)).toHaveLength(2);
 
         await land();

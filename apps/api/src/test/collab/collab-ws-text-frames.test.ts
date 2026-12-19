@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { Elysia } from 'elysia';
-import { waitFor } from '../fault-storage-helpers';
 import { app } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // Elysia JSON-parses a text frame that looks like JSON, and coerces one that reads as a number or a boolean, before a
 // route's message handler, unless the bun patch in patches/ is applied. This fails when that patch is missing, such as
@@ -30,7 +30,7 @@ test('every text frame reaches the handler as the string it is, a few MB of JSON
         ws.onopen = resolve;
     });
     for (const frame of frames) ws.send(frame);
-    await waitFor(() => received.length === frames.length, 10_000);
+    await eventually(() => received.length === frames.length, 'every frame echoed', 10_000);
     ws.close();
     expect(received.map((message) => typeof message)).toEqual(frames.map(() => 'string'));
     expect(received).toEqual(frames);

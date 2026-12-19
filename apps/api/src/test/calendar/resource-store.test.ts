@@ -12,7 +12,7 @@ import {
 import { breakTransaction } from '../db-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { present } from '../setup';
+import { present } from '../wait-test-helpers';
 
 describe('calendar blob store', () => {
     test('a stored resource is the row’s bytes, and the index projects them', async () => {

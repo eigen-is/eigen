@@ -13,16 +13,8 @@ import * as members from '../../lib/user/member';
 import { buildInviteEmail } from '../../lib/waitlist/waitlist';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext } from '../setup';
-import {
-    assertJson,
-    authedRequest,
-    createTeam,
-    extractSessionToken,
-    findOrFail,
-    getTestContext,
-    present,
-    signsIn,
-} from '../setup';
+import { assertJson, authedRequest, createTeam, extractSessionToken, getTestContext, signsIn } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 describe('Waitlist', () => {
     let ctx: TestContext;

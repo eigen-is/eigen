@@ -8,8 +8,8 @@ import { FAILED_RESTORE_SUFFIX, PRE_RESTORE_SUFFIX } from '@workspace/lib/valida
 import { buildRestoreStagingDir } from '../../lib/backup/paths';
 import type { Admin, ApiProcess } from '../api-process-helpers';
 import { apiFetch, completeSetup, json, killSpawnedApis, signIn, startApi, stopApi } from '../api-process-helpers';
-import { eventually, TEST_DATA_DIR } from '../setup';
-import { runSlow } from '../test-env';
+import { runSlow, TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // The restore has to still be running when the SIGTERM lands. 48 MB of incompressible bytes puts
 // seconds of extract, hash and copy between the job's start and its end, so the poll below sees it

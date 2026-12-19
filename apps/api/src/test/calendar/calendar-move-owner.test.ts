@@ -12,7 +12,8 @@ import * as relay from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
 import { storedEvents } from '../calendar-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { addMember, assertJson, call, createTeam, eventually, findOrFail, freshUser, getTestContext } from '../setup';
+import { addMember, assertJson, call, createTeam, freshUser, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const MB = 1024 * 1024;
 const MAILED = 'mailed@else.test';

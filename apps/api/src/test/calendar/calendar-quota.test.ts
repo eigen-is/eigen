@@ -3,7 +3,7 @@ import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { EVENT_MAX_BYTES } from '../../lib/calendar/resource-store';
-import { getMailDomain, getServerConfig } from '../../lib/config/server-config';
+import { getMailDomain, getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { sizeHome, sizeUserHome } from '../../lib/home/home-jobs';
@@ -13,17 +13,8 @@ import { davAuth } from '../dav-test-helpers';
 import { mailboxRows } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import {
-    addMember,
-    app,
-    assertJson,
-    authedRequest,
-    call,
-    createTeam,
-    createTestUser,
-    findOrFail,
-    getTestContext,
-} from '../setup';
+import { addMember, app, assertJson, authedRequest, call, createTeam, createTestUser, getTestContext } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const MB = 1024 * 1024;
 
@@ -662,13 +653,7 @@ describe('Calendar storage quota', () => {
 
 describe('Team calendar storage quota', () => {
     test('a team calendar meters against the team Home, refusing REST with 507 and the DAV seam with quota', async () => {
-        const orgId = getServerConfig()!.orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-        const teamId = await createTeam(ctx, orgId, 'Calendar Quota Team');
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, 'Calendar Quota Team');
         const ownerId = teamOwnerId(teamId);
         await authedRequest(ctx.alice.user.sessionToken, `/team/${ownerId}/settings`, {
             method: 'PUT',

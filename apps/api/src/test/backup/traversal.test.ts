@@ -14,15 +14,8 @@ import { getHome } from '../../lib/home/get-home';
 import * as mountHelpers from '../../lib/mount/helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import {
-    assertJson,
-    authedRequest,
-    driveUpload,
-    freshUser,
-    getTestContext,
-    TEST_DATA_DIR,
-    TEST_PNG_BYTES,
-} from '../setup';
+import { assertJson, authedRequest, driveUpload, freshUser, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 describe('Backup refuses an archive that names another home', () => {
     let attacker: TestUser;

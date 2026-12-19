@@ -9,7 +9,8 @@ import { createFakeS3Mount, removeFakeS3Mount } from '../fault-storage-helpers';
 import { buildGoldenDocJson, GOLDEN_MEDIA_NAME, seedDocumentMedia, seedEigendoc } from '../fixtures/golden-documents';
 import { warmWeasyPrint, weasyPrintPython } from '../pdf-test-helpers';
 import type { TestContext } from '../setup';
-import { exportRequest, getTestContext, TEST_DATA_DIR, TEST_PNG_BYTES } from '../setup';
+import { exportRequest, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 // A doc export whose embedded image comes over Bun's real S3 client from a fake S3.
 

@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, mock, spyOn, test } from 'bun:te
 import { ApiError } from '../../lib/core';
 import { atHome, evictHome, getHomeInTurn, HOME_OPENS_AT_ONCE, shutdownAllHomes } from '../../lib/home/get-home';
 import { Home } from '../../lib/home/home';
-import { eventually, freshUser, getTestContext } from '../setup';
+import { freshUser, getTestContext } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // A relay open queued behind full slots while the shutdown closes the homes. shutdownAllHomes refuses every home for
 // the rest of the process, so this test has a file of its own.
@@ -41,7 +42,7 @@ describe('A relay open that waits for a slot', () => {
         let shutdown: Promise<void>;
         let ended: Promise<number | undefined>;
         try {
-            await eventually(async () => reached.size === HOME_OPENS_AT_ONCE || undefined, 'every slot taken');
+            await eventually(async () => reached.size === HOME_OPENS_AT_ONCE, 'every slot taken');
             ended = getHomeInTurn(queued.id).then(
                 () => undefined,
                 (err) => (err instanceof ApiError ? err.status : undefined),

@@ -19,7 +19,9 @@ import { getHome } from '../../lib/home';
 import { MaildirStore, readMailTotalSize } from '../../lib/mail/maildir-store';
 import { boxDir, makeEml, seedMaildirFolder } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { ensureServer, eventually, freshUser, present, TEST_DATA_DIR } from '../setup';
+import { ensureServer, freshUser } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, present } from '../wait-test-helpers';
 
 // Durability can only be proven by killing the machine, so what these tests pin is the protocol that buys
 // it: the bytes are fsynced before the rename that publishes them, and every directory whose entries the

@@ -17,9 +17,9 @@ import {
     readItems,
     SETTLE_BOUND_MS,
     settlesWithin,
-    waitFor,
 } from '../fault-storage-helpers';
 import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // Failure-injection pass over the write-behind upload queue (docs/SYNC.md, upload-queue.ts):
 // process death mid-drain, corrupted staged bytes, and the orphaned-PUT class — a PUT that
@@ -86,7 +86,7 @@ describe('process death mid-drain', () => {
             ])
             .run();
         await m1.mount.closeDatabase(dataDbId); // enqueues; the kicked drain parks in storage.write
-        await waitFor(() => m1.fault.parkedCount === 1);
+        await eventually(() => m1.fault.parkedCount === 1, 'the PUT to park');
         expect(pendingUploadCount(m1.mount)).toBe(1);
 
         // "Restart": a fresh mount over the same metadata.db/staging/backing store. reconcile must
@@ -297,9 +297,10 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
         // settlement re-enqueues the retained {1,2} bytes; wait for that repair to land and ack
         // before simulating the restart (in a real restart the old process is gone).
         await m1.fault.releaseOldestParked();
-        await waitFor(
+        await eventually(
             async () =>
                 (await countBackingRows(m1.mount, dataDbId, TEST_DIR)) === 2 && pendingUploadCount(m1.mount) === 0,
+            'the repair to land and ack',
         );
 
         // A later restart+reopen converges on the newest synced bytes {1,2}.
@@ -377,10 +378,10 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
 
         // The orphan lands, rolling the object back to v1; its settlement re-stages the retained v2.
         await fault.releaseOldestParked();
-        await waitFor(async () => {
+        await eventually(async () => {
             const object = mount.storage.read(key);
             return (await object.exists()) && (await object.text()) === 'v2';
-        });
+        }, 'the re-staged v2 to land');
         expect(await mount.storage.read(key).text()).toBe('v2');
     });
 
@@ -412,7 +413,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
         // The orphan lands after the delete, resurrecting the object; its settlement re-issues
         // the delete (fire-and-forget), so poll — deleted bytes must not survive in the bucket.
         await fault.releaseOldestParked();
-        await waitFor(async () => !(await fault.exists(key)));
+        await eventually(async () => !(await fault.exists(key)), 'the re-issued delete');
         expect(await fault.exists(key)).toBe(false);
     });
 
@@ -446,7 +447,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
 
         // The orphan lands after the delete; its settlement must re-issue the delete.
         await fault.releaseOldestParked();
-        await waitFor(async () => !(await fault.exists(key)));
+        await eventually(async () => !(await fault.exists(key)), 'the re-issued delete');
         expect(await fault.exists(key)).toBe(false);
     });
 });
@@ -505,7 +506,7 @@ describe('supersede while a PUT is in flight (no timeout involved)', () => {
         fault.parkWrites = true;
         managed.db.insert(docSchema.items).values({ id: 1, data: 'a' }).run();
         await managed.flush();
-        await waitFor(() => fault.parkedCount === 1);
+        await eventually(() => fault.parkedCount === 1, 'the PUT to park');
 
         // Newer bytes {1,2} supersede the row while {1} is mid-PUT.
         managed.db.insert(docSchema.items).values({ id: 2, data: 'b' }).run();

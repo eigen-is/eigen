@@ -72,14 +72,11 @@ import {
     createTeam,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     freshUser,
     getTestContext,
     openMetadataFile,
-    present,
-    TEST_DATA_DIR,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 import {
     ageMountToV9,
     ageNotificationsToV2,
@@ -88,6 +85,7 @@ import {
     share,
     sharesIn,
 } from '../update-pass-test-helpers';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 // ./eigen restore as the launcher runs it: `restore <archive> --stage` as uid 1000 while Eigen runs, on the data
 // root the API uses, then `restore --swap` as root in the install folder with Eigen stopped. Both run here as
@@ -1361,7 +1359,7 @@ describe('restore --check-data, which a rollback runs first with the build it go
                 `Database.prototype.query = function (sql) { if (sql === 'PRAGMA quick_check' && resolve(this.filename) === ${JSON.stringify(users)}) writeFileSync(${JSON.stringify(marker)}, ''); return query.call(this, sql); };`,
             ],
         });
-        await eventually(async () => existsSync(marker) || undefined, 'the check to reach users3.db');
+        await eventually(async () => existsSync(marker), 'the check to reach users3.db');
         expect(await lock.release()).toBe(0);
         const checked = await checking;
         expect(checked.stderr).toBe('');

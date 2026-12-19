@@ -5,7 +5,8 @@ import { getHome } from '../../lib/home';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, getTestContext } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const FROM = Math.floor(Date.parse('2030-01-01T00:00:00Z') / 1000);
 const TO = Math.floor(Date.parse('2030-03-01T00:00:00Z') / 1000);

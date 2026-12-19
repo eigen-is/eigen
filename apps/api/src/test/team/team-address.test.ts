@@ -12,7 +12,8 @@ import { getTeamAddress, getTeamAliases } from '../../lib/team/team-address';
 import { addressOwner } from '../../lib/user/address-owner';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext } from '../setup';
-import { addMember, assertJson, authedRequest, createTeam, freshAddress, getTestContext, present } from '../setup';
+import { addMember, assertJson, authedRequest, createTeam, freshAddress, getTestContext } from '../setup';
+import { present } from '../wait-test-helpers';
 
 // An org admin gives a team one address on the mail domain, open to anyone unless it is internal only.
 describe("A team's mail address", () => {

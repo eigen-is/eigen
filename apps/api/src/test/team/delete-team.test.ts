@@ -29,13 +29,12 @@ import {
     authedRequest,
     createTeam,
     driveUpload,
-    eventually,
     getTestContext,
     openMetadataFile,
-    present,
-    TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, present } from '../wait-test-helpers';
 
 describe('Delete team', () => {
     const backing = join(TEST_DATA_DIR, 'delete-team-s3-backing');

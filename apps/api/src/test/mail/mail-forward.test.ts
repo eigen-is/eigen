@@ -3,7 +3,8 @@ import type { Email, EmailDraft } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
 import { cleanMailInProcess, mailboxRows } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, findOrFail, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
+import { assertJson, authedRequest, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 cleanMailInProcess();
 

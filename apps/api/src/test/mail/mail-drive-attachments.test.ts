@@ -11,11 +11,10 @@ import {
     drivePost,
     drivePut,
     driveUpload,
-    findOrFail,
     getTestContext,
-    present,
     setMaxUploadSizeMB,
 } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 async function attachFromDrive(
     sessionToken: string,

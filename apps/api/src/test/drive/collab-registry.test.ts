@@ -4,9 +4,9 @@ import { teamOwnerId } from '@workspace/lib/types';
 import { CollabDocument } from '../../lib/collab/collab-document';
 import { ApiError } from '../../lib/core/errors';
 import { getSyntheticTeamUser, TeamHome } from '../../lib/home/team-home';
-import { waitFor } from '../fault-storage-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { getTestContext } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // Each test builds a team Home of its own, with one document on a team mount.
 const homeDirs: string[] = [];
@@ -60,7 +60,7 @@ describe('collab documents at Home teardown', () => {
                 }),
         );
         const opening = home.drive.getCollabDocument(mountId, docId).catch(() => {});
-        await waitFor(() => failLoad !== undefined);
+        await eventually(() => failLoad !== undefined, 'the load to start');
         const errors = spyOn(console, 'error');
         try {
             const shutdown = home.close();

@@ -9,7 +9,8 @@ import { getServerSettings, updateServerSettings } from '../../lib/config/server
 import * as mailer from '../../lib/mailer/mailer';
 import { getUserByEmail } from '../../lib/user';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, eventually, extractSessionToken, getTestContext, present } from '../setup';
+import { assertJson, authedRequest, extractSessionToken, getTestContext } from '../setup';
+import { eventually, present } from '../wait-test-helpers';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const PASSWORD = 'testpassword123';

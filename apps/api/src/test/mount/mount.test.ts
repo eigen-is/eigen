@@ -38,11 +38,12 @@ import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
 import { replaceContainerDataDb, snapshotContainerDataDb } from '../../lib/versioning/snapshot';
 import { SNAPSHOT_NAME_FORMAT } from '../../lib/versioning/timestamp';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
-import { createGetLocalDatabase, FaultStorage, openMountMetadata, waitFor } from '../fault-storage-helpers';
+import { createGetLocalDatabase, FaultStorage, openMountMetadata } from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR, withFailingWrite } from '../mount-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
-import { present, TEST_DATA_DIR } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, present } from '../wait-test-helpers';
 
 const TEST_DIR = join(TEST_DATA_DIR, 'mount');
 const OWNER_ID = 'test-owner-id';
@@ -3085,7 +3086,7 @@ describe('trash/restore content reindex', () => {
         };
         await mount.restorePath(containerId);
         // Without the kick nothing drives the queue again, and the extract never runs.
-        const ran = await waitFor(() => kicked).then(
+        const ran = await eventually(() => kicked, 'the reindex kick').then(
             () => true,
             () => false,
         );

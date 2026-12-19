@@ -29,14 +29,13 @@ import {
     driveRestore,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
     listenOnPort,
     stopListening,
 } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 // Opens are recorded after the response, so a test that expects no row first waits for a later open's row.
 
@@ -146,7 +145,7 @@ async function storedIds(user: TestUser): Promise<string[]> {
 }
 
 function waitForRow(user: TestUser, path: DrivePath): Promise<true> {
-    return eventually(async () => ((await storedIds(user)).includes(path.id) ? true : undefined), 'the row');
+    return eventually(async () => (await storedIds(user)).includes(path.id), 'the row');
 }
 
 // Every open before this one has been written once this open's own row is there.
@@ -334,7 +333,7 @@ describe('Recent records an open', () => {
         });
         const errors = spyOn(console, 'error').mockImplementation(() => {});
         await openInEditor(viewer, file);
-        await eventually(async () => (errors.mock.calls.length > 0 ? true : undefined), 'the logged failure');
+        await eventually(async () => errors.mock.calls.length > 0, 'the logged failure');
         expect(errors).toHaveBeenCalledWith(expect.stringContaining('recent:'), expect.anything());
         expect(await storedIds(viewer)).not.toContain(file.id);
     });
@@ -378,7 +377,7 @@ describe('Recent records an open', () => {
         });
         const errors = spyOn(console, 'error').mockImplementation(() => {});
         await openInEditor(viewer, file);
-        await eventually(async () => (errors.mock.calls.length > 0 ? true : undefined), 'the logged failure');
+        await eventually(async () => errors.mock.calls.length > 0, 'the logged failure');
         expect(errors).toHaveBeenCalledWith(
             expect.stringContaining(`drive:recent-open to ${viewer.id}`),
             expect.anything(),

@@ -16,9 +16,9 @@ import {
     freshAddress,
     freshUser,
     getTestContext,
-    present,
 } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
+import { present } from '../wait-test-helpers';
 
 // A team's row stands in for the route that sets an address, so each case starts from the table as it would be.
 function giveTeam(address: string, teamId: string, internalOnly = false): void {

@@ -18,6 +18,7 @@ import { openPackage, optional } from '../../../lib/ooxml/opc';
 import { PIXEL_PNG } from '../../fixtures/pptx';
 import type { FixtureSheet } from '../../fixtures/xlsx';
 import { OFFICE_COLORS, xlsxFixture } from '../../fixtures/xlsx';
+import { present } from '../../wait-test-helpers';
 
 // A sheet's drawing: each chart anchored on a worksheet a SheetChart over the cells Excel draws it over, its refs by
 // sheet id or its caches inline, and a chart sheet a tab of its own holding its chart.
@@ -336,12 +337,10 @@ describe('a worksheet chart', () => {
             }),
             IMPORT_MESSAGES.xlsx,
         );
-        const drawing = readSheetDrawing(
-            pkg,
-            pkg.part('xl/worksheets/sheet1.xml'),
-            pkg.relationships('xl/worksheets/sheet1.xml'),
+        const drawing = present(
+            readSheetDrawing(pkg, pkg.part('xl/worksheets/sheet1.xml'), pkg.relationships('xl/worksheets/sheet1.xml')),
+            'the drawing',
         );
-        if (!drawing) throw new Error('no drawing');
         const sheet: SheetContent = {
             id: 'sheet-0',
             fields: { name: 'Data', order: 'a0' },
