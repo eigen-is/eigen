@@ -25,6 +25,7 @@ import { Styles } from '../../../lib/import/doc/styles';
 import * as tables from '../../../lib/import/doc/tables';
 import { MAX_MERGED_ROWS, MAX_TABLE_DEPTH } from '../../../lib/import/doc/tables';
 import { PICTURE_NOT_IMPORTED } from '../../../lib/import/image-types';
+import { IMPORT_MESSAGES } from '../../../lib/import/messages';
 import { CHARS_PER_UNIT } from '../../../lib/ooxml/budget';
 import { C_NS, M_NS, parseOoxml } from '../../../lib/ooxml/ooxml';
 import { CHART_NOT_IMPORTED, chartCost } from '../../../lib/ooxml/ooxml-chart';
@@ -90,7 +91,7 @@ const texts = (json: JSONContent) => nodesOfType(json, 'text').map((node) => nod
 // Each note's text, in document order.
 const notes = (json: JSONContent) => nodesOfType(json, 'footnote').map((note) => texts(note).join(''));
 
-const TOO_LARGE = { status: 413, message: 'This document is too large to import' };
+const TOO_LARGE = { status: 413, message: IMPORT_MESSAGES.docx.tooLarge };
 
 // The stories a read builds blocks of, the body's and each note's, counted up to MAX_STORIES, so a read that builds a
 // note again for each reference fails at once.
@@ -202,7 +203,7 @@ describe('XML budget', () => {
         const parses = spyOn(xml, 'parseXml');
         spies.push(reads, parses);
         const error = await rejection(() => docxToPmJson(Buffer.from(docx)));
-        expect([error.status, error.message]).toEqual([413, 'This document is too large to import']);
+        expect(error).toMatchObject(TOO_LARGE);
         // The package's structure was read through the spies; the body was not.
         expect(parses).toHaveBeenCalled();
         expect(reads.mock.calls.map(([name]) => name)).not.toContain('word/document.xml');
@@ -215,7 +216,7 @@ describe('XML budget', () => {
         const parses = spyOn(xml, 'parseXml');
         spies.push(parses);
         const error = await rejection(() => docxToPmJson(Buffer.from(docx)));
-        expect([error.status, error.message]).toEqual([413, 'This document is too large to import']);
+        expect(error).toMatchObject(TOO_LARGE);
         expect(Math.max(...parses.mock.calls.map(([input]) => input.length))).toBeLessThan(1024 * 1024);
     });
 
@@ -223,20 +224,20 @@ describe('XML budget', () => {
         const error = await rejection(() =>
             importDocxBody(paragraph(run('Body')), { fontTable: padding(MAX_PACKAGE_XML_BYTES) }),
         );
-        expect([error.status, error.message]).toEqual([413, 'This document is too large to import']);
+        expect(error).toMatchObject(TOO_LARGE);
     });
 
     test('a styles.xml past the tag budget is 413', async () => {
         const error = await rejection(() =>
             importDocxBody(paragraph(run('Body')), { styles: '<w:style/>'.repeat(MAX_PACKAGE_XML_TAGS) }),
         );
-        expect([error.status, error.message]).toEqual([413, 'This document is too large to import']);
+        expect(error).toMatchObject(TOO_LARGE);
     });
 
     test('the budget counts the parts together', async () => {
         const half = padding(MAX_PACKAGE_XML_BYTES / 2);
         const error = await rejection(() => importDocxBody(`${paragraph(run('Body'))}${half}`, { styles: half }));
-        expect([error.status, error.message]).toEqual([413, 'This document is too large to import']);
+        expect(error).toMatchObject(TOO_LARGE);
     });
 
     test('a 23 MB webSettings.xml beside a small body imports: the reader never parses it', async () => {
@@ -329,7 +330,7 @@ describe('XML budget', () => {
                 smartArtData(padding(MAX_PACKAGE_XML_BYTES)),
             ),
         );
-        expect([error.status, error.message]).toEqual([413, 'This document is too large to import']);
+        expect(error).toMatchObject(TOO_LARGE);
     });
 
     test('a chart past the tag budget is 413', async () => {
@@ -342,7 +343,7 @@ describe('XML budget', () => {
                 ]),
             ),
         );
-        expect([error.status, error.message]).toEqual([413, 'This document is too large to import']);
+        expect(error).toMatchObject(TOO_LARGE);
     });
 
     // A cache declares its points in one tag, so a chart is charged them before it is read. Each chart past the
@@ -468,7 +469,7 @@ describe('text pieces', () => {
     ])('Latin and Arabic alternating in %s past the piece cap are 413', async (_, body) => {
         const styles = '<w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/></w:style>';
         const result = measuredImport(await buildDocxWithBody(body, { styles }));
-        expect([result.status, result.message]).toEqual([413, 'This document is too large to import']);
+        expect(result).toMatchObject(TOO_LARGE);
         expect(result.rssGrowth).toBeLessThan(256 * MB);
     });
 
@@ -478,7 +479,7 @@ describe('text pieces', () => {
         const body = paragraph(`<w:hyperlink r:id="rId9">${run('aب'.repeat(MAX_DOCX_PIECES), rich)}</w:hyperlink>`);
         const rels = `<Relationship Id="rId9" Type="${HYPERLINK}" Target="https://example.com" TargetMode="External"/>`;
         const result = measuredImport(await buildDocxWithBody(body, { rels }), 'transform');
-        expect([result.status, result.message]).toEqual([413, 'This document is too large to import']);
+        expect(result).toMatchObject(TOO_LARGE);
         expect(result.rssGrowth).toBeLessThan(256 * MB);
     });
 
@@ -505,7 +506,7 @@ describe('output budget', () => {
         expect(at.json.content).toHaveLength(MAX_DOCX_WEIGHT);
         const past = await buildDocxWithBody('<w:p/>'.repeat(MAX_DOCX_WEIGHT + 1));
         const error = await rejection(() => docxToPmJson(Buffer.from(past)));
-        expect([error.status, error.message]).toEqual([413, 'This document is too large to import']);
+        expect(error).toMatchObject(TOO_LARGE);
     });
 
     // A tab in a link with eight looks is a text node and nine marks; 360,000 of them took 4.4 GB.
@@ -514,7 +515,7 @@ describe('output budget', () => {
             rels: linkTo('https://example.com'),
         });
         const result = measuredImport(docx, 'transform');
-        expect([result.status, result.message]).toEqual([413, 'This document is too large to import']);
+        expect(result).toMatchObject(TOO_LARGE);
         expect(result.rssGrowth).toBeLessThan(128 * MB);
     });
 
@@ -526,7 +527,7 @@ describe('output budget', () => {
         const past = measuredImport(
             await buildDocxWithBody(`${paragraph(run('a'.repeat(half)))}${paragraph(run('a'.repeat(half + 1)))}`),
         );
-        expect([past.status, past.message]).toEqual([413, 'This document is too large to import']);
+        expect(past).toMatchObject(TOO_LARGE);
     });
 
     // The update spells a link's href out for every text node it marks, so its characters count as text too.
@@ -534,7 +535,7 @@ describe('output budget', () => {
         const href = `https://example.com/${'x'.repeat(1024 * 1024)}`;
         const body = paragraph(`<w:hyperlink r:id="rId9">${run('Link')}</w:hyperlink>`).repeat(70);
         const result = measuredImport(await buildDocxWithBody(body, { rels: linkTo(href) }));
-        expect([result.status, result.message]).toEqual([413, 'This document is too large to import']);
+        expect(result).toMatchObject(TOO_LARGE);
         expect(result.rssGrowth).toBeLessThan(256 * MB);
     });
 
@@ -542,7 +543,7 @@ describe('output budget', () => {
     test('a long href weighs by its length', async () => {
         const href = `https://example.com/${'x'.repeat(16 * 1024)}`;
         const result = measuredImport(await buildDocxWithBody(linked(10_000), { rels: linkTo(href) }), 'transform');
-        expect([result.status, result.message]).toEqual([413, 'This document is too large to import']);
+        expect(result).toMatchObject(TOO_LARGE);
         expect(result.rssGrowth).toBeLessThan(128 * MB);
     });
 
@@ -553,7 +554,7 @@ describe('output budget', () => {
         const writes = spyOn(math, 'writeMathml');
         try {
             const error = await rejection(() => docxToPmJson(Buffer.from(docx)));
-            expect([error.status, error.message]).toEqual([413, 'This document is too large to import']);
+            expect(error).toMatchObject(TOO_LARGE);
             const written = writes.mock.results.map(({ value }) => String(value).length);
             expect(written.reduce((sum, length) => sum + length, 0)).toBeLessThanOrEqual(
                 MAX_DOCX_WEIGHT * CHARS_PER_UNIT + Math.max(...written),
@@ -648,7 +649,7 @@ describe("the editor's TableMap", () => {
         const grid = `<w:tblGrid>${'<w:gridCol w:w="100"/>'.repeat(63)}</w:tblGrid>`;
         const row = '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="63"/></w:tcPr><w:p/></w:tc></w:tr>';
         const result = measuredImport(await buildDocxWithBody(`<w:tbl>${grid}${row.repeat(39_000)}</w:tbl>`));
-        expect([result.status, result.message]).toEqual([413, 'This document is too large to import']);
+        expect(result).toMatchObject(TOO_LARGE);
     });
 });
 
@@ -1012,7 +1013,7 @@ describe('structure', () => {
     test('a paragraph past the inline node cap is 413 through the Yjs update', async () => {
         const body = paragraph(`<w:r>${'<w:tab/><w:br/>'.repeat(MAX_INLINE_NODES / 2 + 1)}</w:r>`);
         const result = measuredImport(await buildDocxWithBody(body), 'transform');
-        expect([result.status, result.message]).toEqual([413, 'This document is too large to import']);
+        expect(result).toMatchObject(TOO_LARGE);
     });
 
     test('a paragraph at the inline node cap imports', async () => {
@@ -1307,10 +1308,7 @@ describe.skipIf(!runSlow)('an honest document just under the budget', () => {
             },
             { ...TRANSFORM_LIMITS.import, priority: 'foreground' },
         );
-        expect(response.ok ? undefined : [response.error.status, response.error.message]).toEqual([
-            413,
-            'This document is too large to import',
-        ]);
+        expect(response).toMatchObject({ ok: false, error: TOO_LARGE });
     });
 
     test('imports within 1 GB of peak RSS and 10 s of CPU', async () => {
@@ -1320,8 +1318,8 @@ describe.skipIf(!runSlow)('an honest document just under the budget', () => {
         expect(result.cpuMs).toBeLessThan(10_000);
     });
 
-    // Word's spelling marks and language tags: 17 elements a paragraph, few of them the document's. The peak swings from
-    // 0.7 to 1.1 GB between runs, as the collector runs when it likes.
+    // Word's spelling marks and language tags: 17 elements a paragraph, few of them the document's. The bound leaves room
+    // for the collector, which runs when it likes.
     test('paragraphs of 17 tags each just under the budgets import within 1.25 GB of peak RSS', async () => {
         const lang = '<w:rPr><w:lang w:val="en-US"/></w:rPr>';
         // A paragraph and its text weigh two.
@@ -1360,7 +1358,7 @@ describe.skipIf(!runSlow || !limitsDataSegment)('a document past the memory of t
             } as const;
             const error = await rejectionOf(runImportToDocumentUpdate(job, docx, {}));
             expect(error).toBeInstanceOf(ApiError);
-            expect(error).toMatchObject({ status: 413, message: 'This document is too large to import' });
+            expect(error).toMatchObject(TOO_LARGE);
             const line = logSpy.mock.calls
                 .map((args) => String(args[0]))
                 .find((logged) => logged.includes('[transform] job=') && logged.includes('format=docx'));
@@ -1391,9 +1389,6 @@ describe.skipIf(!runSlow)('the Yjs conversion in the Worker', () => {
             },
             { ...TRANSFORM_LIMITS.import, priority: 'foreground' },
         );
-        expect(response.ok ? undefined : [response.error.status, response.error.message]).toEqual([
-            413,
-            'This document is too large to import',
-        ]);
+        expect(response).toMatchObject({ ok: false, error: TOO_LARGE });
     });
 });

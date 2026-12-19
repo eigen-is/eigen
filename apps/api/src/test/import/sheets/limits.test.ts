@@ -3,6 +3,7 @@ import { MOST_TEXT } from '@workspace/formula/text';
 import { columnIndexToLabel, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { loadBook } from '@workspace/sheet/engine';
+import { IMPORT_MESSAGES } from '../../../lib/import/messages';
 import { readXlsx } from '../../../lib/import/sheets/from-xlsx';
 import { MAX_CELLS, MAX_TEXT } from '../../../lib/import/sheets/limits';
 import { build, deflated } from '../../fixtures/raw-zip';
@@ -159,7 +160,7 @@ function measuredImport(file: Buffer): Measured {
     return JSON.parse(child.stdout.toString());
 }
 
-const TOO_LARGE = { status: 413, message: 'This spreadsheet is too large to import' };
+const TOO_LARGE = { status: 413, message: IMPORT_MESSAGES.xlsx.tooLarge };
 const TOO_MANY_CELLS = { status: 413, message: 'Spreadsheet has too many cells' };
 const TOO_MUCH_TEXT = { status: 413, message: 'This spreadsheet holds more text than Eigen can open' };
 const INVALID = { status: 400, message: 'Not a valid xlsx file' };
