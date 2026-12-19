@@ -27,12 +27,10 @@ async function serverSave(params: SaveParams): Promise<EditorSaveResult> {
     return answer;
 }
 function holdSaves() {
-    let release = () => {};
-    server.held = new Promise((resolve) => {
-        release = resolve;
-    });
+    const { promise, resolve } = Promise.withResolvers<void>();
+    server.held = promise;
     return async () => {
-        await act(async () => release());
+        await act(async () => resolve());
     };
 }
 const { useMutation } = await import('@tanstack/react-query');
@@ -104,7 +102,7 @@ async function openEditor(content = 'first draft') {
             button(name).click();
         });
         // Radix gives the focus back to the page from the next task on.
-        await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+        await act(() => new Promise((resolve) => setTimeout(resolve)));
     };
     const pressModS = async () => {
         await act(async () => {
@@ -232,7 +230,7 @@ test('Cancel on unsaved edits asks, Keep editing puts the caret back in the text
     expect(asking()).toBe(true);
     await editor.click('Keep editing');
     expect(asking()).toBe(false);
-    expect(document.activeElement === editor.text()).toBe(true);
+    expect(document.activeElement).toBe(editor.text());
     expect(editor.done).not.toHaveBeenCalled();
 
     await editor.click('Cancel');

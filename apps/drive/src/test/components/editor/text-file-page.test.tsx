@@ -2,6 +2,7 @@
 // raw text like a .txt, its frontmatter read as YAML rather than as a heading. A later read that fails leaves the open
 // file where it is.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -75,24 +76,19 @@ async function editFile(name: string) {
     if (!edit) throw new Error('no Edit button');
     await act(async () => edit.click());
     // The editor loads on first use.
-    for (let tries = 0; tries < 50 && !document.querySelector('[contenteditable="true"]'); tries++) {
-        await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
-    }
+    await waitUntil(() => document.querySelector('.cm-content') !== null, 'the code editor');
 }
 
 test('Edit on a text file puts the focus in the code editor', async () => {
     content = { content: 'first draft', etag: '"opened"' };
     await editFile('notes.txt');
-    const text = document.querySelector('.cm-content');
-    expect(text).not.toBeNull();
-    expect(document.activeElement === text).toBe(true);
+    expect(document.activeElement).toBe(document.querySelector('.cm-content'));
 });
 
 test('Edit on a Markdown file opens its raw text, frontmatter included, in the code editor', async () => {
     content = { content: '---\ntitle: Notes\n---\n# Notes', etag: '"opened"' };
     await editFile('notes.md');
     const text = document.querySelector('.cm-content');
-    expect(document.activeElement === text).toBe(true);
     expect([...(text?.querySelectorAll('.cm-line') ?? [])].map((line) => line.textContent)).toEqual([
         '---',
         'title: Notes',

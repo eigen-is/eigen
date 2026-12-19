@@ -82,7 +82,7 @@ async function setup(content: JSONContent[] = DOC, extensions: Extensions = []) 
     const yA = new Y.Doc();
     const yB = new Y.Doc();
     // While held, each tab's updates wait, as two tabs' edits cross on the wire.
-    const link = { held: false, queue: [] as (() => void)[] };
+    const link: { held: boolean; queue: (() => void)[] } = { held: false, queue: [] };
     const send = (to: InstanceType<typeof Y.Doc>) => (update: Uint8Array, origin: unknown) => {
         if (origin === 'peer') return;
         if (link.held) link.queue.push(() => Y.applyUpdate(to, update, 'peer'));

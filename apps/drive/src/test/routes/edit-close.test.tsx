@@ -35,7 +35,7 @@ const breadcrumb: { data: DrivePath[] } = { data: [] };
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realDrive = { ...(await import('@workspace/lib/drive')) };
-const realEditor = { ...(await import('../../components/editor/text-file-page')) };
+const realTextFilePage = { ...(await import('../../components/editor/text-file-page')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
@@ -45,7 +45,7 @@ mock.module('@workspace/lib/drive', () => ({
 }));
 // The viewer is tested on its own; here it is the Close button the route hands its onClose to.
 mock.module('../../components/editor/text-file-page', () => ({
-    ...realEditor,
+    ...realTextFilePage,
     TextFilePage: ({ onClose }: { onClose: () => void }) => (
         <button type="button" onClick={onClose}>
             Close
@@ -55,7 +55,7 @@ mock.module('../../components/editor/text-file-page', () => ({
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/drive', () => realDrive);
-    mock.module('../../components/editor/text-file-page', () => realEditor);
+    mock.module('../../components/editor/text-file-page', () => realTextFilePage);
 });
 
 const { AppError } = await import('@workspace/lib/api-error');
