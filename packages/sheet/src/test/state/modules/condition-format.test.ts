@@ -34,7 +34,6 @@ function ctxWithRules(): SheetsContext {
                 ranges: [{ row: [0, 3], column: [0, 3] }],
                 look: { bg: '#ff0000' },
                 conditionName: 'greaterThan',
-                conditionRange: [],
                 conditionValue: ['0'],
             },
         ]);
@@ -104,7 +103,6 @@ function painted(formula: string, ranges: SingleRange[]): string[] {
             ranges,
             look: { bg: '#ff0000' },
             conditionName: 'formula',
-            conditionRange: [],
             conditionValue: [keyAt(formula, ranges[0], ctx.sheets)],
         },
     ]);
