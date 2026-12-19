@@ -31,7 +31,7 @@ Choose **Top and bottom** in the panel. Under **Format cells if**, pick **Top**,
 
 ## Shade cells by value
 
-- **Color scale** shades the cells with a gradient, from a color for the lowest value to one for the highest. **Reverse** swaps them. Under **Minpoint**, **Midpoint** and **Maxpoint**, choose where each color stands: at the lowest or highest value, or at a **Number**, **Percent** or **Percentile** you enter. A **Midpoint** of **None** leaves out the middle color.
+- **Color scale** shades the cells with a gradient, from a color for the lowest value to one for the highest. **Reverse** swaps them. Under **Minpoint**, **Midpoint** and **Maxpoint**, choose where each color stands: at **Min value** or **Max value**, or at a **Number**, **Percent** or **Percentile** you enter. A **Midpoint** of **None** leaves out the middle color.
 - **Data bar** draws a bar inside each cell that grows with its value.
 
 Click a ready set of colors, or pick each color yourself.

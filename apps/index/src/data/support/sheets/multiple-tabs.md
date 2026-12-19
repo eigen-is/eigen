@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, tabs, sheets-tabs, rename, reorder]
 related: [sheets/create-and-edit]
 order: 100
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 A spreadsheet can hold as many sheets as you need, each with its own tab along the bottom of the editor. Add, rename, reorder, and color them to keep your data organized.
@@ -20,7 +20,7 @@ Click a tab to switch to that sheet. To see all sheets at once, click the grid i
 
 Double-click a tab, type the new name, and press **Enter**. Press **Esc** to keep the old name. If Sheets refuses a name, for example one another tab already has, it keeps the old name and says why.
 
-Formulas that name the sheet follow the new name. Links to it and drop-down lists that take their options from it do not. Edit the link, or open the rule in **Data → Data validation**, and pick the cells again.
+Formulas, links, and drop-down lists that name the sheet follow the new name.
 
 ## The tab menu
 

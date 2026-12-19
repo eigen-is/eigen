@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, data-validation, dropdown, rules]
 related: [sheets/enter-and-edit-data, sheets/conditional-formatting]
 order: 50
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 Data validation controls what goes into a cell. Add a drop-down so people pick from a fixed set of options, or a rule that checks a number, a date, or a piece of text.
@@ -17,11 +17,14 @@ You make and change rules in a panel beside the grid.
 1. Select the cells.
 2. Open **Data → Data validation**. If the cells already have a rule, the panel shows the list of rules: click **Add rule** (the plus) at the top.
 3. Under **Criteria**, keep **Drop-down**. If the cells already hold values, those are filled in as the options.
-4. Type one option per line. Press **Enter** or click **Add another item** for the next one, or paste a list. To use the values in other cells, choose **Drop-down (from a range)** instead, click in **Options from range**, and select them on the grid.
-5. Tick **Allow multiple selections** if people may pick more than one option.
-6. Click **Done**.
+4. Type one option per line. Press **Enter** or click **Add another item** for the next one, or paste a list. A list holds up to 1,000 options. To use the values in other cells, choose **Drop-down (from a range)** instead, click in **Options from range**, and select them on the grid.
+5. To give an option a color, click the circle at its left and pick one. **No color** takes it off.
+6. Tick **Allow multiple selections** if people may pick more than one option. An option can't contain a comma then.
+7. Click **Done**.
 
-The cell shows a small arrow at its right edge. Click it to open the list.
+The cell shows a small arrow at its right edge. Click it to open the list. Once an option has a color, the cells show their values as colored pills, and an option without a color shows gray.
+
+A list from a range follows its cells, as a formula does, when you rename their sheet, insert or delete rows and columns, or move the cells.
 
 ## Add a rule
 

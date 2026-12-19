@@ -361,4 +361,4 @@ Opportunistic: fix when touching the area. None of it is worth scheduling on its
 
 Product changes nobody is blocked on, which wait for a trigger.
 
-- [ ] **Colored drop-down options and richer conditional formats in the editor**: the stored rules hold an option's `color`, a highlight's bold, italic, underline and strike, scale stops at a number, a percent or a percentile, and `stop` (`DataValidationRule` and `RuleLook` in `packages/lib/src/sheets/types.ts`), and the xlsx import fills them, but the grid draws only a rule's text and fill colors and no option chips, and the rules panel has no field for any of them. Draw the chips and the look's bold, italic, underline and strike on the canvas and in the HTML export, and give the panel their fields. **M**
+- [ ] **The drop-down menu shows each option's color**: a typed list with a colored option paints its cells as pills (`cellPills`), but the menu a cell opens (`DropdownList` in `packages/sheet/src/components/DataValidation/`) lists the options as plain text. Give each item the pill's look. The xlsx export drops the colors, a row of [§ xlsx round-trip fidelity](#xlsx-round-trip-fidelity). **S**

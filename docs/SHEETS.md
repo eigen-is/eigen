@@ -497,7 +497,7 @@ No op carries a value a formula computed. An input holds what a person typed, an
 
 ## What we could add next
 
-- A drop-down's options could have a color each, and a conditional format could set bold or stop the rules after it ([SHEETS-TODO.md § After 1.0](SHEETS-TODO.md#after-10)).
+- A drop-down's menu could show each option's color, as its cells do ([SHEETS-TODO.md § After 1.0](SHEETS-TODO.md#after-10)).
 - The server could fold the log while tabs are connected, so a sheet that is always open still opens fast ([SHEETS-TODO.md § Sync and undo](SHEETS-TODO.md#sync-and-undo)).
 - A large paste or series could travel as an op that names its source block, so it needs no 16 MB batch ([SHEETS-TODO.md § Performance](SHEETS-TODO.md#performance)).
 

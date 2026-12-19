@@ -9,14 +9,21 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Rules panel in Sheets** — **Format → Conditional formatting** and **Data → Data validation** open a panel beside the grid with every rule on the sheet. Drag on the grid to set a rule's range. The cells show a conditional format while you edit it
 - **Changing conditional formats in Sheets** — click a rule to edit it, also one from an Excel file, and move rules up or down. The top rule wins
 - **Formulas in conditional formatting** — color cells by a formula of your own, such as `=$A1>10`
-- **Drop-down lists in Sheets** — a new drop-down list starts with the values its cells already hold, and each option has its own line
+- **Text style in conditional formatting** — a rule can make text bold, italic, underlined or struck through, and **Stop if true** keeps the rules below it off its cells. A color scale's colors can stand at a number, a percent or a percentile
+- **Drop-down lists in Sheets** — a new drop-down list starts with the values its cells already hold, and each option has its own line. Give an option a color, and its cells show it as a colored pill
 - **Cells that don't fit a rule** — while you edit a data validation rule in Sheets, the panel counts the cells that break it. **Show** takes you to the next one
+
+### Changed
+
+- **Spreadsheets after the update** — a spreadsheet converts to a new format once someone opens it. After a downgrade, an older Eigen shows it as unreadable. A recent edit that changed a rule or a link can be lost, also when you restore an older version
+- **Number rules in Sheets** — data validation's **Criteria** has no **Decimal number** any more. Such a rule becomes a **Number** rule, which accepts whole numbers too, as Excel's does
 
 ### Fixed
 
 - **Typing after a link** — wherever you format text, such as in Docs, Mail, Stickies and Drive's Markdown editor, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
 - **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before
 - **Linking to cells in Sheets** — picking the range for a link only selects cells. It no longer ticks a tick box or opens a drop-down list on the way
+- **Renamed and moved cells in Sheets** — a drop-down list that takes its options from cells follows them when you rename their sheet, insert or delete rows and columns, or move them. A link to a sheet or a range follows a rename
 
 ## [0.5.2] - 2026-12-18
 
