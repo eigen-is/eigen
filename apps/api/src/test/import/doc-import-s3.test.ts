@@ -9,11 +9,19 @@ import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount } from '../fault-storage-helpers';
 import { buildGoldenDocx, GOLDEN_DOCX_IMAGE_NAME } from '../fixtures/golden-docx';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, collectSSE, getTestContext, TEST_PNG_BYTES } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    collectSSE,
+    getTestContext,
+    present,
+    TEST_DATA_DIR,
+    TEST_PNG_BYTES,
+} from '../setup';
 
 // A docx import into a doc on an S3 mount: its image goes through Drive into the bucket and reads back from it.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-doc-import-s3-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'doc-import-s3');
 const MOUNT_ID = 'import-s3';
 
 let ctx: TestContext;
@@ -49,14 +57,12 @@ describe('Eigendoc docx import into an S3 mount', () => {
         const { mount, drive } = s3;
         // Uploaded, so the read below comes from the bucket and not from the staged copy.
         await mount.uploadQueue?.drain({ flushNow: true });
-        const mediaFolder = await mount.getChildByName(docPath.id, 'media');
-        const [image] = mediaFolder ? await mount.listFolder(mediaFolder.id) : [];
-        if (!image) throw new Error('media/ holds no picture');
+        const mediaFolder = present(await mount.getChildByName(docPath.id, 'media'), 'the media folder');
+        const image = present((await mount.listFolder(mediaFolder.id))[0], 'a picture in media/');
         expect(image.name).toMatch(GOLDEN_DOCX_IMAGE_NAME);
         const key = await mount.getStorageKey(image.id);
         const before = s3.fake.gets.get(key) ?? 0;
-        const file = await mount.readFile(image.id);
-        if (!file) throw new Error(`${image.name} unreadable`);
+        const file = present(await mount.readFile(image.id), `${image.name} readable`);
         expect(Buffer.from(await file.arrayBuffer())).toEqual(Buffer.from(TEST_PNG_BYTES));
         expect(s3.fake.gets.get(key) ?? 0).toBeGreaterThan(before);
 
