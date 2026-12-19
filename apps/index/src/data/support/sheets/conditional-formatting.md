@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, formatting, conditional formatting, color]
 related: [sheets/format-cells]
 order: 70
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 Conditional formatting colors a cell when its value meets a rule you set. Highlight values above a threshold, pick out duplicates, or shade a range by the spread of its values.
@@ -18,8 +18,10 @@ You make and change rules in a panel beside the grid. The cells show a rule whil
 2. Open **Format → Conditional formatting**. If the cells already have a rule, the panel shows the list of rules: click **Add rule** (the plus) at the top.
 3. Keep **Highlight**, and choose a condition under **Format cells if**, such as **Greater than**, **Text contains**, or **Duplicate value**.
 4. Enter the value to compare with. To compare with another cell, start with `=`, such as `=B1`. Write `=$B$1` to compare every cell with that same cell.
-5. Under **Style**, click a ready style, or pick your own **Text color** and **Fill**.
+5. Under **Style**, click a ready style, or pick your own **Text color** and **Fill**. Turn on **Bold**, **Italic**, **Underline** or **Strikethrough** to change the text too.
 6. Click **Done**.
+
+Tick **Stop if true** to keep the rules below this one in the list from formatting the cells it matches.
 
 To change which cells the rule covers, click in **Apply to range** and drag on the grid, or type the range. Separate several ranges with a comma, such as `B2:B6, D2:D6`.
 
@@ -29,7 +31,7 @@ Choose **Top and bottom** in the panel. Under **Format cells if**, pick **Top**,
 
 ## Shade cells by value
 
-- **Color scale** shades the cells with a gradient, from a color for the lowest value to one for the highest. **Reverse** swaps them.
+- **Color scale** shades the cells with a gradient, from a color for the lowest value to one for the highest. **Reverse** swaps them. Under **Minpoint**, **Midpoint** and **Maxpoint**, choose where each color stands: at the lowest or highest value, or at a **Number**, **Percent** or **Percentile** you enter. A **Midpoint** of **None** leaves out the middle color.
 - **Data bar** draws a bar inside each cell that grows with its value.
 
 Click a ready set of colors, or pick each color yourself.
