@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
-import { getServerConfig } from '../../lib/config/server-config';
+import { teamOwnerId } from '@workspace/lib/types/owner';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
 import { makeSyntheticUser } from '../../lib/user';
@@ -11,7 +12,7 @@ import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, authedRequest, createTestUser, ensureServer, freshUser } from '../setup';
-import { eventually, findOrFail } from '../wait-test-helpers';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 const PASSWORD = 'testpassword123';
 
@@ -101,7 +102,7 @@ describe('an imported organizer', () => {
         await relayed(
             uid,
             { email: olivia.email, ref: testRef(olivia.id) },
-            `team_${getServerConfig()?.defaultTeamId}`,
+            teamOwnerId(present(getPublicConfig().defaultTeamId, 'the default team')),
         );
         expect(await claimed(uid)).toBe(true);
     });
