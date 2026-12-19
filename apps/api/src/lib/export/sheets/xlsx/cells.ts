@@ -5,13 +5,13 @@
 
 import { FUNCTIONS } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
-import { isLegacy, parseStored, printXlsx, quoteSheetName, rangeToA1, toA1, xlsxTree } from '@workspace/formula/text';
+import { isLegacy, parseStored, printXlsx, rangeToA1, toA1, xlsxTree } from '@workspace/formula/text';
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
 import { cellFontSize, columnIndexToLabel, REFERENCE_COLUMN_COUNT, sheetDefaultRowHeight } from '@workspace/lib/sheets';
 import type { CellAttrs, CellContent, LineAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Literal, Sheet } from '@workspace/sheet/engine';
-import { unquoteSheetName, wrapsText } from '@workspace/sheet/engine';
+import { wrapsText } from '@workspace/sheet/engine';
 import { MAX_ZIP_BYTES, zipNeedsZip64 } from '../../../core/zip';
 import type { Lost } from '../../../document/transform/protocol';
 import { SML_NS } from '../../../ooxml/ooxml';
@@ -27,10 +27,8 @@ export type GridContext = {
     styles: StyleRegistry;
     strings: SharedStringTable;
     lost: Lost;
-    // The name a formula writes a sheet under, by the sheet's id, and the sheet a typed name finds, as the editor
-    // finds it: its exact spelling first, then any case.
+    // The name a formula writes a sheet under, by the sheet's id.
     sheetName: (id: string) => string | undefined;
-    findSheet: (name: string) => { id: string } | undefined;
 };
 
 export type Grid = {
@@ -196,30 +194,6 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
 
 function largeFont(look: Look): boolean {
     return cellFontSize(look.fs) > DEFAULT_FONT_SIZE_PT;
-}
-
-// A range's text, such as a list's source or a link's, with its sheet named as the workbook writes it, quoted where
-// Excel would misread it bare. A text that names no sheet, or one no sheet has, stays as it is.
-export function respelled(
-    address: string,
-    { sheetName, findSheet }: Pick<GridContext, 'sheetName' | 'findSheet'>,
-): string {
-    const { prefix, quoted, ref } = splitAtSheet(address);
-    if (prefix === undefined) return address;
-    const name = unquoteSheetName(prefix);
-    const found = findSheet(name);
-    const written = found && sheetName(found.id);
-    if (written === undefined || (written === name && (quoted || quoteSheetName(name) === prefix))) return address;
-    return `${quoteSheetName(written)}!${ref}`;
-}
-
-// A range's text split at its sheet's prefix, quoted or bare. A text with no prefix names no sheet.
-export function splitAtSheet(address: string): { prefix?: string; quoted: boolean; ref: string } {
-    const quoted = address.match(/^('(?:[^']|'')*')!(.+)$/);
-    if (quoted) return { prefix: quoted[1], quoted: true, ref: quoted[2] };
-    const bang = address.lastIndexOf('!');
-    if (bang < 0) return { quoted: false, ref: address };
-    return { prefix: address.slice(0, bang), quoted: false, ref: address.slice(bang + 1) };
 }
 
 // A stored key as Excel reads it at a cell, in the file's spellings, and whether it is a dynamic array formula. Text

@@ -2,7 +2,7 @@
 // after them. A look carries its cell's borders, so one look is one cell format.
 
 import { EIGEN_FONTS } from '@workspace/lib/constants/fonts';
-import type { BorderSide, CellBorderSides, DefaultConditionalFormatRule } from '@workspace/lib/sheets';
+import type { BorderSide, CellBorderSides, RuleLook } from '@workspace/lib/sheets';
 import {
     BORDER_STYLES,
     cellFontName,
@@ -29,7 +29,7 @@ import { HORIZONTAL_ALIGN, isNumericRotation, VERTICAL_ALIGN } from '../cell-sty
 export type StyleRegistry = {
     // The cellXfs index of a cell's look: 0, the workbook's default, for the plain look.
     xf(look: Readonly<CellAttrs>): number;
-    dxf(format: DefaultConditionalFormatRule['format']): number;
+    dxf(look: Readonly<RuleLook>): number;
     xml(): string;
 };
 
@@ -178,14 +178,21 @@ export function styleRegistry(lost: Lost): StyleRegistry {
             xfs.set(key, xfs.size);
             return xfs.size - 1;
         },
-        dxf({ textColor, cellColor }) {
-            const text = argbOf(textColor);
-            const cell = argbOf(cellColor);
+        dxf(look) {
+            const text = argbOf(look.fc);
+            const cell = argbOf(look.bg);
+            const font = [
+                look.bl === 1 ? '<b/>' : '',
+                look.it === 1 ? '<i/>' : '',
+                look.cl === 1 ? '<strike/>' : '',
+                look.un === 1 ? '<u/>' : '',
+                text ? `<color rgb="${text}"/>` : '',
+            ].join('');
             // Excel reads a dxf's solid fill from bgColor, the import from fgColor: both hold it.
             return intern(
                 dxfs,
                 [
-                    text ? `<font><color rgb="${text}"/></font>` : '',
+                    font && `<font>${font}</font>`,
                     cell
                         ? `<fill><patternFill patternType="solid"><fgColor rgb="${cell}"/><bgColor rgb="${cell}"/></patternFill></fill>`
                         : '',

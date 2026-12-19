@@ -6,9 +6,9 @@
 import { isDateFormat } from '@workspace/formula/format';
 import { isHexColor } from '@workspace/lib/constants/colors';
 import { bundledFont } from '@workspace/lib/constants/fonts';
-import type { BorderSide } from '@workspace/lib/sheets';
+import type { BorderSide, RuleLook } from '@workspace/lib/sheets';
 import { BORDER_STYLES, cellFontSize, SHEET_DEFAULT_FONT, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
-import type { CellAttrs, DefaultRuleRecord, RunStyle } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, RunStyle } from '@workspace/lib/sheets/ops';
 import { ApiError } from '../../core/errors';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren } from '../../core/xml';
@@ -144,28 +144,28 @@ export function defaultFontDigitWidth(styleSheet: XmlElement | undefined): numbe
     return maxDigitWidth(value('name'), Number.parseFloat(value('sz') ?? ''));
 }
 
-// What a conditional format paints: its font's color and its fill's.
-export type DxfLook = DefaultRuleRecord['format'];
-
-export function readDxfs(styleSheet: XmlElement | undefined, palette: ThemePalette): DxfLook[] {
+export function readDxfs(styleSheet: XmlElement | undefined, palette: ThemePalette): RuleLook[] {
     const dxfs = styleSheet && xmlChild(styleSheet, SML_NS, 'dxfs');
     return dxfs ? xmlChildren(dxfs, SML_NS, 'dxf').map((dxf) => dxfLook(dxf, palette)) : [];
 }
 
-// A dxf's solid fill names its color in bgColor, as Excel writes it, or in both, as Google Sheets does; a pattern of
-// none is a font-only dxf, and a gradient paints nothing.
-export function dxfLook(dxf: XmlElement | undefined, palette: ThemePalette): DxfLook {
-    const font = dxf && xmlChild(dxf, SML_NS, 'font');
+// What a conditional format paints: its font's color, bold, italic, underline and strike, and its fill. A rule's look
+// turns a key on, never off, so a dxf that turns one off keeps the rest. A dxf's solid fill names its color in
+// bgColor, as Excel writes it, or in both, as Google Sheets does; a pattern of none is a font-only dxf, and a gradient
+// paints nothing.
+export function dxfLook(dxf: XmlElement | undefined, palette: ThemePalette): RuleLook {
+    const { fc, bl, it, un, cl } = fontLook(dxf && xmlChild(dxf, SML_NS, 'font'), palette);
     const fill = dxf && xmlChild(dxf, SML_NS, 'fill');
     const pattern = fill && xmlChild(fill, SML_NS, 'patternFill');
-    const color = (element: XmlElement | undefined, name: string) =>
-        resolveColor(element && xmlChild(element, SML_NS, name), palette);
+    const color = (name: string) => resolveColor(pattern && xmlChild(pattern, SML_NS, name), palette);
+    const bg = pattern && xmlAttr(pattern, '', 'patternType') !== 'none' && (color('fgColor') ?? color('bgColor'));
     return {
-        textColor: color(font, 'color'),
-        cellColor:
-            pattern && xmlAttr(pattern, '', 'patternType') !== 'none'
-                ? (color(pattern, 'fgColor') ?? color(pattern, 'bgColor'))
-                : null,
+        ...(fc && { fc }),
+        ...(bg && { bg }),
+        ...(bl && { bl }),
+        ...(it && { it }),
+        ...(un && { un }),
+        ...(cl && { cl }),
     };
 }
 

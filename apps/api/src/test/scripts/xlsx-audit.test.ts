@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chartSeriesStyle, defaultChartSpec, newChartSpecParts } from '@workspace/lib/charts';
-import type { DataValidationRule } from '@workspace/lib/sheets';
+import type { CellLink, DataValidationRule } from '@workspace/lib/sheets';
 import type { Rect, SheetContent, ValidationRecord } from '@workspace/lib/sheets/ops';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { sheetsOf } from '@workspace/lib/test/sheet-runs';
@@ -478,7 +478,7 @@ describe('round trip', () => {
     // A file's later rule wins a cell two rules name, and the writer cuts that cell out of the earlier rule. So the
     // rules compare by the cells each one decides, and a cell that changed its rule still differs.
     test('overlapping validation rules compare by the cells each one decides', () => {
-        const list = (value1: string) => ({ type: 'dropdown', type2: '', value1, value2: '' });
+        const list = (text: string): DataValidationRule => ({ type: 'list', options: [{ text }] });
         const cell = (row: number, column: number): Rect => [row, column, row, column];
         const column: Rect = [55, 4, 61, 4];
         const rules = (...entries: { ranges: Rect[]; value: string }[]) => [
@@ -513,7 +513,7 @@ describe('round trip', () => {
     // The audit reads which rule decides each cell on each side by itself, never through the writer's cut, so a cut
     // that gives a cell to the wrong rule, or drops a rule, shows.
     test("a cut that gives a cell to the wrong rule, or drops a rule the cap didn't count, differs", () => {
-        const list = (value1: string) => ({ type: 'dropdown', type2: '', value1, value2: '' });
+        const list = (text: string): DataValidationRule => ({ type: 'list', options: [{ text }] });
         const range = (row: number[], column: number[]): Rect => [row[0], column[0], row[1], column[1]];
         type Validations = ListedSheet['records']['validation'];
         const classify = (warnings: Map<string, number>, a: Validations, b: Validations) =>
@@ -550,7 +550,7 @@ describe('round trip', () => {
     // A rule over the whole sheet under many scattered cells. A cut of the whole grid at every range's edges makes
     // millions of blocks, which took most of a minute and gigabytes.
     test('a sheet-wide rule under many scattered cells compares in a moment', () => {
-        const list = (value1: string) => ({ type: 'dropdown', type2: '', value1, value2: '' });
+        const list = (text: string): DataValidationRule => ({ type: 'list', options: [{ text }] });
         const scattered = Array.from({ length: 2000 }, (_, i): Rect => [3 * i, 3 * i, 3 * i, 3 * i]);
         const sheet = (value1: string) => [
             sheetOf({
@@ -574,21 +574,14 @@ describe('round trip', () => {
     });
 
     test('a prompt cut to the length Excel holds is listed when the cut is counted', () => {
-        const prompt = (hintValue: string) => [
+        const prompt = (help: string) => [
             sheetOf({
                 records: {
                     validation: {
                         v: {
                             ranges: [[0, 0, 9, 0]],
                             order: 'a0',
-                            rule: {
-                                type: 'number',
-                                type2: 'equal',
-                                value1: '1',
-                                value2: '',
-                                hintShow: true,
-                                hintValue,
-                            },
+                            rule: { type: 'number', condition: 'equal', values: [1], help },
                         },
                     },
                 },
@@ -605,6 +598,27 @@ describe('round trip', () => {
         expect(classify(counted, 'p'.repeat(255))).toEqual([['validation prompts cut', true, 1]]);
         expect(classify(new Map(), 'p'.repeat(255))).toEqual([['validation', false, 1]]);
         expect(classify(counted, 'p'.repeat(254))).toEqual([['validation', false, 1]]);
+    });
+
+    // A location names a cell, so the writer's link to a sheet comes back a link to its A1, and to that sheet only.
+    test("a link to a sheet that comes back as a link to the sheet's A1 is listed", () => {
+        const linked = (link: CellLink) => [sheetOf({ id: 's1', cells: [[0, 0, { v: 'go', link }]] })];
+        const classify = (b: CellLink) =>
+            classifyDifferences({
+                warnings: new Map(),
+                a: importedOf(linked({ type: 'sheet', sheet: 's1' })),
+                b: importedOf(linked(b)),
+                media: { a: new Map(), b: new Map() },
+            }).map(({ kind, listed, count }) => [kind, listed, count]);
+        expect(classify({ type: 'range', ref: { sheet: 's1', rect: [0, 0, 0, 0] } })).toEqual([
+            ['sheet links as cell links', true, 1],
+        ]);
+        expect(classify({ type: 'range', ref: { sheet: 's1', rect: [1, 1, 1, 1] } })).toEqual([
+            ['cell link', false, 1],
+        ]);
+        expect(classify({ type: 'range', ref: { sheet: 's2', rect: [0, 0, 0, 0] } })).toEqual([
+            ['cell link', false, 1],
+        ]);
     });
 
     test("a picture over the same box whose media changed its type or its pixels differs, whatever it's named", () => {
