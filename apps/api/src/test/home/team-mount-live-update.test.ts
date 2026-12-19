@@ -40,11 +40,6 @@ describe('Changing a team mount', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         orgId = getPublicConfig().orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         [bucketA, bucketB] = await Promise.all(buckets.map((bucket) => bucket.start()));
     });
 

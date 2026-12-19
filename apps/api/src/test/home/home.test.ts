@@ -57,13 +57,6 @@ describe('home: my-teams', () => {
         ctx = await getTestContext();
         const orgId = getPublicConfig().orgId;
 
-        // Set active org
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-
         // Create a team
         teamId = await createTeam(ctx, orgId, 'Test Team');
 
