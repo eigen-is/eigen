@@ -79,7 +79,7 @@
   "test-wait": {
     "apps/api/src/test/cli/control.test.ts": 1,
     "apps/api/src/test/fake-s3-server.ts": 1,
-    "apps/api/src/test/fault-storage-helpers.ts": 3,
+    "apps/api/src/test/fault-storage-helpers.ts": 2,
     "apps/api/src/test/fixtures/transform-test-child.ts": 2,
     "apps/api/src/test/harness/eventually.test.ts": 1,
     "apps/api/src/test/mail-test-helpers.ts": 1,

@@ -12,9 +12,10 @@ import {
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { S3Storage } from '../../lib/storage/s3-storage';
 import { FakeS3Server } from '../fake-s3-server';
-import { STALL_BOUND_MS, settlesWithin, waitFor } from '../fault-storage-helpers';
+import { STALL_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // The real S3Storage against a fake S3 that answers 503 SlowDown, as Hetzner does under load. Bun's S3Client never
 // retries a read itself.
@@ -189,11 +190,11 @@ describe('openStorageFile', () => {
         const drained = (async () => {
             while (!(await reader.read()).done);
         })().catch(() => {});
-        await waitFor(() => fake.heldCount > 0);
+        await eventually(() => fake.heldCount > 0, 'the GET to hang');
         if (how === 'cancelled') await reader.cancel();
         else controller.abort();
         expect(await settlesWithin([ended.promise, drained], STALL_BOUND_MS)).toBe(true);
-        await waitFor(() => fake.abandoned === 1);
+        await eventually(() => fake.abandoned === 1, 'the GET to close');
     });
 });
 

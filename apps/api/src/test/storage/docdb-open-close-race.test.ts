@@ -20,11 +20,11 @@ import {
     SETTLE_BOUND_MS,
     STALL_BOUND_MS,
     settlesWithin,
-    waitFor,
 } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // Regression net for the open/close serialization in docs/SYNC.md: every open, create and close of
 // one pathId queues on its mount.documentDbs slot, and tick/close snapshots never park on the
@@ -307,7 +307,11 @@ describe('the sync tick of an open document', () => {
         gate.release();
 
         // On a wedged tick, afterEach must not park on the close that waits for it.
-        await waitFor(async () => (await versionCount(mount, containerId)) > 0, SETTLE_BOUND_MS).catch(() => {
+        await eventually(
+            async () => (await versionCount(mount, containerId)) > 0,
+            'the tick to store a version',
+            SETTLE_BOUND_MS,
+        ).catch(() => {
             createdMounts.splice(createdMounts.indexOf(mount), 1);
         });
         expect(await versionCount(mount, containerId)).toBe(1);

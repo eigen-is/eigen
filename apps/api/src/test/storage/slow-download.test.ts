@@ -27,12 +27,12 @@ import {
     STALL_BOUND_MS,
     settleContainer,
     settlesWithin,
-    waitFor,
 } from '../fault-storage-helpers';
 import { seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { getTestContext } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // A mount whose real S3Storage talks to a FakeS3Server that stalls, fails or cuts its reads.
 
@@ -138,10 +138,12 @@ describe('Stalled S3 reads', () => {
         const open = mount.withDatabase(docConfig, dataDbId, async () => {});
         try {
             // The first half of the body is on disk, wherever the download writes it.
-            await waitFor(() =>
-                readdirSync(mount.tmpDir).some(
-                    (name) => !before.has(name) && Bun.file(join(mount.tmpDir, name)).size > 0,
-                ),
+            await eventually(
+                () =>
+                    readdirSync(mount.tmpDir).some(
+                        (name) => !before.has(name) && Bun.file(join(mount.tmpDir, name)).size > 0,
+                    ),
+                'the first half of the body on disk',
             );
             expect(existsSync(mount.getTempPath(dataDbId))).toBe(false);
         } finally {
@@ -188,7 +190,7 @@ describe('Whole-body reads', () => {
             extractContent: extractText,
         });
         await mount.init();
-        await waitFor(() => fake.heldCount > 0);
+        await eventually(() => fake.heldCount > 0, 'the GET to hang');
         expect(await settlesWithin([mount.closeAllDatabases()], SETTLE_BOUND_MS)).toBe(true);
     });
 
@@ -210,7 +212,7 @@ describe('Whole-body reads', () => {
             extractContent: extractText,
         });
         await mount.init();
-        await waitFor(() => fake.heldCount > 0);
+        await eventually(() => fake.heldCount > 0, 'the GET to hang');
         mount.downloads.abort();
         await mount.reindexQueue?.drain();
         expect(getContentDirtyPaths(mount, CONTENT_REINDEX_CAP_SECONDS, 100)).toHaveLength(20);
@@ -292,7 +294,7 @@ describe('Abandoned downloads', () => {
         const reader = (await mount.readFile(fileId))?.stream().getReader();
         expect((await reader?.read())?.done).toBe(false);
         await reader?.cancel();
-        await waitFor(() => fake.abandoned === 1);
+        await eventually(() => fake.abandoned === 1, 'the GET to close');
     });
 });
 
@@ -317,7 +319,7 @@ describe('A stalled GET and the Home', () => {
         fake.faults.set(await homeMount.getStorageKey(dataDbId), 'stall-body');
         const open = home.drive.getCollabDocument(homeMount.id, doc.id);
         open.catch(() => {});
-        await waitFor(() => fake.heldCount > 0);
+        await eventually(() => fake.heldCount > 0, 'the GET to hang');
         const shutdown = home.close();
         const next = getHome(ownerId);
         next.catch(() => {});

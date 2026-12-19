@@ -13,9 +13,9 @@ import {
     openFaultMount,
     pendingUploadCount,
     provisionDoc,
-    waitFor,
 } from '../fault-storage-helpers';
 import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 const TEST_DIR = join(TEST_DATA_DIR, 'upload-queue-two-queues');
 const OWNER_ID = 'test-owner-id';
@@ -68,7 +68,7 @@ describe('two upload queues over one mount', () => {
         const secondPut = await first.fault.waitForParked((write) => write.key === key && write !== firstPut);
 
         await firstPut.land();
-        await waitFor(() => pendingUploadCount(first.mount) === 0);
+        await eventually(() => pendingUploadCount(first.mount) === 0, 'the first queue to empty');
         await secondPut.land();
         // A drain returns the queue's running loop, which ends after the PUT's bookkeeping.
         await second.uploadQueue?.drain();
