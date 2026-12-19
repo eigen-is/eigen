@@ -1,11 +1,12 @@
 // Conditional formats as the canvas and the HTML export draw them: a sheet's rules, read from its book, give each cell
-// its look keys and data bars, the rules applied first to last by their order keys. A rule counts what it needs over
-// its ranges once (rangeStylers) and then styles any part of them (styleRange), so a paint styles only what it paints.
+// its look keys and data bars, the rules applied first to last by their order keys, and withRuleLook lays those keys
+// over the cell's own look. A rule counts what it needs over its ranges once (rangeStylers) and then styles any part of
+// them (styleRange), so a paint styles only what it paints.
 // Beside the evaluator sits the cut of a range around an area (rangeWithout), which the xlsx export's rules use.
 
 import { hexChannels, parseRgb } from '@workspace/lib/constants/colors';
 import type { RuleLook, ScaleStop } from '@workspace/lib/sheets';
-import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, Scalar } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, ConditionalFormatRecord, DefaultRuleRecord, Rect, Scalar } from '@workspace/lib/sheets/ops';
 import { intersect } from '@workspace/lib/sheets/rect';
 import type { Sheet } from './book/handle';
 import { ruleHolds } from './book/handle';
@@ -20,6 +21,16 @@ export type DataBar =
 export type CellFormatStyle = RuleLook & { dataBar?: DataBar };
 
 export type ComputeMap = Record<string, CellFormatStyle>;
+
+// A cell's look with its rules' over it, which the canvas and the HTML export draw: each key a rule sets wins.
+export function withRuleLook(
+    look: Readonly<CellAttrs>,
+    style: CellFormatStyle | null | undefined,
+): Readonly<CellAttrs> {
+    if (!style) return look;
+    const { dataBar: _, ...ruleLook } = style;
+    return { ...look, ...ruleLook };
+}
 
 // A formula rule's stored key holds its references as offsets, so a cell asks it with no anchor.
 export type ConditionalFormatFormulaEvaluator = (key: string, row: number, column: number) => unknown;

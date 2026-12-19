@@ -3,9 +3,10 @@
 import { describe, expect, test } from 'bun:test';
 import { toA1 } from '@workspace/formula/text';
 import type { RuleLook, ScaleStop } from '@workspace/lib/sheets';
-import type { ConditionalFormatRecord, Scalar } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, ConditionalFormatRecord, Scalar } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
-import { evaluateConditionalFormat } from '../../engine/conditional-format';
+import type { DataBar } from '../../engine/conditional-format';
+import { evaluateConditionalFormat, withRuleLook } from '../../engine/conditional-format';
 import { reader, workbookOf } from '../book';
 
 type Rule = ConditionalFormatRecord extends infer R ? (R extends unknown ? Omit<R, 'order'> : never) : never;
@@ -308,5 +309,24 @@ describe('engine/conditional-format — empty and formula rules', () => {
             within: [1, 1, 2, 2],
         });
         expect(seen).toEqual(['1_1', '1_2', '2_1', '2_2']);
+    });
+});
+
+describe('engine/conditional-format — a cell drawn with its rules', () => {
+    test("wears a rule's colors, bold, italic, underline and strikethrough over its own look", () => {
+        const look: CellAttrs = { ff: 2, fs: 14, fc: '#111111', bg: '#eeeeee', ht: 0 };
+        const rule: RuleLook = { fc: '#0000ff', bl: 1, it: 1, un: 1, cl: 1 };
+        expect(withRuleLook(look, rule)).toEqual({ ...look, fc: '#0000ff', bl: 1, it: 1, un: 1, cl: 1 });
+    });
+
+    test("keeps the cell's own bold under a rule that only colors, and is the cell's look with no rule", () => {
+        const look: CellAttrs = { bl: 1, fc: '#111111' };
+        expect(withRuleLook(look, { bg: '#ff0000' })).toEqual({ bl: 1, fc: '#111111', bg: '#ff0000' });
+        expect(withRuleLook(look, null)).toBe(look);
+    });
+
+    test("leaves a data bar out of the cell's look", () => {
+        const dataBar: DataBar = { valueType: 'plus', valueLen: 1, color: '#638ec6', plusLen: 1, minusLen: 0 };
+        expect(withRuleLook({}, { dataBar })).toEqual({});
     });
 });
