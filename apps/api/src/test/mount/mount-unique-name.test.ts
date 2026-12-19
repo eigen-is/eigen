@@ -10,9 +10,10 @@ import { writeTempWithHash } from '../../lib/storage';
 import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
 // APFS folds ſ to s and ß to ss, which no name check in the table matches; a case-sensitive disk keeps them apart.
-const PROBE_DIR = join(import.meta.dir, `../../../../../data-test/test-fold-probe-${crypto.randomUUID()}`);
+const PROBE_DIR = join(TEST_DATA_DIR, 'fold-probe');
 mkdirSync(PROBE_DIR, { recursive: true });
 writeFileSync(join(PROBE_DIR, 'fold-probe-s'), '');
 const foldsBeyondLowerCase = existsSync(join(PROBE_DIR, 'fold-probe-ſ'));
@@ -165,7 +166,7 @@ describe('v7 unique-active-name migration', () => {
 });
 
 describe('concurrent same-name create → exactly one 409', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-unique-name-${crypto.randomUUID()}`);
+    const TEST_DIR = join(TEST_DATA_DIR, 'unique-name');
 
     beforeAll(() => mkdirSync(TEST_DIR, { recursive: true }));
     afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
@@ -406,7 +407,7 @@ type CreateKind = 'folder' | 'file' | 'temp file';
 const CREATE_KINDS: CreateKind[] = ['folder', 'file', 'temp file'];
 
 describe('a local rename or create onto bytes already on disk', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-rename-on-disk-${crypto.randomUUID()}`);
+    const TEST_DIR = join(TEST_DATA_DIR, 'rename-on-disk');
     mkdirSync(TEST_DIR, { recursive: true });
 
     afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
@@ -527,7 +528,7 @@ describe('a local rename or create onto bytes already on disk', () => {
 });
 
 describe('v7 dedup covers the folder restore-from-trash cohort', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-unique-name-restore-${crypto.randomUUID()}`);
+    const TEST_DIR = join(TEST_DATA_DIR, 'unique-name-restore');
 
     beforeAll(() => mkdirSync(TEST_DIR, { recursive: true }));
     afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
@@ -603,7 +604,7 @@ describe('v7 dedup covers the folder restore-from-trash cohort', () => {
 });
 
 describe('NFC filename normalization on write', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-nfc-write-${crypto.randomUUID()}`);
+    const TEST_DIR = join(TEST_DATA_DIR, 'nfc-write');
 
     beforeAll(() => mkdirSync(TEST_DIR, { recursive: true }));
     afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));

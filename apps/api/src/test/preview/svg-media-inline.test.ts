@@ -20,10 +20,11 @@ import {
     findOrFail,
     getTestContext,
     present,
+    TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-svg-inline-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'svg-inline');
 const OWNER_ID = 'test-owner-id';
 const SVG_MIME = 'image/svg+xml';
 
@@ -163,7 +164,7 @@ describe('inlineSvgMediaRefs', () => {
 // Outside a document's media folder the names are whoever authored the svg's choice, so nothing is read.
 describe('inlineSvgMediaRefs outside a document', () => {
     let mount: Mount;
-    const dir = join(import.meta.dir, `../../../../../data-test/test-svg-loose-${crypto.randomUUID()}`);
+    const dir = join(TEST_DATA_DIR, 'svg-loose');
     const svg = Buffer.from(svgReferencing('pic.png', 'secret.txt', 'keys.pdf'));
 
     async function seedSiblings(folderId: string): Promise<void> {
@@ -211,7 +212,7 @@ describe('inlineSvgMediaRefs outside a document', () => {
 describe('inlineSvgMediaRefs font injection', () => {
     let mount: Mount;
     let folderId: string;
-    const dir = join(import.meta.dir, `../../../../../data-test/test-svg-fonts-${crypto.randomUUID()}`);
+    const dir = join(TEST_DATA_DIR, 'svg-fonts');
 
     beforeAll(async () => {
         mkdirSync(dir, { recursive: true });
@@ -356,7 +357,7 @@ describe('export media path (prepareMedia, then sanitizeExportMedia in the trans
     let mount: Mount;
     let containerId: string;
     const pngBytes = Buffer.from(TEST_PNG_BYTES);
-    const dir = join(import.meta.dir, `../../../../../data-test/test-svg-inline-export-${crypto.randomUUID()}`);
+    const dir = join(TEST_DATA_DIR, 'svg-inline-export');
 
     beforeAll(async () => {
         mkdirSync(dir, { recursive: true });

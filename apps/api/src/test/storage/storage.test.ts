@@ -7,8 +7,9 @@ import { errnoOf } from '../../lib/storage/deadline';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { S3Storage } from '../../lib/storage/s3-storage';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-storage-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'storage');
 
 beforeAll(() => {
     mkdirSync(TEST_DIR, { recursive: true });

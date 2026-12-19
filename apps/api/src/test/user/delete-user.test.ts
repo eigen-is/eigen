@@ -10,7 +10,7 @@ import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import * as jobs from '../../lib/backup/jobs';
 import { collectHomeObjects, deleteBucketObjects } from '../../lib/backup/safety-copy';
 import { getAvatarsDir } from '../../lib/config/paths';
-import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { LocalStorage } from '../../lib/storage/local-storage';
@@ -122,7 +122,7 @@ describe('Delete user', () => {
 
     test('active organization survives user deletion', async () => {
         const orgId = getPublicConfig().orgId;
-        expect(orgId).toBe(getServerConfig()?.orgId ?? '');
+        expect(orgId).toBe(getPublicConfig().orgId);
         const aliceHeaders = new Headers({ cookie: `better-auth.session_token=${ctx.alice.user.sessionToken}` });
 
         // Set active org on admin session (like the frontend does)

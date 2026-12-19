@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
 import { ManagedDatabase } from '../../lib/core/managed-database';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-comment-v6-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'comment-v6');
 let counter = 0;
 const nextDbPath = () => join(TEST_DIR, `comments-${counter++}.db`);
 

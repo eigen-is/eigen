@@ -42,9 +42,9 @@ import { createGetLocalDatabase, FaultStorage, openMountMetadata, waitFor } from
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR, withFailingWrite } from '../mount-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
-import { present } from '../setup';
+import { present, TEST_DATA_DIR } from '../setup';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'mount');
 const OWNER_ID = 'test-owner-id';
 
 function sha256(content: string): string {
@@ -2654,8 +2654,7 @@ describe('Folder sizes', () => {
                 createGetLocalDatabase(TEST_DIR),
             );
             await m.init();
-            const root = await m.getRootFolder();
-            if (!root) throw new Error('no root');
+            const root = present(await m.getRootFolder(), 'the root');
 
             let seed = 20261208;
             const random = (): number => {

@@ -11,11 +11,11 @@ import type { FakeS3Server } from '../fake-s3-server';
 import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount, settleContainer, waitFor } from '../fault-storage-helpers';
 import type { TestContext } from '../setup';
-import { getTestContext, listenOnPort, present, stopListening } from '../setup';
+import { getTestContext, listenOnPort, present, stopListening, TEST_DATA_DIR } from '../setup';
 
 // Collab opens whose data.db comes over Bun's real S3 client from a fake S3; needs a listening server (app.handle() never upgrades).
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-collab-open-from-s3-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'collab-open-from-s3');
 const MOUNT_ID = 'collab-open-s3';
 
 type CollabClient = { ws: WebSocket; frames: number[]; closed: Promise<{ code: number; reason: string }> };

@@ -18,11 +18,10 @@ import { buildHomeFolderName, freeArtifactName, getBackupsDir } from '../../lib/
 import { restoreHome } from '../../lib/backup/restore';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
 import { getPublicConfig } from '../../lib/config/server-config';
-import { ApiError } from '../../lib/core';
 import { getHome } from '../../lib/home/get-home';
-import { rejectionOf } from '../rejection-test-helpers';
+import { refusal } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { authedRequest, createTeam, createTestUser, getTestContext, TEST_DATA_DIR } from '../setup';
+import { authedRequest, createTeam, createTestUser, getTestContext, present, TEST_DATA_DIR } from '../setup';
 
 const PASSWORD = 'testpassword123';
 const PLANTED_ID = 'plantedattackerrowAAAAAAAAAAAAAA';
@@ -46,8 +45,10 @@ async function backupWithAuthRows(
         const rows = JSON.parse(readFileSync(authPath, 'utf8'));
         patch(rows, manifest);
         writeFileSync(authPath, JSON.stringify(rows, null, 2));
-        const entry = manifest.entries.find((candidate) => candidate.path === 'auth.json');
-        if (!entry) throw new Error('auth.json is not in the manifest');
+        const entry = present(
+            manifest.entries.find((candidate) => candidate.path === 'auth.json'),
+            'auth.json in the manifest',
+        );
         const hasher = new Bun.CryptoHasher('sha256');
         hasher.update(new Uint8Array(await Bun.file(authPath).arrayBuffer()));
         entry.bytes = Bun.file(authPath).size;
@@ -211,11 +212,10 @@ describe('Backup restore of the identity an archive carries', () => {
 
         const res = await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' });
         expect(res.status).toBe(200);
-        const failed = await rejectionOf(
-            restoreHome(artifact, stranger.id, `auth-rows-stranger-${crypto.randomUUID()}`),
-        );
-        expect(failed instanceof ApiError && failed.status).toBe(400);
-        expect(failed.message).toBe(`auth.json does not hold exactly one ${stranger.id} row for ${stranger.email}`);
+        expect(await refusal(restoreHome(artifact, stranger.id, `auth-rows-stranger-${crypto.randomUUID()}`))).toEqual({
+            status: 400,
+            message: `auth.json does not hold exactly one ${stranger.id} row for ${stranger.email}`,
+        });
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         const db = getAuthDrizzleDb();
@@ -237,11 +237,12 @@ describe('Backup restore of the identity an archive carries', () => {
         const homesDir = join(TEST_DATA_DIR, 'home');
         const refused = async (role: string): Promise<void> => {
             db.update(userScheme).set({ role }).where(eq(userScheme.id, holder.id)).run();
-            const failed = await rejectionOf(
-                restoreHome(artifact, deleted.id, `auth-rows-taken-${role}-${crypto.randomUUID()}`),
-            );
-            expect(failed instanceof ApiError && failed.status).toBe(409);
-            expect(failed.message).toBe(`Another account now uses ${email}, the email in this backup of ${deleted.id}`);
+            expect(
+                await refusal(restoreHome(artifact, deleted.id, `auth-rows-taken-${role}-${crypto.randomUUID()}`)),
+            ).toEqual({
+                status: 409,
+                message: `Another account now uses ${email}, the email in this backup of ${deleted.id}`,
+            });
             // Nothing in place and nothing aside: the refusal cost no home folder and no safety copy.
             expect(readdirSync(homesDir).filter((name) => name.startsWith(deleted.id))).toEqual([]);
         };
@@ -266,11 +267,13 @@ describe('Backup restore of the identity an archive carries', () => {
         const teamId = await createTeam(await getTestContext(), orgId, 'Auth Rows Team');
         getAuthDrizzleDb().insert(mailAddressScheme).values({ address: email, teamId }).run();
 
-        const failed = await rejectionOf(restoreHome(artifact, deleted.id, `auth-rows-team-${crypto.randomUUID()}`));
+        const failed = await refusal(restoreHome(artifact, deleted.id, `auth-rows-team-${crypto.randomUUID()}`));
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
-        expect(failed instanceof ApiError && failed.status).toBe(409);
-        expect(failed.message).toBe(`A team now uses ${email}, the email in this backup of ${deleted.id}`);
+        expect(failed).toEqual({
+            status: 409,
+            message: `A team now uses ${email}, the email in this backup of ${deleted.id}`,
+        });
         expect(getAuthDrizzleDb().select().from(userScheme).where(eq(userScheme.id, deleted.id)).all()).toEqual([]);
         expect(readdirSync(join(TEST_DATA_DIR, 'home')).filter((name) => name.startsWith(deleted.id))).toEqual([]);
     });
@@ -290,11 +293,13 @@ describe('Backup restore of the identity an archive carries', () => {
             ])
             .run();
 
-        const failed = await rejectionOf(restoreHome(artifact, deleted.id, `auth-rows-extra-${Date.now()}`));
+        const failed = await refusal(restoreHome(artifact, deleted.id, `auth-rows-extra-${Date.now()}`));
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
-        expect(failed instanceof ApiError && failed.status).toBe(409);
-        expect(failed.message).toBe(`A team now uses ${email}, the email in this backup of ${deleted.id}`);
+        expect(failed).toEqual({
+            status: 409,
+            message: `A team now uses ${email}, the email in this backup of ${deleted.id}`,
+        });
         expect(getAuthDrizzleDb().select().from(userScheme).where(eq(userScheme.id, deleted.id)).all()).toEqual([]);
     });
 
@@ -307,12 +312,10 @@ describe('Backup restore of the identity an archive carries', () => {
             manifest.email = outside;
         });
         expect((await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' })).status).toBe(200);
-        const failed = await rejectionOf(
-            restoreHome(artifact, stranger.id, `auth-rows-outside-${crypto.randomUUID()}`),
-        );
+        const failed = await refusal(restoreHome(artifact, stranger.id, `auth-rows-outside-${crypto.randomUUID()}`));
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
-        expect(failed instanceof ApiError && failed.status).toBe(400);
+        expect(failed.status).toBe(400);
         expect(failed.message).toBe(
             `${outside}, the email in this backup of ${stranger.id}, is not on this server's domain`,
         );
@@ -329,13 +332,10 @@ describe('Backup restore of the identity an archive carries', () => {
         });
         expect((await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' })).status).toBe(200);
 
-        const failed = await rejectionOf(
-            restoreHome(artifact, stranger.id, `auth-rows-unreadable-${crypto.randomUUID()}`),
-        );
+        const failed = await refusal(restoreHome(artifact, stranger.id, `auth-rows-unreadable-${crypto.randomUUID()}`));
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
-        expect(failed instanceof ApiError && failed.status).toBe(400);
-        expect(failed.message).toBe('auth.json is not a set of users3.db rows');
+        expect(failed).toEqual({ status: 400, message: 'auth.json is not a set of users3.db rows' });
         expect(getAuthDrizzleDb().select().from(userScheme).where(eq(userScheme.id, stranger.id)).all()).toEqual([]);
         expect(readdirSync(join(TEST_DATA_DIR, 'home')).filter((name) => name.startsWith(stranger.id))).toEqual([]);
     });
@@ -349,11 +349,13 @@ describe('Backup restore of the identity an archive carries', () => {
             manifest.email = role;
         });
         expect((await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' })).status).toBe(200);
-        const failed = await rejectionOf(restoreHome(artifact, stranger.id, `auth-rows-role-${crypto.randomUUID()}`));
+        const failed = await refusal(restoreHome(artifact, stranger.id, `auth-rows-role-${crypto.randomUUID()}`));
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
-        expect(failed instanceof ApiError && failed.status).toBe(400);
-        expect(failed.message).toBe(`${role}, the email in this backup of ${stranger.id}, is reserved for mail`);
+        expect(failed).toEqual({
+            status: 400,
+            message: `${role}, the email in this backup of ${stranger.id}, is reserved for mail`,
+        });
         expect(getAuthDrizzleDb().select().from(userScheme).where(eq(userScheme.id, stranger.id)).all()).toEqual([]);
         expect(readdirSync(join(TEST_DATA_DIR, 'home')).filter((name) => name.startsWith(stranger.id))).toEqual([]);
     });
@@ -385,13 +387,13 @@ describe('Backup restore of the identity an archive carries', () => {
             delete manifest.email;
         });
         expect((await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' })).status).toBe(200);
-        const failed = await rejectionOf(
-            restoreHome(artifact, stranger.id, `auth-rows-noemail-${crypto.randomUUID()}`),
-        );
+        const failed = await refusal(restoreHome(artifact, stranger.id, `auth-rows-noemail-${crypto.randomUUID()}`));
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
-        expect(failed instanceof ApiError && failed.status).toBe(400);
-        expect(failed.message).toBe(`auth.json does not hold exactly one ${stranger.id} row for this home`);
+        expect(failed).toEqual({
+            status: 400,
+            message: `auth.json does not hold exactly one ${stranger.id} row for this home`,
+        });
         expect(readdirSync(join(TEST_DATA_DIR, 'home')).filter((name) => name.startsWith(stranger.id))).toEqual([]);
     });
 });

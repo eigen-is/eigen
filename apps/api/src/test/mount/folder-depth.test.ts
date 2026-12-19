@@ -5,8 +5,9 @@ import { Mount } from '../../lib/mount/mount';
 import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-folder-depth-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'folder-depth');
 const TOO_DEEP = { status: 400, message: 'Folders can be nested at most 256 levels deep' };
 
 beforeAll(() => {

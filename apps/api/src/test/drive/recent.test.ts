@@ -47,11 +47,6 @@ let socketBase: string;
 beforeAll(async () => {
     ctx = await getTestContext();
     orgId = getPublicConfig().orgId;
-    await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ organizationId: orgId }),
-    });
     socketBase = `ws://localhost:${listenOnPort()}/ws/collab`;
 });
 
@@ -600,7 +595,7 @@ describe('Recent lists', () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: parseOwnerId(team).id, userId: viewer.id }),
+            body: JSON.stringify({ teamId: parseOwnerId(team).id, userId: viewer.id, organizationId: orgId }),
         });
         expect(res.status).toBe(200);
         expect(await listedIds(viewer)).not.toContain(teamFile.id);

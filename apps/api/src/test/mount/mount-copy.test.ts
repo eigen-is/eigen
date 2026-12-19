@@ -18,8 +18,9 @@ import {
 } from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-copy-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'mount-copy');
 const OWNER_ID = 'test-owner-copy';
 
 beforeAll(() => {

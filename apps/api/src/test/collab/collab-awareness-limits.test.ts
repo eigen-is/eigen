@@ -25,7 +25,7 @@ function awarenessFrame(entries: { clientId: number; clock: number; state: unkno
     return encoding.toUint8Array(outer);
 }
 
-describe('Collab awareness limits (audit findings #7, #12)', () => {
+describe('Collab awareness limits', () => {
     let ctx: TestContext;
     let aliceMountId: string;
     let docId: string;

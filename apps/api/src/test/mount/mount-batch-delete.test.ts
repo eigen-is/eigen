@@ -10,11 +10,12 @@ import { FakeS3Server } from '../fake-s3-server';
 import { createGetLocalDatabase, createS3MountConfig, openFaultMount, waitFor } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
 // A folder's delete and an emptied trash remove their objects in batches: one DeleteObjects per thousand keys on S3,
 // one statement for the pending uploads of every key, and a thumbnail only where a row names one.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-batch-delete-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'batch-delete');
 const OWNER_ID = 'test-owner-id';
 
 type Seeded = { folderId: string; files: { id: string; key: string }[] };

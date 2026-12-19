@@ -1,9 +1,8 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { ApiError } from '../../lib/core/errors';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
-import { rejectionOf } from '../rejection-test-helpers';
+import { statusOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 
@@ -36,10 +35,10 @@ describe('opening a document copy before its data.db lands', () => {
 
         const { mount } = await home.drive.resolveFile(mountId, source.id);
         const createFolder = mount.createFolder.bind(mount);
-        let earlyOpen: unknown = null;
+        let earlyOpen: number | undefined;
         const spy = spyOn(mount, 'createFolder').mockImplementationOnce(async (...args) => {
             const containerId = await createFolder(...args);
-            earlyOpen = await rejectionOf(home.drive.getCollabDocument(mountId, containerId));
+            earlyOpen = await statusOf(home.drive.getCollabDocument(mountId, containerId));
             return containerId;
         });
         let copy: DrivePath;
@@ -56,8 +55,7 @@ describe('opening a document copy before its data.db lands', () => {
             spy.mockRestore();
         }
 
-        expect(earlyOpen).toBeInstanceOf(ApiError);
-        expect(earlyOpen instanceof ApiError && earlyOpen.status).toBe(503);
+        expect(earlyOpen).toBe(503);
         const copied = await home.drive.getCollabDocument(mountId, copy.id);
         expect(copied.doc.getMap('state').get('marker')).toBe('copied');
     });

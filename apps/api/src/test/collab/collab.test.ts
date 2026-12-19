@@ -294,8 +294,7 @@ describe('Collab', () => {
             try {
                 const remoteDoc = new Y.Doc();
                 const remoteAwareness = new awarenessProtocol.Awareness(remoteDoc);
-                // Identity must carry the session user's id — the server drops awareness states that
-                // spoof another user (audit finding #12).
+                // The server drops an awareness state that names another user.
                 remoteAwareness.setLocalState({ user: { name: 'fanout-probe', userId: home.user.id } });
 
                 const originBase = originConn.sent.length;

@@ -1,6 +1,3 @@
-// A move, copy, trash, restore or delete forever acts on every path it names in one request. An id already gone is
-// skipped, except by a copy, one the caller may not change fails alone with its reason, and the rest still goes
-// through. A select-all used to send a request per path, and the rate limit refused the rest.
 import { afterEach, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -39,6 +36,7 @@ import {
     firstMountId,
     freshUser,
     getTestContext,
+    present,
 } from '../setup';
 
 const MOUNT = 'default';
@@ -233,8 +231,7 @@ describe('A name check in a big folder on a path-based mount', () => {
         const user = await createTestUserOnStorage('local-fullnames', 'Big Folder');
         home = await getHome(user.id);
         [mount] = home.drive.getMounts();
-        const root = await home.drive.getRootFolder(mount.id);
-        if (!root) throw new Error('no root');
+        const root = present(await home.drive.getRootFolder(mount.id), 'the root');
         big = await home.drive.createFolder(mount.id, root.id, 'big', home.user);
         const now = new Date();
         const rows = Array.from({ length: 3000 }, (_, i) => ({
@@ -278,8 +275,7 @@ describe('A name check in a big folder on a path-based mount', () => {
     });
 
     test('a bulk move of non-ASCII names into it reads no sibling list', async () => {
-        const root = await home.drive.getRootFolder(mount.id);
-        if (!root) throw new Error('no root');
+        const root = present(await home.drive.getRootFolder(mount.id), 'the root');
         const source = await home.drive.createFolder(mount.id, root.id, 'source', home.user);
         const moved = await Promise.all(
             ['Ölfarbe.txt', 'Ärger.txt', 'Été.txt'].map((name) =>
@@ -615,11 +611,6 @@ describe('A bulk restore and delete forever', () => {
     test('a member of a team restores and deletes forever in its drive', async () => {
         const bob = ctx.bob.user;
         const { orgId } = getPublicConfig();
-        await authedRequest(alice.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         const teamId = await createTeam(ctx, orgId, `Bulk ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, bob.id);
         await addTeamMount(ctx, teamId, 'Bulk');

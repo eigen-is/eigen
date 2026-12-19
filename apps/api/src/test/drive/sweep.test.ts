@@ -18,7 +18,7 @@ import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount } from '../fault-storage-helpers';
 import { buildGoldenDeckScene, seedEigendoc, seedVectorDoc } from '../fixtures/golden-documents';
 import { flushContentReindex, seedFile } from '../mount-test-helpers';
-import { createTestUserOnStorage } from '../setup';
+import { createTestUserOnStorage, present, TEST_DATA_DIR } from '../setup';
 
 const M = 'default';
 // Older than the three days a fresh upload is spared.
@@ -33,8 +33,7 @@ beforeAll(async () => {
     const user = await createTestUserOnStorage('local-fullnames', 'Sweep');
     home = await getHome(user.id);
     drive = home.drive;
-    const root = await drive.getRootFolder(M);
-    if (!root) throw new Error('no root folder');
+    const root = present(await drive.getRootFolder(M), 'the root folder');
     rootId = root.id;
     ({ mount } = await drive.resolveFile(M, rootId));
 });
@@ -57,8 +56,7 @@ function addCard(doc: Y.Doc, id: string, fields: Record<string, unknown>): void 
 
 // An open doc whose body is the given paragraphs, one block each.
 async function openDoc(sweepMount: Mount, mountId: string, name: string, blocks: object[]) {
-    const root = await sweepMount.getRootFolder();
-    if (!root) throw new Error('no root folder');
+    const root = present(await sweepMount.getRootFolder(), 'the root folder');
     const path = await drive.create(mountId, root.id, `${name}-${crypto.randomUUID()}`, 'doc', home.user);
     const collab = await drive.getCollabDocument(mountId, path.id);
     seedEigendoc(collab.doc, { type: 'doc', content: blocks });
@@ -72,8 +70,7 @@ async function addMedia(
     name: string,
     opts: { ageHours?: number; mimeType?: string; body?: string } = {},
 ): Promise<string> {
-    const media = await sweepMount.getChildByName(containerId, 'media');
-    if (!media) throw new Error('no media folder');
+    const media = present(await sweepMount.getChildByName(containerId, 'media'), 'the media folder');
     const body = Buffer.from(opts.body ?? `bytes of ${name}`);
     const id = await seedFile(sweepMount, media.id, name, opts.mimeType ?? 'image/png', body.length, body);
     const createdAt = new Date(Date.now() - (opts.ageHours ?? OLD_HOURS) * HOUR_MS);
@@ -82,8 +79,7 @@ async function addMedia(
 }
 
 async function mediaNames(sweepMount: Mount, containerId: string): Promise<string[]> {
-    const media = await sweepMount.getChildByName(containerId, 'media');
-    if (!media) throw new Error('no media folder');
+    const media = present(await sweepMount.getChildByName(containerId, 'media'), 'the media folder');
     return (await sweepMount.listFolder(media.id)).map((file) => file.name).sort();
 }
 
@@ -101,8 +97,7 @@ async function addThread(
     containerId: string,
     opts: { ageHours?: number; messages?: Message[] } = {},
 ): Promise<DrivePath> {
-    const chat = await sweepMount.getChildByName(containerId, 'chat');
-    if (!chat) throw new Error('no chat folder');
+    const chat = present(await sweepMount.getChildByName(containerId, 'chat'), 'the chat folder');
     const thread = await drive.create(mountId, chat.id, `thread-${crypto.randomUUID()}`, 'chat', home.user);
     const room = await drive.getChat(mountId, thread.id);
     for (const { content, attachments } of opts.messages ?? []) {
@@ -121,8 +116,7 @@ async function addThread(
 }
 
 async function threadDataDb(sweepMount: Mount, threadId: string): Promise<DrivePath> {
-    const dataDb = await sweepMount.getChildByName(threadId, 'data.db');
-    if (!dataDb) throw new Error('no data.db');
+    const dataDb = present(await sweepMount.getChildByName(threadId, 'data.db'), 'the data.db');
     return dataDb;
 }
 
@@ -132,8 +126,7 @@ async function closeThreadDb(sweepMount: Mount, threadId: string): Promise<void>
 }
 
 async function threadNames(sweepMount: Mount, containerId: string): Promise<string[]> {
-    const chat = await sweepMount.getChildByName(containerId, 'chat');
-    if (!chat) throw new Error('no chat folder');
+    const chat = present(await sweepMount.getChildByName(containerId, 'chat'), 'the chat folder');
     return (await sweepMount.listFolder(chat.id)).map((thread) => thread.name).sort();
 }
 
@@ -359,8 +352,7 @@ describe('a copy', () => {
         expect(await threadNames(mount, copied.id)).toEqual([kept.name]);
         expect(await commentRows(M, copied.id)).toEqual([kept.name]);
         const chat = await mount.getChildByName(copied.id, 'chat');
-        const copiedThread = chat ? await mount.getChildByName(chat.id, kept.name) : null;
-        if (!copiedThread) throw new Error('no copied thread');
+        const copiedThread = present(chat ? await mount.getChildByName(chat.id, kept.name) : null, 'the copied thread');
         expect(await mediaNames(mount, copiedThread.id)).toEqual(['named.png']);
     }
 
@@ -381,8 +373,7 @@ describe('a copy', () => {
         await drive.movePath(M, path.id, folder.id, home.user);
 
         const copied = (await drive.copyPaths(M, [folder.id], intoRoot(), home.user)).copies[0];
-        const copiedDoc = await mount.getChildByName(copied.id, path.name);
-        if (!copiedDoc) throw new Error('no copied document');
+        const copiedDoc = present(await mount.getChildByName(copied.id, path.name), 'the copied document');
         await expectOnlyNamed(copiedDoc, kept);
         await close(M, path);
     });
@@ -472,7 +463,7 @@ describe('a copy', () => {
 });
 
 describe('the sweep on s3', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-sweep-s3-${crypto.randomUUID()}`);
+    const TEST_DIR = join(TEST_DATA_DIR, 'sweep-s3');
     const S3_MOUNT = 'sweep-s3';
     let s3: FakeS3Mount;
 

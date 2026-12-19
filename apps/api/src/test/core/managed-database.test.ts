@@ -21,9 +21,9 @@ import { NO_ACCOUNTS } from '../../lib/user/update-accounts';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
 import { WAITLIST_DB_CONFIG } from '../../lib/waitlist/db-config';
 import { rejectionOf } from '../rejection-test-helpers';
-import { eventually } from '../setup';
+import { eventually, TEST_DATA_DIR } from '../setup';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-managed-db-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'managed-db');
 const items = sqliteTable('items', { id: integer('id').primaryKey({ autoIncrement: true }), v: text('v') });
 type Schema = { items: typeof items };
 
@@ -540,7 +540,7 @@ describe('ManagedDatabase dirty tracking', () => {
         expect(snapshots).toBe(1);
     });
 
-    test('a write landing DURING the sync callback stays dirty and re-syncs (AUDIT 2b)', async () => {
+    test('a write landing DURING the sync callback stays dirty and re-syncs', async () => {
         // onSync freezes the bytes it stages up front (Mount's VACUUM INTO); a write that lands
         // during the callback's later awaits is NOT in that copy. A watermark set to total_changes() after the await
         // would count that write as synced though it was never staged, so it must stay dirty and re-sync on the next tick.

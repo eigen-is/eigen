@@ -12,6 +12,7 @@ import {
     driveUpload,
     eventually,
     getTestContext,
+    present,
     setMaxUploadSizeMB,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -156,8 +157,7 @@ describe('WebDAV PUT', () => {
         expect((await webdavRequest(ctx.alice.user.email, 'PUT', url, { body: 'original' })).status).toBe(201);
         const etag = (await webdavRequest(ctx.alice.user.email, 'HEAD', url)).headers.get('ETag') ?? '';
         const drive = (await getHome(ctx.alice.user.id)).drive;
-        const file = await drive.resolvePath(mountId, `${run.path}/put-race.txt`);
-        if (!file) throw new Error('expected the file');
+        const file = present(await drive.resolvePath(mountId, `${run.path}/put-race.txt`), 'the file');
         const { mount } = await drive.resolveFile(mountId, file.id);
 
         // Hold the file's lock until both PUTs have passed every check before it and wait on it.
@@ -200,8 +200,7 @@ describe('WebDAV PUT', () => {
         expect((await webdavRequest(ctx.alice.user.email, 'PUT', url, { body: 'original' })).status).toBe(201);
         const etag = (await webdavRequest(ctx.alice.user.email, 'HEAD', url)).headers.get('ETag') ?? '';
         const drive = (await getHome(ctx.alice.user.id)).drive;
-        const file = await drive.resolvePath(mountId, `${run.path}/put-own-etag.txt`);
-        if (!file) throw new Error('expected the file');
+        const file = present(await drive.resolvePath(mountId, `${run.path}/put-own-etag.txt`), 'the file');
         const { mount } = await drive.resolveFile(mountId, file.id);
         const writeFileFromTemp = mount.writeFileFromTemp.bind(mount);
         const write = spyOn(mount, 'writeFileFromTemp').mockImplementationOnce(async (...args) => {
@@ -327,8 +326,7 @@ describe('WebDAV PUT', () => {
         expect((await webdavRequest(ctx.alice.user.email, 'MKCOL', dir)).status).toBe(201);
         expect((await webdavRequest(ctx.alice.user.email, 'PUT', url, { body: 'kept' })).status).toBe(201);
         const home = await getHome(ctx.alice.user.id);
-        const folder = await home.drive.resolvePath(mountId, `${run.path}/put-reader-dir`);
-        if (!folder) throw new Error('expected the folder');
+        const folder = present(await home.drive.resolvePath(mountId, `${run.path}/put-reader-dir`), 'the folder');
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${folder.id}/acl`, {
             add: [{ id: ctx.bob.user.email, read: true, write: false }],
         });
@@ -423,8 +421,10 @@ describe('WebDAV PUT thumbnails', () => {
             mountId,
             `folder/${run.id}`,
         );
-        const child = children.find((c) => c.name === name);
-        if (!child) throw new Error(`No child '${name}' in the run folder`);
+        const child = present(
+            children.find((c) => c.name === name),
+            `'${name}' in the run folder`,
+        );
         return child;
     }
 
@@ -495,7 +495,7 @@ describe('WebDAV GET security headers', () => {
         run = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId);
     });
 
-    // Finding #14: a served upload must carry the same hardening REST serveFile applies, so a
+    // A served upload must carry the same hardening REST serveFile applies, so a
     // scriptable body can't run script with the viewer's session on the API origin.
     test('GET of an uploaded .html carries nosniff and the sandbox CSP', async () => {
         const html = '<html><body><script>alert(1)</script></body></html>';

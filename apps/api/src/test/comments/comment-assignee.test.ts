@@ -6,7 +6,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { withCommentIndex } from '../../lib/chat/comment-index';
-import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import * as homeRelay from '../../lib/home/home-relay';
 import type { OutboundMail } from '../../lib/mailer/mailer';
@@ -567,13 +567,7 @@ describe('Assignment email', () => {
         guest = await createTestGuest('Assign Guest');
         otherGuest = await createTestGuest('Other Guest');
 
-        const orgId = getServerConfig()?.orgId ?? '';
-        // The team routes act on the session's active organization.
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, 'Assign Mail Team');
         teamOwner = teamOwnerId(teamId);
         for (const member of [ctx.alice.user, ctx.bob.user, ctx.charlie.user]) {

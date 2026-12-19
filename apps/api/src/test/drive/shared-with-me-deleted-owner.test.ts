@@ -35,11 +35,6 @@ describe('Shared with me leaves out the items of a deleted owner', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         orgId = getPublicConfig().orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
     });
 
     afterEach(() => mock.restore());

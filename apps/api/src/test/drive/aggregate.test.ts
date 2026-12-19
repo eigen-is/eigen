@@ -22,6 +22,7 @@ import {
     firstMountId,
     freshUser,
     getTestContext,
+    present,
 } from '../setup';
 
 // A distinctive type and name, so these lists hold only this file's uploads.
@@ -39,11 +40,6 @@ describe('Reads across homes', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         const orgId = getPublicConfig().orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
 
         caller = await asUser(ctx.alice.user);
         const liveTeam = await newTeam(orgId);
@@ -61,8 +57,7 @@ describe('Reads across homes', () => {
     afterEach(() => mock.restore());
 
     async function asUser(testUser: TestUser): Promise<User> {
-        const user = await getUserById(testUser.id);
-        if (!user) throw new Error(`No user row for ${testUser.email}`);
+        const user = present(await getUserById(testUser.id), `the user row of ${testUser.email}`);
         return user;
     }
 

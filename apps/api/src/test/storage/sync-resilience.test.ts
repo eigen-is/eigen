@@ -42,8 +42,9 @@ import {
 } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-sync-resilience-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'sync-resilience');
 const OWNER_ID = 'test-owner-id';
 
 const docConfig: DatabaseConfig<typeof docSchema> = {
@@ -902,7 +903,7 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
 });
 
 describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-timer race, PUT timeout)', () => {
-    // Finding 1: closeAllDatabases must AWAIT the reindex drain before its close sweep. A late
+    // closeAllDatabases must await the reindex drain before its close sweep. A late
     // extract reads a doc DB with mount.withDatabase, which leaves it open for the idle close; if
     // teardown returns before that open, the DB lands in the cache after the sweep and leaks forever.
     test('closeAllDatabases awaits the reindex drain so a late extract-opened DB is not leaked', async () => {
@@ -953,7 +954,7 @@ describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-ti
         expect(documentDbs.size).toBe(0);
     });
 
-    // Finding 3: a PUT that never resolves must hit the queue's client-side timeout and be treated as
+    // A PUT that never resolves must hit the queue's client-side timeout and be treated as
     // a failure (back off, release the semaphore, advance the loop), not hang the drain forever.
     test('a hung PUT times out and backs off instead of stalling the queue', async () => {
         const { mount, fault } = await createS3Mount(`put-timeout-${crypto.randomUUID()}`);

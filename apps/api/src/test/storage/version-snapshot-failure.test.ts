@@ -17,10 +17,11 @@ import {
     settleContainer,
 } from '../fault-storage-helpers';
 import { statusOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
 // A version snapshot on an s3 mount whose only source is the stored object, and that object's GET fails.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-version-snapshot-failure-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'version-snapshot-failure');
 const OWNER_ID = 'test-owner-id';
 
 const docSchema = { items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }) };

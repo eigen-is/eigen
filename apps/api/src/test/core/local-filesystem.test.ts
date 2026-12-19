@@ -5,12 +5,13 @@ import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LocalFilesystem } from '../../lib/core';
 import { rejectionOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
 // Durability can only be proven by killing the machine, so what these pin is the protocol that buys it: the
 // directory holding a name is fsynced after the operation that changed it, and a file system that refuses a
 // directory fsync (NFS, CIFS, some FUSE mounts) never fails an operation that already happened.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-local-filesystem-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'local-filesystem');
 let counter = 0;
 const nextStore = () => new LocalFilesystem(join(TEST_DIR, `store-${counter++}`));
 const SWEEP_AGE_MS = 60_000;
