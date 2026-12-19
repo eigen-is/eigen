@@ -1,8 +1,10 @@
 // A menu row that opens the shared color grid as a submenu, the menu's counterpart of the toolbar's color button,
-// in menus such as a doc's Format menu. Each swatch is a real menu item rather than a button, so hover-open, pointer
+// in menus such as a doc's Format menu, with the default grid or rows of its own, such as a sheet tab's identity
+// colors. Each swatch is a real menu item rather than a button, so hover-open, pointer
 // travel into the grid, keyboard roving and the mobile drill-in work as in any other submenu. The swatches copy
 // ColorPicker's look, so the two change together.
 
+import type { EigenColor } from '@workspace/lib/constants/colors';
 import { readableTextColor } from '@workspace/lib/constants/colors';
 import {
     DropdownMenuItem,
@@ -19,6 +21,8 @@ type ColorPickerMenuItemProps = {
     label: string;
     value: string;
     onChange: (color: string) => void;
+    // Rows other than the default grid, such as IDENTITY_COLORS.
+    colors?: EigenColor[][];
     // Leads the row in a menu whose items carry icons.
     icon?: LucideIcon;
     resetLabel?: string;
@@ -32,6 +36,7 @@ export function ColorPickerMenuItem({
     label,
     value,
     onChange,
+    colors = DEFAULT_COLORS,
     icon: Icon,
     resetLabel,
     showReset = true,
@@ -55,7 +60,7 @@ export function ColorPickerMenuItem({
                         <span>{resetLabel}</span>
                     </DropdownMenuItem>
                 )}
-                {DEFAULT_COLORS.map((row, rowIdx) => (
+                {colors.map((row, rowIdx) => (
                     <div
                         key={rowIdx}
                         className="grid gap-1"
