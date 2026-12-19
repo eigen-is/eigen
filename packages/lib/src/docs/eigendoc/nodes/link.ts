@@ -50,8 +50,9 @@ function autolink(type: MarkType, options: EigenLinkOptions): Plugin {
                 !transactions.some((tr) => tr.docChanged) ||
                 oldState.doc.eq(newState.doc) ||
                 transactions.some((tr) => tr.getMeta('preventAutolink') || options.remote(tr))
-            )
+            ) {
                 return null;
+            }
             const { tr } = newState;
             for (const { newRange } of getChangedRanges(combineTransactionSteps(oldState.doc, [...transactions]))) {
                 // The first textblock the change reaches, whole when it reaches more than one (a new paragraph), else up
@@ -63,8 +64,8 @@ function autolink(type: MarkType, options: EigenLinkOptions): Plugin {
                 });
                 const [block] = blocks;
                 if (!block) continue;
-                if (blocks.length === 1 && !/\s$/.test(newState.doc.textBetween(newRange.from, newRange.to, ' ', ' ')))
-                    continue;
+                const changed = newState.doc.textBetween(newRange.from, newRange.to, ' ', ' ');
+                if (blocks.length === 1 && !/\s$/.test(changed)) continue;
                 const to = blocks.length > 1 ? block.pos + block.node.nodeSize - 1 : newRange.to;
                 const { text, positions } = textWithPositions(block.node, block.pos + 1, to);
                 const written = text.trimEnd();
@@ -104,7 +105,7 @@ function textWithPositions(block: Node, start: number, to: number): { text: stri
 }
 
 // Adapted from @tiptap/extension-link's autolink (MIT): a link alone, or one in brackets.
-function isLinkStructure(tokens: { isLink: boolean; value: string }[]): boolean {
+function isLinkStructure(tokens: readonly { isLink: boolean; value: string }[]): boolean {
     if (tokens.length === 1) return tokens[0]?.isLink ?? false;
     return (
         tokens.length === 3 && !!tokens[1]?.isLink && ['()', '[]'].includes(`${tokens[0]?.value}${tokens[2]?.value}`)
