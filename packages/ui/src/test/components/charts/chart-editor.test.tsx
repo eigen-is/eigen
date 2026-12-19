@@ -784,7 +784,7 @@ describe('ChartEditor', () => {
         const writes: Partial<ChartLook>[] = [];
         const onLookChange = (patch: Partial<ChartLook>) => writes.push(patch);
         const column = await mount(sampleChartSpec('column'), undefined, { onLookChange });
-        expect(column.rowsIn('Series').slice(0, 4)).toEqual(['Series', 'Fill', 'Width', 'Sun']);
+        expect(column.rowsIn('Series').slice(0, 4)).toEqual(['Series', 'Axis', 'Fill', 'Width']);
         await column.choose('Fill', 'Hachure');
         const width = column.row('Width').querySelector('input');
         if (!width) throw new Error('no Width field');
@@ -851,7 +851,15 @@ describe('a combo in the chart editor', () => {
         const editor = await mount(sampleChartSpec('combo'));
         expect(await editor.options('Series')).toEqual(['All series', 'Sun', 'Bulb (incandescent)', HOT_STAR]);
         expect(editor.row('Series').textContent).toBe('All series');
-        expect(editor.rowsIn('Series')).toEqual(['Series', 'Fill', 'Width', 'Sun', 'Bulb (incandescent)', HOT_STAR]);
+        expect(editor.rowsIn('Series')).toEqual([
+            'Series',
+            'Axis',
+            'Fill',
+            'Width',
+            'Sun',
+            'Bulb (incandescent)',
+            HOT_STAR,
+        ]);
         await editor.choose('Series', HOT_STAR);
         expect(editor.rowsIn('Series')).toEqual(['Series', 'Type', 'Axis', 'Width', 'Color']);
         expect(editor.row('Type', 'Series').textContent).toBe('Line');
@@ -876,6 +884,7 @@ describe('a combo in the chart editor', () => {
         });
         expect(pie.rowLabels()).not.toContain('Series');
         const bar = await mount(sampleChartSpec('bar'));
+        expect(bar.rowsIn('Series').slice(0, 3)).toEqual(['Series', 'Fill', 'Width']);
         await bar.choose('Series', 'Sun');
         expect(bar.rowsIn('Series')).toEqual(['Series', 'Color']);
     });
@@ -999,11 +1008,58 @@ describe('a combo in the chart editor', () => {
         await editor.choose('Series', HOT_STAR);
         await editor.show(only(sampleChartSpec('combo'), 2));
         expect(editor.row('Series').textContent).toBe('All series');
-        expect(editor.rowsIn('Series')).toEqual(['Series', 'Fill', 'Width', 'Sun', 'Bulb (incandescent)']);
+        expect(editor.rowsIn('Series')).toEqual(['Series', 'Axis', 'Fill', 'Width', 'Sun', 'Bulb (incandescent)']);
         // One left: no select, and the rows of all.
         await editor.choose('Series', 'Sun');
         await editor.show(only(sampleChartSpec('combo'), 1));
         expect(editor.rowsIn('Series')).toEqual(['Type', 'Axis', 'Fill', 'Width', 'Sun']);
+    });
+
+    test('Axis under All series is mixed when the axes differ, and a pick moves every series in one write', async () => {
+        const right = { yAxis: 'y2' } as const;
+        const editor = await mount(styled(sampleChartSpec('combo'), { 's-3': right }));
+        expect(editor.row('Axis').textContent).toBe('—');
+        await editor.choose('Axis', 'Right axis');
+        expect(editor.changes).toEqual([
+            styled(sampleChartSpec('combo'), { 's-1': right, 's-2': right, 's-3': right }),
+        ]);
+        expect(editor.sectionTitles()).toEqual(['Chart', 'Horizontal axis', 'Right vertical axis', 'Series']);
+        await editor.choose('Axis', 'Left axis');
+        expect(editor.last()).toEqual(sampleChartSpec('combo'));
+    });
+
+    test('Points and Smooth show for lines only, and under All series set every line', async () => {
+        const click = (box: HTMLElement) =>
+            act(async () => box.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+        const points = { marker: { visible: true } };
+        const smooth = { line: { smooth: true, widthPx: null } };
+        const combo = styled(sampleChartSpec('combo'), { 's-2': { type: 'line' } });
+        const editor = await mount(combo);
+        await editor.choose('Series', HOT_STAR);
+        await click(editor.box('Points'));
+        expect(editor.changes).toEqual([styled(combo, { 's-3': points })]);
+        await editor.choose('Series', 'All series');
+        expect(editor.box('Points').dataset.state).toBe('indeterminate');
+        await click(editor.box('Points'));
+        expect(editor.last()).toEqual(styled(combo, { 's-2': points, 's-3': points }));
+        // Off is what a line does by itself, so it is stored as automatic.
+        await click(editor.box('Points'));
+        expect(editor.last()).toEqual(combo);
+        await click(editor.box('Smooth'));
+        expect(editor.last()).toEqual(styled(combo, { 's-2': smooth, 's-3': smooth }));
+        await click(editor.box('Smooth'));
+        expect(editor.last()).toEqual(combo);
+
+        await editor.choose('Series', 'Sun');
+        expect(editor.boxLabels()).toContain('Data labels');
+        expect(editor.boxLabels()).not.toContain('Points');
+        expect(editor.boxLabels()).not.toContain('Smooth');
+        const lone = await mount(only(sampleChartSpec('line'), 1));
+        await click(lone.box('Points'));
+        expect(lone.last().series['s-1'].marker.visible).toBe(true);
+        for (const type of ['column', 'area', 'bar', 'pie'] as const) {
+            expect((await mount(sampleChartSpec(type))).boxLabels()).not.toContain('Points');
+        }
     });
 
     test('a lone series on the right axis can go back, and its Type writes the chart', async () => {

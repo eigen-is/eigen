@@ -186,11 +186,11 @@ describe('a series of its own', () => {
         expect([both.chart.type, ...storedTypes(both)]).toEqual(['line', null, null]);
     });
 
-    test('a picked axis moves that series alone', () => {
-        const spec = typed([null, null]);
-        expect(chartSeriesAxisChange(spec, 's-1', 'y2')).toEqual([
-            { op: 'set', path: ['series', 's-1', 'yAxis'], value: 'y2' },
-        ]);
+    test('a picked axis moves the named series alone', () => {
+        const spec = typed([null, null, null]);
+        const moved = (id: string) => ({ op: 'set' as const, path: ['series', id, 'yAxis'], value: 'y2' });
+        expect(chartSeriesAxisChange(spec, ['s-1'], 'y2')).toEqual([moved('s-1')]);
+        expect(chartSeriesAxisChange(spec, ['s-0', 's-2'], 'y2')).toEqual([moved('s-0'), moved('s-2')]);
     });
 
     test('a type that starts to draw takes the stacking drawn already, not the one a switch left behind', () => {
@@ -240,8 +240,8 @@ describe('an axis that switches between raw values and shares drops its bounds',
 
     test('the 100% series moved to the other axis resets both', () => {
         const spec = pinned(stacked(typed([null, 'line']), 'percent', 'none'));
-        expect(maxes(after(spec, chartSeriesAxisChange(spec, 's-0', 'y2')))).toEqual([null, null]);
-        expect(maxes(after(spec, chartSeriesAxisChange(spec, 's-1', 'y2')))).toEqual([5, 5]);
+        expect(maxes(after(spec, chartSeriesAxisChange(spec, ['s-0'], 'y2')))).toEqual([null, null]);
+        expect(maxes(after(spec, chartSeriesAxisChange(spec, ['s-1'], 'y2')))).toEqual([5, 5]);
     });
 
     test('a type or preset that ends the 100% stack resets its axis', () => {
