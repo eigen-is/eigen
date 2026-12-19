@@ -38,6 +38,8 @@ export function writeDatabaseAt<S extends SchemaType>(
     const db = new Database(filePath, { create: true });
     try {
         db.run('PRAGMA journal_mode = WAL');
+        // As ManagedDatabase opens a file, so a migration that leans on a cascade builds the same older file.
+        db.run('PRAGMA foreign_keys = ON');
         db.exec(
             'CREATE TABLE __schema_version (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL DEFAULT 0)',
         );
