@@ -18,6 +18,7 @@ import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
@@ -599,6 +600,23 @@ describe('engine/book/apply-lines — a link to a range follows the lines it nam
         );
         expect(inverse.filter((op) => op.kind === 'format').map((op) => op.sheet)).toEqual(['b']);
         landed(content(), lines(false, false, 0, 3));
+    });
+
+    // Both deletes walk and rewrite every link; only the first empties their entries out of the sheet's list.
+    test('a delete that drops many links costs what one that moves them does', async () => {
+        const COUNT = 60_000;
+        const deleting = (row: number) => ({
+            setup: () => {
+                const cells: ListedSheet['cells'] = [];
+                for (let at = 0; at < COUNT; at += 1) cells.push([at, 1, { v: 'x', link: linkTo(40, 40) }]);
+                return new Workbook(bookOf(sheetOf('a'), sheetOf('b', { cells })));
+            },
+            run: (book: Workbook) => applyOps(book, [lines(true, false, row, 1)]),
+        });
+        const book = deleting(40).setup();
+        applyOps(book, [lines(true, false, 40, 1)]);
+        expect(book.sheets.get('b')?.extras.cells([0, 0, COUNT, 1])).toEqual([]);
+        expect(await costRatio(deleting(40), deleting(10))).toBeLessThan(6);
     });
 });
 

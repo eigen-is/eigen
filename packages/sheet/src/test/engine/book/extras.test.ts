@@ -395,7 +395,7 @@ describe('engine/book/extras — the entries are the per-cell model’s entries'
                     model.shift(rows, index, -count);
                     undo = () => {
                         extras.lines(lineMap(rows, true, index, count));
-                        for (const [row, column, extra] of removed) extras.write(row, column, extra);
+                        extras.writeAll(removed);
                     };
                 } else if (kind >= 12) {
                     // Up to three blocks that share no cell, in any order, linked in one call.

@@ -224,7 +224,7 @@ export function planLinks(
     to: (link: RangeLink) => readonly [next: CellLink | undefined, kept: boolean],
     place: (sheet: string, extras: Extras, row: number, column: number) => Place | null,
 ): { restore: FormatOp[]; commit: () => void } {
-    const writes: [...Place, Extra][] = [];
+    const writes = new Map<Extras, Placed<Extra>[]>();
     const restore: FormatOp[] = [];
     for (const [sheet, { extras }] of book.sheets) {
         const lost: Placed<CellLink>[] = [];
@@ -234,7 +234,15 @@ export function planLinks(
             const at = place(sheet, extras, row, column);
             if (!at) return;
             const [next, kept] = to(link);
-            if (next !== link) writes.push([...at, { ...extra, link: next }]);
+            if (next !== link) {
+                const [into, toRow, toColumn] = at;
+                let cells = writes.get(into);
+                if (!cells) {
+                    cells = [];
+                    writes.set(into, cells);
+                }
+                cells.push([toRow, toColumn, { ...extra, link: next }]);
+            }
             if (!kept) lost.push([row, column, link]);
         });
         restore.push(...heldLinks(sheet, lost));
@@ -242,7 +250,7 @@ export function planLinks(
     return {
         restore,
         commit: () => {
-            for (const [extras, row, column, extra] of writes) extras.write(row, column, extra);
+            for (const [extras, cells] of writes) extras.writeAll(cells);
         },
     };
 }
