@@ -3,11 +3,12 @@
 // menus open, such as Word count. The editor hands it what it shares with the page, such as the panels' and the outline's
 // toggles, and the dialogs another menu opens too, such as Page setup and a link's.
 
-import { formatForDisplay, useHotkey } from '@tanstack/react-hotkeys';
+import { useHotkey } from '@tanstack/react-hotkeys';
 import type { Editor } from '@tiptap/react';
 import { PRINT_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import type { BandEdge, PageSetup } from '@workspace/lib/docs/eigendoc';
 import { usePrintPdf } from '@workspace/lib/drive';
+import { hotkeyLabel } from '@workspace/lib/hotkey-label';
 import { useIsMobile, useMediaQuery } from '@workspace/lib/media';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isImageMime } from '@workspace/lib/types/file-kinds';
@@ -183,7 +184,7 @@ export const EditorToolbar = ({
     const { printPdf } = usePrintPdf(printDocument);
     const print = () => printPdf(path.ownerId, path.mountId, path.id, !offline && !unsyncedEdits);
 
-    // On <html>, which the key reaches before the document. This handler stops it there, so EigenApp's ⌘P, which is
+    // On <html>, whose hotkeys run before the document's. This one stops the event, so EigenApp's ⌘P, which is
     // browser print for every other app, never sees it.
     useHotkey(
         PRINT_HOTKEY,
@@ -241,7 +242,7 @@ export const EditorToolbar = ({
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={print}>
                                 <Printer className="h-4 w-4" /> Print
-                                <DropdownMenuShortcut>{formatForDisplay(PRINT_HOTKEY)}</DropdownMenuShortcut>
+                                <DropdownMenuShortcut>{hotkeyLabel(PRINT_HOTKEY)}</DropdownMenuShortcut>
                             </DropdownMenuItem>
                         </FileMenu>
 
@@ -349,21 +350,21 @@ export const EditorToolbar = ({
                             <div className="flex items-center gap-0.5">
                                 <TooltipButton
                                     icon={Bold}
-                                    tooltipText={`Bold (${formatForDisplay(FORMAT_HOTKEYS.bold)})`}
+                                    tooltipText={`Bold (${hotkeyLabel(FORMAT_HOTKEYS.bold)})`}
                                     active={active.bold}
                                     preventFocusLoss
                                     onClick={() => editor.chain().focus().toggleBold().run()}
                                 />
                                 <TooltipButton
                                     icon={Italic}
-                                    tooltipText={`Italic (${formatForDisplay(FORMAT_HOTKEYS.italic)})`}
+                                    tooltipText={`Italic (${hotkeyLabel(FORMAT_HOTKEYS.italic)})`}
                                     active={active.italic}
                                     preventFocusLoss
                                     onClick={() => editor.chain().focus().toggleItalic().run()}
                                 />
                                 <TooltipButton
                                     icon={Underline}
-                                    tooltipText={`Underline (${formatForDisplay(FORMAT_HOTKEYS.underline)})`}
+                                    tooltipText={`Underline (${hotkeyLabel(FORMAT_HOTKEYS.underline)})`}
                                     active={active.underline}
                                     preventFocusLoss
                                     onClick={() => editor.chain().focus().toggleUnderline().run()}
@@ -486,7 +487,7 @@ export const EditorToolbar = ({
 
                                     <TooltipButton
                                         icon={RemoveFormatting}
-                                        tooltipText={`Clear formatting (${formatForDisplay(FORMAT_HOTKEYS.clearFormatting)})`}
+                                        tooltipText={`Clear formatting (${hotkeyLabel(FORMAT_HOTKEYS.clearFormatting)})`}
                                         onClick={clearFormatting}
                                     />
                                 </>

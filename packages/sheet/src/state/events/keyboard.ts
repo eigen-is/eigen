@@ -4,7 +4,7 @@
 // their other keys. SHEET_HOTKEYS defines every shortcut once, for the key handlers, through TanStack's hotkey matcher
 // as the other apps' shortcuts do, and for the menus.
 
-import type { Hotkey } from '@tanstack/react-hotkeys';
+import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import {
     COPY_HOTKEY,
@@ -32,7 +32,7 @@ import { clearFormat, toggleLook } from '../writers/looks';
 import { commitEdit } from '../writers/typing';
 import { handleCopy, handleCut } from './copy';
 
-// Mod is ⌘ on a Mac and Ctrl elsewhere. A menu row shows its shortcut with formatForDisplay. The undo, redo and
+// Mod is ⌘ on a Mac and Ctrl elsewhere. A menu row shows its shortcut with hotkeyLabel. The undo, redo and
 // clipboard keys are every editor's, so the shared Edit menu shows the same ones.
 export const SHEET_HOTKEYS = {
     undo: UNDO_HOTKEY,
@@ -49,7 +49,7 @@ export const SHEET_HOTKEYS = {
     fillDown: 'Mod+D',
     fillRight: 'Mod+R',
     focusLock: 'Control+Shift+F',
-} as const satisfies Record<string, Hotkey>;
+} as const satisfies Record<string, HotkeyChord>;
 
 const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
@@ -213,8 +213,6 @@ function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
         e.stopPropagation();
         return;
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.bold)) {
-        // Bold comes after cut, and italic after copy. The matcher falls back to the physical key, and Dvorak types
-        // x on the B key and c on the I key.
         toggleLook(ctx, apply, 'bl');
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.italic)) {
         toggleLook(ctx, apply, 'it');

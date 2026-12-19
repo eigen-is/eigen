@@ -3,32 +3,18 @@
 // on, and while composing or with a dialog open. Delete, Backspace and the platform's undo key work without the
 // opt-in.
 
-import { useHotkey, useHotkeySequence } from '@tanstack/react-hotkeys';
+import { useHotkey, useHotkeys } from '@tanstack/react-hotkeys';
 import { UNDO_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import { MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_SENT, mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import { useDialogOpen } from '@workspace/ui/hooks/use-dialog-open';
 import type { UseListSelectionReturn } from '@workspace/ui/hooks/use-list-selection';
 import type { RefObject } from 'react';
-import { useEffect, useRef, useState } from 'react';
 import type { OneClickMove } from './use-mail-actions';
 import { canMoveOneClick } from './use-mail-actions';
 
-type MailSequence = Parameters<typeof useHotkeySequence>[0];
-const SEQ_JUMP_INBOX: MailSequence = ['G', 'I'];
-const SEQ_JUMP_SENT: MailSequence = ['G', 'T'];
-const SEQ_JUMP_DRAFTS: MailSequence = ['G', 'D'];
-const CHORD_TIMEOUT_MS = 1000;
-
-// The hotkey library's own input check, for the chords: unlike single keys, sequences have none.
-function isEditableTarget(el: Element | null): boolean {
-    if (el instanceof HTMLInputElement) {
-        const type = el.type.toLowerCase();
-        return type !== 'button' && type !== 'submit' && type !== 'reset';
-    }
-    if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return true;
-    return el instanceof HTMLElement && el.isContentEditable;
-}
+// The pause a sequence such as `g i` allows between its two keys.
+const SEQUENCE_TIMEOUT_MS = 1000;
 
 type UseMailShortcutsOptions = {
     orderedEmails: readonly EmailSummary[];
@@ -99,67 +85,6 @@ export function useMailShortcuts({
     const dialogOpen = useDialogOpen();
     const enabled = shortcutsEnabled && !isComposing && !helpOpen && !dialogOpen;
 
-    // The sequence matcher fires inside inputs too, so typing "git" in search would otherwise jump to the Inbox.
-    const [inputFocused, setInputFocused] = useState(false);
-    useEffect(() => {
-        if (!enabled) return;
-        const sync = () => setInputFocused(isEditableTarget(document.activeElement));
-        sync();
-        document.addEventListener('focusin', sync);
-        document.addEventListener('focusout', sync);
-        return () => {
-            document.removeEventListener('focusin', sync);
-            document.removeEventListener('focusout', sync);
-        };
-    }, [enabled]);
-    const chordsEnabled = enabled && !inputFocused;
-
-    // `*` then a key within CHORD_TIMEOUT_MS sets the selection, as Gmail's `* a` does, in a listener of its own: the
-    // Shift keydown before a `*` trips useHotkeySequence. The single keys a tail shadows check starTail.
-    const orderedRef = useRef(orderedEmails);
-    orderedRef.current = orderedEmails;
-    const selectionRef = useRef(selection);
-    selectionRef.current = selection;
-    const starTail = useRef(false);
-    const lastStarAt = useRef(0);
-    useEffect(() => {
-        if (!chordsEnabled) return;
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === '*') {
-                lastStarAt.current = Date.now();
-                starTail.current = false;
-                return;
-            }
-            starTail.current = Date.now() - lastStarAt.current <= CHORD_TIMEOUT_MS;
-            lastStarAt.current = 0; // only the key immediately after a `*` is a tail
-            if (!starTail.current) return;
-            const sel = selectionRef.current;
-            const rows = orderedRef.current;
-            switch (e.key.toLowerCase()) {
-                case 'a':
-                    sel.setSelection(rows.map((m) => m.id));
-                    break;
-                case 'n':
-                    sel.clearSelection();
-                    break;
-                case 'r':
-                    sel.setSelection(rows.filter((m) => m.isRead).map((m) => m.id));
-                    break;
-                case 'u':
-                    sel.setSelection(rows.filter((m) => !m.isRead).map((m) => m.id));
-                    break;
-                case 's':
-                    sel.setSelection(rows.filter((m) => m.isFlagged).map((m) => m.id));
-                    break;
-                case 't':
-                    sel.setSelection(rows.filter((m) => !m.isFlagged).map((m) => m.id));
-                    break;
-            }
-        };
-        document.addEventListener('keydown', onKeyDown, true);
-        return () => document.removeEventListener('keydown', onKeyDown, true);
-    }, [chordsEnabled]);
-
     // Recomputed each render; useHotkey re-syncs its callbacks, so none reads a stale value.
     const open = !!openEmailId && !isComposing;
     const cursorId = cursorIndex >= 0 && cursorIndex < orderedEmails.length ? orderedEmails[cursorIndex].id : undefined;
@@ -195,7 +120,6 @@ export function useMailShortcuts({
     useHotkey(
         'U',
         () => {
-            if (starTail.current) return;
             closeDetail();
         },
         { enabled },
@@ -209,9 +133,8 @@ export function useMailShortcuts({
     );
     useHotkey('C', () => onCompose(), { enabled });
     useHotkey('/', () => focusSearch(), { enabled });
-    // A RawHotkey, since '?' sits on another key per layout. It stays on while the help, itself a dialog, is open, so
-    // a second `?` closes it.
-    useHotkey({ key: '?', shift: true }, () => openHelp(), {
+    // It stays on while the help, itself a dialog, is open, so a second `?` closes it.
+    useHotkey('?', () => openHelp(), {
         enabled: shortcutsEnabled && !isComposing && (helpOpen || !dialogOpen),
     });
 
@@ -243,9 +166,8 @@ export function useMailShortcuts({
         }
     };
     useHotkey('E', () => runDestructive('archive'), { enabled });
-    // RawHotkeys: '#' is Shift+3 and '!' is Shift+1.
-    useHotkey({ key: '#', shift: true }, () => runDestructive('delete'), { enabled });
-    useHotkey({ key: '!', shift: true }, () => runDestructive('spam'), { enabled });
+    useHotkey('#', () => runDestructive('delete'), { enabled });
+    useHotkey('!', () => runDestructive('spam'), { enabled });
     // Delete and Backspace listen only on surfaceRef: every dialog portals to the body, so a key there never deletes
     // the message behind it.
     const platformKeysEnabled = !isComposing && !helpOpen;
@@ -283,7 +205,6 @@ export function useMailShortcuts({
     useHotkey(
         'S',
         () => {
-            if (starTail.current) return;
             const rows = targets();
             // One direction for the batch, so one Undoable covers it: flag all if any is unflagged.
             const flagged = rows.some((e) => !e.isFlagged);
@@ -295,8 +216,8 @@ export function useMailShortcuts({
         const rows = targets();
         if (rows.length > 0) setReadByIds(rows, isRead);
     };
-    useHotkey({ key: 'I', shift: true }, () => setRead(true), { enabled });
-    useHotkey({ key: 'U', shift: true }, () => setRead(false), { enabled });
+    useHotkey('Shift+I', () => setRead(true), { enabled });
+    useHotkey('Shift+U', () => setRead(false), { enabled });
 
     useHotkey('Z', () => undoLast(), { enabled });
     // The platform's undo key works without the opt-in, as Delete does. A text field keeps its own undo, which the
@@ -310,7 +231,6 @@ export function useMailShortcuts({
     useHotkey(
         'R',
         () => {
-            if (starTail.current) return;
             reply(onReply);
         },
         { enabled },
@@ -318,23 +238,27 @@ export function useMailShortcuts({
     useHotkey(
         'A',
         () => {
-            if (starTail.current) return;
             reply(onReplyAll);
         },
         { enabled },
     );
     useHotkey('F', () => reply(onForward), { enabled });
 
-    useHotkeySequence(SEQ_JUMP_INBOX, () => navigateToMailbox(mailboxRouteSegment(MAILBOX_INBOX)), {
-        enabled: chordsEnabled,
-        timeout: CHORD_TIMEOUT_MS,
-    });
-    useHotkeySequence(SEQ_JUMP_SENT, () => navigateToMailbox(mailboxRouteSegment(MAILBOX_SENT)), {
-        enabled: chordsEnabled,
-        timeout: CHORD_TIMEOUT_MS,
-    });
-    useHotkeySequence(SEQ_JUMP_DRAFTS, () => navigateToMailbox(mailboxRouteSegment(MAILBOX_DRAFTS)), {
-        enabled: chordsEnabled,
-        timeout: CHORD_TIMEOUT_MS,
-    });
+    // The second key of a sequence is the sequence's alone: after `*`, `a` selects all and replies to nobody.
+    const selectWhere = (matches: (email: EmailSummary) => boolean) =>
+        selection.setSelection(orderedEmails.filter(matches).map((e) => e.id));
+    useHotkeys(
+        [
+            { hotkey: ['G', 'I'], callback: () => navigateToMailbox(mailboxRouteSegment(MAILBOX_INBOX)) },
+            { hotkey: ['G', 'T'], callback: () => navigateToMailbox(mailboxRouteSegment(MAILBOX_SENT)) },
+            { hotkey: ['G', 'D'], callback: () => navigateToMailbox(mailboxRouteSegment(MAILBOX_DRAFTS)) },
+            { hotkey: ['*', 'A'], callback: () => selectWhere(() => true) },
+            { hotkey: ['*', 'N'], callback: () => selection.clearSelection() },
+            { hotkey: ['*', 'R'], callback: () => selectWhere((e) => e.isRead) },
+            { hotkey: ['*', 'U'], callback: () => selectWhere((e) => !e.isRead) },
+            { hotkey: ['*', 'S'], callback: () => selectWhere((e) => e.isFlagged) },
+            { hotkey: ['*', 'T'], callback: () => selectWhere((e) => !e.isFlagged) },
+        ],
+        { enabled, timeout: SEQUENCE_TIMEOUT_MS },
+    );
 }

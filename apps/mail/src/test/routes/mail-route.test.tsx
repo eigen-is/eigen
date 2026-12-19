@@ -10,7 +10,8 @@
 // cursor stays put. Mod+Z undoes the last move from the list, and not from the search field. A line says while the away
 // reply is on, in the user's own mailbox only. Until the config says the user has a mailbox here, the app asks for no
 // mailbox, list or message. The open message's row shows what the list holds, so one marked unread shows unread and
-// Shift+I marks it read. A message that doesn't open says why.
+// Shift+I marks it read. `g` and `*` each start a two-key shortcut, whose second key does nothing else, and a search
+// field keeps both. A message that doesn't open says why.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
 import { waitUntil } from '@workspace/lib/test/wait-until';
@@ -62,8 +63,21 @@ const SENT = [email('t1', 'Reply', new Date('2026-01-05T11:00:00Z'), 'Sent')];
 const DRAFTS = [email('d1', 'Unsent', new Date('2026-01-05T10:00:00Z'), 'Drafts')];
 // A message the list holds as unread, as it does after Shift+U on the open message.
 const UNREAD = [{ ...email('u1', 'Later', new Date('2026-01-05T09:00:00Z'), 'Later'), isRead: false }];
-const ALL = [...EMAILS, ...SPAM, ...ARCHIVED, ...SENT, ...DRAFTS, ...UNREAD];
-const LISTS: Record<string, Email[]> = { junk: SPAM, archive: ARCHIVED, sent: SENT, drafts: DRAFTS, later: UNREAD };
+// A read, an unread and a starred message, for the keys that select by state.
+const MIXED = [
+    email('x1', 'Read', new Date('2026-01-05T08:00:00Z'), 'Mixed'),
+    { ...email('x2', 'Unread', new Date('2026-01-05T07:00:00Z'), 'Mixed'), isRead: false },
+    { ...email('x3', 'Starred', new Date('2026-01-05T06:00:00Z'), 'Mixed'), isFlagged: true },
+];
+const ALL = [...EMAILS, ...SPAM, ...ARCHIVED, ...SENT, ...DRAFTS, ...UNREAD, ...MIXED];
+const LISTS: Record<string, Email[]> = {
+    junk: SPAM,
+    archive: ARCHIVED,
+    sent: SENT,
+    drafts: DRAFTS,
+    later: UNREAD,
+    mixed: MIXED,
+};
 const MAILBOXES: MaildirMailbox[] = [
     { path: 'INBOX', flags: [], total: 2, unread: 0 },
     { path: 'Junk', flags: ['\\Junk'], total: 1, unread: 0 },
@@ -566,8 +580,8 @@ test('Mod+Z in the search field leaves the last move alone', async () => {
     expect(moves).toEqual(['Junk']);
 });
 
-const press = (key: string, shiftKey = false) =>
-    settle(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true })));
+const press = (key: string, shiftKey = false, target: Element = document.body) =>
+    settle(() => target.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true })));
 const cursorRow = () => document.querySelector('.eigen-list-item-cursor');
 
 test.each([
@@ -600,6 +614,101 @@ test('the open message shows unread in the list when the list says so, and Shift
     readChanges.length = 0;
     await press('I', true);
     expect(readChanges).toEqual(['u1 true']);
+});
+
+// A US keyboard types `*` with Shift, so the Shift press comes first.
+const pressStar = async (target?: Element) => {
+    await press('Shift', true, target);
+    await press('*', true, target);
+};
+const selectedSubjects = () =>
+    MIXED.filter((_, index) => row(index)?.classList.contains('eigen-list-item-selected')).map((e) => e.subject);
+
+test.each([
+    ['i', 'inbox'],
+    ['t', 'sent'],
+    ['d', 'drafts'],
+])('g then %s goes to %s', async (key, box) => {
+    settings.keyboardShortcuts = true;
+    const page = await open(`/${ME}/mixed`);
+    await press('g');
+    await press(key);
+    expect(page.router.state.location.pathname).toBe(`/${ME}/${box}`);
+});
+
+test.each([
+    ['a', ['Read', 'Unread', 'Starred']],
+    ['r', ['Read', 'Starred']],
+    ['u', ['Unread']],
+    ['s', ['Starred']],
+    ['t', ['Read', 'Unread']],
+])('* then %s selects %j, and the open message stays open, unanswered and unstarred', async (key, subjects) => {
+    settings.keyboardShortcuts = true;
+    readChanges.length = 0;
+    const page = await open(`/${ME}/mixed?mailId=x1`);
+    await pressStar();
+    await press(key);
+    expect(selectedSubjects()).toEqual(subjects);
+    expect(page.search()).toEqual({ mailId: 'x1' });
+    expect(readChanges).toEqual([]);
+    await pressStar();
+    await press('n');
+    expect(selectedSubjects()).toEqual([]);
+    // On its own the key after it is an ordinary one again.
+    await press('u');
+    expect(page.search()).toEqual({});
+});
+
+test('g i and * a typed in the search field go nowhere and select nothing', async () => {
+    settings.keyboardShortcuts = true;
+    const page = await open(`/${ME}/mixed`);
+    const field = document.querySelector<HTMLInputElement>('input[placeholder="Search emails..."]');
+    if (!field) throw new Error('no search field');
+    await settle(() => field.focus());
+    await press('g', false, field);
+    await press('i', false, field);
+    await pressStar(field);
+    await press('a', false, field);
+    expect(page.router.state.location.pathname).toBe(`/${ME}/mixed`);
+    expect(selectedSubjects()).toEqual([]);
+    // The same keys outside the field work, so it was the field that kept them.
+    await settle(() => field.blur());
+    await pressStar();
+    await press('a');
+    expect(selectedSubjects()).toEqual(['Read', 'Unread', 'Starred']);
+});
+
+// A German keyboard types `#` with a key of its own and `?` with Shift on another.
+test.each([
+    ['Shift', true],
+    ['no Shift', false],
+])('# with %s moves the row under the cursor to Trash, once', async (_, shift) => {
+    settings.keyboardShortcuts = true;
+    moves.length = 0;
+    await open(`/${ME}/inbox`);
+    await press('j');
+    await press('#', shift);
+    expect(moves).toEqual(['Trash']);
+});
+
+test('Delete on the focused list moves its row to Trash, once, with the shortcuts off', async () => {
+    moves.length = 0;
+    await open(`/${ME}/inbox`);
+    await clickRow(0);
+    const list = document.querySelector('[tabindex="0"]');
+    if (!list) throw new Error('no list');
+    await press('Delete', false, list);
+    expect(moves).toEqual(['Trash']);
+});
+
+test('? opens the list of shortcuts, and a second ? closes it', async () => {
+    settings.keyboardShortcuts = true;
+    await open(`/${ME}/inbox`);
+    const title = () => document.querySelector('[role="dialog"] h2')?.textContent;
+    await press('?', true);
+    expect(title()).toBe('Keyboard shortcuts');
+    await press('?', true);
+    expect(title()).toBeUndefined();
 });
 
 test("Mark as unread and Mark as read, from the list's menu and the open message's, change just that message", async () => {

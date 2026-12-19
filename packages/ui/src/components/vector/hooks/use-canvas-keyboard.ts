@@ -135,8 +135,8 @@ export function useCanvasKeyboard(params: CanvasKeyboardParams) {
             p.selectedIds.length === 1 ? p.elements.find((candidate) => candidate.id === p.selectedIds[0]) : null;
         if (el && p.onEdit(el)) e.preventDefault();
     }, []);
-    // The library takes every key it matches, a focused button's Enter too. This handler decides, so it asks
-    // for neither.
+    // The library takes every key it matches outside a control, such as Enter on a rail thumbnail. This handler
+    // decides, so it asks for neither.
     const onEnter = useMemo(
         () => ({ enabled: enabled && hasSelection, preventDefault: false, stopPropagation: false }),
         [enabled, hasSelection],

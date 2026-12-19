@@ -3,9 +3,9 @@
 // take, and a page-less doc offers no page break, header, footer or page number. An equation, a footnote or a text box
 // goes in once the menu has closed, so the focus lands in the new field rather than on the menu.
 
-import { formatForDisplay } from '@tanstack/react-hotkeys';
 import type { Editor } from '@tiptap/react';
 import type { BandEdge } from '@workspace/lib/docs/eigendoc';
+import { hotkeyLabel } from '@workspace/lib/hotkey-label';
 import { CHART_TYPE_OPTIONS } from '@workspace/ui/components/charts';
 import {
     DropdownMenuItem,
@@ -157,7 +157,7 @@ export function InsertMenu({
                     onClick={() => editor.chain().focus().setPageBreak().run()}
                 >
                     <SeparatorHorizontal className="h-4 w-4" /> Page break
-                    <DropdownMenuShortcut>{formatForDisplay('Mod+Enter')}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel('Mod+Enter')}</DropdownMenuShortcut>
                 </DropdownMenuItem>
             )}
             <DropdownMenuItem
@@ -215,7 +215,7 @@ export function InsertMenu({
                                 }}
                             >
                                 <Superscript className="h-4 w-4" /> Footnote
-                                <DropdownMenuShortcut>{formatForDisplay(INSERT_FOOTNOTE_HOTKEY)}</DropdownMenuShortcut>
+                                <DropdownMenuShortcut>{hotkeyLabel(INSERT_FOOTNOTE_HOTKEY)}</DropdownMenuShortcut>
                             </DropdownMenuItem>
                         )}
                     </DropdownMenuSubContent>
@@ -236,7 +236,7 @@ export function InsertMenu({
                     <DropdownMenuSeparator />
                     <DropdownMenuItem disabled={held || !active.canComment} onClick={onAddComment}>
                         <MessageSquarePlus className="h-4 w-4" /> Comment
-                        <DropdownMenuShortcut>{formatForDisplay(ADD_COMMENT_HOTKEY)}</DropdownMenuShortcut>
+                        <DropdownMenuShortcut>{hotkeyLabel(ADD_COMMENT_HOTKEY)}</DropdownMenuShortcut>
                     </DropdownMenuItem>
                 </>
             )}
