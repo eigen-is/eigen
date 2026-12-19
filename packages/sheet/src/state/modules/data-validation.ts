@@ -39,7 +39,7 @@ export function dropdownItems(ctx: Pick<Context, 'book'>, rule: DataValidationRu
             const held = [...sheet.values([range.row[0], range.column[0], range.row[1], range.column[1]])];
             for (const { r, c } of held.sort(byRow)) {
                 const value = sheet.scalar(r, c);
-                if (value) items.add(sheet.text(r, c) || String(value));
+                if (value !== null && value !== '') items.add(sheet.text(r, c) || String(value));
             }
         }
     }

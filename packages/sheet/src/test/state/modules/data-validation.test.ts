@@ -52,6 +52,13 @@ describe('dropdownItems', () => {
         expect([...dropdownItems(ctx, sourceRule('s1', [0, 1, 1, 2]))]).toEqual(['a', 'b', 'c', 'd']);
     });
 
+    test('offers a source cell that holds 0 or FALSE, and passes it', () => {
+        const ctx = bookContext(workbookOf({ cells: { A1: 0, A2: 1, A4: false, A5: 'x' } }));
+        const rule = sourceRule('s1', [0, 0, 4, 0]);
+        expect([...dropdownItems(ctx, rule)]).toEqual(['0', '1', 'FALSE', 'x']);
+        expect(['0', 'FALSE'].map((display) => cellPassesRule(ctx, rule, display, display))).toEqual([true, true]);
+    });
+
     test('a whole column reads to the end of the grid its sheet shows', () => {
         const ctx = bookContext(workbookOf({ cells: { A1: 'a', A5000: 'z' } }));
         expect([...dropdownItems(ctx, sourceRule('s1', [0, 0, 1_048_575, 0]))]).toEqual(['a', 'z']);
