@@ -10,9 +10,13 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Points and smooth lines in charts** — a line in a chart can show a dot on each value and be drawn as a curve
 - **Quick preview of a board** — select a Stickies board in Drive and press Space to see its columns and cards. Drive's details show them too
 
+### Changed
+
+- **Text files in Drive** — **Edit** opens a `.md` file as plain text with highlighting, like other text files, in the app's light or dark colors. A save changes only what you typed, line endings included
+
 ### Fixed
 
-- **Typing after a link** — wherever you format text, such as in Docs, Mail, Stickies and Drive's Markdown editor, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
+- **Typing after a link** — wherever you format text, such as in Docs, Mail and Stickies, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
 - **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
 - **Keys after a dropdown in Slides and Vector** — after you pick from a dropdown in the properties panel with the mouse, a key such as **D** picks its tool and no longer changes the dropdown too
 

@@ -1,16 +1,16 @@
-// Replace and Replace all in Docs and Drive's Markdown editor: the new text keeps the formatting of the text it replaces,
-// a link included, as a link would otherwise end where the match ends with it.
+// Replace and Replace all in Docs: the new text keeps the formatting of the text it replaces, a link included, as a
+// link would otherwise end where the match ends with it.
 import { afterEach, expect, test } from 'bun:test';
 import { Editor } from '@tiptap/core';
 import { getDocExtensions } from '@workspace/lib/docs/eigendoc';
-import { installHappyDom } from '../../happy-dom';
-import { renderInDocument } from '../../render-in-document';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
 const { createElement } = await import('react');
-const { useProseMirrorSearchController } = await import('../../../components/search/prosemirror-search-controller');
-const { SearchHighlight } = await import('../../../components/search/prosemirror-search-highlight');
+const { useProseMirrorSearchController } = await import('../../../components/docs/prosemirror-search-controller');
+const { SearchHighlight } = await import('../../../components/docs/prosemirror-search-highlight');
 
 let unmount = async () => {};
 afterEach(() => unmount());

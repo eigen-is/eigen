@@ -35,7 +35,7 @@ const breadcrumb: { data: DrivePath[] } = { data: [] };
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realDrive = { ...(await import('@workspace/lib/drive')) };
-const realEditor = { ...(await import('../../components/editor/native-file-editor')) };
+const realTextFilePage = { ...(await import('../../components/editor/text-file-page')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
@@ -44,9 +44,9 @@ mock.module('@workspace/lib/drive', () => ({
     useBreadcrumb: () => breadcrumb,
 }));
 // The viewer is tested on its own; here it is the Close button the route hands its onClose to.
-mock.module('../../components/editor/native-file-editor', () => ({
-    ...realEditor,
-    NativeFileEditor: ({ onClose }: { onClose: () => void }) => (
+mock.module('../../components/editor/text-file-page', () => ({
+    ...realTextFilePage,
+    TextFilePage: ({ onClose }: { onClose: () => void }) => (
         <button type="button" onClick={onClose}>
             Close
         </button>
@@ -55,7 +55,7 @@ mock.module('../../components/editor/native-file-editor', () => ({
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/drive', () => realDrive);
-    mock.module('../../components/editor/native-file-editor', () => realEditor);
+    mock.module('../../components/editor/text-file-page', () => realTextFilePage);
 });
 
 const { AppError } = await import('@workspace/lib/api-error');

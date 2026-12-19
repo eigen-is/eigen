@@ -1,5 +1,6 @@
-// Find-in-document for ProseMirror editors: the bar's options become a search query, and a one-shot flash marks a
-// match the command palette jumps to while the bar is closed.
+// Find in a doc, as the editor paints it: SearchHighlight, which the doc editor installs, owns prosemirror-search's
+// query and match decorations, plus a one-shot flash on a match the command palette jumps to while the find bar is
+// closed. The find controller beside it turns the bar's options into a query here.
 
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
@@ -9,12 +10,10 @@ import { SearchQuery, search } from 'prosemirror-search';
 
 type FlashRange = { from: number; to: number } | null;
 
-// One-shot flash for the palette reveal path — the bar is closed, so no query is installed and an
-// unfocused editor's selection is invisible. Set via meta; cleared on a timer by the controller.
+// With the bar closed no query is installed and an unfocused editor hides its selection, so a reveal needs its own mark.
 export const searchFlashKey = new PluginKey<FlashRange>('searchFlash');
 
-// DocSearchOptions -> prosemirror-search SearchQuery. Matching is PER-TEXTBLOCK: the library cannot
-// match across block boundaries, which is why the bar has no multiline toggle.
+// The library matches within one textblock only, which is why the bar has no multiline toggle.
 export function buildDocSearchQuery(query: string, opts: DocSearchOptions): SearchQuery {
     return new SearchQuery({
         search: query,
@@ -30,16 +29,14 @@ export const SearchHighlight = Extension.create({
 
     addProseMirrorPlugins() {
         return [
-            // Owns the query + match state AND paints every match itself (.ProseMirror-search-match;
-            // the selection-equal one gets .ProseMirror-active-search-match, rebuilt on selectionSet).
-            // Never re-paint those from a second plugin — a copy double-darkens every match.
+            // It paints every match and the active one itself, so a second plugin painting them would darken each twice.
             search(),
             new Plugin<FlashRange>({
                 key: searchFlashKey,
                 state: {
                     init: () => null,
                     apply: (tr, value) => {
-                        const meta = tr.getMeta(searchFlashKey) as FlashRange | undefined;
+                        const meta: FlashRange | undefined = tr.getMeta(searchFlashKey);
                         if (meta !== undefined) return meta;
                         if (!value) return value;
                         return { from: tr.mapping.map(value.from), to: tr.mapping.map(value.to) };

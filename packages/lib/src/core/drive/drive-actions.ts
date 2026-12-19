@@ -21,10 +21,10 @@ import {
 } from 'lucide-react';
 import { MAX_BULK_IDS } from '../../constants/bulk';
 import { DELETE_HOTKEY } from '../../constants/hotkeys';
+import { isOpenable } from '../../constants/preview';
 import type { DrivePath } from '../../types/drive';
 import { exportFormatsFor, isDocumentType, isFolderType } from '../../types/drive';
 import type { DriveAction, DriveActionSubject } from '../../types/drive-actions';
-import { isOpenable } from '../../types/file-kinds';
 import { getDriveItemUrl } from '../api';
 
 const one = ({ items }: DriveActionSubject) => items.length === 1;

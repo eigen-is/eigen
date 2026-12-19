@@ -374,7 +374,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SSEProvider` | `@workspace/ui/components/sse-provider` | packages/ui/src/components/sse-provider/sse-provider.tsx |
 | `UploadProvider` | `@workspace/ui/components/upload-provider` | packages/ui/src/components/upload-provider/upload-provider.tsx |
 
-## Contexts, schemas & classes (22)
+## Contexts, schemas & classes (21)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -398,10 +398,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `LayoutContext` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/layout-context.tsx |
 | `PropertyGestureContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
-| `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 | `FocusOriginContext` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
 
-## Hooks (361)
+## Hooks (360)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -730,7 +729,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useZOrderHotkeys` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/z-order.tsx |
 | `useFindBarRefocus` | `@workspace/ui/components/search` | packages/ui/src/components/search/find-in-document-button.tsx |
 | `useOptionalDocSearchBar` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |
-| `useProseMirrorSearchController` | `@workspace/ui/components/search/prosemirror-search-controller` | packages/ui/src/components/search/prosemirror-search-controller.ts |
 | `useUpload` | `@workspace/ui/components/upload-provider` | packages/ui/src/components/upload-provider/upload-provider.tsx |
 | `useActiveFrame` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/hooks/use-active-frame.ts |
 | `useCanvasCommentHost` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/hooks/use-canvas-comment-host.ts |
@@ -1307,7 +1305,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1487)
+## Utilities & constants (1489)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1764,7 +1762,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `indicatorColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `isExiftoolExtension` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `isHexColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `isInlineEditable` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `isLightColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `isOpenable` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `isSearchableTextFile` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `isStandardMailbox` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `isStorageType` | `@workspace/lib/constants` | packages/lib/src/constants/mount.ts |
@@ -1875,6 +1875,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `deepMerge` | `@workspace/lib/deep-merge` | packages/lib/src/core/deep-merge.ts |
 | `applyPreserveCase` | `@workspace/lib/doc-search` | packages/lib/src/doc-search/preserve-case.ts |
 | `buildSearchRegex` | `@workspace/lib/doc-search` | packages/lib/src/doc-search/build-search-regex.ts |
+| `matchContext` | `@workspace/lib/doc-search` | packages/lib/src/doc-search/match-context.ts |
+| `matchId` | `@workspace/lib/doc-search` | packages/lib/src/doc-search/match-id.ts |
+| `parseMatchId` | `@workspace/lib/doc-search` | packages/lib/src/doc-search/match-id.ts |
+| `republishThrottle` | `@workspace/lib/doc-search` | packages/lib/src/doc-search/republish-throttle.ts |
 | `attributeSearchText` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/search-text.ts |
 | `BAND_EXCLUDED_NODES` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/bands.ts |
 | `BAND_ROOTS` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/bands.ts |
@@ -2248,9 +2252,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isIcsFile` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isIcsMime` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isImageMime` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
-| `isInlineEditable` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isListedFile` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
-| `isOpenable` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isReference` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `isS3ConfigValid` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `isStructuredTextFile` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
@@ -2727,8 +2729,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sealed` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `FIND_HOTKEY` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |
 | `FIND_REPLACE_HOTKEY` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |
-| `buildDocSearchQuery` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
-| `searchFlashKey` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 | `nextSortDir` | `@workspace/ui/components/sort-header` | packages/ui/src/components/sort-header.tsx |
 | `EMAIL_INPUT` | `@workspace/ui/components/text-field` | packages/ui/src/components/text-field.tsx |
 | `NO_AUTOFILL` | `@workspace/ui/components/text-field` | packages/ui/src/components/text-field.tsx |

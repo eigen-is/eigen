@@ -34,7 +34,6 @@ export const editorRouter = new Elysia({ name: 'editor' })
         {
             body: t.Object({
                 content: t.String(),
-                frontmatter: t.Optional(t.String()),
                 // One etag as the read gave it, never an If-Match list or `*`, which would match any file.
                 expectedEtag: t.Optional(t.String({ pattern: '^"[^",]*"$' })),
                 force: t.Optional(t.Boolean()),

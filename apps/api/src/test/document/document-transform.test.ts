@@ -793,8 +793,8 @@ const GOLDEN_DOC_PREVIEW_SHA256 = 'a2e82ee4cb75314eab463eb2559e24b768b26c167af25
 // paper, no band, note, equation or small caps, so the two differ by the page-number counters every PDF's head holds,
 // and by the image: the download embeds its WebP preview, the PDF a JPEG made from its source. Both embed the prose
 // stylesheet, so an edit to it moves them.
-const GOLDEN_DOC_EXPORT_HTML_SHA256 = '884153e15fae77ea241cbc342648aacff8c8d2b8305baf1187a184c6683b3a0b';
-const GOLDEN_DOC_EXPORT_PDF_HTML_SHA256 = 'ffefc8a398fd91421d9ee3104cf627d2ff7034eace9d6f422591c9e47f041c0c';
+const GOLDEN_DOC_EXPORT_HTML_SHA256 = '8a1cd8f5700f3a8d9f4debb6fed75ab551c1f6c48d3f4db883accf57d3a07b5e';
+const GOLDEN_DOC_EXPORT_PDF_HTML_SHA256 = 'b7051a7fd0379e79aad473beb2e4d7b89377c18e7b0104d4ae07333965e1ffd5';
 // The doc's docx: the writer's parts and embedded fonts, deflated by libdeflate, and the thumbnail Worker's JPEG of the
 // image.
 const GOLDEN_DOC_EXPORT_DOCX_SHA256 = 'af721dd21f9bc9cc7d7d7c52b9e06aaffa20d3e556738896a321e048acec2207';
