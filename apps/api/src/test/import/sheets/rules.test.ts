@@ -370,7 +370,7 @@ describe('a conditional format', () => {
     });
 
     // A stop at a formula's value, or at a cell's, moves as the sheet changes, which a stop that holds a number can't.
-    test('a scale with a stop at a formula, a reference or a percent off the scale is counted and left out', () => {
+    test('a scale with a stop at a formula, a reference, a percent off the scale or a number past any float is counted and left out', () => {
         const lost: CountedWarningCode[] = [];
         const scale = (priority: number, cfvo: string) =>
             `<cfRule type="colorScale" priority="${priority}"><colorScale><cfvo type="min"/>${cfvo}<color rgb="FFF8696B"/><color rgb="FF63BE7B"/></colorScale></cfRule>`;
@@ -381,12 +381,13 @@ describe('a conditional format', () => {
                 scale(2, '<cfvo type="num" val="$B$1"/>'),
                 scale(3, '<cfvo type="percent" val="120"/>'),
                 scale(4, '<cfvo type="percentile"/>'),
-                scale(5, '<cfvo type="max"/>'),
+                scale(5, '<cfvo type="num" val="1E999"/>'),
+                scale(6, '<cfvo type="max"/>'),
             ),
             { lost: (code) => lost.push(code) },
         );
         expect(ruleList(conditionalFormat)).toHaveLength(1);
-        expect(lost).toEqual(Array(4).fill('conditional-formats-dropped'));
+        expect(lost).toEqual(Array(5).fill('conditional-formats-dropped'));
     });
 
     test('a highlight that stops the rules after it keeps its stop', () => {
