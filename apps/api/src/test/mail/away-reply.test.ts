@@ -1,6 +1,3 @@
-// The away reply goes to each sender once, from the person who is away, and to no list, program, bounce or spam. Every
-// test delivers mail through Postfix's route. The reply goes out after the route answered, so a test that expects none
-// delivers a mail that does get one behind it, and waits for that.
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
@@ -32,6 +29,8 @@ beforeAll(async () => {
     await ensureServer();
 });
 
+// The reply goes out after the route answered, so a test that expects none delivers a mail that does get one
+// behind it, and waits for that.
 describe('an away reply on delivery', () => {
     const HTML = '<p>I am <b>away</b> until Monday.</p>';
     let ctx: TestContext;

@@ -1,6 +1,3 @@
-// A team mailbox changes live in its members' tabs. A team has no event stream, so each change goes to the streams of
-// the members whose Home is loaded, once, in the order the changes were made, and names the team. An event row holds
-// the sender and the subject, so nobody outside the team hears one, a member who left included.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { MAIL_PAGE_SIZE } from '@workspace/lib/constants/mail';
 import { MAILBOX_ARCHIVE, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
@@ -83,6 +80,7 @@ async function heardBy(users: TestUser[], change: () => Promise<unknown>): Promi
 
 const rowOf = (id: string): EmailSummary => present(mail.messageGetSummary(id), `a row for ${id}`);
 
+// A team has no event stream of its own, so each change goes to the streams of the members whose Home is loaded.
 describe("A team mailbox's change", () => {
     test('reaches each member once with its row and the team it belongs to, the one who made it too', async () => {
         const id = await deliver('Read by one');

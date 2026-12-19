@@ -1,7 +1,3 @@
-// Hostile-input fuzz net for the mail parser, from the mailparser audit deep-dive. Deterministic — every
-// message is seeded by its index, no wall-clock randomness. A rejected parse is FINE (malformed input);
-// the pinned contract is no hang, no crash, bounded time: parseMail runs on the shared event loop against
-// attacker-controlled bytes.
 import { describe, expect, test } from 'bun:test';
 import { parseMail } from '../../lib/mail/mail-parser';
 
@@ -124,6 +120,8 @@ function outcomeOf(bytes: Buffer): 'parsed' | 'refused' {
     }
 }
 
+// parseMail runs on the shared event loop against a sender's bytes, so a refused parse is fine but a hang or a crash
+// is not. Each message is seeded by its index.
 describe('mail parser fuzzing (hostile input)', () => {
     test('500 deterministic hostile messages: no crash / no hang / bounded', () => {
         const parsedByName = new Map<string, number>();

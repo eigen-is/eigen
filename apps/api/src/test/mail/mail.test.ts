@@ -486,10 +486,8 @@ describe('Mail', () => {
         }
     });
 
-    // Regression (audit P2-9): messageGet must return null (→404) ONLY for a genuine
-    // cache-miss, and PROPAGATE real faults (unreadable/unparseable .eml, disk EIO) so
-    // Elysia logs + 500s. Previously a triple swallow (messageGet/readAndParse/parseEml
-    // → null) turned any fault on a visible message into a silent 404.
+    // messageGet answers null (a 404) only for a message it has no row for; a fault reading a visible one propagates,
+    // so the server logs it and answers 500 instead of a silent 404.
     describe('messageGet fault propagation', () => {
         test('unreadable .eml on a visible message returns 500, not a silent 404', async () => {
             // A draft gives us a summary row + a real .eml on disk (a message the user CAN see).

@@ -1,8 +1,3 @@
-// Every mail event but a delete carries the message's list row as it is after the change, so an open tab patches its
-// lists instead of fetching every loaded page again: a move with the new mailbox, a flag change with the new flags,
-// arrived mail, a saved draft and a sent message, and a change a sync finds on disk. The row is the one the list route
-// answers, preview cut included, and like every row the browser gets it names no file. A delete names the message alone,
-// and every event names the account.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { renameSync } from 'node:fs';
 import { join } from 'node:path';
@@ -66,6 +61,8 @@ async function listening<T>(run: (tab: SSECollector) => Promise<T>): Promise<T> 
     }
 }
 
+// An event carries the message's list row as it is after the change, so an open tab patches its lists instead of
+// fetching every loaded page again.
 describe('A mail event', () => {
     test('of arrived mail carries the row the inbox lists, its preview cut', async () => {
         await listening(async (tab) => {

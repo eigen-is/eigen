@@ -1,5 +1,3 @@
-// A message names its sender as a member only when the From address is a member's today and the message reached the
-// mailbox after that member's account was made, so old mail from a deleted member never shows the address's new holder.
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { Email } from '@workspace/lib/types/mail';
@@ -10,6 +8,8 @@ import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, createTestUser, eventually, getTestContext } from '../setup';
 
+// Only mail that arrived after the member's account was made names them, so old mail from a deleted member never
+// shows the address's new holder.
 describe('the sender of a message', () => {
     let ctx: TestContext;
 

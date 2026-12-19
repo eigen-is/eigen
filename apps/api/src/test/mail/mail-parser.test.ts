@@ -307,7 +307,7 @@ describe('The text of a very large HTML mail', () => {
 
         // Not rejected — the whole email stays readable (the maxHtmlLengthToParse footgun would 500).
         expect(mail.html).toBe(`<div>${huge}</div>`);
-        // Derived text bounded by the ~2 MB cap (≈ 6 MB and unbounded before the fix).
+        // The derived text stays under the ~2 MB cap.
         expect((mail.text ?? '').length).toBeLessThan(3 * 1024 * 1024);
     });
 });

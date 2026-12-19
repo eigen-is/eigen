@@ -1,8 +1,3 @@
-// A bulk move, delete or flag change acts on every message it names in one request: the lists and the folder counts
-// show all of them changed, an id already gone is skipped, a message whose file can't be changed is answered as a
-// failure while the rest still change, and every message still gets its own event, which other tabs read. A file an
-// IMAP client renamed before a sync saw it still changes. A select-all of a thousand rows used to send a request per
-// message, and the rate limit answered the rest, the session check included, with a 429.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
