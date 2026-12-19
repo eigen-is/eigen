@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, mock, spyOn, test } from 'bun:te
 import { ApiError } from '../../lib/core';
 import { atHome, evictHome, getHomeInTurn, HOME_OPENS_AT_ONCE, shutdownAllHomes } from '../../lib/home/get-home';
 import { Home } from '../../lib/home/home';
-import { createTestUser, eventually, getTestContext } from '../setup';
+import { eventually, freshUser, getTestContext } from '../setup';
 
 // A relay open queued behind full slots while the shutdown closes the homes. shutdownAllHomes refuses every home for
 // the rest of the process, so this test has a file of its own.
@@ -18,9 +18,7 @@ afterAll(() => {
 describe('A relay open that waits for a slot', () => {
     test('builds no Home when the shutdown closes the homes meanwhile', async () => {
         const owners = await Promise.all(
-            Array.from({ length: HOME_OPENS_AT_ONCE + 1 }, (_, i) =>
-                createTestUser(`relay-shutdown-${i}-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'S'),
-            ),
+            Array.from({ length: HOME_OPENS_AT_ONCE + 1 }, (_, i) => freshUser(`Relay shutdown ${i}`)),
         );
         for (const owner of owners) await evictHome(owner.id);
         const cold = owners.slice(0, HOME_OPENS_AT_ONCE);

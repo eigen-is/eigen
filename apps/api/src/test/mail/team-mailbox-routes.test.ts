@@ -24,26 +24,23 @@ import {
     call,
     createTeam,
     createTestGuest,
-    createTestUser,
     driveGet,
     driveUpload,
     findOrFail,
     firstMountId,
+    freshAddress,
+    freshUser,
     getTestContext,
     putDraft,
     TEST_PNG_BYTES,
 } from '../setup';
 
 const MB = 1024 * 1024;
-const PASSWORD = 'testpassword123';
 const CUSTOMER = { value: [{ address: 'customer@external.com', name: '' }], text: 'customer@external.com' };
 
 const NOT_A_MEMBER = 'Not a member of this team';
 const NOT_YOURS = 'Access denied: ownerId does not match authenticated user';
 const NO_MAILBOX = 'This account has no mailbox here';
-
-const fresh = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-const freshUser = (name: string) => createTestUser(fresh(name.toLowerCase()), PASSWORD, name);
 
 // The parts a message of the walk carries, in the order of their index.
 const PARTS = [
@@ -231,7 +228,7 @@ beforeAll(async () => {
     orgId = getServerConfig()?.orgId ?? '';
     await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
     member = await freshUser('Member');
-    address = fresh('support');
+    address = freshAddress('support');
     teamId = await makeTeam(address, true, [member]);
     teamBox = await fillMailbox(member, address);
 });
@@ -298,10 +295,10 @@ describe('Every mail route and the mail search, on a team mailbox', () => {
     });
 
     test('refuse a member of a team on copies, or whose mailbox was turned off', async () => {
-        const copies = await makeTeam(fresh('copies'), false, [member]);
+        const copies = await makeTeam(freshAddress('copies'), false, [member]);
         expect(await walk(member, teamOwnerId(copies), teamBox)).toEqual(everyRoute(`403 ${NO_MAILBOX}`));
 
-        const was = fresh('was');
+        const was = freshAddress('was');
         const off = await makeTeam(was, true, [member]);
         await deliver(was, makeEml('Kept'));
         await setAddress(off, was, false);
@@ -383,7 +380,7 @@ describe('A member in the team mailbox', () => {
     });
 
     test("fills the team's budget with an attachment or an import, and not their own", async () => {
-        const full = await makeTeam(fresh('full'), true, [member]);
+        const full = await makeTeam(freshAddress('full'), true, [member]);
         const before = getServerSettings().quotas.homeDataMaxMB;
         const stage = (ownerId: string, size: number) => {
             const form = new FormData();
@@ -487,7 +484,7 @@ describe('Search on a team', () => {
 });
 
 test("my teams name a team mailbox's address, and none for a team on copies or without an address", async () => {
-    const copies = await makeTeam(fresh('copies'), false, [member]);
+    const copies = await makeTeam(freshAddress('copies'), false, [member]);
     const none = await createTeam(ctx, orgId, `None ${crypto.randomUUID().slice(0, 8)}`);
     await addMember(ctx, none, member.id);
 
@@ -498,9 +495,9 @@ test("my teams name a team mailbox's address, and none for a team on copies or w
 });
 
 test("my teams list a team mailbox's aliases, and none for a team on copies", async () => {
-    const [press, contact] = [fresh('press'), fresh('contact')];
-    const desk = await makeTeam(fresh('desk'), true, [member]);
-    const copies = await makeTeam(fresh('copies'), false, [member]);
+    const [press, contact] = [freshAddress('press'), freshAddress('contact')];
+    const desk = await makeTeam(freshAddress('desk'), true, [member]);
+    const copies = await makeTeam(freshAddress('copies'), false, [member]);
     for (const [team, extra] of [
         [desk, press],
         [copies, contact],

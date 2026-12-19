@@ -172,11 +172,16 @@ export async function createTestUser(email: string, password: string, name: stri
     };
 }
 
+// An address on the test domain no other test or run has used. Its local part stays short enough for a team's
+// address, which may have 30 characters.
+export function freshAddress(local: string): string {
+    return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
+}
+
 // A signed-in user with an address no other test or run has used, and the password every test user has.
 export async function freshUser(name: string): Promise<TestUser> {
     await ensureServer();
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    return createTestUser(`${slug}-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', name);
+    return createTestUser(freshAddress(name.toLowerCase().replace(/[^a-z0-9]+/g, '-')), 'testpassword123', name);
 }
 
 // A fresh user whose Home opened while the server's default mount storage was `storageType`.

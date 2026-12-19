@@ -21,8 +21,9 @@ import {
     authedRequest,
     call,
     createTeam,
-    createTestUser,
     eventually,
+    freshAddress,
+    freshUser,
     getTestContext,
     present,
 } from '../setup';
@@ -117,11 +118,9 @@ beforeAll(async () => {
 
 afterEach(() => mock.restore());
 
-const fresh = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-
 // A person whose mailbox is open, so its Maildir and standard folders are on disk, and nothing watches them.
 async function mailUser(name: string): Promise<TestUser> {
-    const user = await createTestUser(fresh(name.toLowerCase()), 'testpassword123', name);
+    const user = await freshUser(name);
     await getHome(user.id);
     return user;
 }
@@ -177,7 +176,7 @@ async function teamMailbox(member: TestUser): Promise<{ teamId: string; ownerId:
     await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
     const teamId = await createTeam(ctx, orgId, `Export ${crypto.randomUUID().slice(0, 8)}`);
     await addMember(ctx, teamId, member.id);
-    const address = fresh('export');
+    const address = freshAddress('export');
     await setAddress(teamId, address, true);
     return { teamId, ownerId: teamOwnerId(teamId), address };
 }

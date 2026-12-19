@@ -19,6 +19,7 @@ import {
     createTeam,
     createTestGuest,
     createTestUser,
+    freshAddress,
     getTestContext,
     newDomain,
 } from '../setup';
@@ -33,7 +34,6 @@ describe('Signing a mail app in to a team mailbox', () => {
     let member: TestUser;
     let appPassword: string;
 
-    const freshAddress = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
     const person = (name: string) => createTestUser(freshAddress(name), PASSWORD, name);
 
     async function teammate(name: string): Promise<TestUser> {
