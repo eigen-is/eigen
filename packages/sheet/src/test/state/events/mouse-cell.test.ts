@@ -18,11 +18,11 @@ import { normalizeSelection, selectedRanges } from '../../../state/modules/selec
 import type { DataValidationRule, GlobalCache } from '../../../state/types';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded, workbookContextFactory } from '../factories/context';
-import { validationsByCell } from '../factories/validations';
+import { listRule, tickBox, validationsByCell } from '../factories/validations';
 
 const win = installHappyDom();
 
-const TICK_BOX: DataValidationRule = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
+const TICK_BOX: DataValidationRule = tickBox();
 
 // A2 carries a tick box holding FALSE; A1 is the cell a formula is composed in.
 function tickBoxContext(): SheetsContext {
@@ -215,7 +215,7 @@ describe('handleCellAreaMouseDown — a press that closes a menu', () => {
 // that the predicate answers at the overlapping points and that the cell-area mousedown then does the glyph's job. A1
 // is selected, so its bottom-right 8px are the fill handle's grab and the 2px inside every edge the move band's.
 describe('cell glyphs over the selection drag handles', () => {
-    const LIST_RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green,Blue', value2: '' };
+    const LIST_RULE: DataValidationRule = listRule(['Red', 'Green', 'Blue']);
 
     function selectedA1(): SheetsContext {
         const ctx = contextFactory() as SheetsContext;
@@ -262,7 +262,7 @@ describe('cell glyphs over the selection drag handles', () => {
         const ctx = selectedA1();
         ctx.sheets[0].data![0][0] = { v: 1, m: '1', commentCardIds: ['card'] };
         ctx.sheets[0].dataValidations = validationsByCell({
-            '0_0': { type: 'number', type2: 'moreThanThe', value1: '3', value2: '' },
+            '0_0': { type: 'number', condition: 'greaterThan', values: [3] },
         });
         loaded(ctx);
         expect(glyphAt(ctx, 72, 1)).toBeUndefined();

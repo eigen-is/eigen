@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { dateSerial } from '@workspace/formula/text';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import type { Rect, Scalar, ValidationRecord } from '@workspace/lib/sheets/ops';
 import type { ValidationDraft } from '../../../state/modules/validation-draft';
@@ -12,7 +13,7 @@ import {
 import type { SheetSpec } from '../../book';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
-import { listRule } from '../factories/validations';
+import { listRule, sourceRule, tickBox } from '../factories/validations';
 
 const context = (spec: SheetSpec = {}) => bookContext(workbookOf({ name: 'Main', ...spec }, { name: 'Data' }));
 
@@ -21,6 +22,7 @@ const RANGES: Rect[] = [
     [0, 3, 1_048_575, 3],
 ];
 const PLAIN = { prohibitInput: false, hintShow: false, hintValue: '' };
+const COLUMN: Rect = [0, 0, 1_048_575, 0];
 
 const stored = (rule: DataValidationRule): ValidationRecord => ({ ranges: RANGES, order: 'a3', rule });
 
@@ -37,37 +39,44 @@ const refused = (message: string, field: 'value1' | 'value2' = 'value1') => ({ f
 
 describe('validationRule(validationDraft)', () => {
     const rules: DataValidationRule[] = [
-        listRule('Open,Done'),
-        listRule('Open,Done', true),
-        listRule('Data!$A$1:$A$9'),
-        listRule('A1:A9', true),
-        { type: 'checkbox', type2: '', value1: 'Yes', value2: 'No' },
-        { type: 'number', type2: 'between', value1: '1', value2: '9' },
-        { type: 'number_integer', type2: 'moreThanThe', value1: '5', value2: '' },
-        { type: 'number_decimal', type2: 'notEqualTo', value1: '0.5', value2: '' },
-        { type: 'text_content', type2: 'include', value1: ' a, b ', value2: '' },
-        { type: 'text_length', type2: 'lessThanOrEqualTo', value1: '12', value2: '' },
-        { type: 'date', type2: 'notBetween', value1: '2026-01-01', value2: '2026-12-31' },
+        listRule(['Open', 'Done']),
+        listRule(['Open', 'Done'], true),
+        listRule(['Red, dark', 'Blue']),
+        sourceRule('s2', [0, 0, 8, 0]),
+        sourceRule('s1', COLUMN, true),
+        tickBox('Yes', 'No'),
+        { type: 'number', condition: 'between', values: [1, 9] },
+        { type: 'number', kind: 'whole', condition: 'greaterThan', values: [5] },
+        { type: 'number', kind: 'decimal', condition: 'notEqual', values: [0.5] },
+        { type: 'text', match: 'contains', text: ' a, b ' },
+        { type: 'length', condition: 'lessThanOrEqual', values: [12] },
+        { type: 'date', condition: 'notBetween', values: [dateSerial(2026, 1, 1), dateSerial(2026, 12, 31)] },
     ];
-    test.each(rules)('gives back a $type rule over $value1, with nothing held too', (rule) => {
-        const record = stored({ ...rule, prohibitInput: true, hintShow: true, hintValue: 'Pick one' });
-        const draft = validationDraft(record);
+    test.each(rules)('gives back a $type rule, with nothing held too', (rule) => {
+        const record = stored({ ...rule, help: 'Pick one', reject: 1 });
+        const draft = validationDraft(context(), record);
         expect(validationRule(context(), draft)).toEqual({ ranges: RANGES, rule: record.rule });
         expect(validationRule(context(), draft, record)).toEqual({ ranges: RANGES, rule: record.rule });
     });
 
-    test('writes the flags a rule leaves out as off', () => {
-        const record = stored(listRule('Open,Done'));
-        expect(validationRule(context(), validationDraft(record), record)).toEqual({
+    test('writes no help or reject a rule leaves out', () => {
+        const record = stored(listRule(['Open', 'Done']));
+        expect(validationRule(context(), validationDraft(context(), record), record)).toEqual({
             ranges: RANGES,
-            rule: { ...record.rule, ...PLAIN },
+            rule: record.rule,
         });
     });
 
-    test('a list reads as its options, and one that names cells as a range', () => {
-        expect(validationDraft(stored(listRule('Open,,Done', true)))).toEqual({
+    test('shows empty help as help with no text, the built-in prompt', () => {
+        const record = stored({ ...listRule(['Open']), help: '' });
+        expect(validationDraft(context(), record)).toMatchObject({ hintShow: true, hintValue: '' });
+        expect(validationRule(context(), validationDraft(context(), record))).toMatchObject({ rule: { help: '' } });
+    });
+
+    test('a list reads as its options, and a source as the cells it names', () => {
+        expect(validationDraft(context(), stored(listRule(['Open', 'Done'], true)))).toEqual({
             ranges: 'B2:B6, D:D',
-            type: 'dropdown',
+            type: 'list',
             type2: '',
             value1: '',
             value2: '',
@@ -75,41 +84,61 @@ describe('validationRule(validationDraft)', () => {
             several: true,
             ...PLAIN,
         });
-        expect(validationDraft(stored(listRule('Data!A1:A9')))).toMatchObject({
+        const source = (rule: DataValidationRule) => validationDraft(context(), stored(rule));
+        expect(source(sourceRule('s2', [0, 0, 8, 0]))).toMatchObject({
             type: 'range',
             value1: 'Data!A1:A9',
             options: [],
             several: false,
         });
-        expect(validationDraft(stored({ ...listRule('a,b'), type2: 'false' })).several).toBe(false);
+        expect(source(sourceRule('s1', COLUMN)).value1).toBe('Main!A:A');
+        expect(source(sourceRule('s1', null)).value1).toBe('#REF!');
+        expect(source(sourceRule('gone', [0, 0, 8, 0])).value1).toBe('#REF!');
+    });
+
+    test('a date reads as its day', () => {
+        const rule: DataValidationRule = { type: 'date', condition: 'greaterThanOrEqual', values: [1] };
+        expect(validationDraft(context(), stored(rule))).toMatchObject({
+            type2: 'greaterThanOrEqual',
+            value1: '1899-12-31',
+        });
+    });
+
+    test('each kind of number is its own type', () => {
+        const kind = (rule: DataValidationRule) => validationDraft(context(), stored(rule)).type;
+        expect(kind({ type: 'number', condition: 'equal', values: [1] })).toBe('number');
+        expect(kind({ type: 'number', kind: 'whole', condition: 'equal', values: [1] })).toBe('whole');
+        expect(kind({ type: 'number', kind: 'decimal', condition: 'equal', values: [1] })).toBe('decimal');
     });
 });
 
 describe('an edit of a held rule', () => {
     const edited = (rule: DataValidationRule, change: Partial<ValidationDraft>) => {
         const record = stored(rule);
-        return validationRule(context(), { ...validationDraft(record), ...change }, record);
+        return validationRule(context(), { ...validationDraft(context(), record), ...change }, record);
     };
 
-    // Values a person may no longer type: the options of a list typed with spaces, the date an import gives Excel's
-    // "any date" and a list on a sheet that is gone.
+    // Values a person may no longer type: options with spaces around them, as an import keeps them, and a list whose
+    // cells are gone.
     const kept: DataValidationRule[] = [
-        listRule('Yes, No'),
-        { type: 'date', type2: 'noEarlierThan', value1: '1899-12-31', value2: '' },
-        listRule('Gone!A1:A9'),
+        listRule(['Yes', ' No']),
+        sourceRule('s2', null),
+        sourceRule('gone', [0, 0, 8, 0]),
     ];
-    test.each(kept)('of its help text alone keeps $value1', (rule) => {
+    test.each(kept)('of its help text alone keeps the rest as stored', (rule) => {
         expect(edited(rule, { hintShow: true, hintValue: 'Help' })).toEqual({
             ranges: RANGES,
-            rule: { ...rule, prohibitInput: false, hintShow: true, hintValue: 'Help' },
+            rule: { ...rule, help: 'Help' },
         });
     });
 
     test('of what it checks checks it again', () => {
-        expect(edited(listRule('Yes, No'), { options: ['Yes', ' No', 'Maybe'] })).toMatchObject({
-            rule: { value1: 'Yes,No,Maybe' },
+        expect(edited(listRule(['Yes', ' No']), { options: ['Yes', ' No', 'Maybe'] })).toMatchObject({
+            rule: listRule(['Yes', 'No', 'Maybe']),
         });
-        expect(edited(kept[1], { type2: 'laterThan' })).toEqual(refused('Select a date'));
+        expect(edited(sourceRule('s2', null), { several: true })).toEqual(
+            refused('Enter a cell range, such as A1:B10'),
+        );
     });
 });
 
@@ -117,29 +146,37 @@ describe('a drop-down', () => {
     test('trims its options and drops the empty ones and the repeats', () => {
         expect(ruleOf({ options: [' Open ', '', 'Done', 'Open', '  '], several: true })).toEqual({
             ranges: [[1, 1, 5, 1]],
-            rule: { ...listRule('Open,Done', true), ...PLAIN },
+            rule: listRule(['Open', 'Done'], true),
         });
     });
 
-    const refusals: [string, string[], string][] = [
-        ['no options', [], 'Add at least one option'],
-        ['only empty options', ['', ' '], 'Add at least one option'],
-        ['an option with a comma', ['a', 'b,c'], "An option can't contain a comma"],
-        ['one option that is a cell', ['A1'], "An option can't be a cell, such as A1"],
-        ['one option that is a range', ['Data!A1:B2'], "An option can't be a cell, such as A1"],
-    ];
-    test.each(refusals)('refuses %s', (_what, options, message) => {
-        expect(ruleOf({ options })).toEqual(refused(message));
+    test.each([[[]], [['', ' ']]])('refuses %p, which holds no option', (options) => {
+        expect(ruleOf({ options })).toEqual(refused('Add at least one option'));
     });
 
-    test('takes an option that reads as a cell beside another', () => {
-        expect(ruleOf({ options: ['A1', 'B2'] })).toMatchObject({ rule: { value1: 'A1,B2' } });
+    test('takes a comma in an option of a single pick, and refuses one where several may be picked', () => {
+        expect(ruleOf({ options: ['a', 'b,c'] })).toMatchObject({ rule: listRule(['a', 'b,c']) });
+        expect(ruleOf({ options: ['a', 'b,c'], several: true })).toEqual(refused("An option can't contain a comma"));
     });
 
-    test('from a range keeps the range as typed, and refuses one that names no cells', () => {
-        const rule = { ...listRule('Data!A1:A9'), ...PLAIN };
-        expect(ruleOf({ type: 'range', value1: ' Data!A1:A9 ' })).toEqual({ ranges: [[1, 1, 5, 1]], rule });
-        for (const value1 of ['', 'foo', 'Gone!A1', 'A1,B1'])
+    test('takes an option that reads as a cell, as options are never a source', () => {
+        expect(ruleOf({ options: ['A1'] })).toMatchObject({ rule: listRule(['A1']) });
+    });
+
+    test('from a range names its cells by sheet, the rule sheet when typed bare', () => {
+        expect(ruleOf({ type: 'range', value1: ' Data!A1:A9 ' })).toEqual({
+            ranges: [[1, 1, 5, 1]],
+            rule: sourceRule('s2', [0, 0, 8, 0]),
+        });
+        expect(ruleOf({ type: 'range', value1: "'Main'!$A$1:$A$9" })).toMatchObject({
+            rule: sourceRule('s1', [0, 0, 8, 0]),
+        });
+        expect(ruleOf({ type: 'range', value1: 'Data!A:A' })).toMatchObject({ rule: sourceRule('s2', COLUMN) });
+        const onData = { ...context(), currentSheetId: 's2' };
+        expect(validationRule(onData, draftOf({ type: 'range', value1: 'A1:A9' }))).toMatchObject({
+            rule: sourceRule('s2', [0, 0, 8, 0]),
+        });
+        for (const value1 of ['', 'foo', 'Gone!A1', 'A1,B1', '#REF!', '=A1'])
             expect(ruleOf({ type: 'range', value1 })).toEqual(refused('Enter a cell range, such as A1:B10'));
     });
 });
@@ -166,18 +203,21 @@ describe('a refusal', () => {
         message: string,
     ];
     const refusals: Refusal[] = [
-        ['checkbox', '', '', '', 'value1', BOTH],
-        ['checkbox', '', 'Yes', '', 'value2', BOTH],
+        ['tickBox', '', '', '', 'value1', BOTH],
+        ['tickBox', '', 'Yes', '', 'value2', BOTH],
         ['number', 'equal', 'abc', '', 'value1', NUMBER],
-        ['number_integer', 'between', '1', '', 'value2', NUMBER],
-        ['number_decimal', 'between', '5', '1', 'value2', ORDER],
-        ['text_content', 'include', '', '', 'value1', 'Enter some text'],
-        ['text_length', 'equal', '', '', 'value1', LENGTH],
-        ['text_length', 'equal', '1.5', '', 'value1', LENGTH],
-        ['text_length', 'between', '1', '', 'value2', LENGTH],
-        ['text_length', 'between', '1', '2.5', 'value2', LENGTH],
-        ['text_length', 'notBetween', '5', '1', 'value2', ORDER],
+        ['number', 'equal', '5abc', '', 'value1', NUMBER],
+        ['whole', 'between', '1', '', 'value2', NUMBER],
+        ['decimal', 'between', '5', '1', 'value2', ORDER],
+        ['text', 'contains', '', '', 'value1', 'Enter some text'],
+        ['length', 'equal', '', '', 'value1', LENGTH],
+        ['length', 'equal', '1.5', '', 'value1', LENGTH],
+        ['length', 'between', '1', '', 'value2', LENGTH],
+        ['length', 'between', '1', '2.5', 'value2', LENGTH],
+        ['length', 'notBetween', '5', '1', 'value2', ORDER],
         ['date', 'equal', 'soon', '', 'value1', DATE],
+        ['date', 'equal', '2026-02-30', '', 'value1', DATE],
+        ['date', 'equal', '1899-12-29', '', 'value1', DATE],
         ['date', 'between', '2026-01-01', '', 'value2', DATE],
         ['date', 'between', '2026-01-02', '2026-01-01', 'value2', 'The second date must not be before the first'],
     ];
@@ -194,7 +234,7 @@ describe('the options of a new rule', () => {
         });
         expect(newValidationDraft(ctx, 'B1:C4, E1')).toEqual({
             ranges: 'B1:C4, E1',
-            type: 'dropdown',
+            type: 'list',
             type2: '',
             value1: '',
             value2: '',
@@ -207,13 +247,13 @@ describe('the options of a new rule', () => {
 
     test('stop at 50', () => {
         const ctx = context({ cells: down(60, (row) => `v${row}`) });
-        const options = cellOptions(ctx, [[0, 0, 1_048_575, 0]]);
+        const options = cellOptions(ctx, [COLUMN]);
         expect([options.length, options[0], options[49]]).toEqual([50, 'v0', 'v49']);
     });
 });
 
 describe('misfits', () => {
-    const list = listRule('Open,Done');
+    const list = listRule(['Open', 'Done']);
 
     test('are the cells with a value the rule refuses, over every range', () => {
         const ctx = context({ cells: { A1: 'Open', A2: 'Nope', A3: '', A5: 7, C1: 'Done', C2: 'x', D1: 'x' } });
@@ -243,7 +283,7 @@ describe('misfits', () => {
             [1000, false],
             [1001, true],
         ] as const) {
-            const found = misfits(context({ cells: down(count, () => 'x') }), [[0, 0, 1_048_575, 0]], list);
+            const found = misfits(context({ cells: down(count, () => 'x') }), [COLUMN], list);
             expect([found.cells.length, found.more]).toEqual([1000, more]);
         }
     });
@@ -253,7 +293,7 @@ describe('misfits', () => {
             records: {},
             cells: down(count, () => 'Open'),
         });
-        expect(misfits(context(cells(100_000)), [[0, 0, 1_048_575, 0]], list)).toEqual({ cells: [], more: false });
-        expect(misfits(context(cells(100_001)), [[0, 0, 1_048_575, 0]], list)).toEqual({ cells: [], more: true });
+        expect(misfits(context(cells(100_000)), [COLUMN], list)).toEqual({ cells: [], more: false });
+        expect(misfits(context(cells(100_001)), [COLUMN], list)).toEqual({ cells: [], more: true });
     });
 });

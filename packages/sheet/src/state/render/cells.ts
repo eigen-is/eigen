@@ -40,7 +40,7 @@ export function nullCellRender(
 ) {
     const { renderCtx, cfCompute, offsetLeft, offsetTop, validationAt, cellOverflowMap, colEnd, drawGridLines } = pass;
     const rule = validationAt(r, c);
-    fillCell(pass, look, checkCF(r, c, cfCompute)?.cellColor, startY, startX, endY, endX, isMerge);
+    fillCell(pass, look, checkCF(r, c, cfCompute)?.bg, startY, startX, endY, endX, isMerge);
 
     const cardId = pass.commentAt(r, c);
     if (cardId) drawCommentIndicator(pass, cardId, startY, endX);
@@ -48,9 +48,9 @@ export function nullCellRender(
     if (rule) {
         const box = cellTextBox(startX + offsetLeft, startY + offsetTop, endX + offsetLeft, endY + offsetTop);
         // An empty cell in a tick-box range shows an unchecked box, so the range reads as one column.
-        if (rule.type === 'checkbox') {
+        if (rule.type === 'tickBox') {
             drawTickBox(renderCtx, checkboxRect(box, look), false);
-        } else if (rule.type === 'dropdown') {
+        } else if (rule.type === 'list') {
             renderDropdownChevron(pass, look, box);
         }
     }
@@ -94,7 +94,7 @@ export function cellRender(
     const spaceHeight = 2;
 
     const checksCF = checkCF(r, c, cfCompute);
-    fillCell(pass, look, checksCF?.cellColor, startY, startX, endY, endX, isMerge);
+    fillCell(pass, look, checksCF?.bg, startY, startX, endY, endX, isMerge);
 
     const invalid = rule != null && !cellPassesRule(sheetCtx, rule, pass.sheet.scalar(r, c), display);
     if (invalid) {
@@ -128,7 +128,7 @@ export function cellRender(
         else drawRightGridLine = false;
     }
     // A tick box stands in for a value its rule names. Any other value fails the rule and is painted as text.
-    else if (rule?.type === 'checkbox' && !invalid) {
+    else if (rule?.type === 'tickBox' && !invalid) {
         renderCtx.save();
         renderCtx.beginPath();
         renderCtx.rect(box.left, box.top, box.width, box.height);
@@ -157,8 +157,8 @@ export function cellRender(
 
         renderCtx.fillStyle = rgbToHex(look.fc || DEFAULT_TEXT_COLOR);
 
-        if (checksCF?.textColor) {
-            renderCtx.fillStyle = checksCF.textColor;
+        if (checksCF?.fc) {
+            renderCtx.fillStyle = checksCF.fc;
         }
 
         // A [Red] number format colors a negative number.
@@ -171,7 +171,7 @@ export function cellRender(
         renderCtx.restore();
     }
 
-    if (rule?.type === 'dropdown') {
+    if (rule?.type === 'list') {
         renderDropdownChevron(pass, look, box);
     }
 

@@ -24,6 +24,7 @@ import {
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
+import { listRule } from '../factories/validations';
 
 installHappyDom();
 
@@ -521,7 +522,7 @@ describe('paintFormat', () => {
             ranges,
             order,
             conditionValue: [1],
-            format: { cellColor: '#ff0000' },
+            look: { bg: '#ff0000' },
         });
         const { ctx, apply, select, sheet } = grid(
             { id: 'S', records: { conditionalFormat: { c: colored([[0, 0, 0, 0]]), there: colored([[1, 2, 1, 2]]) } } },
@@ -544,7 +545,7 @@ describe('paintFormat', () => {
     });
 
     test('carries a rule that lies under only the last row of its source', () => {
-        const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+        const list = listRule(['a', 'b']);
         const { ctx, apply, select, sheet } = grid({
             id: 'S',
             records: { validation: { v: { ranges: [[1, 0, 1, 0]], order: 'a0', rule: list } } },
@@ -559,7 +560,7 @@ describe('paintFormat', () => {
     });
 
     test('takes the painted cells out of a rule met only at the last of them', () => {
-        const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+        const list = listRule(['a', 'b']);
         const { ctx, apply, select, sheet } = grid({
             id: 'S',
             records: { validation: { v: { ranges: [[4, 4, 4, 4]], order: 'a0', rule: list } } },
@@ -571,7 +572,7 @@ describe('paintFormat', () => {
     });
 
     test('lands its rules on the rows it paints, past the rows the filter leaves out', () => {
-        const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+        const list = listRule(['a', 'b']);
         const { ctx, apply, select, sheet } = grid({
             id: 'S',
             ...FILTERED,

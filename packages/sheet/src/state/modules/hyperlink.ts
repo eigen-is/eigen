@@ -1,16 +1,17 @@
-// A cell's link: the card that shows it, and following it to a web page, a sheet or a range. The link card and the
-// grid's mouse handlers call it, for example to find the cell under the mouse. A link to a sheet names that sheet, and
-// following it finds the sheet by name.
+// A cell's link: the card that shows it, following it to a web page, a sheet or a range, and the text a person reads
+// and types for one. The link card and the grid's mouse handlers call it, for example to find the cell under the
+// mouse. A link names a sheet by its id, so it follows a rename, and its text names the sheet as it is called now.
 
 import { findSheetByName } from '@workspace/formula/text';
-import type { CellLinkType } from '@workspace/lib/sheets';
+import type { CellLink, CellLinkType } from '@workspace/lib/sheets';
 import { resolveWebLink, webLinkHref } from '@workspace/lib/validation';
+import type { Book } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
-import { iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
 import { changeSheet } from '../view';
-import { mergeBorder, referenceRange, scalarText } from './cell';
+import { mergeBorder, scalarText, shownRange } from './cell';
 import { cellRectAt, colLocation, rowLocation, sheetPoint } from './location';
+import { refText, typedRef } from './rule-ranges';
 import { normalizeSelection } from './selection';
 
 // The cell under the pointer, or none in the blank margin a scroll to the end shows past the last row or column.
@@ -57,7 +58,7 @@ export function showLinkCard(ctx: Context, r: number, c: number, isEditing = fal
             rc: `${r}_${c}`,
             originText: scalarText(sheet, r, c),
             originType: link?.type ?? 'webpage',
-            originAddress: link?.address ?? '',
+            originAddress: link ? linkText(ctx.book, link) : '',
             position: cellRectAt(ctx, r, c),
             isEditing,
         };
@@ -71,14 +72,12 @@ export function goToLink(ctx: Context, r: number, c: number) {
         const address = resolveWebLink(link.address);
         if (address != null) window.open(address, '_blank', 'noopener,noreferrer');
     } else if (link.type === 'sheet') {
-        const sheetId = findSheetByName(sheetNames(ctx.book), link.address)?.id;
-        if (sheetId != null) changeSheet(ctx, sheetId);
+        if (ctx.book.sheet(link.sheet)) changeSheet(ctx, link.sheet);
     } else {
-        const range = referenceRange(ctx, link.address);
+        const range = shownRange(ctx.book, link.ref);
         if (range == null) return;
-        const sheetId = range.sheetId || ctx.currentSheetId;
-        changeSheet(ctx, sheetId);
-        if (ctx.currentSheetId !== sheetId) return;
+        changeSheet(ctx, range.sheetId);
+        if (ctx.currentSheetId !== range.sheetId) return;
         const top = range.row[0] === 0 ? 0 : ctx.visibledatarow[range.row[0] - 1];
         const left = range.column[0] === 0 ? 0 : ctx.visibledatacolumn[range.column[0] - 1];
         ctx.scrollRequest = { left, top };
@@ -87,11 +86,23 @@ export function goToLink(ctx: Context, r: number, c: number) {
     ctx.linkCard = undefined;
 }
 
-export function isLinkValid(linkType: CellLinkType, linkAddress: string) {
-    if (!linkAddress) return { isValid: false, tooltip: '' };
-    if (linkType === 'webpage' && webLinkHref(linkAddress) == null) return { isValid: false, tooltip: '' };
-    if (linkType === 'cellrange' && !iscelldata(linkAddress)) {
-        return { isValid: false, tooltip: 'Please enter a valid cell range, such as Sheet1!A1:C8' };
+// What a link's field shows: a web address, a sheet's name or a range with its sheet named. A sheet that is gone shows
+// nothing and a range on one #REF!.
+export function linkText(book: Book, link: CellLink): string {
+    if (link.type === 'webpage') return link.address;
+    if (link.type === 'sheet') return book.sheet(link.sheet)?.fields.name ?? '';
+    return refText(book, link.ref);
+}
+
+// The link a person typed of `type`, a bare range on `sheetId`, or undefined when the text names no web page, sheet or
+// range.
+export function typedLink(book: Book, type: CellLinkType, text: string, sheetId: string): CellLink | undefined {
+    const typed = text.trim();
+    if (type === 'webpage') return webLinkHref(typed) == null ? undefined : { type, address: typed };
+    if (type === 'sheet') {
+        const sheet = findSheetByName(sheetNames(book), typed)?.id;
+        return sheet === undefined ? undefined : { type, sheet };
     }
-    return { isValid: true, tooltip: '' };
+    const ref = typedRef(book, typed, sheetId);
+    return ref && { type, ref };
 }

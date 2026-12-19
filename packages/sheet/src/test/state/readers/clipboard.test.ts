@@ -8,7 +8,7 @@ import { consumePendingCopy, copy } from '../../../state/modules/clipboard';
 import { dropdownItems } from '../../../state/modules/data-validation';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
-import { listRule } from '../factories/validations';
+import { listRule, sourceRule } from '../factories/validations';
 
 const SIDE = { style: 1, color: '#ff0000' };
 
@@ -96,7 +96,7 @@ describe('a copy of the book', () => {
 
     test('a conditional format colors a cell the book holds something for, and no empty cell', () => {
         const ctx = bookContext(sample());
-        const rule = { '0_0': { cellColor: '#0000ff' }, '9_9': { cellColor: '#0000ff' } };
+        const rule = { '0_0': { bg: '#0000ff' }, '9_9': { bg: '#0000ff' } };
         expect(getStyleByCell(ctx, 0, 0, rule)).toEqual({ background: '#0000ff' });
         expect(getStyleByCell(ctx, 9, 9, rule)).toEqual({});
     });
@@ -183,7 +183,7 @@ describe('a copy over merges and rules', () => {
                         type: 'default',
                         order: 'a0',
                         ranges: [[0, 0, 5, 0]],
-                        format: { cellColor: '#ff0000' },
+                        look: { bg: '#ff0000' },
                         conditionName: 'greaterThan',
                         conditionValue: ['3'],
                     },
@@ -226,12 +226,12 @@ describe('a list rule reads its source from the book', () => {
         );
 
     test('a range on another sheet gives each value once, as the grid shows it', () => {
-        expect([...dropdownItems(lists(), listRule('Data!A1:A5'))]).toEqual(['red', 'green', '50%']);
+        expect([...dropdownItems(lists(), sourceRule('s2', [0, 0, 4, 0]))]).toEqual(['red', 'green', '50%']);
     });
 
     test("a whole column stops at the sheet's used part, and typed values are the list itself", () => {
-        expect([...dropdownItems(lists(), listRule('Data!A:A'))]).toEqual(['red', 'green', '50%']);
-        expect([...dropdownItems(lists(), listRule('a,b,,c'))]).toEqual(['a', 'b', 'c']);
-        expect([...dropdownItems(lists(), listRule('Gone!A1:A5'))]).toEqual([]);
+        expect([...dropdownItems(lists(), sourceRule('s2', [0, 0, 1_048_575, 0]))]).toEqual(['red', 'green', '50%']);
+        expect([...dropdownItems(lists(), listRule(['a', 'b', 'c']))]).toEqual(['a', 'b', 'c']);
+        expect([...dropdownItems(lists(), sourceRule('gone', [0, 0, 4, 0]))]).toEqual([]);
     });
 });

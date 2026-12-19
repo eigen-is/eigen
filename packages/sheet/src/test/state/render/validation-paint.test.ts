@@ -12,6 +12,7 @@ import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory } from '../factories/context';
+import { listRule, tickBox } from '../factories/validations';
 
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
 const g = globalThis as any;
@@ -26,7 +27,7 @@ const ROWS = 6000;
 const ROW_HEIGHT = 20;
 type Call = { name: string; args: unknown[]; fillStyle: unknown };
 
-const TICK_BOX: DataValidationRule = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
+const TICK_BOX: DataValidationRule = tickBox();
 
 // A 2D context that records every call with the fill colour it was made in, and a canvas element that hands it out.
 function recordingCanvas() {
@@ -114,7 +115,7 @@ describe('the painter and a whole-column tick box', () => {
 // Column B spans x 74..148 and its text box 74..146, so a centred 10px box starts at 105, a left one at 76 and a right
 // one at 134, each stroked half a pixel in. The rows are 20px, and the box sits in the middle of its own.
 describe('the painter and a tick box with its own values', () => {
-    const YES_NO: DataValidationRule = { type: 'checkbox', type2: '', value1: 'Yes', value2: 'No' };
+    const YES_NO: DataValidationRule = tickBox('Yes', 'No');
 
     function sheetWith(cells: (Cell | null)[]) {
         const ctx = contextFactory({
@@ -229,7 +230,7 @@ describe('the painter and a tick box with its own values', () => {
 // A list rule checks the text a cell shows, so a number under a format matches the item that reads as it shows.
 describe('the painter and a list rule', () => {
     test('marks a cell whose shown text is no item of the list, and only that one', () => {
-        const LIST: DataValidationRule = { type: 'dropdown', type2: '', value1: '1.00,2.00', value2: '' };
+        const LIST: DataValidationRule = listRule(['1.00', '2.00']);
         const ctx = contextFactory({
             visibledatarow: [ROW_HEIGHT, 2 * ROW_HEIGHT],
             visibledatacolumn: [74, 148, 222],

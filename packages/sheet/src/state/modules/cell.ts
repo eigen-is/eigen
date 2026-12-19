@@ -5,8 +5,8 @@
 import { findSheetByName, quoteSheetName } from '@workspace/formula/text';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, columnIndexToLabel, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
-import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
-import type { Sheet } from '../../engine/book/handle';
+import type { CellAttrs, Rect, SheetRef } from '@workspace/lib/sheets/ops';
+import type { Book, Sheet } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import type { ComputeMap } from '../../engine/conditional-format';
 import { verticalAlign } from '../../engine/format';
@@ -177,18 +177,26 @@ export function selectionName(context: Context): string {
     return rangeLabel(context, context.currentSheetId, named);
 }
 
-// The cells a reference in the grid's UI covers, such as a link, a list's source or a highlighted range, on the book's
-// sheets: a whole column or row stops at the end of the grid its sheet shows. null when it names no sheet.
+// The cells a typed reference covers, such as a highlighted range in the formula bar, as shownRange gives them.
 export function referenceRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, text: string): FormulaDependency | null {
     const named = sheetNames(ctx.book);
     const range = resolveCellRange((name) => findSheetByName(named, name), text, ctx.currentSheetId);
-    const sheet = range && ctx.book.sheet(range.sheetId);
-    if (!range || !sheet) return null;
+    if (!range) return null;
+    const { row, column, sheetId } = range;
+    return shownRange(ctx.book, { sheet: sheetId, rect: [row[0], column[0], row[1], column[1]] });
+}
+
+// The cells a ref covers, such as a link's or a list's source: a whole column or row stops at the end of the grid its
+// sheet shows. null when its sheet is gone or the cells lie past that end.
+export function shownRange(book: Book, { sheet: sheetId, rect }: SheetRef): FormulaDependency | null {
+    const sheet = book.sheet(sheetId);
+    if (!sheet) return null;
+    const [top, left, bottom, right] = rect;
     const { rows, columns } = shownGrid(sheet);
-    const lastRow = range.row[1] >= LAST_ROW ? rows - 1 : range.row[1];
-    const lastColumn = range.column[1] >= LAST_COLUMN ? columns - 1 : range.column[1];
-    if (lastRow < range.row[0] || lastColumn < range.column[0]) return null;
-    return { row: [range.row[0], lastRow], column: [range.column[0], lastColumn], sheetId: range.sheetId };
+    const lastRow = bottom >= LAST_ROW ? rows - 1 : bottom;
+    const lastColumn = right >= LAST_COLUMN ? columns - 1 : right;
+    if (lastRow < top || lastColumn < left) return null;
+    return { row: [top, lastRow], column: [left, lastColumn], sheetId };
 }
 
 // The look of the cell the editor has open, which the editor types and loads fonts in; undefined while none is open.
@@ -206,7 +214,7 @@ export function getStyleByCell(ctx: Context, r: number, c: number, cfCompute?: C
     const checksCF = checkCF(r, c, cfCompute ?? conditionalStyles(ctx, [[r, c, r, c]]));
 
     const style: Record<string, string> = {};
-    const background = hexColor(checksCF?.cellColor) ?? hexColor(look.bg);
+    const background = hexColor(checksCF?.bg) ?? hexColor(look.bg);
     if (background) style.background = background;
     if (look.ht === 0) style.textAlign = 'center';
     else if (look.ht === 2) style.textAlign = 'right';
@@ -220,7 +228,7 @@ export function getStyleByCell(ctx: Context, r: number, c: number, cfCompute?: C
     const font = cellFontName(look.ff);
     if (font) style.fontFamily = getFontFamily(font);
     if (fs !== SHEET_DEFAULT_FONT_SIZE) style.fontSize = `${fs}pt`;
-    const color = hexColor(checksCF?.textColor) ?? fc;
+    const color = hexColor(checksCF?.fc) ?? fc;
     if (color !== DEFAULT_TEXT_COLOR) style.color = color;
     if (cl) style.textDecoration = 'line-through';
     if (look.un === 1) style.borderBottom = `${Math.floor(fs / 9)}px solid ${color}`;

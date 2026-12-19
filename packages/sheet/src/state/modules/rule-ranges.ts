@@ -1,10 +1,21 @@
 // The ranges of a conditional format or a validation rule as the text a person reads and types, such as "B2:B6, D1",
-// and back, and the grid's selection in the same words, which a range field fills in. A whole column is B:B and runs to
-// the grid's last row, so the rule covers rows added later.
+// and back, a ref such as a list's source or a link's cells the same way with its sheet named, and the grid's selection
+// in the same words, which a range field fills in. A whole column is B:B and runs to the grid's last row, so the rule
+// covers rows added later.
 
-import { columnLabel, GRID_COLUMNS, GRID_ROWS, quoteSheetName, rangeToA1 } from '@workspace/formula/text';
+import {
+    columnLabel,
+    GRID_COLUMNS,
+    GRID_ROWS,
+    parseRangeText,
+    quoteSheetName,
+    rangeToA1,
+    sheetFinder,
+} from '@workspace/formula/text';
 import { MAX_RULE_RANGES } from '@workspace/lib/sheets';
-import type { Rect } from '@workspace/lib/sheets/ops';
+import type { Rect, SheetRef } from '@workspace/lib/sheets/ops';
+import type { Book } from '../../engine/book/handle';
+import { sheetNames } from '../../engine/book/handle';
 import { resolveCellRange } from '../../engine/formula-utils';
 import type { Context } from '../context';
 import { selectedRanges } from './selection';
@@ -29,6 +40,21 @@ export function ruleRanges(text: string): Rect[] | undefined {
 
 export function rangesText(ranges: readonly Rect[]): string {
     return ranges.map(rangeText).join(', ');
+}
+
+// A ref with its sheet always named, so it reads the same cells from any sheet; #REF! once its cells or sheet are gone,
+// as a formula shows a reference it lost.
+export function refText(book: Book, ref: SheetRef | null): string {
+    const sheet = ref && book.sheet(ref.sheet);
+    return ref && sheet ? `${quoteSheetName(sheet.fields.name)}!${rangeText(ref.rect)}` : '#REF!';
+}
+
+// The cells a typed reference names, such as Data!A:A, on `sheetId` when it names no sheet; undefined when it names
+// none, or a sheet that does not exist.
+export function typedRef(book: Book, text: string, sheetId: string): SheetRef | undefined {
+    const range = parseRangeText(text.trim(), sheetFinder(sheetNames(book)));
+    if (range === null || range.missing !== undefined) return undefined;
+    return { sheet: range.sheet ?? sheetId, rect: range.rect };
 }
 
 // The selected ranges as a field on `sheetId` holds them: every one, or the last alone. A range on another sheet names

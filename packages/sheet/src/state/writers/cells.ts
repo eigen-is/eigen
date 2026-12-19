@@ -70,8 +70,14 @@ export function clearCells(ctx: Context, apply: Apply): void {
 export function toggleTickBox(ctx: Context, apply: Apply, row: number, column: number): boolean {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const rule = getCellDataValidation(ctx, row, column);
-    if (!sheet || rule?.type !== 'checkbox' || !holdsTickBox(ctx, row, column)) return false;
-    typeCell(ctx, apply, row, column, isCheckboxChecked(rule, sheet.scalar(row, column)) ? rule.value2 : rule.value1);
+    if (!sheet || rule?.type !== 'tickBox' || !holdsTickBox(ctx, row, column)) return false;
+    typeCell(
+        ctx,
+        apply,
+        row,
+        column,
+        isCheckboxChecked(rule, sheet.scalar(row, column)) ? rule.unchecked : rule.checked,
+    );
     return true;
 }
 

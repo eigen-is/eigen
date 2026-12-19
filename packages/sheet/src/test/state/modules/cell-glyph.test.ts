@@ -10,11 +10,11 @@ import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded } from '../factories/context';
-import { validationsByCell } from '../factories/validations';
+import { listRule, tickBox, validationsByCell } from '../factories/validations';
 
-const LIST_RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green,Blue', value2: '' };
-const TICK_BOX: DataValidationRule = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
-const NUMBER_RULE: DataValidationRule = { type: 'number', type2: 'moreThanThe', value1: '3', value2: '' };
+const LIST_RULE: DataValidationRule = listRule(['Red', 'Green', 'Blue']);
+const TICK_BOX: DataValidationRule = tickBox();
+const NUMBER_RULE: DataValidationRule = { type: 'number', condition: 'greaterThan', values: [3] };
 
 // A1 spans x 0..74, y 0..20 in the factory's grid; its text box is 72×18.
 const A1_BOX = cellTextBox(0, 0, 74, 20);
@@ -80,7 +80,7 @@ function textBoxOf(ctx: Context, r: number, c: number) {
 
 describe('a press on a tick box', () => {
     const box = cellTextBox(0, 0, 74, 20);
-    const YES_NO: DataValidationRule = { type: 'checkbox', type2: '', value1: 'Yes', value2: 'No' };
+    const YES_NO: DataValidationRule = tickBox('Yes', 'No');
     const oneCell = (value: string | boolean, rule: DataValidationRule) =>
         bookContext(
             workbookOf({

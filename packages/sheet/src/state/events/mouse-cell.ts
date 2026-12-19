@@ -198,7 +198,7 @@ export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea:
     let column = colLocation(x, ctx.visibledatacolumn)[2];
 
     // A tick-box cell changes only through a click on its box, so a double click opens no cell editor.
-    if (getCellDataValidation(ctx, row, column)?.type === 'checkbox') return;
+    if (getCellDataValidation(ctx, row, column)?.type === 'tickBox') return;
 
     const merge = mergeBorder(ctx, row, column);
     if (merge) {

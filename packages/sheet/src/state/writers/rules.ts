@@ -42,8 +42,8 @@ export function saveValidation(
         whole: 1,
     });
     // Only as it becomes a tick box: a later edit leaves the cells somebody cleared empty.
-    if (rule.type === 'checkbox' && before?.rule.type !== 'checkbox' && rule.value2 !== '') {
-        const runs = uncheckedRuns(sheet, ranges, rule.value2);
+    if (rule.type === 'tickBox' && before?.rule.type !== 'tickBox' && rule.unchecked !== '') {
+        const runs = uncheckedRuns(sheet, ranges, rule.unchecked);
         if (runs.length > 0) ops.push({ kind: 'input', sheet: sheetId, runs });
     }
     return apply(ops);
@@ -57,10 +57,9 @@ export function insertTickBox(ctx: Context, apply: Apply): void {
     const [{ row, column }] = clipToUsedExtent(ctx, [last]);
     const rect: Rect = [row[0], column[0], row[1], column[1]];
     saveValidation(ctx, apply, ctx.currentSheetId, crypto.randomUUID(), [rect], {
-        type: 'checkbox',
-        type2: '',
-        value1: CHECKBOX_CHECKED_VALUE,
-        value2: CHECKBOX_UNCHECKED_VALUE,
+        type: 'tickBox',
+        checked: CHECKBOX_CHECKED_VALUE,
+        unchecked: CHECKBOX_UNCHECKED_VALUE,
     });
 }
 

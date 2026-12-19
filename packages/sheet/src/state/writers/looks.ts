@@ -27,6 +27,7 @@ import { sheetNames } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { carriedLines } from '../modules/carry';
 import { scalarText } from '../modules/cell';
+import { typedLink } from '../modules/hyperlink';
 import { editorSelectionStyle, formatEditorSelection, runStyleOf } from '../modules/inline-string';
 import { selectedRanges } from '../modules/selection';
 import type { CellTextParts } from '../modules/text';
@@ -257,8 +258,9 @@ export function mergeCells(ctx: Context, apply: Apply, type: MergeType): void {
     if (ops.length > 0) apply([...formats, ...ops]);
 }
 
-// Saves the link of a cell, blue and underlined. Text that differs from what the cell holds replaces its value, its
-// formula and a rich cell's runs, as in Excel; the text the dialog showed, left as it was, keeps the cell.
+// Saves the link of a cell, blue and underlined, and nothing when `address` names no web page, sheet or range. Text that
+// differs from what the cell holds replaces its value, its formula and a rich cell's runs, as in Excel; the text the
+// dialog showed, left as it was, keeps the cell.
 export function saveLink(
     ctx: Context,
     apply: Apply,
@@ -268,11 +270,10 @@ export function saveLink(
     address: string,
 ): void {
     const sheet = ctx.book.sheet(target.sheetId);
-    const trimmed = type === 'webpage' ? address.trim() : address;
-    if (!sheet || !ctx.allowEdit || !trimmed) return;
+    const link = typedLink(ctx.book, type, address, target.sheetId);
+    if (!sheet || !ctx.allowEdit || !link) return;
     const { r, c } = target;
-    const link = { type, address: trimmed };
-    const shown = text || trimmed;
+    const shown = text || address.trim();
     const look = { fc: LINK_COLOR, un: 1 } as const;
     const retyped = shown !== scalarText(sheet, r, c);
     const ops: Op[] = [

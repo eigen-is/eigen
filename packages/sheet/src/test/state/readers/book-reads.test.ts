@@ -16,8 +16,9 @@ const { handleFormatPainter } = await import('../../../state/modules/toolbar');
 const { hasPartMC } = await import('../../../state/modules/validation');
 const { workbookOf } = await import('../../book');
 const { bookContext } = await import('../factories/book-context');
+const { tickBox } = await import('../factories/validations');
 
-const TICK = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
+const TICK = tickBox();
 
 describe('a range and the merges it meets', () => {
     const ctx = () => bookContext(workbookOf({ merges: ['B2:C3'] }));

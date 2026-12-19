@@ -23,7 +23,7 @@ export function sourceRule(sheet: string, rect: Rect | null, several = false): D
     return several ? { ...rule, several: 1 } : rule;
 }
 
-export function tickBox(checked = 'TRUE', unchecked = 'FALSE'): DataValidationRule {
+export function tickBox(checked = 'TRUE', unchecked = 'FALSE'): Extract<DataValidationRule, { type: 'tickBox' }> {
     return { type: 'tickBox', checked, unchecked };
 }
 

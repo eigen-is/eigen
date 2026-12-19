@@ -39,7 +39,7 @@ export function computeCellOverflowMap(
             colEnd,
             // A tick box shows a glyph; its label never spills.
             (c, look) =>
-                validationAt(r, c)?.type === 'checkbox'
+                validationAt(r, c)?.type === 'tickBox'
                     ? 0
                     : (getCellTextInfo(textPartsAt(sheet, r, c, look), renderCtx, {})?.textWidthAll ?? 0),
         );

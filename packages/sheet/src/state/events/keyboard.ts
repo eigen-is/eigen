@@ -265,7 +265,7 @@ function openFocusedDropdown(ctx: Context, e: KeyboardEvent) {
     const selection = ctx.selections?.at(-1);
     if (selection?.row_focus == null || selection.column_focus == null) return false;
     const { row_focus: r, column_focus: c } = selection;
-    if (getCellDataValidation(ctx, r, c)?.type !== 'dropdown') return false;
+    if (getCellDataValidation(ctx, r, c)?.type !== 'list') return false;
     cellFocus(ctx, r, c);
     ctx.validationListOpen = true;
     return true;

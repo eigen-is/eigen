@@ -3,26 +3,29 @@
 // can't, so an editor has one check. What the person left as it was is stored as it was, so new help text leaves
 // imported values alone. A new rule's options come from the cells, and misfits finds the cells a rule refuses.
 
-import type { DataValidationRule } from '@workspace/lib/sheets';
+import { dateSerial } from '@workspace/formula/text';
+import { isCalendarDay } from '@workspace/lib/date';
+import type { DataValidationRule, ValueCondition } from '@workspace/lib/sheets';
 import type { Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
-import dayjs from 'dayjs';
 import { isEqual } from 'es-toolkit';
-import { iscelldata } from '../../engine/formula-utils';
-import { isdatetime, isRealNull } from '../../engine/validation';
+import { isRealNull } from '../../engine/validation';
 import type { Context } from '../context';
 import { byRow } from '../utils';
-import { referenceRange, scalarText } from './cell';
+import { scalarText } from './cell';
 import type { RuleProblem } from './condition-draft';
 import { valueProblem } from './condition-draft';
-import { cellPassesRule, isBetween } from './data-validation';
-import { NO_RANGE_MESSAGE, rangesText, ruleRanges } from './rule-ranges';
+import { cellPassesRule, dayOf, isBetween } from './data-validation';
+import { NO_RANGE_MESSAGE, rangesText, refText, ruleRanges, typedRef } from './rule-ranges';
+
+type TextMatch = Extract<DataValidationRule, { type: 'text' }>['match'];
 
 // The book, and the sheet the rule is on, which the grid may have left.
 type RuleSheet = Pick<Context, 'book' | 'currentSheetId'>;
 
+// `type` is a rule's type, but a list from a range is a 'range' and a number of a kind is its kind, `type2` a
+// condition or a text match. A date is YYYY-MM-DD, as a date field holds it.
 export type ValidationDraft = {
     ranges: string;
-    // A drop-down whose options are the cells value1 names is a 'range' here, and a 'dropdown' once stored.
     type: string;
     type2: string;
     value1: string;
@@ -56,7 +59,7 @@ const MAX_CELLS_READ = 100_000;
 export function newValidationDraft(ctx: RuleSheet, ranges: string): ValidationDraft {
     return {
         ranges,
-        type: 'dropdown',
+        type: 'list',
         type2: '',
         value1: '',
         value2: '',
@@ -90,24 +93,42 @@ export function cellOptions(ctx: RuleSheet, ranges: readonly Rect[]): string[] {
     return [...options];
 }
 
-export function validationDraft({ ranges, rule }: Readonly<ValidationRecord>): ValidationDraft {
-    const { type, type2, value1, value2, prohibitInput = false, hintShow = false, hintValue = '' } = rule;
+export function validationDraft({ book }: RuleSheet, { ranges, rule }: Readonly<ValidationRecord>): ValidationDraft {
     const draft = {
         ranges: rangesText(ranges),
-        type,
-        type2,
-        value1,
-        value2,
+        type: rule.type,
+        type2: '',
+        value1: '',
+        value2: '',
         options: [],
         several: false,
-        prohibitInput,
-        hintShow,
-        hintValue,
+        prohibitInput: rule.reject === 1,
+        hintShow: rule.help !== undefined,
+        hintValue: rule.help ?? '',
     };
-    if (type !== 'dropdown') return draft;
-    const several = type2 === 'true';
-    if (iscelldata(value1)) return { ...draft, type: 'range', type2: '', several };
-    return { ...draft, type2: '', value1: '', options: value1.split(',').filter((option) => option !== ''), several };
+    switch (rule.type) {
+        case 'list':
+            if ('options' in rule)
+                return { ...draft, options: rule.options.map(({ text }) => text), several: rule.several === 1 };
+            return { ...draft, type: 'range', value1: refText(book, rule.source), several: rule.several === 1 };
+        case 'tickBox':
+            return { ...draft, value1: rule.checked, value2: rule.unchecked };
+        case 'text':
+            return { ...draft, type2: rule.match, value1: rule.text };
+        case 'number':
+        case 'length':
+        case 'date': {
+            const text = rule.type === 'date' ? dayOf : String;
+            const [first, second] = rule.values;
+            return {
+                ...draft,
+                type: rule.type === 'number' ? (rule.kind ?? 'number') : rule.type,
+                type2: rule.condition,
+                value1: text(first),
+                value2: second === undefined ? '' : text(second),
+            };
+        }
+    }
 }
 
 // The rule a draft makes on its sheet, or why it can't be saved. `held` is the rule the draft edits.
@@ -119,12 +140,13 @@ export function validationRule(
     const { prohibitInput, hintShow, hintValue } = draft;
     const ranges = ruleRanges(draft.ranges);
     if (!ranges) return { field: 'ranges', message: NO_RANGE_MESSAGE };
-    // An import, or a list typed with spaces, holds values the check refuses or rewrites.
+    // An import holds values the check refuses or rewrites, such as options with spaces around them.
     const sameValues =
-        held && isEqual({ ...validationDraft(held), ranges: draft.ranges, prohibitInput, hintShow, hintValue }, draft);
-    const checked = sameValues ? held.rule : typedRule(ctx, draft);
+        held &&
+        isEqual({ ...validationDraft(ctx, held), ranges: draft.ranges, prohibitInput, hintShow, hintValue }, draft);
+    const checked = sameValues ? withoutNote(held.rule) : typedRule(ctx, draft);
     if ('message' in checked) return checked;
-    return { ranges, rule: { ...checked, prohibitInput, hintShow, hintValue } };
+    return { ranges, rule: { ...checked, ...(hintShow && { help: hintValue }), ...(prohibitInput && { reject: 1 }) } };
 }
 
 // The cells that hold a value the rule refuses, and whether there may be more than it gives.
@@ -150,60 +172,85 @@ export function misfits(
     return { cells, more: false };
 }
 
-// The type and values a draft's fields make, or why they make none.
-function typedRule(
-    ctx: RuleSheet,
-    { type, type2, value1, value2, options, several }: ValidationDraft,
-): DataValidationRule | RuleProblem {
-    if (type === 'range') {
-        const source = value1.trim();
-        return referenceRange(ctx, source) ? listOf(source, several) : valueProblem(NO_RANGE_MESSAGE);
-    }
-    if (type === 'dropdown') {
-        const named = new Set(options.map((option) => option.trim()).filter((option) => option !== ''));
-        if (named.size === 0) return valueProblem('Add at least one option');
-        const list = [...named].join(',');
-        if (options.some((option) => option.includes(','))) return valueProblem(COMMA_MESSAGE);
-        return iscelldata(list) ? valueProblem("An option can't be a cell, such as A1") : listOf(list, several);
-    }
-    const rule = { type, type2, value1, value2 };
-    return typedProblem(rule) ?? rule;
+// A rule without its help and reject, which the draft sets on their own.
+function withoutNote({ help, reject, ...rule }: DataValidationRule): DataValidationRule {
+    return rule;
 }
 
-function listOf(value1: string, several: boolean): DataValidationRule {
-    return { type: 'dropdown', type2: several ? 'true' : '', value1, value2: '' };
-}
-
-// What is wrong with the values a rule compares against, such as a text to include that is empty or a range that ends
-// below its start, or undefined when the rule can be saved.
-function typedProblem({ type, type2, value1, value2 }: DataValidationRule): RuleProblem | undefined {
-    const { both, number, length, text, date, order, dateOrder } = VALUE_REFUSALS;
-    const between = isBetween(type2);
-    const values = between || type === 'checkbox' ? [value1, value2] : [value1];
-    const refused = (message: string, accepts: (value: string) => boolean) => {
-        const at = values.findIndex((value) => !accepts(value));
-        return at < 0 ? undefined : valueProblem(message, at);
-    };
-    const reversed = () => (between && Number(value2) < Number(value1) ? valueProblem(order, 1) : undefined);
+// The rule a draft's fields make, or why they make none.
+function typedRule(ctx: RuleSheet, draft: ValidationDraft): DataValidationRule | RuleProblem {
+    const { type, type2, value1, value2, options, several } = draft;
+    const picks = several ? { several: 1 as const } : {};
     switch (type) {
-        case 'checkbox':
-            return refused(both, isFilled);
-        case 'text_content':
-            return refused(text, isFilled);
-        case 'number':
-        case 'number_integer':
-        case 'number_decimal':
-            return refused(number, startsWithNumber) ?? reversed();
-        case 'text_length':
-            return refused(length, isLength) ?? reversed();
-        case 'date':
-            return (
-                refused(date, (value) => isdatetime(value)) ??
-                (between && dayjs(value1).isAfter(value2) ? valueProblem(dateOrder, 1) : undefined)
-            );
+        case 'range': {
+            const source = typedRef(ctx.book, value1, ctx.currentSheetId);
+            return source ? { type: 'list', source, ...picks } : valueProblem(NO_RANGE_MESSAGE);
+        }
+        case 'list': {
+            const named = new Set(options.map((option) => option.trim()).filter((option) => option !== ''));
+            if (named.size === 0) return valueProblem('Add at least one option');
+            if (several && [...named].some((option) => option.includes(','))) return valueProblem(COMMA_MESSAGE);
+            return { type: 'list', options: [...named].map((text) => ({ text })), ...picks };
+        }
+        case 'tickBox':
+            return value1 === '' || value2 === ''
+                ? valueProblem(VALUE_REFUSALS.both, value1 === '' ? 0 : 1)
+                : { type, checked: value1, unchecked: value2 };
+        case 'text':
+            return isTextMatch(type2) && value1 !== ''
+                ? { type, match: type2, text: value1 }
+                : valueProblem(VALUE_REFUSALS.text);
     }
+    if (!isValueCondition(type2)) return valueProblem(VALUE_REFUSALS.number);
+    const condition = type2;
+    const date = type === 'date';
+    const length = type === 'length';
+    const read = (isBetween(condition) ? [value1, value2] : [value1]).map(date ? daySerial : numberOf);
+    const at = read.findIndex((n) => !Number.isFinite(n) || (length && !(Number.isInteger(n) && n >= 0)));
+    if (at >= 0) {
+        return valueProblem(date ? VALUE_REFUSALS.date : length ? VALUE_REFUSALS.length : VALUE_REFUSALS.number, at);
+    }
+    const values = ordered(read, date ? VALUE_REFUSALS.dateOrder : VALUE_REFUSALS.order);
+    if ('message' in values) return values;
+    if (date) return { type: 'date', condition, values };
+    if (length) return { type: 'length', condition, values };
+    return { type: 'number', ...((type === 'whole' || type === 'decimal') && { kind: type }), condition, values };
 }
 
-const isFilled = (value: string) => value !== '';
-const startsWithNumber = (value: string) => !Number.isNaN(parseFloat(value));
-const isLength = (value: string) => startsWithNumber(value) && Number.isInteger(Number(value)) && Number(value) >= 0;
+// The one or two values a rule compares with, or why the second falls before the first.
+function ordered(values: readonly number[], order: string): [number] | [number, number] | RuleProblem {
+    const [first, second] = values;
+    if (second === undefined) return [first];
+    return second < first ? valueProblem(order, 1) : [first, second];
+}
+
+function numberOf(text: string): number {
+    return text.trim() === '' ? Number.NaN : Number(text);
+}
+
+// A YYYY-MM-DD day's serial, NaN for one that is no day or falls before the first serial a rule holds.
+function daySerial(text: string): number {
+    if (!isCalendarDay(text)) return Number.NaN;
+    const [year, month, day] = text.split('-').map(Number);
+    const serial = dateSerial(year, month, day);
+    return serial >= 0 ? serial : Number.NaN;
+}
+
+const VALUE_CONDITIONS: ReadonlySet<string> = new Set<ValueCondition>([
+    'between',
+    'notBetween',
+    'equal',
+    'notEqual',
+    'greaterThan',
+    'greaterThanOrEqual',
+    'lessThan',
+    'lessThanOrEqual',
+]);
+
+function isValueCondition(value: string): value is ValueCondition {
+    return VALUE_CONDITIONS.has(value);
+}
+
+function isTextMatch(value: string): value is TextMatch {
+    return value === 'contains' || value === 'notContains' || value === 'exactly';
+}

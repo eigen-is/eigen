@@ -3,38 +3,37 @@
 // selected cell shows. Its callers include the painter and the typing writer, which refuses a value a rule prohibits.
 // Which rule covers a cell is the book's to say.
 
-import { formatDateOnly, isCalendarDay } from '@workspace/lib/date';
+import { serialDate } from '@workspace/formula/text';
+import { formatDateOnly } from '@workspace/lib/date';
+import type { ValueCondition } from '@workspace/lib/sheets';
 import type { Book } from '../../engine/book/handle';
-import { booleanDisplay, dateToSerial } from '../../engine/format';
-import { iscelldata } from '../../engine/formula-utils';
+import { booleanDisplay } from '../../engine/format';
 import { isRealNull, isRealNum } from '../../engine/validation';
 import type { Context } from '../context';
 import type { CellRect, DataValidationRule } from '../types';
 import { byRow, replaceHtml } from '../utils';
-import { referenceRange, scalarText } from './cell';
+import { scalarText, shownRange } from './cell';
 import { cellRectAt } from './location';
 
 // A value checked against a rule, as a cell holds or shows it.
 type CellValueForValidation = string | number | boolean | null | undefined;
+type TickBoxRule = Extract<DataValidationRule, { type: 'tickBox' }>;
+type TextMatch = Extract<DataValidationRule, { type: 'text' }>['match'];
 
 // A list rule's items as text, read once for each version of the book, as the painter checks every validated cell it
 // paints. The rule keeps its object from version to version while nobody changes it.
 const lists = new WeakMap<DataValidationRule, { book: Book; items: ReadonlySet<string> }>();
 
-export function dropdownItems(
-    ctx: Pick<Context, 'book' | 'currentSheetId'>,
-    rule: DataValidationRule,
-): ReadonlySet<string> {
+// The items of a list rule, its options or the texts its source's cells show, and none for a rule of another type.
+export function dropdownItems(ctx: Pick<Context, 'book'>, rule: DataValidationRule): ReadonlySet<string> {
     const kept = lists.get(rule);
     if (kept?.book === ctx.book) return kept.items;
     const items = new Set<string>();
-    if (!iscelldata(rule.value1)) {
-        for (const item of rule.value1.split(',')) {
-            if (item.length > 0) items.add(item);
-        }
-    } else {
-        const range = referenceRange(ctx, rule.value1);
-        const sheet = range && ctx.book.sheet(range.sheetId ?? ctx.currentSheetId);
+    if (rule.type === 'list' && 'options' in rule) {
+        for (const { text } of rule.options) items.add(text);
+    } else if (rule.type === 'list' && rule.source) {
+        const range = shownRange(ctx.book, rule.source);
+        const sheet = range && ctx.book.sheet(range.sheetId);
         if (range && sheet) {
             // Row by row, as the list shows them: the book walks its cells a column at a time.
             const held = [...sheet.values([range.row[0], range.column[0], range.row[1], range.column[1]])];
@@ -51,53 +50,40 @@ export function dropdownItems(
 // A cell's value against its rule, held or typed: a list rule checks `display`, the text the cell shows, any other rule
 // the value.
 export function cellPassesRule(
-    ctx: Pick<Context, 'book' | 'currentSheetId'>,
+    ctx: Pick<Context, 'book'>,
     rule: DataValidationRule,
     value: CellValueForValidation,
     display: string,
-) {
-    const { type, type2, value1, value2 } = rule;
-    if (type === 'dropdown') {
-        const list = dropdownItems(ctx, rule);
-
-        // A rule that allows several values stores them comma-separated, and each one must be on the list.
-        return type2 === 'true' ? display.split(',').every((picked) => list.has(picked)) : list.has(display);
+): boolean {
+    switch (rule.type) {
+        case 'list': {
+            const list = dropdownItems(ctx, rule);
+            // A rule that allows several values stores them comma-separated, and each one must be on the list.
+            return rule.several ? display.split(',').every((picked) => list.has(picked)) : list.has(display);
+        }
+        case 'tickBox': {
+            if (isRealNull(value)) return true;
+            const named = String(value).toUpperCase();
+            return named === rule.checked.toUpperCase() || named === rule.unchecked.toUpperCase();
+        }
+        case 'number':
+            if (!isRealNum(value)) return false;
+            if (rule.kind === 'whole' && Number(value) % 1 !== 0) return false;
+            return meetsCondition(Number(value), rule.condition, rule.values);
+        case 'text': {
+            const text = String(value ?? '');
+            if (rule.match === 'contains') return text.includes(rule.text);
+            if (rule.match === 'notContains') return !text.includes(rule.text);
+            return text === rule.text;
+        }
+        case 'length':
+            return meetsCondition(String(value ?? '').length, rule.condition, rule.values);
+        case 'date':
+            return typeof value === 'number' && meetsCondition(value, rule.condition, rule.values);
     }
-    if (type === 'checkbox') {
-        if (isRealNull(value)) return true;
-        const named = String(value).toUpperCase();
-        return named === value1.toUpperCase() || named === value2.toUpperCase();
-    }
-    if (type === 'number' || type === 'number_integer' || type === 'number_decimal') {
-        if (!isRealNum(value)) return false;
-        const n = Number(value);
-        if (type === 'number_integer' && n % 1 !== 0) return false;
-        if (type === 'number_decimal' && n % 1 === 0) return false;
-        return meetsCondition(n, type2, Number(value1), Number(value2));
-    }
-    if (type === 'text_content') {
-        const s = String(value ?? '');
-        if (type2 === 'include') return s.includes(value1);
-        if (type2 === 'exclude') return !s.includes(value1);
-        return type2 !== 'equal' || s === value1;
-    }
-    if (type === 'text_length') {
-        return meetsCondition(String(value ?? '').length, type2, Number(value1), Number(value2));
-    }
-    if (type === 'date') {
-        return typeof value === 'number' && meetsCondition(value, type2, operandSerial(value1), operandSerial(value2));
-    }
-    return true;
 }
 
-// A rule's date operand is YYYY-MM-DD text, read in local time as a typed date is. It can fall before 1900, where
-// isdatetime stops: Excel's "any date" stores serial 1, which the importer writes as 1899-12-31.
-function operandSerial(operand: string) {
-    return dateToSerial(new Date(operand.replace(/-/g, '/')));
-}
-
-// The number and date rules name the same comparisons in their own words.
-function meetsCondition(n: number, condition: string, v1: number, v2: number) {
+function meetsCondition(n: number, condition: ValueCondition, [v1, v2 = v1]: readonly number[]): boolean {
     switch (condition) {
         case 'between':
             return n >= v1 && n <= v2;
@@ -105,22 +91,16 @@ function meetsCondition(n: number, condition: string, v1: number, v2: number) {
             return n < v1 || n > v2;
         case 'equal':
             return n === v1;
-        case 'notEqualTo':
+        case 'notEqual':
             return n !== v1;
-        case 'moreThanThe':
-        case 'laterThan':
+        case 'greaterThan':
             return n > v1;
         case 'lessThan':
-        case 'earlierThan':
             return n < v1;
-        case 'greaterOrEqualTo':
-        case 'noEarlierThan':
+        case 'greaterThanOrEqual':
             return n >= v1;
-        case 'lessThanOrEqualTo':
-        case 'noLaterThan':
+        case 'lessThanOrEqual':
             return n <= v1;
-        default:
-            return true;
     }
 }
 
@@ -129,9 +109,9 @@ function meetsCondition(n: number, condition: string, v1: number, v2: number) {
 export const CHECKBOX_CHECKED_VALUE = booleanDisplay(true);
 export const CHECKBOX_UNCHECKED_VALUE = booleanDisplay(false);
 
-export function isCheckboxChecked(rule: DataValidationRule, cellValue: CellValueForValidation) {
+export function isCheckboxChecked(rule: TickBoxRule, cellValue: CellValueForValidation): boolean {
     if (isRealNull(cellValue)) return false;
-    return String(cellValue).toUpperCase() === rule.value1.toUpperCase();
+    return String(cellValue).toUpperCase() === rule.checked.toUpperCase();
 }
 
 // The rule that governs one cell on the current sheet.
@@ -145,44 +125,41 @@ export function holdsTickBox(ctx: Context, r: number, c: number) {
     if (!ctx.allowEdit) return false;
     const rule = getCellDataValidation(ctx, r, c);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (rule?.type !== 'checkbox' || !sheet || sheet.hasFormula(r, c)) return false;
+    if (rule?.type !== 'tickBox' || !sheet || sheet.hasFormula(r, c)) return false;
     return cellPassesRule(ctx, rule, sheet.scalar(r, c), sheet.display(r, c));
 }
 
+type HintKind = 'invalid' | 'prompt';
 // The card a validated cell shows: why its value was rejected, or what to type.
-type ValidationHint = {
-    kind: 'invalid' | 'prompt';
-    text: string;
-    position: CellRect;
-};
+type ValidationHint = { kind: HintKind; text: string; position: CellRect };
 
-// What a hint sentence calls each type of number.
-const NUMBER_NAMES: Readonly<Record<string, string>> = {
-    number: 'a number',
-    number_integer: 'a whole number',
-    number_decimal: 'a decimal number',
-};
+// What a hint sentence calls each kind of number. A decimal takes any number, as in Excel.
+const NUMBER_NAMES = { whole: 'a whole number', decimal: 'a number' } as const;
 
-// The words for a condition, keyed loosely because a stored one is free-form.
-export const CONDITION_NAMES: Readonly<Record<string, string>> = {
+export const CONDITION_NAMES: Readonly<Record<ValueCondition, string>> = {
     between: 'between',
     notBetween: 'not between',
     equal: 'equal to',
-    notEqualTo: 'not equal to',
-    moreThanThe: 'greater than',
+    notEqual: 'not equal to',
+    greaterThan: 'greater than',
     lessThan: 'less than',
-    greaterOrEqualTo: 'greater than or equal to',
-    lessThanOrEqualTo: 'less than or equal to',
-    earlierThan: 'earlier than',
-    noEarlierThan: 'not earlier than',
-    laterThan: 'later than',
-    noLaterThan: 'not later than',
+    greaterThanOrEqual: 'greater than or equal to',
+    lessThanOrEqual: 'less than or equal to',
 };
 
-export const TEXT_CONDITION_NAMES: Readonly<Record<string, string>> = {
-    include: 'contains',
-    exclude: 'does not contain',
-    equal: 'is exactly',
+// A date rule compares in the words of time.
+export const DATE_CONDITION_NAMES: Readonly<Record<ValueCondition, string>> = {
+    ...CONDITION_NAMES,
+    greaterThan: 'later than',
+    lessThan: 'earlier than',
+    greaterThanOrEqual: 'not earlier than',
+    lessThanOrEqual: 'not later than',
+};
+
+export const TEXT_CONDITION_NAMES: Readonly<Record<TextMatch, string>> = {
+    contains: 'contains',
+    notContains: 'does not contain',
+    exactly: 'is exactly',
 };
 
 // Whether a condition compares with two values.
@@ -190,70 +167,53 @@ export function isBetween(condition: string): boolean {
     return condition === 'between' || condition === 'notBetween';
 }
 
-// A rule's date as a person reads it. A stored one may be any text, which stays as it is.
-export function dayText(value: string): string {
-    return isCalendarDay(value) ? formatDateOnly(value) : value;
+// A day serial as YYYY-MM-DD, as a date field holds it.
+export function dayOf(serial: number): string {
+    const { year, month, day } = serialDate(serial);
+    return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-// "between 1 and 10", "contains ACME", "earlier than 1 Jan 2024".
-export function conditionPhrase({ type, type2, value1, value2 }: DataValidationRule) {
-    const label = (type === 'text_content' ? TEXT_CONDITION_NAMES : CONDITION_NAMES)[type2];
-    if (!label) return '';
-    const shown = (value: string) => (type === 'date' ? dayText(value) : value);
-    return `${label} ${shown(value1)}${isBetween(type2) ? ` and ${shown(value2)}` : ''}`;
+// A rule's date as a person reads it.
+export function dayText(serial: number): string {
+    return formatDateOnly(dayOf(serial));
 }
 
-// Each rule type has two sentences: why the value in the cell was rejected, and what to type instead.
+// "between 1 and 10", "contains ACME", "earlier than 1 Jan 2024"; nothing for a list or a tick box.
+export function conditionPhrase(rule: DataValidationRule): string {
+    if (rule.type === 'text') return `${TEXT_CONDITION_NAMES[rule.match]} ${rule.text}`;
+    if (rule.type !== 'number' && rule.type !== 'length' && rule.type !== 'date') return '';
+    const date = rule.type === 'date';
+    const shown = (value: number) => (date ? dayText(value) : String(value));
+    const [first, second] = rule.values;
+    const label = (date ? DATE_CONDITION_NAMES : CONDITION_NAMES)[rule.condition];
+    return `${label} ${shown(first)}${second === undefined ? '' : ` and ${shown(second)}`}`;
+}
+
+// Each rule type, and each text match, has two sentences: why the value in the cell was rejected, and what to type
+// instead. A tick box needs no prompt, so a valid one shows no card.
 // biome-ignore-start lint/suspicious/noTemplateCurlyInString: replaceHtml fills these ${name} slots, not JavaScript
-const HINT_FRAMES = {
-    listInvalid: 'Input must be an item on the specified list.',
-    listPrompt: 'Pick an item from the list.',
-    numberInvalid: 'Input must be ${type} ${condition}.',
-    numberPrompt: 'Enter ${type} ${condition}.',
-    textIncludeInvalid: 'Text must contain ${value}.',
-    textIncludePrompt: 'Enter text that contains ${value}.',
-    textExcludeInvalid: 'Text must not contain ${value}.',
-    textExcludePrompt: 'Enter text that does not contain ${value}.',
-    textEqualInvalid: 'Text must be exactly ${value}.',
-    textEqualPrompt: 'Enter exactly ${value}.',
-    lengthInvalid: 'Text length must be ${condition}.',
-    lengthPrompt: 'Enter text of length ${condition}.',
-    dateInvalid: 'Date must be ${condition}.',
-    checkboxInvalid: 'Input must be ${value} or ${unchecked}.',
-    datePrompt: 'Enter a date ${condition}.',
+const HINT_FRAMES: Record<Exclude<DataValidationRule['type'], 'text'> | TextMatch, Record<HintKind, string>> = {
+    list: { invalid: 'Input must be an item on the specified list.', prompt: 'Pick an item from the list.' },
+    number: { invalid: 'Input must be ${type} ${condition}.', prompt: 'Enter ${type} ${condition}.' },
+    contains: { invalid: 'Text must contain ${value}.', prompt: 'Enter text that contains ${value}.' },
+    notContains: { invalid: 'Text must not contain ${value}.', prompt: 'Enter text that does not contain ${value}.' },
+    exactly: { invalid: 'Text must be exactly ${value}.', prompt: 'Enter exactly ${value}.' },
+    length: { invalid: 'Text length must be ${condition}.', prompt: 'Enter text of length ${condition}.' },
+    date: { invalid: 'Date must be ${condition}.', prompt: 'Enter a date ${condition}.' },
+    tickBox: { invalid: 'Input must be ${value} or ${unchecked}.', prompt: '' },
 };
 // biome-ignore-end lint/suspicious/noTemplateCurlyInString: replaceHtml fills these ${name} slots, not JavaScript
 
-export function describeValidationRule(rule: DataValidationRule, kind: ValidationHint['kind']) {
-    const invalid = kind === 'invalid';
-    const { type, type2 } = rule;
-
-    let frame = '';
-    if (type === 'dropdown') {
-        frame = invalid ? HINT_FRAMES.listInvalid : HINT_FRAMES.listPrompt;
-    } else if (type === 'number' || type === 'number_integer' || type === 'number_decimal') {
-        frame = invalid ? HINT_FRAMES.numberInvalid : HINT_FRAMES.numberPrompt;
-    } else if (type === 'text_content') {
-        if (type2 === 'include') frame = invalid ? HINT_FRAMES.textIncludeInvalid : HINT_FRAMES.textIncludePrompt;
-        else if (type2 === 'exclude') frame = invalid ? HINT_FRAMES.textExcludeInvalid : HINT_FRAMES.textExcludePrompt;
-        else if (type2 === 'equal') frame = invalid ? HINT_FRAMES.textEqualInvalid : HINT_FRAMES.textEqualPrompt;
-    } else if (type === 'text_length') {
-        frame = invalid ? HINT_FRAMES.lengthInvalid : HINT_FRAMES.lengthPrompt;
-    } else if (type === 'date') {
-        frame = invalid ? HINT_FRAMES.dateInvalid : HINT_FRAMES.datePrompt;
-    } else if (type === 'checkbox' && invalid) {
-        frame = HINT_FRAMES.checkboxInvalid;
-    }
-    // A tick box needs no prompt, so a valid one shows no card.
+export function describeValidationRule(rule: DataValidationRule, kind: HintKind): string {
+    const frame = HINT_FRAMES[rule.type === 'text' ? rule.match : rule.type][kind];
     if (!frame) return '';
-
     // A rule's value comes from a collaborator or an imported file, and String.replace would read a `$&` or `$1` in it
     // as a pattern. replaceHtml puts the value in as plain text.
     return replaceHtml(frame, {
-        type: NUMBER_NAMES[type] ?? '',
+        type: rule.type === 'number' ? NUMBER_NAMES[rule.kind ?? 'decimal'] : '',
         condition: conditionPhrase(rule),
-        value: rule.value1,
-        unchecked: rule.value2,
+        value: rule.type === 'text' ? rule.text : rule.type === 'tickBox' ? rule.checked : '',
+        unchecked: rule.type === 'tickBox' ? rule.unchecked : '',
     });
 }
 
@@ -264,15 +224,15 @@ export function getValidationHint(ctx: Context, r: number, c: number): Validatio
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return undefined;
 
-    let kind: ValidationHint['kind'] | undefined;
+    let kind: HintKind | undefined;
     let text = '';
     // One card serves both, and a rejection wins because it is more urgent than the prompt.
     if (!isRealNull(scalarText(sheet, r, c)) && !cellPassesRule(ctx, rule, sheet.scalar(r, c), sheet.display(r, c))) {
         kind = 'invalid';
         text = describeValidationRule(rule, 'invalid');
-    } else if (rule.hintShow) {
+    } else if (rule.help !== undefined) {
         kind = 'prompt';
-        text = rule.hintValue || describeValidationRule(rule, 'prompt');
+        text = rule.help || describeValidationRule(rule, 'prompt');
     }
     if (!kind || !text) return undefined;
 
@@ -291,7 +251,7 @@ export function cellFocus(ctx: Context, r: number, c: number) {
     const anchor = document.getElementById('sheet-validation-list-anchor');
     if (!anchor) return;
     anchor.style.display = 'none';
-    if (getCellDataValidation(ctx, r, c)?.type !== 'dropdown') return;
+    if (getCellDataValidation(ctx, r, c)?.type !== 'list') return;
 
     const { top, bottom, left, right } = cellRectAt(ctx, r, c);
 

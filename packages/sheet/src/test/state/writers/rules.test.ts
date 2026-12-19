@@ -9,6 +9,7 @@ import type { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../../state/context';
 import type { Apply } from '../../../state/session';
 import { deleteRules, insertTickBox, moveRule, saveConditionRule, saveValidation } from '../../../state/writers/rules';
+import { listRule, tickBox } from '../factories/validations';
 import { writerGrid } from '../factories/writer-grid';
 
 const valuesDown = (sheet: Sheet, c: number, rows: number) => Array.from({ length: rows }, (_, r) => sheet.value(r, c));
@@ -18,9 +19,9 @@ const putRule = (ctx: Context, apply: Apply, rect: Rect, rule: DataValidationRul
     saveValidation(ctx, apply, ctx.currentSheetId, crypto.randomUUID(), [rect], rule);
 
 describe('a validation rule', () => {
-    const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
-    const number = { type: 'number', type2: 'between', value1: '1', value2: '9' };
-    const tick = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
+    const list = listRule(['a', 'b']);
+    const number: DataValidationRule = { type: 'number', condition: 'between', values: [1, 9] };
+    const tick = tickBox();
     const rules = (ctx: Context) =>
         ctx.book
             .sheet(ctx.currentSheetId)
@@ -32,7 +33,7 @@ describe('a validation rule', () => {
         putRule(ctx, apply, [0, 1, 1_048_575, 1], list);
         putRule(ctx, apply, [0, 3, 0, 3], number);
         expect(rules(ctx)).toEqual([
-            ['dropdown', [[0, 1, 1_048_575, 1]]],
+            ['list', [[0, 1, 1_048_575, 1]]],
             ['number', [[0, 3, 0, 3]]],
         ]);
         expect(batches).toHaveLength(2);
@@ -44,7 +45,7 @@ describe('a validation rule', () => {
         putRule(ctx, apply, [3, 0, 3, 0], number);
         expect(rules(ctx)).toEqual([
             [
-                'dropdown',
+                'list',
                 [
                     [0, 0, 2, 0],
                     [4, 0, 9, 0],
@@ -65,13 +66,13 @@ describe('a validation rule', () => {
         };
         const fits = split(MAX_RULE_RANGES / 2);
         expect(rules(fits.ctx)?.map(([type, ranges]) => [type, ranges.length])).toEqual([
-            ['dropdown', MAX_RULE_RANGES],
+            ['list', MAX_RULE_RANGES],
             ['number', 1],
         ]);
         expect(fits.ctx.warning).toBeUndefined();
         const past = split(MAX_RULE_RANGES / 2 + 1);
         expect(rules(past.ctx)?.map(([type, ranges]) => [type, ranges.length])).toEqual([
-            ['dropdown', MAX_RULE_RANGES / 2 + 1],
+            ['list', MAX_RULE_RANGES / 2 + 1],
         ]);
         expect(past.batches).toEqual([]);
         expect(past.ctx.warning).toBe('This would split a validation rule into too many ranges.');
@@ -99,18 +100,23 @@ describe('a validation rule', () => {
                 cells: { A1: true, A3: false },
                 records: { validation: { v: { ranges, order: 'a0', rule } } },
             });
-            saveValidation(ctx, apply, 's1', 'v', ranges, { ...tick, hintShow: true, hintValue: 'Done?' });
+            saveValidation(ctx, apply, 's1', 'v', ranges, { ...tick, help: 'Done?' });
             return valuesDown(sheet(), 0, 3);
         };
         expect(saved(tick)).toEqual([true, null, false]);
         expect(saved(list)).toEqual([true, false, false]);
     });
 
-    test('a rule of another type seeds nothing, and neither does a tick box over cells that all hold a value', () => {
+    test('a rule of another type seeds nothing, nor a tick box over cells that all hold a value or with no unchecked value', () => {
         const { ctx, apply, batches } = writerGrid({ cells: { A1: 1, A2: 2 } });
         putRule(ctx, apply, [0, 0, 3, 0], number);
         putRule(ctx, apply, [0, 0, 1, 0], tick);
-        expect(batches.map((ops) => ops.map(({ kind }) => kind))).toEqual([['record'], ['record', 'record']]);
+        putRule(ctx, apply, [0, 1, 1, 1], tickBox('Done', ''));
+        expect(batches.map((ops) => ops.map(({ kind }) => kind))).toEqual([
+            ['record'],
+            ['record', 'record'],
+            ['record'],
+        ]);
     });
 
     test('Insert tick box bounds a whole column to the last row that holds data, and a dragged range is as selected', () => {
@@ -120,16 +126,16 @@ describe('a validation rule', () => {
         ctx.selections = [{ row: [0, 9], column: [3, 3] }];
         insertTickBox(ctx, apply);
         expect(rules(ctx)).toEqual([
-            ['checkbox', [[0, 1, 4, 1]]],
-            ['checkbox', [[0, 3, 9, 3]]],
+            ['tickBox', [[0, 1, 4, 1]]],
+            ['tickBox', [[0, 3, 9, 3]]],
         ]);
     });
 });
 
 describe('saveValidation', () => {
-    const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
-    const number = { type: 'number', type2: 'between', value1: '1', value2: '9' };
-    const tick = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
+    const list = listRule(['a', 'b']);
+    const number: DataValidationRule = { type: 'number', condition: 'between', values: [1, 9] };
+    const tick = tickBox();
     const held = (order: string, ...ranges: Rect[]) => ({ ranges, order, rule: list });
 
     test('by the id of a rule keeps its place and cuts every other rule from its ranges, in one batch', () => {
@@ -195,14 +201,22 @@ const bar = (order: string): ConditionalFormatRecord => ({
     type: 'dataBar',
     ranges: [[0, 0, 4, 0]],
     order,
-    format: ['#60a5fa'],
+    color: '#60a5fa',
 });
 
 describe('saveConditionRule', () => {
     test('makes a rule or replaces the one of its id, whole, each in one batch', () => {
         const { ctx, apply, batches, sheet } = writerGrid({}, {});
         expect(saveConditionRule(ctx, apply, 's2', 'a', bar('a0'))).toBe(true);
-        const scale: ConditionalFormatRecord = { ...bar('a1'), type: 'colorGradation', format: ['#ffffff', '#00ff00'] };
+        const scale: ConditionalFormatRecord = {
+            type: 'colorGradation',
+            ranges: [[0, 0, 4, 0]],
+            order: 'a1',
+            stops: [
+                { color: '#ffffff', at: 'min' },
+                { color: '#00ff00', at: 'max' },
+            ],
+        };
         expect(saveConditionRule(ctx, apply, 's2', 'a', scale)).toBe(true);
         expect(sheet('s2').rules('conditionalFormat')).toEqual([['a', scale]]);
         expect(batches).toHaveLength(2);
@@ -294,9 +308,8 @@ describe('deleteRules', () => {
     });
 
     test('takes validation rules by the same call', () => {
-        const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
         const { ctx, apply, sheet } = writerGrid({
-            records: { validation: { v: { ranges: [[0, 0, 4, 0]], order: 'a0', rule } } },
+            records: { validation: { v: { ranges: [[0, 0, 4, 0]], order: 'a0', rule: listRule(['a', 'b']) } } },
         });
         deleteRules(ctx, apply, 's1', 'validation', ['v']);
         expect(sheet().records('validation').size).toBe(0);

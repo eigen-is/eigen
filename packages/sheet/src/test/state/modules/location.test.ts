@@ -23,7 +23,7 @@ import { normalizeSelection } from '../../../state/modules/selection';
 import type { SheetsContext } from '../factories/context';
 import { loaded, workbookContextFactory } from '../factories/context';
 import { gridElements } from '../factories/grid-dom';
-import { validationsByCell } from '../factories/validations';
+import { tickBox, validationsByCell } from '../factories/validations';
 
 installHappyDom();
 
@@ -438,7 +438,7 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
         const ctx = grid(FROZEN);
         ctx.editingCellPosition = [];
         ctx.sheets[0].dataValidations = validationsByCell({
-            '12_0': { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' },
+            '12_0': tickBox(),
         });
         loaded(ctx);
         ctx.selections = [{ row: [12, 12], column: [0, 0], row_focus: 12, column_focus: 0 }];
