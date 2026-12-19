@@ -30,7 +30,7 @@ const sheet = (
 // The sheets of the book a mounted workbook loaded: cards c1 and c2 sit on the first tab's B2, c3 on the second tab's
 // A1 and c4 on a hidden third tab.
 async function sheets() {
-    const snapshot = `{"f":"eigensheets/3","g":0,"now":0,"seed":0,"computed":true,"formulas":[],"sheets":[${[
+    const snapshot = `{"f":"eigensheets/4","g":0,"now":0,"seed":0,"computed":true,"formulas":[],"sheets":[${[
         sheet('s1', 'One', 'a0', { c1: { row: 1, column: 1 }, c2: { row: 1, column: 1 } }),
         sheet('s2', 'Two', 'a1', { c3: { row: 0, column: 0 } }),
         sheet('s3', 'Three', 'a2', { c4: { row: 4, column: 2 } }, 1),

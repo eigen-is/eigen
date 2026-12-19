@@ -756,7 +756,7 @@ describe('document transform (xlsx import)', () => {
         });
     });
 
-    test('the committed snapshot is the eigensheets/3 text, computed, its log empty', async () => {
+    test('the committed snapshot is the eigensheets/4 text, computed, its log empty', async () => {
         const target = await drivePost<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
@@ -767,7 +767,7 @@ describe('document transform (xlsx import)', () => {
         expect((await importRequest(target.id, await buildImportFixture())).status).toBe(200);
 
         const snapshot = await XLSX_FIXTURE.readState(target.id);
-        expect(typeof snapshot === 'string' && snapshot.startsWith('{"f":"eigensheets/3"')).toBe(true);
+        expect(typeof snapshot === 'string' && snapshot.startsWith('{"f":"eigensheets/4"')).toBe(true);
         expect(typeof snapshot === 'string' && decodeBook(snapshot)?.computed).toBe(true);
         expect(await liveState(target.id, (doc) => batchLog(doc).length)).toBe(0);
     });
