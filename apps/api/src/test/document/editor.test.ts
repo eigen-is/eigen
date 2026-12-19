@@ -48,41 +48,19 @@ describe('Editor', () => {
     }
 
     describe('GET content', () => {
-        test('returns markdown editMode for .md files', async () => {
-            const uploaded = await uploadTextFile('test.md', '# Hello\n\nWorld', 'text/markdown');
+        // The editor gets the whole text: a .md keeps its frontmatter, a loose file under an Eigen mime opens by name.
+        test.each([
+            { name: 'notes.md', mimeType: 'text/markdown', content: '---\ntitle: Test\r\n---\n# Hello\r\n\n* one' },
+            { name: 'loose.md', mimeType: DRIVE_MIME_DOC, content: '---\ntitle: Loose\n---\n# Body' },
+            { name: 'file.json', mimeType: 'application/json', content: '{"key": "value"}' },
+            { name: 'file.ts', mimeType: 'text/typescript', content: 'const x: number = 1;' },
+            { name: 'file.sh', mimeType: 'text/x-shellscript', content: '#!/bin/bash\necho hello' },
+            { name: 'file.txt', mimeType: 'text/plain', content: 'Some notes' },
+        ])('reads $name whole', async ({ name, mimeType, content }) => {
+            const uploaded = await uploadTextFile(name, content, mimeType);
             const { status, data } = await editorGet(uploaded.id);
             expect(status).toBe(200);
-            expect(data.editMode).toBe('markdown');
-            expect(data.content).toBe('# Hello\n\nWorld');
-            expect(data.frontmatter).toBeNull();
-        });
-
-        test('extracts frontmatter from markdown', async () => {
-            const content = '---\ntitle: Test\nauthor: Alice\n---\n# Hello';
-            const uploaded = await uploadTextFile('frontmatter.md', content, 'text/markdown');
-            const { data } = await editorGet(uploaded.id);
-            expect(data.editMode).toBe('markdown');
-            expect(data.frontmatter).toBe('title: Test\nauthor: Alice');
-            expect(data.content).toBe('# Hello');
-        });
-
-        test.each([
-            { ext: 'json', mimeType: 'application/json', content: '{"key": "value"}', editMode: 'code' },
-            { ext: 'ts', mimeType: 'text/typescript', content: 'const x: number = 1;', editMode: 'code' },
-            { ext: 'sh', mimeType: 'text/x-shellscript', content: '#!/bin/bash\necho hello', editMode: 'code' },
-            { ext: 'txt', mimeType: 'text/plain', content: 'Some notes', editMode: 'plaintext' },
-        ])('returns $editMode editMode for .$ext files', async ({ ext, mimeType, content, editMode }) => {
-            const uploaded = await uploadTextFile(`file.${ext}`, content, mimeType);
-            const { data } = await editorGet(uploaded.id);
-            expect(data.editMode).toBe(editMode);
             expect(data.content).toBe(content);
-        });
-
-        test('a loose file under an Eigen mime edits by its name, frontmatter split off', async () => {
-            const uploaded = await uploadTextFile('loose.md', '---\ntitle: Loose\n---\n# Body', DRIVE_MIME_DOC);
-            const { data } = await editorGet(uploaded.id);
-            expect(data.editMode).toBe('markdown');
-            expect(data.frontmatter).toBe('title: Loose');
         });
 
         test('returns 400 for unsupported file types', async () => {
@@ -253,20 +231,19 @@ describe('Editor', () => {
             expect(reloaded.content).toBe('forced');
         });
 
-        test('reattaches frontmatter for markdown', async () => {
-            const content = '---\ntitle: Test\n---\n# Hello';
-            const uploaded = await uploadTextFile('fm-save.md', content, 'text/markdown');
+        test('a Markdown save writes its content byte for byte, frontmatter and line endings included', async () => {
+            const uploaded = await uploadTextFile('fm-save.md', '---\ntitle: Test\n---\n# Hello', 'text/markdown');
             const { data: initial } = await editorGet(uploaded.id);
+            const content = '---\r\ntitle: Changed\r\n---\r\n* one\r\n+ two\r\n\n\n';
 
-            await editorPut(uploaded.id, {
-                content: '# Updated',
-                frontmatter: 'title: Test',
-                expectedEtag: initial.etag,
-            });
+            const { data } = await editorPut(uploaded.id, { content, expectedEtag: initial.etag });
+            expect(data?.conflict).toBe(false);
 
-            const { data: reloaded } = await editorGet(uploaded.id);
-            expect(reloaded.frontmatter).toBe('title: Test');
-            expect(reloaded.content).toBe('# Updated');
+            const res = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/drive/${ctx.alice.user.id}/${mountId}/file/${uploaded.id}/download`,
+            );
+            expect(Buffer.from(await res.arrayBuffer()).equals(Buffer.from(content, 'utf-8'))).toBe(true);
         });
 
         test('rejects a save larger than the inline-edit cap with 413', async () => {

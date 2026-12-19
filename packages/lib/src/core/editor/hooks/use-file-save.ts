@@ -12,7 +12,6 @@ import { invalidateEditorContent } from './keys';
 
 type SaveParams = {
     content: string;
-    frontmatter?: string;
     expectedEtag: string;
     force?: boolean;
 };

@@ -3,7 +3,6 @@
 // Uploaders lie about MIME types, so most readers also trust the extension. The inline editor's read and save
 // shapes sit here beside the test that decides which files it opens.
 
-import type { BytesTextPreviewMode } from '../constants/preview';
 import type { DrivePathType } from './drive';
 
 const INLINE_EDITABLE_MIMES = new Set([
@@ -159,10 +158,7 @@ export function isIcsFile(mimeType: string, name: string): boolean {
 }
 
 export type FileEditorContent = {
-    editMode: BytesTextPreviewMode;
     content: string;
-    frontmatter: string | null;
-    mimeType: string;
     // The file's HTTP etag when it was read. A save sends it back, and conflicts when the file moved on.
     etag: string;
 };

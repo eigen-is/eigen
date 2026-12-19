@@ -1,7 +1,7 @@
 // The server side of Drive's inline text editor. getEditableContent reads a text file for the editor:
-// its edit mode, its text with any markdown frontmatter split off, and the etag a save sends back.
-// saveEditableContent writes a save back, guarded by that etag, and answers a conflict when the file
-// changed since. The editor routes call both, on the owner's Drive or a SharedDrive.
+// its whole text and the etag a save sends back. saveEditableContent writes the text a save sends as it
+// is, guarded by that etag, and answers a conflict when the file changed since. The editor routes call
+// both, on the owner's Drive or a SharedDrive.
 
 import { getBytesTextPreviewMode } from '@workspace/lib/constants';
 import { DRIVE_TYPE_FILE } from '@workspace/lib/types';
@@ -15,24 +15,11 @@ import type { DriveLike } from './get-drive';
 
 export const MAX_INLINE_EDIT_SIZE = 5 * 1024 * 1024;
 
-const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/;
-
-function extractFrontmatter(content: string): { frontmatter: string | null; body: string } {
-    const match = content.match(FRONTMATTER_RE);
-    if (match) return { frontmatter: match[1], body: match[2] };
-    return { frontmatter: null, body: content };
-}
-
-function reattachFrontmatter(body: string, frontmatter: string | null): string {
-    if (!frontmatter) return body;
-    return `---\n${frontmatter}\n---\n${body}`;
-}
-
 export async function getEditableContent(mount: Mount, path: DrivePath): Promise<FileEditorContent> {
     if (path.type !== DRIVE_TYPE_FILE) throw new ApiError(404, 'File not found');
 
-    const editMode = getBytesTextPreviewMode(path.mimeType, path.name);
-    if (!editMode) throw new ApiError(400, 'File type not supported for inline editing');
+    if (!getBytesTextPreviewMode(path.mimeType, path.name))
+        throw new ApiError(400, 'File type not supported for inline editing');
     if (path.size > MAX_INLINE_EDIT_SIZE) throw payloadTooLarge();
 
     const bytes = await mount.readBytes(path.id);
@@ -44,18 +31,10 @@ export async function getEditableContent(mount: Mount, path: DrivePath): Promise
     } catch {
         throw new ApiError(400, 'File contains invalid UTF-8 encoding');
     }
-
-    const { frontmatter, body } =
-        editMode === 'markdown'
-            ? extractFrontmatter(content)
-            : {
-                  frontmatter: null,
-                  body: content,
-              };
-    return { editMode, content: body, frontmatter, mimeType: path.mimeType, etag: computeEtag(path) };
+    return { content, etag: computeEtag(path) };
 }
 
-type EditorSave = { content: string; frontmatter?: string; expectedEtag?: string; force?: boolean };
+type EditorSave = { content: string; expectedEtag?: string; force?: boolean };
 
 export async function saveEditableContent(
     drive: DriveLike,
@@ -71,7 +50,7 @@ export async function saveEditableContent(
     if (!getBytesTextPreviewMode(path.mimeType, path.name)) {
         throw new ApiError(400, 'File type not supported for inline editing');
     }
-    const data = Buffer.from(reattachFrontmatter(save.content, save.frontmatter ?? null), 'utf-8');
+    const data = Buffer.from(save.content, 'utf-8');
     // The same cap as getEditableContent, or the next read of the file would refuse it.
     if (data.length > MAX_INLINE_EDIT_SIZE) throw payloadTooLarge();
 
