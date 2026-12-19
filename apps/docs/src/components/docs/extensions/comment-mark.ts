@@ -10,7 +10,7 @@ import type { Node } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { lightenColor } from '@workspace/lib/constants';
+import { softFill } from '@workspace/lib/constants/colors';
 import type { FigureFrameNode } from '@workspace/lib/docs/eigendoc';
 import {
     COMMENT_CARD_ATTRIBUTE,
@@ -184,7 +184,7 @@ function buildDecorations(state: EditorState, colors: CommentColors): Decoration
                 decorations.push(
                     Decoration.inline(pos, end, {
                         class: 'comment-colored',
-                        style: `background-color:${lightenColor(color, 0.25)}`,
+                        style: `background-color:${softFill(color)}`,
                     }),
                 );
             }

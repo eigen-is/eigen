@@ -4,14 +4,14 @@ import {
     EIGEN_ACCENT_COLORS_SHUFFLED,
     eigenColor,
     hexChannels,
-    indicatorColor,
     isHexColor,
     isLightColor,
     lightenColor,
-    paleTone,
     parseRgb,
     readableTextColor,
     readHexColor,
+    softMark,
+    softTone,
 } from '../../constants/colors';
 
 const ORDER = EIGEN_ACCENT_COLORS_SHUFFLED;
@@ -278,34 +278,36 @@ describe('eigenColor', () => {
     });
 });
 
-describe('paleTone', () => {
-    test("a palette color of any step is its family's 100 step", () => {
-        expect(paleTone(eigenColor('pink', 500))).toBe(eigenColor('pink', 100));
-        expect(paleTone(eigenColor('blue', 800))).toBe(eigenColor('blue', 100));
-        expect(paleTone(eigenColor('yellow', 100))).toBe(eigenColor('yellow', 100));
-    });
-
-    test('a typed hex is lightened about as far as a 500 step is from its 100', () => {
-        for (const name of ['red', 'yellow', 'sky', 'fuchsia'] as const) {
-            const typed = eigenColor(name, 500).toUpperCase();
-            const lightened = hexChannels(paleTone(typed), [6]);
-            const pale = hexChannels(eigenColor(name, 100), [6]);
-            for (const channel of ['red', 'green', 'blue'] as const) {
-                expect(Math.abs((lightened?.[channel] ?? 0) - (pale?.[channel] ?? 0))).toBeLessThanOrEqual(20);
-            }
-        }
-        expect(paleTone('#123456')).toBe(lightenColor('#123456', 0.84));
-    });
-});
-
-describe('indicatorColor', () => {
-    test('a stickies palette color reads as its stronger tone', () => {
-        expect(indicatorColor(eigenColor('orange', 100))).toBe(eigenColor('orange', 400));
-        expect(indicatorColor(eigenColor('sky', 100))).toBe(eigenColor('sky', 400));
-    });
-
-    test("a user's own hex, such as a calendar's accent, is its own indicator", () => {
-        expect(indicatorColor('#123456')).toBe('#123456');
-        expect(indicatorColor(eigenColor('pink', 500))).toBe(eigenColor('pink', 500));
+describe('softMark and softTone', () => {
+    const blue = (step: 100 | 300 | 500) => eigenColor('blue', step);
+    const lemon = { color: eigenColor('yellow', 300), percent: 18 };
+    test.each([
+        ['a 300 step marks and fills as itself', blue(300), blue(300), { color: blue(300), percent: 14 }],
+        ['a 500 step marks and fills as itself', blue(500), blue(500), { color: blue(500), percent: 14 }],
+        ['a 100 step, such as a card, as its 500', blue(100), blue(500), { color: blue(500), percent: 14 }],
+        ['an uppercase 100 step as its 500', blue(100).toUpperCase(), blue(500), { color: blue(500), percent: 14 }],
+        ['yellow-500 marks as itself and fills lemon', eigenColor('yellow', 500), eigenColor('yellow', 500), lemon],
+        [
+            'an uppercase yellow-400 still fills lemon',
+            eigenColor('yellow', 400).toUpperCase(),
+            eigenColor('yellow', 400).toUpperCase(),
+            lemon,
+        ],
+        ['yellow-100 marks as its 500 and fills lemon', eigenColor('yellow', 100), eigenColor('yellow', 500), lemon],
+        [
+            'yellow-600 is itself',
+            eigenColor('yellow', 600),
+            eigenColor('yellow', 600),
+            { color: eigenColor('yellow', 600), percent: 14 },
+        ],
+        [
+            'an 800 step is itself',
+            eigenColor('blue', 800),
+            eigenColor('blue', 800),
+            { color: eigenColor('blue', 800), percent: 14 },
+        ],
+        ['a typed hex is itself', '#123456', '#123456', { color: '#123456', percent: 14 }],
+    ])('%s', (_, color, mark, fill) => {
+        expect({ mark: softMark(color), fill: softTone(color) }).toEqual({ mark, fill });
     });
 });

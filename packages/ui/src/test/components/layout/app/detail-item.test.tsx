@@ -10,7 +10,7 @@ installHappyDom();
 const { DetailItemBlock, DetailMeta, DetailSection } = await import('../../../../components/layout/app/detail-item');
 const { colorSurface } = await import('../../../../lib/color-surface');
 
-test("a block carries its title and content, in its color's panel tone", async () => {
+test("a block carries its title and content, in its color's soft tone", async () => {
     const color = eigenColor('orange', 100);
     const { container } = await renderInDocument(
         <DetailItemBlock title="Lunch" color={color}>
@@ -20,7 +20,7 @@ test("a block carries its title and content, in its color's panel tone", async (
     const block = container.firstElementChild;
     if (!(block instanceof HTMLElement)) throw new Error('no block rendered');
     expect(block.className.split(' ')).toEqual(expect.arrayContaining(['eigen-block', 'bg-(--surface-bg)']));
-    expect(block.style.getPropertyValue('--surface-bg')).toBe(colorSurface(color, 'panel').style['--surface-bg']);
+    expect(block.style.getPropertyValue('--surface-bg')).toBe(colorSurface(color).style['--surface-bg']);
     expect(block.querySelector('h2')?.textContent).toBe('Lunch');
     expect(block.textContent).toBe('Lunch12:00 – 13:00');
 });

@@ -1,76 +1,45 @@
 import { describe, expect, test } from 'bun:test';
-import {
-    EIGEN_ACCENT_COLORS,
-    EIGEN_STICKIES_COLORS,
-    eigenColor,
-    indicatorColor,
-    lightenColor,
-    readableTextColor,
-} from '@workspace/lib/constants/colors';
+import { EIGEN_ACCENT_COLORS, EIGEN_STICKIES_COLORS, eigenColor } from '@workspace/lib/constants/colors';
 import { colorSurface } from '../../lib/color-surface';
 
 describe('colorSurface', () => {
-    test("light mode fills with the color's pale tone lightened by the tone's tint, and text that reads on it", () => {
-        const { className, style } = colorSurface(eigenColor('blue', 800), 'tile');
-        expect(className.split(' ')).toEqual(expect.arrayContaining(['bg-(--surface-bg)', 'text-(--surface-fg)']));
-        expect(style['--surface-bg']).toBe(lightenColor(eigenColor('blue', 100), 0.25));
-        expect(style['--surface-fg']).toBe('#000');
-        expect(colorSurface(eigenColor('blue', 800), 'panel').style['--surface-bg']).toBe(
-            lightenColor(eigenColor('blue', 100), 0.5),
-        );
+    test("fills with the soft tone's color mixed over the background, in theme text", () => {
+        const { className, style } = colorSurface(eigenColor('blue', 100));
+        expect(className.split(' ')).toEqual(expect.arrayContaining(['bg-(--surface-bg)', 'text-card-foreground']));
+        expect(style['--surface-bg']).toBe(`color-mix(in oklab, ${eigenColor('blue', 500)} 14%, var(--background))`);
+        expect(style['--surface-indicator']).toBe(eigenColor('blue', 500));
     });
 
-    test('a panel is paler than a tile and differs from it in the light fill only', () => {
-        const tile = colorSurface(eigenColor('orange', 100), 'tile');
-        const panel = colorSurface(eigenColor('orange', 100), 'panel');
-        expect(panel.style['--surface-bg']).not.toBe(tile.style['--surface-bg']);
-        expect({ ...panel.style, '--surface-bg': '', '--surface-fg': '' }).toEqual({
-            ...tile.style,
-            '--surface-bg': '',
-            '--surface-fg': '',
-        });
-        expect(panel.className).toBe(tile.className);
-    });
-
-    test("a calendar's accent fills like a card of its family, and keeps its own strong stripe", () => {
-        for (const name of ['yellow', 'sky', 'pink'] as const) {
-            const event = colorSurface(eigenColor(name, 500), 'tile').style;
-            const card = colorSurface(eigenColor(name, 100), 'tile').style;
-            expect(event['--surface-bg']).toBe(card['--surface-bg']);
-            expect(event['--surface-fg']).toBe(card['--surface-fg']);
-            expect(event['--surface-indicator']).toBe(eigenColor(name, 500));
+    test('every color a person picks keeps its own stripe, and a pale step, such as a card, stripes in its 500', () => {
+        for (const step of [300, 400, 500, 600, 800] as const) {
+            expect(colorSurface(eigenColor('blue', step)).style['--surface-indicator']).toBe(eigenColor('blue', step));
         }
         for (const { value } of EIGEN_ACCENT_COLORS) {
-            expect(colorSurface(value, 'tile').style['--surface-indicator']).toBe(value);
+            expect(colorSurface(value).style['--surface-indicator']).toBe(value);
+        }
+        for (const step of [50, 100, 200] as const) {
+            expect(colorSurface(eigenColor('blue', step)).style['--surface-indicator']).toBe(eigenColor('blue', 500));
         }
     });
 
-    test('every stickies color keeps the surface it had before pale tones', () => {
-        for (const { value } of EIGEN_STICKIES_COLORS.flat()) {
-            const fill = lightenColor(value, 0.25);
-            expect(colorSurface(value, 'tile').style).toEqual({
-                '--surface-bg': fill,
-                '--surface-fg': readableTextColor(fill),
-                '--surface-indicator': indicatorColor(value),
-            });
+    test('a card and a calendar event of one family are one color', () => {
+        for (const [index, { value }] of EIGEN_STICKIES_COLORS[0].entries()) {
+            const accent = EIGEN_ACCENT_COLORS[2 * index + 1].value;
+            expect(colorSurface(value).style).toEqual(colorSurface(accent).style);
         }
     });
 
-    test('a 2px stripe is halfway from the fill to the indicator, in dark mode the indicator over a 14% wash of it', () => {
-        const { className, style } = colorSurface(eigenColor('orange', 100), 'tile');
-        expect(className.split(' ')).toEqual(
+    test('a 2px stripe is halfway from the fill to the color, in dark mode the color itself', () => {
+        expect(colorSurface('#123456').className.split(' ')).toEqual(
             expect.arrayContaining([
-                'dark:bg-[color-mix(in_oklab,var(--surface-indicator)_14%,var(--background))]',
-                'dark:text-card-foreground',
                 'shadow-[inset_2px_0_0_0_color-mix(in_oklab,var(--surface-indicator),var(--surface-bg))]',
                 'dark:shadow-[inset_2px_0_0_0_var(--surface-indicator)]',
             ]),
         );
-        expect(style['--surface-indicator']).toBe(eigenColor('orange', 400));
     });
 
     test("a user's own hex is its own stripe, and a dashed edge a caller adds takes the same color", () => {
-        const { className, style } = colorSurface('#123456', 'tile');
+        const { className, style } = colorSurface('#123456');
         expect(style['--surface-indicator']).toBe('#123456');
         expect(className.split(' ')).toContain('border-(--surface-indicator)');
     });

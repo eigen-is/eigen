@@ -197,6 +197,7 @@ export function CardForm({
                                 colors={EIGEN_STICKIES_COLORS}
                                 columns={EIGEN_STICKIES_COLORS[0].length}
                                 showReset={false}
+                                soft
                             />
                         </div>
                         {members && me && (

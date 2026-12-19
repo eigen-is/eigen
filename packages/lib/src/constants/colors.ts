@@ -1,5 +1,5 @@
 // Eigen's color palette, based on Tailwind's colors, with the pink column's accent row as Eigen's accent, the color
-// math every color surface and mark shares, such as a pale tone or an indicator tone, and the one reader of a written
+// math every color surface and mark shares, such as a card's soft fill and mark, and the one reader of a written
 // color. Readers such as a sheet cell's fill, a doc's text color and the Office exports check a hex with isHexColor,
 // read a stored #rrggbb with readHexColor, read its channels with hexChannels and read an rgb() with parseRgb, so they
 // agree on what a color is.
@@ -258,9 +258,6 @@ const EIGEN_COLORS_MAP = [
 ] as const;
 
 export const EIGEN_ACCENT_COLOR_ROW = 5;
-// The 100 step: a stickies card's color, and the tone every colored surface fills with in light mode.
-const EIGEN_PALE_COLOR_ROW = 1;
-const EIGEN_INDICATOR_COLOR_ROW = 4;
 
 export const EIGEN_COLORS: EigenColor[][] = EIGEN_COLORS_MAP.map((col, i) =>
     col.map((hex, s) => ({
@@ -305,30 +302,43 @@ export function userColor(ref: string): string {
     return EIGEN_ACCENT_COLORS_SHUFFLED[hash % EIGEN_ACCENT_COLORS_SHUFFLED.length].value;
 }
 
-export const EIGEN_STICKIES_COLORS = [[1, 3, 5, 7, 9, 11, 13, 15].map((ci) => EIGEN_COLORS[ci][EIGEN_PALE_COLOR_ROW])];
+// A card stores the 100 step of every other family; it draws in that family's soft tone.
+export const EIGEN_STICKIES_COLORS = [[1, 3, 5, 7, 9, 11, 13, 15].map((ci) => EIGEN_COLORS[ci][1])];
 // The color of a card nobody picked one for.
 export const DEFAULT_CARD_COLOR = EIGEN_STICKIES_COLORS[0][1].value;
 
 // Each palette color's family, its column of steps.
-const EIGEN_COLOR_FAMILY: Map<string, readonly string[]> = new Map(
+const EIGEN_COLOR_FAMILY: ReadonlyMap<string, readonly string[]> = new Map(
     EIGEN_COLORS_MAP.flatMap((family) => family.map((hex) => [hex, family])),
 );
 
-// How far toward white a color outside the palette moves to its pale tone: about as far as each family's 100 step sits
-// from its 500 step.
-const PALE_TONE_LIGHTEN = 0.84;
+// The 50, 100 and 200 steps are too pale to mark with; they mark in their family's 500.
+const LAST_PALE_ROW = 2;
+// Yellow's 500 mixes to cream, so a soft yellow up to its 500 starts from its 300 and takes a little more of it, to read
+// as lemon.
+const LEMON_YELLOWS: ReadonlySet<string> = new Set(
+    EIGEN_COLORS_MAP[EIGEN_COLOR_NAMES.indexOf('yellow')].slice(0, EIGEN_ACCENT_COLOR_ROW + 1),
+);
+const LEMON = { color: eigenColor('yellow', 300), percent: 18 };
 
-// The pale tone a color fills a surface with: a palette color of any step is its family's 100 step, and any other
-// color, such as one a user typed, is lightened by about as much.
-export function paleTone(color: string): string {
-    return EIGEN_COLOR_FAMILY.get(color)?.[EIGEN_PALE_COLOR_ROW] ?? lightenColor(color, PALE_TONE_LIGHTEN);
+// The color a soft surface, such as a card, a calendar event or a drop-down pill, marks itself with in its stripe, dot
+// or comment corner: the color picked, but a pale palette step, such as a card's, marks in its family's 500.
+export function softMark(color: string): string {
+    const hex = color.toLowerCase();
+    const family = EIGEN_COLOR_FAMILY.get(hex);
+    return family && family.indexOf(hex) <= LAST_PALE_ROW ? family[EIGEN_ACCENT_COLOR_ROW] : color;
 }
 
-// The stronger tone a color shows as a mark or stripe: a pale tone, such as a stickies card's, reads as its family's
-// 400 step, and any other color, such as a calendar's or one a user typed, is its own indicator.
-export function indicatorColor(color: string): string {
-    const family = EIGEN_COLOR_FAMILY.get(color);
-    return family?.[EIGEN_PALE_COLOR_ROW] === color ? family[EIGEN_INDICATOR_COLOR_ROW] : color;
+// What a soft surface's fill mixes over its background in Oklab, and how much: its mark at 14%, or the lemon.
+export function softTone(color: string): Readonly<{ color: string; percent: number }> {
+    if (LEMON_YELLOWS.has(color.toLowerCase())) return LEMON;
+    return { color: softMark(color), percent: 14 };
+}
+
+// A soft surface's fill as CSS over the theme's background, so dark mode follows.
+export function softFill(color: string): string {
+    const tone = softTone(color);
+    return `color-mix(in oklab, ${tone.color} ${tone.percent}%, var(--background))`;
 }
 
 // Whether black text reads better than white on a #rrggbb color. Anything else counts as dark.

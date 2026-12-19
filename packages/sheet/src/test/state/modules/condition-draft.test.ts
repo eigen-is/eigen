@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { dullHex } from '@workspace/lib/background';
 import { eigenColor } from '@workspace/lib/constants/colors';
 import type { ConditionalFormatConditionName, RuleLook, ScaleStop } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';
@@ -14,6 +15,11 @@ import {
 } from '../../../state/modules/condition-draft';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
+
+// A scale's ends are the color picker's dull row.
+const [GREEN, YELLOW, RED, BLUE] = (['emerald', 'yellow', 'red', 'blue'] as const).map((name) =>
+    dullHex(eigenColor(name, 600)),
+);
 
 const BOOK = bookContext(workbookOf({ name: 'Main' }, { id: 's2', name: 'Data' })).book;
 
@@ -224,7 +230,7 @@ describe("a scale's points", () => {
     test("of a two-color scale read in hold the midpoint's color for when it comes back", () => {
         const { points } = conditionDraft(BOOK, scaleOf(STOPS.slice(0, 2)));
         expect(points.map(({ type }) => type)).toEqual(['number', 'none', 'percent']);
-        expect(points[1].color).toBe(eigenColor('yellow', 200));
+        expect(points[1].color).toBe(YELLOW);
     });
 
     const NUMBER = 'Enter a number';
@@ -346,14 +352,14 @@ describe('a new draft', () => {
             condition: 'greaterThan',
             value1: '',
             value2: '',
-            look: { fc: eigenColor('emerald', 800), bg: eigenColor('emerald', 100) },
+            look: STYLE_PRESETS[0].look,
             stop: false,
             points: [
                 { type: 'min', value: '', color: '#ffffff' },
-                { type: 'none', value: '', color: eigenColor('yellow', 200) },
-                { type: 'max', value: '', color: eigenColor('emerald', 400) },
+                { type: 'none', value: '', color: YELLOW },
+                { type: 'max', value: '', color: GREEN },
             ],
-            barColor: eigenColor('blue', 400),
+            barColor: BAR_PRESETS[0].color,
         });
     });
 
@@ -388,19 +394,19 @@ describe('a new draft', () => {
             type: 'colorGradation',
             stops: [
                 { color: '#ffffff', at: 'min' },
-                { color: eigenColor('emerald', 400), at: 'max' },
+                { color: GREEN, at: 'max' },
             ],
         });
         const bar = conditionRule(BOOK, withKind(draftOf({}), 'bar'), 'a0');
-        expect(bar).toMatchObject({ type: 'dataBar', color: eigenColor('blue', 400) });
+        expect(bar).toMatchObject({ type: 'dataBar', color: BAR_PRESETS[0].color });
     });
 
     test('names a ready scale by its colors, the lowest first', () => {
         const names: Record<string, string> = {
-            [eigenColor('red', 400)]: 'red',
-            [eigenColor('yellow', 200)]: 'yellow',
-            [eigenColor('emerald', 400)]: 'green',
-            [eigenColor('blue', 400)]: 'blue',
+            [RED]: 'red',
+            [YELLOW]: 'yellow',
+            [GREEN]: 'green',
+            [BLUE]: 'blue',
             '#ffffff': 'white',
         };
         for (const { label, colors } of SCALE_PRESETS) {
@@ -408,13 +414,14 @@ describe('a new draft', () => {
         }
     });
 
-    test('has each preset under a name of its own', () => {
-        for (const [presets, count] of [
-            [STYLE_PRESETS, 6],
-            [SCALE_PRESETS, 12],
-            [BAR_PRESETS, 6],
+    test('has each preset under a name and in colors of its own', () => {
+        for (const [presets, colors, count] of [
+            [STYLE_PRESETS, STYLE_PRESETS.map(({ look }) => `${look.fc} ${look.bg}`), 6],
+            [SCALE_PRESETS, SCALE_PRESETS.map(({ colors }) => colors.join()), 12],
+            [BAR_PRESETS, BAR_PRESETS.map(({ color }) => color), 6],
         ] as const) {
             expect(new Set(presets.map(({ label }) => label)).size).toBe(count);
+            expect(new Set(colors).size).toBe(count);
         }
     });
 });

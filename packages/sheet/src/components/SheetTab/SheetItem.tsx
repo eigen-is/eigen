@@ -9,7 +9,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
-import { ColorPickerMenuItem } from '@workspace/ui/components/media';
+import { ColorPickerMenuItem, IDENTITY_COLORS } from '@workspace/ui/components/media';
 import { cn } from '@workspace/ui/lib/utils';
 import { ChevronDown } from 'lucide-react';
 import type React from 'react';
@@ -131,6 +131,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                     <ColorPickerMenuItem
                         label="Change color"
                         value={sheet.fields.color ?? ''}
+                        colors={IDENTITY_COLORS}
                         resetLabel="Reset color"
                         contentClassName="sheet-mousedown-cancel"
                         onChange={(color) => setContext((ctx, apply) => colorSheet(ctx, apply, id, color))}

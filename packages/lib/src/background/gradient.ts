@@ -1,10 +1,10 @@
 // The stop list behind every gradient we paint, so CSS and SVG say the same thing. It samples the ramp in OKLab and
 // hands out plain sRGB stops, so canvas, thumbnails, SVG export and PDF all show the same even ramp. A transparent end
 // takes the other end's color at opacity 0, so the ramp fades out and does not pass through black. Its OKLab mix of
-// two colors serves other painters too, such as a sheet's colored drop-down pills.
+// two colors serves other painters too, such as a soft surface's fill where only a hex will do.
 
 import type { ColorChannels } from '../constants/colors';
-import { hexChannels } from '../constants/colors';
+import { hexChannels, softTone } from '../constants/colors';
 import { TRANSPARENT_COLOR } from '../vector/fill';
 import { round4 } from '../vector/outline';
 
@@ -49,6 +49,19 @@ export function gradientStops(from: string, to: string, count: number = GRADIENT
 export function mixOklab(from: string, to: string, t: number): string {
     const [startLab, endLab] = [from, to].map((color) => toLab(hexChannels(color, [3, 4, 6, 8]) ?? BLACK));
     return fromLab([lerp(startLab[0], endLab[0], t), lerp(startLab[1], endLab[1], t), lerp(startLab[2], endLab[2], t)]);
+}
+
+// A soft surface's fill as a hex over white, for where CSS can't mix it, such as the sheet canvas or a color a rule
+// stores.
+export function softHex(color: string): string {
+    const tone = softTone(color);
+    return mixOklab('#ffffff', tone.color, tone.percent / 100);
+}
+
+// A calmer color than a soft fill for a picked color, its 30% over white, such as a color picker's dull row or a sheet
+// scale's ends, which read a family's 600.
+export function dullHex(color: string): string {
+    return mixOklab('#ffffff', color, 0.3);
 }
 
 function lerp(a: number, b: number, t: number): number {

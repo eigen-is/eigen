@@ -76,7 +76,7 @@ export function TimedEventBlock({ block, className, onResizeStart, ...surfacePro
 
 // On the default calendar's color, laid out as a block is.
 export function DraftBlock({ day, top, bottom, color }: { day: Date; top: number; bottom: number; color: string }) {
-    const surface = colorSurface(color, 'tile');
+    const surface = colorSurface(color);
     const height = minutesToPx(bottom - top);
     const range = `${formatTime(atMinutes(day, top))} – ${formatTime(atMinutes(day, bottom))}`;
     return (

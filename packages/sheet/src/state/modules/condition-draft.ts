@@ -4,6 +4,7 @@
 // as it was, so a new color leaves an imported value alone. The ready styles, color scales and data bars are here too.
 
 import { parseA1, parseStored, printA1, sheetFinder, storedKey, toA1 } from '@workspace/formula/text';
+import { dullHex, mixOklab, softHex } from '@workspace/lib/background';
 import { eigenColor } from '@workspace/lib/constants/colors';
 import type { ConditionalFormatConditionName, RuleLook, ScaleStop } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
@@ -45,11 +46,12 @@ export type RuleProblem = { field: 'ranges' | 'value1' | 'value2' | ScalePointNa
 
 type Condition = Pick<DefaultRuleRecord, 'conditionName' | 'conditionValue'>;
 
-const RED = eigenColor('red', 400);
-const YELLOW = eigenColor('yellow', 200);
-const GREEN = eigenColor('emerald', 400);
-const BLUE = eigenColor('blue', 400);
 const WHITE = '#ffffff';
+// A scale's ends are the color picker's dull row, as calm as Google's scales.
+const RED = dullHex(eigenColor('red', 600));
+const YELLOW = dullHex(eigenColor('yellow', 600));
+const GREEN = dullHex(eigenColor('emerald', 600));
+const BLUE = dullHex(eigenColor('blue', 600));
 
 type StylePreset = { label: string; look: RuleLook };
 // A scale's colors, the lowest value's first.
@@ -58,22 +60,22 @@ type BarPreset = { label: string; color: string };
 
 const FIRST_STYLE: StylePreset = {
     label: 'Green fill with dark green text',
-    look: { fc: eigenColor('emerald', 800), bg: eigenColor('emerald', 100) },
+    look: { fc: eigenColor('emerald', 800), bg: softHex(eigenColor('emerald', 500)) },
 };
 
 export const STYLE_PRESETS: readonly StylePreset[] = [
     FIRST_STYLE,
     {
         label: 'Orange fill with dark orange text',
-        look: { fc: eigenColor('amber', 800), bg: eigenColor('amber', 100) },
+        look: { fc: eigenColor('amber', 800), bg: softHex(eigenColor('amber', 500)) },
     },
-    { label: 'Red fill with dark red text', look: { fc: eigenColor('red', 800), bg: eigenColor('red', 100) } },
+    { label: 'Red fill with dark red text', look: { fc: eigenColor('red', 800), bg: softHex(eigenColor('red', 500)) } },
     { label: 'Green text', look: { fc: eigenColor('emerald', 600) } },
     { label: 'Orange text', look: { fc: eigenColor('amber', 600) } },
     { label: 'Red text', look: { fc: eigenColor('red', 600) } },
 ];
 
-// The Eigen colors closest to Excel's presets.
+// The scales Excel offers.
 export const SCALE_PRESETS: readonly ScalePreset[] = [
     { label: 'Green to yellow to red', colors: [GREEN, YELLOW, RED] },
     { label: 'Red to yellow to green', colors: [RED, YELLOW, GREEN] },
@@ -91,13 +93,18 @@ export const SCALE_PRESETS: readonly ScalePreset[] = [
 
 // A negative value's bar is red whatever the color.
 export const BAR_PRESETS: readonly BarPreset[] = [
-    { label: 'Blue data bar', color: BLUE },
-    { label: 'Green data bar', color: GREEN },
-    { label: 'Red data bar', color: RED },
-    { label: 'Orange data bar', color: eigenColor('amber', 400) },
-    { label: 'Light blue data bar', color: eigenColor('blue', 300) },
-    { label: 'Purple data bar', color: eigenColor('violet', 400) },
+    { label: 'Blue data bar', color: barFill(eigenColor('blue', 600)) },
+    { label: 'Green data bar', color: barFill(eigenColor('emerald', 600)) },
+    { label: 'Red data bar', color: barFill(eigenColor('red', 600)) },
+    { label: 'Orange data bar', color: barFill(eigenColor('amber', 400)) },
+    { label: 'Light blue data bar', color: BLUE },
+    { label: 'Purple data bar', color: barFill(eigenColor('violet', 600)) },
 ];
+
+// A data bar mixes a family's 600, or amber's 400, at 55% over white.
+function barFill(color: string): string {
+    return mixOklab(WHITE, color, 0.55);
+}
 
 export const SCALE_POINT_NAMES: readonly ScalePointName[] = ['minpoint', 'midpoint', 'maxpoint'];
 
@@ -164,7 +171,7 @@ export function newConditionDraft(ranges: string): ConditionDraft {
         look: FIRST_STYLE.look,
         stop: false,
         points: DEFAULT_POINTS,
-        barColor: BLUE,
+        barColor: BAR_PRESETS[0].color,
     };
 }
 
