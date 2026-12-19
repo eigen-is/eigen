@@ -90,7 +90,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `AssigneePicker` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/assignee-picker.tsx |
 | `CommentCardDialog` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-card-dialog.tsx |
 | `CommentCardTile` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-card-tile.tsx |
-| `CommentColorFilterRow` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-color-filter-row.tsx |
+| `CommentColorFilterRow` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-filter-button.tsx |
 | `CommentContextMenu` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-context-menu.tsx |
 | `CommentFilterMenuItems` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-filter-menu-items.tsx |
 | `CommentHoverCard` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-hover-card.tsx |

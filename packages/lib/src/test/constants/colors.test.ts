@@ -286,7 +286,13 @@ describe('softMark and softTone', () => {
         ['a 500 step marks and fills as itself', blue(500), blue(500), { color: blue(500), percent: 14 }],
         ['a 100 step, such as a card, as its 500', blue(100), blue(500), { color: blue(500), percent: 14 }],
         ['an uppercase 100 step as its 500', blue(100).toUpperCase(), blue(500), { color: blue(500), percent: 14 }],
-        ['yellow-500 marks as itself and fills lemon', eigenColor('yellow', 500), '#f0b100', lemon],
+        ['yellow-500 marks as itself and fills lemon', eigenColor('yellow', 500), eigenColor('yellow', 500), lemon],
+        [
+            'an uppercase yellow-400 still fills lemon',
+            eigenColor('yellow', 400).toUpperCase(),
+            eigenColor('yellow', 400).toUpperCase(),
+            lemon,
+        ],
         ['yellow-100 marks as its 500 and fills lemon', eigenColor('yellow', 100), eigenColor('yellow', 500), lemon],
         [
             'yellow-600 is itself',

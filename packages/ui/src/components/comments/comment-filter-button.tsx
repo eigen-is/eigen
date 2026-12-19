@@ -1,15 +1,17 @@
 // The filter button in a comment panel's header: a popover that narrows the cards by assignee, color and open
-// or resolved status. The filter state is the caller's useCommentFilter.
+// or resolved status, and the color row it shares with the Stickies board's bar. The filter state is the caller's
+// useCommentFilter.
 
 import type { useCommentFilter } from '@workspace/lib/comments';
 import { COMMENT_STATUS_FILTERS, COMMENT_STATUS_LABELS } from '@workspace/lib/comments';
+import { EIGEN_STICKIES_COLORS, softFill } from '@workspace/lib/constants/colors';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import { Button } from '@workspace/ui/components/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import { Tabs, TabsList, TabsTrigger } from '@workspace/ui/components/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
-import { ListFilter } from 'lucide-react';
-import { CommentColorFilterRow } from './comment-color-filter-row';
+import { cn } from '@workspace/ui/lib/utils';
+import { Check, ListFilter } from 'lucide-react';
 import { MemberCommandList, PinnedAssigneeFilterRows } from './member-command-list';
 
 type CommentFilterButtonProps = {
@@ -81,5 +83,36 @@ export function CommentFilterButton({ filter, members }: CommentFilterButtonProp
                 </div>
             </PopoverContent>
         </Popover>
+    );
+}
+
+// The row of card colors that narrows the filter to the colors switched on, here and on the Stickies board's bar.
+export function CommentColorFilterRow({ filter }: { filter: ReturnType<typeof useCommentFilter> }) {
+    return (
+        <>
+            {EIGEN_STICKIES_COLORS[0].map((c) => {
+                const active = filter.filter.colors?.has(c.value) ?? false;
+                return (
+                    <Tooltip key={c.value}>
+                        <TooltipTrigger asChild>
+                            <button
+                                type="button"
+                                aria-label={`Filter by ${c.name.toLowerCase()}`}
+                                aria-pressed={active}
+                                className={cn(
+                                    'flex h-4 w-4 items-center justify-center rounded-full border border-border/50 transition-transform hover:scale-125',
+                                    active && 'ring-2 ring-ring ring-offset-1',
+                                )}
+                                style={{ backgroundColor: softFill(c.value) }}
+                                onClick={() => filter.toggleColor(c.value)}
+                            >
+                                {active && <Check className="h-2 w-2" />}
+                            </button>
+                        </TooltipTrigger>
+                        <TooltipContent>Filter by {c.name.toLowerCase()}</TooltipContent>
+                    </Tooltip>
+                );
+            })}
+        </>
     );
 }
