@@ -60,12 +60,6 @@ describe('Search team fan-out', () => {
         ctx = await getTestContext();
         const { orgId } = present(getServerConfig(), 'the server config');
 
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-
         // team1: alice + bob; team2: alice only (bob must never see team2 content).
         const team1Id = await createTeam(ctx, orgId, 'Search Fanout Team 1');
         const team2Id = await createTeam(ctx, orgId, 'Search Fanout Team 2');

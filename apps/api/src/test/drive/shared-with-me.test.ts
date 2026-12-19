@@ -239,11 +239,6 @@ describe('Shared with me and the drives a user is in', () => {
         ctx = await getTestContext();
         const orgId = getServerConfig()?.orgId;
         if (!orgId) throw new Error('the test server has no org');
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         teamId = await createTeam(ctx, orgId, `Own shares ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addMember(ctx, teamId, ctx.bob.user.id);

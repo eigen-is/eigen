@@ -31,7 +31,6 @@ import {
     app,
     assertJson,
     authedRequest,
-    call,
     capUserDrive,
     countLoopTurns,
     createTeam,
@@ -471,7 +470,6 @@ describe('who gets what', () => {
     test('a member of the team gets a folder of the team drive, and anyone else a 403', async () => {
         const orgId = present(getServerConfig()?.orgId, 'the org');
         const teamId = await createTeam(ctx, orgId, `Zip ${crypto.randomUUID()}`);
-        await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addMember(ctx, teamId, ctx.bob.user.id);
         await addTeamMount(ctx, teamId, 'Zip drive');

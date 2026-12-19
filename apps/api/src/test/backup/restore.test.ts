@@ -1345,11 +1345,6 @@ describe('Backup restore of a team home', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         const orgId = present(getServerConfig(), 'the server config').orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         const teamId = await createTeam(ctx, orgId, `Restore Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addTeamMount(ctx, teamId, 'Team Restore Files');

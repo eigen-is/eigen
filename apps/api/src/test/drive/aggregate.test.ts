@@ -39,11 +39,6 @@ describe('Reads across homes', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         const orgId = getPublicConfig().orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
 
         caller = await asUser(ctx.alice.user);
         const liveTeam = await newTeam(orgId);

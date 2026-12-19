@@ -360,11 +360,6 @@ describe('Drive — /copy and /import-from-drive', () => {
             beforeAll(async () => {
                 const orgId = getServerConfig()?.orgId;
                 if (!orgId) throw new Error('the server has no org');
-                await authedRequest(token(), '/auth/organization/set-active', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ organizationId: orgId }),
-                });
                 const teamId = await createTeam(ctx, orgId, `Copy Parity ${crypto.randomUUID()}`);
                 teamOwner = teamOwnerId(teamId);
                 await addMember(ctx, teamId, ctx.alice.user.id);

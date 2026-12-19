@@ -321,11 +321,6 @@ describe('Drive access check', () => {
     describe('team-owned ACL expansion', () => {
         test('a member of an ACL-granted team has read access', async () => {
             const orgId = getServerConfig()!.orgId;
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
             const teamId = await createTeam(ctx, orgId, 'Access Check Team');
             await addMember(ctx, teamId, ctx.bob.user.id);
 

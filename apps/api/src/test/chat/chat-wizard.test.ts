@@ -82,11 +82,6 @@ describe('Chat wizard — chats folder', () => {
 
     test('does not seed a chats folder in a team drive root', async () => {
         const orgId = present(getServerConfig(), 'the server config').orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
 
         const teamId = await createTeam(ctx, orgId, `Chat Wizard Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
@@ -152,11 +147,6 @@ describe('Chat wizard — by-members matching', () => {
 
         // A real team so the team-ACL exclusion test uses a valid team entry.
         const orgId = present(getServerConfig(), 'the server config').orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         const teamId = await createTeam(ctx, orgId, `By-Members Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         teamAclId = teamOwnerId(teamId);
@@ -605,11 +595,6 @@ describe('Chat wizard — team create', () => {
     // A team of its own with Alice as a member and a drive.
     async function newTeamDrive(): Promise<{ teamOwner: string; teamMountId: string; teamRootId: string }> {
         const orgId = present(getServerConfig(), 'the server config').orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         const teamId = await createTeam(ctx, orgId, `Team Create Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addTeamMount(ctx, teamId, 'Team Drive');

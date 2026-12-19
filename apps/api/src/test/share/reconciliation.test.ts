@@ -86,11 +86,6 @@ describe('share reconciliation', () => {
     test('joining a team delivers its shares', async () => {
         const orgId = getServerConfig()?.orgId;
         if (!orgId) throw new Error('the test server has no org');
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         const teamId = await createTeam(ctx, orgId, `Recon join ${crypto.randomUUID()}`);
         const calendar = await aliceCalendar('Shared with a team', [
             { targetId: teamOwnerId(teamId), permission: 'read' },
@@ -199,11 +194,6 @@ describe('share reconciliation', () => {
     test('a member who joins a team while its shared file is in the trash sees it after the restore', async () => {
         const orgId = getServerConfig()?.orgId;
         if (!orgId) throw new Error('the test server has no org');
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         const teamId = await createTeam(ctx, orgId, `Recon trash ${crypto.randomUUID()}`);
         const alice = await getHome(ctx.alice.user.id);
         const { root } = await aliceFolderAndRoot();
@@ -273,11 +263,6 @@ describe('share reconciliation', () => {
     test('a shared path arrives from the user who shared it, or from a team by its name', async () => {
         const orgId = getServerConfig()?.orgId;
         if (!orgId) throw new Error('the test server has no org');
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         const teamName = `Recon actor ${crypto.randomUUID()}`;
         const teamId = await createTeam(ctx, orgId, teamName);
         await addMember(ctx, teamId, ctx.alice.user.id);
@@ -370,11 +355,6 @@ describe('share reconciliation', () => {
         if (!user) throw new Error('newcomer missing');
         const orgId = getServerConfig()?.orgId;
         if (!orgId) throw new Error('the test server has no org');
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         const teamId = await createTeam(ctx, orgId, `Recon slow ${stamp}`);
         await addRegistryEntry(owner.id, testRef(teamOwnerId(teamId)));
         await getHome(user.id);

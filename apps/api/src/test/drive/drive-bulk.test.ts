@@ -615,11 +615,6 @@ describe('A bulk restore and delete forever', () => {
     test('a member of a team restores and deletes forever in its drive', async () => {
         const bob = ctx.bob.user;
         const { orgId } = getPublicConfig();
-        await authedRequest(alice.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         const teamId = await createTeam(ctx, orgId, `Bulk ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, bob.id);
         await addTeamMount(ctx, teamId, 'Bulk');

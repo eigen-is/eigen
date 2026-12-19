@@ -67,11 +67,6 @@ beforeAll(async () => {
     ctx = await getTestContext();
     const orgId = getServerConfig()?.orgId;
     if (!orgId) throw new Error('the server has no org');
-    await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ organizationId: orgId }),
-    });
     // Alice and Bob are members. Charlie never is, and the ex-member leaves before the tests run.
     teamId = await createTeam(ctx, orgId, 'SSE Fanout Team');
     teamOwner = teamOwnerId(teamId);
@@ -86,7 +81,7 @@ beforeAll(async () => {
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, userId: exMember.id }),
+            body: JSON.stringify({ teamId, userId: exMember.id, organizationId: orgId }),
         }),
     );
 });

@@ -116,11 +116,6 @@ async function newDocWith(body: Parameters<typeof putACL>[1]): Promise<DrivePath
 async function newTeamWithBob(): Promise<NonNullable<DriveACLDelta['add']>[number]> {
     const config = getServerConfig();
     if (!config) throw new Error('the server has no org');
-    await authedRequest(alice.sessionToken, '/auth/organization/set-active', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ organizationId: config.orgId }),
-    });
     const teamId = await createTeam(ctx, config.orgId, `Live ${crypto.randomUUID()}`);
     await addMember(ctx, teamId, bob.id);
     return { id: teamOwnerId(teamId), read: true, write: false };

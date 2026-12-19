@@ -41,12 +41,6 @@ describe('Watched aggregate with team + shared fan-out', () => {
         ctx = await getTestContext();
         const orgId = getServerConfig()!.orgId;
 
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-
         // team1: alice + bob.
         const team1Id = await createTeam(ctx, orgId, 'Watch Fanout Team 1');
         team1Owner = teamOwnerId(team1Id);

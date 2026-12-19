@@ -37,11 +37,6 @@ describe('DELETE .../file/:pathId/versions', () => {
 
         const orgId = getServerConfig()?.orgId;
         if (!orgId) throw new Error('no org');
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         const teamId = await createTeam(ctx, orgId, 'Delete History Team');
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addMember(ctx, teamId, ctx.bob.user.id);

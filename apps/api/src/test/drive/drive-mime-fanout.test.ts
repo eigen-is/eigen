@@ -45,12 +45,6 @@ describe('Aggregate mime endpoint with team fan-out', () => {
         ctx = await getTestContext();
         const orgId = getServerConfig()!.orgId;
 
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-
         // team1: alice + bob; team2: alice only (bob must never see team2 content).
         team1Id = await createTeam(ctx, orgId, 'Fanout Team 1');
         const team2Id = await createTeam(ctx, orgId, 'Fanout Team 2');

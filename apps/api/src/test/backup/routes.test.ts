@@ -628,7 +628,6 @@ describe('Backup routes', () => {
     // to list and delete.
     test("refuses to restore a deleted team's archive, which still lists and deletes", async () => {
         const organizationId = getServerConfig()?.orgId ?? '';
-        await adminJson('/auth/organization/set-active', { organizationId });
         const teamId = await createTeam(ctx, organizationId, `Backup Routes Gone ${crypto.randomUUID()}`);
         const ownerId = teamOwnerId(teamId);
         await getHome(ownerId);
@@ -865,7 +864,6 @@ describe('Backup routes', () => {
         test("that admin is refused a team's backup and archive download, and still lists and verifies them", async () => {
             const owner = ctx.alice.user;
             const organizationId = getServerConfig()?.orgId ?? '';
-            await adminJson('/auth/organization/set-active', { organizationId });
             const teamOwner = teamOwnerId(
                 await createTeam(ctx, organizationId, `Backup Routes Team ${crypto.randomUUID()}`),
             );

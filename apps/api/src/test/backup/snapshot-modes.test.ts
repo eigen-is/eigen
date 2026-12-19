@@ -405,11 +405,6 @@ describe('Backup of a disabled team drive switched on while it is captured', () 
     test('fails the capture', async () => {
         const ctx = await getTestContext();
         const orgId = getPublicConfig().orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         const teamId = await createTeam(ctx, orgId, 'Modes Switched');
         await addMember(ctx, teamId, ctx.alice.user.id);
         const ownerId = teamOwnerId(teamId);

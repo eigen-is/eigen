@@ -2875,12 +2875,6 @@ describe('Drive', () => {
             const config = getServerConfig();
             const orgId = config!.orgId;
 
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
-
             teamId = await createTeam(ctx, orgId, 'Slides Sheets Team');
             teamOwner = teamOwnerId(teamId);
 
@@ -3318,12 +3312,6 @@ describe('Drive', () => {
             const config = getServerConfig();
             const orgId = config!.orgId;
 
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
-
             const teamId = await createTeam(ctx, orgId, 'Mount Mime Team');
             teamOwner = teamOwnerId(teamId);
 
@@ -3492,12 +3480,6 @@ describe('Drive', () => {
             const config = getServerConfig();
             const orgId = config!.orgId;
 
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
-
             const teamId = await createTeam(ctx, orgId, 'Copy Bridge Team');
             teamOwner = teamOwnerId(teamId);
 
@@ -3592,12 +3574,6 @@ describe('Drive', () => {
         beforeAll(async () => {
             const config = getServerConfig();
             const orgId = config!.orgId;
-
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
 
             const teamId = await createTeam(ctx, orgId, 'Path Copy Route Team');
             teamOwner = teamOwnerId(teamId);
