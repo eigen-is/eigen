@@ -251,7 +251,6 @@ const DV_TYPES: [string, string][] = [
     ['textLength', 'text_length'],
     ['date', 'date'],
 ];
-export const DV_TYPE = new Map(DV_TYPES);
 export const DV_XLSX_TYPE = new Map([
     ...DV_TYPES.map(([type, engineType]): [string, string] => [engineType, type]),
     ['number_decimal', 'decimal'],
@@ -290,8 +289,6 @@ const DV_DATE_OPERATORS: [DvOperator, string][] = [
     ['lessThanOrEqual', 'noLaterThan'],
 ];
 
-export const DV_OPERATOR = new Map<string, string>(DV_OPERATORS);
-export const DV_DATE_OPERATOR = new Map<string, string>(DV_DATE_OPERATORS);
 export const DV_XLSX_OPERATOR = new Map<string, DvOperator>(DV_OPERATORS.map(([operator, type2]) => [type2, operator]));
 export const DV_XLSX_DATE_OPERATOR = new Map<string, DvOperator>(
     DV_DATE_OPERATORS.map(([operator, type2]) => [type2, operator]),

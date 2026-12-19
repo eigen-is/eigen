@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { numberDisplay } from '@workspace/formula/format';
+import type { CellLink } from '@workspace/lib/sheets';
 import { batchLog, readEntry, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
@@ -1456,7 +1457,7 @@ describe('Sheets xlsx conversion fidelity', () => {
         expect(byCoord.get('3:1')?.link).toBeUndefined();
     });
 
-    test('convert maps internal #location links onto cellrange and sheet link types', async () => {
+    test('convert maps internal #location links onto range and sheet links by sheet id', async () => {
         // A {text, hyperlink: '#…'} cell as a library writes it: a location beside a rel, both to the #-prefixed target.
         const targets = ['#Sheet2!A3', '#Sheet2', "#'My Sheet'!B2", "#'My Sheet'"];
         const links = targets
@@ -1485,13 +1486,11 @@ describe('Sheets xlsx conversion fidelity', () => {
             }),
         );
 
-        // cellrange keeps the quoted form (getcellrange resolves quoted names);
-        // sheet links strip quotes to match goToLink's name exact-equality.
         expect(linksOf(sheets[0])).toEqual({
-            '0_0': { type: 'cellrange', address: 'Sheet2!A3' },
-            '1_0': { type: 'sheet', address: 'Sheet2' },
-            '2_0': { type: 'cellrange', address: "'My Sheet'!B2" },
-            '3_0': { type: 'sheet', address: 'My Sheet' },
+            '0_0': { type: 'range', ref: { sheet: sheets[1].id, rect: [2, 0, 2, 0] } },
+            '1_0': { type: 'sheet', sheet: sheets[1].id },
+            '2_0': { type: 'range', ref: { sheet: sheets[2].id, rect: [1, 1, 1, 1] } },
+            '3_0': { type: 'sheet', sheet: sheets[2].id },
         });
     });
 
@@ -1527,18 +1526,22 @@ describe('Sheets xlsx conversion fidelity', () => {
         });
         const sheets = parseXlsx(buffer);
 
+        const range = (sheet: number, rect: [number, number, number, number]): CellLink => ({
+            type: 'range',
+            ref: { sheet: sheets[sheet].id, rect },
+        });
         expect(linksOf(sheets[0])).toEqual({
-            '0_0': { type: 'cellrange', address: 'Sheet2!A1' },
-            '1_0': { type: 'cellrange', address: "'My Sheet'!B2" },
-            '2_0': { type: 'cellrange', address: "'My Sheet'!A1:B2" },
-            '3_0': { type: 'cellrange', address: "'A & B'!C3" },
+            '0_0': range(1, [0, 0, 0, 0]),
+            '1_0': range(2, [1, 1, 1, 1]),
+            '2_0': range(2, [0, 0, 1, 1]),
+            '3_0': range(3, [2, 2, 2, 2]),
             '4_0': { type: 'webpage', address: 'https://example.com' },
-            '6_1': { type: 'cellrange', address: 'Sheet2!D4' },
+            '6_1': range(1, [3, 3, 3, 3]),
         });
         const byCoord = byCoordOf(sheets[0]);
-        expect(byCoord.get('0:0')?.link).toEqual({ type: 'cellrange', address: 'Sheet2!A1' });
+        expect(byCoord.get('0:0')?.link).toEqual(range(1, [0, 0, 0, 0]));
         expect(byCoord.get('2:0')?.v).toBe('range tail');
-        expect(byCoord.get('6:1')?.link).toEqual({ type: 'cellrange', address: 'Sheet2!D4' });
+        expect(byCoord.get('6:1')?.link).toEqual(range(1, [3, 3, 3, 3]));
     });
 
     test('convert reads a prefixed hyperlinks block and decodes the references in its locations', async () => {
@@ -1556,7 +1559,7 @@ describe('Sheets xlsx conversion fidelity', () => {
 
         expect(sheets[1].fields.name).toBe('Q1 – "A" & B');
         expect(linksOf(sheets[0])).toEqual({
-            '0_0': { type: 'cellrange', address: `'Q1 – "A" & B'!C3` },
+            '0_0': { type: 'range', ref: { sheet: sheets[1].id, rect: [2, 2, 2, 2] } },
         });
     });
 
@@ -1581,13 +1584,16 @@ describe('Sheets xlsx conversion fidelity', () => {
                 },
                 ...['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml'].map((name) => ({
                     name,
-                    data: `<${sml}worksheet ${smlns}="${ns.spreadsheetml}"><${sml}sheetData/><${sml}hyperlinks><${sml}hyperlink ref="B2:C3" location="Other!A1"/></${sml}hyperlinks></${sml}worksheet>`,
+                    data: `<${sml}worksheet ${smlns}="${ns.spreadsheetml}"><${sml}sheetData/><${sml}hyperlinks><${sml}hyperlink ref="B2:C3" location="D4"/></${sml}hyperlinks></${sml}worksheet>`,
                 })),
             ];
 
             const sheets = importedSheets(writeZip(files));
             expect(sheets.map((sheet) => ({ name: sheet.fields.name, links: linksOf(sheet) }))).toEqual([
-                { name: 'Q1 – "A" & B', links: { '1_1': { type: 'cellrange', address: 'Other!A1' } } },
+                {
+                    name: 'Q1 – "A" & B',
+                    links: { '1_1': { type: 'range', ref: { sheet: 'sheet-0', rect: [3, 3, 3, 3] } } },
+                },
             ]);
         }
     });
@@ -1607,7 +1613,7 @@ describe('Sheets xlsx conversion fidelity', () => {
 
         const links = linksOf(importedSheets(bytes)[0]);
         expect(Object.keys(links)).toHaveLength(66_530);
-        expect(links['66529_0']).toEqual({ type: 'cellrange', address: "'Sheet 2'!B66530" });
+        expect(links['66529_0']).toEqual({ type: 'range', ref: { sheet: 'sheet-1', rect: [66529, 1, 66529, 1] } });
     });
 
     test('a hyperlinks opener in a comment before the sheet data leaves the real block to be read', async () => {
@@ -1623,7 +1629,7 @@ describe('Sheets xlsx conversion fidelity', () => {
         });
 
         expect(linksOf(importedSheets(bytes)[0])).toEqual({
-            '0_0': { type: 'cellrange', address: 'Sheet1!B2' },
+            '0_0': { type: 'range', ref: { sheet: 'sheet-0', rect: [1, 1, 1, 1] } },
         });
     });
 
