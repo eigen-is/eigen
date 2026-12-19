@@ -40,8 +40,8 @@ export function computeCellOverflowMap(
             sheetCtx.visibledatacolumn,
             colStart,
             colEnd,
-            // A tick box shows a glyph and a pill stays in its cell, so neither spills. The rules have styled no cell yet,
-            // as which cells they style depends on these spans, so a source asks for its rule look alone.
+            // A tick box shows a glyph and a pill stays in its cell, so neither spills. The rules style the cells these
+            // spans name only later, so a source asks for its rule look alone.
             (c, look) => {
                 const rule = validationAt(r, c);
                 const styles = conditionalStyles(sheetCtx, [[r, c, r, c]], undefined, sheetCtx.draftRule);

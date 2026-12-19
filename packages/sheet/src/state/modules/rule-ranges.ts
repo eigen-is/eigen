@@ -22,6 +22,12 @@ import { selectedRanges } from './selection';
 
 // What a form that takes a range says when it names no cells, such as a link's or a rule's.
 export const NO_RANGE_MESSAGE = 'Enter a cell range, such as A1:B10';
+const BAD_RANGE_MESSAGE = 'Please enter a valid cell range, such as Sheet1!A1:C8';
+
+// What a range's field says at once when its text names no cells; nothing while it is empty, which waits for Save.
+export function badRangeError(text: string, named: boolean): string | undefined {
+    return text !== '' && !named ? BAD_RANGE_MESSAGE : undefined;
+}
 
 // The ranges a comma-separated text names, or undefined when a part names no cells or another sheet, or there are more
 // than a rule may hold.

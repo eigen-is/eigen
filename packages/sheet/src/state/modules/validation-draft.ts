@@ -6,7 +6,7 @@
 import { dateSerial } from '@workspace/formula/text';
 import { isCalendarDay } from '@workspace/lib/date';
 import type { DataValidationRule, ListOption } from '@workspace/lib/sheets';
-import { isValueCondition } from '@workspace/lib/sheets';
+import { isValueCondition, VALUE_COUNT } from '@workspace/lib/sheets';
 import { MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
 import type { Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { isEqual } from 'es-toolkit';
@@ -16,10 +16,11 @@ import { byRow } from '../utils';
 import { scalarText } from './cell';
 import type { RuleProblem } from './condition-draft';
 import { valueProblem } from './condition-draft';
-import { cellPassesRule, dayOf, isBetween } from './data-validation';
+import type { TextMatch } from './data-validation';
+import { cellPassesRule, dayOf, TEXT_CONDITION_NAMES } from './data-validation';
 import { NO_RANGE_MESSAGE, rangesText, refText, ruleRanges, typedRef } from './rule-ranges';
 
-type TextMatch = Extract<DataValidationRule, { type: 'text' }>['match'];
+export type ValidationKind = DataValidationRule['type'] | 'whole';
 
 // The book, and the sheet the rule is on, which the grid may have left.
 type RuleSheet = Pick<Context, 'book' | 'currentSheetId'>;
@@ -124,13 +125,18 @@ export function validationDraft({ book }: RuleSheet, { ranges, rule }: Readonly<
             const [first, second] = rule.values;
             return {
                 ...draft,
-                type: rule.type === 'number' ? (rule.kind ?? 'number') : rule.type,
+                type: validationKind(rule),
                 type2: rule.condition,
                 value1: text(first),
                 value2: second === undefined ? '' : text(second),
             };
         }
     }
+}
+
+// A rule's type as a draft names it, a whole number by its kind.
+export function validationKind(rule: Readonly<DataValidationRule>): ValidationKind {
+    return rule.type === 'number' ? (rule.kind ?? 'number') : rule.type;
 }
 
 // The rule a draft makes on its sheet, or why it can't be saved. `held` is the rule the draft edits.
@@ -211,7 +217,7 @@ function typedRule(ctx: RuleSheet, draft: ValidationDraft): DataValidationRule |
     const condition = type2;
     const date = type === 'date';
     const length = type === 'length';
-    const read = (isBetween(condition) ? [value1, value2] : [value1]).map(date ? daySerial : numberOf);
+    const read = (VALUE_COUNT[condition] === 2 ? [value1, value2] : [value1]).map(date ? daySerial : numberOf);
     const at = read.findIndex((n) => !Number.isFinite(n) || (length && !(Number.isInteger(n) && n >= 0)));
     if (at >= 0) {
         return valueProblem(date ? VALUE_REFUSALS.date : length ? VALUE_REFUSALS.length : VALUE_REFUSALS.number, at);
@@ -243,5 +249,5 @@ function daySerial(text: string): number {
 }
 
 function isTextMatch(value: string): value is TextMatch {
-    return value === 'contains' || value === 'notContains' || value === 'exactly';
+    return Object.hasOwn(TEXT_CONDITION_NAMES, value);
 }

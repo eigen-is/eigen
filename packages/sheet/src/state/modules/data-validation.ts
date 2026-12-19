@@ -18,7 +18,7 @@ import { cellRectAt } from './location';
 // A value checked against a rule, as a cell holds or shows it.
 type CellValueForValidation = string | number | boolean | null | undefined;
 type TickBoxRule = Extract<DataValidationRule, { type: 'tickBox' }>;
-type TextMatch = Extract<DataValidationRule, { type: 'text' }>['match'];
+export type TextMatch = Extract<DataValidationRule, { type: 'text' }>['match'];
 
 // A list rule's options by their text, and whether one has a color, so that its cells show pills.
 type ListItems = { options: ReadonlyMap<string, ListOption>; colored: boolean };
@@ -179,11 +179,6 @@ export const TEXT_CONDITION_NAMES: Readonly<Record<TextMatch, string>> = {
     notContains: 'does not contain',
     exactly: 'is exactly',
 };
-
-// Whether a condition compares with two values.
-export function isBetween(condition: string): boolean {
-    return condition === 'between' || condition === 'notBetween';
-}
 
 // A day serial as YYYY-MM-DD, as a date field holds it.
 export function dayOf(serial: number): string {

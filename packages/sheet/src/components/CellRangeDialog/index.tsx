@@ -13,9 +13,7 @@ import { Grid3x3 } from 'lucide-react';
 import { useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { usePickingRange } from '../../hooks/usePickingRange';
-import { typedRef } from '../../state';
-
-export const BAD_RANGE_MESSAGE = 'Please enter a valid cell range, such as Sheet1!A1:C8';
+import { badRangeError, typedRef } from '../../state';
 
 type CellRangeDialogProps = {
     value: string;
@@ -30,8 +28,7 @@ export function CellRangeDialog({ value, onConfirm, onCancel }: CellRangeDialogP
     usePickingRange({ picking: true, several: false, onPick: setRangeText });
 
     // Only a typed range can be malformed, never one picked on the grid.
-    const error =
-        rangeText && !typedRef(context.book, rangeText, context.currentSheetId) ? BAD_RANGE_MESSAGE : undefined;
+    const error = badRangeError(rangeText, typedRef(context.book, rangeText, context.currentSheetId) !== undefined);
 
     return (
         <>

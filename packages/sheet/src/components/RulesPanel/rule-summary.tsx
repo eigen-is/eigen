@@ -8,8 +8,8 @@ import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/
 import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
 import { Calendar, Hash, Ruler, SquareCheck, SquareChevronDown, Type } from 'lucide-react';
-import type { Context } from '../../state';
-import { conditionPhrase, refText, ruleFormula } from '../../state';
+import type { Context, ValidationKind } from '../../state';
+import { conditionPhrase, refText, ruleFormula, validationKind } from '../../state';
 
 // A label such as "Equal to" keeps its last word, because the rule's value comes after it.
 export const CONDITION_LABELS: Readonly<Record<ConditionalFormatConditionName, string>> = {
@@ -35,8 +35,6 @@ export const CONDITION_LABELS: Readonly<Record<ConditionalFormatConditionName, s
 
 // What a duplicateValue rule whose value is '1' formats instead.
 export const UNIQUE_VALUE_LABEL = 'Unique value';
-
-type ValidationKind = DataValidationRule['type'] | 'whole';
 
 // Keyed by the type of a rule, a whole number by its kind, as a validation draft names them.
 export const VALIDATION_TYPES: Readonly<Record<ValidationKind, { label: string; icon: LucideIcon }>> = {
@@ -88,7 +86,7 @@ function describeDefaultRule(rule: Readonly<DefaultRuleRecord>, ctx: Pick<Contex
 }
 
 export function describeValidation(rule: Readonly<DataValidationRule>, { book }: Pick<Context, 'book'>): string {
-    const { label } = VALIDATION_TYPES[kindOf(rule)];
+    const { label } = VALIDATION_TYPES[validationKind(rule)];
     if (rule.type === 'tickBox') return label;
     if (rule.type === 'list') {
         if ('source' in rule) return `${label} from ${refText(book, rule.source)}`;
@@ -134,14 +132,10 @@ export function scaleGradient(colors: readonly string[]): string {
 }
 
 export function ValidationSwatch({ rule }: { rule: Readonly<DataValidationRule> }) {
-    const Icon = VALIDATION_TYPES[kindOf(rule)].icon;
+    const Icon = VALIDATION_TYPES[validationKind(rule)].icon;
     return (
         <div className={`${SWATCH_CLASS} justify-center text-muted-foreground`}>
             <Icon className="size-4" aria-hidden="true" />
         </div>
     );
-}
-
-function kindOf(rule: Readonly<DataValidationRule>): ValidationKind {
-    return rule.type === 'number' ? (rule.kind ?? 'number') : rule.type;
 }

@@ -1,7 +1,6 @@
-// Plain helpers for reading formula text, which the grid and the xlsx export share: the operators the formula editor's
-// walker stops at, whether a text is a reference, and the cells it covers. A reference is read by the formula grammar,
-// so a link, a list's source or a highlighted range reads exactly what a formula reads, and the export writes a
-// validation's list source as a range only where the grid reads one. Nothing here reads a workbook.
+// Plain helpers for reading formula text in the editor: the operators the formula editor's walker stops at, whether a
+// text is a reference, and the cells it covers. A reference is read by the formula grammar, so a rule's range or a
+// highlighted range reads exactly what a formula reads. Nothing here reads a workbook.
 
 import type { SheetFinder } from '@workspace/formula/text';
 import { parseRangeText, sheetNameKey } from '@workspace/formula/text';

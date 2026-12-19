@@ -1,8 +1,7 @@
 // The options of a drop-down, one row each, in the validation editor, each with a swatch that picks its color from one
-// row of the palette. Enter adds a row under the one typed in, pasted lines become a row each, and a row's buttons move
-// or delete it, up to as many options as a rule holds. The focus stays in the rows whatever changes. While several may be picked, an option with a comma is refused under its own row
-// at once, as a cell holds the picks joined by commas, and the other problems of the list show under its first option
-// once Done was pressed.
+// row of the palette. Enter adds a row, pasted lines become a row each, and a row's buttons move or delete it, with the
+// focus kept in the rows. A comma in an option is refused at once while several may be picked, as a cell holds the
+// picks joined by commas.
 
 import type { EigenColor } from '@workspace/lib/constants/colors';
 import { eigenColor } from '@workspace/lib/constants/colors';

@@ -5,6 +5,7 @@
 // them. Done writes the rule as one edit, which also takes its cells out of the sheet's other validation rules.
 
 import type { DataValidationRule } from '@workspace/lib/sheets';
+import { isValueCondition, VALUE_COUNT } from '@workspace/lib/sheets';
 import { MAX_HELP_TEXT, MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
 import type { Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { useFollowedFields } from '@workspace/lib/use-followed-fields';
@@ -30,7 +31,6 @@ import {
     centerCellInView,
     changeSheet,
     DATE_CONDITION_NAMES,
-    isBetween,
     misfits,
     newValidationDraft,
     reachView,
@@ -266,7 +266,7 @@ function ValuesField({ draft, onChange, problem }: ValuesFieldProps) {
         onChange: (event: React.ChangeEvent<HTMLInputElement>) => onChange({ [name]: event.target.value }),
     });
     const [one, first, second] = comparison?.names ?? [];
-    const several = isBetween(type2);
+    const several = isValueCondition(type2) && VALUE_COUNT[type2] === 2;
     return (
         <Field>
             {comparison ? (
@@ -276,7 +276,10 @@ function ValuesField({ draft, onChange, problem }: ValuesFieldProps) {
                         id={id}
                         value={type2}
                         onChange={(picked) =>
-                            onChange({ type2: picked, value2: isBetween(picked) ? draft.value2 : '' })
+                            onChange({
+                                type2: picked,
+                                value2: isValueCondition(picked) && VALUE_COUNT[picked] === 2 ? draft.value2 : '',
+                            })
                         }
                         options={comparison.conditions}
                     />

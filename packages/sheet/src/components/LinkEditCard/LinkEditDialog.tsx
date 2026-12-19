@@ -14,6 +14,7 @@ import { WorkbookContext } from '../../context';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
 import type { LinkCardProps, ViewportPoint } from '../../state';
 import {
+    badRangeError,
     cardLink,
     changeSheet,
     computeOverlayRegions,
@@ -24,7 +25,7 @@ import {
     overlayRegionForCell,
 } from '../../state';
 import { saveLink } from '../../state/writers/looks';
-import { BAD_RANGE_MESSAGE, CellRangeDialog, PickRangeButton } from '../CellRangeDialog';
+import { CellRangeDialog, PickRangeButton } from '../CellRangeDialog';
 
 // The range picker opens a few pixels under the link's cell.
 const RANGE_PICKER_GAP = 5;
@@ -69,8 +70,8 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
         );
     };
 
-    // A pick may wander to another sheet, so coming back also goes back to the link's sheet and cell. The picker's Select
-    // comes back with the picked range, and Cancel or Escape with the draft as it was.
+    // A pick may wander to another sheet, so coming back also goes back to the link's sheet and cell. The picker's
+    // Select comes back with the picked range, and Cancel or Escape with the draft as it was.
     const pickRange = (before: LinkDraft) => {
         const reopen = (address: string) => {
             setContext((ctx) => {
@@ -138,7 +139,7 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                             />
                         }
                         problem={!linkAddress && NO_RANGE_MESSAGE}
-                        error={linkAddress && !typed ? BAD_RANGE_MESSAGE : undefined}
+                        error={badRangeError(linkAddress, typed !== undefined)}
                     />
                 )}
                 {linkType === 'sheet' && (

@@ -17,4 +17,3 @@ export type {
 } from './conditional-format';
 export { evaluateConditionalFormat, rangeWithout, withRuleLook } from './conditional-format';
 export { breaksLineAfter, horizontalAlign, verticalAlign, wrapsText } from './format';
-export { iscelldata } from './formula-utils';

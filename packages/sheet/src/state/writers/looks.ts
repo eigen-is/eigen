@@ -259,9 +259,9 @@ export function mergeCells(ctx: Context, apply: Apply, type: MergeType): void {
     if (ops.length > 0) apply([...formats, ...ops]);
 }
 
-// Saves the link of a cell, blue and underlined, and nothing when `address` names no web page, sheet or range. Text that
-// differs from what the cell holds replaces its value, its formula and a rich cell's runs, as in Excel; the text the
-// dialog showed, left as it was, keeps the cell.
+// Saves the link of a cell, blue and underlined, and nothing when `address` names no web page, sheet or range. Text
+// that differs from what the cell holds replaces its value, its formula and a rich cell's runs, as in Excel; the text
+// the dialog showed, left as it was, keeps the cell.
 export function saveLink(
     ctx: Context,
     apply: Apply,
