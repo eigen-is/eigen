@@ -163,7 +163,8 @@ function linksXml(sheet: Sheet, context: WorksheetContext, relationships: Relati
     return items.length > 0 ? `<hyperlinks>${items.join('')}</hyperlinks>` : '';
 }
 
-// A link to a sheet goes to its first cell, as the import reads a location without one as a defined name's.
+// A link to a sheet goes to its first cell, as Excel reads a location without a cell as a defined name. The import
+// reads it back as a link to that cell.
 function locationOf(
     link: Exclude<CellLink, { type: 'webpage' }>,
     sheetName: WorksheetContext['sheetName'],
