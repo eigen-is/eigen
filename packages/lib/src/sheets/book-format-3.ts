@@ -6,9 +6,12 @@
 
 import { dateSerial, parseRangeText, serialDate, sheetFinder } from '@workspace/formula/text';
 import { isRecord } from '../core/guards';
+import { truncateText } from '../validation/text';
+import { MAX_HELP_TEXT, MAX_LIST_OPTIONS, MAX_SHORT_TEXT } from './limits';
 import { keepsRecord } from './ops';
-import { isWholeRecord } from './ops-validate';
-import type { CellLink, DataValidationRule, ScaleStop, ValueCondition } from './types';
+import { isCellLink, isWholeRecord } from './ops-validate';
+import type { CellLink, DataValidationRule, ListOption, ScaleStop, ValueCondition } from './types';
+import { listOptions } from './types';
 
 type Find = ReturnType<typeof sheetFinder<{ id: string; name: string }>>;
 
@@ -84,15 +87,15 @@ const KINDS: ReadonlyMap<string, 'whole' | 'decimal'> = new Map([
     ['number_decimal', 'decimal'],
 ]);
 
-// Hidden help text goes, as help now shows whenever a rule has it. A value that does not read is NaN, which the
-// guard refuses.
+// Hidden help text goes, as help now shows whenever a rule has it, and help past its bound is cut. A value that does not
+// read is NaN, which the guard refuses.
 function ruleOf(rule: unknown, own: string, find: Find): DataValidationRule | undefined {
     if (!isRecord(rule)) return undefined;
     const { type, type2, value1, value2, hintShow, hintValue, prohibitInput } = rule;
     if (typeof type !== 'string' || typeof type2 !== 'string') return undefined;
     if (typeof value1 !== 'string' || typeof value2 !== 'string') return undefined;
     const note = {
-        ...(hintShow === true && { help: typeof hintValue === 'string' ? hintValue : '' }),
+        ...(hintShow === true && { help: typeof hintValue === 'string' ? truncateText(hintValue, MAX_HELP_TEXT) : '' }),
         ...(prohibitInput === true && { reject: 1 as const }),
     };
     if (type === 'dropdown') {
@@ -119,9 +122,11 @@ function ruleOf(rule: unknown, own: string, find: Find): DataValidationRule | un
     return { ...note, type: 'number', ...(kind && { kind }), condition, values: values(numberOf) };
 }
 
-// The options as written between commas, spaces kept, the empty and repeated ones left out.
-function optionsOf(text: string): { text: string }[] {
-    return [...new Set(text.split(','))].filter((option) => option !== '').map((option) => ({ text: option }));
+// An option past its bound is left out, not cut, as a cut one would no longer match the cells that hold it.
+function optionsOf(text: string): ListOption[] {
+    return listOptions(text)
+        .filter((option) => option.text.length <= MAX_SHORT_TEXT)
+        .slice(0, MAX_LIST_OPTIONS);
 }
 
 function numberOf(text: string): number {
@@ -180,12 +185,13 @@ function linkedRuns(run: unknown, own: string, find: Find): unknown[] {
     return runs;
 }
 
-// A cell whose link names a sheet that is gone keeps the rest, in the shortest form a run writes it in.
+// A cell whose link names a sheet that is gone, or that the cell guard refuses, keeps the rest, in the shortest form a
+// run writes it in.
 function linkedCell(cell: unknown, own: string, find: Find): unknown {
     if (!isRecord(cell) || !isRecord(cell['link'])) return cell;
     const { link, ...rest } = cell;
     const upgraded = linkOf(link, own, find);
-    if (upgraded !== undefined) return { ...rest, link: upgraded };
+    if (isCellLink(upgraded)) return { ...rest, link: upgraded };
     if (keepsRecord(rest)) return rest;
     const { f, v, e } = rest;
     if (f === undefined) return v;

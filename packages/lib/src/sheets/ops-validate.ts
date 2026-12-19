@@ -127,6 +127,11 @@ export function isWholeRecord(type: Exclude<RecordType, 'sheet'>, value: unknown
     return RECORD_KINDS[type].whole(value);
 }
 
+// A cell's link, as a cell holds it and a format sets it.
+export function isCellLink(value: unknown): boolean {
+    return isOfType(value, LINKS);
+}
+
 // The name of a file in the sheet's media folder an image record refers to, never a path.
 export function isMediaName(value: unknown): value is string {
     return isShort(value) && isSafeFileName(value);
@@ -614,7 +619,6 @@ const LINKS: { readonly [T in CellLinkType]: Table<LinkOf<T>> } = {
     sheet: table<LinkOf<'sheet'>>({ type: [isOneOf(['sheet']), true], sheet: [isSheetId, true] }),
     range: table<LinkOf<'range'>>({ type: [isOneOf(['range']), true], ref: [isSheetRef, true] }),
 };
-const isCellLink: Check = (value) => isOfType(value, LINKS);
 const LINE = table<LineAttrs>({ size: [isSize, false], custom: [isOne, false], hidden: [isOne, false] });
 
 const CONTENT_FIELDS: Fields<CellContent> = {

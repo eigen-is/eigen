@@ -261,3 +261,8 @@ export function freezesColumns(frozen: Sheet['frozen']): boolean {
     const type = frozen?.type;
     return type === 'column' || type === 'both' || type === 'rangeColumn' || type === 'rangeBoth';
 }
+
+// A list's options from one text, as written between commas with their spaces, the empty and repeated ones left out.
+export function listOptions(text: string): ListOption[] {
+    return [...new Set(text.split(','))].filter((option) => option !== '').map((option) => ({ text: option }));
+}

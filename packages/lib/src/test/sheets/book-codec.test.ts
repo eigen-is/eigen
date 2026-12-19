@@ -5,9 +5,17 @@ import { ERROR_LITERALS, GRID_COLUMNS, GRID_ROWS, LAST_SERIAL } from '@workspace
 import { isRecord } from '../../core/guards';
 import type { BookContent } from '../../sheets/book-codec';
 import { decodeBook, encodeBook } from '../../sheets/book-codec';
-import { MAX_RECORDS_PER_TYPE, MAX_SHEETS } from '../../sheets/limits';
+import {
+    MAX_HELP_TEXT,
+    MAX_LIST_OPTIONS,
+    MAX_RECORDS_PER_TYPE,
+    MAX_SHEETS,
+    MAX_SHORT_TEXT,
+    MAX_TEXT_LENGTH,
+} from '../../sheets/limits';
 import type { CellAttrs, LineAttrs, Placed, Rect, SheetContent, Span } from '../../sheets/ops';
 import { isSheetList } from '../../sheets/ops-validate';
+import type { DataValidationRule } from '../../sheets/types';
 import type { ListedCell, ListedSheet } from '../sheet-runs';
 import { bookFrom, sheetsOf } from '../sheet-runs';
 
@@ -691,12 +699,48 @@ describe('an eigensheets/3 text', () => {
         expect(bare?.[1]).toEqual([0, 5, 5]);
     });
 
+    test('leaves out a link the cell guard refuses, its value kept', () => {
+        const long = `"https://eigen.is/${'a'.repeat(MAX_TEXT_LENGTH)}"`;
+        expect(fixtureWith('"https://eigen.is"', long)?.sheets[0].cells[0][2]).toBe('Web');
+    });
+
+    const LIST: DataValidationRule = {
+        type: 'list',
+        options: [{ text: 'Red' }, { text: 'Green' }, { text: ' Blue' }],
+        reject: 1,
+    };
+    const many = Array.from({ length: MAX_LIST_OPTIONS + 2 }, (_, at) => `o${at}`);
+    test.each<[string, string, string, DataValidationRule]>([
+        [
+            'help past its bound, the help cut',
+            '"Pick a color"',
+            `"${'h'.repeat(MAX_HELP_TEXT + 5)}"`,
+            { ...LIST, help: 'h'.repeat(MAX_HELP_TEXT) },
+        ],
+        [
+            'an option past its bound, without that option',
+            '"Red,Green, Blue"',
+            `"Red,${'x'.repeat(MAX_SHORT_TEXT + 1)}, Blue"`,
+            { ...LIST, options: [{ text: 'Red' }, { text: ' Blue' }], help: 'Pick a color' },
+        ],
+        [
+            'more options than a list holds, without the ones past it',
+            '"Red,Green, Blue"',
+            `"${many.join(',')}"`,
+            { ...LIST, options: many.slice(0, MAX_LIST_OPTIONS).map((text) => ({ text })), help: 'Pick a color' },
+        ],
+    ])('keeps a list with %s', (_, from, to, rule) => {
+        expect(fixtureWith(from, to)?.sheets[0].records.validation?.['list']?.rule).toEqual(rule);
+    });
+
     test.each([
         ['a date that is no date', '"2024-01-31"', '"soon"', 'validation', 'date'],
         ['a day the calendar does not have', '"2024-01-31"', '"2024-02-30"', 'validation', 'date'],
         ['a bound that is no number', '"value1": "1.5"', '"value1": "abc"', 'validation', 'number'],
         ['a comparison no build knows', '"moreThanThe"', '"nearly"', 'validation', 'whole'],
         ['a type no build knows', '"type": "checkbox"', '"type": "custom"', 'validation', 'tick'],
+        ['a text past its bound', '"ACME"', `"${'x'.repeat(MAX_SHORT_TEXT + 1)}"`, 'validation', 'text'],
+        ['a tick box value past its bound', '"No"', `"${'x'.repeat(MAX_SHORT_TEXT + 1)}"`, 'validation', 'tick'],
         ['a color that is no color', '"textColor": "#9c0006"', '"textColor": "red"', 'conditionalFormat', 'high'],
         ['a bar with no color', '"format": ["#638ec6"]', '"format": []', 'conditionalFormat', 'bar'],
     ] as const)('with %s opens without that rule alone', (_, from, to, type, id) => {
