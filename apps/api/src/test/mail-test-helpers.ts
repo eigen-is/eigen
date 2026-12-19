@@ -158,10 +158,11 @@ export function fileUntilIndexed(tab: SSECollector, userId: string, mailbox: str
 }
 
 // Runs `run` with every mail the server sends caught instead of sent. `sent()` lists what was caught so far, `to(address)`
-// what went to one address, and `spy` can make a send fail.
+// what went to one address, and `spy` can make a send fail. It does not nest: Bun hands a second spy on sendMail the
+// same mock, so an inner block would restore the real send under the outer one.
 export async function mailing<T>(run: (mail: CaughtMail) => Promise<T>): Promise<T> {
+    if ('mock' in mailer.sendMail) throw new Error('mailing() inside another sendMail spy');
     const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-    spy.mockClear();
     const sent = () => spy.mock.calls.map(([mail]) => mail);
     const to = (address: string) => sent().filter((mail) => mail.to.some((each) => each.address === address));
     try {
@@ -171,7 +172,7 @@ export async function mailing<T>(run: (mail: CaughtMail) => Promise<T>): Promise
     }
 }
 
-type CaughtMail = {
+export type CaughtMail = {
     spy: Mock<typeof mailer.sendMail>;
     sent: () => OutboundMail[];
     to: (address: string) => OutboundMail[];
