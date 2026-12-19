@@ -543,6 +543,6 @@ describe('eigensheets export and preview (hidden sheets)', () => {
 });
 
 // Recorded from the deterministic golden fixture. Regenerate (and justify) only on
-// an intentional renderer or preview-budget change. Last move: the read computes the formulas the fixture stores
-// uncomputed (2026-11-30).
-const GOLDEN_BODY_SHA256 = 'c76d628243aa3310f2b463269ecefc9502acbaca47e03ea4daf128e8177a1ff0';
+// an intentional renderer or preview-budget change. Last move: the truncation line takes the theme's muted color
+// (2026-12-18).
+const GOLDEN_BODY_SHA256 = '69b301a0cd1eb22f2f9f6c370bd3c7bf50a71a700881f21a91417e4a754b443b';

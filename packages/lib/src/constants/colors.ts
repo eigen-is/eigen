@@ -331,6 +331,28 @@ export function indicatorColor(color: string): string {
     return family?.[EIGEN_PALE_COLOR_ROW] === color ? family[EIGEN_INDICATOR_COLOR_ROW] : color;
 }
 
+// A calendar event, small and read by its color, is a tile and takes a stronger tint than a panel, such as a card, which
+// has text to read.
+export type ColorSurfaceTone = 'tile' | 'panel';
+
+// How far toward white the light-mode fill moves from the pale tone, from 0 (the tone itself) to 1 (white).
+const TONE_TINT: Record<ColorSurfaceTone, number> = { tile: 0.25, panel: 0.5 };
+
+// A colored surface's light-mode fill, the text color that reads on it and its indicator color. The light-mode stripe is
+// a mix of the indicator and the fill.
+export function surfaceColors(
+    color: string,
+    tone: ColorSurfaceTone,
+): { fill: string; text: string; indicator: string } {
+    const fill = lightenColor(paleTone(color), TONE_TINT[tone]);
+    return { fill, text: readableTextColor(fill), indicator: indicatorColor(color) };
+}
+
+// An inset shadow, not a border, so the stripe doesn't shift the text. The border color is the indicator too, so a
+// caller that adds an edge, such as a dashed outline, draws it in the surface's color.
+export const COLOR_SURFACE_CLASS =
+    'border-(--surface-indicator) bg-(--surface-bg) text-(--surface-fg) shadow-[inset_2px_0_0_0_color-mix(in_oklab,var(--surface-indicator),var(--surface-bg))] dark:shadow-[inset_2px_0_0_0_var(--surface-indicator)] dark:bg-[color-mix(in_oklab,var(--surface-indicator)_14%,var(--background))] dark:text-card-foreground';
+
 // Whether black text reads better than white on a #rrggbb color. Anything else counts as dark.
 export function isLightColor(hex: string): boolean {
     const channels = hexChannels(hex, [6, 8]);

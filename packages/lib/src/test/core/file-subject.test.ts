@@ -171,6 +171,9 @@ describe('getPreviewMode', () => {
 
     test('a Drive container previews as text, from its own document body', () => {
         expect(getPreviewMode(driveSubject('Notes.eigendoc', 'application/eigendoc', 'doc'))).toBe('text');
+        expect(getPreviewMode(driveSubject('Plan.eigenstickies', 'application/eigenstickies', 'stickies'))).toBe(
+            'text',
+        );
         // A container's size is its databases, not the text it renders: the ceiling is for loose bytes.
         expect(
             getPreviewMode(driveSubject('Big.eigendoc', 'application/eigendoc', 'doc', TEXT_PREVIEW_MAX_BYTES + 1)),

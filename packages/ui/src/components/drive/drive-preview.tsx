@@ -1,6 +1,6 @@
-// The picture at the top of a file's details in Drive: the image or video itself, a document's first page, or the
-// cards, message or events a contact, mail or calendar file holds. Any other file gets its type's icon. Clicking
-// it opens the file when the host passes a handler.
+// The picture at the top of a file's details in Drive: the image or video itself, a document's first page or a
+// board's first columns, or the cards, message or events a contact, mail or calendar file holds. Any other file gets
+// its type's icon. Clicking it opens the file when the host passes a handler.
 
 import { getDriveItemThumbnail, getDrivePreviewUrl } from '@workspace/lib/api';
 import { formatEventWhen, viewerTimeZone } from '@workspace/lib/calendar';
@@ -242,13 +242,14 @@ function docPage(setup: PageSetup): IntrinsicPage {
 const DOC_PAGE = docPage(DEFAULT_PAGE_SETUP);
 const CANVAS_PAGE: IntrinsicPage = { widthPx: CANVAS_PREVIEW_WIDTH };
 
-// The page each mode composes on, whose width the hero scales to its own. A deck and a drawing both compose at
-// CANVAS_PREVIEW_WIDTH. A sheet's width depends on its content, so null measures the rendered body instead.
+// The page each mode composes on, whose width the hero scales to its own. A wide board runs past the canvas page, so its
+// hero shows the first columns. A sheet's width depends on its content, so null measures the rendered body instead.
 const INTRINSIC_PAGE: Record<TextPreviewMode, IntrinsicPage | null> = {
     eigendoc: DOC_PAGE,
     eigenslides: CANVAS_PAGE,
     eigensheets: null,
     eigenvector: CANVAS_PAGE,
+    eigenstickies: CANVAS_PAGE,
     markdown: DOC_PAGE,
     plaintext: DOC_PAGE,
     code: DOC_PAGE,
@@ -261,6 +262,8 @@ const WRAPPER_CLASS: Record<TextPreviewMode, string> = {
     eigenslides: '',
     eigensheets: 'eigensheets-preview',
     eigenvector: '',
+    // The top padding keeps the format badge off the first column's title.
+    eigenstickies: 'flex min-h-(--preview-h) flex-col bg-muted pt-20',
     markdown: 'eigen-prose',
     plaintext: 'eigen-prose',
     code: 'drive-preview-code',

@@ -1,16 +1,19 @@
+// What the find bar asks of a Stickies board: the matches for a query, which cards and columns to outline, and a scroll
+// to one match with a short flash. The board component calls it, hands the controller to the doc search provider and
+// draws the highlighted ids itself.
+
 import { buildSearchRegex } from '@workspace/lib/doc-search';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { DocSearchController } from '@workspace/lib/types/doc-search';
+import type { BoardData } from '@workspace/lib/types/stickies';
 import type { RefObject } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { searchBoard } from '../search-board';
-import type { BoardData } from '../types';
 
 type StickiesDocSearchArgs = {
     board: BoardData;
     cards: Record<string, CommentCard>;
-    // The board's filter hides cards; scan only the visible ones so n/m matches what reveal can
-    // scroll to (a filtered-out card has no DOM anchor). Column titles always match — columns are never hidden.
+    // The board's filter hides cards, and a hidden one can't be scrolled to, so only the visible ones are searched.
     isCardVisible: (card: CommentCard) => boolean;
     boardScrollRef: RefObject<HTMLDivElement | null>;
 };
@@ -23,15 +26,12 @@ export function useStickiesDocSearch({ board, cards, isCardVisible, boardScrollR
     const [highlightedCardIds, setHighlightedCardIds] = useState<ReadonlySet<string>>(new Set());
     const [highlightedColumnIds, setHighlightedColumnIds] = useState<ReadonlySet<string>>(new Set());
 
-    // reveal() only records its target; the scroll + flash run in the effect below, AFTER commit. The
-    // same-tick highlightAll re-render rewrites the card className, which would strip a flash class added
-    // synchronously here before paint. The nonce restarts the one-shot flash on a repeat reveal of the
-    // same card (a single-match Enter re-reveals the same node).
+    // The highlight's render rewrites the card's className, which would strip a flash class added before it, so reveal
+    // records its target and the effect flashes it. The nonce makes a second reveal of one card flash again.
     const revealNonce = useRef(0);
     const [revealTarget, setRevealTarget] = useState<{ id: string; nonce: number } | null>(null);
 
-    // useMemo keys on board/cards/isCardVisible, so every local/remote change (or filter change)
-    // republishes a new controller identity and the provider re-runs the search (contract rule 4).
+    // The find bar searches again whenever the controller is a new object.
     const controller = useMemo<DocSearchController>(() => {
         const visibleCards = Object.fromEntries(Object.entries(cards).filter(([, c]) => isCardVisible(c)));
         return {
@@ -56,9 +56,9 @@ export function useStickiesDocSearch({ board, cards, isCardVisible, boardScrollR
     useEffect(() => {
         if (!revealTarget) return;
         const el = boardScrollRef.current?.querySelector<HTMLElement>(`[data-search-anchor="${revealTarget.id}"]`);
-        if (!el) return; // contract rule 2: filtered-out / stale id → no-op
+        if (!el) return;
         el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
-        // Restart the one-shot flash even when re-revealing the same node.
+        // Reading the width between the two makes the browser start the animation again.
         el.classList.remove('eigen-search-flash');
         void el.offsetWidth;
         el.classList.add('eigen-search-flash');
