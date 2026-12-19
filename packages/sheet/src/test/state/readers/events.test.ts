@@ -80,7 +80,7 @@ describe('the handlers read the book', () => {
             type: 'default' as const,
             ranges: [[0, 0, 0, 1] as const],
             order: 'a0',
-            format: { cellColor: '#ff0000' },
+            look: { bg: '#ff0000' },
             conditionName: 'greaterThan' as const,
             conditionValue: [0],
         };

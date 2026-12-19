@@ -190,11 +190,14 @@ export function bookContentOf(sheets: readonly Sheet[]): BookContent {
                           type: 'default',
                           ranges,
                           order: rule.order,
-                          format: rule.format,
+                          look: rule.look,
+                          ...(rule.stop && { stop: rule.stop }),
                           conditionName: rule.conditionName,
                           conditionValue: rule.conditionValue,
                       }
-                    : { type: rule.type, ranges, order: rule.order, format: rule.format };
+                    : rule.type === 'dataBar'
+                      ? { type: rule.type, ranges, order: rule.order, color: rule.color }
+                      : { type: rule.type, ranges, order: rule.order, stops: rule.stops };
         }
         const validation: Record<string, Records['validation']> = {};
         for (const [id, { ranges, order: at, rule }] of Object.entries(sheet.dataValidations ?? {})) {

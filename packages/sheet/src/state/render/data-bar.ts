@@ -1,6 +1,5 @@
 // A conditional format's data bar, drawn inside a cell's padded rect for the cell painter. A positive bar takes the
-// rule's colors, a gradient when it gives two; a negative bar is always red, solid or fading from white, and ends at
-// the axis.
+// rule's color; a negative bar is always red and ends at the axis.
 
 import type { DataBar } from '../../engine/conditional-format';
 
@@ -17,17 +16,10 @@ export function drawDataBar(
     const minus = bar.valueType === 'minus';
     const width = w * (minus ? bar.minusLen : bar.plusLen) * bar.valueLen;
     const left = minus ? x + w * bar.minusLen - width : x + (bar.plusLen === 1 ? 0 : w * bar.minusLen);
-    const [first, second] = minus ? ['#ffffff', NEGATIVE] : bar.format;
-    if (bar.format.length > 1) {
-        const gradient = renderCtx.createLinearGradient(left, y, left + width, y);
-        gradient.addColorStop(0, first);
-        gradient.addColorStop(1, second);
-        renderCtx.fillStyle = gradient;
-    } else {
-        renderCtx.fillStyle = minus ? NEGATIVE : first;
-    }
+    const color = minus ? NEGATIVE : bar.color;
+    renderCtx.fillStyle = color;
     renderCtx.fillRect(left, y, width, h);
     renderCtx.lineWidth = 1;
-    renderCtx.strokeStyle = minus ? NEGATIVE : first;
+    renderCtx.strokeStyle = color;
     renderCtx.strokeRect(left, y, width, h);
 }

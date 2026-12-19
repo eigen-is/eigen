@@ -315,8 +315,8 @@ export function getFilterColumnColors(ctx: Context, col: number, startRow: numbe
     for (let r = startRow + 1; r <= endRow; r += 1) {
         const look = sheet.look(r, col);
         const checksCF = checkCF(r, col, cfCompute);
-        const bg = toHexColor(checksCF?.cellColor ?? look.bg ?? '#ffffff');
-        const fc = toHexColor(checksCF?.textColor ?? (look.fc || '#000000'));
+        const bg = toHexColor(checksCF?.bg ?? look.bg ?? '#ffffff');
+        const fc = toHexColor(checksCF?.fc ?? (look.fc || '#000000'));
 
         // A row hidden by hand counts as one a filter hides, as both leave it out of view.
         const isRowHidden = sheet.isRowOut(r);

@@ -5,7 +5,7 @@
 
 import { parseA1, parseStored, printA1, sheetFinder, storedKey, toA1 } from '@workspace/formula/text';
 import { eigenColor } from '@workspace/lib/constants/colors';
-import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
+import type { ConditionalFormatConditionName, ScaleStop } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
 import type { Book } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
@@ -26,7 +26,7 @@ export type ConditionDraft = {
     value2: string;
     textColor: string | null;
     cellColor: string | null;
-    // A scale's stops, the color of the highest value first, or a bar's one color.
+    // A scale's colors, the lowest value's first, or a bar's one color.
     colors: readonly string[];
 };
 
@@ -62,21 +62,20 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
     { label: 'Red text', textColor: eigenColor('red', 600), cellColor: null },
 ];
 
-// The Eigen colors closest to Excel's presets. A label names the lowest value's color first, as its swatch does, though
-// the stops are stored from the highest.
+// The Eigen colors closest to Excel's presets.
 export const SCALE_PRESETS: readonly ColorsPreset[] = [
-    { label: 'Green to yellow to red', colors: [RED, YELLOW, GREEN] },
-    { label: 'Red to yellow to green', colors: [GREEN, YELLOW, RED] },
-    { label: 'Green to white to red', colors: [RED, WHITE, GREEN] },
-    { label: 'Red to white to green', colors: [GREEN, WHITE, RED] },
-    { label: 'Blue to white to red', colors: [RED, WHITE, BLUE] },
-    { label: 'Red to white to blue', colors: [BLUE, WHITE, RED] },
-    { label: 'White to red', colors: [RED, WHITE] },
-    { label: 'Red to white', colors: [WHITE, RED] },
-    { label: 'Green to white', colors: [WHITE, GREEN] },
-    { label: 'White to green', colors: [GREEN, WHITE] },
-    { label: 'Green to yellow', colors: [YELLOW, GREEN] },
-    { label: 'Yellow to green', colors: [GREEN, YELLOW] },
+    { label: 'Green to yellow to red', colors: [GREEN, YELLOW, RED] },
+    { label: 'Red to yellow to green', colors: [RED, YELLOW, GREEN] },
+    { label: 'Green to white to red', colors: [GREEN, WHITE, RED] },
+    { label: 'Red to white to green', colors: [RED, WHITE, GREEN] },
+    { label: 'Blue to white to red', colors: [BLUE, WHITE, RED] },
+    { label: 'Red to white to blue', colors: [RED, WHITE, BLUE] },
+    { label: 'White to red', colors: [WHITE, RED] },
+    { label: 'Red to white', colors: [RED, WHITE] },
+    { label: 'Green to white', colors: [GREEN, WHITE] },
+    { label: 'White to green', colors: [WHITE, GREEN] },
+    { label: 'Green to yellow', colors: [GREEN, YELLOW] },
+    { label: 'Yellow to green', colors: [YELLOW, GREEN] },
 ];
 
 // A negative value's bar is red whatever the color.
@@ -92,8 +91,7 @@ export const BAR_PRESETS: readonly ColorsPreset[] = [
 const KIND_DEFAULTS: Record<ConditionKind, Pick<ConditionDraft, 'condition' | 'value1' | 'value2' | 'colors'>> = {
     highlight: { condition: 'greaterThan', value1: '', value2: '', colors: [] },
     ranking: { condition: 'top10', value1: '10', value2: '', colors: [] },
-    // White at the lowest value.
-    scale: { condition: 'greaterThan', value1: '', value2: '', colors: [GREEN, WHITE] },
+    scale: { condition: 'greaterThan', value1: '', value2: '', colors: [WHITE, GREEN] },
     bar: { condition: 'greaterThan', value1: '', value2: '', colors: [BLUE] },
     formula: { condition: 'formula', value1: '', value2: '', colors: [] },
 };
@@ -149,10 +147,11 @@ export function conditionDraft(
     ranges = rule.ranges,
 ): ConditionDraft {
     const draft = newConditionDraft(rangesText(ranges));
-    if (rule.type !== 'default') {
-        return { ...withKind(draft, rule.type === 'dataBar' ? 'bar' : 'scale'), colors: rule.format };
+    if (rule.type === 'dataBar') return { ...withKind(draft, 'bar'), colors: [rule.color] };
+    if (rule.type === 'colorGradation') {
+        return { ...withKind(draft, 'scale'), colors: rule.stops.map(({ color }) => color) };
     }
-    const { conditionName, conditionValue, format } = rule;
+    const { conditionName, conditionValue, look } = rule;
     const [first = '', second = ''] = conditionValue;
     return {
         ...draft,
@@ -160,8 +159,8 @@ export function conditionDraft(
         condition: conditionName,
         value1: conditionName === 'formula' ? ruleFormula({ book }, { ...rule, ranges }) : String(first),
         value2: String(second),
-        textColor: format.textColor ?? null,
-        cellColor: format.cellColor ?? null,
+        textColor: look.fc ?? null,
+        cellColor: look.bg ?? null,
     };
 }
 
@@ -177,7 +176,8 @@ export function ruleFormula(
     return 'reason' in tree ? key.slice(1) : printA1(tree, row, column, (id) => book.sheet(id)?.fields.name);
 }
 
-// The rule a draft makes, or why it can't be saved. `held` is the rule the draft edits.
+// The rule a draft makes, or why it can't be saved. `held` is the rule the draft edits: its stops stay while the
+// scale keeps as many colors, and its stop and the look keys the draft has no field for stay too.
 export function conditionRule(
     book: Book,
     draft: ConditionDraft,
@@ -187,21 +187,30 @@ export function conditionRule(
     const { kind, colors, textColor, cellColor } = draft;
     const ranges = ruleRanges(draft.ranges);
     if (!ranges) return { field: 'ranges', message: NO_RANGE_MESSAGE };
-    if (kind === 'scale') return { type: 'colorGradation', ranges, order, format: [...colors] };
-    if (kind === 'bar') return { type: 'dataBar', ranges, order, format: [...colors] };
+    if (kind === 'scale') {
+        const stops = held?.type === 'colorGradation' && held.stops.length === colors.length ? held.stops : undefined;
+        return {
+            type: 'colorGradation',
+            ranges,
+            order,
+            stops: colors.map((color, at) => ({ color, at: stopAt(at, colors.length, stops) })),
+        };
+    }
+    if (kind === 'bar') return { type: 'dataBar', ranges, order, color: colors[0] };
 
     const before = held?.type === 'default' ? held : undefined;
     const shown = before && conditionDraft(book, before, ranges);
     const sameCondition =
         shown?.condition === draft.condition && shown.value1 === draft.value1 && shown.value2 === draft.value2;
-    const sameColors = shown?.textColor === textColor && shown.cellColor === cellColor;
     const condition = before && sameCondition ? before : typedCondition(book, draft, ranges[0]);
     if ('message' in condition) return condition;
+    const { fc, bg, ...kept } = before?.look ?? {};
     return {
         type: 'default',
         ranges,
         order,
-        format: before && sameColors ? before.format : { textColor, cellColor },
+        look: { ...kept, ...(textColor !== null && { fc: textColor }), ...(cellColor !== null && { bg: cellColor }) },
+        ...(before?.stop && { stop: 1 }),
         conditionName: condition.conditionName,
         conditionValue: condition.conditionValue,
     };
@@ -210,6 +219,13 @@ export function conditionRule(
 // Why the first value of a rule is refused, or its second.
 export function valueProblem(message: string, at = 0): RuleProblem {
     return { field: at === 0 ? 'value1' : 'value2', message };
+}
+
+// Where a scale's stop at `at` of `count` stands: where the held scale had it, else at an end or, between them, the
+// median.
+function stopAt(at: number, count: number, held: readonly ScaleStop[] | undefined): ScaleStop['at'] {
+    if (held) return held[at].at;
+    return at === 0 ? 'min' : at === count - 1 ? 'max' : { percentile: 50 };
 }
 
 function kindOf(condition: ConditionalFormatConditionName): ConditionKind {

@@ -117,8 +117,8 @@ export function cellOverflowRender(pass: RenderPass, r: number, c: number, start
 
     renderCtx.fillStyle = rgbToHex(parts.look.fc || DEFAULT_TEXT_COLOR);
 
-    if (checksCF?.textColor) {
-        renderCtx.fillStyle = checksCF.textColor;
+    if (checksCF?.fc) {
+        renderCtx.fillStyle = checksCF.fc;
     }
 
     cellTextRender(textInfo, renderCtx, { left, top, origin: pass.origin });

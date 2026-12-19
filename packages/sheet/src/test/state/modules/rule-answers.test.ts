@@ -21,7 +21,7 @@ const SCREEN: Rect = [0, 0, ROWS - 1, 2];
 const formulaRule = (text: string, ranges: Rect[], part: Partial<DefaultRuleRecord> = {}): ConditionalFormatRecord => ({
     type: 'default',
     order: 'a0',
-    format: { textColor: null, cellColor: RED },
+    look: { bg: RED },
     conditionName: 'formula',
     conditionValue: [text],
     ranges,
@@ -146,13 +146,13 @@ describe('a paint reads the answers held and asks for the rest', () => {
         const first = formulaRule('=TRUE', [[0, 0, 3, 0]], { order: 'a0' });
         const second = formulaRule('=TRUE', [[2, 0, 5, 0]], {
             order: 'a1',
-            format: { textColor: null, cellColor: GREEN },
+            look: { bg: GREEN },
         });
         const { ctx, asks, answer } = waiting({ first, second });
         conditionalStyles(ctx, [SCREEN]);
         for (const ask of asks.toReversed()) answer(ask, () => true);
         const map = conditionalStyles(ctx, [SCREEN]);
-        expect([0, 1, 2, 3, 4, 5].map((r) => map[`${r}_0`]?.cellColor)).toEqual([RED, RED, GREEN, GREEN, GREEN, GREEN]);
+        expect([0, 1, 2, 3, 4, 5].map((r) => map[`${r}_0`]?.bg)).toEqual([RED, RED, GREEN, GREEN, GREEN, GREEN]);
     });
 });
 
@@ -214,8 +214,8 @@ describe('a version that may have moved cells shows no answer of the last one', 
 describe('an answer belongs to the formula over its range, not to the rule that asked it', () => {
     test('a draft in another color, and the rule Done stores, show at once and ask nothing', () => {
         const { ctx, asks, answer } = waiting({});
-        const inColor = (cellColor: string) => {
-            const rule = formulaRule('=RC1>5', highlight().ranges, { format: { textColor: null, cellColor } });
+        const inColor = (fill: string) => {
+            const rule = formulaRule('=RC1>5', highlight().ranges, { look: { bg: fill } });
             return { sheetId: 's1', id: 'new', rule };
         };
         conditionalStyles(ctx, [SCREEN], undefined, inColor(RED));
@@ -223,7 +223,7 @@ describe('an answer belongs to the formula over its range, not to the rule that 
         const read = { late: false };
         const recolored = conditionalStyles(ctx, [SCREEN], read, inColor(GREEN));
         expect(colored(recolored)).toEqual(truth(ctx));
-        expect(recolored['1_0']?.cellColor).toBe(GREEN);
+        expect(recolored['1_0']?.bg).toBe(GREEN);
         ctx.book = bookContext(book({ new: inColor(GREEN).rule })).book;
         expect(conditionalStyles(ctx, [SCREEN], read)).toEqual(recolored);
         expect(read.late).toBe(false);

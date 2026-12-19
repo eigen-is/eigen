@@ -32,7 +32,7 @@ function ctxWithRules(): SheetsContext {
             {
                 type: 'default',
                 ranges: [{ row: [0, 3], column: [0, 3] }],
-                format: { cellColor: '#ff0000' },
+                look: { bg: '#ff0000' },
                 conditionName: 'greaterThan',
                 conditionRange: [],
                 conditionValue: ['0'],
@@ -102,7 +102,7 @@ function painted(formula: string, ranges: SingleRange[]): string[] {
         {
             type: 'default',
             ranges,
-            format: { cellColor: '#ff0000' },
+            look: { bg: '#ff0000' },
             conditionName: 'formula',
             conditionRange: [],
             conditionValue: [keyAt(formula, ranges[0], ctx.sheets)],
@@ -195,17 +195,22 @@ const over = (value: string, cellColor: string, order: string, ...ranges: Rect[]
     type: 'default',
     ranges,
     order,
-    format: { textColor: null, cellColor },
+    look: { bg: cellColor },
     conditionName: 'greaterThan',
     conditionValue: [value],
 });
 
-const scale: ConditionalFormatRecord = {
+// A scale over A1:A3 from `lowest` to `highest`.
+const scaleOf = (lowest: string, highest: string): ConditionalFormatRecord => ({
     type: 'colorGradation',
     ranges: [A1_TO_A3],
     order: 'a1',
-    format: [GREEN, RED],
-};
+    stops: [
+        { color: lowest, at: 'min' },
+        { color: highest, at: 'max' },
+    ],
+});
+const scale = scaleOf(RED, GREEN);
 
 // A1:A3 holds 1, 2 and 3 and so does B1:B3, on a sheet with a rule that colors what is over `value` in column A red.
 const book = (value = '1') => {
@@ -221,7 +226,7 @@ const fills = (ctx: Context) =>
     Object.fromEntries(
         Object.entries(conditionalStyles(ctx, [[0, 0, 9, 9]], undefined, ctx.draftRule)).map(([cell, style]) => [
             cell,
-            style.cellColor,
+            style.bg,
         ]),
     );
 
@@ -268,10 +273,10 @@ describe('state/condition-format — the rule an editor still holds', () => {
     it('counts a scale again once a value under it changes, and so does the rule it stands in for', () => {
         const workbook = workbookOf({
             cells: { A1: 1, A2: 2, A3: 3 },
-            records: { conditionalFormat: { held: { ...scale, format: [BLUE, RED] } } },
+            records: { conditionalFormat: { held: scaleOf(RED, BLUE) } },
         });
         const ctx = bookContext(workbook, { draftRule: draftOf('held', scale) });
-        const stored = () => conditionalStyles(ctx, [A1_TO_A3])['2_0']?.cellColor;
+        const stored = () => conditionalStyles(ctx, [A1_TO_A3])['2_0']?.bg;
         expect(fills(ctx)['2_0']).toBe(GREEN);
         expect(stored()).toBe(BLUE);
         applyOps(workbook, [{ kind: 'input', sheet: 's1', cells: [[0, 0, { v: 9 }]] }]);

@@ -207,7 +207,7 @@ describe('Session.load', () => {
         const rule: ConditionalFormatRecord = {
             type: 'default',
             order: 'a0',
-            format: { textColor: null, cellColor: '#ff0000' },
+            look: { bg: '#ff0000' },
             conditionName: 'formula',
             conditionValue: ['=TRUE'],
             ranges: [
@@ -1095,7 +1095,7 @@ describe('a formula rule', () => {
     const rule: ConditionalFormatRecord = {
         type: 'default',
         order: 'a0',
-        format: { textColor: null, cellColor: '#ff0000' },
+        look: { bg: '#ff0000' },
         conditionName: 'formula',
         conditionValue: ['=RC>2'],
         ranges: [[0, 0, 4, 0]],
@@ -1236,7 +1236,7 @@ describe('a formula rule', () => {
         allow(session);
         styled(session);
         frames.run();
-        const recolored = { ...rule, format: { textColor: null, cellColor: '#00ff00' } };
+        const recolored = { ...rule, look: { bg: '#00ff00' } };
         workers.keep(true);
         try {
             const draft = { sheetId: 'S', id: 'rule', rule: recolored };
@@ -1322,7 +1322,7 @@ describe('what a pass computed reaches the kept counts and drawings', () => {
     const top: ConditionalFormatRecord = {
         type: 'default',
         order: 'a0',
-        format: { textColor: null, cellColor: '#ff0000' },
+        look: { bg: '#ff0000' },
         conditionName: 'top10',
         conditionValue: ['1'],
         ranges: [[2, 1, 4, 1]],

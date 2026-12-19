@@ -79,7 +79,7 @@ const grid = (spec: SheetSpec, params: Partial<Context> = {}) => {
 const fillRule: ConditionalFormatRecord = {
     type: 'default',
     order: 'a0',
-    format: { textColor: null, cellColor: '#00ff00' },
+    look: { bg: '#00ff00' },
     conditionName: 'greaterThan',
     conditionValue: ['0'],
     ranges: [[0, 1, 0, 1]],

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { eigenColor } from '@workspace/lib/constants/colors';
-import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
+import type { ConditionalFormatConditionName, RuleLook, ScaleStop } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';
 import type { ConditionDraft } from '../../../state/modules/condition-draft';
 import {
@@ -26,10 +26,22 @@ const RANGES: DefaultRuleRecord['ranges'] = [
 function stored(
     conditionName: ConditionalFormatConditionName,
     conditionValue: DefaultRuleRecord['conditionValue'],
-    format: DefaultRuleRecord['format'] = { textColor: null, cellColor: '#d0fae5' },
+    look: RuleLook = { bg: '#d0fae5' },
 ): DefaultRuleRecord {
-    return { type: 'default', ranges: RANGES, order: 'a3', format, conditionName, conditionValue };
+    return { type: 'default', ranges: RANGES, order: 'a3', look, conditionName, conditionValue };
 }
+
+const scaleOf = (stops: ScaleStop[]): ConditionalFormatRecord => ({
+    type: 'colorGradation',
+    ranges: RANGES,
+    order: 'a3',
+    stops,
+});
+const STOPS: ScaleStop[] = [
+    { color: '#f00', at: { number: 10 } },
+    { color: '#ffffff', at: { percent: 40 } },
+    { color: '#00ff00', at: { percentile: 90 } },
+];
 
 const CONDITIONS: Record<ConditionalFormatConditionName, DefaultRuleRecord['conditionValue']> = {
     greaterThan: ['5'],
@@ -55,10 +67,11 @@ const CONDITIONS: Record<ConditionalFormatConditionName, DefaultRuleRecord['cond
 const ROUND_TRIPS: [string, ConditionalFormatRecord][] = [
     ['a formula that never parsed', stored('formula', ['==SUM('])],
     ['a formula that reads a sheet that is gone', stored('formula', ['=[gone]!R1C1>1'])],
-    ['a format that omits a color', stored('greaterThan', ['5'], { textColor: '#e7000b' })],
-    ['a format with no colors', stored('formula', ['=RC>1'], {})],
-    ['a color scale', { type: 'colorGradation', ranges: RANGES, order: 'a3', format: ['#f00', '#ffffff', '#00ff00'] }],
-    ['a data bar', { type: 'dataBar', ranges: RANGES, order: 'a3', format: ['#60a5fa'] }],
+    ['a look with a text color alone', stored('greaterThan', ['5'], { fc: '#e7000b' })],
+    ['a look with no colors', stored('formula', ['=RC>1'], {})],
+    ['a bold look that stops the rules before it', { ...stored('equal', ['x'], { bl: 1, cl: 1 }), stop: 1 }],
+    ['a color scale', scaleOf(STOPS)],
+    ['a data bar', { type: 'dataBar', ranges: RANGES, order: 'a3', color: '#60a5fa' }],
 ];
 
 let name: ConditionalFormatConditionName;
@@ -106,14 +119,41 @@ describe('an edit of a held rule', () => {
         for (const held of [stored('greaterThanOrEqual', [5]), stored('top10', ['5000'])]) {
             expect(edited(held, { cellColor: '#ffe2e2' })).toEqual({
                 ...held,
-                format: { textColor: null, cellColor: '#ffe2e2' },
+                look: { bg: '#ffe2e2' },
             });
         }
     });
 
-    test('of a value alone keeps a format that omits a color', () => {
-        const held = stored('greaterThanOrEqual', [5], { textColor: '#e7000b' });
+    test('of a value alone keeps a look that has no fill', () => {
+        const held = stored('greaterThanOrEqual', [5], { fc: '#e7000b' });
         expect(edited(held, { value1: '6' })).toEqual({ ...held, conditionValue: ['6'] });
+    });
+
+    test('of a color keeps the look keys the draft has no field for, and the stop', () => {
+        const held = { ...stored('equal', ['x'], { bl: 1, un: 1, fc: '#e7000b', bg: '#d0fae5' }), stop: 1 as const };
+        expect(edited(held, { textColor: null, cellColor: '#ffe2e2' })).toEqual({
+            ...held,
+            look: { bl: 1, un: 1, bg: '#ffe2e2' },
+        });
+    });
+
+    test("of a scale's colors keeps where its stops stand, and one of more colors stands at the ends and the median", () => {
+        const recolored = (held: ConditionalFormatRecord) =>
+            conditionRule(BOOK, { ...conditionDraft(BOOK, held), colors: ['#000', '#111', '#222'] }, 'a3', held);
+        expect(recolored(scaleOf(STOPS))).toMatchObject({
+            stops: [
+                { color: '#000', at: { number: 10 } },
+                { color: '#111', at: { percent: 40 } },
+                { color: '#222', at: { percentile: 90 } },
+            ],
+        });
+        expect(recolored(scaleOf(STOPS.slice(0, 2)))).toMatchObject({
+            stops: [
+                { color: '#000', at: 'min' },
+                { color: '#111', at: { percentile: 50 } },
+                { color: '#222', at: 'max' },
+            ],
+        });
     });
 
     test('of the ranges alone keeps a value, and a formula its key, which reads as at the new first cell', () => {
@@ -245,9 +285,15 @@ describe('a new draft', () => {
 
     test('as a scale runs from white at the lowest to green, and as a bar is blue', () => {
         const scale = conditionRule(BOOK, withKind(draftOf({}), 'scale'), 'a0');
-        expect(scale).toMatchObject({ type: 'colorGradation', format: [eigenColor('emerald', 400), '#ffffff'] });
+        expect(scale).toMatchObject({
+            type: 'colorGradation',
+            stops: [
+                { color: '#ffffff', at: 'min' },
+                { color: eigenColor('emerald', 400), at: 'max' },
+            ],
+        });
         const bar = conditionRule(BOOK, withKind(draftOf({}), 'bar'), 'a0');
-        expect(bar).toMatchObject({ type: 'dataBar', format: [eigenColor('blue', 400)] });
+        expect(bar).toMatchObject({ type: 'dataBar', color: eigenColor('blue', 400) });
     });
 
     test('names a ready scale by its colors, the lowest first', () => {
@@ -259,7 +305,7 @@ describe('a new draft', () => {
             '#ffffff': 'white',
         };
         for (const { label, colors } of SCALE_PRESETS) {
-            expect(label.toLowerCase().split(' to ')).toEqual(colors.map((color) => names[color]).toReversed());
+            expect(label.toLowerCase().split(' to ')).toEqual(colors.map((color) => names[color]));
         }
     });
 
