@@ -5,7 +5,6 @@ import { readVectorFromDoc } from '@workspace/lib/vector';
 import * as Y from 'yjs';
 import { exportDocument, runDocumentExport } from '../../lib/export/export-document';
 import { sanitizeSceneHtml } from '../../lib/export/sanitize';
-import { htmlToPdf } from '../../lib/export/weasyprint';
 import { getHome } from '../../lib/home/get-home';
 import {
     buildGoldenVectorScene,
@@ -13,10 +12,10 @@ import {
     seedDocumentMedia,
     seedVectorDoc,
 } from '../fixtures/golden-documents';
-import { weasyPrintPython } from '../pdf-test-helpers';
+import { warmWeasyPrint, weasyPrintPython } from '../pdf-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, driveGet, drivePost, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { driveGet, drivePost, exportRequest, getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // Response contract of GET /drive/:ownerId/:mountId/file/:pathId/export/:format for
 // eigenvector: the pdf download is the drawing as compositor layers on a page WeasyPrint renders,
@@ -68,16 +67,9 @@ async function pdfHtmlOf(pathId: string): Promise<string> {
     return bytes.toString('utf-8');
 }
 
-function exportRequest(pathId: string, format: string) {
-    return authedRequest(
-        ctx.alice.user.sessionToken,
-        `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/export/${format}`,
-    );
-}
-
 describe('Eigenvector export route — response contract', () => {
     test.each(['xlsx', 'svg'])('an unsupported format, %s, is rejected with 400', async (format) => {
-        const res = await exportRequest(vectorPath.id, format);
+        const res = await exportRequest(ctx.alice.user, mountId, vectorPath.id, format);
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('not supported');
     });
@@ -283,13 +275,12 @@ describe('Eigenvector export — the pdf-html document (what WeasyPrint is hande
 const suite = weasyPrintPython ? describe : describe.skip;
 
 suite('Eigenvector export route — PDF (WeasyPrint end-to-end)', () => {
-    // The first render looks for WeasyPrint, which imports it once more.
     beforeAll(async () => {
-        await htmlToPdf('<p>x</p>');
+        await warmWeasyPrint();
     });
 
     test('pdf export serves a rendered PDF as an attachment', async () => {
-        const res = await exportRequest(vectorPath.id, 'pdf');
+        const res = await exportRequest(ctx.alice.user, mountId, vectorPath.id, 'pdf');
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe('application/pdf');
         expect(res.headers.get('content-disposition')).toBe('attachment; filename="Vector Contract.pdf"');

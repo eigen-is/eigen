@@ -8,7 +8,7 @@ import { canvasHtmlDocument, renderEigenslidesHtml } from '../../lib/export/canv
 import { htmlToPdf } from '../../lib/export/weasyprint';
 import { embeddedSliceFiles } from '../fixtures/font-slices';
 import { buildGoldenDeckScene, seedDeckDoc } from '../fixtures/golden-documents';
-import { weasyPrintPython } from '../pdf-test-helpers';
+import { warmWeasyPrint, weasyPrintPython } from '../pdf-test-helpers';
 
 // The standalone HTML document a canvas export leaves through. The screen document must fit a
 // fixed-size page to whatever viewport opens it; the PDF document must not, because WeasyPrint
@@ -181,9 +181,8 @@ const weasyprint = weasyPrintPython ? describe : describe.skip;
 // The editor shows an empty paragraph one line tall because ProseMirror gives it a trailing <br>; the
 // stored html has none, so the print must lay out `<p></p>` as the editor lays out `<p><br></p>`.
 weasyprint('renderEigenslidesHtml — an empty paragraph prints a line (WeasyPrint)', () => {
-    // The first render looks for WeasyPrint, which imports it once more.
     beforeAll(async () => {
-        await htmlToPdf('<p>x</p>');
+        await warmWeasyPrint();
     });
 
     const printed = async (html: string) => textOrigins(await htmlToPdf(await deckExportHtml('pdf-html', html)));

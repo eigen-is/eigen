@@ -471,6 +471,17 @@ export async function drivePut<T = { success: boolean }>(
     return assertJson(res);
 }
 
+// A file of `user`'s own, downloaded as `format`, the way the File menu's Download asks for it.
+export function exportRequest(
+    user: TestUser,
+    mountId: string,
+    pathId: string,
+    format: string,
+    init?: RequestInit,
+): Promise<Response> {
+    return authedRequest(user.sessionToken, `/drive/${user.id}/${mountId}/file/${pathId}/export/${format}`, init);
+}
+
 // Drive's bulk routes, each a list of ids in one request.
 function sendPathIds(token: string, path: string, method: string, body: Record<string, unknown>): Promise<Response> {
     return authedRequest(token, path, {
