@@ -1,7 +1,7 @@
 // Each sheet shortcut has one definition: the key that runs it and the label its menu row shows both come from it.
 // The table below spells every shortcut out, so a changed definition fails a key test and a label test here.
 import { afterEach, expect, test } from 'bun:test';
-import { formatForDisplay } from '@tanstack/react-hotkeys';
+import { hotkeyLabel } from '@workspace/lib/hotkey-label';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { openSubmenu } from '@workspace/ui/test/menu-rows';
 import { stored } from '../../document';
@@ -72,16 +72,18 @@ test('the Edit menu shows each shortcut the grid answers to', async () => {
     const { container } = await mount();
     await openMenu(container, 'Edit');
     expect(shortcutRows()).toEqual(
-        [
-            ['Undo', 'Mod+Z'],
-            ['Redo', 'Mod+Shift+Z'],
-            ['Cut', 'Mod+X'],
-            ['Copy', 'Mod+C'],
-            ['Paste', 'Mod+V'],
-            ['Select all', 'Mod+A'],
-            ['Find', 'Mod+F'],
-            ['Find and replace', 'Mod+Shift+H'],
-        ].map(([label, hotkey]) => [label, formatForDisplay(hotkey)]),
+        (
+            [
+                ['Undo', 'Mod+Z'],
+                ['Redo', 'Mod+Shift+Z'],
+                ['Cut', 'Mod+X'],
+                ['Copy', 'Mod+C'],
+                ['Paste', 'Mod+V'],
+                ['Select all', 'Mod+A'],
+                ['Find', 'Mod+F'],
+                ['Find and replace', 'Mod+Shift+H'],
+            ] as const
+        ).map(([label, hotkey]) => [label, hotkeyLabel(hotkey)]),
     );
 });
 
@@ -90,18 +92,20 @@ test('Format › Text shows the bold, italic and underline shortcuts', async () 
     await openMenu(container, 'Format');
     await openSubmenu('Text');
     expect(shortcutRows()).toEqual(
-        [
-            ['Bold', 'Mod+B'],
-            ['Italic', 'Mod+I'],
-            ['Underline', 'Mod+U'],
-        ].map(([label, hotkey]) => [label, formatForDisplay(hotkey)]),
+        (
+            [
+                ['Bold', 'Mod+B'],
+                ['Italic', 'Mod+I'],
+                ['Underline', 'Mod+U'],
+            ] as const
+        ).map(([label, hotkey]) => [label, hotkeyLabel(hotkey)]),
     );
 });
 
 test('Format shows the clear formatting shortcut', async () => {
     const { container } = await mount();
     await openMenu(container, 'Format');
-    expect(shortcutRows()).toEqual([['Clear formatting', formatForDisplay('Mod+\\')]]);
+    expect(shortcutRows()).toEqual([['Clear formatting', hotkeyLabel('Mod+\\')]]);
 });
 
 // Enter and Space open a focused bar menu. They belong to the bar, so the grid must not open its cell editor too.

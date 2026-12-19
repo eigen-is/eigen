@@ -2,7 +2,7 @@
 // in the note's editor, and the numbering the list under the page shows. A note is one of the doc's stories: finding
 // the open one, forwarding its edits and guarding its formatting live with the stories.
 
-import type { Hotkey } from '@tanstack/react-hotkeys';
+import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import type { Editor } from '@tiptap/core';
 import type { Fragment, Node as PMNode } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
@@ -15,7 +15,7 @@ import { proseMirrorKey } from './prosemirror-key';
 import { registerStoryView } from './story';
 
 // Google's ⌘⌥F.
-export const INSERT_FOOTNOTE_HOTKEY = 'Mod+Alt+F' satisfies Hotkey;
+export const INSERT_FOOTNOTE_HOTKEY = 'Mod+Alt+F' satisfies HotkeyChord;
 
 export type FootnoteOptions = {
     // A press on a reference; the body's editor only.

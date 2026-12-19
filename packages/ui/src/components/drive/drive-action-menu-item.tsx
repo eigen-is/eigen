@@ -2,8 +2,9 @@
 // multi-selection, red when it destroys, and the key that runs it where the host binds one. Menus that offer
 // Drive actions draw their rows through it, for example the Drive item menu and an open document's File menu.
 
-import { formatForDisplay } from '@tanstack/react-hotkeys';
+import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import { labelFor } from '@workspace/lib/drive';
+import { hotkeyLabel } from '@workspace/lib/hotkey-label';
 import type { PaletteSelectionAction } from '@workspace/lib/types/command-palette';
 import { DropdownMenuItem, DropdownMenuShortcut } from '../dropdown-menu';
 
@@ -12,7 +13,7 @@ type DriveActionMenuItemProps = {
     // How many items the row acts on, which picks its plural label.
     count: number;
     // The hotkey that runs the row, shown only where the host binds it.
-    shortcut?: string;
+    shortcut?: HotkeyChord;
     onClick: () => void;
 };
 
@@ -21,7 +22,7 @@ export function DriveActionMenuItem({ action, count, shortcut, onClick }: DriveA
         <DropdownMenuItem variant={action.group === 'destructive' ? 'destructive' : 'default'} onClick={onClick}>
             <action.icon className="h-4 w-4" />
             {labelFor(action, count)}
-            {shortcut && <DropdownMenuShortcut>{formatForDisplay(shortcut)}</DropdownMenuShortcut>}
+            {shortcut && <DropdownMenuShortcut>{hotkeyLabel(shortcut)}</DropdownMenuShortcut>}
         </DropdownMenuItem>
     );
 }

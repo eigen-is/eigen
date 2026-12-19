@@ -130,15 +130,15 @@ A formula in the editor is colored spans, which `handleFormulaInput` rebuilds fr
 
 ## Every shortcut is defined once, in `SHEET_HOTKEYS`
 
-`SHEET_HOTKEYS` (`state/events/keyboard.ts`) holds each sheet shortcut as one TanStack hotkey string, such as `Mod+B`. The grid's `handleWithCtrlOrMetaKey`, the Workbook's undo and redo keys, the open cell editor's ⌘B, ⌘I and ⌘U and the focus lock all match a keydown against it with `matchesKeyboardEvent`, and the Format menu shows it with `formatForDisplay`. The Edit menu is the shared `EditMenu`. Its Undo, Redo and clipboard rows show lib's shared constants, such as `CUT_HOTKEY`, and the table takes those keys from the same constants. So a menu row can't name a key that doesn't work, and `Mod` reads ⌘ on a Mac and Ctrl elsewhere, as in Docs. The screen-reader shortcut list in the Workbook reads the same table with `formatWithLabels`. `src/test/components/Workbook/hotkeys.test.tsx` and `src/test/state/events/keyboard.test.ts` spell every key out, so a changed definition fails a key test and a label test.
+`SHEET_HOTKEYS` (`state/events/keyboard.ts`) holds each sheet shortcut as one TanStack hotkey string, such as `Mod+B`. The grid's `handleWithCtrlOrMetaKey`, the Workbook's undo and redo keys, the open cell editor's ⌘B, ⌘I and ⌘U and the focus lock all match a keydown against it with `matchesKeyboardEvent`, and the Format menu shows it with `hotkeyLabel`. The Edit menu is the shared `EditMenu`. Its Undo, Redo and clipboard rows show lib's shared constants, such as `CUT_HOTKEY`, and the table takes those keys from the same constants. So a menu row can't name a key that doesn't work, and `Mod` reads ⌘ on a Mac and Ctrl elsewhere, as in Docs. The screen-reader shortcut list in the Workbook reads the same table in words, such as Cmd+B. `src/test/components/Workbook/hotkeys.test.tsx` and `src/test/state/events/keyboard.test.ts` spell every key out, so a changed definition fails a key test and a label test.
 
-The matcher takes the letter the layout types, else the physical key, so ⌘B still bolds on a Russian layout. The physical key also matches when the layout types another Latin letter, so the order of the checks matters: the grid checks ⌘X before ⌘B and ⌘C before ⌘I, because Dvorak types x on the B key and c on the I key. The collisions that remain are a known bug ([SHEETS-TODO.md](SHEETS-TODO.md#bugs)).
+The matcher takes the character the layout types, and the key's place on a US keyboard where that character can't name a shortcut, such as a Russian letter, a dead key or the `&` on a French 1 key, so ⌘B still bolds on a Russian layout.
 
 While a cell is open, ⌘Z, ⇧⌘Z and ⌘Y belong to the browser, which undoes the typing in the editor, as Google Sheets does: the undo and redo keys never reach the grid's handler.
 
 A key during an IME composition is the IME's, in the grid's handler, the cell editor and the formula bar alike (`imeOwnsKey`), so the Enter that confirms a composition keeps the cell open and the next one commits it. That is `isComposing`, or keyCode 229 in an open cell, because Safari fires that Enter just after `compositionend`. On a closed cell a 229 with `isComposing` false is the key that starts typing, as an IME's first key and an Android keyboard send it, and it opens the cell.
 
-Keys with a name rather than a letter, such as Enter, Tab, the arrows, F2, Escape and Delete, still dispatch on `e.key` in `handleGlobalKeyDown`: a hotkey string can't name the shifted punctuation a layout types.
+Keys with a name rather than a letter, such as Enter, Tab, the arrows, F2, Escape and Delete, still dispatch on `e.key` in `handleGlobalKeyDown`.
 
 ## Conditional formats evaluate headless
 

@@ -1,6 +1,7 @@
 // The shapes of the Drive actions a Drive view's menus offer, such as rename, move or trash: a row's
 // label, icon and menu group, and the facts its gate reads. DRIVE_ACTIONS lists the rows themselves.
 
+import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import type { LucideIcon } from 'lucide-react';
 import type { DrivePath } from './drive';
 import type { DriveCapabilities } from './drive-view';
@@ -45,7 +46,7 @@ export type DriveAction = {
     group: DriveActionGroup;
     applies: (subject: DriveActionSubject) => boolean;
     // The hotkey that runs the row from a Drive listing, which the listing's menu names beside it.
-    shortcut?: string;
+    shortcut?: HotkeyChord;
     // The route behind the row refuses a guest, and `applies` is never told who is asking.
     guestDenied?: true;
     // The row reaches the hosted mailbox, so a server without hosted mail hides it.

@@ -1,21 +1,11 @@
 // Calendar's keys, as Google's: t shows today, j and the right arrow to the next period, k and the left arrow to the
 // previous one, d, x, w, m and a switch the view on the same day, and c creates. A key does nothing while the
 // shortcuts are off, while the user types in a field, or with a modifier held.
-import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { afterEach, expect, mock, test } from 'bun:test';
 import type { CalendarViewMode } from '@workspace/lib/types/calendar';
 import { installHappyDom } from '../../../happy-dom';
 
-const happyWindow = installHappyDom();
-// The hotkey library tells a field from the page by these classes, so they are borrowed too, and put back after.
-const fieldClasses = {
-    HTMLElement: happyWindow.HTMLElement,
-    HTMLInputElement: happyWindow.HTMLInputElement,
-    HTMLTextAreaElement: happyWindow.HTMLTextAreaElement,
-    HTMLSelectElement: happyWindow.HTMLSelectElement,
-};
-const ownClasses = Object.fromEntries(Object.keys(fieldClasses).map((key) => [key, Reflect.get(globalThis, key)]));
-Object.assign(globalThis, fieldClasses);
-afterAll(() => Object.assign(globalThis, ownClasses));
+installHappyDom();
 
 const { act } = await import('react');
 const { createRoot } = await import('react-dom/client');

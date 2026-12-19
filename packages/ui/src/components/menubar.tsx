@@ -6,19 +6,26 @@
 import { buttonVariants } from '@workspace/ui/components/button';
 import { MenuRows } from '@workspace/ui/components/dropdown-menu';
 import { isMenuOpen } from '@workspace/ui/hooks/use-dialog-open';
+import { FocusOriginContext } from '@workspace/ui/hooks/use-focus-return';
 import { cn } from '@workspace/ui/lib/utils';
 import { Menubar as MenubarPrimitive } from 'radix-ui';
 import type * as React from 'react';
+import { useRef } from 'react';
 
+// The bar holds the focus origin for all its menus, since the pointer or an arrow key moves from one to the next.
 function Menubar({ className, ...props }: React.ComponentProps<typeof MenubarPrimitive.Root>) {
-    return <MenubarPrimitive.Root data-slot="menubar" className={cn('flex items-center', className)} {...props} />;
+    return (
+        <FocusOriginContext.Provider value={useRef(undefined)}>
+            <MenubarPrimitive.Root data-slot="menubar" className={cn('flex items-center', className)} {...props} />
+        </FocusOriginContext.Provider>
+    );
 }
 
 function MenubarMenu({ ...props }: React.ComponentProps<typeof MenubarPrimitive.Menu>) {
     return <MenubarPrimitive.Menu data-slot="menubar-menu" {...props} />;
 }
 
-// No focus ring: Radix focuses a trigger after a mouse pick too, so only a keyboard's focus fills it.
+// No focus ring: the keyboard's focus fills the trigger instead, as its open menu does.
 function MenubarTrigger({ className, ...props }: React.ComponentProps<typeof MenubarPrimitive.Trigger>) {
     return (
         <MenubarPrimitive.Trigger

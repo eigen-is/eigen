@@ -2,6 +2,7 @@
 // file actions offered for it, such as Quick preview or a convert. Builders such as subjectFromPath make a
 // subject, and FILE_ACTIONS lists the actions themselves.
 
+import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import type { LucideIcon } from 'lucide-react';
 import type { DrivePath } from './drive';
 import type { DriveImportSource } from './drive-convert';
@@ -74,5 +75,5 @@ export type FileAction = {
     // A visitor without a login may use the row; every other row needs one.
     visitorAllowed?: true;
     // The hotkey a listing runs the row with, such as Space in Drive's. Only a menu whose host binds it names it.
-    shortcut?: string;
+    shortcut?: HotkeyChord;
 };

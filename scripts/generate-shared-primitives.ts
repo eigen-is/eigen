@@ -5,8 +5,8 @@
 
 import { basename, dirname, join, relative } from 'node:path';
 import { Glob } from 'bun';
-import * as ts from 'typescript/unstable/ast';
-import { API, SymbolFlags } from 'typescript/unstable/async';
+import * as ts from 'typescript/ast';
+import { API, SymbolFlags } from 'typescript/async';
 
 const ROOT = join(import.meta.dir, '..');
 const OUT = join(ROOT, 'docs/SHARED-PRIMITIVES.md');
@@ -72,6 +72,7 @@ function isReactComponentClass(decl: ts.Node): boolean {
     for (const clause of decl.heritageClauses ?? []) {
         if (clause.token !== ts.SyntaxKind.ExtendsKeyword) continue;
         for (const t of clause.types) {
+            if (!ts.isExpressionWithTypeArguments(t)) continue;
             const e = t.expression;
             const base = ts.isPropertyAccessExpression(e) ? e.name.text : ts.isIdentifier(e) ? e.text : '';
             if (base === 'Component' || base === 'PureComponent') return true;
@@ -115,7 +116,7 @@ const entries = [...fileToImport.keys()];
 const collected: Primitive[] = [];
 let unresolved = 0;
 const api = new API({ cwd: ROOT });
-const snapshot = await api.updateSnapshot({ openFiles: entries });
+const snapshot = await api.createSnapshot({ openFiles: entries });
 try {
     for (const entry of entries) {
         const project = await snapshot.getDefaultProjectForFile(entry);

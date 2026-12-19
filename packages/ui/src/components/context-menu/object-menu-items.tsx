@@ -2,7 +2,6 @@
 // host-side), plus the two download rows: an embedded image's original file and the image the browser draws of a
 // chart or a selection.
 
-import { formatForDisplay } from '@tanstack/react-hotkeys';
 import {
     COPY_HOTKEY,
     CUT_HOTKEY,
@@ -11,6 +10,7 @@ import {
     SELECT_ALL_HOTKEY,
 } from '@workspace/lib/constants/hotkeys';
 import { downloadDriveFile } from '@workspace/lib/download';
+import { hotkeyLabel } from '@workspace/lib/hotkey-label';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { ZOp } from '@workspace/lib/vector';
 import {
@@ -53,7 +53,7 @@ export function OrderMenuSub({ onApply }: { onApply: (op: ZOp) => void }) {
                     return (
                         <DropdownMenuItem key={op} onClick={() => onApply(op)}>
                             <Icon className="h-4 w-4" /> {label}
-                            <DropdownMenuShortcut>{formatForDisplay(hotkey)}</DropdownMenuShortcut>
+                            <DropdownMenuShortcut>{hotkeyLabel(hotkey)}</DropdownMenuShortcut>
                         </DropdownMenuItem>
                     );
                 })}
@@ -91,32 +91,32 @@ export function ClipboardMenuItems({
             {onCut && (
                 <DropdownMenuItem onClick={onCut} disabled={!actsOnSelection}>
                     <Scissors className="h-4 w-4" /> Cut
-                    <DropdownMenuShortcut>{formatForDisplay(CUT_HOTKEY)}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel(CUT_HOTKEY)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
             )}
             {onCopy && (
                 <DropdownMenuItem onClick={onCopy} disabled={!actsOnSelection}>
                     <Copy className="h-4 w-4" /> Copy
-                    <DropdownMenuShortcut>{formatForDisplay(COPY_HOTKEY)}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel(COPY_HOTKEY)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
             )}
             {onPaste && (
                 <DropdownMenuItem onClick={onPaste} disabled={locked}>
                     <ClipboardPaste className="h-4 w-4" /> Paste
-                    <DropdownMenuShortcut>{formatForDisplay(PASTE_HOTKEY)}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel(PASTE_HOTKEY)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
             )}
             {(onSelectAll || onDuplicate || onDelete) && <DropdownMenuSeparator />}
             {onSelectAll && (
                 <DropdownMenuItem onClick={onSelectAll} disabled={locked}>
                     <TextSelect className="h-4 w-4" /> Select all
-                    <DropdownMenuShortcut>{formatForDisplay(SELECT_ALL_HOTKEY)}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel(SELECT_ALL_HOTKEY)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
             )}
             {onDuplicate && (
                 <DropdownMenuItem onClick={onDuplicate} disabled={!actsOnSelection}>
                     <CopyPlus className="h-4 w-4" /> Duplicate
-                    <DropdownMenuShortcut>{formatForDisplay(DUPLICATE_HOTKEY)}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel(DUPLICATE_HOTKEY)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
             )}
             {onDelete && (
