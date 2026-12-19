@@ -274,13 +274,18 @@ export async function authedRequest(sessionToken: string, path: string, options?
     );
 }
 
-// A JSON request as `user`, for a test that drives routes by method and path.
-export function call(user: TestUser, method: string, path: string, body?: object): Promise<Response> {
-    return authedRequest(user.sessionToken, path, {
+// A request with a JSON body, or none, on the session of `sessionToken`.
+export function sendJson(sessionToken: string, method: string, path: string, body?: object): Promise<Response> {
+    return authedRequest(sessionToken, path, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: body && JSON.stringify(body),
     });
+}
+
+// A JSON request as `user`, for a test that drives routes by method and path.
+export function call(user: TestUser, method: string, path: string, body?: object): Promise<Response> {
+    return sendJson(user.sessionToken, method, path, body);
 }
 
 // A mail domain no other test has used.
@@ -291,11 +296,7 @@ export function newDomain(): string {
 // The server-wide upload bound every 413 test drives. Server settings are global, so
 // a test that lowers it must restore 35 (the seeded default) in a finally block.
 export async function setMaxUploadSizeMB(sessionToken: string, mb: number): Promise<void> {
-    const res = await authedRequest(sessionToken, '/settings/server', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ quotas: { maxUploadSizeMB: mb } }),
-    });
+    const res = await sendJson(sessionToken, 'PUT', '/settings/server', { quotas: { maxUploadSizeMB: mb } });
     expect(res.status).toBe(200);
 }
 
@@ -448,12 +449,7 @@ export async function drivePost<T = DrivePath>(
     path: string,
     body: Record<string, unknown>,
 ): Promise<T> {
-    const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/${path}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
-    return assertJson(res);
+    return assertJson(await sendJson(token, 'POST', `/drive/${ownerId}/${mountId}/${path}`, body));
 }
 
 export async function drivePut<T = { success: boolean }>(
@@ -463,12 +459,7 @@ export async function drivePut<T = { success: boolean }>(
     path: string,
     body: Record<string, unknown>,
 ): Promise<T> {
-    const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/${path}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
-    return assertJson(res);
+    return assertJson(await sendJson(token, 'PUT', `/drive/${ownerId}/${mountId}/${path}`, body));
 }
 
 // A file of `user`'s own, downloaded as `format`, the way the File menu's Download asks for it.
@@ -483,16 +474,8 @@ export function exportRequest(
 }
 
 // Drive's bulk routes, each a list of ids in one request.
-function sendPathIds(token: string, path: string, method: string, body: Record<string, unknown>): Promise<Response> {
-    return authedRequest(token, path, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
-}
-
 export function driveMove(token: string, ownerId: string, mountId: string, ids: string[], targetParentId: string) {
-    return sendPathIds(token, `/drive/${ownerId}/${mountId}/path/move`, 'PUT', { ids, targetParentId });
+    return sendJson(token, 'PUT', `/drive/${ownerId}/${mountId}/path/move`, { ids, targetParentId });
 }
 
 export function driveCopy(
@@ -502,19 +485,19 @@ export function driveCopy(
     ids: string[],
     target: { targetOwnerId: string; targetMountId: string; targetParentId: string },
 ) {
-    return sendPathIds(token, `/drive/${ownerId}/${mountId}/path/copy`, 'POST', { ids, ...target });
+    return sendJson(token, 'POST', `/drive/${ownerId}/${mountId}/path/copy`, { ids, ...target });
 }
 
 export function driveTrash(token: string, ownerId: string, mountId: string, ids: string[]) {
-    return sendPathIds(token, `/drive/${ownerId}/${mountId}/path/delete`, 'POST', { ids });
+    return sendJson(token, 'POST', `/drive/${ownerId}/${mountId}/path/delete`, { ids });
 }
 
 export function driveRestore(token: string, ownerId: string, mountId: string, ids: string[]) {
-    return sendPathIds(token, `/drive/${ownerId}/${mountId}/trash/restore`, 'POST', { ids });
+    return sendJson(token, 'POST', `/drive/${ownerId}/${mountId}/trash/restore`, { ids });
 }
 
 export function driveDeleteForever(token: string, ownerId: string, mountId: string, ids: string[]) {
-    return sendPathIds(token, `/drive/${ownerId}/${mountId}/trash/delete`, 'POST', { ids });
+    return sendJson(token, 'POST', `/drive/${ownerId}/${mountId}/trash/delete`, { ids });
 }
 
 // The messages of the ids a bulk route refused, once it answered 200.
@@ -558,29 +541,28 @@ export async function driveUploadMultiple<T = DrivePath>(
 // Team admin actions run as alice.
 
 export async function createTeam(ctx: TestContext, orgId: string, name: string): Promise<string> {
-    const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, organizationId: orgId }),
+    const res = await sendJson(ctx.alice.user.sessionToken, 'POST', '/auth/organization/create-team', {
+        name,
+        organizationId: orgId,
     });
     return (await assertJson<OrgTeam>(res)).id;
 }
 
 // Names the org, so it needs no active organization on alice's session.
 export async function addMember(ctx: TestContext, teamId: string, userId: string): Promise<void> {
-    const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teamId, userId, organizationId: getPublicConfig().orgId }),
+    const res = await sendJson(ctx.alice.user.sessionToken, 'POST', '/auth/organization/add-team-member', {
+        teamId,
+        userId,
+        organizationId: getPublicConfig().orgId,
     });
     await assertJson(res);
 }
 
 export async function addTeamMount(ctx: TestContext, teamId: string, name: string): Promise<void> {
-    const res = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/mount`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, storageType: 'local', maxSizeMB: 500 }),
+    const res = await sendJson(ctx.alice.user.sessionToken, 'POST', `/team/${teamOwnerId(teamId)}/mount`, {
+        name,
+        storageType: 'local',
+        maxSizeMB: 500,
     });
     await assertJson(res);
 }
@@ -612,11 +594,7 @@ export function chatPost<T = unknown>(
     path: string,
     body: Record<string, unknown>,
 ): Promise<T> {
-    return authedRequest(token, `/chat/${ownerId}/${mountId}/${path}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    }).then(assertJson<T>);
+    return sendJson(token, 'POST', `/chat/${ownerId}/${mountId}/${path}`, body).then(assertJson<T>);
 }
 
 export function chatGet<T = unknown>(token: string, ownerId: string, mountId: string, path: string): Promise<T> {
@@ -661,14 +639,10 @@ export async function putDraft(
     mail: Partial<EmailDraft>,
     options: DraftUpdateOptions = {},
 ): Promise<EmailDraft> {
-    const res = await authedRequest(sessionToken, `/mail/${ownerId}/message/draft`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            mail,
-            tempAttachmentIds: options.tempAttachmentIds,
-            keepAttachments: options.keepAttachments,
-        }),
+    const res = await sendJson(sessionToken, 'PUT', `/mail/${ownerId}/message/draft`, {
+        mail,
+        tempAttachmentIds: options.tempAttachmentIds,
+        keepAttachments: options.keepAttachments,
     });
     return assertJson(res);
 }
