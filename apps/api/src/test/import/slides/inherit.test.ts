@@ -28,6 +28,7 @@ import {
     zipParts,
 } from '../../fixtures/pptx';
 import { countXmlScans } from '../../fixtures/xml-scans';
+import { present } from '../../wait-test-helpers';
 
 // What a slide takes from its layout, master and theme: placeholder geometry, the shapes drawn beneath, the color
 // map and the background.
@@ -391,11 +392,7 @@ describe('color', () => {
 });
 
 describe('a shared fill', () => {
-    const parse = (xml: string) => {
-        const element = parseOoxml(xml);
-        if (!element) throw new Error(`not XML: ${xml}`);
-        return element;
-    };
+    const parse = (xml: string) => present(parseOoxml(xml), `the element of ${xml}`);
     const themeOf = (accent1: string): SlideTheme => ({
         colors: {
             scheme: new Map([

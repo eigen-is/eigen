@@ -4,6 +4,7 @@ import { BATCH_BYTES, MAX_XLSX_ELEMENTS, readBudget } from '../../../lib/import/
 import { readSharedStrings, readString, sharedStringText } from '../../../lib/import/sheets/strings';
 import { parseOoxml } from '../../../lib/ooxml/ooxml';
 import { SML } from '../../fixtures/xlsx';
+import { present } from '../../wait-test-helpers';
 
 // Shared and inline strings: the text a cell shows, with a rich string's runs kept beside it.
 
@@ -96,8 +97,7 @@ describe('a shared string', () => {
 
 describe('an inline string', () => {
     test('reads as a shared one does', () => {
-        const is = parseOoxml(`<is xmlns="${SML}"><r><rPr><u/></rPr><t>x_x0041_</t></r></is>`) ?? undefined;
-        if (!is) throw new Error('no element');
+        const is = present(parseOoxml(`<is xmlns="${SML}"><r><rPr><u/></rPr><t>x_x0041_</t></r></is>`), 'the element');
         expect(readString(is, PALETTE)).toEqual({ text: 'xA', runs: [{ v: 'xA', un: 1 }] });
     });
 });

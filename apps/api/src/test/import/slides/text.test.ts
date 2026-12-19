@@ -9,6 +9,7 @@ import { richTextOf } from '../../../lib/import/slides/text';
 import { A_NS, parseOoxml } from '../../../lib/ooxml/ooxml';
 import type { Relationship } from '../../../lib/ooxml/opc';
 import { box, buildPptx, countVisits, NS, para, REL, rel, run, sp } from '../../fixtures/pptx';
+import { present } from '../../wait-test-helpers';
 
 // A text body as one rich-text box: its paragraphs as HTML, the box styled by the run most of its text is in, every
 // property inherited down the chain from the run to the master's text styles.
@@ -37,11 +38,7 @@ const UNCOUNTED = () => {};
 // PowerPoint's widescreen, 13.33 in: 6,350 EMU a px, and a point is 2 px.
 const WIDE_DECK = { scale: 1 / 6350, slideWidth: 960 };
 
-const parse = (xml: string) => {
-    const element = parseOoxml(xml);
-    if (!element) throw new Error(`not XML: ${xml}`);
-    return element;
-};
+const parse = (xml: string) => present(parseOoxml(xml), `the element of ${xml}`);
 
 const txBody = (paragraphs: string, bodyPr = '', lstStyle = '') =>
     parse(`<p:txBody ${NS}><a:bodyPr${bodyPr}/><a:lstStyle>${lstStyle}</a:lstStyle>${paragraphs}</p:txBody>`);

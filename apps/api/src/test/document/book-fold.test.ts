@@ -17,6 +17,7 @@ import { modelAfter, modelOf } from '../../../../../packages/sheet/src/test/engi
 import { compactBook, readBook, replaceBook } from '../../lib/document/sheets';
 import { TRANSFORM_LIMITS } from '../../lib/document/transform/runner';
 import { runSlow } from '../test-env';
+import { present } from '../wait-test-helpers';
 
 // Each seed folds its log at every length and reloads the rest, two engine loads per entry, about 30 ms a seed. So
 // the seeds run in blocks of 10 that fit the 5 s default on a loaded machine: a run by hand takes seeds 1 to 60, CI
@@ -97,9 +98,11 @@ function docOf(snapshot: string | undefined, entries: readonly unknown[]): Y.Doc
 
 // The first sheet's stored cells as [row, column, value].
 function cells(text: string): [number, number, unknown][] {
-    const book = decodeBook(text);
-    if (!book) throw new Error('no book');
-    return listedBook(book).sheets[0].cells.map(([row, column, cell]) => [row, column, cell.v]);
+    return listedBook(present(decodeBook(text), 'the book')).sheets[0].cells.map(([row, column, cell]) => [
+        row,
+        column,
+        cell.v,
+    ]);
 }
 
 // Until the returned restore, the clock stands still and jumps `by` at its `at`-th reading. A fold reads it once at
@@ -507,9 +510,7 @@ describe('a fold racing a peer', () => {
 
 describe('replaceBook', () => {
     const g = (text: string | undefined, generation: number) => {
-        const book = decodeBook(text ?? '');
-        if (!book) throw new Error('no book');
-        return encodeBook({ ...book, g: generation });
+        return encodeBook({ ...present(decodeBook(text ?? ''), 'the book'), g: generation });
     };
     const replaced = (...args: Parameters<typeof replaceBook>) => {
         const book = replaceBook(...args);
