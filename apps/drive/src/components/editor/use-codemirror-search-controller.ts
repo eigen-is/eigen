@@ -6,7 +6,14 @@
 import type { Extension } from '@codemirror/state';
 import { EditorSelection, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView } from '@codemirror/view';
-import { applyPreserveCase, buildSearchRegex, matchContext, republishThrottle } from '@workspace/lib/doc-search';
+import {
+    applyPreserveCase,
+    buildSearchRegex,
+    matchContext,
+    matchId,
+    parseMatchId,
+    republishThrottle,
+} from '@workspace/lib/doc-search';
 import type { DocSearchController, DocSearchMatch } from '@workspace/lib/types/doc-search';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -42,14 +49,14 @@ export function useCodeMirrorSearchController(view: EditorView | null): {
                 if (!view) return;
                 const ranges: MatchRange[] = [];
                 for (const match of matches) {
-                    const range = rangeOf(view, match.id);
+                    const range = parseMatchId(match.id, view.state.doc.length);
                     if (range) ranges.push(range);
                 }
                 view.dispatch({ effects: setMatchesEffect.of(ranges) });
             },
 
-            reveal(matchId) {
-                const range = view && rangeOf(view, matchId);
+            reveal(id) {
+                const range = view && parseMatchId(id, view.state.doc.length);
                 if (!view || !range) return;
                 view.dispatch({
                     selection: EditorSelection.single(range.from, range.to),
@@ -59,10 +66,10 @@ export function useCodeMirrorSearchController(view: EditorView | null): {
 
             canReplace: true,
 
-            replace(matchId, query, replacement, opts, preserveCase) {
+            replace(id, query, replacement, opts, preserveCase) {
                 const regex = buildSearchRegex(query, opts);
                 if (!view || !regex) return [];
-                const range = findRanges(view, regex).find((r) => idOf(r) === matchId);
+                const range = findRanges(view, regex).find((r) => matchId(r.from, r.to) === id);
                 if (range) view.dispatch({ changes: replacing(view, range, replacement, preserveCase) });
                 return findMatches(view, regex);
             },
@@ -124,7 +131,7 @@ function findMatches(view: EditorView, regex: RegExp): DocSearchMatch[] {
         const line = view.state.doc.lineAt(range.from);
         const start = range.from - line.from;
         return {
-            id: idOf(range),
+            id: matchId(range.from, range.to),
             label: view.state.sliceDoc(range.from, range.to),
             context: matchContext(line.text, start, start + range.to - range.from),
         };
@@ -141,18 +148,6 @@ function findRanges(view: EditorView, regex: RegExp): MatchRange[] {
         else ranges.push({ from: m.index, to: m.index + m[0].length });
     }
     return ranges;
-}
-
-function idOf({ from, to }: MatchRange): string {
-    return `${from}:${to}`;
-}
-
-// A match id is `from:to`, and an edit since the search can leave it out of range.
-function rangeOf(view: EditorView, id: string): MatchRange | null {
-    const [from, to] = id.split(':').map(Number);
-    if (!Number.isInteger(from) || !Number.isInteger(to)) return null;
-    if (from < 0 || to <= from || to > view.state.doc.length) return null;
-    return { from, to };
 }
 
 function replacing(view: EditorView, range: MatchRange, replacement: string, preserveCase: boolean | undefined) {
