@@ -440,7 +440,7 @@ describe('engine/book — the model, rule by rule', () => {
             plan.commit();
             expect(store.content('a')).toEqual(sheet.records);
             // Row 8, which the key reads from row 7 where it is read now, is gone.
-            expect(sheet.records.conditionalFormat?.r?.conditionValue).toEqual(['=#REF!="x"']);
+            expect(sheet.records.conditionalFormat?.r).toMatchObject({ conditionValue: ['=#REF!="x"'] });
         }
     });
 });
