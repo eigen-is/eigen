@@ -8,6 +8,7 @@ import { resolveWebLink, webLinkHref } from '@workspace/lib/validation';
 import type { Book } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import type { Context } from '../context';
+import type { LinkCardProps } from '../types';
 import { changeSheet } from '../view';
 import { mergeBorder, scalarText, shownRange } from './cell';
 import { cellRectAt, colLocation, rowLocation, sheetPoint } from './location';
@@ -59,6 +60,7 @@ export function showLinkCard(ctx: Context, r: number, c: number, isEditing = fal
             originText: scalarText(sheet, r, c),
             originType: link?.type ?? 'webpage',
             originAddress: link ? linkText(ctx.book, link) : '',
+            originLink: link,
             position: cellRectAt(ctx, r, c),
             isEditing,
         };
@@ -92,6 +94,18 @@ export function linkText(book: Book, link: CellLink): string {
     if (link.type === 'webpage') return link.address;
     if (link.type === 'sheet') return book.sheet(link.sheet)?.fields.name ?? '';
     return refText(book, link.ref);
+}
+
+// The link a card's fields make: the stored one while its type and text are as the card opened with, since a name typed
+// again could find another sheet, such as "Data" for "Data ", or the sheet a peer gave the name since.
+export function cardLink(
+    book: Book,
+    card: Pick<LinkCardProps, 'sheetId' | 'originAddress' | 'originLink'>,
+    type: CellLinkType,
+    text: string,
+): CellLink | undefined {
+    const held = card.originLink;
+    return held?.type === type && text === card.originAddress ? held : typedLink(book, type, text, card.sheetId);
 }
 
 // The link a person typed of `type`, a bare range on `sheetId`, or undefined when the text names no web page, sheet or

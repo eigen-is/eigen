@@ -27,13 +27,14 @@ import { sheetNames } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { carriedLines } from '../modules/carry';
 import { scalarText } from '../modules/cell';
-import { typedLink } from '../modules/hyperlink';
+import { cardLink } from '../modules/hyperlink';
 import { editorSelectionStyle, formatEditorSelection, runStyleOf } from '../modules/inline-string';
 import { selectedRanges } from '../modules/selection';
 import type { CellTextParts } from '../modules/text';
 import { hasPartMC } from '../modules/validation';
 import { textPartsAt } from '../render/cell-text';
 import type { Apply } from '../session';
+import type { LinkCardProps } from '../types';
 import { rowFit } from './typing';
 
 export type MergeType = 'merge-all' | 'merge-horizontal' | 'merge-vertical' | 'merge-cancel';
@@ -264,13 +265,13 @@ export function mergeCells(ctx: Context, apply: Apply, type: MergeType): void {
 export function saveLink(
     ctx: Context,
     apply: Apply,
-    target: { sheetId: string; r: number; c: number },
+    target: Pick<LinkCardProps, 'sheetId' | 'r' | 'c' | 'originAddress' | 'originLink'>,
     text: string,
     type: CellLinkType,
     address: string,
 ): void {
     const sheet = ctx.book.sheet(target.sheetId);
-    const link = typedLink(ctx.book, type, address, target.sheetId);
+    const link = cardLink(ctx.book, target, type, address);
     if (!sheet || !ctx.allowEdit || !link) return;
     const { r, c } = target;
     const shown = text || address.trim();

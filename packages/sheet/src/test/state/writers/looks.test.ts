@@ -699,7 +699,7 @@ describe('mergeCells', () => {
 });
 
 describe('links', () => {
-    const target = { sheetId: 'S', r: 0, c: 0 };
+    const target = { sheetId: 'S', r: 0, c: 0, originAddress: '' };
 
     test('a web address is saved without the spaces around it, blue and underlined, and the card closes', () => {
         const { ctx, apply, batches, sheet } = grid({ id: 'S', cells: { A1: 'a' } });
@@ -730,6 +730,17 @@ describe('links', () => {
         ]);
         saveLink(ctx, apply, { ...target, r: 1 }, 'new', LINK.type, LINK.address);
         expect(sheet().content(1, 0)).toEqual({ v: 'new', link: LINK });
+    });
+
+    // Typed again, a name would find "Data" for "Data ", or the sheet a peer named "Old" after the card opened.
+    test.each([
+        ['beside a sheet whose name differs by a space', 'Data ', 'Data', 'Data '],
+        ['after a peer renamed it', 'New', 'Old', 'Old'],
+    ])('new text keeps the stored link to a sheet %s', (_, linked, other, shownAtOpen) => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 'a' } }, { id: 'T', name: linked }, { name: other });
+        const card = { ...target, originAddress: shownAtOpen, originLink: { type: 'sheet', sheet: 'T' } as const };
+        saveLink(ctx, apply, card, 'b', 'sheet', shownAtOpen);
+        expect(sheet().content(0, 0)).toEqual({ v: 'b', link: { type: 'sheet', sheet: 'T' } });
     });
 
     test('an empty address saves nothing', () => {

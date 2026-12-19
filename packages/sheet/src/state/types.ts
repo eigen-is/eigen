@@ -1,7 +1,7 @@
 // The editor's own types: the context's parts, such as a selection, a presence and the caches beside the context.
 // Some of the sheet's stored shapes, which are lib's and the engine's, are re-exported here.
 
-import type { CellLinkType, DataValidationRule } from '@workspace/lib/sheets';
+import type { CellLink, CellLinkType, DataValidationRule } from '@workspace/lib/sheets';
 import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { ChartSpecTexts } from '@workspace/lib/types/chart';
 import type { RefObject } from 'react';
@@ -89,6 +89,7 @@ export type LinkCardProps = {
     originText: string;
     originType: CellLinkType;
     originAddress: string;
+    originLink?: CellLink;
     position: CellRect;
     isEditing: boolean;
 };

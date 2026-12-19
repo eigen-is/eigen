@@ -64,7 +64,7 @@ const NOT_YET_FOLLOWED = EDITS.slice(2).map(([name]) => name);
 describe('a link to a range', () => {
     test.each(FOLLOWED_BY_A_LINK)('%s', (_, edit, [target, row]) => {
         const { ctx, apply, sheet } = grid();
-        saveLink(ctx, apply, { sheetId: 's1', r: 0, c: 0 }, 'Fruit list', 'range', 'Data!A2:A4');
+        saveLink(ctx, apply, { sheetId: 's1', r: 0, c: 0, originAddress: '' }, 'Fruit list', 'range', 'Data!A2:A4');
 
         edit(ctx, apply);
         goToLink(ctx, 0, 0);
@@ -85,7 +85,7 @@ describe('a link to a range', () => {
 
 test('a link to a sheet follows its rename', () => {
     const { ctx, apply } = grid();
-    saveLink(ctx, apply, { sheetId: 's1', r: 0, c: 0 }, 'The data', 'sheet', 'Data');
+    saveLink(ctx, apply, { sheetId: 's1', r: 0, c: 0, originAddress: '' }, 'The data', 'sheet', 'Data');
     renameSheet(ctx, apply, 's2', 'Fruit');
     goToLink(ctx, 0, 0);
     expect(ctx.currentSheetId).toBe('s2');

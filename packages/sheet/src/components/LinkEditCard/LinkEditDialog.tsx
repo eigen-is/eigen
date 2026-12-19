@@ -14,6 +14,7 @@ import { WorkbookContext } from '../../context';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
 import type { LinkCardProps, ViewportPoint } from '../../state';
 import {
+    cardLink,
     changeSheet,
     computeOverlayRegions,
     freezeOf,
@@ -21,7 +22,6 @@ import {
     normalizeSelection,
     overlayAnchorToViewport,
     overlayRegionForCell,
-    typedLink,
 } from '../../state';
 import { saveLink } from '../../state/writers/looks';
 import { BAD_RANGE_MESSAGE, CellRangeDialog, PickRangeButton } from '../CellRangeDialog';
@@ -46,7 +46,7 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
     const [linkType, setLinkType] = useState(draft?.type ?? link.originType);
     const [linkAddress, setLinkAddress] = useState(draft?.address ?? link.originAddress);
     const { r, c } = link;
-    const typed = typedLink(context.book, linkType, linkAddress, link.sheetId);
+    const typed = cardLink(context.book, link, linkType, linkAddress);
 
     // The position is in sheet-content coordinates, where the cell's overlay region applies the pane's scroll. The
     // picker is portaled and fixed, so it is converted here off the same pane the region would use.
