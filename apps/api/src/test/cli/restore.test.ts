@@ -204,8 +204,7 @@ async function backup(level: BackupLevel): Promise<string> {
     const started = await startServerBackup({ level, reason: 'manual' });
     const job = await waitForJob(started.id);
     expect(job.error).toBeUndefined();
-    if (!job.artifact) throw new Error('the server job names no archive');
-    return join(getBackupsDir(), job.artifact);
+    return join(getBackupsDir(), present(job.artifact, 'the archive the server job names'));
 }
 
 // A copy of `source` with its members changed: `replace` swaps a member's bytes for a file, `drop` leaves one out,

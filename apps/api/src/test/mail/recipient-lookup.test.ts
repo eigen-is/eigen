@@ -16,6 +16,7 @@ import {
     freshAddress,
     freshUser,
     getTestContext,
+    present,
 } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
 
@@ -111,8 +112,7 @@ describe('lookupRecipient', () => {
             setDeactivatedAt(away.id, new Date());
             expect(await lookupRecipient('alias', orders)).toBe(`OK ${away.email},${ctx.alice.user.email}`);
 
-            const awayUser = await getUserById(away.id);
-            if (!awayUser) throw new Error('test user missing');
+            const awayUser = present(await getUserById(away.id), 'the away user');
             await setMemberRole(awayUser, 'admin');
             try {
                 expect(await lookupRecipient('alias', orders)).toBe(`OK ${away.email},${ctx.alice.user.email}`);
@@ -125,8 +125,7 @@ describe('lookupRecipient', () => {
         });
 
         test('sends mail for a team with no member here to the admins who have a mailbox here', async () => {
-            const janUser = await getUserById(jan.id);
-            if (!janUser) throw new Error('test user missing');
+            const janUser = present(await getUserById(jan.id), 'jan');
             // The auth database is the whole file's: the role goes back to 'member' at the end.
             await setMemberRole(janUser, 'admin');
             try {

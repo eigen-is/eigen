@@ -20,7 +20,7 @@ import {
     setMessageFlags,
 } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
-import { app, assertJson, authedRequest, collectSSE, ensureServer, freshUser } from '../setup';
+import { app, assertJson, authedRequest, collectSSE, ensureServer, findOrFail, freshUser } from '../setup';
 
 let user: TestUser;
 
@@ -87,8 +87,7 @@ async function counts(mailbox: string): Promise<{ total: number; unread: number 
     const boxes = await assertJson<MaildirMailbox[]>(
         await authedRequest(user.sessionToken, `/mail/${user.id}/mailboxes`),
     );
-    const box = boxes.find((b) => b.path === mailbox);
-    if (!box) throw new Error(`no ${mailbox}`);
+    const box = findOrFail(boxes, (b) => b.path === mailbox, `no ${mailbox}`);
     return { total: box.total, unread: box.unread };
 }
 

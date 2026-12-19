@@ -45,6 +45,7 @@ import {
     call,
     createTeam,
     createTestGuest,
+    findOrFail,
     freshUser,
     getTestContext,
     TEST_PNG_BYTES,
@@ -136,8 +137,7 @@ describe('the security log of admin actions', () => {
             }),
         );
         const entries = await assertJson<{ id: string; email: string }[]>(await as('GET', '/waitlist/entries'));
-        const entry = entries.find((row) => row.email === email);
-        if (!entry) throw new Error('the waitlist entry is missing');
+        const entry = findOrFail(entries, (row) => row.email === email, 'the waitlist entry is missing');
         return entry;
     }
 

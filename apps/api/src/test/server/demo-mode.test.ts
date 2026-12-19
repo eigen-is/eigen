@@ -9,7 +9,7 @@ import { sendMail } from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, extractSessionToken, getTestContext } from '../setup';
+import { assertJson, authedRequest, extractSessionToken, getTestContext, present } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
 
 async function resolveUserId(res: Response): Promise<string> {
@@ -17,8 +17,7 @@ async function resolveUserId(res: Response): Promise<string> {
     const session = await auth.api.getSession({
         headers: new Headers({ cookie: `better-auth.session_token=${token}` }),
     });
-    if (!session) throw new Error('demo session did not resolve');
-    return session.user.id;
+    return present(session, 'the demo session').user.id;
 }
 
 describe('Demo mode', () => {
