@@ -22,6 +22,29 @@ function spawnHolder(hold: boolean, dataRoot = DATA_ROOT) {
     });
 }
 
+// A racer reads the lock file, as a starting API's first look at it does, and takes the lock once told to go.
+const RACER_SCRIPT = `
+import { Database } from 'bun:sqlite';
+const reader = new Database(process.env.LOCK_FILE);
+reader.run('BEGIN;');
+reader.query('SELECT count(*) FROM sqlite_master').get();
+console.log('ready');
+for await (const go of console) break;
+await import(${JSON.stringify(LOCK_MODULE)});
+reader.close();
+console.log('held');
+setInterval(() => {}, 1000);
+`;
+
+function spawnRacer(dataRoot: string) {
+    return Bun.spawn([process.execPath, '-e', RACER_SCRIPT], {
+        env: { ...process.env, EIGEN_DATA_ROOT: dataRoot, LOCK_FILE: join(dataRoot, 'server/instance.lock') },
+        stdin: 'pipe',
+        stdout: 'pipe',
+        stderr: 'pipe',
+    });
+}
+
 describe('instance lock', () => {
     test('a second process on the same data dir is refused until the first one dies', async () => {
         const first = spawnHolder(true);
@@ -103,22 +126,28 @@ setInterval(() => {}, 1000);
         }
     });
 
+    // Two APIs starting together each read the lock file, holding its SHARED lock, before either takes the lock.
+    // Spawns alone rarely line that up, so each racer holds the read open until both have it, then both take the lock.
     test('two processes started at the same moment leave exactly one holder', async () => {
-        const pairs = Array.from({ length: 16 }, async (_, i) => {
-            const dataRoot = join(DATA_ROOT, `race-${i}`);
-            const racers = [spawnHolder(true, dataRoot), spawnHolder(true, dataRoot)];
-            try {
-                const outcomes = await Promise.all(
-                    racers.map(async (racer) => {
-                        const line = await racer.stdout.getReader().read();
-                        return line.done ? await racer.exited : 'held';
-                    }),
-                );
-                return outcomes.sort();
-            } finally {
-                for (const racer of racers) racer.kill('SIGKILL');
+        const dataRoot = join(DATA_ROOT, 'race');
+        mkdirSync(join(dataRoot, 'server'), { recursive: true });
+        const racers = [spawnRacer(dataRoot), spawnRacer(dataRoot)];
+        try {
+            const lines = racers.map((racer) => racer.stdout.getReader());
+            for (const line of lines) expect(new TextDecoder().decode((await line.read()).value)).toBe('ready\n');
+            for (const racer of racers) {
+                racer.stdin.write('go\n');
+                racer.stdin.end();
             }
-        });
-        for (const outcome of await Promise.all(pairs)) expect(outcome).toEqual([1, 'held']);
+            const outcomes = await Promise.all(
+                racers.map(async (racer, at) => {
+                    const line = await lines[at].read();
+                    return line.done ? await racer.exited : new TextDecoder().decode(line.value);
+                }),
+            );
+            expect(outcomes.sort()).toEqual([1, 'held\n']);
+        } finally {
+            for (const racer of racers) racer.kill('SIGKILL');
+        }
     });
 });

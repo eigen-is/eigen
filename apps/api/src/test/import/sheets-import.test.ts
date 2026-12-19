@@ -45,6 +45,7 @@ import {
     driveUpload,
     getTestContext,
     listVersions,
+    present,
     setMaxUploadSizeMB,
 } from '../setup';
 
@@ -126,16 +127,14 @@ function externalLinks(refs: string[]): string {
 
 async function readSnapshot(ownerId: string, mountId: string, pathId: string): Promise<ListedSheet[]> {
     const home = await getHome(ownerId);
-    const dataDbPath = await home.drive.getChildByName(mountId, pathId, 'data.db');
-    if (!dataDbPath) throw new Error('data.db not found');
+    const dataDbPath = present(await home.drive.getChildByName(mountId, pathId, 'data.db'), 'the data.db');
     const doc = new Y.Doc();
     await home.drive.withDatabase(mountId, COLLAB_DB_CONFIG, dataDbPath.id, async (managedDb) => {
         loadYjsState(managedDb, doc);
     });
     const snapshot = doc.getMap('state').get('snapshot');
     doc.destroy();
-    const book = typeof snapshot === 'string' ? decodeBook(snapshot) : null;
-    if (!book) throw new Error('Snapshot missing');
+    const book = present(typeof snapshot === 'string' ? decodeBook(snapshot) : null, 'the snapshot');
     return listedBook(book).sheets;
 }
 
@@ -150,8 +149,10 @@ function parseXlsx(xlsx: ArrayBuffer | Uint8Array): ListedSheet[] {
         maxMediaBytes: MAX_DECOMPRESSED_BYTES,
         current: undefined,
     } as const;
-    const book = decodeBook(new TextDecoder().decode(importXlsxBook(data, job, Date.now() + 60_000).snapshotJson));
-    if (!book) throw new Error('no book');
+    const book = present(
+        decodeBook(new TextDecoder().decode(importXlsxBook(data, job, Date.now() + 60_000).snapshotJson)),
+        'a book',
+    );
     return listedBook(book).sheets;
 }
 
@@ -478,8 +479,7 @@ describe('Sheets xlsx import/convert', () => {
     async function mediaFiles(pathId: string): Promise<Map<string, Uint8Array>> {
         const home = await getHome(ctx.alice.user.id);
         const { mount } = await home.drive.resolveFile(mountId, pathId);
-        const media = await mount.getChildByName(pathId, 'media');
-        if (!media) throw new Error('media folder missing');
+        const media = present(await mount.getChildByName(pathId, 'media'), 'the media folder');
         const files = new Map<string, Uint8Array>();
         for (const child of await mount.listFolder(media.id))
             files.set(child.name, new Uint8Array((await mount.readBytes(child.id)) ?? new ArrayBuffer(0)));
@@ -536,8 +536,7 @@ describe('Sheets xlsx import/convert', () => {
         const sheetsDoc = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Own' }]), 'grown-meanwhile.xlsx');
         const home = await getHome(ctx.alice.user.id);
         const { path } = await home.drive.resolveFile(mountId, sheetsDoc.id);
-        const user = await getUserById(ctx.alice.user.id);
-        if (!user) throw new Error('alice missing');
+        const user = present(await getUserById(ctx.alice.user.id), 'alice');
         const { doc } = await home.drive.getCollabDocument(mountId, sheetsDoc.id);
         const g = decodeBook(readSheetsSnapshotJson(doc) ?? '')?.g ?? 0;
         const full = workbookOf({ id: 'full', name: 'Full' }).content().sheets;
@@ -632,8 +631,7 @@ describe('Sheets xlsx import/convert', () => {
 
         // Write path: at least one stored blob (update or snapshot) must be a zstd frame.
         const home = await getHome(ctx.alice.user.id);
-        const dataDbPath = await home.drive.getChildByName(mountId, converted.id, 'data.db');
-        if (!dataDbPath) throw new Error('data.db not found');
+        const dataDbPath = present(await home.drive.getChildByName(mountId, converted.id, 'data.db'), 'the data.db');
         const allBlobs = await home.drive.withDatabase(mountId, COLLAB_DB_CONFIG, dataDbPath.id, async (managedDb) => [
             ...managedDb.db
                 .select()
@@ -827,8 +825,7 @@ describe('Sheets xlsx import/convert', () => {
             add: [{ id: ctx.bob.user.email, read: true, write: true }],
         });
 
-        const bob = await getUserById(ctx.bob.user.id);
-        if (!bob) throw new Error('bob missing');
+        const bob = present(await getUserById(ctx.bob.user.id), 'bob');
         const bobDrive = await getSharedDrive(ctx.alice.user.id, bob);
         const { path } = await bobDrive.resolveFile(mountId, sheetsDoc.id);
 
@@ -854,8 +851,7 @@ describe('Sheets xlsx import/convert', () => {
             add: [{ id: ctx.bob.user.email, read: true, write: true }],
         });
 
-        const bob = await getUserById(ctx.bob.user.id);
-        if (!bob) throw new Error('bob missing');
+        const bob = present(await getUserById(ctx.bob.user.id), 'bob');
         const bobDrive = await getSharedDrive(ctx.alice.user.id, bob);
         const { path } = await bobDrive.resolveFile(mountId, sheetsDoc.id);
 
@@ -890,8 +886,7 @@ describe('Sheets xlsx import/convert', () => {
         );
         const home = await getHome(ctx.alice.user.id);
         const { path } = await home.drive.resolveFile(mountId, sheetsDoc.id);
-        const user = await getUserById(ctx.alice.user.id);
-        if (!user) throw new Error('alice missing');
+        const user = present(await getUserById(ctx.alice.user.id), 'alice');
         await home.drive.getCollabDocument(mountId, sheetsDoc.id);
         const realCanWrite = home.drive.canWrite.bind(home.drive);
         const canWriteSpy = spyOn(home.drive, 'canWrite').mockImplementation(async (...args) => {
@@ -920,8 +915,7 @@ describe('Sheets xlsx import/convert', () => {
         );
         const home = await getHome(ctx.alice.user.id);
         const { mount, path } = await home.drive.resolveFile(mountId, uploaded.id);
-        const user = await getUserById(ctx.alice.user.id);
-        if (!user) throw new Error('alice missing');
+        const user = present(await getUserById(ctx.alice.user.id), 'alice');
         const realCreate = home.drive.createFileFromData.bind(home.drive);
         const createSpy = spyOn(home.drive, 'createFileFromData').mockImplementation(async (...args) => {
             const created = await realCreate(...args);
@@ -1044,9 +1038,8 @@ describe('Sheets xlsx conversion fidelity', () => {
     });
 
     test('convert renders numeric display strings through numfmt, not raw floats', async () => {
-        // extractValueAndDisplay used to cache m = String(raw) for numbers, so a cell formatted
-        // as "€"#,##0.00 showed the raw float in the grid while ct.fa held the format — until
-        // the cell was touched. Numbers must render through the engine's numfmt like dates do.
+        // A number's display string comes from the engine's numfmt, as a date's does, so a cell formatted as
+        // "€"#,##0.00 shows the formatted value in the grid, not the raw float, before anyone touches it.
         // Built-in ids 3 (#,##0) and 10 (0.00%), then four custom formats.
         const sheets = parseXlsx(
             xlsxFixture({
@@ -1308,7 +1301,7 @@ describe('Sheets xlsx conversion fidelity', () => {
         expect(byCoordOf(sheets[0]).get('0:0')?.ff).toBe('Source Serif 4');
     });
 
-    test('convert handles multi-sheet workbooks', async () => {
+    test('convert keeps every sheet of a workbook, in order, with its own cells', async () => {
         const sheets = parseXlsx(
             xlsxFixture({
                 sheets: [
@@ -1326,11 +1319,9 @@ describe('Sheets xlsx conversion fidelity', () => {
         expect(getVal(sheets[2])).toBe('Gamma');
     });
 
-    test('convert handles hyperlinks whose .text is a rich-text wrapper', async () => {
-        // Google Sheets-exported xlsx files emit hyperlinks where the .text is a CellRichTextValue
-        // rather than a plain string.
-        // Combined with wrapText=true, this used to crash the auto-fit-height path in
-        // from-xlsx.ts (`text.split('\n')` on an object).
+    test('convert keeps the runs of a wrapped link cell whose text is rich text', async () => {
+        // Google Sheets writes a link's text as rich text, not a plain string; wrapped, the cell keeps every run and
+        // the line break in them.
         const sheets = parseXlsx(
             xlsxFixture({
                 styles: styleSheet({ xfs: [WRAP] }),

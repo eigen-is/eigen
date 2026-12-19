@@ -38,8 +38,10 @@ import {
     drivePost,
     drivePut,
     driveUpload,
+    findOrFail,
     getTestContext,
     listVersions,
+    present,
     restoreVersion,
     setMaxUploadSizeMB,
     TEST_PNG_BYTES,
@@ -109,19 +111,15 @@ async function readDocJson(pathId: string): Promise<JSONContent> {
 async function docMediaPath(pathId: string, name: string): Promise<DrivePath> {
     const home = await getHome(ctx.alice.user.id);
     const { mount, path } = await home.drive.resolveFile(mountId, pathId);
-    const mediaFolder = await mount.getChildByName(path.id, 'media');
-    if (!mediaFolder) throw new Error('media folder missing');
-    const image = await mount.getChildByName(mediaFolder.id, name);
-    if (!image) throw new Error(`${name} missing from media/`);
-    return image;
+    const mediaFolder = present(await mount.getChildByName(path.id, 'media'), 'the media folder');
+    return present(await mount.getChildByName(mediaFolder.id, name), `${name} in media/`);
 }
 
 async function readDocMedia(pathId: string, name: string): Promise<Buffer> {
     const home = await getHome(ctx.alice.user.id);
     const { mount } = await home.drive.resolveFile(mountId, pathId);
     const image = await docMediaPath(pathId, name);
-    const file = await mount.readFile(image.id);
-    if (!file) throw new Error(`${name} unreadable`);
+    const file = present(await mount.readFile(image.id), `${name} readable`);
     return Buffer.from(await file.arrayBuffer());
 }
 
@@ -135,8 +133,7 @@ async function docImageName(pathId: string): Promise<string> {
 async function mediaNames(pathId: string): Promise<string[]> {
     const home = await getHome(ctx.alice.user.id);
     const { mount } = await home.drive.resolveFile(mountId, pathId);
-    const mediaFolder = await mount.getChildByName(pathId, 'media');
-    if (!mediaFolder) throw new Error('media folder missing');
+    const mediaFolder = present(await mount.getChildByName(pathId, 'media'), 'the media folder');
     return (await mount.listFolder(mediaFolder.id)).map((child) => child.name);
 }
 
@@ -235,8 +232,11 @@ describe('Eigendoc docx import/convert', () => {
         await assertJson(await importRequest(docPath.id, await buildGoldenDocx(altBytes)));
         expect(await readDocMedia(docPath.id, await docImageName(docPath.id))).toEqual(Buffer.from(altBytes));
 
-        const [beforeSecond] = (await versionNames(docPath.id)).filter((name) => !versions.includes(name));
-        if (!beforeSecond) throw new Error('the second import saved no version');
+        const beforeSecond = findOrFail(
+            await versionNames(docPath.id),
+            (name) => !versions.includes(name),
+            'the second import saved no version',
+        );
         await restoreVersion(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docPath.id, beforeSecond);
         expect(await docImageName(docPath.id)).toBe(first);
         expect(await readDocMedia(docPath.id, first)).toEqual(Buffer.from(TEST_PNG_BYTES));
@@ -355,8 +355,7 @@ describe('Eigendoc docx import/convert', () => {
             add: [{ id: ctx.bob.user.email, read: true, write: true }],
         });
 
-        const bob = await getUserById(ctx.bob.user.id);
-        if (!bob) throw new Error('bob missing');
+        const bob = present(await getUserById(ctx.bob.user.id), 'bob');
         const bobDrive = await getSharedDrive(ctx.alice.user.id, bob);
         const { path } = await bobDrive.resolveFile(mountId, docPath.id);
 
@@ -411,8 +410,7 @@ describe('Eigendoc docx import/convert', () => {
             add: [{ id: ctx.bob.user.email, read: true, write: true }],
         });
 
-        const bob = await getUserById(ctx.bob.user.id);
-        if (!bob) throw new Error('bob missing');
+        const bob = present(await getUserById(ctx.bob.user.id), 'bob');
         const bobDrive = await getSharedDrive(ctx.alice.user.id, bob);
         const { path } = await bobDrive.resolveFile(mountId, docPath.id);
 

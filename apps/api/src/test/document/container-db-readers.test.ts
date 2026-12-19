@@ -8,7 +8,7 @@ import type { Home } from '../../lib/home/home';
 import type { Mount } from '../../lib/mount';
 import { IDLE_CLOSE_MS } from '../../lib/mount/document-db';
 import type { TestContext } from '../setup';
-import { chatPost, driveGet, drivePost, getTestContext } from '../setup';
+import { chatPost, driveGet, drivePost, getTestContext, present } from '../setup';
 
 // A reader, such as the content reindex, holds a container's data.db only while it reads. Once it lets
 // go, the database closes after the idle window, unless an open collab document still holds it.
@@ -45,8 +45,7 @@ describe('container database readers', () => {
 
     async function dataDbOf(containerId: string): Promise<{ mount: Mount; path: DrivePath; dataDbId: string }> {
         const { mount, path } = await home.drive.resolveFile(mountId, containerId);
-        const dataDb = await mount.getChildByName(path.id, 'data.db');
-        if (!dataDb) throw new Error(`${path.name} has no data.db`);
+        const dataDb = present(await mount.getChildByName(path.id, 'data.db'), `${path.name}'s data.db`);
         return { mount, path, dataDbId: dataDb.id };
     }
 
