@@ -71,7 +71,7 @@ import {
     TEST_PNG_BYTES,
 } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
-import { countLoopTurns, findOrFail, longestLoopGap, present } from '../wait-test-helpers';
+import { countLoopTurns, findOrFail, present } from '../wait-test-helpers';
 
 const DOC_PROBE = 'pack-verify-probe';
 const EMPTY_DIR = 'home/eigen.mail/Maildir/.Empty/cur';
@@ -1164,7 +1164,6 @@ describe('verifyFolder', () => {
         rmSync(source);
 
         const turns = countLoopTurns();
-        const gap = longestLoopGap();
         const turnsAt: number[] = [];
         const startedAt = performance.now();
         try {
@@ -1173,7 +1172,6 @@ describe('verifyFolder', () => {
             });
         } finally {
             turns.stop();
-            gap.stop();
             rmSync(folder, { recursive: true, force: true });
         }
         const elapsed = performance.now() - startedAt;
@@ -1182,6 +1180,6 @@ describe('verifyFolder', () => {
             expect(turnsAt[index]).toBeGreaterThan(turnsAt[index - 1]);
         }
         // Relative, so a loaded machine fails nothing: no pause holds a large part of the whole run.
-        expect(Math.round(gap.read())).toBeLessThan(Math.round(elapsed / 2));
+        expect(Math.round(turns.longestGap())).toBeLessThan(Math.round(elapsed / 2));
     });
 });
