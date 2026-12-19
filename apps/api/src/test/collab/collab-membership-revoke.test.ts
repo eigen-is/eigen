@@ -11,7 +11,6 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { eq } from 'drizzle-orm';
 import * as decoding from 'lib0/decoding';
-import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { member, session as sessionTable, teamMember, user as userTable } from '../../../auth-schema';
@@ -21,6 +20,7 @@ import { getServerConfig } from '../../lib/config/server-config';
 import { Drive } from '../../lib/drive';
 import { SharedDrive } from '../../lib/drive/shared-drive';
 import { getHome } from '../../lib/home/get-home';
+import { syncFrame, syncUpdateMessage } from '../collab-test-helpers';
 import { waitFor } from '../fault-storage-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -455,13 +455,10 @@ describe('a session that ends closes the sockets it opened at the next tick', ()
 
 describe('a share that goes', () => {
     // A frame that sets one key, as an editor would.
-    function editFrame(key: string): Uint8Array {
+    function editFrame(key: string): Uint8Array<ArrayBuffer> {
         const edit = new Y.Doc();
         edit.getMap('probe').set(key, 'typed');
-        const encoder = encoding.createEncoder();
-        encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-        syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit));
-        return encoding.toUint8Array(encoder);
+        return syncUpdateMessage(edit);
     }
 
     // Nothing but the close tells the tab: the share may be back before the next tick, and a viewer keeps the socket.
@@ -477,7 +474,7 @@ describe('a share that goes', () => {
         const drive = (await getHome(owner.id)).drive;
         const document = await drive.getCollabDocument(mountId, docId);
         const probe = document.doc.getMap('probe');
-        shareeSocket.ws.send(new Uint8Array(editFrame('while shared')));
+        shareeSocket.ws.send(editFrame('while shared'));
         await waitFor(() => probe.has('while shared'), 5_000);
 
         await drive.updateACLDelta(
@@ -487,7 +484,7 @@ describe('a share that goes', () => {
         );
         const handled = spyOn(document, 'handleMessage');
         try {
-            shareeSocket.ws.send(new Uint8Array(editFrame('refused')));
+            shareeSocket.ws.send(editFrame('refused'));
             await eventually(
                 async () => (handled.mock.calls.length === 1 ? true : undefined),
                 'the edit to reach the document',
@@ -608,10 +605,7 @@ describe('an open that is still loading the document', () => {
 
     // A client's own step 1, which asks for the whole document in reply.
     function syncStep1Frame(): Uint8Array {
-        const encoder = encoding.createEncoder();
-        encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-        syncProtocol.writeSyncStep1(encoder, new Y.Doc());
-        return encoding.toUint8Array(encoder);
+        return syncFrame((encoder) => syncProtocol.writeSyncStep1(encoder, new Y.Doc()));
     }
 
     function contentFrames(socket: Socket): number[] {
@@ -649,15 +643,12 @@ describe('an open that is still loading the document', () => {
         const doc = await docNaming(owner, removed);
         const edit = new Y.Doc();
         edit.getMap('probe').set('edit', 'from the deleted user');
-        const encoder = encoding.createEncoder();
-        encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-        syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit));
 
         // The frame waits for the open, which ends before the close reaches the client. So once the socket is closed,
         // the frame was dropped or has gone on to the write check.
         const writeChecks = spyOn(SharedDrive.prototype, 'canWrite');
         try {
-            await revokeDuringLoad(removed, doc, encoding.toUint8Array(encoder), async () => {
+            await revokeDuringLoad(removed, doc, syncUpdateMessage(edit), async () => {
                 const res = await deleteUser(removed.id);
                 expect(res.status).toBe(200);
             });
@@ -728,10 +719,7 @@ describe('a frame whose handling throws', () => {
         try {
             const edit = new Y.Doc();
             edit.getMap('probe').set('edit', 'dropped');
-            const encoder = encoding.createEncoder();
-            encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-            syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit));
-            socket.ws.send(encoding.toUint8Array(encoder));
+            socket.ws.send(syncUpdateMessage(edit));
 
             expect(await socket.closed).toEqual({
                 code: COLLAB_STORAGE_UNAVAILABLE_CLOSE,

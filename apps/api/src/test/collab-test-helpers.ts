@@ -1,5 +1,5 @@
 // What tests share to drive a CollabDocument with no socket: a stand-in for a browser tab's WebSocket that records
-// every frame the document sends it and how it was closed, and the frame a tab sends for an edit. Collab, backup and
+// every frame the document sends it and how it was closed, and the frames a tab sends, such as an edit. Collab, backup and
 // drive tests hand both to a document they opened through the Home.
 
 import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
@@ -56,10 +56,15 @@ export function makeSpyConn(onSend?: () => void): SpyConn {
     return conn;
 }
 
-// The frame a tab sends for an edit: the whole of `doc` as one sync update.
-export function syncUpdateMessage(doc: Y.Doc): Uint8Array {
+// One sync-protocol frame, such as a step 1 or an update, on a plain ArrayBuffer, which is what WebSocket.send takes.
+export function syncFrame(write: (encoder: encoding.Encoder) => void): Uint8Array<ArrayBuffer> {
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-    syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
-    return encoding.toUint8Array(encoder);
+    write(encoder);
+    return new Uint8Array(encoding.toUint8Array(encoder));
+}
+
+// The frame a tab sends for an edit: the whole of `doc` as one sync update.
+export function syncUpdateMessage(doc: Y.Doc): Uint8Array<ArrayBuffer> {
+    return syncFrame((encoder) => syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc)));
 }

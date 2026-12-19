@@ -7,7 +7,6 @@ import { listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { loadBook } from '@workspace/sheet/engine';
 import * as decoding from 'lib0/decoding';
-import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { inputOp, workbookOf } from '../../../../../packages/sheet/src/test/book';
@@ -23,7 +22,7 @@ import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import { importIntoDocument } from '../../lib/import/import-document';
 import * as snapshot from '../../lib/versioning/snapshot';
-import { makeSpyConn } from '../collab-test-helpers';
+import { makeSpyConn, syncFrame } from '../collab-test-helpers';
 import { waitFor } from '../fault-storage-helpers';
 import { rowsXml, xlsxFixture } from '../fixtures/xlsx';
 import type { TestContext } from '../setup';
@@ -95,10 +94,7 @@ function socketEdit(doc: Y.Doc, batch: string): Uint8Array {
     Y.applyUpdate(client, Y.encodeStateAsUpdate(doc));
     const before = Y.encodeStateVector(client);
     batchLog(client).push([batch]);
-    const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-    syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(client, before));
-    return encoding.toUint8Array(encoder);
+    return syncFrame((encoder) => syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(client, before)));
 }
 
 // The message type of a frame a socket was sent and the number after it, which for a sync frame says its kind.
