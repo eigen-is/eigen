@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { RangeText } from '../../text';
 import {
     columnIndex,
     columnLabel,
@@ -7,6 +8,7 @@ import {
     GRID_ROWS,
     parseA1,
     parseA1Range,
+    parseRangeText,
     quoteSheetName,
     rangeToA1,
     sheetFinder,
@@ -96,6 +98,32 @@ describe('parseA1Range', () => {
     ])('%p is no cell or rectangle', (text) => {
         expect(parseA1Range(text)).toBeNull();
     });
+});
+
+describe('parseRangeText', () => {
+    const find = sheetFinder([
+        { id: 'd', name: 'Data' },
+        { id: 'q', name: "Q1 'plan' data" },
+    ]);
+
+    test.each<[string, RangeText]>([
+        ['B2', { rect: [1, 1, 1, 1] }],
+        ['$A$1:$A$3', { rect: [0, 0, 2, 0] }],
+        ['C3:A1', { rect: [0, 0, 2, 2] }],
+        ['Data!A:A', { sheet: 'd', rect: [0, 0, GRID_ROWS - 1, 0] }],
+        ['data!b2', { sheet: 'd', rect: [1, 1, 1, 1] }],
+        ["'Q1 ''plan'' data'!1:2", { sheet: 'q', rect: [0, 0, 1, GRID_COLUMNS - 1] }],
+        ['Gone!A1:A3', { missing: 'Gone', rect: [0, 0, 2, 0] }],
+    ])('%s', (text, expected) => {
+        expect(parseRangeText(text, find)).toEqual(expected);
+    });
+
+    test.each(['', '=A1', 'Named', 'A1+1', 'SUM(A1)', 'Data:Gone!A1', '[1]Data!A1', ' A1', 'A1 ', 'Data!'])(
+        '%p is no range',
+        (text) => {
+            expect(parseRangeText(text, find)).toBeNull();
+        },
+    );
 });
 
 describe('quoteSheetName', () => {
