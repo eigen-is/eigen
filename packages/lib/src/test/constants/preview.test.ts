@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { getBytesTextPreviewMode, getTextPreviewMode, isSearchableTextFile } from '../../constants/preview';
+import {
+    getBytesTextPreviewMode,
+    getTextPreviewMode,
+    isInlineEditable,
+    isSearchableTextFile,
+} from '../../constants/preview';
 
 describe('isSearchableTextFile', () => {
     test('plaintext + markdown + code are searchable', () => {
@@ -77,5 +82,21 @@ describe('getBytesTextPreviewMode', () => {
         expect(getBytesTextPreviewMode('text/calendar; method=REQUEST', 'invite.ics')).toBeNull();
         expect(getBytesTextPreviewMode('application/octet-stream', 'festival.ics')).toBeNull();
         expect(getTextPreviewMode('text/calendar', 'festival.ics')).toBeNull();
+    });
+});
+
+describe('isInlineEditable', () => {
+    test('a file with a text preview from its bytes, by mime or by name', () => {
+        expect(isInlineEditable('text/x-makefile', 'Makefile')).toBe(true);
+        expect(isInlineEditable('text/tab-separated-values', 'table.tsv')).toBe(true);
+        expect(isInlineEditable('application/octet-stream', 'script.ts')).toBe(true);
+        expect(isInlineEditable('', 'readme.md')).toBe(true);
+    });
+    test('not a binary, an Eigen document, or a contact, calendar or message stored as text', () => {
+        expect(isInlineEditable('image/png', 'photo.png')).toBe(false);
+        expect(isInlineEditable('application/eigenvector', 'plan.eigenvector')).toBe(false);
+        expect(isInlineEditable('text/plain', 'team.vcf')).toBe(false);
+        expect(isInlineEditable('text/plain', 'festival.ics')).toBe(false);
+        expect(isInlineEditable('text/plain', 'saved.eml')).toBe(false);
     });
 });

@@ -1,6 +1,6 @@
 # Inline File Editing in Drive
 
-> **TLDR:** Drive edits plain text files in place at `/drive/edit/:ownerId/:mountId/:pathId`, a Markdown file as well as a `.txt` or source code, all as raw text in one CodeMirror 6 editor. The server side is `apps/api/src/routes/editor.ts` over `apps/api/src/lib/drive/inline-edit.ts`, the client `apps/drive/src/components/editor/`. Not obvious from the code: a `.md` edits as text on purpose, saving is explicit with no auto-save, a save is guarded by the file's etag rather than a lock, and the client and the server decide editability from two different lists.
+> **TLDR:** Drive edits plain text files in place at `/drive/edit/:ownerId/:mountId/:pathId`, a Markdown file as well as a `.txt` or source code, all as raw text in one CodeMirror 6 editor. The server side is `apps/api/src/routes/editor.ts` over `apps/api/src/lib/drive/inline-edit.ts`, the client `apps/drive/src/components/editor/`. Not obvious from the code: a `.md` edits as text on purpose, saving is explicit with no auto-save, a save is guarded by the file's etag rather than a lock, and what is editable is exactly what has a text preview.
 
 A plain file is not an Eigen document. It has no Yjs document behind it ([COLLAB.md](COLLAB.md)), so two people editing it at once don't see each other's changes. The editor loads the whole file and writes the whole file back on save. The file lives in a mount like any upload ([STORAGE.md](STORAGE.md#a-mount-is-a-paths-table-over-one-of-three-backends)), the Drive ACL decides who may edit it ([ACL.md](ACL.md)), and a save counts against the mount's quota ([QUOTA.md](QUOTA.md)).
 
@@ -16,11 +16,9 @@ The view toolbar asks for the breadcrumb of the file itself, not of its folder, 
 
 Closing goes to the file's folder, unless the file heads its own chain: then the viewer can't read the folder, and the folder route would only show a request for access. The edit route reads the same breadcrumb query as the toolbar and goes to Shared with me instead.
 
-## Two lists decide what is editable
+## One list decides what is editable
 
-The client asks `isInlineEditable` (`packages/lib/src/types/file-kinds.ts`): a MIME list plus `INLINE_EDITABLE_EXTENSIONS`, which is the code preview's `CODE_EXTENSIONS` plus `.md`, `.markdown` and `.txt`. The server asks `getBytesTextPreviewMode` (`packages/lib/src/constants/preview.ts`), whether the preview has a text mode for the file. Both refuse a vCard, a calendar and a saved message (`.vcf`, `.ics`, `.eml`) whatever their mime, because those preview as cards, events and a message in their own viewers. The server refuses a file it has no mode for with a 400. It checks on save as well as on read, because otherwise a write collaborator could overwrite a binary, such as a container's `data.db`, with text.
-
-The server's list is the wider one, since it takes any `text/*` mime. Every file the client offers, the server accepts.
+A file is editable when the preview has a text mode for its bytes: `isInlineEditable` (`packages/lib/src/constants/preview.ts`) asks `getBytesTextPreviewMode`, so the editor opens exactly what previews as text. That is a Markdown, plain-text or code extension, or any `text/*` mime, so a `Makefile` or a `.tsv` opens in the editor too. A vCard, a calendar and a saved message (`.vcf`, `.ics`, `.eml`) are refused whatever their mime, because those preview as cards, events and a message in their own viewers. The client asks it to choose the edit route, and the server asks it on read and on save, answering 400 for a file it refuses. The save checks too, because otherwise a write collaborator could overwrite a binary, such as a container's `data.db`, with text.
 
 ## A read refuses bytes it can't round-trip
 

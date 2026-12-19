@@ -1,7 +1,9 @@
 // What kind of preview a file gets from its mime and name, such as a text mode or an image the browser decodes itself,
 // with the limits a preview keeps to. The API renders by it and every surface that offers a preview, such as Drive's
-// details and quick look, asks it first, so both sides agree on what has one.
+// details and quick look, asks it first, so both sides agree on what has one. Drive's inline editor opens what has a
+// text preview from its bytes.
 
+import type { DrivePath } from '../types/drive';
 import {
     DRIVE_MIME_DOC,
     DRIVE_MIME_SHEETS,
@@ -85,6 +87,15 @@ export function getBytesTextPreviewMode(mimeType: string, fileName: string): Byt
     if (CODE_MIMES.some((prefix) => mimeType.startsWith(prefix))) return 'code';
     if (CODE_EXTENSIONS.has(ext)) return 'code';
     return null;
+}
+
+export function isInlineEditable(mimeType: string, name: string): boolean {
+    return getBytesTextPreviewMode(mimeType, name) !== null;
+}
+
+// A binary file, such as an image or a PDF, opens in the preview lightbox instead.
+export function isOpenable(path: DrivePath): boolean {
+    return path.type !== 'file' || isInlineEditable(path.mimeType, path.name);
 }
 
 export function getTextPreviewMode(mimeType: string, fileName: string): TextPreviewMode | null {
