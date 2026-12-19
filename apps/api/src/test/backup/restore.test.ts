@@ -66,7 +66,7 @@ import { saveThumbnail } from '../../lib/shared/thumbnails';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { createHomeFaultMount, registerFaultMount, unregisterFaultMount } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
-import { rejectionOf } from '../rejection-test-helpers';
+import { refusal, rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -884,10 +884,10 @@ describe('Backup restoreHome', () => {
             rename(from, to);
         });
         try {
-            const failed = await rejectionOf(restoreHome(artifact, target.id, jobId));
+            const failed = await refusal(restoreHome(artifact, target.id, jobId));
             // A failure that is not an ApiError is the server's own.
-            expect(failed instanceof ApiError && failed.status).toBe(500);
-            expect(failed instanceof Error && failed.message).toContain('failed by the test');
+            expect(failed.status).toBe(500);
+            expect(failed.message).toContain('failed by the test');
         } finally {
             epochSpy.mockRestore();
             renameSpy.mockRestore();
@@ -918,13 +918,11 @@ describe('Backup restoreHome', () => {
             rename(from, to);
         });
         try {
-            const failed = await rejectionOf(
-                restoreHome(artifact, target.id, `restore-left-aside-${crypto.randomUUID()}`),
-            );
+            const failed = await refusal(restoreHome(artifact, target.id, `restore-left-aside-${crypto.randomUUID()}`));
             // The admin sees only the job's error, so it says why the home answers 503 and what puts it back. The
             // first failure's status stays, so a refusal is not reported as the server's fault.
-            expect(failed instanceof ApiError && failed.status).toBe(409);
-            expect(failed instanceof Error && failed.message).toBe(
+            expect(failed.status).toBe(409);
+            expect(failed.message).toBe(
                 'failed by the test, and the home could not be put back. The account is shut until Eigen restarts, which puts it back: run ./eigen stop, then ./eigen restart',
             );
         } finally {
@@ -2001,8 +1999,8 @@ describe('Backup restore of one home judges, then takes the home', () => {
         const jobId = `restore-room-${crypto.randomUUID()}`;
         const homeDir = join(getDataRoot(), 'home', user.id);
         try {
-            const refused = await rejectionOf(restoreHome(artifact, user.id, jobId));
-            expect(refused instanceof ApiError && refused.status).toBe(507);
+            const refused = await refusal(restoreHome(artifact, user.id, jobId));
+            expect(refused.status).toBe(507);
             expect(refused.message).toContain('has no room by the test');
         } finally {
             roomSpy.mockRestore();

@@ -3,7 +3,6 @@ import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
-import { ApiError } from '../../lib/core';
 import type { Drive } from '../../lib/drive/drive';
 import { getHome } from '../../lib/home';
 import { createMountConfig } from '../../lib/mount';
@@ -20,7 +19,7 @@ import {
     waitFor,
 } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
-import { rejectionOf } from '../rejection-test-helpers';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { collectSSE, findOrFail, getTestContext } from '../setup';
 
 // Drive.create over a FaultStorage mount: a provisioning failure must leave no container row, since a
@@ -111,14 +110,12 @@ describe('Drive.create is atomic under degraded storage', () => {
         const key = await mount.getStorageKey(dataDb.id);
 
         await fault.inner.delete(key);
-        const missing = await rejectionOf(mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async () => {}));
-        expect(missing instanceof ApiError && missing.status).toBe(410);
+        expect(await statusOf(mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async () => {}))).toBe(410);
 
         // A 0-byte object is the same refusal one layer down: ManagedDatabase's mustExist guard
         // must not open an empty working copy as a fresh database.
         await fault.inner.write(key, new Uint8Array(0));
-        const empty = await rejectionOf(mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async () => {}));
-        expect(empty instanceof ApiError && empty.status).toBe(503);
+        expect(await statusOf(mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async () => {}))).toBe(503);
     });
 
     test('a data.db file deleted from a local mount 410s on open', async () => {
@@ -137,8 +134,7 @@ describe('Drive.create is atomic under degraded storage', () => {
             await settleContainer(localMount, doc.id);
 
             rmSync(join(localMount.dataDir, await localMount.getStorageKey(dataDb.id)));
-            const missing = await rejectionOf(localMount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async () => {}));
-            expect(missing instanceof ApiError && missing.status).toBe(410);
+            expect(await statusOf(localMount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async () => {}))).toBe(410);
         } finally {
             await localMount.deletePath(doc.id);
         }

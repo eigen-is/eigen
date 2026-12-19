@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, readdirSync } from 'node:fs';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { ApiError, StaleWriteError } from '../../lib/core/errors';
+import { StaleWriteError } from '../../lib/core/errors';
 import * as aclPropagation from '../../lib/drive/acl-propagation';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
@@ -10,7 +10,7 @@ import * as thumbnails from '../../lib/shared/thumbnails';
 import type { User } from '../../lib/user';
 import { getUserById } from '../../lib/user';
 import * as references from '../../lib/user/references';
-import { rejectionOf } from '../rejection-test-helpers';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // A change that has landed in the tree stays a success when the work after it fails, such as
@@ -78,12 +78,11 @@ describe('a change that has landed', () => {
             return committed;
         });
         try {
-            const result = await rejectionOf(
-                home.drive.writeFileContent(mount.id, file.id, new Blob(['two']).stream(), { user: alice }),
-            );
-
-            expect(result).toBeInstanceOf(ApiError);
-            expect(result instanceof ApiError && result.status).toBe(404);
+            expect(
+                await statusOf(
+                    home.drive.writeFileContent(mount.id, file.id, new Blob(['two']).stream(), { user: alice }),
+                ),
+            ).toBe(404);
             expect(await settledTempFiles()).toEqual(before);
         } finally {
             write.mockRestore();

@@ -5,7 +5,6 @@ import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
-import { ApiError } from '../../lib/core';
 import { getTeamMemberIds } from '../../lib/team/team';
 import { getUserByEmail } from '../../lib/user';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
@@ -20,16 +19,11 @@ import {
 } from '../../lib/user/references';
 import type { LyingReference } from '../lying-references';
 import { lyingReferences } from '../lying-references';
-import { rejectionOf } from '../rejection-test-helpers';
+import { refusal, rejectionOf, statusOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { createTeam, createTestGuest, createTestUser, freshUser, getTestContext } from '../setup';
 
 const NO_ACCOUNT = 'No account with this address yet. Ask an admin to create it, or share with a team.';
-
-async function statusOf(promise: Promise<unknown>): Promise<number | undefined> {
-    const error = await rejectionOf(promise);
-    return error instanceof ApiError ? error.status : undefined;
-}
 
 function ids(users: readonly { id: string }[]): string[] {
     return users.map((user) => user.id).sort();
@@ -66,9 +60,10 @@ describe('references', () => {
         });
 
         test('refuses an own-domain address with no member, and says what to do', async () => {
-            const error = await rejectionOf(acceptReference(`nobody-${crypto.randomUUID()}@test.eigen.is`, ['person']));
-            expect(error instanceof ApiError && error.status).toBe(400);
-            expect(error.message).toBe(NO_ACCOUNT);
+            expect(await refusal(acceptReference(`nobody-${crypto.randomUUID()}@test.eigen.is`, ['person']))).toEqual({
+                status: 400,
+                message: NO_ACCOUNT,
+            });
         });
 
         test("refuses a former member's address", async () => {
@@ -76,9 +71,10 @@ describe('references', () => {
         });
 
         test('refuses a role address with a sentence of its own', async () => {
-            const error = await rejectionOf(acceptReference('postmaster@test.eigen.is', ['person']));
-            expect(error instanceof ApiError && error.status).toBe(400);
-            expect(error.message).toBe("This address is reserved for mail and can't be shared with.");
+            expect(await refusal(acceptReference('postmaster@test.eigen.is', ['person']))).toEqual({
+                status: 400,
+                message: "This address is reserved for mail and can't be shared with.",
+            });
         });
 
         test("refuses a team's address with a sentence of its own", async () => {
@@ -86,9 +82,10 @@ describe('references', () => {
             const teamId = getPublicConfig().defaultTeamId ?? '';
             getAuthDrizzleDb().delete(mailAddress).where(eq(mailAddress.teamId, teamId)).run();
             getAuthDrizzleDb().insert(mailAddress).values({ address, teamId }).run();
-            const error = await rejectionOf(acceptReference(address.toUpperCase(), ['person', 'team', 'email']));
-            expect(error instanceof ApiError && error.status).toBe(400);
-            expect(error.message).toBe("This is a team's address. Pick the team or its members instead.");
+            expect(await refusal(acceptReference(address.toUpperCase(), ['person', 'team', 'email']))).toEqual({
+                status: 400,
+                message: "This is a team's address. Pick the team or its members instead.",
+            });
         });
 
         test('gives an outside address in lower case', async () => {

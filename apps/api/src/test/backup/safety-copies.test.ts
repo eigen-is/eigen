@@ -26,7 +26,6 @@ import { restoreHome, restoreSafetyCopy } from '../../lib/backup/restore';
 import { deleteSafetyCopy, listSafetyCopies } from '../../lib/backup/safety-copy';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
 import { updateServerSettings } from '../../lib/config/server-settings';
-import { ApiError } from '../../lib/core';
 import { getDataEpoch } from '../../lib/home/data-epoch';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import * as mountHelpers from '../../lib/mount/helpers';
@@ -43,7 +42,7 @@ import {
     settlesWithin,
     unregisterFaultMount,
 } from '../fault-storage-helpers';
-import { rejectionOf } from '../rejection-test-helpers';
+import { refusal, rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
 import {
     assertJson,
@@ -532,11 +531,9 @@ describe('Backup restore of a safety copy that does not survive its checks', () 
             expect(existsSync(copyDir)).toBe(false);
 
             renameSync(aside, copyDir);
-            const refused = await rejectionOf(
-                restoreSafetyCopy(userId, copy, `safety-rollback-gone-${crypto.randomUUID()}`),
-            );
-            expect(refused instanceof ApiError && refused.status).toBe(404);
-            expect(refused.message).toBe(`${userId} no longer exists`);
+            expect(
+                await refusal(restoreSafetyCopy(userId, copy, `safety-rollback-gone-${crypto.randomUUID()}`)),
+            ).toEqual({ status: 404, message: `${userId} no longer exists` });
             expect(existsSync(copyDir)).toBe(true);
         } finally {
             rmSync(aside, { recursive: true, force: true });
