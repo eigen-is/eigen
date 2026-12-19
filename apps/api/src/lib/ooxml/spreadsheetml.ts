@@ -1,7 +1,7 @@
 // Excel's vocabulary, one source for the xlsx writer that writes it and the xlsx reader that recognizes it: content
 // types, the date systems, column widths in pixels, Excel's limits, sheet names repaired to its rule, number formats,
-// the _xHHHH_ escapes, and the names of conditional formats and data validations. The OOXML every format shares sits
-// in its own module, and a formula's own dialect in the formula package.
+// the _xHHHH_ escapes, and the names of conditional formats. The OOXML every format shares sits in its own module,
+// and a formula's own dialect in the formula package.
 
 import { sheetNameKey } from '@workspace/formula/text';
 import type { EigenFont } from '@workspace/lib/constants/fonts';

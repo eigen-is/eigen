@@ -47,8 +47,7 @@ type RulesContext = {
     charge(cells: number, text: number): void;
     // Called with each reference of a sqref before it is parsed, whatever it emits; throws past the budget.
     chargeElements(count: number): void;
-    // Counts a rule left out: a conditional format or a validation the engine has no rule for, a conditional format
-    // over no range of the grid, or a rule over more ranges than a rule may hold or past the rules a sheet may hold.
+    // Counts a rule left out, such as one the engine has no rule for or one past the rules a sheet may hold.
     lost: Lost;
     // A sheet by the name the file writes, which a list's source names.
     findSheet: SheetFinder;
@@ -132,17 +131,18 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
         }
     }
     // In Excel the lowest priority number wins a property two rules set, and in the engine the last rule does, so
-    // the rules come highest number first. Past the rules a sheet may hold, the ones Excel ranks lowest go.
+    // the rules come highest number first. Past the rules a sheet may hold, the ones Excel ranks lowest go, and a rule
+    // the book would refuse is left out, as a peer's is.
     formats.sort((a, b) => b.priority - a.priority);
     const conditionalFormat: NonNullable<Rules['conditionalFormat']> = {};
     for (const [i, { ranges, format }] of formats.entries()) {
-        if (i < formats.length - MAX_CONDITIONAL_FORMATS) context.lost('conditional-formats-dropped');
-        else
-            conditionalFormat[`${context.id}/format-${i + 1}`] = {
-                ...format,
-                ranges,
-                order: nextRuleOrder(conditionalFormat),
-            };
+        const record =
+            i < formats.length - MAX_CONDITIONAL_FORMATS
+                ? undefined
+                : { ...format, ranges, order: nextRuleOrder(conditionalFormat) };
+        if (record && isWholeRecord('conditionalFormat', record))
+            conditionalFormat[`${context.id}/format-${i + 1}`] = record;
+        else context.lost('conditional-formats-dropped');
     }
 
     const validationLists = [

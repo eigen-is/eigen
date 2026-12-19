@@ -4,7 +4,6 @@
 // other way around, so the backend can import them without React.
 
 import type { ChartLook, ChartSpecPartKey } from '../types/chart';
-import type { CellAttrs, SheetRef } from './ops';
 
 export type CellStyle = {
     bl?: number;
@@ -46,6 +45,10 @@ export type Cell = CellStyle & {
     commentCardIds?: string[];
 };
 
+export type Rect = readonly [top: number, left: number, bottom: number, right: number];
+// Cells on a sheet named by its id, as a drop-down's source and a link to a range hold them, so a rename keeps them.
+export type SheetRef = { sheet: string; rect: Rect };
+
 // A link belongs to its cell, so whatever moves the cell moves it. A sheet is named by its id, so a rename keeps it.
 export type CellLink =
     | { type: 'webpage'; address: string }
@@ -66,6 +69,21 @@ type CellWithRowAndCol = {
 export type SingleRange = { row: number[]; column: number[] };
 
 export type BorderSide = { style: number; color: string };
+export type RunStyle = { bl?: 1; it?: 1; ff?: number | string; fs?: number; fc?: string; cl?: 1; un?: 1 };
+// A cell's look as an op and a snapshot carry it.
+export type CellAttrs = RunStyle & {
+    fa?: string;
+    ht?: number;
+    vt?: number;
+    tb?: string;
+    bg?: string;
+    rt?: number | 'vertical';
+    bdt?: BorderSide;
+    bdb?: BorderSide;
+    bdl?: BorderSide;
+    bdr?: BorderSide;
+    bdd?: BorderSide;
+};
 // A border belongs to the cell it was drawn on and is never mirrored onto the neighbor across the edge. `s` is the
 // diagonal slash from top left to bottom right, xlsx's diagonalDown.
 export type CellBorderSides = {
@@ -128,20 +146,9 @@ export type SheetImage = SheetFloatingObject & { mediaName: string };
 // look is a canvas chart's own fields, each written apart and read through readChartLook.
 export type SheetChart = SheetFloatingObject & Partial<ChartLook> & Record<ChartSpecPartKey, string>;
 
-// The comparisons a number, length or date rule makes, in the conditional formats' words, which OOXML uses too.
-export type ValueCondition = Extract<
-    ConditionalFormatConditionName,
-    | 'between'
-    | 'notBetween'
-    | 'equal'
-    | 'notEqual'
-    | 'greaterThan'
-    | 'greaterThanOrEqual'
-    | 'lessThan'
-    | 'lessThanOrEqual'
->;
-// How many values each comparison takes.
-export const VALUE_COUNT: { readonly [C in ValueCondition]: 1 | 2 } = {
+// How many values each comparison of a number, length or date rule takes, in the conditional formats' words, which
+// OOXML uses too.
+export const VALUE_COUNT = {
     between: 2,
     notBetween: 2,
     equal: 1,
@@ -150,13 +157,12 @@ export const VALUE_COUNT: { readonly [C in ValueCondition]: 1 | 2 } = {
     greaterThanOrEqual: 1,
     lessThan: 1,
     lessThanOrEqual: 1,
-};
+} as const satisfies { readonly [C in ConditionalFormatConditionName]?: 1 | 2 };
+export type ValueCondition = keyof typeof VALUE_COUNT;
 type RuleValues = [number] | [number, number];
 export type ListOption = { text: string; color?: string };
 
-// A data-validation rule, such as a list or a number check, which a sheet holds over its ranges. A list holds its
-// options or the cells they come from, null once those cells are gone. A date is a day serial. `help` is the prompt a
-// selected cell shows, the built-in one when empty, and `reject` refuses a value that fails.
+// A list's source turns null once its cells are deleted, and a date rule's values are day serials.
 export type DataValidationRule = { help?: string; reject?: 1 } & (
     | { type: 'list'; options: ListOption[]; several?: 1 }
     | { type: 'list'; source: SheetRef | null; several?: 1 }
@@ -206,26 +212,29 @@ export type ConditionalFormatConditionName =
 // What a highlight rule gives the cells it styles, in a cell's look keys.
 export type RuleLook = Pick<CellAttrs, 'fc' | 'bg' | 'bl' | 'it' | 'un' | 'cl'>;
 // Where a scale's color stands: the lowest or highest value, a number, a percent of the way from the lowest to the
-// highest, or a percentile of the values.
+// highest, or a percentile of the values. A scale lists its stops lowest first.
 export type ScaleStop = {
     color: string;
     at: 'min' | 'max' | { number: number } | { percent: number } | { percentile: number };
 };
 
-type DataBarRule = RangeRule & { type: 'dataBar'; color: string };
-type ColorGradationRule = RangeRule & { type: 'colorGradation'; stops: ScaleStop[] };
-export type DefaultConditionalFormatRule = RangeRule & {
-    type: 'default';
-    look: RuleLook;
-    stop?: 1;
-    conditionName: ConditionalFormatConditionName;
-    conditionRange?: SingleRange[];
-    conditionValue: (string | number)[];
-};
+// What a conditional format does to the cells of its ranges. `stop` keeps the rules before it in order from styling a
+// cell it styles.
+export type ConditionalFormat =
+    | { type: 'dataBar'; color: string }
+    | { type: 'colorGradation'; stops: ScaleStop[] }
+    | {
+          type: 'default';
+          look: RuleLook;
+          stop?: 1;
+          conditionName: ConditionalFormatConditionName;
+          conditionValue: (string | number)[];
+      };
 
 // A conditional-format rule over its ranges, stored under an id in `Sheet.conditionalFormats`. The rules apply first
 // to last in order, so the last rule's look wins a cell.
-export type ConditionalFormatRule = DataBarRule | ColorGradationRule | DefaultConditionalFormatRule;
+export type ConditionalFormatRule = RangeRule & ConditionalFormat;
+export type DefaultConditionalFormatRule = Extract<ConditionalFormatRule, { type: 'default' }>;
 
 export type Sheet = {
     name: string;

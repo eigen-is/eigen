@@ -3,7 +3,7 @@
 // the blocks an op names, and the op validators of a batch's runs and a sheet's merges, so both read one rule.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
-import type { Rect } from './ops';
+import type { Rect } from './types';
 
 // Up to this many rectangles in a list, or on one side of two, testing pair by pair is cheaper than a sweep.
 const PAIRWISE_MOST = 32;

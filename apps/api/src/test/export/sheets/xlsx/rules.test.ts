@@ -26,10 +26,7 @@ import { gridContext } from '../../../fixtures/xlsx';
 const rectOf = ({ row, column }: SingleRange): Rect => [row[0], column[0], row[1], column[1]];
 
 function formatRecord(rule: ConditionalFormatRule): ConditionalFormatRecord {
-    const ranges = rule.ranges.map(rectOf);
-    if (rule.type !== 'default') return { ...rule, ranges };
-    const { conditionRange: _, ...kept } = rule;
-    return { ...kept, ranges };
+    return { ...rule, ranges: rule.ranges.map(rectOf) };
 }
 
 const OTHER: SheetSpec = { id: 's2', name: "Q1 'plan' data" };
@@ -92,7 +89,6 @@ const condition = (
     ranges,
     look,
     conditionName,
-    conditionRange: [],
     conditionValue,
 });
 
@@ -600,6 +596,7 @@ describe('a data validation', () => {
                 ...validationsByCell({
                     '3_0': list('x'.repeat(256)),
                     '4_0': { type: 'text', match: 'contains', text: 'x'.repeat(256) },
+                    '5_0': list('Smith, J', 'Jones'),
                     '7_0': list('x'.repeat(255)),
                     '8_0': { type: 'number', condition: 'equal', values: [3], help: 'p'.repeat(300) },
                 }),
@@ -612,7 +609,7 @@ describe('a data validation', () => {
         });
         expect(sqrefs(xml)).toEqual([['A8'], ['A9']]);
         expect(xml).toContain(` prompt="${'p'.repeat(255)}"`);
-        expect(lost).toEqual([...Array(3).fill('validations-dropped'), 'validation-prompts-cut']);
+        expect(lost).toEqual([...Array(4).fill('validations-dropped'), 'validation-prompts-cut']);
     });
 
     test("a prompt is cut before a surrogate pair's halves, never between them", async () => {

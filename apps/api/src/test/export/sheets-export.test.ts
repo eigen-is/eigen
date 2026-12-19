@@ -127,10 +127,7 @@ function rectOf(row: number[], column: number[]): Rect {
 type FormatList = Parameters<typeof formatsOf>[0];
 
 function formatRecord(rule: ConditionalFormatRule): ConditionalFormatRecord {
-    const ranges = rule.ranges.map(({ row, column }) => rectOf(row, column));
-    if (rule.type !== 'default') return { ...rule, ranges };
-    const { conditionRange: _, ...kept } = rule;
-    return { ...kept, ranges };
+    return { ...rule, ranges: rule.ranges.map(({ row, column }) => rectOf(row, column)) };
 }
 
 // The rules first to last as a sheet's records, under the ids f1, f2 and on.
@@ -540,7 +537,6 @@ describe('Sheets xlsx export — conditional formatting', () => {
                 ranges: [{ row: [0, 4], column: [1, 1] }],
                 look: { bg: '#00FF00' },
                 conditionName: 'lessThanOrEqual',
-                conditionRange: [],
                 conditionValue: ['0.05'],
             },
             {
@@ -548,7 +544,6 @@ describe('Sheets xlsx export — conditional formatting', () => {
                 ranges: [{ row: [0, 4], column: [1, 1] }],
                 look: { fc: '#FFFFFF', bg: '#FF0000' },
                 conditionName: 'greaterThan',
-                conditionRange: [],
                 conditionValue: ['10'],
             },
         ];
@@ -572,7 +567,6 @@ describe('Sheets xlsx export — conditional formatting', () => {
                 ranges: [{ row: [0, 3], column: [0, 0] }],
                 look: { bg: '#112233' },
                 conditionName: 'between',
-                conditionRange: [],
                 conditionValue: ['2', '5'],
             },
             {
@@ -580,7 +574,6 @@ describe('Sheets xlsx export — conditional formatting', () => {
                 ranges: [{ row: [0, 3], column: [0, 0] }],
                 look: { fc: '#AA0000' },
                 conditionName: 'notEqual',
-                conditionRange: [],
                 conditionValue: ['say "hi"'],
             },
             {
@@ -591,7 +584,6 @@ describe('Sheets xlsx export — conditional formatting', () => {
                 ],
                 look: { fc: '#0000FF' },
                 conditionName: 'textContains',
-                conditionRange: [],
                 conditionValue: ['say "hi"'],
             },
         ];
@@ -618,7 +610,6 @@ describe('Sheets xlsx export — conditional formatting', () => {
             ranges: [{ row: [0, 0], column: [0, 0] }],
             look: { fc: '#AA0000' },
             conditionName: 'equal' as const,
-            conditionRange: [],
         };
         const digits = bookOf(cfSheet([{ ...rule, conditionValue: [`${'1'.repeat(100_000)}x`] }], {}));
         const letters = bookOf(cfSheet([{ ...rule, conditionValue: ['x'.repeat(100_000)] }], {}));
@@ -702,7 +693,6 @@ describe('Sheets xlsx export — conditional formatting', () => {
                 ],
                 look: { fc: '#0000FF' },
                 conditionName: 'formula',
-                conditionRange: [],
                 conditionValue: ['=LEN(RC)>2'],
             },
         ];
@@ -732,7 +722,6 @@ describe('Sheets xlsx export — conditional formatting', () => {
             ranges: [{ row: [0, 9], column: [0, 0] }],
             look: { bg: '#FFEE00' },
             conditionName,
-            conditionRange: [],
             conditionValue: [...conditionValue],
         }));
         const book = bookOf(cfSheet(rules, { A1: 5 }));
@@ -789,7 +778,6 @@ describe('Sheets xlsx export — conditional formatting', () => {
                 ranges: [{ row: [0, 4], column: [0, 0] }],
                 look: { bg: '#CCCCCC' },
                 conditionName: 'occurrenceDate',
-                conditionRange: [],
                 conditionValue: ['2024-01-01'],
             },
             {
@@ -797,7 +785,6 @@ describe('Sheets xlsx export — conditional formatting', () => {
                 ranges: [{ row: [0, 4], column: [0, 0] }],
                 look: { fc: '#00AA00' },
                 conditionName: 'equal',
-                conditionRange: [],
                 conditionValue: ['1'],
             },
         ];
@@ -821,7 +808,6 @@ describe('Sheets xlsx export — conditional formatting', () => {
                 ranges: [{ row: [0, 4], column: [0, 0] }], // A1:A5
                 look: { bg: '#FFDD00' },
                 conditionName: 'duplicateValue',
-                conditionRange: [],
                 conditionValue: ['0'], // duplicates
             },
             {
@@ -829,7 +815,6 @@ describe('Sheets xlsx export — conditional formatting', () => {
                 ranges: [{ row: [1, 3], column: [2, 2] }], // C2:C4
                 look: { fc: '#AA0000' },
                 conditionName: 'duplicateValue',
-                conditionRange: [],
                 conditionValue: ['1'], // uniques
             },
         ];
@@ -855,7 +840,6 @@ describe('Sheets xlsx export — conditional formatting', () => {
                 ],
                 look,
                 conditionName: 'duplicateValue',
-                conditionRange: [],
                 conditionValue: ['0'],
             },
         ];
@@ -1368,7 +1352,6 @@ describe('Sheets xlsx export — colors', () => {
                 ranges: [{ row: [0, 0], column: [0, 0] }],
                 look: { fc: 'rgb(170, 0, 0)', bg: '#0f0' },
                 conditionName: 'greaterThan',
-                conditionRange: [],
                 conditionValue: ['0'],
             },
             { type: 'dataBar', ranges: [{ row: [0, 0], column: [2, 2] }], color: '#63c' },
