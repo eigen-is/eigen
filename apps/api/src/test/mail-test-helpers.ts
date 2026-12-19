@@ -17,7 +17,7 @@ import { getMailIDfromFileName, maildirFolder } from '../lib/mail/mailutils';
 import type { OutboundMail } from '../lib/mailer/mailer';
 import * as mailer from '../lib/mailer/mailer';
 import type { SSECollector } from './setup';
-import { assertJson, authedRequest } from './setup';
+import { assertJson, sendJson } from './setup';
 import { TEST_DATA_DIR } from './test-env';
 import { findOrFail } from './wait-test-helpers';
 
@@ -47,11 +47,11 @@ export function fileNameOf(userId: string, mailbox: string, id: string): string 
 // The message routes that take a list of ids, for a test that changes one message or a few. Each answers the ids it
 // changed.
 export function moveMessages(token: string, ownerId: string, ids: string[], mailbox: string) {
-    return sendMessageIds(token, `/mail/${ownerId}/message/move`, 'PUT', { ids, mailbox });
+    return sendJson(token, 'PUT', `/mail/${ownerId}/message/move`, { ids, mailbox });
 }
 
 export function deleteMessages(token: string, ownerId: string, ids: string[]) {
-    return sendMessageIds(token, `/mail/${ownerId}/message/delete`, 'POST', { ids });
+    return sendJson(token, 'POST', `/mail/${ownerId}/message/delete`, { ids });
 }
 
 export function setMessageFlags(
@@ -60,15 +60,7 @@ export function setMessageFlags(
     ids: string[],
     flags: { read?: boolean; flagged?: boolean },
 ) {
-    return sendMessageIds(token, `/mail/${ownerId}/message/flags`, 'PUT', { ids, ...flags });
-}
-
-function sendMessageIds(token: string, path: string, method: string, body: object): Promise<Response> {
-    return authedRequest(token, path, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
+    return sendJson(token, 'PUT', `/mail/${ownerId}/message/flags`, { ids, ...flags });
 }
 
 // The rows of a mailbox list page as the route answers it.
