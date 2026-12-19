@@ -57,7 +57,7 @@ describe('getHome teardown race', () => {
         });
 
         // The gate, not these turns, keeps getHome parked: a getHome that did not wait for the close would answer in them.
-        await eventually(async () => closeCalled || undefined, 'getHome to call the close');
+        await eventually(async () => closeCalled, 'getHome to call the close');
         for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
         expect(closeResolved).toBe(false);
         // The fix: getHome must NOT have installed/returned a replacement while close() is pending.

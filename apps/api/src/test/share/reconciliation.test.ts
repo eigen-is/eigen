@@ -331,7 +331,7 @@ describe('share reconciliation', () => {
                 pulled = true;
             });
             // The delivery to the slow newcomer stays held until the pull is done, so a pull that waited for it fails.
-            await eventually(async () => pulled || undefined, 'the pull while the delivery is held');
+            await eventually(async () => pulled, 'the pull while the delivery is held');
             await pulling;
         } finally {
             gate.resolve();

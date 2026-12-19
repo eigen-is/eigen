@@ -638,7 +638,7 @@ describe('Mail', () => {
                 expect(signal?.aborted).toBe(false);
                 reader.abort();
                 expect((await rejectionOf(response)).name).toBe('AbortError');
-                await eventually(async () => signal?.aborted || undefined, 'the request to be aborted on the server');
+                await eventually(async () => signal?.aborted, 'the request to be aborted on the server');
             } finally {
                 run.mockRestore();
                 await stopListening();

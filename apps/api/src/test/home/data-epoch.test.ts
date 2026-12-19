@@ -61,7 +61,7 @@ describe('Data epoch', () => {
         const before = { a: getDataEpoch('user_a'), b: getDataEpoch('user_b') };
         // A first start writes the server's own stamp without waiting for it; a restart reads what it wrote.
         await eventually(
-            async () => existsSync(getServerDataPath(SERVER_RUNTIME_FILES.epoch)) || undefined,
+            async () => existsSync(getServerDataPath(SERVER_RUNTIME_FILES.epoch)),
             "the server's stamp on disk",
         );
         const { getDataEpoch: afterRestart } = await startProcess();

@@ -494,10 +494,7 @@ describe('a share that goes', () => {
         const handled = spyOn(document, 'handleMessage');
         try {
             shareeSocket.ws.send(editFrame('refused'));
-            await eventually(
-                async () => (handled.mock.calls.length === 1 ? true : undefined),
-                'the edit to reach the document',
-            );
+            await eventually(async () => handled.mock.calls.length === 1, 'the edit to reach the document');
             await handled.mock.results[0]?.value;
         } finally {
             handled.mockRestore();

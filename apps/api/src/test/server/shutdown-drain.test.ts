@@ -56,13 +56,13 @@ describe.skipIf(!runSlow)('a graceful shutdown', () => {
         // The handler is streaming into its temp file, so the request is past routing and holds its home.
         const tempFiles = new Bun.Glob(`home/${admin.id}/**/${mountId}/tmp/*`);
         await eventually(
-            async () => (await Array.fromAsync(tempFiles.scan({ cwd: dataRoot }))).length > 0 || undefined,
+            async () => (await Array.fromAsync(tempFiles.scan({ cwd: dataRoot }))).length > 0,
             'the upload temp file',
             10_000,
         );
 
         api.proc.kill('SIGTERM');
-        await eventually(async () => api.log().includes('SIGTERM received') || undefined, 'the SIGTERM line', 10_000);
+        await eventually(async () => api.log().includes('SIGTERM received'), 'the SIGTERM line', 10_000);
         writer.write(encoder.encode(`\r\n--${BOUNDARY}--\r\n`));
         writer.close();
 

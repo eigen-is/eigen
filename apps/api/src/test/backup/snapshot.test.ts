@@ -601,7 +601,7 @@ describe('Backup snapshotHome under contention', () => {
         });
         try {
             await eventually(
-                async () => lockCalls.mock.calls.some(([pathId]) => pathId === doc.id) || undefined,
+                async () => lockCalls.mock.calls.some(([pathId]) => pathId === doc.id),
                 'the snapshot to wait on the held container lock',
             );
         } finally {

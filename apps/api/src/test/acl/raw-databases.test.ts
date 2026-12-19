@@ -106,7 +106,7 @@ async function aliceEdits(docId: string, change: (doc: Y.Doc) => void): Promise<
     });
     change(doc);
     const held = () => server.getText('probe').toString() === doc.getText('probe').toString();
-    await eventually(async () => (held() ? true : undefined), "the server's document to hold Alice's edit");
+    await eventually(async () => held(), "the server's document to hold Alice's edit");
 }
 
 beforeAll(async () => {

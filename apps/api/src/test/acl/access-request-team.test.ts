@@ -134,7 +134,7 @@ describe('An access request on a team drive', () => {
         );
         await requestAccess(doc.id, ctx.bob.user);
 
-        await eventually(async () => (to(ctx.alice.user.email).length === 2 ? true : undefined), "Alice's retry");
+        await eventually(async () => to(ctx.alice.user.email).length === 2, "Alice's retry");
         expect(to(ctx.charlie.user.email)).toHaveLength(1);
         spy.mockRestore();
     });

@@ -757,7 +757,7 @@ describe('DocumentTransformRunner with two children and a spare', () => {
         runner.keepSpare();
         child(0)?.kill('SIGKILL');
         const ended = () => warn.mock.calls.some(([line]) => String(line).includes('spare child ended'));
-        await eventually(async () => ended() || undefined, 'the runner to see its spare end');
+        await eventually(async () => ended(), 'the runner to see its spare end');
         expect(child(1)).toBeUndefined();
 
         expect((await runner.run(makeRequest(), PREVIEW_OPTIONS)).ok).toBe(true);

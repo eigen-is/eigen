@@ -103,7 +103,7 @@ describe('Changing a team mount', () => {
             expect(objectCount(backings[0])).toBeGreaterThanOrEqual(inA);
             const inB = objectCount(backings[1]);
             await upload(ownerId, mount.id, 'after.png');
-            await eventually(async () => (objectCount(backings[1]) > inB ? true : undefined), 'the upload to B');
+            await eventually(async () => objectCount(backings[1]) > inB, 'the upload to B');
         } finally {
             check.mockRestore();
         }

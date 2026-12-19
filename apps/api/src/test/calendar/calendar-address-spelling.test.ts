@@ -202,7 +202,7 @@ describe('a member on an international domain', () => {
                 body: JSON.stringify({ status: 'accepted' }),
             });
             expect(answered.status).toBe(200);
-            await eventually(async () => (await statusHeld()) === 'accepted' || undefined, 'the answer to arrive');
+            await eventually(async () => (await statusHeld()) === 'accepted', 'the answer to arrive');
 
             const reply = vevent(uid, `ATTENDEE;PARTSTAT=DECLINED:mailto:${spelling}`);
             await deliver('REPLY', mia.email, DOMAIN, reply);
@@ -361,7 +361,7 @@ describe("a phone's event", () => {
         expect((await write('PUT', `/${event.id}`, { ...restated, title: 'Renamed' })).status).toBe(200);
         expect((await eventsOf(uid))[0].title).toBe('Renamed');
         expect(await peopleLines(uid)).toEqual(lines);
-        await eventually(async () => subjects('Renamed').length === guests.length || undefined, 'the updates');
+        await eventually(async () => subjects('Renamed').length === guests.length, 'the updates');
         expect(sent.mock.calls.map(([mail]) => mail.subject)).toEqual(guests.map(() => 'Updated invitation: Renamed'));
     });
 

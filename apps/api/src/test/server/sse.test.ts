@@ -496,7 +496,7 @@ describe('SSE', () => {
                 for (let read = await firstStream.read(); !read.done; read = await firstStream.read())
                     if (String(read.value).includes('home:data-epochs')) resent = true;
             })();
-            expect(await eventually(async () => resent || undefined, 'the data epochs of the keepalive')).toBe(true);
+            expect(await eventually(async () => resent, 'the data epochs of the keepalive')).toBe(true);
             await firstStream.cancel();
             await secondStream.cancel();
         });
@@ -524,7 +524,7 @@ async function ends(reader: ReadableStreamDefaultReader<unknown>): Promise<boole
         while (!(await reader.read()).done) {}
         ended = true;
     })();
-    return eventually(async () => ended || undefined, 'the stream to end');
+    return eventually(async () => ended, 'the stream to end');
 }
 
 function isAclUpdated(event: SSEvent): event is SSEventDrive {

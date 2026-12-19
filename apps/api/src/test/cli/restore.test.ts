@@ -1359,7 +1359,7 @@ describe('restore --check-data, which a rollback runs first with the build it go
                 `Database.prototype.query = function (sql) { if (sql === 'PRAGMA quick_check' && resolve(this.filename) === ${JSON.stringify(users)}) writeFileSync(${JSON.stringify(marker)}, ''); return query.call(this, sql); };`,
             ],
         });
-        await eventually(async () => existsSync(marker) || undefined, 'the check to reach users3.db');
+        await eventually(async () => existsSync(marker), 'the check to reach users3.db');
         expect(await lock.release()).toBe(0);
         const checked = await checking;
         expect(checked.stderr).toBe('');

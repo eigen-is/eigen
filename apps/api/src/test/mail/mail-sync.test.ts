@@ -366,7 +366,7 @@ describe('Only the delivered message is new', () => {
         renameSync(sameName, join(inboxNew, basename(sameName).split(':')[0]));
         renameSync(newName, join(inboxNew, basename(newName).split(':')[0].replace('.old', '.renamed')));
         await eventually(
-            async () => ((await mail.mailboxGet(from)).emails.length === 0 ? true : undefined),
+            async () => (await mail.mailboxGet(from)).emails.length === 0,
             'the rows dropped from the folder the files left',
         );
 

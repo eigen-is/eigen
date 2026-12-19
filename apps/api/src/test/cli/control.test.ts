@@ -963,7 +963,7 @@ describe('the server backup on the control socket', () => {
                 if (first) {
                     first = false;
                     const seen = polls;
-                    await eventually(async () => (polls > seen ? true : undefined), 'the CLI to poll the job');
+                    await eventually(async () => polls > seen, 'the CLI to poll the job');
                 }
                 return pull(...args);
             });

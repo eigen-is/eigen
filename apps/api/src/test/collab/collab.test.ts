@@ -194,7 +194,7 @@ describe('Collab', () => {
             });
             try {
                 const opening = home.drive.getCollabDocument(aliceMountId, created.id);
-                await eventually(async () => (holds === 1 ? true : undefined), 'the first open to wait on data.db');
+                await eventually(async () => holds === 1, 'the first open to wait on data.db');
                 const closing = home.drive.closeCollabDocument(aliceMountId, created.id);
                 const reopened = await home.drive.getCollabDocument(aliceMountId, created.id);
                 firstHold.resolve();

@@ -182,7 +182,7 @@ describe('Server backup job', () => {
 
         const server = await startServerBackup({ level: 'full', reason: 'manual' });
         const archivePath = join(getBackupsDir(), present(server.artifact, 'the archive name'));
-        await eventually(async () => (waitingOnTarget ? true : undefined), 'the job to wait on the per-home job');
+        await eventually(async () => waitingOnTarget, 'the job to wait on the per-home job');
         expect(getBackupJob(server.id)?.state).toBe('running');
         expect(perHomeStateAtCapture).toBeUndefined();
         expect((await readServerSidecar(archivePath))?.state).toBe('running');

@@ -287,10 +287,7 @@ describe('An invitation in Junk waits', () => {
         const hamLearns = () => learns.filter((l) => l.url === `${RSPAMD}/learnham`).length;
         const before = hamLearns();
         expect((await moveMessages(user.sessionToken, user.id, ids, target)).status).toBe(200);
-        await eventually(
-            async () => (hamLearns() >= before + ids.length ? true : undefined),
-            'the steps after Not spam',
-        );
+        await eventually(async () => hamLearns() >= before + ids.length, 'the steps after Not spam');
     }
 
     test('an invitation filed in Junk creates no event, the same in the inbox does', async () => {

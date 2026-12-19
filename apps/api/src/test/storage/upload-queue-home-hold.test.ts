@@ -138,7 +138,7 @@ describe('an upload on its way holds its Home', () => {
             const writesAtRequest = fault.writeCount;
             release();
 
-            await eventually(async () => home.closing || undefined, 'the idle Home to close', 5 * idleMs);
+            await eventually(async () => home.closing, 'the idle Home to close', 5 * idleMs);
             expect(home.closing).toBe(true);
             // It closed once its idle time after the request was up, with the queue retrying all along.
             expect(Date.now() - requestedAt).toBeGreaterThanOrEqual(idleMs - 20);

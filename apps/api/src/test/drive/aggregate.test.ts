@@ -134,7 +134,7 @@ describe('Reads across homes', () => {
         });
         const sharedDb = await getSharedDatabase(await getHome(bob.user.id));
         const mirrorRows = () => sharedDb.select().from(sharedPaths).where(eq(sharedPaths.ownerId, owner.id)).all();
-        await eventually(async () => (mirrorRows().length > 0 ? true : undefined), 'the row');
+        await eventually(async () => mirrorRows().length > 0, 'the row');
         expect((await watch(bob.user.sessionToken, shared)).status).toBe(200);
         const own = await upload(bob.user.id, 'own', bob.user.sessionToken);
         expect((await watch(bob.user.sessionToken, own)).status).toBe(200);

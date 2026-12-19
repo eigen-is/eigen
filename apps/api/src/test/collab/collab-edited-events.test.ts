@@ -174,7 +174,7 @@ describe('Collab edited file-events', () => {
             ws.close();
             await closed;
             // The server's close handler unsubscribes the raw socket after the client sees the close.
-            await eventually(async () => (document.connectionCount === 0 ? true : undefined), 'the unsubscribe');
+            await eventually(async () => document.connectionCount === 0, 'the unsubscribe');
             expect(document.connectionCount).toBe(0);
 
             // A reconnect and an update after the disconnect reach the document, which lingers open with its edit

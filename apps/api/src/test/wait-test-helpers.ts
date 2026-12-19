@@ -19,9 +19,9 @@ export function findOrFail<T>(arr: T[], pred: (t: T) => boolean, msg?: string): 
 // Home writes its own file. So does background work, such as a preview regeneration served stale. Poll for what it
 // promises rather than reading once or sleeping a guess; work that spawns a child (a document transform) gets a longer
 // budget, and `diagnostics`, such as the child's log, goes into the error. A read that costs a request of a child's
-// rate limit asks less often.
+// rate limit asks less often. `read` answers undefined or false while the work has not landed.
 export async function eventually<T>(
-    read: () => Promise<T | undefined>,
+    read: () => T | false | undefined | Promise<T | false | undefined>,
     what = 'the expected state',
     timeoutMs = 2_000,
     diagnostics?: () => string,
@@ -35,7 +35,7 @@ export async function eventually<T>(
     try {
         for (;;) {
             const found = await read();
-            if (found !== undefined) return found;
+            if (found !== undefined && found !== false) return found;
             if (expired) break;
             await new Promise((resolve) => setTimeout(resolve, intervalMs));
         }

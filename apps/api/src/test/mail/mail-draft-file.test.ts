@@ -70,10 +70,7 @@ describe('Mail — a draft file is the only copy of the draft', () => {
             html,
         ].join('\r\n');
         seedMaildirFile(user.id, mailbox, id, eml, { flags });
-        await eventually(
-            async () => ((await list(mailbox)).some((row) => row.id === id) ? true : undefined),
-            'the seeded message indexed',
-        );
+        await eventually(async () => (await list(mailbox)).some((row) => row.id === id), 'the seeded message indexed');
         return id;
     }
 
@@ -358,7 +355,7 @@ describe('Mail — a draft file is the only copy of the draft', () => {
                     const stored = { ...fields, id: draft.id, text: 'stale tab', html: '<p>stale tab</p>' };
                     stale = home.mail.messageHandleDraft(stored).catch((error: unknown) => error);
                     await eventually(
-                        async () => (saving.mock.calls.length >= queued ? true : undefined),
+                        async () => saving.mock.calls.length >= queued,
                         'the stale save queued on the store lock',
                     );
                 }
@@ -513,7 +510,7 @@ describe('Mail — a draft file is the only copy of the draft', () => {
         ].join('\r\n');
         seedMaildirFile(user.id, MAILBOX_DRAFTS, draftId, eml, { flags: 'DS' });
         await eventually(
-            async () => ((await list(MAILBOX_DRAFTS)).some((row) => row.id === draftId) ? true : undefined),
+            async () => (await list(MAILBOX_DRAFTS)).some((row) => row.id === draftId),
             'the draft indexed',
         );
 

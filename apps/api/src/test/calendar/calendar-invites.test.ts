@@ -95,7 +95,7 @@ describe('An invitation between two Homes', () => {
         eventually(async () => (await occurrencesOf(who, uid)).find(is), `the event in the calendar of ${who.name}`);
     const untilGone = (who: TestUser, uid: string) =>
         eventually(
-            async () => (await occurrencesOf(who, uid)).length === 0 || undefined,
+            async () => (await occurrencesOf(who, uid)).length === 0,
             `the event to leave the calendar of ${who.name}`,
         );
 
@@ -253,7 +253,7 @@ describe('An invitation between two Homes', () => {
             });
 
             await eventually(
-                async () => sse.events.some((e) => e.type === SSEventType.CALENDAR_EVENT_UPDATED) || undefined,
+                async () => sse.events.some((e) => e.type === SSEventType.CALENDAR_EVENT_UPDATED),
                 "the sharee's tabs to hear about the cancelled occurrence",
             );
         } finally {
@@ -533,7 +533,7 @@ describe('An invitation between two Homes', () => {
                 // organizer's own edit, made second, mails Carol through the very path Bob's edit must not take.
                 await save(event, { location: 'Room A' });
                 await eventually(
-                    async () => mailsTo(sent, carol).length >= 2 || undefined,
+                    async () => mailsTo(sent, carol).length >= 2,
                     "the organizer's own update to reach Carol",
                 );
                 expect(mailsTo(sent, carol).map((mail) => [mail.subject, mail.from?.address])).toEqual([
@@ -772,7 +772,7 @@ describe('A save and the guests who hear it', () => {
             ...fields,
         });
         const untilMailed = (subject: string) =>
-            eventually(async () => sent().some((mail) => mail.subject === subject) || undefined, subject);
+            eventually(async () => sent().some((mail) => mail.subject === subject), subject);
         await untilMailed(`Invitation: ${title}`);
         const save = async (body: object) =>
             assertJson<CalendarEvent>(await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${event.id}`, body));

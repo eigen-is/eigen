@@ -37,6 +37,12 @@ describe('eventually', () => {
         expect(error.message).toBe('Timed out after 50ms waiting for the child:\nthe child log');
     });
 
+    test('false is not yet, like undefined', async () => {
+        let reads = 0;
+        expect(await eventually(() => ++reads === 3)).toBe(true);
+        expect(reads).toBe(3);
+    });
+
     test('a value found on the first read is returned at once', async () => {
         expect(await eventually(async () => 'found')).toBe('found');
     });

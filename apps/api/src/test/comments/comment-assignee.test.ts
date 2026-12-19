@@ -344,10 +344,7 @@ describe('Comment assignee', () => {
             await home.drive.setCommentStatus(mountId, docId, chatName, 'resolved', home.user);
             await home.drive.setCommentStatus(mountId, docId, chatName, 'open', home.user);
             // A member hears last, once the readers are resolved, so the owner's count is final by then.
-            await eventually(
-                async () => (indexUpdates(memberHeard) === 2 ? true : undefined),
-                "the member's two comment index updates",
-            );
+            await eventually(async () => indexUpdates(memberHeard) === 2, "the member's two comment index updates");
         } finally {
             home.unsubscribeSSE(listener);
             memberHome.unsubscribeSSE(memberListener);

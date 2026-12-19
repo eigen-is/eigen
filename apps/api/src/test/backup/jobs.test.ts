@@ -47,7 +47,7 @@ describe('Backup job pokes', () => {
                 return 'artifact.tar.zst';
             });
             expect(job.state).toBe('running');
-            await eventually(async () => (pokes().length > 0 ? true : undefined), 'the start poke');
+            await eventually(async () => pokes().length > 0, 'the start poke');
             between.resolve();
             await drainBackupJobs();
             // Pokes land in the order they were sent: once a later job's two have, every poke of this one has too.
@@ -55,7 +55,7 @@ describe('Backup job pokes', () => {
             startBackupJob('backup', later, undefined, async () => 'later.tar.zst');
             await drainBackupJobs();
             await eventually(
-                async () => (pokes().filter((poke) => poke.ownerId === later).length === 2 ? true : undefined),
+                async () => pokes().filter((poke) => poke.ownerId === later).length === 2,
                 "the later job's two pokes",
             );
 

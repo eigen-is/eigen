@@ -274,7 +274,7 @@ describe("A guest's scoped write of an invitation", () => {
             scope: 'this',
             occurrence: '2027-01-11',
         });
-        await eventually(async () => (await answers())['2027-01-11'] === 'declined' || undefined, 'the decline');
+        await eventually(async () => (await answers())['2027-01-11'] === 'declined', 'the decline');
         expect(await answers()).toEqual({ series: 'pending', '2027-01-11': 'declined' });
     });
 
@@ -298,7 +298,7 @@ describe("A guest's scoped write of an invitation", () => {
         );
         const at = { scope: 'this' as const, occurrence: '2027-01-18' };
         await bob.calendar.deleteEvent(copy.calendarId, copy.id, bob.user, undefined, at);
-        await eventually(async () => (await answers())['2027-01-18'] === 'declined' || undefined, 'the decline');
+        await eventually(async () => (await answers())['2027-01-18'] === 'declined', 'the decline');
         expect((await answers())['series']).toBe('pending');
     });
 
@@ -308,7 +308,7 @@ describe("A guest's scoped write of an invitation", () => {
             scope: 'this-and-following',
             occurrence: '2027-01-25',
         });
-        await eventually(async () => (await answers())['series'] === 'declined' || undefined, 'the decline');
+        await eventually(async () => (await answers())['series'] === 'declined', 'the decline');
         const shown = await bob.calendar.getEventsInRange(
             new Date('2027-01-01T00:00:00Z'),
             new Date('2027-03-31T00:00:00Z'),
@@ -328,7 +328,7 @@ describe("A guest's scoped write of an invitation", () => {
             scope: 'all',
             occurrence: '2027-01-25',
         });
-        await eventually(async () => (await answers())['series'] === 'declined' || undefined, 'the decline');
+        await eventually(async () => (await answers())['series'] === 'declined', 'the decline');
         expect(await bobsDates()).toEqual([]);
     });
 

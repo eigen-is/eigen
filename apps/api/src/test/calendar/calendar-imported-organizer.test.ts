@@ -123,9 +123,7 @@ describe('an imported organizer', () => {
             },
             makeSyntheticUser(pia.id, pia.name, pia.email),
         );
-        expect(await eventually(async () => (await claimed(uid)) || undefined, "Pia's save to claim the import")).toBe(
-            true,
-        );
+        expect(await eventually(() => claimed(uid), "Pia's save to claim the import")).toBe(true);
     });
 
     test('is not claimed by a sender whose message names the stamped member', async () => {

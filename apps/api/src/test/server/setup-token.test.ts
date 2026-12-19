@@ -164,7 +164,7 @@ class SetupRun {
     public async start(env: Record<string, string> = {}): Promise<void> {
         const api = this.spawn(env);
         await waitForListen(api);
-        await eventually(async () => existsSync(this.socket) || undefined, 'the control socket', 10_000, api.log);
+        await eventually(async () => existsSync(this.socket), 'the control socket', 10_000, api.log);
     }
 
     public async stop(): Promise<void> {
