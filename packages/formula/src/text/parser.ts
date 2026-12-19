@@ -46,7 +46,7 @@ type A1Range = {
 };
 
 // A rectangle's corners as indexes from 0, the first before the last on each axis.
-export type RangeRect = readonly [top: number, left: number, bottom: number, right: number];
+type RangeRect = readonly [top: number, left: number, bottom: number, right: number];
 
 // `sheet` is the finder's id; a sheet it does not know stays the name that was typed, as `missing`. Neither is set
 // on the host's sheet.
