@@ -226,8 +226,7 @@ describe('document transform (eigensheets preview)', () => {
         await home.drive.touchUpdatedAt(mountId, pathId, new Date(before + 1000));
     }
 
-    // A background job reads the document's source off the response path, so it gets a longer budget than eventually's
-    // default. No wait here covers a transform's child, which takes as long as the machine is busy.
+    // A background read of the document's source, off the response path: longer than eventually's default.
     const TRANSFORM_SETTLE_MS = 4_000;
 
     function backgroundPreviewRun(runSpy: ReturnType<typeof spyOn<typeof documentTransformRunner, 'run'>>) {
