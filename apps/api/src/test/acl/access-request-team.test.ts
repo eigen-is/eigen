@@ -91,9 +91,7 @@ describe('An access request on a team drive', () => {
             const doc = await createTeamDoc('team-request-on');
             expect((await requestAccess(doc.id, ctx.bob.user)).status).toBe(200);
             // The mails go out after the rows, so they mark the fan-out done.
-            await eventually(async () =>
-                to(ctx.alice.user.email).length && to(ctx.charlie.user.email).length ? true : undefined,
-            );
+            await eventually(async () => to(ctx.alice.user.email).length > 0 && to(ctx.charlie.user.email).length > 0);
 
             const tag = tagFor(doc.id, ctx.bob.user);
             expect(await rowsTagged(ctx.alice.user, tag)).toHaveLength(1);
@@ -109,7 +107,7 @@ describe('An access request on a team drive', () => {
         await mailing(async ({ to }) => {
             const doc = await createTeamDoc('team-request-self');
             await requestAccess(doc.id, ctx.alice.user);
-            await eventually(async () => (to(ctx.charlie.user.email).length ? true : undefined));
+            await eventually(async () => to(ctx.charlie.user.email).length > 0);
 
             const tag = tagFor(doc.id, ctx.alice.user);
             expect(await rowsTagged(ctx.alice.user, tag)).toHaveLength(0);
@@ -129,9 +127,7 @@ describe('An access request on a team drive', () => {
             });
             const doc = await createTeamDoc('team-request-retry');
             await requestAccess(doc.id, ctx.bob.user);
-            await eventually(async () =>
-                to(ctx.alice.user.email).length && to(ctx.charlie.user.email).length ? true : undefined,
-            );
+            await eventually(async () => to(ctx.alice.user.email).length > 0 && to(ctx.charlie.user.email).length > 0);
             await requestAccess(doc.id, ctx.bob.user);
 
             await eventually(async () => to(ctx.alice.user.email).length === 2, "Alice's retry");

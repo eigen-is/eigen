@@ -61,7 +61,7 @@ describe('a collab document folds its updates into one snapshot', () => {
     async function foldedThrough(collab: CollabDocument, updateId: number): Promise<void> {
         await eventually(async () => {
             const { snapshots } = await stored(collab);
-            return snapshots.some((snapshot) => snapshot.lastUpdateId >= updateId) ? true : undefined;
+            return snapshots.some((snapshot) => snapshot.lastUpdateId >= updateId);
         }, `a snapshot through update ${updateId}`);
     }
 

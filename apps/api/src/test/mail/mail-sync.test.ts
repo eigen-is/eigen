@@ -84,7 +84,7 @@ function inboxHolds(user: TestUser, subjects: readonly string[]): Promise<true> 
             const listed = (await listBox(user.sessionToken, user.id, MAILBOX_INBOX, 50)).map(
                 (message) => message.subject,
             );
-            return subjects.every((subject) => listed.includes(subject)) ? true : undefined;
+            return subjects.every((subject) => listed.includes(subject));
         },
         `the inbox to list ${subjects.join(', ')}`,
     );
@@ -376,7 +376,7 @@ describe('Only the delivered message is new', () => {
             await mail.messageImport(Buffer.from(makeEml('Imported')));
             await eventually(async () => {
                 const subjects = (await mail.mailboxGet(MAILBOX_INBOX)).emails.map((message) => message.subject);
-                return moved.every((subject) => subjects.includes(subject)) ? true : undefined;
+                return moved.every((subject) => subjects.includes(subject));
             }, 'the moved files indexed in the inbox');
         });
 

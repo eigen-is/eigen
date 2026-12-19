@@ -115,7 +115,7 @@ describe.skipIf(!runSlow)('the update pass in a real start', () => {
                     if (killed.proc.exitCode !== null) {
                         throw new Error(`the API exited before the first home converted:\n${killed.log()}`);
                     }
-                    return schemaVersionAt(first) === MOUNT_DB_CONFIG.currentVersion ? true : undefined;
+                    return schemaVersionAt(first) === MOUNT_DB_CONFIG.currentVersion;
                 },
                 'the first home to be converted',
                 20_000,
