@@ -55,13 +55,17 @@ describe('Deleting a home', () => {
     }
 
     // Holds the removal of the first folder the delete removes until `release`, and says which folder that is.
-    function holdFirstRemoval(): { removing: () => string | undefined; release: () => void; restore: () => void } {
+    function holdFirstRemoval(): {
+        removing: () => { path: string } | undefined;
+        release: () => void;
+        restore: () => void;
+    } {
         const { promise: held, resolve: release } = Promise.withResolvers<void>();
-        let removing: string | undefined;
+        let removing: { path: string } | undefined;
         const rm = fsp.rm;
         const gate = spyOn(fsp, 'rm').mockImplementation(async (path, options) => {
             if (removing === undefined && typeof path === 'string') {
-                removing = path;
+                removing = { path };
                 await held;
             }
             return rm(path, options);
@@ -80,7 +84,7 @@ describe('Deleting a home', () => {
             settled = true;
         });
         try {
-            const removing = await eventually(async () => gate.removing(), 'the delete of the home folder');
+            const { path: removing } = await eventually(async () => gate.removing(), 'the delete of the home folder');
             gate.release();
             const seen: number[] = [];
             while (!settled) {
@@ -103,7 +107,7 @@ describe('Deleting a home', () => {
         const gate = holdFirstRemoval();
         const deleting = deleteUserCompletely(user.id);
         try {
-            const removing = await eventually(async () => gate.removing(), 'the delete of the home folder');
+            const { path: removing } = await eventually(async () => gate.removing(), 'the delete of the home folder');
             const before = treeOf(removing);
 
             expect((await sizeUserHome(user.id)).drive.default.used).toBe(0);

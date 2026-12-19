@@ -277,7 +277,7 @@ describe('Drive', () => {
 
             expect(data.name).toBe('test-image.png');
             // An upload gets its thumbnail in the background.
-            const thumbnail = await eventually(
+            const { thumbnail } = await eventually(
                 async () => {
                     const path = await driveGet(
                         ctx.alice.user.sessionToken,
@@ -285,7 +285,7 @@ describe('Drive', () => {
                         aliceMountId,
                         `path/${data.id}`,
                     );
-                    return path.thumbnail ?? undefined;
+                    return path.thumbnail === null ? undefined : path;
                 },
                 'the thumbnail of the uploaded image',
                 4_000,
@@ -2816,7 +2816,7 @@ describe('Drive', () => {
             await rename(file.id, 'photo.png');
             expect((await read(file.id)).mimeType).toBe('image/png');
             expect(await imageIds()).toContain(file.id);
-            await eventually(async () => (await read(file.id)).thumbnail ?? undefined, 'the thumbnail');
+            await eventually(async () => (await read(file.id)).thumbnail !== null, 'the thumbnail');
         });
 
         test('a WebDAV MOVE that renames takes the type too', async () => {

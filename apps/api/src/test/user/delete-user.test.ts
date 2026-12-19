@@ -422,7 +422,7 @@ describe("Delete user: the home's bucket objects", () => {
             expect(res.status).toBe(200);
             expect(existsSync(homeDirOf(user.id))).toBe(false);
             await deleted([deletable]);
-            const line = await eventually(
+            const { line } = await eventually(
                 async () => failedObjectsLine(warn.mock.calls, user.id),
                 'the failed-objects log',
             );
@@ -445,7 +445,7 @@ describe("Delete user: the home's bucket objects", () => {
                 method: 'DELETE',
             });
             expect(res.status).toBe(200);
-            const line = await eventually(
+            const { line } = await eventually(
                 async () => failedObjectsLine(warn.mock.calls, user.id),
                 'the failed-objects log',
             );
@@ -458,9 +458,10 @@ describe("Delete user: the home's bucket objects", () => {
         }
     });
 
-    function failedObjectsLine(calls: unknown[][], userId: string): string | undefined {
-        return calls
+    function failedObjectsLine(calls: unknown[][], userId: string): { line: string } | undefined {
+        const line = calls
             .map((args) => String(args[0]))
             .find((message) => message.includes(`of ${userId} could not be deleted`));
+        return line === undefined ? undefined : { line };
     }
 });

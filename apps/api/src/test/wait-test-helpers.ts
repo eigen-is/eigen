@@ -15,9 +15,11 @@ export function findOrFail<T>(arr: T[], pred: (t: T) => boolean, msg?: string): 
     return result;
 }
 
-// Polls `read` until it answers neither undefined nor false. Work that spawns a child, such as a document transform,
-// needs a longer `timeoutMs`, and `diagnostics`, such as the child's log, goes into the error.
-export async function eventually<T>(
+// Polls `read` until it answers neither undefined nor false. It answers true or an object, never a promise: a read
+// that could answer 0, '' or null would end the wait at once, so it does not compile; a count reads as a comparison.
+// Work that spawns a child, such as a document transform, needs a longer `timeoutMs`, and `diagnostics`, such as the
+// child's log, goes into the error.
+export async function eventually<T extends (object & { then?: never }) | true>(
     read: () => T | false | undefined | Promise<T | false | undefined>,
     what = 'the expected state',
     timeoutMs = 2_000,

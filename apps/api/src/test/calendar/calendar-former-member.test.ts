@@ -51,7 +51,7 @@ const mailsTo = (address: string) =>
 // A guest outside the server, listed last: once its mail went out, the fan-out has decided for every guest before it.
 const control = () => `control-${crypto.randomUUID()}@other.org`;
 async function controlMailed(address: string): Promise<void> {
-    await eventually(async () => mailsTo(address) || undefined, 'the mail to the control guest');
+    await eventually(async () => mailsTo(address) > 0, 'the mail to the control guest');
 }
 
 // A fresh address the default team holds, in place of the one it had.
@@ -241,7 +241,7 @@ describe('a deleted guest the organizer swaps for the new holder of her address 
     test('mails the new holder the notice of a new invitation, not of an update', async () => {
         await updateServerSettings({ notifications: { email: { userOnCalendarInvite: true } } });
         const { anna } = await swapAnna('Swapped Anna, mailed');
-        await eventually(async () => mailsTo(anna.email) || undefined, 'the notice mail to new Anna');
+        await eventually(async () => mailsTo(anna.email) > 0, 'the notice mail to new Anna');
         const subjects = sent.mock.calls.filter(([mail]) => mail.to.some((to) => to.address === anna.email));
         expect(subjects.map(([mail]) => mail.subject)).toEqual(['Invitation: Swapped Anna, mailed']);
     });

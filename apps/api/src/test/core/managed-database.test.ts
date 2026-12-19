@@ -271,7 +271,8 @@ describe('ManagedDatabase snapshot lifecycle', () => {
         await db.open(10);
         for (let i = 0; i < 5; i++) db.db.insert(items).values({ v: 'x' }).run();
 
-        expect(await eventually(async () => (snapshots > 0 ? snapshots : undefined), 'a tick snapshot')).toBe(1);
+        await eventually(async () => snapshots > 0, 'a tick snapshot');
+        expect(snapshots).toBe(1);
         await db.close({ skipFinalSnapshot: true });
     });
 });

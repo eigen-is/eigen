@@ -1080,7 +1080,7 @@ describe('a failed preview', () => {
             const v2 = { ...path, updatedAt: new Date(2000) };
             expect((await getVCardPreview(mount, v2, foreground))?.stale).toBe(true);
             await eventually(
-                async () => readdirSync(mount.previewsDir).find((name) => name.endsWith('.failed')),
+                async () => readdirSync(mount.previewsDir).some((name) => name.endsWith('.failed')),
                 'the failure marker',
             );
             const again = await getVCardPreview(mount, v2, foreground);
