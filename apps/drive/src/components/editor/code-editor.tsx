@@ -123,7 +123,7 @@ export function CodeEditor({ content, etag, path, onBack, onDone, onReload }: Co
             <div className="flex-1 min-w-0 h-full">
                 <DocSearchProvider controller={search.controller} onUndo={handleUndo} onRedo={handleRedo}>
                     <Column id="editor" width="flex" toolbar={toolbar}>
-                        <div ref={containerRef} className="h-full overflow-hidden" />
+                        <div ref={containerRef} className="h-full overflow-hidden text-sm" />
                         <ConflictDialog
                             open={editorSave.conflictOpen}
                             onOpenChange={editorSave.closeConflict}
