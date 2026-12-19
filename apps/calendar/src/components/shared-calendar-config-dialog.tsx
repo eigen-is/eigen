@@ -10,7 +10,7 @@ import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { Field, FieldContent, FieldTitle } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { ColorPickerSwatch } from '@workspace/ui/components/media';
+import { ColorPickerSwatch, IDENTITY_COLORS } from '@workspace/ui/components/media';
 import { Separator } from '@workspace/ui/components/separator';
 import { UserItem } from '@workspace/ui/components/user';
 import { Trash2 } from 'lucide-react';
@@ -103,7 +103,7 @@ function SharedCalendarConfigForm({
             <Field>
                 <FieldTitle>Color</FieldTitle>
                 <FieldContent>
-                    <ColorPickerSwatch value={color} onChange={setColor} />
+                    <ColorPickerSwatch value={color} onChange={setColor} colors={IDENTITY_COLORS} />
                 </FieldContent>
             </Field>
 
