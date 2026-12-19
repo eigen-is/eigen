@@ -3,6 +3,7 @@
 // blank to every rule but a formula's, which runs at every cell up to the end it is given.
 import { describe, expect, test } from 'bun:test';
 import { toA1 } from '@workspace/formula/text';
+import type { ScaleStop } from '@workspace/lib/sheets';
 import type { CellAttrs, ConditionalFormatRecord, Scalar } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
 import { evaluateConditionalFormat } from '../../engine/conditional-format';
@@ -25,14 +26,19 @@ function sheetOf(
     return sheet;
 }
 
-const RED = { cellColor: '#ff0000' };
+const RED = { bg: '#ff0000' };
 const DATE = { fa: 'yyyy-MM-dd' };
+const THREE: ScaleStop[] = [
+    { color: '#00ff00', at: 'min' },
+    { color: '#ffff00', at: { percentile: 50 } },
+    { color: '#ff0000', at: 'max' },
+];
 
 const when = (
     conditionName: Extract<Rule, { type: 'default' }>['conditionName'],
     conditionValue: (string | number)[],
     ranges: Rule['ranges'],
-): Rule => ({ type: 'default', ranges, format: RED, conditionName, conditionValue });
+): Rule => ({ type: 'default', ranges, look: RED, conditionName, conditionValue });
 
 describe('engine/conditional-format edges — remaining comparison ops', () => {
     test('lessThan matches numeric cells strictly below the threshold', () => {
@@ -200,26 +206,38 @@ describe('engine/conditional-format edges — cross-range aggregation', () => {
 
     test('dataBar min/max aggregate across ALL ranges of the rule', () => {
         const styles = evaluateConditionalFormat(
-            sheetOf([[-5, 10]], [{ type: 'dataBar', ranges: both, format: ['#638ec6'] }]),
+            sheetOf([[-5, 10]], [{ type: 'dataBar', ranges: both, color: '#638ec6' }]),
         );
         // Global min -5 and max 10: plusLen round(10/15*10)/10, minusLen round(5/15*10)/10.
-        expect(styles['0_0']?.dataBar).toEqual({ valueType: 'minus', minusLen: 0.3, valueLen: 1, format: ['#638ec6'] });
+        expect(styles['0_0']?.dataBar).toEqual({ valueType: 'minus', minusLen: 0.3, valueLen: 1, color: '#638ec6' });
         expect(styles['0_1']?.dataBar).toEqual({
             valueType: 'plus',
             plusLen: 0.7,
             minusLen: 0.3,
             valueLen: 1,
-            format: ['#638ec6'],
+            color: '#638ec6',
         });
     });
 
     test('colorGradation min/max aggregate across ALL ranges of the rule', () => {
         const styles = evaluateConditionalFormat(
-            sheetOf([[1, 10]], [{ type: 'colorGradation', ranges: both, format: ['#00ff00', '#ff0000'] }]),
+            sheetOf(
+                [[1, 10]],
+                [
+                    {
+                        type: 'colorGradation',
+                        ranges: both,
+                        stops: [
+                            { color: '#ff0000', at: 'min' },
+                            { color: '#00ff00', at: 'max' },
+                        ],
+                    },
+                ],
+            ),
         );
         // Per range, each cell would be its own min and max and both would take the min stop.
-        expect(styles['0_0']?.cellColor).toBe('#ff0000');
-        expect(styles['0_1']?.cellColor).toBe('#00ff00');
+        expect(styles['0_0']?.bg).toBe('#ff0000');
+        expect(styles['0_1']?.bg).toBe('#00ff00');
     });
 });
 
@@ -303,7 +321,7 @@ describe('engine/conditional-format edges — formula scan', () => {
 describe('engine/conditional-format edges — scales, bars and blanks', () => {
     test('a data bar over negatives draws none on a zero', () => {
         const styles = evaluateConditionalFormat(
-            sheetOf([[-5], [0], [10]], [{ type: 'dataBar', ranges: [[0, 0, 2, 0]], format: ['#638ec6'] }]),
+            sheetOf([[-5], [0], [10]], [{ type: 'dataBar', ranges: [[0, 0, 2, 0]], color: '#638ec6' }]),
         );
         expect(styles['0_0']?.dataBar?.valueType).toBe('minus');
         expect(styles['1_0']).toBeUndefined();
@@ -313,23 +331,17 @@ describe('engine/conditional-format edges — scales, bars and blanks', () => {
     test("a 3-stop scale's middle stop sits on the 50th percentile, as Excel's default midpoint", () => {
         // The average of 0, 2 and 10 is 4, their median 2, so 2 takes the middle stop itself.
         const styles = evaluateConditionalFormat(
-            sheetOf(
-                [[0], [2], [10]],
-                [{ type: 'colorGradation', ranges: [[0, 0, 2, 0]], format: ['#ff0000', '#ffff00', '#00ff00'] }],
-            ),
+            sheetOf([[0], [2], [10]], [{ type: 'colorGradation', ranges: [[0, 0, 2, 0]], stops: THREE }]),
         );
-        expect(styles['1_0']?.cellColor).toBe('#ffff00');
+        expect(styles['1_0']?.bg).toBe('#ffff00');
     });
 
     test('an even count puts the middle stop between the two middle numbers', () => {
         // The 50th percentile of 0, 2, 4 and 10 is 3, so 4 lies a seventh of the way from yellow to red.
         const styles = evaluateConditionalFormat(
-            sheetOf(
-                [[0], [2], [4], [10]],
-                [{ type: 'colorGradation', ranges: [[0, 0, 3, 0]], format: ['#ff0000', '#ffff00', '#00ff00'] }],
-            ),
+            sheetOf([[0], [2], [4], [10]], [{ type: 'colorGradation', ranges: [[0, 0, 3, 0]], stops: THREE }]),
         );
-        expect(styles['2_0']?.cellColor).toBe('rgb(255, 219, 0)');
+        expect(styles['2_0']?.bg).toBe('rgb(255, 219, 0)');
     });
 
     test('a comparison skips a cell of only spaces, as a blank', () => {
