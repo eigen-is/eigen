@@ -5,7 +5,7 @@
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { TextSelection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/react';
-import { applyPreserveCase } from '@workspace/lib/doc-search';
+import { applyPreserveCase, matchContext, republishThrottle } from '@workspace/lib/doc-search';
 import type { DocSearchController, DocSearchMatch } from '@workspace/lib/types/doc-search';
 import { getSearchState, SearchQuery, setSearchState } from 'prosemirror-search';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -14,9 +14,6 @@ import { buildDocSearchQuery, searchFlashKey } from './prosemirror-search-highli
 // Installed to clear the highlights.
 const EMPTY_QUERY = new SearchQuery({ search: '' });
 const FLASH_MS = 800;
-const REPUBLISH_INTERVAL_MS = 300;
-// The context around a match tells the palette's rows for six of the same word apart.
-const SNIPPET = 24;
 
 // The library paints no zero-width match, such as one of `a*`, so they are skipped to keep n of m equal to what shows.
 function findRanges(state: EditorState, sq: SearchQuery): { from: number; to: number }[] {
@@ -45,25 +42,11 @@ export function useProseMirrorSearchController(editor: Editor, canWrite: boolean
 
     const [docVersion, setDocVersion] = useState(0);
     useEffect(() => {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        let dirty = false;
-        const tick = () => {
-            if (!dirty) {
-                timer = undefined;
-                return;
-            }
-            dirty = false;
-            setDocVersion((v) => v + 1);
-            timer = setTimeout(tick, REPUBLISH_INTERVAL_MS);
-        };
-        const onUpdate = () => {
-            dirty = true;
-            timer ??= setTimeout(tick, REPUBLISH_INTERVAL_MS);
-        };
-        editor.on('update', onUpdate);
+        const republish = republishThrottle(() => setDocVersion((v) => v + 1));
+        editor.on('update', republish.changed);
         return () => {
-            clearTimeout(timer);
-            editor.off('update', onUpdate);
+            republish.cancel();
+            editor.off('update', republish.changed);
         };
     }, [editor]);
 
@@ -73,17 +56,11 @@ export function useProseMirrorSearchController(editor: Editor, canWrite: boolean
         const toMatches = (state: EditorState, sq: SearchQuery): DocSearchMatch[] =>
             findRanges(state, sq).map((r) => {
                 const $from = state.doc.resolve(r.from);
-                const block = $from.parent.textContent;
                 const start = r.from - $from.start();
-                const end = start + (r.to - r.from);
-                const context =
-                    (start > SNIPPET ? '…' : '') +
-                    block.slice(Math.max(0, start - SNIPPET), Math.min(block.length, end + SNIPPET)) +
-                    (end + SNIPPET < block.length ? '…' : '');
                 return {
                     id: `${r.from}:${r.to}`,
                     label: state.doc.textBetween(r.from, r.to, ' '),
-                    context: context.trim(),
+                    context: matchContext($from.parent.textContent, start, start + (r.to - r.from)),
                 };
             });
 
