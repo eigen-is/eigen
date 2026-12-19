@@ -248,9 +248,17 @@ export class Areas {
     }
 }
 
-// A value as a key of the map of old values, a border side by its style and color whatever order its keys came in.
+// A value as a key of the map of old values, a border side or a link by its fields whatever order its keys came in.
 export function keyOf(value: CellAttrs[CellAttrKey] | LineAttrs[keyof LineAttrs] | CellLink): string {
     if (value === undefined) return '';
     if (typeof value !== 'object') return JSON.stringify(value);
-    return 'style' in value ? `${value.style} ${value.color}` : `${value.type} ${value.address}`;
+    if ('style' in value) return `${value.style} ${value.color}`;
+    switch (value.type) {
+        case 'webpage':
+            return `webpage ${value.address}`;
+        case 'sheet':
+            return `sheet ${value.sheet}`;
+        case 'range':
+            return `range ${value.ref.sheet} ${value.ref.rect.join(' ')}`;
+    }
 }
