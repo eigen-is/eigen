@@ -1208,7 +1208,8 @@ describe('Calendar transfer routes', () => {
     });
 
     test('many series behind a long run of other components all import', async () => {
-        const count = 3_000;
+        // Past index 100,000, where ical.js's cache turns sparse; 60 series span three of the import's chunks.
+        const count = 60;
         const stamp = crypto.randomUUID();
         const file = vcal(
             Array<string>(100_000).fill('BEGIN:X-FIRST\r\nEND:X-FIRST'),
@@ -1241,7 +1242,8 @@ describe('Calendar transfer routes', () => {
         const uid = crypto.randomUUID();
         const standard =
             'BEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD';
-        const zone = ['BEGIN:VTIMEZONE', 'TZID:Own', ...Array(40_000).fill(standard), 'END:VTIMEZONE'];
+        // One long line, copied into every series: 20 copies pass the cap, and one is cheap to parse and serialize.
+        const zone = ['BEGIN:VTIMEZONE', 'TZID:Own', `X-PAD:${'a'.repeat(4_000_000)}`, standard, 'END:VTIMEZONE'];
         const refused = Array.from({ length: 20 }, (_, i) => [
             'BEGIN:VEVENT',
             `UID:${uid}-${i}@other`,
