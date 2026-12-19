@@ -1,14 +1,21 @@
 // shadcn's Select on Radix: a dropdown that picks one value from a list, such as a calendar's view or an event's
 // repeat rule. Cmd or Ctrl+Enter belongs to the form or the page around it, so it opens no list and picks nothing.
+// A list a pointer opened gives the focus back to what had it. One the keyboard opened gives it to the trigger.
 // Text that can be long goes in a span, so the closed select ends it in an ellipsis, beside an icon too.
 
+import { FocusOriginContext, focusOrigin, returnFocusTo } from '@workspace/ui/hooks/use-focus-return';
 import { cn } from '@workspace/ui/lib/utils';
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import { Select as SelectPrimitive } from 'radix-ui';
 import type * as React from 'react';
+import { useContext, useRef } from 'react';
 
 function Select({ ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
-    return <SelectPrimitive.Root data-slot="select" {...props} />;
+    return (
+        <FocusOriginContext.Provider value={useRef(undefined)}>
+            <SelectPrimitive.Root data-slot="select" {...props} />
+        </FocusOriginContext.Provider>
+    );
 }
 
 function SelectGroup({ ...props }: React.ComponentProps<typeof SelectPrimitive.Group>) {
@@ -28,15 +35,22 @@ function SelectTrigger({
     className,
     size = 'default',
     children,
+    onPointerDown,
     onKeyDown,
     ...props
 }: React.ComponentProps<typeof SelectPrimitive.Trigger> & {
     size?: 'xs' | 'sm' | 'default';
 }) {
+    const origin = useContext(FocusOriginContext);
     return (
         <SelectPrimitive.Trigger
             data-slot="select-trigger"
             data-size={size}
+            onPointerDown={(event) => {
+                // A form hears Cmd+Enter only while the focus is inside it, so a select in a form keeps the focus.
+                origin.current = event.currentTarget.form ? undefined : focusOrigin();
+                onPointerDown?.(event);
+            }}
             onKeyDown={(event) => {
                 onKeyDown?.(event);
                 preventModEnter(event);
@@ -56,10 +70,17 @@ function SelectTrigger({
 }
 
 function SelectContent({ children }: { children: React.ReactNode }) {
+    const origin = useContext(FocusOriginContext);
     return (
         <SelectPrimitive.Portal>
             <SelectPrimitive.Content
                 data-slot="select-content"
+                onCloseAutoFocus={(event) => {
+                    if (!origin.current) return;
+                    event.preventDefault();
+                    returnFocusTo(origin.current.target, origin.current.ring);
+                    origin.current = undefined;
+                }}
                 className="relative z-50 min-w-[8rem] overflow-x-hidden overflow-y-auto rounded-md border bg-popover text-popover-foreground shadow-md data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
             >
                 <SelectScrollUpButton />

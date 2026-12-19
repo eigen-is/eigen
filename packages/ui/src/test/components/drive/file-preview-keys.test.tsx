@@ -22,6 +22,7 @@ const { Popover, PopoverContent, PopoverTrigger } = await import('../../../compo
 const { PreviewContext } = await import('../../../components/preview-provider/preview-context');
 const { FilePreview } = await import('../../../components/drive/file-preview');
 const { PreviewProvider, usePreview } = await import('../../../components/preview-provider/preview-provider');
+const { PreviewLightbox } = await import('../../../components/preview-lightbox');
 const { Dialog, DialogContent, DialogTitle } = await import('../../../components/dialog');
 const { FormDialog, FormDialogForm } = await import('../../../components/form-dialog');
 const { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } = await import(
@@ -147,6 +148,45 @@ test('the arrows page from inside the preview, and a key pressed outside it is n
     expect(closed.count).toBe(0);
     outside.remove();
     await cleanup();
+});
+
+// The browser seeks and plays on the key's default action, so the preview may not prevent it.
+test.each([
+    ['video', 'ArrowRight'],
+    ['video', 'ArrowDown'],
+    ['video', ' '],
+    ['audio', 'ArrowLeft'],
+    ['audio', ' '],
+])('a focused %s in the preview keeps its %s key', async (tag, key) => {
+    const acted = mock(() => {});
+    const { unmount } = await renderInDocument(
+        createElement(PreviewLightbox, {
+            title: 'Film',
+            hasPrev: true,
+            hasNext: true,
+            onPrev: acted,
+            onNext: acted,
+            onClose: acted,
+            children: createElement(tag, { controls: true, tabIndex: 0 }),
+        }),
+    );
+    const media = document.querySelector<HTMLElement>(tag);
+    if (!media) throw new Error('the preview drew no player');
+    media.focus();
+    const press = async (from: Element) => {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        await act(async () => from.dispatchEvent(event));
+        return event;
+    };
+    expect((await press(media)).defaultPrevented).toBe(false);
+    expect(acted).not.toHaveBeenCalled();
+
+    const lightbox = document.querySelector<HTMLElement>('[data-slot="preview-lightbox"]');
+    if (!lightbox) throw new Error('the preview did not open');
+    lightbox.focus();
+    expect((await press(lightbox)).defaultPrevented).toBe(true);
+    expect(acted).toHaveBeenCalledTimes(1);
+    await unmount();
 });
 
 // Stickies: a card is a dialog holding a chat; an attachment in it opens the preview over the card, and Save to Drive

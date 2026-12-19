@@ -1,16 +1,11 @@
 // Blanks out comments, literal contents and JSX text of a TypeScript source, so the standards checks read only code. Shared
 // by `check-standards.ts` and `sentence-case.ts`; every blanked range keeps its length and newlines, so offsets line up.
 
-import { LanguageVariant, SyntaxKind } from 'typescript/unstable/ast';
-import { createScanner } from 'typescript/unstable/ast/scanner';
+import { LanguageVariant, SyntaxKind } from 'typescript/ast';
+import { createScanner } from 'typescript/ast/scanner';
 
-// The scanner is TypeScript's own (`typescript/unstable/ast`, the one parser-grade surface the 7.x
-// package exposes to JS), so escapes, template nesting and comment forms are tokenised, not guessed.
-// Two decisions the grammar makes and a lexer cannot: whether a `/` opens a regular expression and
-// whether a `<` opens a JSX element. Both hang on the same question — may an expression start here? —
-// which the previous token answers: after a closer (`)`, `]`, `}`,
-// `++`, `--`), an identifier or a literal an expression is already in hand, so the character divides
-// or compares instead. Every other punctuator, and the keywords that take an operand, leave one open.
+// TypeScript's scanner rather than its parser, since it also takes a fragment. It leaves one question to us:
+// a `/` or `<` after a token that ends an expression, such as these, divides or compares.
 const CLOSERS = new Set<SyntaxKind>([
     SyntaxKind.CloseParenToken,
     SyntaxKind.CloseBracketToken,
@@ -47,9 +42,6 @@ function expressionMayStart(previous: SyntaxKind): boolean {
 // brace resumes the literal), `tag` the inside of `<Foo …>`, and `jsx` an element's children.
 type Frame = { kind: 'code' | 'template' | 'tag' | 'closing-tag' | 'jsx'; depth: number };
 
-// Blanks out comment bodies, literal contents and JSX text so identifier-shaped metrics never fire on
-// prose ("treat it as a secret") or on a string that happens to spell a keyword. Every blanked range
-// keeps its length and its newlines, so offsets and line numbers still line up with the source.
 export function stripNoise(source: string, tsx = false): string {
     const scanner = createScanner(false, tsx ? LanguageVariant.JSX : LanguageVariant.Standard, source);
     const frames: Frame[] = [{ kind: 'code', depth: 0 }];
@@ -57,9 +49,8 @@ export function stripNoise(source: string, tsx = false): string {
     const blank = (start: number, end: number) => {
         if (end > start) ranges.push([start, end]);
     };
-    // `scanJsxAttributeValue` reports the `=` before the value as the token's start while its full
-    // start is the opening quote, so a literal takes the later of the two; for every other token the
-    // full start only reaches back over trivia, which the token start already skips.
+    // `scanJsxAttributeValue` reports the `=` before the value as the token's start and the opening quote as its full
+    // start, so the later of the two counts. For any other token that is the token's start.
     const tokenStart = () => Math.max(scanner.getTokenStart(), scanner.getTokenFullStart());
     // A `<T,>` or `<T extends …>` in .tsx is a type parameter list, the one other thing that may open
     // where an element may. The compiler's parser decides it by lookahead too.

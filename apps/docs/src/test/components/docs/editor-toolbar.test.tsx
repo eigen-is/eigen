@@ -34,7 +34,8 @@ mock.module('@workspace/lib/auth', () => ({
 afterAll(() => mock.module('@workspace/lib/auth', () => realAuth));
 
 const { act, createElement } = await import('react');
-const { formatForDisplay, getHotkeyManager } = await import('@tanstack/react-hotkeys');
+const { getHotkeyManager } = await import('@tanstack/react-hotkeys');
+const { hotkeyLabel } = await import('@workspace/lib/hotkey-label');
 const { Editor } = await import('@tiptap/react');
 const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { AuthProvider } = await import('@workspace/lib/auth');
@@ -205,7 +206,7 @@ async function openSubmenu(label: string) {
 
 const SHORT_ROW = ['Normal text', 'Inter', 'Decrease font size', 'Increase font size', 'Bold', 'Italic', 'Underline'];
 const MIDDLE_ROW = [...SHORT_ROW, 'Text color', 'Highlight color', 'Add link', 'Insert image'];
-const CLEAR_FORMATTING = `Clear formatting${formatForDisplay('Mod+\\')}`;
+const CLEAR_FORMATTING = `Clear formatting${hotkeyLabel('Mod+\\')}`;
 const FULL_ROW = [...MIDDLE_ROW, 'Align', 'Bulleted list', 'Numbered list', 'Checklist', 'Clear formatting'];
 
 // Google Docs' order: Insert before Format.
@@ -303,7 +304,7 @@ test("Format › Text names Bold's, Italic's and Underline's keys as the icon ro
             ?.getAttribute('aria-label')
             ?.slice(name.length + 2, -1),
     );
-    expect(tooltipKeys).toEqual([formatForDisplay('Mod+B'), formatForDisplay('Mod+I'), formatForDisplay('Mod+U')]);
+    expect(tooltipKeys).toEqual([hotkeyLabel('Mod+B'), hotkeyLabel('Mod+I'), hotkeyLabel('Mod+U')]);
     await openMenu('Format');
     await openSubmenu('Text');
     expect(openMenuEntries().slice(0, 3)).toEqual([
@@ -325,8 +326,8 @@ test("Format › Text › Size steps the size, with Google's keys", async () => 
     await openSubmenu('Text');
     await openSubmenu('Size');
     expect(openMenuEntries()).toEqual([
-        `Increase font size${formatForDisplay('Mod+Shift+.')}`,
-        `Decrease font size${formatForDisplay('Mod+Shift+,')}`,
+        `Increase font size${hotkeyLabel('Mod+Shift+[Period]')}`,
+        `Decrease font size${hotkeyLabel('Mod+Shift+[Comma]')}`,
     ]);
     const increase = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].find((item) =>
         item.textContent?.trim().startsWith('Increase font size'),
@@ -458,8 +459,8 @@ test('Format › Align and indent lists the alignments, then the indents, as Goo
         'Right',
         'Justified',
         '—',
-        `Increase indent${formatForDisplay('Mod+]')}`,
-        `Decrease indent${formatForDisplay('Mod+[')}`,
+        `Increase indent${hotkeyLabel('Mod+]')}`,
+        `Decrease indent${hotkeyLabel('Mod+[')}`,
         '—',
         'Indentation options…',
     ]);
@@ -668,11 +669,11 @@ test('Increase and Decrease indent step the paragraph by 1.27 cm', async () => {
     await render(1920, true);
     await openMenu('Format');
     await openSubmenu('Align and indent');
-    await clickItem(`Increase indent${formatForDisplay('Mod+]')}`);
+    await clickItem(`Increase indent${hotkeyLabel('Mod+]')}`);
     expect(formats()).toEqual([{ indentLeft: 36 }]);
     await openMenu('Format');
     await openSubmenu('Align and indent');
-    await clickItem(`Decrease indent${formatForDisplay('Mod+[')}`);
+    await clickItem(`Decrease indent${hotkeyLabel('Mod+[')}`);
     expect(formats()).toEqual([{}]);
 });
 
@@ -1067,7 +1068,7 @@ test("in a band, Line & paragraph spacing and Increase indent act on the band's 
     await pickPreset('Double');
     await openMenu('Format');
     await openSubmenu('Align and indent');
-    await clickItem(`Increase indent${formatForDisplay('Mod+]')}`);
+    await clickItem(`Increase indent${hotkeyLabel('Mod+]')}`);
     expect(band.getJSON().content?.[0]?.attrs).toMatchObject({ lineSpacing: 2, indentLeft: 36 });
     band.destroy();
 });
@@ -1077,10 +1078,10 @@ test("a page-less doc's Insert has no Page break, and its Page elements only Foo
     const pageless = { ...DEFAULT_PAGE_SETUP, pageless: true };
     await render(1920, true, { pageSetup: pageless, bands: false, onInsertFootnote: () => {} });
     await openMenu('Insert');
-    expect(menuItems()).not.toContain(`Page break${formatForDisplay('Mod+Enter')}`);
+    expect(menuItems()).not.toContain(`Page break${hotkeyLabel('Mod+Enter')}`);
     expect(menuItems()).toContain('Table');
     await openSubmenu('Page elements');
-    expect(openMenuEntries()).toEqual([`Footnote${formatForDisplay('Mod+Alt+F')}`]);
+    expect(openMenuEntries()).toEqual([`Footnote${hotkeyLabel('Mod+Alt+F')}`]);
 });
 
 test('Format switches a doc to page-less and back, and a page-less one has no Page orientation', async () => {
@@ -1405,7 +1406,7 @@ const wordCountRows = () =>
 
 async function openWordCount() {
     await openMenu('Tools');
-    expect(openMenuEntries()).toEqual([`Word count${formatForDisplay('Mod+Shift+C')}`]);
+    expect(openMenuEntries()).toEqual([`Word count${hotkeyLabel('Mod+Shift+C')}`]);
     const item = document.querySelector<HTMLElement>('[role="menu"] [role="menuitem"]');
     await act(async () => item?.click());
 }
@@ -1531,14 +1532,14 @@ test("Edit lists Cut, Copy, Paste, Select all and Delete in Google Docs' order a
     editor.commands.setTextSelection({ from: 1, to: 6 });
     await render(1920, true);
     expect(await editEntries()).toEqual([
-        `Undo${formatForDisplay('Mod+Z')} (disabled)`,
-        `Redo${formatForDisplay('Mod+Shift+Z')} (disabled)`,
+        `Undo${hotkeyLabel('Mod+Z')} (disabled)`,
+        `Redo${hotkeyLabel('Mod+Shift+Z')} (disabled)`,
         '—',
-        `Cut${formatForDisplay('Mod+X')}`,
-        `Copy${formatForDisplay('Mod+C')}`,
-        `Paste${formatForDisplay('Mod+V')}`,
+        `Cut${hotkeyLabel('Mod+X')}`,
+        `Copy${hotkeyLabel('Mod+C')}`,
+        `Paste${hotkeyLabel('Mod+V')}`,
         '—',
-        `Select all${formatForDisplay('Mod+A')}`,
+        `Select all${hotkeyLabel('Mod+A')}`,
         'Delete',
     ]);
 });
@@ -1549,10 +1550,10 @@ test('with only a caret Cut, Copy and Delete are disabled, and Paste and Select 
     await render(1920, true);
     expect(await editEntries()).toEqual(
         expect.arrayContaining([
-            `Cut${formatForDisplay('Mod+X')} (disabled)`,
-            `Copy${formatForDisplay('Mod+C')} (disabled)`,
-            `Paste${formatForDisplay('Mod+V')}`,
-            `Select all${formatForDisplay('Mod+A')}`,
+            `Cut${hotkeyLabel('Mod+X')} (disabled)`,
+            `Copy${hotkeyLabel('Mod+C')} (disabled)`,
+            `Paste${hotkeyLabel('Mod+V')}`,
+            `Select all${hotkeyLabel('Mod+A')}`,
             'Delete (disabled)',
         ]),
     );
@@ -1562,11 +1563,7 @@ test('a viewer gets Copy and Select all, and no Cut, Paste or Delete', async () 
     editor.commands.setContent(TWO_WORDS);
     editor.commands.setTextSelection({ from: 1, to: 6 });
     await render(1920, false);
-    expect(await editEntries()).toEqual([
-        `Copy${formatForDisplay('Mod+C')}`,
-        '—',
-        `Select all${formatForDisplay('Mod+A')}`,
-    ]);
+    expect(await editEntries()).toEqual([`Copy${hotkeyLabel('Mod+C')}`, '—', `Select all${hotkeyLabel('Mod+A')}`]);
 });
 
 // A menu row has no paste event, so Paste reads the clipboard, which the browser may refuse, as the table menu's does.
@@ -1586,7 +1583,7 @@ describe('Edit › Paste', () => {
         editor.commands.setTextSelection(1);
         await render(1920, true);
         await openMenu('Edit');
-        await withBrowserFrames(() => clickItem(`Paste${formatForDisplay('Mod+V')}`));
+        await withBrowserFrames(() => clickItem(`Paste${hotkeyLabel('Mod+V')}`));
         expect(editor.getText()).toBe('pasted Hello world');
         expect(document.activeElement === editor.view.dom).toBe(true);
     });
@@ -1600,7 +1597,7 @@ describe('Edit › Paste', () => {
         editor.commands.setTextSelection(1);
         await render(1920, true);
         await openMenu('Edit');
-        await withBrowserFrames(() => clickItem(`Paste${formatForDisplay('Mod+V')}`));
+        await withBrowserFrames(() => clickItem(`Paste${hotkeyLabel('Mod+V')}`));
         expect(String(toastError.mock.calls[0]?.[0])).toStartWith('Your browser blocks Paste from a menu. Press ');
         expect(editor.getText()).toBe('Hello world');
         toastError.mockRestore();
@@ -1612,7 +1609,7 @@ test('Edit › Select all selects the whole doc and Edit › Delete removes it, 
     editor.commands.setTextSelection(1);
     await render(1920, true);
     await openMenu('Edit');
-    await withBrowserFrames(() => clickItem(`Select all${formatForDisplay('Mod+A')}`));
+    await withBrowserFrames(() => clickItem(`Select all${hotkeyLabel('Mod+A')}`));
     expect([editor.state.selection.from, editor.state.selection.to]).toEqual([0, editor.state.doc.content.size]);
     expect(document.activeElement === editor.view.dom).toBe(true);
 
@@ -1628,14 +1625,14 @@ test('Edit › Select all selects the whole doc and Edit › Delete removes it, 
 test.each([
     ['Cut', 'cut', 'Mod+X'],
     ['Copy', 'copy', 'Mod+C'],
-])('Edit › %s runs the native %s, focus back in the editor', async (label, command, shortcut) => {
+] as const)('Edit › %s runs the native %s, focus back in the editor', async (label, command, shortcut) => {
     const execCommand = mock((_command: string) => true);
     document.execCommand = execCommand;
     editor.commands.setContent(TWO_WORDS);
     editor.commands.setTextSelection({ from: 1, to: 6 });
     await render(1920, true);
     await openMenu('Edit');
-    await withBrowserFrames(() => clickItem(`${label}${formatForDisplay(shortcut)}`));
+    await withBrowserFrames(() => clickItem(`${label}${hotkeyLabel(shortcut)}`));
     expect(execCommand.mock.calls).toEqual([[command]]);
     expect(document.activeElement === editor.view.dom).toBe(true);
 });
@@ -1725,7 +1722,7 @@ test.each([
 test('Insert ends with Comment and its shortcut', async () => {
     await render(1920, true, { onAddComment: () => {} });
     await openMenu('Insert');
-    expect(openMenuEntries().slice(-2)).toEqual(['—', `Comment${formatForDisplay('Mod+Alt+M')}`]);
+    expect(openMenuEntries().slice(-2)).toEqual(['—', `Comment${hotkeyLabel('Mod+Alt+M')}`]);
 });
 
 // The command refuses in a cell, so the item says so rather than doing nothing.
@@ -1750,7 +1747,7 @@ test('Insert › Table of contents is greyed out in a table cell', async () => {
 
 // Print is the server's PDF in a tab of its own, so the headers and footers print; browser print is the fallback.
 describe('Print', () => {
-    const PRINT = `Print${formatForDisplay('Mod+P')}`;
+    const PRINT = `Print${hotkeyLabel('Mod+P')}`;
     const opened: string[] = [];
     const browserPrint = mock(() => {});
     const pressModP = () =>

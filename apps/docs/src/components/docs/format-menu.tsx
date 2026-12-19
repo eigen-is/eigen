@@ -3,12 +3,12 @@
 // reaches those options through. Every item acts on the editor the toolbar follows: the body's, a band's being edited
 // or the open story's. The icon row's Align dropdown draws its options from here too.
 
-import type { Hotkey } from '@tanstack/react-hotkeys';
-import { formatForDisplay } from '@tanstack/react-hotkeys';
+import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import type { Editor } from '@tiptap/react';
 import { readHexColor } from '@workspace/lib/constants/colors';
 import { EIGEN_FONTS, getFontFamily } from '@workspace/lib/constants/fonts';
 import type { BandEdge, FigureLayout } from '@workspace/lib/docs/eigendoc';
+import { hotkeyLabel } from '@workspace/lib/hotkey-label';
 import type { TextAlign } from '@workspace/lib/vector';
 import { TEXT_ALIGNS } from '@workspace/lib/vector';
 import { MenuSections } from '@workspace/ui/components/context-menu';
@@ -89,7 +89,7 @@ export const FORMAT_HOTKEYS = {
     italic: 'Mod+I',
     underline: 'Mod+U',
     clearFormatting: 'Mod+\\',
-} as const satisfies Record<string, Hotkey>;
+} as const satisfies Record<string, HotkeyChord>;
 
 // How a menu row draws an option: its icon, then its name.
 type MenuLook = { label: string; icon: LucideIcon };
@@ -181,15 +181,15 @@ export const FormatMenu = ({
             <DropdownMenuSubContent>
                 <DropdownMenuItem onClick={() => editor.chain().focus().toggleBold().run()}>
                     <Bold className="h-4 w-4" /> Bold
-                    <DropdownMenuShortcut>{formatForDisplay(FORMAT_HOTKEYS.bold)}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel(FORMAT_HOTKEYS.bold)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => editor.chain().focus().toggleItalic().run()}>
                     <Italic className="h-4 w-4" /> Italic
-                    <DropdownMenuShortcut>{formatForDisplay(FORMAT_HOTKEYS.italic)}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel(FORMAT_HOTKEYS.italic)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => editor.chain().focus().toggleUnderline().run()}>
                     <Underline className="h-4 w-4" /> Underline
-                    <DropdownMenuShortcut>{formatForDisplay(FORMAT_HOTKEYS.underline)}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel(FORMAT_HOTKEYS.underline)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => editor.chain().focus().toggleStrike().run()}>
                     <Strikethrough className="h-4 w-4" /> Strikethrough
@@ -207,11 +207,11 @@ export const FormatMenu = ({
                     <DropdownMenuSubContent>
                         <DropdownMenuItem onClick={() => editor.chain().focus().stepFontSize(1).run()}>
                             <AArrowUp className="h-4 w-4" /> Increase font size
-                            <DropdownMenuShortcut>{formatForDisplay('Mod+Shift+.')}</DropdownMenuShortcut>
+                            <DropdownMenuShortcut>{hotkeyLabel('Mod+Shift+[Period]')}</DropdownMenuShortcut>
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => editor.chain().focus().stepFontSize(-1).run()}>
                             <AArrowDown className="h-4 w-4" /> Decrease font size
-                            <DropdownMenuShortcut>{formatForDisplay('Mod+Shift+,')}</DropdownMenuShortcut>
+                            <DropdownMenuShortcut>{hotkeyLabel('Mod+Shift+[Comma]')}</DropdownMenuShortcut>
                         </DropdownMenuItem>
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>
@@ -223,7 +223,7 @@ export const FormatMenu = ({
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => editor.chain().focus().toggleCaps('all').run()}>
                     <CaseUpper className="h-4 w-4" /> All caps
-                    <DropdownMenuShortcut>{formatForDisplay('Mod+Shift+A')}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel('Mod+Shift+A')}</DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <ColorPickerMenuItem
@@ -307,11 +307,11 @@ export const FormatMenu = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => editor.chain().focus().stepIndent(1).run()}>
                     <ListIndentIncrease className="h-4 w-4" /> Increase indent
-                    <DropdownMenuShortcut>{formatForDisplay('Mod+]')}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel('Mod+]')}</DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => editor.chain().focus().stepIndent(-1).run()}>
                     <ListIndentDecrease className="h-4 w-4" /> Decrease indent
-                    <DropdownMenuShortcut>{formatForDisplay('Mod+[')}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel('Mod+[')}</DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={onIndentationOptions}>
@@ -480,7 +480,7 @@ export const FormatMenu = ({
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={clearFormatting}>
             <RemoveFormatting className="h-4 w-4" /> Clear formatting
-            <DropdownMenuShortcut>{formatForDisplay(FORMAT_HOTKEYS.clearFormatting)}</DropdownMenuShortcut>
+            <DropdownMenuShortcut>{hotkeyLabel(FORMAT_HOTKEYS.clearFormatting)}</DropdownMenuShortcut>
         </DropdownMenuItem>
     </AppBarMenu>
 );

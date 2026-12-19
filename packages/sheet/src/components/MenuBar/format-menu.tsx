@@ -2,8 +2,8 @@
 // formatting has its own file. Its items write through the same writers as the format toolbar. A command row leads
 // with its icon, as in Docs' Format menu, and a choice such as a font size or a number format has none.
 
-import { formatForDisplay } from '@tanstack/react-hotkeys';
 import { EIGEN_FONT_NAMES, getFontFamily } from '@workspace/lib/constants/fonts';
+import { hotkeyLabel } from '@workspace/lib/hotkey-label';
 import type { BorderType } from '@workspace/lib/sheets';
 import {
     ChoiceMenuItems,
@@ -173,15 +173,15 @@ function TextSubmenu({ caretColor }: { caretColor: string | undefined }) {
             <DropdownMenuSubContent className="sheet-mousedown-cancel">
                 <DropdownMenuItem onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'bl'))}>
                     <Bold className="h-4 w-4" /> Bold
-                    <DropdownMenuShortcut>{formatForDisplay(SHEET_HOTKEYS.bold)}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel(SHEET_HOTKEYS.bold)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'it'))}>
                     <Italic className="h-4 w-4" /> Italic
-                    <DropdownMenuShortcut>{formatForDisplay(SHEET_HOTKEYS.italic)}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel(SHEET_HOTKEYS.italic)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'un'))}>
                     <Underline className="h-4 w-4" /> Underline
-                    <DropdownMenuShortcut>{formatForDisplay(SHEET_HOTKEYS.underline)}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel(SHEET_HOTKEYS.underline)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'cl'))}>
                     <Strikethrough className="h-4 w-4" /> Strikethrough
@@ -441,7 +441,7 @@ export function FormatMenu({ caret }: { caret: RunStyle | null }) {
 
             <DropdownMenuItem onClick={() => setContext(clearFormat)}>
                 <RemoveFormatting className="h-4 w-4" /> Clear formatting
-                <DropdownMenuShortcut>{formatForDisplay(SHEET_HOTKEYS.clearFormatting)}</DropdownMenuShortcut>
+                <DropdownMenuShortcut>{hotkeyLabel(SHEET_HOTKEYS.clearFormatting)}</DropdownMenuShortcut>
             </DropdownMenuItem>
         </>
     );

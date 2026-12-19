@@ -180,7 +180,7 @@ test('every item has one Download, and a folder or a selection runs the zip', as
 
 const shortcutHints = () => [...document.querySelectorAll('[data-slot="dropdown-menu-shortcut"]')];
 
-// formatForDisplay draws Space and Backspace as these symbols on every platform. A touch screen hides them.
+// hotkeyLabel draws Space and Backspace as these symbols on every platform. A touch screen hides them.
 test('in a listing, Quick preview and the delete row name their keys', async () => {
     await openMenu([pdf], DRIVE_CAPABILITIES.browse);
     expect(shortcutHints().map((key) => [key.textContent, key.className.includes('pointer-coarse:hidden')])).toEqual([

@@ -24,7 +24,7 @@ const Y = await import('yjs');
 const { WebsocketProvider } = await import('y-websocket');
 const { NodeSelection } = await import('@tiptap/pm/state');
 const { act, createElement, useState } = await import('react');
-const { formatForDisplay } = await import('@tanstack/react-hotkeys');
+const { hotkeyLabel } = await import('@workspace/lib/hotkey-label');
 const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const realAuth = await import('@workspace/lib/auth');
 const realCollab = await import('@workspace/lib/collab');
@@ -376,7 +376,7 @@ test("a switch to page-less, a collaborator's too, leaves the band being edited 
     expect(editing()).toEqual([]);
     expect(margin('header')).toBeNull();
     await openMenu('Insert');
-    expect(menuItems()).not.toContain(`Page break${formatForDisplay('Mod+Enter')}`);
+    expect(menuItems()).not.toContain(`Page break${hotkeyLabel('Mod+Enter')}`);
     // The menus act on the body again, whose schema holds the chart a band's leaves out.
     const chart = [...document.querySelectorAll('[role="menuitem"]')].find(
         (item) => item.textContent?.trim() === 'Chart',
@@ -615,7 +615,7 @@ test('Redo is offered once one of a band’s two edits is undone, focus elsewher
 test('⌘F leaves the band: find searches the body', async () => {
     await render(WRITER);
     await doubleClick('header');
-    await inBrowserFrames(() => button(`Find in document (${formatForDisplay('Mod+F')})`)?.click());
+    await inBrowserFrames(() => button(`Find in document (${hotkeyLabel('Mod+F')})`)?.click());
     expect(editing()).toEqual([]);
 });
 
@@ -697,7 +697,7 @@ test('word count from a band counts the body, and gives focus back to the band',
     await render(WRITER);
     await doubleClick('header');
     await openMenu('Tools');
-    await pick(`Word count${formatForDisplay('Mod+Shift+C')}`);
+    await pick(`Word count${hotkeyLabel('Mod+Shift+C')}`);
     const words = [...document.querySelectorAll('[role="dialog"] dt')].find((dt) => dt.textContent === 'Words');
     expect(words?.nextElementSibling?.textContent).toBe('3');
     await inBrowserFrames(() => button('OK')?.click());
@@ -738,7 +738,7 @@ test('a table in the band being edited opens the table panel, which writes the b
     expect(doc.getXmlFragment('default').toString()).toBe('<paragraph>Hello</paragraph>');
 
     await openMenu('Edit');
-    await pick(`Undo${formatForDisplay('Mod+Z')}`);
+    await pick(`Undo${hotkeyLabel('Mod+Z')}`);
     expect(columns('header')).toBe(2);
 });
 
@@ -821,10 +821,10 @@ test('the toolbar, the menus and undo act on the band being edited', async () =>
     write('default', 'Hello');
     write('header', 'Acme', { bold: {} });
     await render(WRITER);
-    expect(button(`Bold (${formatForDisplay('Mod+B')})`)?.getAttribute('data-variant')).toBe('ghost');
+    expect(button(`Bold (${hotkeyLabel('Mod+B')})`)?.getAttribute('data-variant')).toBe('ghost');
 
     await doubleClick('header');
-    expect(button(`Bold (${formatForDisplay('Mod+B')})`)?.getAttribute('data-variant')).toBe('secondary');
+    expect(button(`Bold (${hotkeyLabel('Mod+B')})`)?.getAttribute('data-variant')).toBe('secondary');
 
     await openMenu('Format');
     await openSubmenu('Align and indent');
@@ -834,17 +834,17 @@ test('the toolbar, the menus and undo act on the band being edited', async () =>
     expect(alignIcon()).toMatch(/text-align-center/);
 
     await openMenu('Edit');
-    await pick(`Undo${formatForDisplay('Mod+Z')}`);
+    await pick(`Undo${hotkeyLabel('Mod+Z')}`);
     expect(doc.getXmlFragment('header').toString()).not.toContain('textAlign');
 
     await pressEscape(bandView('header'));
-    expect(button(`Bold (${formatForDisplay('Mod+B')})`)?.getAttribute('data-variant')).toBe('ghost');
+    expect(button(`Bold (${hotkeyLabel('Mod+B')})`)?.getAttribute('data-variant')).toBe('ghost');
 });
 
 test('in a band, Insert greys out the page break, and an image goes into the band and lands there after leaving', async () => {
     await render({ ...WRITER, mediaFolderId: 'media' });
     await openMenu('Insert');
-    expect(menuItems()).toContain(`Page break${formatForDisplay('Mod+Enter')}`);
+    expect(menuItems()).toContain(`Page break${hotkeyLabel('Mod+Enter')}`);
     await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
 
     await doubleClick('header');
@@ -987,7 +987,7 @@ test("Update 'Normal text' to match writes the doc's Normal, the page draws it, 
     expect(page()?.style.getPropertyValue('--doc-font-family')).toBe(getFontFamily('Source Serif 4'));
 
     await openMenu('Edit');
-    await pick(`Undo${formatForDisplay('Mod+Z')}`);
+    await pick(`Undo${hotkeyLabel('Mod+Z')}`);
     expect(doc.getMap(STYLE_ROOT).toJSON()).toEqual({});
     expect(page()?.style.getPropertyValue('--doc-font-size')).toBe('');
 });
@@ -1241,13 +1241,13 @@ test('a right-click inside a text selection in a cell keeps it, so Copy copies i
 test.each([
     ['Cut', 'cut', 'Mod+X'],
     ['Copy', 'copy', 'Mod+C'],
-])('the table menu’s %s runs the native %s', async (label, command, shortcut) => {
+] as const)('the table menu’s %s runs the native %s', async (label, command, shortcut) => {
     const execCommand = mock((_command: string) => true);
     document.execCommand = execCommand;
     await render(WRITER);
     await bodyTable();
     await rightClick(bodyCell());
-    await pick(`${label}${formatForDisplay(shortcut)}`);
+    await pick(`${label}${hotkeyLabel(shortcut)}`);
     expect(execCommand.mock.calls).toEqual([[command]]);
 });
 
@@ -1258,7 +1258,7 @@ test('the table menu’s Paste pastes what the clipboard holds into the cell', a
     await render(WRITER);
     await bodyTable();
     await rightClick(bodyCell());
-    await pick(`Paste${formatForDisplay('Mod+V')}`);
+    await pick(`Paste${hotkeyLabel('Mod+V')}`);
     await waitUntil(
         () => doc.getXmlFragment('default').toString().includes('<tablecell colspan="1" rowspan="1"><paragraph>pasted'),
         'the pasted text',
@@ -1380,7 +1380,7 @@ test('the equation menu’s Cut cuts the equation it was opened on', async () =>
     await bodyEquation();
     await act(async () => void bodyEditor().commands.setTextSelection(1));
     await rightClick(bodyView()?.querySelector('.equation'));
-    await pick(`Cut${formatForDisplay('Mod+X')}`);
+    await pick(`Cut${hotkeyLabel('Mod+X')}`);
     expect(cut).toBe('equation');
 });
 
@@ -1753,7 +1753,7 @@ test('a mark in a band shows no card, as only the body reports a hover', async (
 // Insert › Footnote and Insert › Text box open the new story with the caret in it; typing lands in the story, and Esc
 // hands the caret back to the body.
 test.each([
-    ['a note', 'footnote', ['Page elements', `Footnote${formatForDisplay('Mod+Alt+F')}`]],
+    ['a note', 'footnote', ['Page elements', `Footnote${hotkeyLabel('Mod+Alt+F')}`]],
     ['a text box', 'textbox', ['Text box']],
 ])('%s inserted from the Insert menu takes what is typed, and Esc leaves it', async (_, tag, path) => {
     write('default', 'Hello');
@@ -2136,7 +2136,7 @@ test("the find bar keeps clear of the right slot: none empty, a panel's or the l
     write('default', 'Hello', { comment: { cardId: 'c1' } });
     writeCard();
     await render({ ...WRITER, isTablet: true, chatFolderId: 'chat' });
-    await inBrowserFrames(() => button(`Find in document (${formatForDisplay('Mod+F')})`)?.click());
+    await inBrowserFrames(() => button(`Find in document (${hotkeyLabel('Mod+F')})`)?.click());
     const bar = () => document.querySelector<HTMLElement>('.absolute.z-10.max-sm\\:inset-x-2');
     expect(bar()?.classList.contains('right-4')).toBe(true);
     await act(async () => button('Comments')?.click());

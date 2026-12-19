@@ -73,6 +73,9 @@ test('undo and redo still work with a menu open', async () => {
     expect(x()).toBeUndefined();
     await press({ key: 'z', code: 'KeyZ', shiftKey: true, ...MOD });
     expect(x()).toBe(100);
+    await press({ key: 'z', code: 'KeyZ', ...MOD });
+    await press({ key: 'y', code: 'KeyY', ...MOD });
+    expect(x()).toBe(100);
 });
 
 test('the canvas keys stay with the open menu', async () => {

@@ -1,7 +1,8 @@
 // The toolbar puts the previous and next arrows after the title, beside the view choice, on a computer and a phone
-// alike, so on a phone they sit away from the column's back arrow.
+// alike, so on a phone they sit away from the column's back arrow. Its keys work again after the mouse picked a view.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pickOption, pressKeyAtFocus, selectTrigger } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
@@ -20,18 +21,21 @@ const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = a
 const { LayoutContext } = await import('@workspace/ui/components/layout/app');
 const { CalendarToolbar } = await import('../../components/calendar-toolbar');
 
+const onCreateEvent = mock(() => {});
+let pathname = () => '';
 let unmount = async () => {};
 afterEach(() => unmount());
 
 // The toolbar's buttons and title in document order, each by its accessible name or text.
 async function renderToolbar(isMobile: boolean): Promise<string[]> {
     const toolbar = () =>
-        createElement(CalendarToolbar, { mode: 'week', focus: new Date(2026, 10, 26), onCreateEvent: () => {} });
+        createElement(CalendarToolbar, { mode: 'week', focus: new Date(2026, 10, 26), onCreateEvent });
     const router = createRouter({
         routeTree: createRootRoute({ component: toolbar }),
         history: createMemoryHistory({ initialEntries: ['/'] }),
     });
     await router.load();
+    pathname = () => router.state.location.pathname;
     const layout = {
         appName: '',
         setAppName: () => {},
@@ -67,4 +71,14 @@ test('on a phone the arrows follow the title, beside the view menu', async () =>
     const order = await renderToolbar(true);
     expect(order[0]).toContain('Nov 2026');
     expect(order.slice(1)).toEqual(['Previous week', 'Next week', 'View options']);
+});
+
+test('after the mouse picks a view, t goes to today and c makes an event', async () => {
+    await renderToolbar(false);
+    await pickOption(selectTrigger('View'), 'Month');
+    expect(pathname()).toBe('/view/month/2026-11-26');
+    await pressKeyAtFocus('t');
+    expect(pathname()).toStartWith('/view/week/');
+    await pressKeyAtFocus('c');
+    expect(onCreateEvent).toHaveBeenCalledTimes(1);
 });

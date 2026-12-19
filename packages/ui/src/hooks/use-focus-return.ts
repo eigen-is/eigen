@@ -1,14 +1,11 @@
-// Gives the focus back when a Radix dialog closes, such as a DialogContent or the file preview. Radix gives the focus
-// back only to a DialogTrigger. A dialog opened from a menu or by a key would leave it on the page body, and a list's
-// arrow keys would then do nothing until a click. The dialog calls this hook as it opens and passes what it returns as
-// its onCloseAutoFocus. A closing menu calls returnFocusTo or handFocusReturnTo, which hand its list or its trigger to
-// a dialog one of its rows opened. The focus comes back with a focus ring only if its target had one as it left, so a
-// button a mouse clicked, such as a row's hover-revealed ⋮, doesn't draw one, and stays hidden once the pointer leaves.
-// A target that a save drew anew, such as a calendar event's chip on the day it moved to, is found again by its
-// data-focus-key.
+// Gives the focus back when a dialog, a menu or a select closes. Radix gives it back only to a trigger, so a dialog
+// that a menu or a key opened, such as a DialogContent or the file preview, would leave it on the page body, where a
+// list's arrow keys do nothing. The dialog calls useFocusReturn as it opens. A closing menu or select calls
+// returnFocusTo or handFocusReturnTo, which leave the focus in a dialog one of its rows opened and tell that dialog
+// where to give it back. A target gets a focus ring only if it had one as it left, so a clicked button draws none.
 
 import type { RefObject } from 'react';
-import { useLayoutEffect, useState } from 'react';
+import { createContext, useLayoutEffect, useState } from 'react';
 
 // Where one open dialog gives the focus back, and whether the target had a focus ring as it lost the focus.
 type FocusReturn = { content: RefObject<HTMLElement | null>; target: HTMLElement | null; ring: boolean };
@@ -38,7 +35,7 @@ export function useFocusReturn(
     });
 
     // A menu row that opened the dialog is gone a moment later. A context menu hands its list over through
-    // returnFocusTo, and a dropdown or bar menu its trigger through handFocusReturnTo. Otherwise, such as for a menu
+    // returnFocusTo, and a dropdown or bar menu its own target through handFocusReturnTo. Otherwise, such as for a menu
     // its owner opened, whose trigger Radix focuses as it closes, the first element outside every open dialog that
     // takes the focus becomes the target. A target still on the page stays, and a field in a dialog opened over this
     // one never becomes it.
@@ -69,7 +66,7 @@ export function useFocusReturn(
     };
 }
 
-// The element that now stands where a removed one did.
+// The element that now stands where a save drew a removed one anew, such as an event's chip on the day it moved to.
 function redrawn(removed: HTMLElement | null): HTMLElement | null {
     const key = removed?.dataset.focusKey;
     return key ? document.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`) : null;
@@ -85,6 +82,19 @@ export function returnFocusTo(target: HTMLElement, ring?: boolean) {
     // A list taller than the window keeps its scroll, as Radix's own focus does.
     else target.focus({ preventScroll: true, ...(ring === false ? { focusVisible: false } : {}) });
 }
+
+// What had the focus as a pointer opened a select or a bar menu, the body if nothing did. The list gives the focus back
+// to it as it closes, since a trigger that keeps the focus also keeps the page's single-key shortcuts to itself.
+type FocusOrigin = { target: HTMLElement; ring: boolean };
+
+export function focusOrigin(): FocusOrigin {
+    const target = focusedElement() ?? document.body;
+    return { target, ring: hasFocusRing(target) };
+}
+
+// A list's trigger notes the origin here on a pointer's press, and the closing list reads and clears it. It is empty
+// for a list the keyboard opened, whose trigger gets the focus.
+export const FocusOriginContext = createContext<RefObject<FocusOrigin | undefined>>({ current: undefined });
 
 // Tells a closing menu whether a dialog holds the focus, such as one its row opened, so the menu leaves the focus
 // there. That dialog gives the focus back to `target` when it closes, if what had the focus as it opened is gone, such

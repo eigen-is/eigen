@@ -14,8 +14,9 @@ import { loadReact, unmountAllRoots } from './render-in-document';
 const g = globalThis as any;
 
 // Taken from the window even where bun already has one: happy-dom rejects a foreign Event instance,
-// and Radix dispatches its own CustomEvents.
+// and Radix dispatches its own CustomEvents and calls EventTarget's methods off its prototype.
 const OVERRIDDEN = [
+    'EventTarget',
     'DOMParser',
     'DOMRect',
     'Event',

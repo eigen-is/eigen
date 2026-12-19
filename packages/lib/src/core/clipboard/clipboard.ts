@@ -2,7 +2,6 @@
 // geometry on typed fields, carried in the HTML and SVG beside what other apps paste. The apps' copy and paste hooks
 // build and read every item through these helpers, and a paste drops any item that doesn't match its own shape.
 
-import { formatForDisplay } from '@tanstack/react-hotkeys';
 import { toast } from 'sonner';
 import { exceedsChartSpecDepth } from '../../charts/limits';
 import { readChartLook } from '../../charts/look';
@@ -29,6 +28,7 @@ import { getDriveDownloadUrl } from '../api';
 import { onMutationError } from '../api-error';
 import { bytesToBase64 } from '../format';
 import { isRecord } from '../guards';
+import { hotkeyLabel } from '../hotkey-label';
 
 const EIGEN_CLIPBOARD_MIME = 'application/eigen-clipboard';
 const HTML_MARKER = 'data-eigen-clipboard';
@@ -302,7 +302,7 @@ export async function pasteFromClipboard(paste: (clipboardData: DataTransfer) =>
             }
         }
     } catch {
-        toast.error(`Your browser blocks Paste from a menu. Press ${formatForDisplay(PASTE_HOTKEY)} instead.`);
+        toast.error(`Your browser blocks Paste from a menu. Press ${hotkeyLabel(PASTE_HOTKEY)} instead.`);
         return;
     }
     paste(clipboardData);
