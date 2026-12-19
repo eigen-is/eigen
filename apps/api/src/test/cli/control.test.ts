@@ -46,7 +46,6 @@ import type { ControlStatus } from '../../lib/config/server-status';
 import { getHome } from '../../lib/home/get-home';
 import * as homeJobs from '../../lib/home/home-jobs';
 import * as homeRelay from '../../lib/home/home-relay';
-import * as mailer from '../../lib/mailer/mailer';
 import type { SetupLink } from '../../lib/setup/setup-token';
 import { getOrgOwner } from '../../lib/user';
 import { controlRouter, startControlSocket } from '../../routes/control';
@@ -61,6 +60,7 @@ import {
 import * as cli from '../cli-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { CLEARED_S3, DUMMY_S3 } from '../fault-storage-helpers';
+import { mailing } from '../mail-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import { collectSSE, createTestUser, ensureServer, freshAddress, getTestContext, hasSession, signsIn } from '../setup';
@@ -261,15 +261,12 @@ describe('POST /reset-two-factor', () => {
     });
 
     test('the mail says it was removed from the command line', async () => {
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        try {
+        await mailing(async ({ sent }) => {
             const max = await createTestUser(freshAddress('max-2fa'), OLD_PASSWORD, 'Max Reset');
             turnOnTwoFactor(max.id);
             await post('/reset-two-factor', { email: max.email });
-            expect(sent.mock.calls[0]?.[0].text).toStartWith('Whoever runs this server, from its command line,');
-        } finally {
-            sent.mockRestore();
-        }
+            expect(sent()[0]?.text).toStartWith('Whoever runs this server, from its command line,');
+        });
     });
 
     test('an account with 2FA off is left as it was, and says so', async () => {

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { InviteResult } from '@workspace/lib/types';
 import { getHome } from '../../lib/home';
-import * as mailer from '../../lib/mailer/mailer';
+import { mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -383,14 +383,11 @@ describe('ACL Bubbling', () => {
             const chat = await newFile('chat', 'guest-room');
             await setAcl(chat.id, { add: [{ id: email, read: true, write: true }] });
 
-            const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-            try {
+            await mailing(async ({ sent }) => {
                 const res = await invite(guestToken, ctx.alice.user.id, aliceMountId, chat.id, 'outsider@external.com');
                 expect(res.status).toBe(403);
-                expect(sent).not.toHaveBeenCalled();
-            } finally {
-                sent.mockRestore();
-            }
+                expect(sent()).toEqual([]);
+            });
             expect(await aclOf(chat.id)).toHaveLength(1);
         });
     });

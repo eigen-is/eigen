@@ -462,7 +462,7 @@ describe('Assignment email', () => {
     let otherGuest: TestUser;
     let teamOwner: string;
     let teamMountId: string;
-    // Some tests here make a send fail or hang through the spy, so the whole block keeps one rather than mailing().
+    // Every test here reads the mail it caused, so the block's hooks hold one spy for each test rather than a mailing().
     let mail: Mock<typeof mailer.sendMail>;
 
     function assignMailsTo(address: string): OutboundMail[] {
@@ -572,7 +572,6 @@ describe('Assignment email', () => {
     beforeEach(async () => {
         await setFlags({ guestOnAssign: true, userOnAssign: false });
         mail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        mail.mockClear();
     });
 
     afterEach(async () => {

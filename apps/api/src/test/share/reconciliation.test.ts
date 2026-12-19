@@ -7,12 +7,12 @@ import { getPublicConfig } from '../../lib/config/server-config';
 import * as getHomeModule from '../../lib/home/get-home';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import * as relay from '../../lib/home/home-relay';
-import * as mailer from '../../lib/mailer/mailer';
 import { reconcileShares } from '../../lib/share';
 import { addRegistryEntry } from '../../lib/share/registry';
 import type { User } from '../../lib/user';
 import { getUserByEmail, getUserById } from '../../lib/user';
 import * as userRows from '../../lib/user/user';
+import { mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -117,13 +117,14 @@ describe('share reconciliation', () => {
             },
         );
         expect(acl.status).toBe(200);
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const aliceCalendars = (await getHome(ctx.alice.user.id)).calendar;
         const calendarShares = spyOn(aliceCalendars, 'getSharedWith');
-        spies.push(sent, calendarShares);
+        spies.push(calendarShares);
 
-        await requestOtp(email, '192.0.2.71');
-        const otp = sent.mock.calls[0]?.[0].text.match(/\b(\d{6})\b/)?.[1];
+        const otp = await mailing(async ({ sent }) => {
+            await requestOtp(email, '192.0.2.71');
+            return sent()[0]?.text.match(/\b(\d{6})\b/)?.[1];
+        });
         if (!otp) throw new Error('no code in the mail');
         const signIn = await verifyOtpAndSignIn(email, otp, { ip: '192.0.2.71', browser: null });
         const sessionToken = extractSessionToken(signIn.headers);

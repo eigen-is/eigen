@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarItem, SharedCalendar, SharedWithMeCalendar } from '@workspace/lib/types/calendar';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -9,10 +9,10 @@ import { createGuestUser } from '../../lib/auth/guest-auth';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home';
-import * as mailer from '../../lib/mailer/mailer';
 import { reconcileShares } from '../../lib/share';
 import { getEntriesForTarget } from '../../lib/share/registry';
 import { getUserByEmail } from '../../lib/user';
+import { mailing } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import {
     addMember,
@@ -29,7 +29,7 @@ import {
     freshUser,
     getTestContext,
 } from '../setup';
-import { findOrFail } from '../wait-test-helpers';
+import { findOrFail, present } from '../wait-test-helpers';
 
 describe('Share Registry', () => {
     let ctx: TestContext;
@@ -293,84 +293,83 @@ describe('Share Registry', () => {
             const guestEmail = `team-guest-${crypto.randomUUID()}@external.com`;
 
             await updateServerSettings({ guests: { openSignup: false } });
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
             try {
-                const ref: AttachmentReference = {
-                    type: 'reference',
-                    ownerId: team.owner,
-                    mountId: team.mountId,
-                    id: doc.id,
-                    name: doc.name,
-                    driveType: 'doc',
-                    mimeType: 'application/eigendoc',
-                };
-                const to: AddressObject = { value: [{ address: guestEmail, name: '' }], text: guestEmail };
-                const mail = {
-                    subject: 'Team grant',
-                    text: 'see attached',
-                    html: '<p>see attached</p>',
-                    to,
-                    driveReferences: [ref],
-                };
-                const draft = await assertJson<EmailDraft>(
-                    await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/draft`, {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ mail }),
-                    }),
-                );
-                const sendRes = await authedRequest(
-                    ctx.alice.user.sessionToken,
-                    `/mail/${ctx.alice.user.id}/message/send`,
-                    {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            mail: { ...draft, to, driveReferences: [ref] },
-                            grantAccessRefIds: [doc.id],
+                await mailing(async ({ spy, to: mailsTo }) => {
+                    const ref: AttachmentReference = {
+                        type: 'reference',
+                        ownerId: team.owner,
+                        mountId: team.mountId,
+                        id: doc.id,
+                        name: doc.name,
+                        driveType: 'doc',
+                        mimeType: 'application/eigendoc',
+                    };
+                    const to: AddressObject = { value: [{ address: guestEmail, name: '' }], text: guestEmail };
+                    const mail = {
+                        subject: 'Team grant',
+                        text: 'see attached',
+                        html: '<p>see attached</p>',
+                        to,
+                        driveReferences: [ref],
+                    };
+                    const draft = await assertJson<EmailDraft>(
+                        await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/draft`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ mail }),
                         }),
-                    },
-                );
-                expect(sendRes.status).toBe(200);
-                expect(await getEntriesForTarget(guestEmail)).toEqual([team.owner]);
+                    );
+                    const sendRes = await authedRequest(
+                        ctx.alice.user.sessionToken,
+                        `/mail/${ctx.alice.user.id}/message/send`,
+                        {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                mail: { ...draft, to, driveReferences: [ref] },
+                                grantAccessRefIds: [doc.id],
+                            }),
+                        },
+                    );
+                    expect(sendRes.status).toBe(200);
+                    expect(await getEntriesForTarget(guestEmail)).toEqual([team.owner]);
 
-                // request-otp admits the closed-signup guest solely on the registry entry.
-                spy.mockClear();
-                const otpRes = await ctx.app.handle(
-                    new Request('http://localhost/guest-auth/request-otp', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ email: guestEmail }),
-                    }),
-                );
-                expect(otpRes.status).toBe(200);
+                    // request-otp admits the closed-signup guest solely on the registry entry.
+                    spy.mockClear();
+                    const otpRes = await ctx.app.handle(
+                        new Request('http://localhost/guest-auth/request-otp', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ email: guestEmail }),
+                        }),
+                    );
+                    expect(otpRes.status).toBe(200);
 
-                const otpCall = findOrFail(spy.mock.calls, (c) => c[0].to.some((t) => t.address === guestEmail));
-                const otp = otpCall[0].text.match(/\b(\d{6})\b/)?.[1];
-                if (!otp) throw new Error('OTP not found in email body');
+                    const otp = present(mailsTo(guestEmail)[0], 'the code mail').text.match(/\b(\d{6})\b/)?.[1];
+                    if (!otp) throw new Error('OTP not found in email body');
 
-                const verifyRes = await ctx.app.handle(
-                    new Request('http://localhost/guest-auth/verify-otp', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ email: guestEmail, otp }),
-                    }),
-                );
-                expect(verifyRes.status).toBe(200);
-                const guestToken = extractSessionToken(verifyRes.headers);
-                const guest = await getUserByEmail(guestEmail);
-                if (!guest) throw new Error('guest user not created');
+                    const verifyRes = await ctx.app.handle(
+                        new Request('http://localhost/guest-auth/verify-otp', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ email: guestEmail, otp }),
+                        }),
+                    );
+                    expect(verifyRes.status).toBe(200);
+                    const guestToken = extractSessionToken(verifyRes.headers);
+                    const guest = await getUserByEmail(guestEmail);
+                    if (!guest) throw new Error('guest user not created');
 
-                // The team-owned doc reaches the guest's shared-with-me mirror via reconciliation.
-                expect((await sharedWithMe(guestToken, guest.id)).map((p) => p.id)).toContain(doc.id);
+                    // The team-owned doc reaches the guest's shared-with-me mirror via reconciliation.
+                    expect((await sharedWithMe(guestToken, guest.id)).map((p) => p.id)).toContain(doc.id);
 
-                // ...and a share notification is persisted for the guest.
-                const notifs = await assertJson<Notification[]>(
-                    await authedRequest(guestToken, `/notifications/${guest.id}`),
-                );
-                expect(notifs.map((n) => n.tag)).toContain(`share:${team.owner}:${team.mountId}:${doc.id}`);
+                    // ...and a share notification is persisted for the guest.
+                    const notifs = await assertJson<Notification[]>(
+                        await authedRequest(guestToken, `/notifications/${guest.id}`),
+                    );
+                    expect(notifs.map((n) => n.tag)).toContain(`share:${team.owner}:${team.mountId}:${doc.id}`);
+                });
             } finally {
-                spy.mockRestore();
                 await updateServerSettings({ guests: { openSignup: true } });
             }
         });
