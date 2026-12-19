@@ -2,18 +2,20 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { mkdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
-import { countBackingRows, createFaultMount, createGetLocalDatabase, provisionDoc } from '../fault-storage-helpers';
+import {
+    countBackingRows,
+    createFaultMount,
+    createGetLocalDatabase,
+    docSchema,
+    provisionDoc,
+} from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-document-db-size-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 // No snapshot config: a close-time version enqueue would be noise here.
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'size-test-doc',

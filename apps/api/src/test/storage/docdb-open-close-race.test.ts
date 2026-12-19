@@ -3,7 +3,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, jest, spyOn, test } f
 import { existsSync, mkdirSync, rmSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BunFile } from 'bun';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { ApiError, ManagedDatabase } from '../../lib/core';
 import { HOLDER_WAIT_MS, IDLE_CLOSE_MS, withDocumentDb } from '../../lib/mount/document-db';
@@ -15,7 +14,9 @@ import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import {
     countRowsInFile,
     createGetLocalDatabase,
+    docSchema,
     openMountMetadata,
+    readItems,
     SETTLE_BOUND_MS,
     STALL_BOUND_MS,
     settlesWithin,
@@ -31,9 +32,6 @@ import { rejectionOf, statusOf } from '../rejection-test-helpers';
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-docdb-open-close-race-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'race-doc',
     currentVersion: 1,
@@ -114,11 +112,6 @@ class GatedLocalStorage extends LocalStorage {
             },
         });
     }
-}
-
-// The rows of a document database, read inside one withDatabase call.
-async function readItems(mount: Mount, config: DatabaseConfig<typeof docSchema>, dataDbId: string) {
-    return mount.withDatabase(config, dataDbId, async (managed) => managed.db.select().from(docSchema.items).all());
 }
 
 const createdMounts: Mount[] = [];

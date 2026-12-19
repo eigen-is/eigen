@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import type { MountConfig, S3Config } from '@workspace/lib/types';
 import { EMPTY_S3 } from '@workspace/lib/types/mount';
 import type { BunFile } from 'bun';
+import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { PATHS } from '../lib/config/paths';
 import type { DatabaseConfig, SchemaType } from '../lib/core';
 import { eventLoopTurn, ManagedDatabase, storageUnavailable } from '../lib/core';
@@ -329,6 +330,16 @@ export async function settleContainer(mount: Mount, containerId: string): Promis
 // The uploads the mount's queue still owes its bucket, read from the table the queue keeps them in.
 export function pendingUploadCount(mount: Mount): number {
     return mount.db.select().from(pendingUploads).all().length;
+}
+
+// The one-table document database the storage suites write rows into, each under a config of its own.
+export const docSchema = {
+    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
+};
+
+// The rows of a document database, read inside one withDatabase call.
+export function readItems(mount: Mount, config: DatabaseConfig<typeof docSchema>, dataDbId: string) {
+    return mount.withDatabase(config, dataDbId, async (managed) => managed.db.select().from(docSchema.items).all());
 }
 
 export async function provisionDoc(mount: Mount): Promise<{ containerId: string; dataDbId: string }> {

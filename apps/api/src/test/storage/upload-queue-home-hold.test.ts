@@ -2,7 +2,6 @@ import { afterEach, beforeAll, describe, expect, jest, test } from 'bun:test';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
@@ -14,6 +13,7 @@ import {
     countBackingRows,
     countRowsInFile,
     createHomeFaultMount,
+    docSchema,
     holdUploadRetries,
     passPutDeadline,
     registerFaultMount,
@@ -32,9 +32,6 @@ import { createTestUser, eventually, getTestContext, TEST_DATA_DIR } from '../se
 const USER_IDLE_MS = 5 * 60_000;
 const BACKING = join(TEST_DATA_DIR, `upload-queue-home-hold-${crypto.randomUUID()}`);
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'uq-home-hold-doc',
     currentVersion: 1,

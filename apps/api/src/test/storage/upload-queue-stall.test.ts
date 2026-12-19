@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from 'bun:test';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import type { Mount } from '../../lib/mount/mount';
 import { setShutdownDrainDeadline } from '../../lib/mount/upload-limits';
@@ -10,6 +9,7 @@ import type { FaultStorage, ParkedWrite } from '../fault-storage-helpers';
 import {
     countBackingRows,
     createFaultMount,
+    docSchema,
     pendingUploadCount,
     provisionDoc,
     SETTLE_BOUND_MS,
@@ -24,9 +24,6 @@ import { overwriteFile, seedFile } from '../mount-test-helpers';
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-stall-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'uq-stall-doc',
     currentVersion: 1,

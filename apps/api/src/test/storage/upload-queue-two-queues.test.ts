@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import type { Mount } from '../../lib/mount/mount';
 import { UPLOAD_PUT_TIMEOUT_MS } from '../../lib/storage';
@@ -10,6 +9,7 @@ import {
     createFaultMount,
     createGetLocalDatabase,
     createS3MountConfig,
+    docSchema,
     openFaultMount,
     pendingUploadCount,
     provisionDoc,
@@ -19,9 +19,6 @@ import {
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-two-queues-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'uq-two-queues-doc',
     currentVersion: 1,

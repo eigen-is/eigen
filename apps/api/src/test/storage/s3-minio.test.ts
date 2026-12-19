@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { S3_LIFECYCLE_RULE_ID } from '@workspace/lib/constants/s3';
 import type { MountConfig, S3Config } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
 import { pendingUploads } from '../../lib/mount/schema';
@@ -18,7 +17,7 @@ import {
     signedS3Request,
 } from '../../lib/storage/s3-storage';
 import { FakeS3Server } from '../fake-s3-server';
-import { createGetLocalDatabase, pendingUploadCount } from '../fault-storage-helpers';
+import { createGetLocalDatabase, docSchema, pendingUploadCount } from '../fault-storage-helpers';
 import { overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
 
@@ -55,9 +54,6 @@ if (!endpoint) {
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-s3-minio-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 's3-minio-test-doc',
     currentVersion: 1,
