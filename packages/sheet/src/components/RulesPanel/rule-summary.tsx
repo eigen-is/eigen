@@ -2,13 +2,13 @@
 // "Drop-down: Open, Done" beside an icon of its type. It also names every type of validation and every
 // condition a conditional format can hold, so the list and whatever picks one show the same words.
 
+import { formatDateOnly, isCalendarDay } from '@workspace/lib/date';
 import type { ConditionalFormatConditionName, DataValidationRule } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';
 import type { LucideIcon } from 'lucide-react';
 import { Calendar, Hash, Ruler, SquareCheck, SquareChevronDown, Type } from 'lucide-react';
-import { iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../../state';
-import { conditionPhrase, dayText, ruleFormula } from '../../state';
+import { conditionPhrase, refText, ruleFormula } from '../../state';
 
 // A label such as "Equal to" keeps its last word, because the rule's value comes after it.
 export const CONDITION_LABELS: Readonly<Record<ConditionalFormatConditionName, string>> = {
@@ -35,15 +35,17 @@ export const CONDITION_LABELS: Readonly<Record<ConditionalFormatConditionName, s
 // What a duplicateValue rule whose value is '1' formats instead.
 export const UNIQUE_VALUE_LABEL = 'Unique value';
 
-// Keyed loosely, as a stored rule's type is a plain string another program can have written.
-export const VALIDATION_TYPES: Readonly<Record<string, { label: string; icon: LucideIcon }>> = {
-    dropdown: { label: 'Drop-down', icon: SquareChevronDown },
-    checkbox: { label: 'Tick box', icon: SquareCheck },
+type ValidationKind = DataValidationRule['type'] | 'whole' | 'decimal';
+
+// Keyed by the type of a rule, or of a number by its kind, as a validation draft names them.
+export const VALIDATION_TYPES: Readonly<Record<ValidationKind, { label: string; icon: LucideIcon }>> = {
+    list: { label: 'Drop-down', icon: SquareChevronDown },
+    tickBox: { label: 'Tick box', icon: SquareCheck },
     number: { label: 'Number', icon: Hash },
-    number_integer: { label: 'Whole number', icon: Hash },
-    number_decimal: { label: 'Decimal number', icon: Hash },
-    text_content: { label: 'Text', icon: Type },
-    text_length: { label: 'Text length', icon: Ruler },
+    whole: { label: 'Whole number', icon: Hash },
+    decimal: { label: 'Decimal number', icon: Hash },
+    text: { label: 'Text', icon: Type },
+    length: { label: 'Text length', icon: Ruler },
     date: { label: 'Date', icon: Calendar },
 };
 
@@ -76,58 +78,65 @@ function describeDefaultRule(rule: Readonly<DefaultRuleRecord>, ctx: Pick<Contex
         case 'aboveAverage':
         case 'belowAverage':
             return label;
-        case 'occurrenceDate':
-            return `${label} ${dayText(String(first))}`;
+        case 'occurrenceDate': {
+            const day = String(first);
+            return `${label} ${isCalendarDay(day) ? formatDateOnly(day) : day}`;
+        }
         default:
             return `${label} ${first}`;
     }
 }
 
-export function describeValidation(rule: Readonly<DataValidationRule>): string {
-    const { type, value1 } = rule;
-    const label = VALIDATION_TYPES[type]?.label ?? type;
-    if (type === 'checkbox') return label;
-    if (type === 'dropdown') {
-        return iscelldata(value1) ? `${label} from ${value1}` : `${label}: ${value1.split(',').join(', ')}`;
+export function describeValidation(rule: Readonly<DataValidationRule>, { book }: Pick<Context, 'book'>): string {
+    const { label } = VALIDATION_TYPES[kindOf(rule)];
+    if (rule.type === 'tickBox') return label;
+    if (rule.type === 'list') {
+        if ('source' in rule) return `${label} from ${refText(book, rule.source)}`;
+        return `${label}: ${rule.options.map(({ text }) => text).join(', ')}`;
     }
-    return `${label} ${conditionPhrase(rule)}`.trimEnd();
+    return `${label} ${conditionPhrase(rule)}`;
 }
 
 const SWATCH_CLASS = 'flex h-6 w-8 shrink-0 items-center rounded border border-border';
 
 export function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }) {
     if (rule.type === 'default') {
-        const { cellColor, textColor } = rule.format;
+        const { fc, bg } = rule.look;
         return (
             <div
                 className={`${SWATCH_CLASS} justify-center text-2xs font-medium`}
-                style={{ backgroundColor: cellColor ?? undefined, color: textColor ?? undefined }}
+                style={{ backgroundColor: bg, color: fc }}
             >
                 Ab
             </div>
         );
     }
     if (rule.type === 'colorGradation') {
-        return <div className={SWATCH_CLASS} style={{ background: scaleGradient(rule.format) }} />;
+        return (
+            <div className={SWATCH_CLASS} style={{ background: scaleGradient(rule.stops.map(({ color }) => color)) }} />
+        );
     }
-    const [color] = rule.format;
     return (
         <div className={`${SWATCH_CLASS} px-0.5`}>
-            <div className="h-3 w-5 rounded-sm" style={{ backgroundColor: color }} />
+            <div className="h-3 w-5 rounded-sm" style={{ backgroundColor: rule.color }} />
         </div>
     );
 }
 
-// Drawn from the lowest value's color to the highest's, which is stored first.
+// Drawn from the lowest value's color, which comes first, to the highest's.
 export function scaleGradient(colors: readonly string[]): string {
-    return `linear-gradient(to right, ${colors.toReversed().join(', ')})`;
+    return `linear-gradient(to right, ${colors.join(', ')})`;
 }
 
 export function ValidationSwatch({ rule }: { rule: Readonly<DataValidationRule> }) {
-    const Icon = VALIDATION_TYPES[rule.type]?.icon ?? SquareCheck;
+    const Icon = VALIDATION_TYPES[kindOf(rule)].icon;
     return (
         <div className={`${SWATCH_CLASS} justify-center text-muted-foreground`}>
             <Icon className="size-4" aria-hidden="true" />
         </div>
     );
+}
+
+function kindOf(rule: Readonly<DataValidationRule>): ValidationKind {
+    return rule.type === 'number' ? (rule.kind ?? 'number') : rule.type;
 }

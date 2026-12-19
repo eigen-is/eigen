@@ -4,13 +4,14 @@
 import { expect, mock, spyOn, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import { MAX_HELP_TEXT, MAX_LIST_OPTIONS, MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
 import type { Batch, Op, Rect, Scalar, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { workbookOf } from '../../book';
 import { documentOf } from '../../document';
-import { listRule } from '../../state/factories/validations';
+import { listRule, sourceRule } from '../../state/factories/validations';
 
 installHappyDom();
 
@@ -24,8 +25,7 @@ const { Sheet } = await import('../../../engine/book/handle');
 type SheetSpec = import('../../book').SheetSpec;
 
 const LAST_ROW = 1_048_575;
-const FLAGS = { prohibitInput: false, hintShow: false, hintValue: '' };
-const NUMBER: DataValidationRule = { type: 'number', type2: 'between', value1: '1', value2: '10' };
+const NUMBER: DataValidationRule = { type: 'number', condition: 'between', values: [1, 10] };
 
 const held = (rule: DataValidationRule, order: string, ...ranges: Rect[]): ValidationRecord => ({
     ranges,
@@ -151,7 +151,10 @@ test('the editor keeps the form contract', async () => {
         firstField: 'Apply to range',
         onSubmit,
         makeChanged: () => type('Option 1', 'Open'),
-        makeInvalid: () => type('Option 1', 'a,b'),
+        makeInvalid: async () => {
+            await act(async () => field('Allow multiple selections').click());
+            await type('Option 1', 'a,b');
+        },
         invalidField: 'Option 1',
         modEnterFields: ['Option 1'],
         savesAtOnce: true,
@@ -178,7 +181,7 @@ test('the options of a new rule follow its range until one is typed, and Done st
                 sheet: 's1',
                 type: 'validation',
                 id: expect.any(String),
-                set: { ranges: [[1, 2, 4, 2]], order: 'a0', rule: { ...listRule('Open,Done,Closed'), ...FLAGS } },
+                set: { ranges: [[1, 2, 4, 2]], order: 'a0', rule: listRule(['Open', 'Done', 'Closed']) },
                 whole: 1,
             },
         ],
@@ -196,10 +199,12 @@ test('a range over empty cells starts with one empty option, which Done asks for
     expect(panel.batches).toEqual([]);
 });
 
-test('a comma is refused under its own row', async () => {
+test('a comma is refused under its own row once several may be picked', async () => {
     const panel = await mount();
     await panel.dragCells([1, 2], [5, 2]);
     await type('Option 2', 'Done, late');
+    expect(panel.optionError(1)).toBeUndefined();
+    await panel.tick('Allow multiple selections');
     expect([panel.optionError(0), panel.optionError(1)]).toEqual([undefined, "An option can't contain a comma"]);
     await panel.click('Done');
     expect(panel.errors()).toEqual(["An option can't contain a comma"]);
@@ -244,7 +249,7 @@ test('the options are edited by the keyboard alone, and the focus stays in them'
 });
 
 test('a stored rule opens after its range, and a Done with nothing typed writes nothing', async () => {
-    const panel = await mount({ v: held(listRule('Open,Done'), 'a0', [0, 0, 5, 0]) });
+    const panel = await mount({ v: held(listRule(['Open', 'Done']), 'a0', [0, 0, 5, 0]) });
     expect(panel.editing()).toBe(false);
     await panel.open('Open, Done');
     expect(document.activeElement === field('Criteria')).toBe(true);
@@ -256,9 +261,36 @@ test('a stored rule opens after its range, and a Done with nothing typed writes 
     expect(panel.batches).toEqual([]);
 });
 
+test('a single pick may hold a comma', async () => {
+    const panel = await mount();
+    await type('Option 1', 'Done, late');
+    await panel.click('Done');
+    expect(panel.batches.flat()).toMatchObject([{ set: { rule: listRule(['Done, late']) } }]);
+});
+
+test('an option and the help text are no longer than a rule holds, and a full list adds no option', async () => {
+    const full = Array.from({ length: MAX_LIST_OPTIONS }, (_, at) => `Item ${at + 1}`);
+    const panel = await mount({ v: held({ ...listRule(full), help: '' }, 'a0', [0, 0, 5, 0]) });
+    await panel.open('Item 1');
+    expect(panel.button('Add another item').disabled).toBe(true);
+    await enter(`Option ${MAX_LIST_OPTIONS}`);
+    expect(panel.options()).toHaveLength(MAX_LIST_OPTIONS);
+    expect(field('Option 1').getAttribute('maxlength')).toBe(String(MAX_SHORT_TEXT));
+    expect(field('Help text').getAttribute('maxlength')).toBe(String(MAX_HELP_TEXT));
+});
+
+test('help unticked stores none', async () => {
+    const panel = await mount({ v: held({ ...listRule(['Open']), help: 'Pick one' }, 'a0', [0, 0, 5, 0]) });
+    await panel.open('Open');
+    expect(panel.value('Help text')).toBe('Pick one');
+    await panel.tick('Show help text for a selected cell');
+    await panel.click('Done');
+    expect(panel.rule('v')?.rule).toStrictEqual(listRule(['Open']));
+});
+
 test('a help text alone leaves imported values as they were, and a row inserted above moves the range', async () => {
-    // Typed with spaces, which a new rule would lose.
-    const panel = await mount({ v: held(listRule('Yes, No'), 'a0', [0, 0, 5, 0]) });
+    // Typed with a space, which a new rule would lose.
+    const panel = await mount({ v: held(listRule(['Yes', ' No']), 'a0', [0, 0, 5, 0]) });
     await panel.open('Yes');
     await panel.tick('Show help text for a selected cell');
     await type('Help text', 'Pick one');
@@ -267,11 +299,7 @@ test('a help text alone leaves imported values as they were, and a row inserted 
     await panel.click('Done');
     expect(panel.batches).toHaveLength(1);
     expect(panel.rule('v')).toEqual(
-        held(
-            { ...listRule('Yes, No'), prohibitInput: true, hintShow: true, hintValue: 'Pick one' },
-            'a0',
-            [1, 0, 6, 0],
-        ),
+        held({ ...listRule(['Yes', ' No']), help: 'Pick one', reject: 1 }, 'a0', [1, 0, 6, 0]),
     );
 });
 
@@ -292,7 +320,7 @@ test('Done takes its cells out of an overlapping rule in the same edit', async (
             [2, 0, 3, 0],
             [0, 4, LAST_ROW, 4],
         ],
-        rule: listRule('x'),
+        rule: listRule(['x']),
     });
 });
 
@@ -367,7 +395,18 @@ test('a condition keeps the values it still takes, and a type of another sort st
     await type('Value', '3');
     await panel.click('Done');
     expect(panel.batches.flat()).toMatchObject([
-        { set: { rule: { type: 'number_integer', type2: 'moreThanThe', value1: '3', value2: '' } } },
+        { set: { rule: { type: 'number', kind: 'whole', condition: 'greaterThan', values: [3] } } },
+    ]);
+});
+
+test('a date condition in the words of time stores its word and a day serial', async () => {
+    const panel = await mount();
+    await panel.choose('Criteria', 'Date');
+    await panel.choose('Condition', 'Not earlier than');
+    await type('Date', '2024-01-31');
+    await panel.click('Done');
+    expect(panel.batches.flat()).toMatchObject([
+        { set: { rule: { type: 'date', condition: 'greaterThanOrEqual', values: [45322] } } },
     ]);
 });
 
@@ -393,7 +432,7 @@ test('switching the type away and back keeps the options', async () => {
     expect(panel.options()).toEqual(['Mine']);
     await panel.tick('Allow multiple selections');
     await panel.click('Done');
-    expect(panel.batches.flat()).toMatchObject([{ set: { rule: listRule('Mine', true) } }]);
+    expect(panel.batches.flat()).toMatchObject([{ set: { rule: listRule(['Mine'], true) } }]);
 });
 
 test('a source picked on another sheet names it, and Done saves on the sheet of the rule', async () => {
@@ -413,10 +452,19 @@ test('a source picked on another sheet names it, and Done saves on the sheet of 
         [
             expect.objectContaining({
                 sheet: 's1',
-                set: { ranges: [[1, 2, 5, 2]], order: 'a0', rule: { ...listRule('Data!A1:A9'), ...FLAGS } },
+                set: { ranges: [[1, 2, 5, 2]], order: 'a0', rule: sourceRule('s2', [0, 0, 8, 0]) },
             }),
         ],
     ]);
+});
+
+test("a typed source without a sheet is on the rule's sheet, and a stored one shows its sheet named", async () => {
+    const panel = await mount({ v: held(sourceRule('s2', [0, 0, 1, 0]), 'a0', [0, 0, 5, 0]) });
+    await panel.open('Drop-down from Data!A1:A2');
+    expect(panel.value('Options from range')).toBe('Data!A1:A2');
+    await type('Options from range', 'C2:C6');
+    await panel.click('Done');
+    expect(panel.rule('v')?.rule).toEqual(sourceRule('s1', [1, 2, 5, 2]));
 });
 
 test('from one range field to the other, by Tab or a press, the pick goes on in the new one alone', async () => {
@@ -482,7 +530,7 @@ test('the cells are not read again for a scroll, a selection or a help text', as
 
 test('Show goes to the next cell that does not fit, round to the first, from any sheet', async () => {
     const panel = await mount(
-        { v: held(listRule('Open,Done'), 'a0', [0, 2, 9, 2], [0, 0, 9, 0]) },
+        { v: held(listRule(['Open', 'Done']), 'a0', [0, 2, 9, 2], [0, 0, 9, 0]) },
         { ...STATUS, A3: 'x', A9: 'Open' },
     );
     await panel.open('Open, Done');

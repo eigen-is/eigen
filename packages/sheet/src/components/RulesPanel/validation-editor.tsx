@@ -5,6 +5,7 @@
 // them. Done writes the rule as one edit, which also takes its cells out of the sheet's other validation rules.
 
 import type { DataValidationRule } from '@workspace/lib/sheets';
+import { MAX_HELP_TEXT, MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
 import type { Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { useFollowedFields } from '@workspace/lib/use-followed-fields';
 import { Button } from '@workspace/ui/components/button';
@@ -29,6 +30,7 @@ import {
     cellSelection,
     centerCellInView,
     changeSheet,
+    DATE_CONDITION_NAMES,
     isBetween,
     misfits,
     newValidationDraft,
@@ -47,7 +49,7 @@ import { RuleForm } from './rule-form';
 import { VALIDATION_TYPES } from './rule-summary';
 
 const CRITERIA = Object.entries(VALIDATION_TYPES).flatMap(([value, { label }]) =>
-    value === 'dropdown'
+    value === 'list'
         ? [
               { value, label },
               { value: 'range', label: 'Drop-down (from a range)' },
@@ -62,7 +64,7 @@ type Comparison = {
     names: readonly [one: string, first: string, second: string];
 };
 
-const named = (names: Readonly<Record<string, string>>, conditions: readonly string[]) =>
+const named = <Word extends string>(names: Readonly<Record<Word, string>>, conditions: readonly Word[]) =>
     conditions.map((value) => ({ value, label: upperFirst(names[value]) }));
 
 const NUMBER: Comparison = {
@@ -70,11 +72,11 @@ const NUMBER: Comparison = {
         'between',
         'notBetween',
         'equal',
-        'notEqualTo',
-        'moreThanThe',
+        'notEqual',
+        'greaterThan',
         'lessThan',
-        'greaterOrEqualTo',
-        'lessThanOrEqualTo',
+        'greaterThanOrEqual',
+        'lessThanOrEqual',
     ]),
     input: 'number',
     names: ['Value', 'Lower value', 'Upper value'],
@@ -83,24 +85,24 @@ const NUMBER: Comparison = {
 // What a type compares a cell with, none for a drop-down and a tick box. A type starts on its first condition.
 const COMPARISONS: Partial<Record<ValidationDraft['type'], Comparison>> = {
     number: NUMBER,
-    number_integer: NUMBER,
-    number_decimal: NUMBER,
-    text_length: NUMBER,
-    text_content: {
-        conditions: named(TEXT_CONDITION_NAMES, ['include', 'exclude', 'equal']),
+    whole: NUMBER,
+    decimal: NUMBER,
+    length: NUMBER,
+    text: {
+        conditions: named(TEXT_CONDITION_NAMES, ['contains', 'notContains', 'exactly']),
         input: 'text',
         names: ['Text', 'Text', 'Text'],
     },
     date: {
-        conditions: named(CONDITION_NAMES, [
+        conditions: named(DATE_CONDITION_NAMES, [
             'between',
             'notBetween',
             'equal',
-            'notEqualTo',
-            'earlierThan',
-            'noEarlierThan',
-            'laterThan',
-            'noLaterThan',
+            'notEqual',
+            'lessThan',
+            'greaterThanOrEqual',
+            'greaterThan',
+            'lessThanOrEqual',
         ]),
         input: 'date',
         names: ['Date', 'First date', 'Last date'],
@@ -118,7 +120,7 @@ export function ValidationEditor({ id, held, ...form }: ValidationEditorProps) {
     const { sheetId, isNew, hidden } = form;
     const ctx = { book: context.book, currentSheetId: sheetId };
     const [blank, setBlank] = useState(() => newValidationDraft(ctx, selectionText(context, sheetId, true)));
-    const { fields, edit, typing } = useFollowedFields(held ? validationDraft(held) : blank);
+    const { fields, edit, typing } = useFollowedFields(held ? validationDraft(ctx, held) : blank);
     const { type, options } = fields;
     const fieldId = useId();
 
@@ -160,9 +162,10 @@ export function ValidationEditor({ id, held, ...form }: ValidationEditorProps) {
                     autoFocus={!isNew}
                 />
             </Field>
-            {type === 'dropdown' && (
+            {type === 'list' && (
                 <OptionsField
                     options={options}
+                    several={fields.several}
                     onChange={(options) => edit({ options })}
                     problem={listProblem}
                     filledIn={!held && options.length > 0 && options === blank.options}
@@ -179,7 +182,7 @@ export function ValidationEditor({ id, held, ...form }: ValidationEditorProps) {
                     hidden={hidden}
                 />
             )}
-            {(type === 'dropdown' || type === 'range') && (
+            {(type === 'list' || type === 'range') && (
                 <CheckboxField
                     label="Allow multiple selections"
                     checked={fields.several}
@@ -211,7 +214,12 @@ export function ValidationEditor({ id, held, ...form }: ValidationEditorProps) {
                 onChange={(hintShow) => edit({ hintShow })}
             />
             {fields.hintShow && (
-                <TextField label="Help text" value={fields.hintValue} onChange={(hintValue) => edit({ hintValue })} />
+                <TextField
+                    label="Help text"
+                    maxLength={MAX_HELP_TEXT}
+                    value={fields.hintValue}
+                    onChange={(hintValue) => edit({ hintValue })}
+                />
             )}
             <MisfitsNotice sheetId={sheetId} made={'message' in made ? undefined : made} />
         </RuleForm>
@@ -227,7 +235,7 @@ const INVALID_INPUT = [
 function withType(draft: ValidationDraft, type: ValidationDraft['type']): Partial<ValidationDraft> {
     const comparison = COMPARISONS[type];
     if (comparison && comparison === COMPARISONS[draft.type]) return { type };
-    const ticks = type === 'checkbox';
+    const ticks = type === 'tickBox';
     return {
         type,
         type2: comparison?.conditions[0].value ?? '',
@@ -248,13 +256,14 @@ function ValuesField({ draft, onChange, problem }: ValuesFieldProps) {
     const submitted = useFormSubmitted();
     const { type, type2 } = draft;
     const comparison = COMPARISONS[type];
-    if (!comparison && type !== 'checkbox') return null;
+    if (!comparison && type !== 'tickBox') return null;
     const refused = submitted && problem?.field !== 'ranges' ? problem : undefined;
     const box = (name: 'value1' | 'value2') => ({
         ...NO_AUTOFILL,
         'aria-invalid': refused?.field === name || undefined,
         'aria-describedby': refused?.field === name ? `${id}-error` : undefined,
         spellCheck: false,
+        maxLength: MAX_SHORT_TEXT,
         value: draft[name],
         onChange: (event: React.ChangeEvent<HTMLInputElement>) => onChange({ [name]: event.target.value }),
     });

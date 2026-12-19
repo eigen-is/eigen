@@ -54,8 +54,8 @@ export function StyleField({ draft: { textColor, cellColor }, onChange }: StyleF
 type ColorsFieldProps = { colors: readonly string[]; onChange: (colors: readonly string[]) => void };
 
 export function ScaleField({ colors, onChange }: ColorsFieldProps) {
-    const lowest = colors.length - 1;
-    const label = (at: number) => (at === 0 ? 'Highest' : at === lowest ? 'Lowest' : 'Middle');
+    const highest = colors.length - 1;
+    const label = (at: number) => (at === 0 ? 'Lowest' : at === highest ? 'Highest' : 'Middle');
     return (
         <Field>
             <div className="flex items-center justify-between">
@@ -74,17 +74,14 @@ export function ScaleField({ colors, onChange }: ColorsFieldProps) {
                 onPick={(preset) => onChange(preset.colors)}
             />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                {/* Stored highest first, shown lowest first. */}
-                {colors
-                    .map((color, at) => (
-                        <ColorChoice
-                            key={label(at)}
-                            label={label(at)}
-                            value={color}
-                            onChange={(picked) => onChange(colors.with(at, picked))}
-                        />
-                    ))
-                    .reverse()}
+                {colors.map((color, at) => (
+                    <ColorChoice
+                        key={label(at)}
+                        label={label(at)}
+                        value={color}
+                        onChange={(picked) => onChange(colors.with(at, picked))}
+                    />
+                ))}
             </div>
         </Field>
     );

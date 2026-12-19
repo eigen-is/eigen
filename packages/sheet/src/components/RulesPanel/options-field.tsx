@@ -1,8 +1,10 @@
 // The options of a drop-down, one row each, in the validation editor. Enter adds a row under the one typed in, pasted
-// lines become a row each, and a row's buttons move or delete it. The focus stays in the rows whatever changes. An
-// option with a comma is refused under its own row at once, as the list is stored joined by commas, and the other
-// problems of the list show under its first option once Done was pressed.
+// lines become a row each, and a row's buttons move or delete it, up to as many options as a rule holds. The focus
+// stays in the rows whatever changes. While several may be picked, an option with a comma is refused under its own row
+// at once, as a cell holds the picks joined by commas, and the other problems of the list show under its first option
+// once Done was pressed.
 
+import { MAX_LIST_OPTIONS, MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
 import { Button } from '@workspace/ui/components/button';
 import { Field, FieldDescription, FieldError, FieldTitle } from '@workspace/ui/components/field';
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
@@ -20,13 +22,15 @@ type RowAction = keyof typeof ROW_BUTTONS;
 
 type OptionsFieldProps = {
     options: readonly string[];
+    // Whether a cell may hold several of them.
+    several: boolean;
     onChange: (options: readonly string[]) => void;
     problem?: string;
     // Whether the options are still the ones the rule's cells hold.
     filledIn: boolean;
 };
 
-export function OptionsField({ options, onChange, problem, filledIn }: OptionsFieldProps) {
+export function OptionsField({ options, several, onChange, problem, filledIn }: OptionsFieldProps) {
     const id = useId();
     const submitted = useFormSubmitted();
     const listRef = useRef<HTMLUListElement>(null);
@@ -34,6 +38,8 @@ export function OptionsField({ options, onChange, problem, filledIn }: OptionsFi
     const [focus, setFocus] = useState<{ at: number; button?: RowAction }>();
     const rows = options.length > 0 ? options : [''];
     const last = rows.length - 1;
+    const full = rows.length >= MAX_LIST_OPTIONS;
+    const hasComma = (option: string) => several && option.includes(',');
     const blamed = rows.some(hasComma)
         ? undefined
         : Math.max(
@@ -63,7 +69,7 @@ export function OptionsField({ options, onChange, problem, filledIn }: OptionsFi
         event.preventDefault();
         const before = value.slice(0, selectionStart ?? value.length);
         const after = value.slice(selectionEnd ?? value.length);
-        const lines = textLines(`${before}${pasted.join('\n')}${after}`);
+        const lines = textLines(`${before}${pasted.join('\n')}${after}`).slice(0, MAX_LIST_OPTIONS - last);
         change(rows.toSpliced(at, 1, ...lines), at + lines.length - 1);
     };
 
@@ -93,6 +99,7 @@ export function OptionsField({ options, onChange, problem, filledIn }: OptionsFi
                                     aria-invalid={!!error || undefined}
                                     aria-describedby={error ? errorId : undefined}
                                     spellCheck={false}
+                                    maxLength={MAX_SHORT_TEXT}
                                     className="mr-1 min-w-0 flex-1"
                                     value={option}
                                     onChange={(event) => onChange(rows.with(at, event.target.value))}
@@ -101,7 +108,7 @@ export function OptionsField({ options, onChange, problem, filledIn }: OptionsFi
                                         const { key, metaKey, ctrlKey, nativeEvent } = event;
                                         if (key !== 'Enter' || metaKey || ctrlKey || nativeEvent.isComposing) return;
                                         event.preventDefault();
-                                        change(rows.toSpliced(at + 1, 0, ''), at + 1);
+                                        if (!full) change(rows.toSpliced(at + 1, 0, ''), at + 1);
                                     }}
                                 />
                                 {/* Around the buttons, as a disabled one sets an opacity of its own. */}
@@ -124,15 +131,13 @@ export function OptionsField({ options, onChange, problem, filledIn }: OptionsFi
             </ul>
             {filledIn && <FieldDescription>Filled in from your cells</FieldDescription>}
             <div>
-                <Button variant="outline" size="sm" onClick={() => change([...rows, ''], rows.length)}>
+                <Button variant="outline" size="sm" disabled={full} onClick={() => change([...rows, ''], rows.length)}>
                     Add another item
                 </Button>
             </div>
         </Field>
     );
 }
-
-const hasComma = (option: string) => option.includes(',');
 
 // The lines of a text that hold one.
 function textLines(text: string): string[] {

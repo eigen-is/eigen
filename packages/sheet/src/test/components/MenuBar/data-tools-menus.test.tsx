@@ -44,6 +44,6 @@ test('Insert › Tick box puts a tick-box rule on the selection', async () => {
     const menu = await openInsertMenu();
     await clickRow('Tick box');
     expect(menu.applied()).toMatchObject([
-        [{ kind: 'record', type: 'validation', set: { ranges: [[0, 0, 2, 0]], rule: { type: 'checkbox' } } }],
+        [{ kind: 'record', type: 'validation', set: { ranges: [[0, 0, 2, 0]], rule: { type: 'tickBox' } } }],
     ]);
 });

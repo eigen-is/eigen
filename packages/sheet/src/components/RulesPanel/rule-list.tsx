@@ -223,7 +223,7 @@ function listedRules(book: Book, sheetId: string, kind: RulesKind): ListedRule[]
             ? sheet.rules(kind).map(([id, { ranges, rule }]) => ({
                   id,
                   ranges,
-                  summary: describeValidation(rule),
+                  summary: describeValidation(rule, { book }),
                   swatch: <ValidationSwatch rule={rule} />,
               }))
             : sheet.rules(kind).map(([id, rule]) => ({

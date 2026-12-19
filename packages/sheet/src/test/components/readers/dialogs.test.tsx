@@ -5,6 +5,7 @@
 
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { listRule } from '../../state/factories/validations';
 
 installHappyDom();
 
@@ -28,7 +29,7 @@ type ReactNode = import('react').ReactNode;
 
 const A1_B3 = { row: [0, 2], column: [0, 1], row_focus: 0, column_focus: 0 };
 const B3 = { row: [2, 2], column: [1, 1], row_focus: 2, column_focus: 1 };
-const LIST = { type: 'dropdown', type2: 'true', value1: 'Red,Green,Blue', value2: '' };
+const LIST = listRule(['Red', 'Green', 'Blue'], true);
 
 const open = (dialog: ReactNode, spec: SheetSpec, params: Partial<Context> = {}, grid?: () => ReactNode) =>
     renderSheetDialog((d) => d.showDialog(dialog), { ...bookParams(workbookOf(spec)), ...params }, grid);
@@ -202,7 +203,7 @@ test('the filter by color says the colors are still being worked out, and offers
                 r: {
                     type: 'default',
                     order: 'a0',
-                    format: { textColor: null, cellColor: '#ff0000' },
+                    look: { bg: '#ff0000' },
                     conditionName: 'formula',
                     conditionValue: ['=RC>0'],
                     ranges: [[0, 2, 4999, 2]],

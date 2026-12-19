@@ -2,8 +2,10 @@
 // rule outlines it, and each button is one edit that leaves the focus on a row that is still there.
 
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import type { DataValidationRule } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { listRule, sourceRule, tickBox } from '../../state/factories/validations';
 
 installHappyDom();
 
@@ -20,11 +22,10 @@ const greaterThan = (value: string, order: string, ...ranges: Rect[]): Condition
     type: 'default',
     ranges,
     order,
-    format: { textColor: null, cellColor: '#d0fae5' },
+    look: { bg: '#d0fae5' },
     conditionName: 'greaterThan',
     conditionValue: [value],
 });
-const validation = (type: string, type2: string, value1: string, value2 = '') => ({ type, type2, value1, value2 });
 
 const FORMATS: SheetSpec = {
     id: 's1',
@@ -120,25 +121,26 @@ test('the rule that wins is first, with what it says and its ranges', async () =
 
 test('a validation rule says its type and its condition, and has no order to change', async () => {
     const rules = {
-        v1: validation('dropdown', '', 'Open,Done'),
-        v2: validation('dropdown', '', 'Data!A1:A9'),
-        v3: validation('checkbox', '', 'TRUE', 'FALSE'),
-        v4: validation('number', 'between', '1', '10'),
-        v5: validation('text_content', 'exclude', 'spam'),
-        v6: validation('from_another_program', '', ''),
-        // Every object has a field of this name.
-        v7: validation('constructor', '', ''),
-    };
+        v1: listRule(['Open', 'Done']),
+        v2: sourceRule('s2', [0, 0, 8, 0]),
+        v3: tickBox(),
+        v4: { type: 'number', condition: 'between', values: [1, 10] },
+        v5: { type: 'text', match: 'notContains', text: 'spam' },
+    } satisfies Record<string, DataValidationRule>;
     const records = Object.fromEntries(
         Object.entries(rules).map(([id, rule], at) => [
             id,
             { ranges: [[at, 0, at, 0] satisfies Rect], order: `a${at}`, rule },
         ]),
     );
-    const panel = await mount([{ id: 's1', name: 'One', records: { validation: records } }], 'validation');
+    const panel = await mount(
+        [
+            { id: 's1', name: 'One', records: { validation: records } },
+            { id: 's2', name: 'Data' },
+        ],
+        'validation',
+    );
     expect(panel.texts().map(([summary]) => summary)).toEqual([
-        'constructor',
-        'from_another_program',
         'Text does not contain spam',
         'Number between 1 and 10',
         'Tick box',

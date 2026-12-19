@@ -2,6 +2,7 @@
 // nobody typed follows the stored rule, and a draft goes only once the person says so.
 
 import { expect, mock, test } from 'bun:test';
+import type { ScaleStop } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, ConditionalFormatRecord, Op, Rect } from '@workspace/lib/sheets/ops';
 import { waitUntil } from '@workspace/lib/test/wait-until';
@@ -11,6 +12,7 @@ import { pressEnter } from '@workspace/ui/test/press-enter';
 import { isMatch } from 'es-toolkit/compat';
 import { workbookOf } from '../../book';
 import { documentOf } from '../../document';
+import { tickBox } from '../../state/factories/validations';
 
 installHappyDom();
 
@@ -27,12 +29,19 @@ type RulesKind = import('../../../state').RulesKind;
 type Context = import('../../../state').Context;
 type SheetSpec = import('../../book').SheetSpec;
 
+// A three-stop scale's stops, the lowest value's color first.
+const stopsOf = (min: string, middle: string, max: string): ScaleStop[] => [
+    { color: min, at: 'min' },
+    { color: middle, at: { percentile: 50 } },
+    { color: max, at: 'max' },
+];
+
 // An imported rule: its value is a number and it names no text color.
 const IMPORTED: ConditionalFormatRecord = {
     type: 'default',
     ranges: [[1, 1, 5, 1]],
     order: 'a0',
-    format: { cellColor: '#d0fae5' },
+    look: { bg: '#d0fae5' },
     conditionName: 'greaterThanOrEqual',
     conditionValue: [5],
 };
@@ -40,9 +49,9 @@ const SCALE: ConditionalFormatRecord = {
     type: 'colorGradation',
     ranges: [[0, 0, 3, 0]],
     order: 'a1',
-    format: ['#111111', '#222222', '#333333'],
+    stops: stopsOf('#111111', '#222222', '#333333'),
 };
-const TICK_BOX = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
+const TICK_BOX = tickBox();
 
 const sheetWith = (conditionalFormat: Record<string, ConditionalFormatRecord>): SheetSpec[] => [
     {
@@ -218,7 +227,7 @@ test('with no rule on the selection it starts a new one there, and Done adds it 
                     ranges: [[1, 1, 5, 1]],
                     // Right after the other conditional format, whatever order the validation rule holds.
                     order: nextRuleOrder({ old: IMPORTED }),
-                    format: { textColor: '#006045', cellColor: '#d0fae5' },
+                    look: { fc: '#006045', bg: '#d0fae5' },
                     conditionName: 'greaterThan',
                     conditionValue: ['15'],
                 },
@@ -275,7 +284,7 @@ test('a new color on an imported rule leaves its value a number', async () => {
     await panel.click('Red text');
     await panel.click('Done');
     expect(panel.batches).toHaveLength(1);
-    expect(panel.rule('old')).toEqual({ ...IMPORTED, format: { textColor: '#e7000b', cellColor: null } });
+    expect(panel.rule('old')).toEqual({ ...IMPORTED, look: { fc: '#e7000b' } });
 });
 
 test('a row a peer inserts above while only the color is typed moves the range Done writes', async () => {
@@ -579,19 +588,19 @@ test('the colors of a highlight may each be none', async () => {
     expect(panel.button('Red text').getAttribute('aria-checked')).toBe('false');
     await panel.pickColor('Fill', 'None');
     await panel.click('Done');
-    expect(panel.rule('old')).toMatchObject({ format: { textColor: null, cellColor: null } });
+    expect(panel.rule('old')).toEqual({ ...IMPORTED, look: {} });
 });
 
 test('a scale names its stops from the lowest, reverses them and takes a ready one, and a bar has one color', async () => {
     const panel = await mount({ scale: SCALE });
     await panel.open('Color scale');
     const stops = () => ['Lowest', 'Middle', 'Highest'].map((label) => panel.button(label).style.backgroundColor);
-    expect(stops()).toEqual(['#333333', '#222222', '#111111']);
-    await panel.click('Reverse');
     expect(stops()).toEqual(['#111111', '#222222', '#333333']);
+    await panel.click('Reverse');
+    expect(stops()).toEqual(['#333333', '#222222', '#111111']);
     await panel.pickColor('Middle', '#000000');
     await panel.click('Done');
-    expect(panel.rule('scale')).toEqual({ ...SCALE, format: ['#333333', '#000000', '#111111'] });
+    expect(panel.rule('scale')).toEqual({ ...SCALE, stops: stopsOf('#333333', '#000000', '#111111') });
     await panel.open('Color scale');
     await panel.click('Red to white');
     expect(() => panel.button('Middle')).toThrow();
@@ -599,7 +608,12 @@ test('a scale names its stops from the lowest, reverses them and takes a ready o
     await panel.click('Data bar');
     await panel.click('Green data bar');
     await panel.click('Done');
-    expect(panel.rule('scale')).toEqual({ ...SCALE, type: 'dataBar', format: ['#00d492'] });
+    expect(panel.rule('scale')).toEqual({
+        type: 'dataBar',
+        ranges: SCALE.ranges,
+        order: SCALE.order,
+        color: '#00d492',
+    });
 });
 
 test('a phone types its range, and its back goes to the list first', async () => {
@@ -709,13 +723,13 @@ test('a scale that comes back from under another panel reads a value a peer type
     const colors = () => {
         const ctx = panel.context();
         const styles = conditionalStyles(ctx, [[0, 0, 2, 0]], undefined, ctx.draftRule);
-        return [0, 1, 2].map((row) => styles?.[`${row}_0`]?.cellColor);
+        return [0, 1, 2].map((row) => styles?.[`${row}_0`]?.bg);
     };
     const typed = async (row: number, v: number) => {
         await panel.peer({ kind: 'input', sheet: 's1', runs: [[[row, 0, row, 0], { v }]] });
         await waitUntil(() => panel.book().sheet('s1')?.value(row, 0) === v, `${v} in row ${row}`);
     };
-    const reversed = { format: ['#333333', '#222222', '#111111'] };
+    const reversed = { stops: stopsOf('#333333', '#222222', '#111111') };
     await typed(0, 5);
     await typed(1, 9);
     await panel.open('Color scale');

@@ -5,6 +5,7 @@ import { expect, test } from 'bun:test';
 import { SHEET_DEFAULT_COL_WIDTH } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { listRule, tickBox } from '../../state/factories/validations';
 
 installHappyDom();
 
@@ -14,8 +15,8 @@ const { usePickingRange } = await import('../../../hooks/usePickingRange');
 const { cellGlyphAt, getFilterButtonAtPosition, selectionText } = await import('../../../state');
 type SheetSpec = import('../../book').SheetSpec;
 
-const TICK_RULE = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
-const LIST_RULE = { type: 'dropdown', type2: '', value1: 'Red,Green', value2: '' };
+const TICK_RULE = tickBox();
+const LIST_RULE = listRule(['Red', 'Green']);
 
 // A1 a tick box, B1 a list, C1 a link, D1 a filter's button over its column, A3 text.
 const SHEET: SheetSpec = {
