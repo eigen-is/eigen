@@ -85,7 +85,7 @@ It also fences the calls outside the relay. In `lib/`, only the files on `SHARED
 | Security log | Whole-line appends to one day file in `data/server/security-log/`, and the caps and the sweep per process ([SECURITY-LOG.md](SECURITY-LOG.md)) | Appends from every process stay whole lines on a local disk; each process keeps its own caps and runs its own sweep, and a second sweep is harmless, since a delete of a file already gone does not fail |
 | Data epochs | Read once per process (`apps/api/src/lib/home/data-epoch.ts`), so no other process sees a rotation | The Home's process owns its epoch, and a stream or collab open elsewhere reads it through a get ([SSE.md](SSE.md#a-restore-reloads-every-tab-of-the-home)) |
 
-Also per process and not solved: the server settings held in memory (`getServerSettings`), the rate limits (`WindowLimiter`), the scheduled jobs, and the calls outside the relay.
+Also per process and not solved: the server settings held in memory (`getServerSettings`), the rate limits (`WindowLimiter`), the sign-in counters behind `GET /metrics`, the scheduled jobs, and the calls outside the relay.
 
 ## The first step is several processes on one machine
 

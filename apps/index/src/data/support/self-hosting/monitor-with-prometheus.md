@@ -9,7 +9,7 @@ order: 115
 updated: 2026-12-20
 ---
 
-Eigen can show how the server is doing in a form Prometheus reads: the version, the backups, the disk, the accounts, and failed sign-ins. Prometheus then warns you, for example when the nightly backup fails or the disk fills up. The page is off until you give it a key.
+Eigen can show how the server is doing in a form Prometheus reads: the version, the backups, the disk, the accounts, and failed sign-ins. With a few alert rules, Prometheus warns you when the backups stop or the disk fills up. The page is off until you give it a key.
 
 ## Turn it on
 
@@ -51,22 +51,55 @@ scrape_configs:
 
 Prometheus can also read the key from a file: put `credentials_file: /path/to/key` in place of `credentials`. Reading the page once every 15 to 60 seconds is fine.
 
+## Get a warning
+
+Prometheus warns you by rules. These three are a good start. Save them in a file and name that file under `rule_files` in your Prometheus configuration:
+
+```yaml
+groups:
+  - name: eigen
+    rules:
+      - alert: EigenDown
+        expr: up{job="eigen"} == 0
+        for: 5m
+      - alert: EigenBackupTooOld
+        expr: time() - eigen_backup_last_success_timestamp_seconds > 2 * 86400 or absent(eigen_backup_last_success_timestamp_seconds)
+        for: 1h
+      - alert: EigenDiskAlmostFull
+        expr: eigen_disk_available_bytes / eigen_disk_size_bytes < 0.1
+        for: 15m
+```
+
+`EigenBackupTooOld` warns you when the last good backup is more than two days old, or when there is none yet. Whatever stops your backups, this rule notices it.
+
+Alertmanager or Grafana then sends the warning to you. Let it send to an address or an app that doesn't run on this server, so it still reaches you when the server is down.
+
 ## What each number means
 
-| Metric | What it tells you |
-|---|---|
-| `eigen_build_info{version}` | The version of Eigen the server runs. Always `1`. |
-| `eigen_backup_last_success_timestamp_seconds` | When the newest backup without errors or warnings was made. It appears after the first one. |
-| `eigen_backup_last_failed` | `1` when the last nightly backup failed |
-| `eigen_backup_not_uploaded` | `1` when the last nightly backup did not reach your backup bucket |
-| `eigen_disk_available_bytes` | Free space on the disk that holds Eigen's data |
-| `eigen_disk_size_bytes` | The size of that disk |
-| `eigen_users{kind}` | Accounts: `member`, `guest`, and `deactivated`. A deactivated account counts only as `deactivated`. |
-| `eigen_active_users_7d` | Members who signed in or used Eigen in a browser in the last 7 days. Deactivated members don't count. |
-| `eigen_active_users_30d` | The same for the last 30 days |
-| `eigen_sign_in_failures_total{via}` | Failed sign-ins: `web` in the browser (passwords, codes, single sign-on and guest codes), `mail` from mail apps, `dav` from calendar, contacts, and file apps |
-| `eigen_sign_in_refused_total{via}` | Sign-ins from `mail` or `dav` apps that Eigen turned away after too many failed attempts |
+**Version**
+
+- `eigen_build_info{version}`: the version of Eigen the server runs. The value is always `1`.
+
+**Backups**
+
+- `eigen_backup_last_success_timestamp_seconds`: when the newest backup without errors or warnings was made. A backup you start yourself counts too. It appears after the first one.
+- `eigen_backup_last_failed`: `1` when the newest nightly backup failed.
+- `eigen_backup_not_uploaded`: `1` when the newest nightly backup should be in your backup bucket but isn't.
+
+**Disk**
+
+- `eigen_disk_available_bytes`: free space on the disk that holds Eigen's data.
+- `eigen_disk_size_bytes`: the size of that disk.
+
+**Accounts**
+
+- `eigen_users{kind}`: accounts by kind: `member`, `guest`, and `deactivated`. A deactivated account counts only as `deactivated`.
+- `eigen_active_users_7d`: members who signed in or used Eigen in a browser in the last 7 days.
+- `eigen_active_users_30d`: members who signed in in the last 30 days, or used Eigen in a browser in the last 7.
+
+**Sign-ins**
+
+- `eigen_sign_in_failures_total{via}`: failed sign-ins. `web` is the browser, `mail` is mail apps, and `dav` is calendar, contacts, and file apps.
+- `eigen_sign_in_refused_total{via}`: sign-ins from `mail` or `dav` apps that Eigen turned away after too many failed attempts.
 
 The two sign-in counts start at 0 each time Eigen restarts, as Prometheus expects. Use `increase()` or `rate()` on them, for example to warn when failed sign-ins jump within an hour. [Read the security log](/support/admin/security-log) to see who and from where.
-
-`eigen_backup_last_success_timestamp_seconds` is missing until the first good backup, and an alert on its age never fires while it is missing. Alert on `absent(eigen_backup_last_success_timestamp_seconds)` too.
