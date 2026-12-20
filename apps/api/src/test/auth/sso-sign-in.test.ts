@@ -315,7 +315,7 @@ describe('signing in through a login system', () => {
     test('an address off the domain, a second sub and an admin are refused at the callback', async () => {
         const outside = `max-${crypto.randomUUID()}@other.org`;
         const off = await signInAs(providerId, { sub: crypto.randomUUID(), email: outside, name: 'Max' });
-        expect(refusal(off)).toBe('address_not_allowed');
+        expect(refusal(off)).toBe('address_off_domain');
         expect(await getUserByEmail(outside)).toBeNull();
         const twoAts = `max@other.org@${domain}`;
         const smuggled = await signInAs(providerId, { sub: crypto.randomUUID(), email: twoAts, name: 'Max' });
@@ -584,12 +584,12 @@ describe('signing in through a login system', () => {
             const email = `max-${crypto.randomUUID()}@other.org`;
             const before = securityLogLines().length;
             const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Max' });
-            expect(refusal(res)).toBe('address_not_allowed');
+            expect(refusal(res)).toBe('address_off_domain');
             const [line] = securityLogLinesSince(before, { provider: providerId });
             expect(line).toMatchObject({
                 method: 'sso',
                 outcome: 'failed',
-                reason: 'address_not_allowed',
+                reason: 'address_off_domain',
                 provider: providerId,
             });
             expect(line).not.toHaveProperty('who');

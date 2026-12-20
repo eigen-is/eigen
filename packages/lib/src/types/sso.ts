@@ -7,6 +7,7 @@ import type { AdminUserRow } from './admin';
 
 export const SSO_REFUSALS = {
     addressNotAllowed: 'address_not_allowed',
+    addressOffDomain: 'address_off_domain',
     addressReserved: 'address_reserved',
     passwordRequired: 'password_required',
     accountTaken: 'account_taken',

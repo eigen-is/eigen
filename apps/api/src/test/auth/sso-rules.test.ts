@@ -218,11 +218,16 @@ describe('the SSO login guards', () => {
         }
     });
 
-    test('an address off the provider domain, on a subdomain of it, or with a second @ is refused', async () => {
-        for (const email of ['jan@other.org', `jan@sub.${domain}`, 'jan@test.eigen.is', `jan@other.org@${domain}`]) {
+    test('an address off the provider domain or on a subdomain of it is refused as off the domain', async () => {
+        for (const email of ['jan@other.org', `jan@sub.${domain}`, 'jan@test.eigen.is']) {
             const result = await validateSsoLogin(login('create-user', providerId, { email }));
-            expect(result?.error).toBe('address_not_allowed');
+            expect({ email, error: result?.error }).toEqual({ email, error: 'address_off_domain' });
         }
+    });
+
+    test('an address with a second @ ending on the provider domain is refused', async () => {
+        const result = await validateSsoLogin(login('create-user', providerId, { email: `jan@other.org@${domain}` }));
+        expect(result?.error).toBe('address_not_allowed');
     });
 
     test('an email claim that is no single text is refused', async () => {

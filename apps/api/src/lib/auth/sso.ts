@@ -30,6 +30,11 @@ export function provenSsoDomains(): string[] {
         .map((row) => row.domain);
 }
 
+const ADDRESS_NOT_ALLOWED = {
+    error: SSO_REFUSALS.addressNotAllowed,
+    errorDescription: 'This address is not one SSO takes',
+};
+
 export async function validateSsoLogin(data: {
     user: Partial<AuthUser>;
     source: ValidateUserInfoSource;
@@ -40,19 +45,15 @@ export async function validateSsoLogin(data: {
     const provider = getAuthDrizzleDb().select().from(ssoProvider).where(eq(ssoProvider.providerId, providerId)).get();
     const claimed = profile?.['email'];
     const email = incoming.email ?? '';
-    if (
-        !provider?.domainVerified ||
-        typeof claimed !== 'string' ||
-        // better-auth lower-cases the address and a Kelvin sign becomes k, so the claim is checked as it was sent.
-        !isSsoAddress(claimed) ||
-        claimed.toLowerCase() !== email ||
-        addressDomain(email) !== provider.domain
-    ) {
+    if (!provider?.domainVerified || typeof claimed !== 'string') return ADDRESS_NOT_ALLOWED;
+    if (addressDomain(email) !== provider.domain) {
         return {
-            error: SSO_REFUSALS.addressNotAllowed,
+            error: SSO_REFUSALS.addressOffDomain,
             errorDescription: "This address is not on the provider's domain",
         };
     }
+    // better-auth lower-cases the address and a Kelvin sign becomes k, so the claim is checked as it was sent.
+    if (!isSsoAddress(claimed) || claimed.toLowerCase() !== email) return ADDRESS_NOT_ALLOWED;
     if (source.action === 'create-user' || !incoming.id) return;
     const existing = await getUserById(incoming.id);
     if (existing?.deactivatedAt) {

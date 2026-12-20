@@ -57,7 +57,7 @@ better-auth calls `user.validateUserInfo` (`validateSsoLogin` in `apps/api/src/l
 
 - any login through a provider that is not proven.
 - a login system whose own `email` claim is not one plain string ([§ An SSO address is a plain one](#an-sso-address-is-a-plain-one)). better-auth lower-cases the address before the hook sees it, so the hook checks the claim as it was sent and refuses one that lower-cases to anything but the address better-auth uses. Otherwise a Kelvin sign that lower-cases to `k` would link the marked account with the plain address or make that account, and a leading space would make a look-alike member.
-- an address that is not on the provider's own domain.
+- an address that is not on the provider's own domain, with its own code, `address_off_domain`. An owner who entered the wrong domain, such as the one Eigen runs on, meets it at the first sign-in, and the sentence on the page names that cause. The other address refusals share `address_not_allowed`.
 - a link to or a sign-in by a guest's account.
 - anyone whose org role is set and is not exactly `member`, so the owner and admins sign in with a password ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#the-owner-and-admins-sign-in-with-a-password)).
 - a second login from the same provider for one account. An unknown `sub` with the address of an account that already has this provider's login is another person.
