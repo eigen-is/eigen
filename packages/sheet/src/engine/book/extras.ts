@@ -133,23 +133,22 @@ export class Extras {
         }
     }
 
-    // Puts what each cell holds in place of what it held, as `write` does, in one pass over the list however many cells
-    // are written. The cells name each place once, as a move's block and a line edit's links do.
-    public writeAll(cells: readonly Placed<Extra>[]): void {
-        const written = cells
-            .map(([row, column, extra]): [number, Extra] => [placeOf(row, column), extra])
-            .sort((a, b) => a[0] - b[0]);
+    // Puts each cell's entry, as `entryOf` makes it, or none to empty it, in place of what it held, in one pass over the
+    // list however many cells are written. The cells name each place once.
+    public writeAll(cells: readonly Placed<Extra | undefined>[]): void {
+        const inOrder = cells.every((cell, at) => at === 0 || columnOrder(cells[at - 1], cell) < 0);
+        const written = inOrder ? cells : cells.toSorted(columnOrder);
         const places: number[] = [];
         const entries: Extra[] = [];
         let at = 0;
-        for (const [place, extra] of written) {
+        for (const [row, column, entry] of written) {
+            const place = placeOf(row, column);
             for (; at < this.places.length && this.places[at] < place; at += 1) {
                 places.push(this.places[at]);
                 entries.push(this.entries[at]);
             }
             const old = this.places[at] === place ? this.entries[at] : undefined;
             if (old) at += 1;
-            const entry = entryOf(extra);
             this.held.extras += (entry ? unitsOf(entry) : 0) - (old ? unitsOf(old) : 0);
             if (entry) {
                 places.push(place);
@@ -180,9 +179,9 @@ export class Extras {
     // The block leaves `source`, empty where it was, and lands here over what it covered.
     public move(op: MoveOp, source: Extras): void {
         const [rows, columns] = shiftOf(op);
-        const block = source.take(op.from);
+        const block = source.take(op.from, rows, columns);
         this.take(movedBy(op, op.from));
-        this.writeAll(block.map(([row, column, extra]) => [row + rows, column + columns, extra]));
+        this.writeAll(block);
     }
 
     // Whether the insert would push an entry off the grid's end.
@@ -286,8 +285,8 @@ export class Extras {
         for (const list of [places, entries]) list.length = size + shift;
     }
 
-    // Takes the entries of a block out and returns them, in column order.
-    private take([top, left, bottom, right]: Rect): Placed<Extra>[] {
+    // Takes the entries of a block out and returns them in column order, each moved by `rows` and `columns`.
+    private take([top, left, bottom, right]: Rect, rows = 0, columns = 0): Placed<Extra>[] {
         const { places, entries } = this;
         const taken: Placed<Extra>[] = [];
         let kept = 0;
@@ -296,7 +295,7 @@ export class Extras {
             const column = (places[at] - row) / GRID_ROWS;
             if (row >= top && row <= bottom && column >= left && column <= right) {
                 this.held.extras -= unitsOf(entries[at]);
-                taken.push([row, column, entries[at]]);
+                taken.push([row + rows, column + columns, entries[at]]);
                 continue;
             }
             places[kept] = places[at];
@@ -326,8 +325,12 @@ function placeOf(row: number, column: number): number {
     return column * GRID_ROWS + row;
 }
 
+function columnOrder([row, column]: Placed<unknown>, [nextRow, nextColumn]: Placed<unknown>): number {
+    return column - nextColumn || row - nextRow;
+}
+
 // The entry of a cell that holds what is given, with only the keys it holds; none when it holds none of the three.
-function entryOf({ s, link, qp }: Extra): Extra | undefined {
+export function entryOf({ s, link, qp }: Extra): Extra | undefined {
     if (!s && !link && !qp) return undefined;
     return Object.freeze({ ...(s && { s }), ...(link && { link }), ...(qp && { qp }) });
 }

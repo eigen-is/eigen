@@ -28,7 +28,7 @@ import type { CellLink } from '@workspace/lib/sheets/types';
 import { pick } from 'es-toolkit';
 import type { Dress } from './dress';
 import type { Extra, Extras } from './extras';
-import { unitsOf } from './extras';
+import { entryOf, unitsOf } from './extras';
 import { LINE_KEYS } from './line-runs';
 import { ColumnSweep } from './rect-index';
 import type { Workbook } from './workbook';
@@ -224,7 +224,7 @@ export function planLinks(
     to: (link: RangeLink) => readonly [next: CellLink | undefined, kept: boolean],
     place: (sheet: string, extras: Extras, row: number, column: number) => Place | null,
 ): { restore: FormatOp[]; commit: () => void } {
-    const writes = new Map<Extras, Placed<Extra>[]>();
+    const writes = new Map<Extras, Placed<Extra | undefined>[]>();
     const restore: FormatOp[] = [];
     for (const [sheet, { extras }] of book.sheets) {
         const lost: Placed<CellLink>[] = [];
@@ -241,7 +241,7 @@ export function planLinks(
                     cells = [];
                     writes.set(into, cells);
                 }
-                cells.push([toRow, toColumn, { ...extra, link: next }]);
+                cells.push([toRow, toColumn, entryOf({ ...extra, link: next })]);
             }
             if (!kept) lost.push([row, column, link]);
         });
