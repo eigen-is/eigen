@@ -4,6 +4,7 @@
 
 import { addDays, MAX_LOCAL_DATE, occurrenceDateToString, toLocalDateString } from '@workspace/lib/calendar';
 import { NEW_EVENT_MINUTES } from '@workspace/lib/constants/calendar';
+import { softMark } from '@workspace/lib/constants/colors';
 import type { CalendarOption } from '@workspace/lib/types/calendar';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Checkbox } from '@workspace/ui/components/checkbox';
@@ -248,7 +249,7 @@ export function EventFormFields({
                                 <SelectItem key={calendarKey(cal)} value={calendarKey(cal)}>
                                     <div
                                         className="h-3 w-3 rounded-full shrink-0"
-                                        style={{ backgroundColor: cal.color }}
+                                        style={{ backgroundColor: softMark(cal.color) }}
                                     />
                                     <span>{cal.name}</span>
                                 </SelectItem>
