@@ -28,9 +28,9 @@ test("Card color checks the card's color and a pick recolors the card", async ()
     expect(menuRows()).toEqual(['Card color']);
     await openSubmenu('Card color');
     expect(checkRows().slice(0, 2)).toEqual([
-        [first.label, 'false'],
-        [second.label, 'true'],
+        [first.name, 'false'],
+        [second.name, 'true'],
     ]);
-    await clickRow(first.label);
+    await clickRow(first.name);
     expect(onChangeColor.mock.calls).toEqual([['card-1', first.value]]);
 });

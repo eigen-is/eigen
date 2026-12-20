@@ -90,7 +90,7 @@ export function CommentMenuItems({
                                     className="h-4 w-4 shrink-0 rounded-full border border-border/50"
                                     style={{ backgroundColor: softMark(c.value) }}
                                 />
-                                {c.label}
+                                {c.name}
                             </>
                         ),
                     }))}
