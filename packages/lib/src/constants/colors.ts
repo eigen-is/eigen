@@ -14,7 +14,7 @@ export type EigenColor = {
 };
 
 const EIGEN_COLOR_STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950] as const;
-const EIGEN_COLOR_NAMES = [
+export const EIGEN_COLOR_NAMES = [
     'red',
     'orange',
     'amber',
@@ -33,6 +33,7 @@ const EIGEN_COLOR_NAMES = [
     'pink',
     'rose',
 ] as const;
+export type EigenColorName = (typeof EIGEN_COLOR_NAMES)[number];
 const EIGEN_COLORS_MAP = [
     [
         '#fef2f2',
@@ -267,7 +268,7 @@ export const EIGEN_COLORS: EigenColor[][] = EIGEN_COLORS_MAP.map((col, i) =>
     })),
 );
 // One palette color by its name and step, such as eigenColor('red', 400), for code that offers a fixed color.
-export function eigenColor(name: (typeof EIGEN_COLOR_NAMES)[number], step: (typeof EIGEN_COLOR_STEPS)[number]): string {
+export function eigenColor(name: EigenColorName, step: (typeof EIGEN_COLOR_STEPS)[number]): string {
     return EIGEN_COLORS_MAP[EIGEN_COLOR_NAMES.indexOf(name)][EIGEN_COLOR_STEPS.indexOf(step)];
 }
 export const EIGEN_ACCENT_COLORS = EIGEN_COLORS.map((col) => col[EIGEN_ACCENT_COLOR_ROW]);
@@ -291,7 +292,7 @@ const EIGEN_ACCENT_ORDER = [
     'blue',
     'emerald',
     'purple',
-] as const satisfies readonly (typeof EIGEN_COLOR_NAMES)[number][];
+] as const satisfies readonly EigenColorName[];
 export const EIGEN_ACCENT_COLORS_SHUFFLED = EIGEN_ACCENT_ORDER.map(
     (name) => EIGEN_ACCENT_COLORS[EIGEN_COLOR_NAMES.indexOf(name)],
 );

@@ -3,8 +3,15 @@
 // caller may pass its own rows, such as IDENTITY_COLORS.
 
 import { dullHex, softHex } from '@workspace/lib/background';
-import type { EigenColor } from '@workspace/lib/constants/colors';
-import { EIGEN_ACCENT_COLOR_ROW, EIGEN_COLORS, readableTextColor, softFill } from '@workspace/lib/constants/colors';
+import type { EigenColor, EigenColorName } from '@workspace/lib/constants/colors';
+import {
+    EIGEN_ACCENT_COLOR_ROW,
+    EIGEN_COLOR_NAMES,
+    EIGEN_COLORS,
+    eigenColor,
+    readableTextColor,
+    softFill,
+} from '@workspace/lib/constants/colors';
 import { cn } from '@workspace/ui/lib/utils';
 import { Check, RotateCcw } from 'lucide-react';
 
@@ -20,9 +27,23 @@ type ColorPickerProps = {
     soft?: boolean;
 };
 
-// The step a dull swatch mixes from, the 600.
-const DULL_SOURCE_ROW = 6;
-const FAMILIES = [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15].map((ci) => EIGEN_COLORS[ci]);
+const FAMILY_NAMES = [
+    'red',
+    'amber',
+    'yellow',
+    'lime',
+    'green',
+    'emerald',
+    'teal',
+    'cyan',
+    'sky',
+    'blue',
+    'indigo',
+    'violet',
+    'purple',
+    'pink',
+] as const satisfies readonly EigenColorName[];
+const FAMILIES = FAMILY_NAMES.map((name) => EIGEN_COLORS[EIGEN_COLOR_NAMES.indexOf(name)]);
 const DEFAULT_COLUMNS = FAMILIES.length;
 const GRAY_ROW = Array.from({ length: DEFAULT_COLUMNS }, (_, i) => {
     const b = ((Math.sqrt(i / (DEFAULT_COLUMNS - 1)) * 255) | 0).toString(16).padStart(2, '0');
@@ -32,16 +53,16 @@ const [ACCENT_ROW, ...STEP_ROWS] = [EIGEN_ACCENT_COLOR_ROW, 3, 4, 6, 8, 10].map(
     FAMILIES.map((family) => family[ri]),
 );
 
-// The fill a card in each color gets, and the dull one from the 600, as hex over white so a cell can store it.
+// A row of colors mixed from each family, named as `soft-red`, as hex over white so a cell can store them.
+function mixedRow(row: string, mix: (name: EigenColorName) => string): EigenColor[] {
+    return FAMILY_NAMES.map((name, i) => ({ label: `${row}-${name}`, name: FAMILIES[i][0].name, value: mix(name) }));
+}
+
+// The fill a card in each color gets, and a calmer one from the 600.
 const SOFT_ROWS = [
-    (family: EigenColor[]) => softHex(family[EIGEN_ACCENT_COLOR_ROW].value),
-    (family: EigenColor[]) => dullHex(family[DULL_SOURCE_ROW].value),
-].map((mix) =>
-    FAMILIES.map((family) => {
-        const value = mix(family);
-        return { label: value, name: family[0].name, value };
-    }),
-);
+    mixedRow('soft', (name) => softHex(eigenColor(name, 500))),
+    mixedRow('dull', (name) => dullHex(eigenColor(name, 600))),
+];
 
 export const DEFAULT_COLORS = [GRAY_ROW, ACCENT_ROW, ...SOFT_ROWS, ...STEP_ROWS];
 // For a color that marks something, such as a calendar or a label, which a soft color would hide.
