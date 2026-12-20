@@ -4,7 +4,7 @@
 // as it was, so a new color leaves an imported value alone. The ready styles, color scales and data bars are here too.
 
 import { parseA1, parseStored, printA1, sheetFinder, storedKey, toA1 } from '@workspace/formula/text';
-import { dullHex, mixOklab, softHex } from '@workspace/lib/background';
+import { dullColor, mixOklab, softHex } from '@workspace/lib/background';
 import { eigenColor } from '@workspace/lib/constants/colors';
 import type { ConditionalFormatConditionName, RuleLook, ScaleStop } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
@@ -47,12 +47,11 @@ export type RuleProblem = { field: 'ranges' | 'value1' | 'value2' | ScalePointNa
 type Condition = Pick<DefaultRuleRecord, 'conditionName' | 'conditionValue'>;
 
 const WHITE = '#ffffff';
-// A scale's ends are the color picker's dull row, as calm as Google's scales. Its yellow is the 300's, as the 600's
-// would be tan.
-const RED = dullHex(eigenColor('red', 600));
-const YELLOW = dullHex(eigenColor('yellow', 300));
-const GREEN = dullHex(eigenColor('emerald', 600));
-const BLUE = dullHex(eigenColor('blue', 600));
+// A scale's ends are the color picker's dull row, as calm as Google's scales.
+const RED = dullColor('red');
+const YELLOW = dullColor('yellow');
+const GREEN = dullColor('emerald');
+const BLUE = dullColor('blue');
 
 type StylePreset = { label: string; look: RuleLook };
 // A scale's colors, the lowest value's first.
@@ -98,11 +97,11 @@ export const BAR_PRESETS: readonly BarPreset[] = [
     { label: 'Green data bar', color: barFill(eigenColor('emerald', 600)) },
     { label: 'Red data bar', color: barFill(eigenColor('red', 600)) },
     { label: 'Orange data bar', color: barFill(eigenColor('amber', 400)) },
-    { label: 'Light blue data bar', color: BLUE },
+    { label: 'Light blue data bar', color: dullColor('blue') },
     { label: 'Purple data bar', color: barFill(eigenColor('violet', 600)) },
 ];
 
-// A data bar mixes a family's 600, or amber's 400, at 55% over white.
+// A data bar mixes a family's 600, or amber's 400, at 55% over white; the light blue bar is the dull blue instead.
 function barFill(color: string): string {
     return mixOklab(WHITE, color, 0.55);
 }

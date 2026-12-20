@@ -4,7 +4,7 @@
 
 import type { useCommentFilter } from '@workspace/lib/comments';
 import { COMMENT_STATUS_FILTERS, COMMENT_STATUS_LABELS } from '@workspace/lib/comments';
-import { EIGEN_STICKIES_COLORS, softFill } from '@workspace/lib/constants/colors';
+import { EIGEN_STICKIES_COLORS, softMark } from '@workspace/lib/constants/colors';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import { CircleDot, FilterX, Palette, Users } from 'lucide-react';
 import {
@@ -70,7 +70,7 @@ export function CommentFilterMenuItems({ filter, members, onClose }: CommentFilt
                         >
                             <span
                                 className="size-4 rounded-full shrink-0 border border-border/50"
-                                style={{ backgroundColor: softFill(c.value) }}
+                                style={{ backgroundColor: softMark(c.value) }}
                             />
                             {c.name}
                         </DropdownMenuCheckboxItem>

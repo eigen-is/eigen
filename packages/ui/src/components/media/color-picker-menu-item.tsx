@@ -1,8 +1,8 @@
 // A menu row that opens the shared color grid as a submenu, the menu's counterpart of the toolbar's color button,
 // in menus such as a doc's Format menu, with the default grid or rows of its own, such as a sheet tab's identity
 // colors. Each swatch is a real menu item rather than a button, so hover-open, pointer travel into the grid, keyboard
-// roving and the mobile drill-in work as in any other submenu. The swatches copy ColorPicker's look, so the two change
-// together.
+// roving and the mobile drill-in work as in any other submenu. Each draws as a ColorSwatch, as ColorPicker's do, but
+// `soft` is ColorPicker's only, as only a card's form paints its swatches soft.
 
 import type { EigenColor } from '@workspace/lib/constants/colors';
 import { readableTextColor } from '@workspace/lib/constants/colors';
@@ -14,15 +14,16 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
-import { Check, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { DEFAULT_COLORS } from './color-picker';
+import { ColorSwatch } from './color-swatch';
 
 type ColorPickerMenuItemProps = {
     label: string;
     value: string;
     onChange: (color: string) => void;
     // Rows other than the default grid, such as IDENTITY_COLORS.
-    colors?: EigenColor[][];
+    colors?: readonly (readonly EigenColor[])[];
     // Leads the row in a menu whose items carry icons.
     icon?: LucideIcon;
     resetLabel?: string;
@@ -66,27 +67,22 @@ export function ColorPickerMenuItem({
                         className="grid gap-1"
                         style={{ gridTemplateColumns: `repeat(${row.length}, 1fr)` }}
                     >
-                        {row.map((color) => {
-                            const selected = normalizedValue === color.value.toLowerCase();
-                            return (
+                        {row.map((color) => (
+                            <ColorSwatch
+                                key={color.value}
+                                asChild
+                                fill={color.value}
+                                selected={normalizedValue === color.value.toLowerCase()}
+                                checkColor={readableTextColor(color.value)}
+                                className="focus:scale-125"
+                            >
                                 <DropdownMenuItem
-                                    key={color.value}
                                     title={color.label}
                                     onSelect={keepOpen}
                                     onClick={() => onChange(color.value)}
-                                    className={cn(
-                                        'h-4 w-4 justify-center rounded-full border border-border/50 p-0 transition-transform focus:scale-125',
-                                        selected && 'ring-2 ring-ring ring-offset-1',
-                                    )}
-                                    style={{ backgroundColor: color.value }}
-                                >
-                                    {/* A menu item sizes a bare svg itself, so the check names its size. */}
-                                    {selected && (
-                                        <Check className="size-2" style={{ color: readableTextColor(color.value) }} />
-                                    )}
-                                </DropdownMenuItem>
-                            );
-                        })}
+                                />
+                            </ColorSwatch>
+                        ))}
                     </div>
                 ))}
             </DropdownMenuSubContent>
