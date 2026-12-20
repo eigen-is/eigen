@@ -1,9 +1,7 @@
-// Where the fields of a sheet's records go when rows or columns are inserted or deleted: a merge moves as its lines
-// do, a filter that reaches the last line keeps reaching it, a rule's formula, a drop-down's source and a cell's link
-// follow the lines they name. The record store and the applier of a line edit plan with it, and `shiftOps` shifts an
-// undo entry's ops with it, so a record and an op that names it land in one place. One edit lists many spans of
-// lines, and a field goes through all of them at once. A rule is given the fields an op sets, which may be all of a
-// record or a few.
+// Where the fields of a sheet's records go when rows or columns are inserted or deleted, such as a merge, which moves
+// as its lines do, a filter that reaches the last line, which keeps reaching it, or a drop-down's source or a cell's
+// link, which follow the lines they name. Callers such as the record store and `shiftOps` plan with it, so a record
+// and an op that names it land in one place. One edit lists many spans of lines, and a field goes through all at once.
 
 import type { Edit, FormulaNode, SheetEdit } from '@workspace/formula/text';
 import {

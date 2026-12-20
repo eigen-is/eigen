@@ -87,8 +87,6 @@ export function applyMove(book: Workbook, op: MoveOp, checked: boolean): (MoveOp
     inverse.push(...wornLooks(book, op.toSheet, worn), ...links.restore);
     if (held) inverse.push(held);
     inverse.push(...plan.restore);
-    // Lossy formulas are read with the links their cells held, as undo writes those cells back whole once the move
-    // back has put the links back.
     inverse.push(...movedBack(lostInputs(book, result), back));
     links.commit();
     return inverse;

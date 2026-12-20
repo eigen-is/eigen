@@ -1,9 +1,8 @@
 // What the ops of an undo entry become when a peer's rows or columns land before the undo: each op then names the
-// cells, lines and records it named, where the edit left them. A cell that was deleted leaves the op, a rectangle or
-// a span of lines is cut around inserted lines and never grows over them, and a record op's fields and a cell's link
-// go where the record and the link itself go. A stored formula in an op is rewritten as the engine rewrites a cell's,
-// so a filled block is cut where its formula comes out differently. An entry that renumbers places itself has no
-// shifted form.
+// cells, lines and records it named, where the edit left them. A deleted cell leaves the op, a rectangle or a span of
+// lines is cut around inserted lines and never grows over them, and what an op names, such as a record or a link, goes
+// where that thing goes. A stored formula is rewritten as the engine rewrites a cell's, so a filled block is cut where
+// its formula comes out differently. An entry that renumbers places itself has no shifted form.
 
 import type { FormulaNode } from '@workspace/formula/text';
 import {
