@@ -429,9 +429,8 @@ export class BookRecords {
         return planned(restore, writes);
     }
 
-    // A block moved on one sheet or to another: its comments, the merges, the chart refs and drop-down sources wholly
-    // in it go along, and the cells of its rules. A merge or a comment it lands on goes, the cells it lands on leave
-    // their rules, and a merge it cuts anywhere refuses.
+    // A block moved on one sheet or to another: what lies wholly in it, such as comments, merges and chart refs, goes
+    // along with the cells of its rules, what it lands on goes or leaves its rules, and a merge it cuts refuses.
     public planMove(op: MoveOp): Planned | 'merge-cut' | 'key-too-long' | 'too-many-records' {
         const from = this.held(op.sheet);
         const to = this.held(op.toSheet);
@@ -528,10 +527,8 @@ export class BookRecords {
         return planned(restore, writes);
     }
 
-    // The rules of a type a move cuts or lands on, in order of id so every reader mints alike, and their ids. A rule
-    // keeps its cells outside the block and where it lands, and its cells in the block go along: on one sheet in the
-    // rule itself, to another as the rule there when all go, else as a new rule under an id minted from its own. Each
-    // comes back whole after the move back, which takes a new rule to the sheet the block left, where undo deletes it.
+    // The rules of a type a move cuts or lands on, in id order so every reader mints alike. A rule's cells in the block
+    // go along, to another sheet as a new rule minted from its id unless all go, and undo puts each back whole.
     private planCut<T extends RuleKind>(
         type: T,
         { op, target, writes, restore }: CutPlan,
@@ -694,9 +691,8 @@ function restoreOp<T extends ChangedKind>(
     return gone ? wholeOp(type, sheet, id, old) : CHANGE_OP[type]({ sheet, id, set: old });
 }
 
-// Cells on `sheet` that a chart, a drop-down or a link names, through a move: wholly in its block they go along, to
-// another sheet too, and stay otherwise. Cells the block lands on stay, and as the move back would take them, undo
-// puts back what names them.
+// Cells on `sheet` that a chart, a drop-down or a link names, through a move: wholly in the block they go along. Undo
+// puts back what names the cells the block lands on (`landed`), as the move back would take them.
 export function refMoved(op: MoveOp, sheet: string, rect: Rect): { moved: SheetRef | null; landed: boolean } {
     if (sheet === op.sheet && within(rect, op.from))
         return { moved: { sheet: op.toSheet, rect: movedBy(op, rect) }, landed: false };

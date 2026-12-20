@@ -36,9 +36,8 @@ type RangeLink = Extract<CellLink, { type: 'range' }>;
 // A cell's place in a sheet's extras.
 type Place = readonly [extras: Extras, row: number, column: number];
 
-// With `over`, the workbook's reading of its limits, it throws before a write for rectangles that reach more runs than
-// the limit on formats, or links past it, and stops writing looks once they pass it: it then returns what undoes the
-// part it wrote, and the frame refuses. An editor's copy of the dress passes none: its worker checks.
+// With `over`, the workbook's limits, it throws before a write past the format or link limit, and stops writing looks
+// once past it, returning what undoes the part it wrote. An editor's copy of the dress passes none: its worker checks.
 export function applyFormat(book: Dress, op: FormatOp, over?: Workbook['over']): (FormatOp | InputOp)[] {
     const part = book.sheets.get(op.sheet);
     // A peer may have deleted the sheet after the op was written: every reader skips the op alone.

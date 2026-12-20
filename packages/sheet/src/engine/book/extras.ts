@@ -21,9 +21,8 @@ export function textOf(runs: readonly Run[]): string {
     return runs.map((run) => run.v).join('');
 }
 
-// What an op would say a cell holds, null for an empty cell: its rich runs in place of its value, which stands beside
-// no formula or beside one whose value is given, an error as its text. The formula is its text, or an input op's index
-// of it.
+// What an op would say a cell holds, null for an empty cell: rich runs stand in for the value, which is kept beside no
+// formula or a given one, an error as its text. The formula is its text, or an input op's index of it.
 export function contentOf<F extends string | number>(
     value: Literal | null,
     formula: F | null,
@@ -133,8 +132,8 @@ export class Extras {
         }
     }
 
-    // Puts each cell's entry, as `entryOf` makes it, or none to empty it, in place of what it held, in one pass over the
-    // list however many cells are written. The cells name each place once.
+    // Puts each cell's entry, as `entryOf` makes it, or none to empty it, in place of what it held, in one pass over
+    // the list however many cells are written. The cells name each place once.
     public writeAll(cells: readonly Placed<Extra | undefined>[]): void {
         const inOrder = cells.every((cell, at) => at === 0 || columnOrder(cells[at - 1], cell) < 0);
         const written = inOrder ? cells : cells.toSorted(columnOrder);

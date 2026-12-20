@@ -200,9 +200,8 @@ export class Bands {
         return covered;
     }
 
-    // The lines of a rectangle in a new order, each stretch landing whole: every cell wears `wear` of the look it brings
-    // and the look of the place it lands on. A band with one look over the rectangle's rows keeps it in a reorder of
-    // rows, and a column that lands in its own band keeps its list, since a look worn over itself is itself.
+    // The lines of a rectangle in a new order, every cell wearing `wear` of the look it brings and the one it lands
+    // on. A band with one look over the rows keeps it in a reorder of rows; a column landing in its own band, its list.
     public reorder(
         [top, left, bottom, right]: Rect,
         rows: boolean,
