@@ -33,6 +33,12 @@ describe('renderMarkdown', () => {
         expect(() => renderMarkdown('![](/a.webp)')).toThrow('needs alt text: /a.webp');
     });
 
+    test('a table sits in a box of its own, and the next paragraph follows outside it', () => {
+        const { html } = renderMarkdown('| Name | Value |\n|---|---|\n| a | b |\n\nNext');
+        expect(html).toStartWith('<div class="tableWrapper"><table>');
+        expect(html).toEndWith('</table></div>\n<p>Next</p>\n');
+    });
+
     describe('app names', () => {
         const ket = (name: string) => `<span class="ket-name">${name}</span>`;
 

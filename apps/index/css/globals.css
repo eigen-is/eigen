@@ -114,6 +114,13 @@
         color: var(--foreground);
     }
 
+    /* From 77rem a wide table runs on into the empty right gutter instead. */
+    @media (width < 77rem) {
+        .tableWrapper {
+            overflow-x: auto;
+        }
+    }
+
     /* A folded block parts from the next paragraph as a paragraph does. */
     details {
         margin-bottom: var(--doc-space-after, 11pt);
