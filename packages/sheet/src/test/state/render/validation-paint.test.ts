@@ -2,6 +2,7 @@
 // included, deep below the rows that hold data. It looks the rules up once per paint, cut down to the window.
 
 import { describe, expect, test } from 'bun:test';
+import { softHex } from '@workspace/lib/background';
 import { INDICATOR_RED } from '@workspace/lib/constants/comment-indicator';
 import { REFERENCE_ROW_COUNT, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
@@ -279,7 +280,8 @@ describe('the painter and a list with colors', () => {
         const { calls } = canvas;
         const pills = calls.filter(({ name }) => name === 'roundRect');
         const fills = calls.filter(({ name }, i) => name === 'fill' && calls[i - 1]?.name === 'roundRect');
-        expect(fills.map(({ fillStyle }) => fillStyle)).toEqual(['#e2eeff', '#f1f5f9', '#e2eeff', '#e6f8e7']);
+        const [blue, gray, green] = [softHex('#2b7fff'), '#f1f5f9', softHex('#00c950')];
+        expect(fills.map(({ fillStyle }) => fillStyle)).toEqual([blue, gray, blue, green]);
         const texts = calls
             .filter(({ name }) => name === 'fillText')
             .map(({ args, fillStyle }) => [args[0], fillStyle]);

@@ -6,7 +6,7 @@ describe('colorSurface', () => {
     test("fills with the soft tone's color mixed over the background, in theme text", () => {
         const { className, style } = colorSurface(eigenColor('blue', 100));
         expect(className.split(' ')).toEqual(expect.arrayContaining(['bg-(--surface-bg)', 'text-card-foreground']));
-        expect(style['--surface-bg']).toBe(`color-mix(in oklab, ${eigenColor('blue', 500)} 14%, var(--background))`);
+        expect(style['--surface-bg']).toBe(`color-mix(in oklab, ${eigenColor('blue', 500)} 10%, var(--background))`);
         expect(style['--surface-indicator']).toBe(eigenColor('blue', 500));
     });
 

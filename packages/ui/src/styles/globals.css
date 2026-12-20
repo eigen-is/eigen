@@ -337,22 +337,22 @@
         --app-vector-color: var(--color-orange-600);
         --app-admin-color: var(--color-slate-600);
 
-        /* `-soft` is the saturated app color washed 14% over the current
+        /* `-soft` is the saturated app color washed 10% over the current
            --background, so it adapts to light/dark mode without a second
            definition. Consumed by .eigen-list-item rules via the
            --app-current-color-soft alias. */
-        --app-mail-color-soft: color-mix(in oklab, var(--app-mail-color) 14%, var(--background));
-        --app-drive-color-soft: color-mix(in oklab, var(--app-drive-color) 14%, var(--background));
-        --app-sheets-color-soft: color-mix(in oklab, var(--app-sheets-color) 14%, var(--background));
-        --app-stickies-color-soft: color-mix(in oklab, var(--app-stickies-color) 14%, var(--background));
-        --app-space-color-soft: color-mix(in oklab, var(--app-space-color) 14%, var(--background));
-        --app-contacts-color-soft: color-mix(in oklab, var(--app-contacts-color) 14%, var(--background));
-        --app-calendar-color-soft: color-mix(in oklab, var(--app-calendar-color) 14%, var(--background));
-        --app-docs-color-soft: color-mix(in oklab, var(--app-docs-color) 14%, var(--background));
-        --app-chat-color-soft: color-mix(in oklab, var(--app-chat-color) 14%, var(--background));
-        --app-slides-color-soft: color-mix(in oklab, var(--app-slides-color) 14%, var(--background));
-        --app-vector-color-soft: color-mix(in oklab, var(--app-vector-color) 14%, var(--background));
-        --app-admin-color-soft: color-mix(in oklab, var(--app-admin-color) 14%, var(--background));
+        --app-mail-color-soft: color-mix(in oklab, var(--app-mail-color) 10%, var(--background));
+        --app-drive-color-soft: color-mix(in oklab, var(--app-drive-color) 10%, var(--background));
+        --app-sheets-color-soft: color-mix(in oklab, var(--app-sheets-color) 10%, var(--background));
+        --app-stickies-color-soft: color-mix(in oklab, var(--app-stickies-color) 10%, var(--background));
+        --app-space-color-soft: color-mix(in oklab, var(--app-space-color) 10%, var(--background));
+        --app-contacts-color-soft: color-mix(in oklab, var(--app-contacts-color) 10%, var(--background));
+        --app-calendar-color-soft: color-mix(in oklab, var(--app-calendar-color) 10%, var(--background));
+        --app-docs-color-soft: color-mix(in oklab, var(--app-docs-color) 10%, var(--background));
+        --app-chat-color-soft: color-mix(in oklab, var(--app-chat-color) 10%, var(--background));
+        --app-slides-color-soft: color-mix(in oklab, var(--app-slides-color) 10%, var(--background));
+        --app-vector-color-soft: color-mix(in oklab, var(--app-vector-color) 10%, var(--background));
+        --app-admin-color-soft: color-mix(in oklab, var(--app-admin-color) 10%, var(--background));
 
         /* Per-app accent — each apps/<name>/css/globals.css overrides these in
            its own :root. Drive defaults here so any shared surface rendered
@@ -526,7 +526,7 @@
     .eigen-ket-tile {
         --ket-tile-height: 3.5rem;
         --ket-tile-width: calc(var(--ket-tile-height) * 4 / 15);
-        --ket-tile-color-soft: color-mix(in oklab, var(--ket-tile-color) 14%, var(--background));
+        --ket-tile-color-soft: color-mix(in oklab, var(--ket-tile-color) 10%, var(--background));
         --ket-tile-bg: var(--background);
         height: var(--ket-tile-height);
         padding-right: var(--ket-tile-width);

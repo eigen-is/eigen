@@ -280,12 +280,12 @@ describe('eigenColor', () => {
 
 describe('softMark and softTone', () => {
     const blue = (step: 100 | 300 | 500) => eigenColor('blue', step);
-    const lemon = { color: eigenColor('yellow', 300), percent: 18 };
+    const lemon = { color: eigenColor('yellow', 300), percent: 13 };
     test.each([
-        ['a 300 step marks and fills as itself', blue(300), blue(300), { color: blue(300), percent: 14 }],
-        ['a 500 step marks and fills as itself', blue(500), blue(500), { color: blue(500), percent: 14 }],
-        ['a 100 step, such as a card, as its 500', blue(100), blue(500), { color: blue(500), percent: 14 }],
-        ['an uppercase 100 step as its 500', blue(100).toUpperCase(), blue(500), { color: blue(500), percent: 14 }],
+        ['a 300 step marks and fills as itself', blue(300), blue(300), { color: blue(300), percent: 10 }],
+        ['a 500 step marks and fills as itself', blue(500), blue(500), { color: blue(500), percent: 10 }],
+        ['a 100 step, such as a card, as its 500', blue(100), blue(500), { color: blue(500), percent: 10 }],
+        ['an uppercase 100 step as its 500', blue(100).toUpperCase(), blue(500), { color: blue(500), percent: 10 }],
         ['yellow-500 marks as itself and fills lemon', eigenColor('yellow', 500), eigenColor('yellow', 500), lemon],
         [
             'an uppercase yellow-400 still fills lemon',
@@ -298,15 +298,15 @@ describe('softMark and softTone', () => {
             'yellow-600 is itself',
             eigenColor('yellow', 600),
             eigenColor('yellow', 600),
-            { color: eigenColor('yellow', 600), percent: 14 },
+            { color: eigenColor('yellow', 600), percent: 10 },
         ],
         [
             'an 800 step is itself',
             eigenColor('blue', 800),
             eigenColor('blue', 800),
-            { color: eigenColor('blue', 800), percent: 14 },
+            { color: eigenColor('blue', 800), percent: 10 },
         ],
-        ['a typed hex is itself', '#123456', '#123456', { color: '#123456', percent: 14 }],
+        ['a typed hex is itself', '#123456', '#123456', { color: '#123456', percent: 10 }],
     ])('%s', (_, color, mark, fill) => {
         expect({ mark: softMark(color), fill: softTone(color) }).toEqual({ mark, fill });
     });

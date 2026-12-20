@@ -321,7 +321,9 @@ const LAST_PALE_ROW = 2;
 const LEMON_YELLOWS: ReadonlySet<string> = new Set(
     EIGEN_COLORS_MAP[EIGEN_COLOR_NAMES.indexOf('yellow')].slice(0, EIGEN_ACCENT_COLOR_ROW + 1),
 );
-const LEMON = { color: eigenColor('yellow', 300), percent: 18 };
+// How much of its color a soft fill takes, light enough for a board full of cards (the owner, 20 Dec 2026).
+const SOFT_PERCENT = 10;
+const LEMON = { color: eigenColor('yellow', 300), percent: 13 };
 
 // The color a soft surface, such as a card, a calendar event or a drop-down pill, marks itself with in its stripe, dot
 // or comment corner: the color picked, but a pale palette step, such as a card's, marks in its family's 500.
@@ -331,10 +333,10 @@ export function softMark(color: string): string {
     return family && family.indexOf(hex) <= LAST_PALE_ROW ? family[EIGEN_ACCENT_COLOR_ROW] : color;
 }
 
-// What a soft surface's fill mixes over its background in Oklab, and how much: its mark at 14%, or the lemon.
+// What a soft surface's fill mixes over its background in Oklab, and how much: its mark at SOFT_PERCENT, or the lemon.
 export function softTone(color: string): Readonly<{ color: string; percent: number }> {
     if (LEMON_YELLOWS.has(color.toLowerCase())) return LEMON;
-    return { color: softMark(color), percent: 14 };
+    return { color: softMark(color), percent: SOFT_PERCENT };
 }
 
 // A soft surface's fill as CSS over the theme's background, so dark mode follows.
