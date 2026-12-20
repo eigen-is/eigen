@@ -97,8 +97,9 @@ describe('GET /metrics', () => {
         expect(res.headers.get('content-type')).toBe('text/plain; version=0.0.4; charset=utf-8');
         const body = await res.text();
         for (const line of body.split('\n').filter((text) => text !== '' && !text.startsWith('#'))) {
-            const name = line.split(/[ {]/)[0];
-            expect(body).toMatch(new RegExp(`^# HELP ${name} \\S.*\n# TYPE ${name} (gauge|counter)\n${name}[ {]`, 'm'));
+            const name = present(line.split(/[ {]/)[0], 'a name');
+            const type = name.endsWith('_total') ? 'counter' : 'gauge';
+            expect(body).toMatch(new RegExp(`^# HELP ${name} \\S.*\n# TYPE ${name} ${type}\n${name}[ {]`, 'm'));
         }
         const all = await samples();
         expect(all.get(`eigen_build_info{version="${serverConfig.getPublicConfig().version}"}`)).toBe(1);

@@ -194,7 +194,7 @@ The two sign-in counters live in the API's memory and start at zero with the pro
 
 Accepted: `eigen_active_users_30d` misses a member who signed in more than 30 days ago and last used Eigen 8 to 30 days ago. `lastActiveAt` is the newer of the last sign-in and the newest session, and a session not used for 7 days expires and is swept, as a sign-out ends one at once. Admin's Last active falls back the same way. A true number needs a stored last-used date, which is a migration.
 
-Accepted: `eigen_backup_last_failed` stays 0 when the nightly backup could not even start, such as in a folder it can't write, since such a try leaves no record, and it drops to 0 while the next one runs. So the help article's alert is on the age of the last good backup, which catches both.
+Accepted: `eigen_backup_last_failed` stays 0 when the nightly backup could not even start, such as in a folder it can't write, since such a try leaves no record, and it drops to 0 while the next one runs. So the help article's alerts watch the age of the last good backup, which catches both.
 
 ## S3 becomes the default only while it connects
 

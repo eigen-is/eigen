@@ -53,7 +53,7 @@ Prometheus can also read the key from a file: put `credentials_file: /path/to/ke
 
 ## Get a warning
 
-Prometheus warns you by rules. These three are a good start. Save them in a file and name that file under `rule_files` in your Prometheus configuration:
+Prometheus warns you by rules. These are a good start. Save them in a file and name that file under `rule_files` in your Prometheus configuration:
 
 ```yaml
 groups:
@@ -63,14 +63,20 @@ groups:
         expr: up{job="eigen"} == 0
         for: 5m
       - alert: EigenBackupTooOld
-        expr: time() - eigen_backup_last_success_timestamp_seconds > 2 * 86400 or absent(eigen_backup_last_success_timestamp_seconds)
+        expr: time() - eigen_backup_last_success_timestamp_seconds > 2 * 86400
+        for: 1h
+      - alert: EigenNoBackup
+        expr: up{job="eigen"} == 1 unless eigen_backup_last_success_timestamp_seconds
+        for: 1h
+      - alert: EigenBackupNotUploaded
+        expr: eigen_backup_not_uploaded == 1
         for: 1h
       - alert: EigenDiskAlmostFull
         expr: eigen_disk_available_bytes / eigen_disk_size_bytes < 0.1
         for: 15m
 ```
 
-`EigenBackupTooOld` warns you when the last good backup is more than two days old, or when there is none yet. Whatever stops your backups, this rule notices it.
+`EigenBackupTooOld` warns you when the last good backup is more than two days old, and `EigenNoBackup` when there is none yet. They expect a backup every night, so [turn on nightly backups](/support/self-hosting/back-up-and-restore) first.
 
 Alertmanager or Grafana then sends the warning to you. Let it send to an address or an app that doesn't run on this server, so it still reaches you when the server is down.
 
