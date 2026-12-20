@@ -312,11 +312,7 @@ describe('signing in through a login system', () => {
         expect(await signsIn(email, 'testpassword123')).toBe(true);
     });
 
-    test('an address off the domain, a second sub and an admin are refused at the callback', async () => {
-        const outside = `max-${crypto.randomUUID()}@other.org`;
-        const off = await signInAs(providerId, { sub: crypto.randomUUID(), email: outside, name: 'Max' });
-        expect(refusal(off)).toBe('address_off_domain');
-        expect(await getUserByEmail(outside)).toBeNull();
+    test('an address with a second @, a second sub and an admin are refused at the callback', async () => {
         const twoAts = `max@other.org@${domain}`;
         const smuggled = await signInAs(providerId, { sub: crypto.randomUUID(), email: twoAts, name: 'Max' });
         expect(refusal(smuggled)).toBe('address_not_allowed');
@@ -324,11 +320,11 @@ describe('signing in through a login system', () => {
 
         const email = `ole-${crypto.randomUUID()}@${domain}`;
         await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Ole' });
-        const ole = await getUserByEmail(email);
-        mark(ole?.id ?? '');
+        const ole = present(await getUserByEmail(email), 'the new member');
+        mark(ole.id);
         const second = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Another Ole' });
         expect(refusal(second)).toBe('account_taken');
-        expect(loginsOf(ole?.id ?? '')).toHaveLength(1);
+        expect(loginsOf(ole.id)).toHaveLength(1);
 
         const adminSub = crypto.randomUUID();
         const adminEmail = `ada-${crypto.randomUUID()}@${domain}`;

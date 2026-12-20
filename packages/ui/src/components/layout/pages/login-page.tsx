@@ -173,9 +173,12 @@ function MemberSignIn({
                         className="w-full"
                         pending={ssoSignIn.isPending}
                         onClick={() => {
-                            if (ssoDomains.length > 1) return setAskWorkEmail(true);
-                            onSsoStart();
-                            ssoSignIn.mutate({ domain: ssoDomains[0] });
+                            if (ssoDomains.length > 1) {
+                                setAskWorkEmail(true);
+                            } else {
+                                onSsoStart();
+                                ssoSignIn.mutate({ domain: ssoDomains[0] });
+                            }
                         }}
                     >
                         Sign in with SSO

@@ -80,8 +80,8 @@ export async function validateSsoLogin(data: {
     if (login) return { error: SSO_REFUSALS.accountTaken, errorDescription: 'This account is linked to another login' };
 }
 
-// Ends every way in but the password: deleteSignIns, then the SSO logins and the mark. The mark goes too, or the
-// provider would link the account again at its next sign-in.
+// Ends every way in but the password. The mark goes too, or the provider would link the account again at its next
+// sign-in.
 export async function revokeSignIns(target: User): Promise<void> {
     await deleteSignIns(target.id);
     const db = getAuthDrizzleDb();
