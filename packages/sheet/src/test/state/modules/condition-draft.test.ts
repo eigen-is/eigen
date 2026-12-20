@@ -16,10 +16,9 @@ import {
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 
-// A scale's ends are the color picker's dull row.
-const [GREEN, YELLOW, RED, BLUE] = (['emerald', 'yellow', 'red', 'blue'] as const).map((name) =>
-    dullHex(eigenColor(name, 600)),
-);
+// A scale's ends are the color picker's dull row, but its yellow is the 300's, as the 600's would be tan.
+const [GREEN, RED, BLUE] = (['emerald', 'red', 'blue'] as const).map((name) => dullHex(eigenColor(name, 600)));
+const YELLOW = dullHex(eigenColor('yellow', 300));
 
 const BOOK = bookContext(workbookOf({ name: 'Main' }, { id: 's2', name: 'Data' })).book;
 

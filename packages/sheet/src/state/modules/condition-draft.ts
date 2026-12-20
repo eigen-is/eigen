@@ -47,9 +47,10 @@ export type RuleProblem = { field: 'ranges' | 'value1' | 'value2' | ScalePointNa
 type Condition = Pick<DefaultRuleRecord, 'conditionName' | 'conditionValue'>;
 
 const WHITE = '#ffffff';
-// A scale's ends are the color picker's dull row, as calm as Google's scales.
+// A scale's ends are the color picker's dull row, as calm as Google's scales. Its yellow is the 300's, as the 600's
+// would be tan.
 const RED = dullHex(eigenColor('red', 600));
-const YELLOW = dullHex(eigenColor('yellow', 600));
+const YELLOW = dullHex(eigenColor('yellow', 300));
 const GREEN = dullHex(eigenColor('emerald', 600));
 const BLUE = dullHex(eigenColor('blue', 600));
 
