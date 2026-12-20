@@ -101,7 +101,6 @@ Alertmanager or Grafana then sends the warning to you. Let it send to an address
 
 - `eigen_users{kind}`: accounts by kind: `member`, `guest`, and `deactivated`. A deactivated account counts only as `deactivated`.
 - `eigen_active_users_7d`: members who signed in or used Eigen in a browser in the last 7 days.
-- `eigen_active_users_30d`: members who signed in in the last 30 days, or used Eigen in a browser in the last 7.
 
 **Sign-ins**
 

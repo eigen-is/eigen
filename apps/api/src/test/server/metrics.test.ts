@@ -162,7 +162,7 @@ describe('GET /metrics', () => {
         const rise = await riseDuring(async () => {
             await freshUser('Metrics Active');
             const idle = await freshUser('Metrics Idle');
-            const longAgo = new Date(Date.now() - 20 * DAY_MS);
+            const longAgo = new Date(Date.now() - 8 * DAY_MS);
             const db = getAuthDrizzleDb();
             db.update(user).set({ lastLoginAt: longAgo }).where(eq(user.id, idle.id)).run();
             db.update(session).set({ updatedAt: longAgo }).where(eq(session.userId, idle.id)).run();
@@ -174,6 +174,5 @@ describe('GET /metrics', () => {
         expect(rise('eigen_users{kind="guest"}')).toBe(1);
         expect(rise('eigen_users{kind="deactivated"}')).toBe(2);
         expect(rise('eigen_active_users_7d')).toBe(1);
-        expect(rise('eigen_active_users_30d')).toBe(2);
     });
 });

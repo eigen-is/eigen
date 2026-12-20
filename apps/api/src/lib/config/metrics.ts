@@ -12,7 +12,7 @@ import { getMetricsToken } from './env';
 import { isSetupRequired } from './server-config';
 import { getServerStatus } from './server-status';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Off, it answers as an unknown path does, with an empty 404; before setup there are no accounts to count. The scheme
 // name is case-insensitive (RFC 9110), and both sides are hashed, so they have one length and compare in constant time.
@@ -29,9 +29,7 @@ export async function renderMetrics(): Promise<string> {
     const guestRows = getAdminGuestRows();
     const members = userRows.filter(({ deactivatedAt }) => !deactivatedAt);
     const guests = guestRows.filter(({ deactivatedAt }) => !deactivatedAt);
-    const now = Date.now();
-    const activeMembers = (days: number) =>
-        members.filter(({ lastActiveAt }) => lastActiveAt && now - lastActiveAt.getTime() <= days * DAY_MS).length;
+    const weekAgo = Date.now() - WEEK_MS;
     return [
         metric('eigen_build_info', 'gauge', 'The version of Eigen this server runs.', { [version]: 1 }, 'version'),
         backup.newestGoodAt
@@ -71,13 +69,7 @@ export async function renderMetrics(): Promise<string> {
             'eigen_active_users_7d',
             'gauge',
             'Members, not deactivated, who signed in or used Eigen in a browser in the last 7 days.',
-            activeMembers(7),
-        ),
-        metric(
-            'eigen_active_users_30d',
-            'gauge',
-            'Members, not deactivated, who signed in in the last 30 days or used Eigen in a browser in the last 7.',
-            activeMembers(30),
+            members.filter(({ lastActiveAt }) => lastActiveAt && lastActiveAt.getTime() >= weekAgo).length,
         ),
         metric(
             'eigen_sign_in_failures_total',
