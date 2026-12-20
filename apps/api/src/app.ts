@@ -31,6 +31,7 @@ import { guestAuthRouter } from './routes/guest-auth';
 import { homeRouter } from './routes/home';
 import { internalRouter } from './routes/internal';
 import { mailRouter } from './routes/mail';
+import { metricsRouter } from './routes/metrics';
 import { notificationRouter } from './routes/notification';
 import { publicRouter } from './routes/public';
 import { searchRouter } from './routes/search';
@@ -126,9 +127,11 @@ export const app = new Elysia({
             skip: (request) => {
                 const path = new URL(request.url).pathname;
                 // /p/avatar is public, cached and fetched in bulk. A 429 on the session check reads as signed out in
-                // the app, and better-auth limits that route itself.
+                // the app, and better-auth limits that route itself. A monitor's check must not fail because others
+                // share its address.
                 return (
                     path === '/health' ||
+                    path === '/metrics' ||
                     path === '/auth/get-session' ||
                     path.startsWith('/sse/') ||
                     path.startsWith('/p/avatar/')
@@ -177,6 +180,7 @@ export const app = new Elysia({
     .use(searchRouter)
     .use(sseRouter)
     .use(internalRouter)
+    .use(metricsRouter)
     .use(caldavRouter)
     .use(carddavRouter)
     .use(webdavRouter)
