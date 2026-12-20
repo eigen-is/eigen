@@ -31,6 +31,7 @@ import { guestAuthRouter } from './routes/guest-auth';
 import { homeRouter } from './routes/home';
 import { internalRouter } from './routes/internal';
 import { mailRouter } from './routes/mail';
+import { metricsRouter } from './routes/metrics';
 import { notificationRouter } from './routes/notification';
 import { publicRouter } from './routes/public';
 import { searchRouter } from './routes/search';
@@ -177,6 +178,7 @@ export const app = new Elysia({
     .use(searchRouter)
     .use(sseRouter)
     .use(internalRouter)
+    .use(metricsRouter)
     .use(caldavRouter)
     .use(carddavRouter)
     .use(webdavRouter)
