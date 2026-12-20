@@ -16,6 +16,7 @@ import { addressOwner } from '../user/address-owner';
 import { referenceOfUser } from '../user/references';
 import { clientIpKey, requireMailbox } from './access';
 import { APP_PASSWORD_LENGTH, auth } from './auth';
+import type { ProtocolVia } from './protocol-rate-limit';
 import { checkProtocolAuthLimit, recordProtocolAuthFailure } from './protocol-rate-limit';
 
 type Refusal = { reason: ProtocolRefusal; who?: Reference };
@@ -82,7 +83,7 @@ export async function verifyMailLogin(
 export async function verifyProtocolAuth(
     email: string,
     password: string,
-    via: 'mail' | 'dav',
+    via: ProtocolVia,
     ip?: string,
 ): Promise<User> {
     const found = await getUserByEmail(email);
@@ -96,8 +97,8 @@ export async function verifyProtocolAuth(
     return refuse(email, via, ip, refusalOf(found, password));
 }
 
-function refuse(account: string, via: 'mail' | 'dav', ip: string | undefined, why: Refusal): never {
-    checkProtocolAuthLimit(account, ip);
+function refuse(account: string, via: ProtocolVia, ip: string | undefined, why: Refusal): never {
+    checkProtocolAuthLimit(account, via, ip);
     recordProtocolAuthFailure(account, ip);
     writeSecurityLog({ kind: 'sign-in', via, outcome: 'failed', ...why, ip: ip ?? null });
     throw new ApiError(401, 'Unauthorized');
